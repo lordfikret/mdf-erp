@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { Cog } from "lucide-react"
+import Image from "next/image"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -18,7 +18,7 @@ export default function SignupPage() {
       <Card className="mx-auto max-w-sm">
         <CardHeader>
            <div className="flex justify-center mb-4">
-            <Cog className="w-12 h-12 text-primary" />
+            <Image src="https://www.medefence.net/wp-content/uploads/2020/12/logo-medefence-dark.png" alt="Medefence Logo" width={180} height={42} priority />
           </div>
           <CardTitle className="text-2xl text-center">Hesap Oluştur</CardTitle>
           <CardDescription className="text-center">

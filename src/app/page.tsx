@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { Cog } from "lucide-react"
+import Image from "next/image"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -7,7 +7,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -18,10 +17,9 @@ export default function LoginPage() {
       <Card className="mx-auto max-w-sm">
         <CardHeader>
           <div className="flex justify-center mb-4">
-            <Cog className="w-12 h-12 text-primary" />
+            <Image src="https://www.medefence.net/wp-content/uploads/2020/12/logo-medefence-dark.png" alt="Medefence Logo" width={180} height={42} priority />
           </div>
-          <CardTitle className="text-2xl text-center">Üretim Takip</CardTitle>
-          <CardDescription className="text-center">
+          <CardDescription className="text-center pt-2">
             Hesabınıza giriş yapın
           </CardDescription>
         </CardHeader>

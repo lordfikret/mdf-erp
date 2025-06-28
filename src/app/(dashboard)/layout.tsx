@@ -2,7 +2,7 @@ import { MainNav } from "@/components/main-nav";
 import { UserNav } from "@/components/user-nav";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { SidebarProvider, Sidebar, SidebarInset } from "@/components/ui/sidebar";
-import { Cog } from "lucide-react";
+import Image from "next/image";
 
 export default function DashboardLayout({
   children,
@@ -13,9 +13,8 @@ export default function DashboardLayout({
     <SidebarProvider>
       <Sidebar>
         <div className="flex flex-col h-full">
-          <div className="p-4 flex items-center gap-2">
-             <Cog className="w-8 h-8 text-primary" />
-             <h1 className="text-xl font-bold">Üretim Takip</h1>
+          <div className="p-4 flex items-center justify-center">
+             <Image src="https://www.medefence.net/wp-content/uploads/2020/12/logo-medefence-light.png" alt="Medefence Logo" width={150} height={35} priority />
           </div>
           <MainNav className="p-4" />
         </div>
