@@ -180,7 +180,7 @@ export default function MachinesPage() {
         <CardHeader>
           <CardTitle>Makine Listesi</CardTitle>
           <CardDescription>
-            Tüm makinelerin listesi ve durumları.
+            Toplam {machines.length} makine bulundu.
           </CardDescription>
         </CardHeader>
         <CardContent>
