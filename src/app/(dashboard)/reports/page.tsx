@@ -41,8 +41,12 @@ const reportData = [
 export default function ReportsPage() {
   const [date, setDate] = React.useState<DateRange | undefined>({
     from: new Date(2024, 0, 20),
-    to: new Date(),
+    to: undefined,
   })
+
+  React.useEffect(() => {
+    setDate((prev) => ({...prev, to: new Date()}));
+  }, []);
 
   return (
     <div className="flex flex-col gap-8">

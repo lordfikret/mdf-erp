@@ -1,4 +1,3 @@
-
 "use client"
 
 import * as React from "react"
@@ -232,8 +231,8 @@ export default function UretimGirisiPage() {
                               <TableRow key={entry.id}>
                                   <TableCell className="font-medium">{entry.machine}</TableCell>
                                   <TableCell>{entry.operator}</TableCell>
-                                  <TableCell className="text-right">{entry.produced.toLocaleString()}</TableCell>
-                                  <TableCell className="text-right">{entry.scrap.toLocaleString()}</TableCell>
+                                  <TableCell className="text-right">{entry.produced.toLocaleString('tr-TR')}</TableCell>
+                                  <TableCell className="text-right">{entry.scrap.toLocaleString('tr-TR')}</TableCell>
                                   <TableCell className="text-muted-foreground text-xs">{entry.timestamp}</TableCell>
                                   {canManage && (
                                       <TableCell className="text-right">

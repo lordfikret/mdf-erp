@@ -1,5 +1,6 @@
 "use client"
 
+import * as React from "react"
 import { Cog, BarChart3, FileText, PiggyBank } from "lucide-react"
 import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis } from "recharts"
 
@@ -20,19 +21,19 @@ import {
 } from "@/components/ui/table"
 import { machineList } from "@/lib/data"
 
-const data = [
-  { name: "Ocak", total: Math.floor(Math.random() * 5000) + 1000 },
-  { name: "Şubat", total: Math.floor(Math.random() * 5000) + 1000 },
-  { name: "Mart", total: Math.floor(Math.random() * 5000) + 1000 },
-  { name: "Nisan", total: Math.floor(Math.random() * 5000) + 1000 },
-  { name: "Mayıs", total: Math.floor(Math.random() * 5000) + 1000 },
-  { name: "Haziran", total: Math.floor(Math.random() * 5000) + 1000 },
-  { name: "Temmuz", total: Math.floor(Math.random() * 5000) + 1000 },
-  { name: "Ağustos", total: Math.floor(Math.random() * 5000) + 1000 },
-  { name: "Eylül", total: Math.floor(Math.random() * 5000) + 1000 },
-  { name: "Ekim", total: Math.floor(Math.random() * 5000) + 1000 },
-  { name: "Kasım", total: Math.floor(Math.random() * 5000) + 1000 },
-  { name: "Aralık", total: Math.floor(Math.random() * 5000) + 1000 },
+const initialChartData = [
+  { name: "Ocak", total: 0 },
+  { name: "Şubat", total: 0 },
+  { name: "Mart", total: 0 },
+  { name: "Nisan", total: 0 },
+  { name: "Mayıs", total: 0 },
+  { name: "Haziran", total: 0 },
+  { name: "Temmuz", total: 0 },
+  { name: "Ağustos", total: 0 },
+  { name: "Eylül", total: 0 },
+  { name: "Ekim", total: 0 },
+  { name: "Kasım", total: 0 },
+  { name: "Aralık", total: 0 },
 ]
 
 // Data from maintenance page to make dashboard dynamic
@@ -55,6 +56,26 @@ const initialMalfunctions: Malfunction[] = [
 
 
 export default function DashboardPage() {
+  const [data, setData] = React.useState(initialChartData);
+
+  React.useEffect(() => {
+    const generatedData = [
+      { name: "Ocak", total: Math.floor(Math.random() * 5000) + 1000 },
+      { name: "Şubat", total: Math.floor(Math.random() * 5000) + 1000 },
+      { name: "Mart", total: Math.floor(Math.random() * 5000) + 1000 },
+      { name: "Nisan", total: Math.floor(Math.random() * 5000) + 1000 },
+      { name: "Mayıs", total: Math.floor(Math.random() * 5000) + 1000 },
+      { name: "Haziran", total: Math.floor(Math.random() * 5000) + 1000 },
+      { name: "Temmuz", total: Math.floor(Math.random() * 5000) + 1000 },
+      { name: "Ağustos", total: Math.floor(Math.random() * 5000) + 1000 },
+      { name: "Eylül", total: Math.floor(Math.random() * 5000) + 1000 },
+      { name: "Ekim", total: Math.floor(Math.random() * 5000) + 1000 },
+      { name: "Kasım", total: Math.floor(Math.random() * 5000) + 1000 },
+      { name: "Aralık", total: Math.floor(Math.random() * 5000) + 1000 },
+    ];
+    setData(generatedData);
+  }, []);
+
   const totalMachines = machineList.length;
   const openMalfunctions = initialMalfunctions.filter(m => m.status === 'Açık');
   const malfunctioningMachineNames = new Set(openMalfunctions.map(m => m.machine));
