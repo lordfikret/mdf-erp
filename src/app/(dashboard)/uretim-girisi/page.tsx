@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -28,9 +29,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { useToast } from "@/hooks/use-toast"
-
-// Simulating an operator user's assigned machines. In a real app, this would come from auth context.
-const operatorMachines = ["FMJ 1", "FMJ 2", "KOVAN PRES 1", "TIRNAK AÇMA 1", "KAPSÜL ÇAKMA 1"];
+import { machineList, userList } from "@/lib/data"
 
 type ProductionEntry = {
     id: number;
@@ -54,6 +53,21 @@ export default function UretimGirisiPage() {
     const [producedCount, setProducedCount] = React.useState("");
     const [scrapCount, setScrapCount] = React.useState("");
 
+    // Simulate getting the logged-in user. In a real app, this would come from an auth context.
+    // To test an Admin, you could use userList[0].
+    // To test an Operator, you could use userList[2].
+    const currentUser = userList[1]; // Simulating 'Ali Veli' (Yönetici) is logged in.
+
+    const getAvailableMachines = () => {
+        if (!currentUser) return [];
+        if (currentUser.role === 'Admin') {
+            return machineList;
+        }
+        return currentUser.assignedMachines;
+    }
+    
+    const availableMachines = getAvailableMachines();
+
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
 
@@ -71,7 +85,7 @@ export default function UretimGirisiPage() {
             machine: selectedMachine,
             produced: parseInt(producedCount, 10) || 0,
             scrap: parseInt(scrapCount, 10) || 0,
-            operator: "Ayşe Yılmaz", // Hardcoded for prototype
+            operator: currentUser.name, // Use the simulated user's name
             timestamp: new Date().toLocaleString('tr-TR'),
         };
 
@@ -114,7 +128,7 @@ export default function UretimGirisiPage() {
                                 <SelectValue placeholder="Makine Seçin" />
                             </SelectTrigger>
                             <SelectContent>
-                                {operatorMachines.map((machine) => (
+                                {availableMachines.map((machine) => (
                                     <SelectItem key={machine} value={machine}>
                                         {machine}
                                     </SelectItem>

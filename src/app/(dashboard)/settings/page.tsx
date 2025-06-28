@@ -48,51 +48,11 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { Badge } from "@/components/ui/badge"
-import { machineList } from "@/lib/data"
-
-type User = {
-  name: string;
-  email: string;
-  avatar: string;
-  fallback: string;
-  role: "Admin" | "Yönetici" | "Operatör";
-  lastLogin: string;
-  assignedMachines: string[];
-};
-
-const initialUsers: User[] = [
-  {
-    name: "Admin User",
-    email: "admin@example.com",
-    avatar: "https://placehold.co/40x40.png",
-    fallback: "AU",
-    role: "Admin",
-    lastLogin: "2 saat önce",
-    assignedMachines: machineList,
-  },
-  {
-    name: "Ali Veli",
-    email: "ali.veli@example.com",
-    avatar: "https://placehold.co/40x40.png",
-    fallback: "AV",
-    role: "Yönetici",
-    lastLogin: "5 saat önce",
-    assignedMachines: ["CUP 9MM", "CUP 5.56", "ÖRS 9MM", "ÖRS 5.56"],
-  },
-    {
-    name: "Ayşe Yılmaz",
-    email: "ayse.yilmaz@example.com",
-    avatar: "https://placehold.co/40x40.png",
-    fallback: "AY",
-    role: "Operatör",
-    lastLogin: "Dün",
-    assignedMachines: ["FMJ 1", "FMJ 2", "KOVAN PRES 1"],
-  },
-];
+import { machineList, userList, type User } from "@/lib/data"
 
 
 export default function SettingsPage() {
-  const [users, setUsers] = React.useState<User[]>(initialUsers);
+  const [users, setUsers] = React.useState<User[]>(userList);
   const [isAuthDialogOpen, setAuthDialogOpen] = React.useState(false);
   const [selectedUser, setSelectedUser] = React.useState<User | null>(null);
   const [tempAssignedMachines, setTempAssignedMachines] = React.useState<string[]>([]);

@@ -42,3 +42,43 @@ export const machineList = [
   "5.56 Kapsül Çakma",
   "5.56 Otomatik Dolum 1",
 ];
+
+export type User = {
+  name: string;
+  email: string;
+  avatar: string;
+  fallback: string;
+  role: "Admin" | "Yönetici" | "Operatör";
+  lastLogin: string;
+  assignedMachines: string[];
+};
+
+export const userList: User[] = [
+  {
+    name: "Admin User",
+    email: "admin@example.com",
+    avatar: "https://placehold.co/40x40.png",
+    fallback: "AU",
+    role: "Admin",
+    lastLogin: "2 saat önce",
+    assignedMachines: machineList,
+  },
+  {
+    name: "Ali Veli",
+    email: "ali.veli@example.com",
+    avatar: "https://placehold.co/40x40.png",
+    fallback: "AV",
+    role: "Yönetici",
+    lastLogin: "5 saat önce",
+    assignedMachines: ["CUP 9MM", "CUP 5.56", "ÖRS 9MM", "ÖRS 5.56"],
+  },
+    {
+    name: "Ayşe Yılmaz",
+    email: "ayse.yilmaz@example.com",
+    avatar: "https://placehold.co/40x40.png",
+    fallback: "AY",
+    role: "Operatör",
+    lastLogin: "Dün",
+    assignedMachines: ["FMJ 1", "FMJ 2", "KOVAN PRES 1"],
+  },
+];
