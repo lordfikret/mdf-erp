@@ -145,7 +145,7 @@ export default function MaintenancePage() {
                         <DropdownMenuContent align="end">
                           <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
                           <DropdownMenuItem onSelect={() => handleCloseMalfunction(malfunction.id)} disabled={malfunction.status === 'Kapalı'}>Arızayı Kapat</DropdownMenuItem>
-                          <DropdownMenuItem>çalımıyor</DropdownMenuItem>
+                          <DropdownMenuItem>Düzenle</DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>
