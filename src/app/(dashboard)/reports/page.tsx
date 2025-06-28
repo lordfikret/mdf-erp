@@ -46,6 +46,7 @@ const parseDate = (timestamp: string): Date | null => {
 export default function ReportsPage() {
   const { productionEntries } = useStore();
   const [date, setDate] = React.useState<DateRange | undefined>(undefined);
+  const [isPopoverOpen, setPopoverOpen] = React.useState(false);
 
   React.useEffect(() => {
     const to = new Date();
@@ -53,6 +54,13 @@ export default function ReportsPage() {
     from.setDate(to.getDate() - 1);
     setDate({ from, to });
   }, []);
+
+  const handleDateSelect = (selectedDate: DateRange | undefined) => {
+    setDate(selectedDate);
+    if (selectedDate?.from && selectedDate?.to) {
+      setPopoverOpen(false);
+    }
+  }
 
   const reportData = React.useMemo(() => {
     if (!date?.from) return [];
@@ -127,7 +135,7 @@ export default function ReportsPage() {
           </p>
         </div>
         <div className="flex gap-2">
-          <Popover>
+          <Popover open={isPopoverOpen} onOpenChange={setPopoverOpen}>
             <PopoverTrigger asChild>
               <Button
                 id="date"
@@ -158,7 +166,7 @@ export default function ReportsPage() {
                 mode="range"
                 defaultMonth={date?.from}
                 selected={date}
-                onSelect={setDate}
+                onSelect={handleDateSelect}
                 numberOfMonths={2}
                 locale={tr}
               />
