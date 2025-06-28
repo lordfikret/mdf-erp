@@ -8,6 +8,7 @@ import {
   BarChart3,
   MessageSquare,
   Settings,
+  ClipboardList,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,11 @@ const links = [
     name: "Makineler",
     href: "/machines",
     icon: Cog,
+  },
+  {
+    name: "İş Emirleri",
+    href: "/work-orders",
+    icon: ClipboardList,
   },
   {
     name: "Raporlar",
