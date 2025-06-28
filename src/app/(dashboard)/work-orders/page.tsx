@@ -45,7 +45,8 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Progress } from "@/components/ui/progress"
-import { machineList } from "@/lib/data"
+import { machineList, userList } from "@/lib/data"
+import { cn } from "@/lib/utils"
 
 type WorkOrder = { id: string; machine: string; target: number; produced: number; scrap: number; status: "Devam Ediyor" | "Tamamlandı" | "Bekliyor"; };
 
@@ -66,8 +67,13 @@ export default function WorkOrdersPage() {
     const [scrapCount, setScrapCount] = React.useState("");
 
     // State for new work order form
+    const [newOrderId, setNewOrderId] = React.useState("");
     const [newOrderMachine, setNewOrderMachine] = React.useState("");
     const [newOrderTarget, setNewOrderTarget] = React.useState("");
+
+    // Simulate logged in user to check roles. For demo purposes, we use Admin.
+    const currentUser = userList[0]; // Admin User
+    const canManage = currentUser.role === 'Admin' || currentUser.role === 'Yönetici';
 
     const handleEnterCountClick = (order: WorkOrder) => {
         setSelectedOrder(order);
@@ -95,14 +101,13 @@ export default function WorkOrdersPage() {
     };
 
     const handleCreateWorkOrder = () => {
-        if (!newOrderMachine || !newOrderTarget) {
+        if (!newOrderId || !newOrderMachine || !newOrderTarget) {
             alert("Lütfen tüm alanları doldurun.");
             return;
         }
 
-        const newId = `IE-${String(workOrders.length + 1).padStart(3, '0')}`;
         const newOrder: WorkOrder = {
-            id: newId,
+            id: newOrderId,
             machine: newOrderMachine,
             target: parseInt(newOrderTarget, 10),
             produced: 0,
@@ -112,6 +117,7 @@ export default function WorkOrdersPage() {
         
         setWorkOrders(prev => [newOrder, ...prev]);
         setCreateDialogOpen(false);
+        setNewOrderId("");
         setNewOrderMachine("");
         setNewOrderTarget("");
     };
@@ -120,6 +126,15 @@ export default function WorkOrdersPage() {
         setWorkOrders(prev => prev.map(order => {
           if (order.id === orderId) {
             return {...order, status: 'Tamamlandı', produced: order.target}
+          }
+          return order;
+        }));
+    };
+    
+    const handleReopenOrder = (orderId: string) => {
+        setWorkOrders(prev => prev.map(order => {
+          if (order.id === orderId) {
+            return {...order, status: 'Devam Ediyor'}
           }
           return order;
         }));
@@ -175,7 +190,13 @@ export default function WorkOrdersPage() {
                     </TableCell>
                     <TableCell>{order.scrap.toLocaleString()}</TableCell>
                     <TableCell>
-                      <Badge variant={order.status === "Tamamlandı" ? "default" : order.status === "Devam Ediyor" ? "secondary" : "outline"} className={order.status === "Devam Ediyor" ? "bg-blue-500 text-white" : ""}>
+                      <Badge
+                         variant={order.status === "Bekliyor" ? "outline" : "default"}
+                         className={cn({
+                            "bg-green-600 text-white hover:bg-green-600/80 border-transparent": order.status === "Tamamlandı",
+                            "bg-orange-500 text-white hover:bg-orange-500/80 border-transparent": order.status === "Devam Ediyor",
+                         })}
+                      >
                         {order.status}
                       </Badge>
                     </TableCell>
@@ -190,7 +211,15 @@ export default function WorkOrdersPage() {
                         <DropdownMenuContent align="end">
                           <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
                           <DropdownMenuItem onSelect={() => handleEnterCountClick(order)} disabled={order.status === 'Tamamlandı'}>Adet Gir</DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => handleCloseOrder(order.id)} disabled={order.status === 'Tamamlandı'}>İş Emrini Kapat</DropdownMenuItem>
+                          {order.status !== 'Tamamlandı' ? (
+                            <DropdownMenuItem onSelect={() => handleCloseOrder(order.id)} disabled={!canManage}>
+                              İş Emrini Kapat
+                            </DropdownMenuItem>
+                          ) : (
+                             <DropdownMenuItem onSelect={() => handleReopenOrder(order.id)} disabled={!canManage}>
+                              İş Emrini Geri Aç
+                            </DropdownMenuItem>
+                          )}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>
@@ -212,6 +241,12 @@ export default function WorkOrdersPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
+             <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="work-order-id" className="text-right">
+                İş Emri No
+              </Label>
+              <Input id="work-order-id" value={newOrderId} onChange={e => setNewOrderId(e.target.value)} placeholder="örn: IE-005" className="col-span-3" />
+            </div>
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="machine-create" className="text-right">
                 Makine
