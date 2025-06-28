@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { useStore, type Malfunction } from "@/lib/store"
+import { machineList } from "@/lib/data"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -43,27 +45,9 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { machineList } from "@/lib/data"
-
-type Malfunction = {
-    id: string;
-    machine: string;
-    description: string;
-    reporter: string;
-    priority: "Yüksek" | "Orta" | "Düşük";
-    status: "Açık" | "Kapalı";
-    date: string;
-};
-
-const initialMalfunctions: Malfunction[] = [
-    { id: "ARZ-001", machine: "FMJ 1", description: "Makine anormal ses çıkarıyor.", reporter: "Ali Veli", priority: "Yüksek", status: "Açık", date: "25.05.2024" },
-    { id: "ARZ-002", machine: "KAPSÜL ÇAKMA 1", description: "Sensör hatası veriyor, üretim durdu.", reporter: "Ayşe Fatma", priority: "Yüksek", status: "Açık", date: "25.05.2024" },
-    { id: "ARZ-003", machine: "KOVAN PRES 1", description: "Yağ sızıntısı var, acil kontrol edilmeli.", reporter: "Admin User", priority: "Orta", status: "Kapalı", date: "24.05.2024" },
-    { id: "ARZ-004", machine: "TIRNAK AÇMA 3", description: "Periyodik bakım zamanı geldi.", reporter: "Ali Veli", priority: "Düşük", status: "Açık", date: "23.05.2024" },
-]
 
 export default function MaintenancePage() {
-    const [malfunctions, setMalfunctions] = React.useState(initialMalfunctions);
+    const { malfunctions, addMalfunction, updateMalfunctionStatus } = useStore();
     const [isDialogOpen, setDialogOpen] = React.useState(false);
     const [selectedMachine, setSelectedMachine] = React.useState("all");
 
@@ -73,7 +57,7 @@ export default function MaintenancePage() {
     const [newMalfunctionDescription, setNewMalfunctionDescription] = React.useState("");
 
     const handleCloseMalfunction = (id: string) => {
-        setMalfunctions(prev => prev.map(m => m.id === id ? {...m, status: 'Kapalı'} : m))
+        updateMalfunctionStatus(id, 'Kapalı');
     }
 
     const handleCreateMalfunction = () => {
@@ -82,20 +66,12 @@ export default function MaintenancePage() {
             return;
         }
 
-        const newId = `ARZ-${String(malfunctions.length + 1).padStart(3, '0')}`;
-        const newDate = new Date().toLocaleDateString('tr-TR');
-
-        const newMalfunction: Malfunction = {
-            id: newId,
+        addMalfunction({
             machine: newMalfunctionMachine,
             description: newMalfunctionDescription,
             priority: newMalfunctionPriority as Malfunction['priority'],
-            status: "Açık",
-            reporter: "Admin User",
-            date: newDate,
-        };
+        });
 
-        setMalfunctions(prev => [newMalfunction, ...prev]);
         setDialogOpen(false);
         // Reset form
         setNewMalfunctionMachine("");

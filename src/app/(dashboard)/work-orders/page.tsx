@@ -1,7 +1,8 @@
 "use client"
 
 import * as React from "react"
-
+import { useStore, type WorkOrder } from "@/lib/store"
+import { machineList } from "@/lib/data"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -45,22 +46,11 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Progress } from "@/components/ui/progress"
-import { machineList, userList } from "@/lib/data"
 import { cn } from "@/lib/utils"
 import { Textarea } from "@/components/ui/textarea"
 
-type WorkOrder = { id: string; machine: string; description: string; target: number; produced: number; scrap: number; status: "Devam Ediyor" | "Tamamlandı" | "Bekliyor"; };
-
-const initialWorkOrders: WorkOrder[] = [
-  { id: "IE-001", machine: "CUP 9MM", description: "Haftalık üretim hedefi", target: 5000, produced: 2500, scrap: 50, status: "Devam Ediyor" },
-  { id: "IE-002", machine: "ÖRS 5.56", description: "Acil sevkiyat", target: 10000, produced: 10000, scrap: 120, status: "Tamamlandı" },
-  { id: "IE-003", machine: "KOVAN PRES 1", description: "Yeni ürün denemesi", target: 2000, produced: 800, scrap: 15, status: "Devam Ediyor" },
-  { id: "IE-004", machine: "TIRNAK AÇMA 1", description: "Stok tamamlama", target: 7500, produced: 0, scrap: 0, status: "Bekliyor" },
-];
-
-
 export default function WorkOrdersPage() {
-    const [workOrders, setWorkOrders] = React.useState(initialWorkOrders);
+    const { workOrders, addWorkOrder, updateWorkOrderCount, updateWorkOrderStatus, currentUser } = useStore();
     const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);
     const [isEnterCountDialogOpen, setEnterCountDialogOpen] = React.useState(false);
     const [selectedOrder, setSelectedOrder] = React.useState<WorkOrder | null>(null);
@@ -73,8 +63,6 @@ export default function WorkOrdersPage() {
     const [newOrderTarget, setNewOrderTarget] = React.useState("");
     const [newOrderDescription, setNewOrderDescription] = React.useState("");
 
-    // Simulate logged in user to check roles. For demo purposes, we use Admin.
-    const currentUser = userList[0]; // Admin User
     const canManage = currentUser.role === 'Admin' || currentUser.role === 'Yönetici';
 
     const handleEnterCountClick = (order: WorkOrder) => {
@@ -90,15 +78,7 @@ export default function WorkOrdersPage() {
         const producedToAdd = parseInt(producedCount, 10) || 0;
         const scrapToAdd = parseInt(scrapCount, 10) || 0;
 
-        setWorkOrders(prev => prev.map(order => {
-            if (order.id === selectedOrder.id) {
-                const newProduced = order.produced + producedToAdd;
-                const newScrap = order.scrap + scrapToAdd;
-                const newStatus = newProduced >= order.target ? 'Tamamlandı' : (newProduced > 0 ? 'Devam Ediyor' : 'Bekliyor');
-                return { ...order, produced: Math.min(newProduced, order.target), scrap: newScrap, status: newStatus };
-            }
-            return order;
-        }));
+        updateWorkOrderCount(selectedOrder.id, producedToAdd, scrapToAdd);
         setEnterCountDialogOpen(false);
     };
 
@@ -108,17 +88,13 @@ export default function WorkOrdersPage() {
             return;
         }
 
-        const newOrder: WorkOrder = {
+        addWorkOrder({
             id: newOrderId,
             machine: newOrderMachine,
             description: newOrderDescription,
             target: parseInt(newOrderTarget, 10),
-            produced: 0,
-            scrap: 0,
-            status: "Bekliyor"
-        };
+        });
         
-        setWorkOrders(prev => [newOrder, ...prev]);
         setCreateDialogOpen(false);
         setNewOrderId("");
         setNewOrderMachine("");
@@ -127,21 +103,11 @@ export default function WorkOrdersPage() {
     };
 
     const handleCloseOrder = (orderId: string) => {
-        setWorkOrders(prev => prev.map(order => {
-          if (order.id === orderId) {
-            return {...order, status: 'Tamamlandı', produced: order.target}
-          }
-          return order;
-        }));
+        updateWorkOrderStatus(orderId, 'Tamamlandı');
     };
     
     const handleReopenOrder = (orderId: string) => {
-        setWorkOrders(prev => prev.map(order => {
-          if (order.id === orderId) {
-            return {...order, status: 'Devam Ediyor'}
-          }
-          return order;
-        }));
+        updateWorkOrderStatus(orderId, 'Devam Ediyor');
     };
 
   return (

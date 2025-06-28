@@ -82,3 +82,48 @@ export const userList: User[] = [
     assignedMachines: ["FMJ 1", "FMJ 2", "KOVAN PRES 1"],
   },
 ];
+
+export type Malfunction = {
+    id: string;
+    machine: string;
+    description: string;
+    reporter: string;
+    priority: "Yüksek" | "Orta" | "Düşük";
+    status: "Açık" | "Kapalı";
+    date: string;
+};
+
+export const initialMalfunctions: Malfunction[] = [
+    { id: "ARZ-001", machine: "FMJ 1", description: "Makine anormal ses çıkarıyor.", reporter: "Ali Veli", priority: "Yüksek", status: "Açık", date: "25.05.2024" },
+    { id: "ARZ-002", machine: "KAPSÜL ÇAKMA 1", description: "Sensör hatası veriyor, üretim durdu.", reporter: "Ayşe Fatma", priority: "Yüksek", status: "Açık", date: "25.05.2024" },
+    { id: "ARZ-003", machine: "KOVAN PRES 1", description: "Yağ sızıntısı var, acil kontrol edilmeli.", reporter: "Admin User", priority: "Orta", status: "Kapalı", date: "24.05.2024" },
+    { id: "ARZ-004", machine: "TIRNAK AÇMA 3", description: "Periyodik bakım zamanı geldi.", reporter: "Ali Veli", priority: "Düşük", status: "Açık", date: "23.05.2024" },
+    { id: "ARZ-005", machine: "ÖRS 5.56", description: "Bakım gerekiyor", reporter: "Admin User", priority: "Orta", status: "Açık", date: "26.05.2024" },
+    { id: "ARZ-006", machine: "KAPSÜL ÇAKMA 2", description: "Acil durdurma butonu çalışmıyor", reporter: "Ayşe Fatma", priority: "Yüksek", status: "Açık", date: "26.05.2024" },
+];
+
+
+export type WorkOrder = { id: string; machine: string; description: string; target: number; produced: number; scrap: number; status: "Devam Ediyor" | "Tamamlandı" | "Bekliyor"; };
+
+export const initialWorkOrders: WorkOrder[] = [
+  { id: "IE-001", machine: "CUP 9MM", description: "Haftalık üretim hedefi", target: 5000, produced: 2500, scrap: 50, status: "Devam Ediyor" },
+  { id: "IE-002", machine: "ÖRS 5.56", description: "Acil sevkiyat", target: 10000, produced: 10000, scrap: 120, status: "Tamamlandı" },
+  { id: "IE-003", machine: "KOVAN PRES 1", description: "Yeni ürün denemesi", target: 2000, produced: 800, scrap: 15, status: "Devam Ediyor" },
+  { id: "IE-004", machine: "TIRNAK AÇMA 1", description: "Stok tamamlama", target: 7500, produced: 0, scrap: 0, status: "Bekliyor" },
+];
+
+
+export type ProductionEntry = {
+    id: number;
+    machine: string;
+    produced: number;
+    scrap: number;
+    operator: string;
+    timestamp: string;
+};
+
+export const initialProductionEntries: ProductionEntry[] = [
+    { id: 1, machine: "FMJ 1", produced: 1500, scrap: 25, operator: "Ayşe Yılmaz", timestamp: "26.05.2024 14:30" },
+    { id: 2, machine: "KOVAN PRES 1", produced: 2200, scrap: 40, operator: "Ayşe Yılmaz", timestamp: "26.05.2024 11:15" },
+    { id: 3, machine: "FMJ 2", produced: 800, scrap: 10, operator: "Ayşe Yılmaz", timestamp: "25.05.2024 16:00" },
+];

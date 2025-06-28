@@ -3,6 +3,7 @@
 import * as React from "react"
 import { useRouter } from "next/navigation"
 import { MoreHorizontal, PlusCircle } from "lucide-react"
+import { useStore, type Machine } from "@/lib/store"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -47,45 +48,10 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
-import { machineList } from "@/lib/data"
-
-// Data from maintenance page to make dashboard dynamic
-type Malfunction = {
-    id: string;
-    machine: string;
-    description: string;
-    reporter: string;
-    priority: "Yüksek" | "Orta" | "Düşük";
-    status: "Açık" | "Kapalı";
-    date: string;
-};
-
-const initialMalfunctions: Malfunction[] = [
-    { id: "ARZ-001", machine: "FMJ 1", description: "Makine anormal ses çıkarıyor.", reporter: "Ali Veli", priority: "Yüksek", status: "Açık", date: "25.05.2024" },
-    { id: "ARZ-002", machine: "KAPSÜL ÇAKMA 1", description: "Sensör hatası veriyor, üretim durdu.", reporter: "Ayşe Fatma", priority: "Yüksek", status: "Açık", date: "25.05.2024" },
-    { id: "ARZ-003", machine: "KOVAN PRES 1", description: "Yağ sızıntısı var, acil kontrol edilmeli.", reporter: "Admin User", priority: "Orta", status: "Kapalı", date: "24.05.2024" },
-    { id: "ARZ-004", machine: "TIRNAK AÇMA 3", description: "Periyodik bakım zamanı geldi.", reporter: "Ali Veli", priority: "Düşük", status: "Açık", date: "23.05.2024" },
-    { id: "ARZ-005", machine: "ÖRS 5.56", description: "Bakım gerekiyor", reporter: "Admin User", priority: "Orta", status: "Açık", date: "26.05.2024" },
-    { id: "ARZ-006", machine: "KAPSÜL ÇAKMA 2", description: "Acil durdurma butonu çalışmıyor", reporter: "Ayşe Fatma", priority: "Yüksek", status: "Açık", date: "26.05.2024" },
-];
-
-type Machine = { name: string; model: string; status: "Aktif" | "Bakımda"; activity: string; };
 
 export default function MachinesPage() {
   const router = useRouter();
-
-  const malfunctioningMachineNames = new Set(
-    initialMalfunctions.filter(m => m.status === 'Açık').map(m => m.machine)
-  );
-
-  const initialMachineData: Machine[] = machineList.map((machineName, index) => ({
-      name: machineName,
-      model: `Model ${String.fromCharCode(65 + (index % 15))}`, // Mock model
-      status: malfunctioningMachineNames.has(machineName) ? "Bakımda" : "Aktif",
-      activity: `${index + 1} saat önce`, // Mock activity
-  }));
-  
-  const [machines, setMachines] = React.useState<Machine[]>(initialMachineData);
+  const { machines, addMachine, deleteMachine } = useStore();
   const [isDialogOpen, setDialogOpen] = React.useState(false);
   
   const [newMachineName, setNewMachineName] = React.useState("");
@@ -97,21 +63,20 @@ export default function MachinesPage() {
         alert("Lütfen tüm alanları doldurun.");
         return;
     }
-    const newMachine: Machine = {
+    const newMachine: Omit<Machine, 'activity'> = {
         name: newMachineName,
         model: newMachineModel,
         status: newMachineStatus as Machine["status"],
-        activity: "Şimdi eklendi",
     };
-    setMachines(prev => [newMachine, ...prev]);
+    addMachine(newMachine);
     setDialogOpen(false);
     setNewMachineName("");
     setNewMachineModel("");
     setNewMachineStatus("");
   };
 
-  const handleDeleteMachine = (machineName: string) => {
-    setMachines(prev => prev.filter(machine => machine.name !== machineName));
+  const handleDelete = (machineName: string) => {
+    deleteMachine(machineName);
   }
   
   const handleReportMalfunction = () => {
@@ -232,7 +197,7 @@ export default function MachinesPage() {
                             </AlertDialogHeader>
                             <AlertDialogFooter>
                                 <AlertDialogCancel>İptal</AlertDialogCancel>
-                                <AlertDialogAction onClick={() => handleDeleteMachine(machine.name)}>Sil</AlertDialogAction>
+                                <AlertDialogAction onClick={() => handleDelete(machine.name)}>Sil</AlertDialogAction>
                             </AlertDialogFooter>
                         </AlertDialogContent>
                     </AlertDialog>

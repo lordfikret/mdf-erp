@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Cog, BarChart3, FileText, PiggyBank } from "lucide-react"
 import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis } from "recharts"
+import { useStore } from "@/lib/store"
 
 import {
   Card,
@@ -19,7 +20,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { machineList } from "@/lib/data"
 
 const initialChartData = [
   { name: "Ocak", total: 0 },
@@ -36,51 +36,26 @@ const initialChartData = [
   { name: "Aralık", total: 0 },
 ]
 
-// Data from maintenance page to make dashboard dynamic
-type Malfunction = {
-    id: string;
-    machine: string;
-    description: string;
-    reporter: string;
-    priority: "Yüksek" | "Orta" | "Düşük";
-    status: "Açık" | "Kapalı";
-    date: string;
-};
-
-const initialMalfunctions: Malfunction[] = [
-    { id: "ARZ-001", machine: "FMJ 1", description: "Makine anormal ses çıkarıyor.", reporter: "Ali Veli", priority: "Yüksek", status: "Açık", date: "25.05.2024" },
-    { id: "ARZ-002", machine: "KAPSÜL ÇAKMA 1", description: "Sensör hatası veriyor, üretim durdu.", reporter: "Ayşe Fatma", priority: "Yüksek", status: "Açık", date: "25.05.2024" },
-    { id: "ARZ-003", machine: "KOVAN PRES 1", description: "Yağ sızıntısı var, acil kontrol edilmeli.", reporter: "Admin User", priority: "Orta", status: "Kapalı", date: "24.05.2024" },
-    { id: "ARZ-004", machine: "TIRNAK AÇMA 3", description: "Periyodik bakım zamanı geldi.", reporter: "Ali Veli", priority: "Düşük", status: "Açık", date: "23.05.2024" },
-]
-
-
 export default function DashboardPage() {
+  const { machines, malfunctions, productionEntries } = useStore();
   const [data, setData] = React.useState(initialChartData);
 
   React.useEffect(() => {
-    const generatedData = [
-      { name: "Ocak", total: Math.floor(Math.random() * 5000) + 1000 },
-      { name: "Şubat", total: Math.floor(Math.random() * 5000) + 1000 },
-      { name: "Mart", total: Math.floor(Math.random() * 5000) + 1000 },
-      { name: "Nisan", total: Math.floor(Math.random() * 5000) + 1000 },
-      { name: "Mayıs", total: Math.floor(Math.random() * 5000) + 1000 },
-      { name: "Haziran", total: Math.floor(Math.random() * 5000) + 1000 },
-      { name: "Temmuz", total: Math.floor(Math.random() * 5000) + 1000 },
-      { name: "Ağustos", total: Math.floor(Math.random() * 5000) + 1000 },
-      { name: "Eylül", total: Math.floor(Math.random() * 5000) + 1000 },
-      { name: "Ekim", total: Math.floor(Math.random() * 5000) + 1000 },
-      { name: "Kasım", total: Math.floor(Math.random() * 5000) + 1000 },
-      { name: "Aralık", total: Math.floor(Math.random() * 5000) + 1000 },
-    ];
+    // This should run only on the client to avoid hydration errors
+    const generatedData = initialChartData.map(month => ({
+      ...month,
+      total: Math.floor(Math.random() * 5000) + 1000
+    }));
     setData(generatedData);
   }, []);
 
-  const totalMachines = machineList.length;
-  const openMalfunctions = initialMalfunctions.filter(m => m.status === 'Açık');
+  const totalMachines = machines.length;
+  const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
   const malfunctioningMachineNames = new Set(openMalfunctions.map(m => m.machine));
   const activeMachinesCount = totalMachines - malfunctioningMachineNames.size;
   
+  const recentEntries = productionEntries.slice(0, 4);
+
   return (
     <div className="flex flex-col gap-8">
        <div>
@@ -170,7 +145,7 @@ export default function DashboardPage() {
           <CardHeader>
             <CardTitle>Son Veri Girişleri</CardTitle>
             <CardDescription>
-              Bu ay 5 makineden veri girişi yapıldı.
+              Bu ay {productionEntries.length} makineden veri girişi yapıldı.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -183,46 +158,18 @@ export default function DashboardPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                <TableRow>
-                  <TableCell>
-                    <div className="font-medium">CNC Torna 1</div>
-                    <div className="text-sm text-muted-foreground">
-                      Operatör: Ali Veli
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-right">2,500</TableCell>
-                  <TableCell className="text-right">24.05.2024</TableCell>
-                </TableRow>
-                 <TableRow>
-                  <TableCell>
-                    <div className="font-medium">Pres Makinesi 3</div>
-                    <div className="text-sm text-muted-foreground">
-                      Operatör: Ayşe Fatma
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-right">1,200</TableCell>
-                  <TableCell className="text-right">24.05.2024</TableCell>
-                </TableRow>
-                 <TableRow>
-                  <TableCell>
-                    <div className="font-medium">Lazer Kesim</div>
-                    <div className="text-sm text-muted-foreground">
-                      Operatör: John Doe
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-right">800</TableCell>
-                  <TableCell className="text-right">23.05.2024</TableCell>
-                </TableRow>
-                 <TableRow>
-                  <TableCell>
-                    <div className="font-medium">Abkant Pres</div>
-                    <div className="text-sm text-muted-foreground">
-                      Operatör: Jane Doe
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-right">3,500</TableCell>
-                  <TableCell className="text-right">22.05.2024</TableCell>
-                </TableRow>
+                {recentEntries.map((entry) => (
+                    <TableRow key={entry.id}>
+                    <TableCell>
+                        <div className="font-medium">{entry.machine}</div>
+                        <div className="text-sm text-muted-foreground">
+                        Operatör: {entry.operator}
+                        </div>
+                    </TableCell>
+                    <TableCell className="text-right">{entry.produced.toLocaleString('tr-TR')}</TableCell>
+                    <TableCell className="text-right">{entry.timestamp.split(' ')[0]}</TableCell>
+                    </TableRow>
+                ))}
               </TableBody>
             </Table>
           </CardContent>

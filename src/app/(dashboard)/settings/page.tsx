@@ -2,6 +2,8 @@
 "use client"
 
 import * as React from "react"
+import { useStore, type User } from "@/lib/store"
+import { machineList } from "@/lib/data"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -48,11 +50,9 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { Badge } from "@/components/ui/badge"
-import { machineList, userList, type User } from "@/lib/data"
-
 
 export default function SettingsPage() {
-  const [users, setUsers] = React.useState<User[]>(userList);
+  const { users, addUser, updateUserRole, updateUserMachineAuth } = useStore();
   const [isAuthDialogOpen, setAuthDialogOpen] = React.useState(false);
   const [selectedUser, setSelectedUser] = React.useState<User | null>(null);
   const [tempAssignedMachines, setTempAssignedMachines] = React.useState<string[]>([]);
@@ -63,7 +63,7 @@ export default function SettingsPage() {
   const [newUserRole, setNewUserRole] = React.useState<User['role'] | "">("");
 
   const handleRoleChange = (email: string, newRole: User['role']) => {
-    setUsers(users.map(user => user.email === email ? { ...user, role: newRole } : user));
+    updateUserRole(email, newRole);
   };
 
   const handleOpenAuthDialog = (user: User) => {
@@ -80,11 +80,7 @@ export default function SettingsPage() {
 
   const handleSaveMachineAuth = () => {
     if (!selectedUser) return;
-    setUsers(users.map(user => 
-        user.email === selectedUser.email 
-        ? { ...user, assignedMachines: tempAssignedMachines } 
-        : user
-    ));
+    updateUserMachineAuth(selectedUser.email, tempAssignedMachines);
     setAuthDialogOpen(false);
     setSelectedUser(null);
     setTempAssignedMachines([]);
@@ -95,16 +91,11 @@ export default function SettingsPage() {
       alert("Lütfen tüm alanları doldurun.");
       return;
     }
-    const newUser: User = {
+    addUser({
       name: newUserName,
       email: newUserEmail,
       role: newUserRole as User['role'],
-      avatar: "https://placehold.co/40x40.png",
-      fallback: newUserName.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
-      lastLogin: "Şimdi",
-      assignedMachines: [],
-    };
-    setUsers(prev => [...prev, newUser]);
+    });
     setNewUserDialogOpen(false);
     // Reset form
     setNewUserName("");

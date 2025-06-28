@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { useStore, type ProductionEntry } from "@/lib/store"
+import { machineList } from "@/lib/data"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -28,7 +30,6 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { useToast } from "@/hooks/use-toast"
-import { machineList, userList } from "@/lib/data"
 import {
   Dialog,
   DialogContent,
@@ -38,24 +39,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 
-type ProductionEntry = {
-    id: number;
-    machine: string;
-    produced: number;
-    scrap: number;
-    operator: string;
-    timestamp: string;
-};
-
-const initialEntries: ProductionEntry[] = [
-    { id: 1, machine: "FMJ 1", produced: 1500, scrap: 25, operator: "Ayşe Yılmaz", timestamp: "26.05.2024 14:30" },
-    { id: 2, machine: "KOVAN PRES 1", produced: 2200, scrap: 40, operator: "Ayşe Yılmaz", timestamp: "26.05.2024 11:15" },
-    { id: 3, machine: "FMJ 2", produced: 800, scrap: 10, operator: "Ayşe Yılmaz", timestamp: "25.05.2024 16:00" },
-]
-
 export default function UretimGirisiPage() {
+    const { 
+        productionEntries, 
+        addProductionEntry, 
+        updateProductionEntry, 
+        currentUser 
+    } = useStore();
     const { toast } = useToast();
-    const [entries, setEntries] = React.useState<ProductionEntry[]>(initialEntries);
     const [selectedMachine, setSelectedMachine] = React.useState("");
     const [producedCount, setProducedCount] = React.useState("");
     const [scrapCount, setScrapCount] = React.useState("");
@@ -66,11 +57,7 @@ export default function UretimGirisiPage() {
     const [editProduced, setEditProduced] = React.useState("");
     const [editScrap, setEditScrap] = React.useState("");
 
-
-    // Simulate getting the logged-in user. In a real app, this would come from an auth context.
-    const currentUser = userList[0]; // Simulating 'Admin User' to test edit functionality.
     const canManage = currentUser.role === 'Admin' || currentUser.role === 'Yönetici';
-
 
     const getAvailableMachines = () => {
         if (!currentUser) return [];
@@ -94,16 +81,11 @@ export default function UretimGirisiPage() {
             return;
         }
 
-        const newEntry: ProductionEntry = {
-            id: Date.now(),
+        addProductionEntry({
             machine: selectedMachine,
             produced: parseInt(producedCount, 10) || 0,
             scrap: parseInt(scrapCount, 10) || 0,
-            operator: currentUser.name, // Use the simulated user's name
-            timestamp: new Date().toLocaleString('tr-TR'),
-        };
-
-        setEntries(prev => [newEntry, ...prev]);
+        });
 
         // Reset form
         setSelectedMachine("");
@@ -126,15 +108,10 @@ export default function UretimGirisiPage() {
     const handleSaveChanges = () => {
         if (!selectedEntry) return;
 
-        setEntries(prev => prev.map(entry => 
-            entry.id === selectedEntry.id 
-            ? { 
-                ...entry, 
-                produced: parseInt(editProduced, 10) || 0, 
-                scrap: parseInt(editScrap, 10) || 0,
-              } 
-            : entry
-        ));
+        updateProductionEntry(selectedEntry.id, {
+            produced: parseInt(editProduced, 10) || 0, 
+            scrap: parseInt(editScrap, 10) || 0,
+        });
         
         setEditDialogOpen(false);
         setSelectedEntry(null);
@@ -227,7 +204,7 @@ export default function UretimGirisiPage() {
                           </TableRow>
                       </TableHeader>
                       <TableBody>
-                          {entries.slice(0, 10).map((entry) => (
+                          {productionEntries.slice(0, 10).map((entry) => (
                               <TableRow key={entry.id}>
                                   <TableCell className="font-medium">{entry.machine}</TableCell>
                                   <TableCell>{entry.operator}</TableCell>
