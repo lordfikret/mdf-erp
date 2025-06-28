@@ -1,4 +1,3 @@
-
 "use client"
 
 import * as React from "react"
@@ -127,7 +126,7 @@ export default function MaintenancePage() {
                         <DropdownMenuContent align="end">
                           <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
                           <DropdownMenuItem onSelect={() => handleCloseMalfunction(malfunction.id)} disabled={malfunction.status === 'Kapalı'}>Arızayı Kapat</DropdownMenuItem>
-                          <DropdownMenuItem>Detayları Görüntüle</DropdownMenuItem>
+                          <DropdownMenuItem>çalımıyor</DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>
