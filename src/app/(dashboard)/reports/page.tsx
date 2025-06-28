@@ -6,6 +6,7 @@ import { tr } from "date-fns/locale"
 import { Calendar as CalendarIcon, Download } from "lucide-react"
 import { DateRange } from "react-day-picker"
 import * as XLSX from "xlsx"
+import { useStore } from "@/lib/store"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -31,31 +32,69 @@ import {
   TableRow,
 } from "@/components/ui/table"
 
-const reportData = [
-    { name: "CUP 9MM", quantity: "1,222,450", scrap: "1.2%", efficiency: "95%" },
-    { name: "ÖRS 5.56", quantity: "815,120", scrap: "0.8%", efficiency: "98%" },
-    { name: "KOVAN PRES 1", quantity: "98,900", scrap: "0.5%", efficiency: "99%" },
-    { name: "KAPSÜL ÇAKMA 3", quantity: "1,331,800", scrap: "2.1%", efficiency: "92%" },
-    { name: "OTOMATİK DOLUM 1", quantity: "2,055,600", scrap: "3.5%", efficiency: "90%" },
-];
+const parseDate = (timestamp: string): Date | null => {
+  try {
+    const datePart = timestamp.split(" ")[0];
+    const [day, month, year] = datePart.split(".").map(Number);
+    if (isNaN(day) || isNaN(month) || isNaN(year)) return null;
+    return new Date(year, month - 1, day);
+  } catch (e) {
+    return null;
+  }
+};
 
 export default function ReportsPage() {
+  const { productionEntries } = useStore();
   const [date, setDate] = React.useState<DateRange | undefined>({
-    from: new Date(2024, 0, 20),
-    to: undefined,
+    from: new Date(new Date().getFullYear(), 0, 1),
+    to: new Date(),
   })
 
-  React.useEffect(() => {
-    // This needs to run only on the client to avoid hydration errors
-    setDate((prev) => ({...prev, to: new Date()}));
-  }, []);
+  const reportData = React.useMemo(() => {
+    const filteredEntries = productionEntries.filter(entry => {
+        if (!date?.from) return true;
+        const entryDate = parseDate(entry.timestamp);
+        if (!entryDate) return false;
+        
+        const from = new Date(date.from);
+        from.setHours(0, 0, 0, 0);
+
+        if (!date.to) {
+            return entryDate.getTime() === from.getTime();
+        }
+
+        const to = new Date(date.to);
+        to.setHours(0, 0, 0, 0);
+        return entryDate >= from && entryDate <= to;
+    });
+
+    const aggregation: { [key: string]: { name: string; quantity: number; scrap: number } } = {};
+
+    filteredEntries.forEach(entry => {
+        if (!aggregation[entry.machine]) {
+            aggregation[entry.machine] = { name: entry.machine, quantity: 0, scrap: 0 };
+        }
+        aggregation[entry.machine].quantity += entry.produced;
+        aggregation[entry.machine].scrap += entry.scrap;
+    });
+
+    return Object.values(aggregation).map(item => {
+        const total = item.quantity + item.scrap;
+        const efficiency = total > 0 ? ((item.quantity / total) * 100) : 0;
+        return {
+            name: item.name,
+            quantity: item.quantity,
+            scrap: item.scrap,
+            efficiency: efficiency.toFixed(1) + '%',
+        };
+    });
+  }, [productionEntries, date]);
   
   const handleExport = () => {
-    // Map data to Turkish headers for the Excel file
     const dataToExport = reportData.map(item => ({
       "Makine": item.name,
       "Üretilen Adet": item.quantity,
-      "Fire Oranı": item.scrap,
+      "Fire Adedi": item.scrap,
       "Verimlilik": item.efficiency,
     }));
 
@@ -63,12 +102,11 @@ export default function ReportsPage() {
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, "Üretim Raporu");
     
-    // Set column widths for better readability
     worksheet["!cols"] = [
-      { wch: 25 }, // Makine
-      { wch: 15 }, // Üretilen Adet
-      { wch: 15 }, // Fire Oranı
-      { wch: 15 }, // Verimlilik
+      { wch: 25 },
+      { wch: 15 },
+      { wch: 15 },
+      { wch: 15 },
     ];
     
     XLSX.writeFile(workbook, "UretimRaporu.xlsx");
@@ -130,9 +168,9 @@ export default function ReportsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Aylık Üretim Raporu</CardTitle>
+          <CardTitle>Üretim Raporu</CardTitle>
           <CardDescription>
-            Seçilen tarih aralığındaki üretim verileri.
+            Seçilen tarih aralığındaki makine bazlı üretim verileri.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -141,7 +179,7 @@ export default function ReportsPage() {
               <TableRow>
                 <TableHead>Makine</TableHead>
                 <TableHead className="text-right">Üretilen Adet</TableHead>
-                <TableHead className="text-right">Fire Oranı</TableHead>
+                <TableHead className="text-right">Fire Adedi</TableHead>
                 <TableHead className="text-right">Verimlilik</TableHead>
               </TableRow>
             </TableHeader>
@@ -149,8 +187,8 @@ export default function ReportsPage() {
               {reportData.map((item) => (
                 <TableRow key={item.name}>
                   <TableCell className="font-medium">{item.name}</TableCell>
-                  <TableCell className="text-right">{item.quantity}</TableCell>
-                  <TableCell className="text-right">{item.scrap}</TableCell>
+                  <TableCell className="text-right">{item.quantity.toLocaleString('tr-TR')}</TableCell>
+                  <TableCell className="text-right">{item.scrap.toLocaleString('tr-TR')}</TableCell>
                   <TableCell className="text-right text-primary font-semibold">{item.efficiency}</TableCell>
                 </TableRow>
               ))}

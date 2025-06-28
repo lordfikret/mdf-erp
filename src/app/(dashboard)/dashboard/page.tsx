@@ -21,33 +21,50 @@ import {
   TableRow,
 } from "@/components/ui/table"
 
-const initialChartData = [
-  { name: "Ocak", total: 0 },
-  { name: "Şubat", total: 0 },
-  { name: "Mart", total: 0 },
-  { name: "Nisan", total: 0 },
-  { name: "Mayıs", total: 0 },
-  { name: "Haziran", total: 0 },
-  { name: "Temmuz", total: 0 },
-  { name: "Ağustos", total: 0 },
-  { name: "Eylül", total: 0 },
-  { name: "Ekim", total: 0 },
-  { name: "Kasım", total: 0 },
-  { name: "Aralık", total: 0 },
-]
+const monthNames = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
+
+const initialChartData = monthNames.map(name => ({ name, total: 0 }));
 
 export default function DashboardPage() {
   const { machines, malfunctions, productionEntries } = useStore();
-  const [data, setData] = React.useState(initialChartData);
 
-  React.useEffect(() => {
-    // This should run only on the client to avoid hydration errors
-    const generatedData = initialChartData.map(month => ({
-      ...month,
-      total: Math.floor(Math.random() * 5000) + 1000
-    }));
-    setData(generatedData);
-  }, []);
+  const totalProduction = React.useMemo(() =>
+    productionEntries.reduce((acc, entry) => acc + entry.produced, 0),
+    [productionEntries]
+  );
+
+  const totalScrap = React.useMemo(() =>
+    productionEntries.reduce((acc, entry) => acc + entry.scrap, 0),
+    [productionEntries]
+  );
+
+  const efficiencyRate = React.useMemo(() => {
+    const total = totalProduction + totalScrap;
+    if (total === 0) return 0;
+    return (totalProduction / total) * 100;
+  }, [totalProduction, totalScrap]);
+
+
+  const chartData = React.useMemo(() => {
+    const monthlyData = [...initialChartData].map(item => ({...item}));
+
+    productionEntries.forEach(entry => {
+      try {
+        const dateParts = entry.timestamp.split(' ')[0].split('.');
+        if (dateParts.length === 3) {
+            const month = parseInt(dateParts[1], 10) - 1;
+            if (month >= 0 && month < 12) {
+            monthlyData[month].total += entry.produced;
+            }
+        }
+      } catch (e) {
+        console.error("Error parsing date for chart:", entry.timestamp);
+      }
+    });
+
+    return monthlyData;
+  }, [productionEntries]);
+
 
   const totalMachines = machines.length;
   const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
@@ -71,9 +88,9 @@ export default function DashboardPage() {
             <PiggyBank className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">45,231 Adet</div>
+            <div className="text-2xl font-bold">{totalProduction.toLocaleString('tr-TR')} Adet</div>
             <p className="text-xs text-muted-foreground">
-              +20.1% geçen aydan
+              Tüm zamanlar
             </p>
           </CardContent>
         </Card>
@@ -95,9 +112,9 @@ export default function DashboardPage() {
             <BarChart3 className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">92.7%</div>
+            <div className="text-2xl font-bold">{efficiencyRate.toFixed(1)}%</div>
             <p className="text-xs text-muted-foreground">
-              +19% geçen aydan
+             (Üretim / (Üretim + Hurda))
             </p>
           </CardContent>
         </Card>
@@ -121,7 +138,7 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent className="pl-2">
             <ResponsiveContainer width="100%" height={350}>
-              <BarChart data={data}>
+              <BarChart data={chartData}>
                 <XAxis
                   dataKey="name"
                   stroke="hsl(var(--muted-foreground))"
@@ -134,7 +151,7 @@ export default function DashboardPage() {
                   fontSize={12}
                   tickLine={false}
                   axisLine={false}
-                  tickFormatter={(value) => `${value}`}
+                  tickFormatter={(value) => `${value.toLocaleString('tr-TR')}`}
                 />
                 <Bar dataKey="total" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
               </BarChart>
@@ -145,7 +162,7 @@ export default function DashboardPage() {
           <CardHeader>
             <CardTitle>Son Veri Girişleri</CardTitle>
             <CardDescription>
-              Bu ay {productionEntries.length} makineden veri girişi yapıldı.
+              Sisteme girilmiş en son {recentEntries.length} kayıt.
             </CardDescription>
           </CardHeader>
           <CardContent>
