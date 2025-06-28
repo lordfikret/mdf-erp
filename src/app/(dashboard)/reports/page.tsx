@@ -30,6 +30,14 @@ import {
   TableRow,
 } from "@/components/ui/table"
 
+const reportData = [
+    { name: "CUP 9MM", quantity: "1,222,450", scrap: "1.2%", efficiency: "95%" },
+    { name: "ÖRS 5.56", quantity: "815,120", scrap: "0.8%", efficiency: "98%" },
+    { name: "KOVAN PRES 1", quantity: "98,900", scrap: "0.5%", efficiency: "99%" },
+    { name: "KAPSÜL ÇAKMA 3", quantity: "1,331,800", scrap: "2.1%", efficiency: "92%" },
+    { name: "OTOMATİK DOLUM 1", quantity: "2,055,600", scrap: "3.5%", efficiency: "90%" },
+];
+
 export default function ReportsPage() {
   const [date, setDate] = React.useState<DateRange | undefined>({
     from: new Date(2024, 0, 20),
@@ -108,13 +116,7 @@ export default function ReportsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {[
-                { name: "CNC Torna 1", quantity: "22,450", scrap: "1.2%", efficiency: "95%" },
-                { name: "Pres Makinesi 3", quantity: "15,120", scrap: "0.8%", efficiency: "98%" },
-                { name: "Lazer Kesim", quantity: "8,900", scrap: "0.5%", efficiency: "99%" },
-                { name: "Abkant Pres", quantity: "31,800", scrap: "2.1%", efficiency: "92%" },
-                { name: "Enjeksiyon Makinesi", quantity: "55,600", scrap: "3.5%", efficiency: "90%" },
-              ].map((item) => (
+              {reportData.map((item) => (
                 <TableRow key={item.name}>
                   <TableCell className="font-medium">{item.name}</TableCell>
                   <TableCell className="text-right">{item.quantity}</TableCell>

@@ -1,4 +1,3 @@
-
 "use client"
 
 import * as React from "react"
@@ -47,24 +46,49 @@ import {
 } from "@/components/ui/select"
 import { Progress } from "@/components/ui/progress"
 
-const initialWorkOrders = [
-  { id: "IE-001", machine: "CNC Torna 1", target: 5000, produced: 2500, status: "Devam Ediyor" },
-  { id: "IE-002", machine: "Pres Makinesi 3", target: 10000, produced: 10000, status: "Tamamlandı" },
-  { id: "IE-003", machine: "Lazer Kesim", target: 2000, produced: 800, status: "Devam Ediyor" },
-  { id: "IE-004", machine: "Abkant Pres", target: 7500, produced: 0, status: "Bekliyor" },
+const machineList = [ "CUP 9MM", "CUP 5.56", "ÖRS 9MM", "ÖRS 5.56", "FMJ 1", "FMJ 2", "FMJ OPTIK 1", "FMJ OPTIK 2", "KOVAN PRES 1", "KOVAN PRES 2", "TIRNAK AÇMA 1", "TIRNAK AÇMA 2", "TIRNAK AÇMA 3", "TIRNAK AÇMA 4", "TIRNAK AÇMA 5", "TIRNAK AÇMA 6", "KOVAN OPTİK 1", "KOVAN OPTİK 2", "KAPSÜL ÇAKMA 1", "KAPSÜL ÇAKMA 2", "KAPSÜL ÇAKMA 3", "KAPSÜL ÇAKMA 4", "KAPSÜL ÇAKMA 5", "KAPSÜL ÇAKMA 6", "OTOMATİK DOLUM 1", "OTOMATİK DOLUM 2", "MEKANİK DOLUM 3", "MEKANİK DOLUM 4", "MEKANİK DOLUM 5", "MEKANİK DOLUM 6", "MANUEL DOLUM 7", "MANUEL DOLUM 8", "MANUEL DOLUM 9", "LAKLAMA 1 - 9MM", "LAKLAMA 2 - 9MM", "OPTIK 9 MM", "CUP OPTIK 1", "CUP OPTIK 2", "CUP OPTIK 3", "CUP OPTIK 4", "5.56 Kapsül Çakma", "5.56 Otomatik Dolum 1" ];
+
+type WorkOrder = { id: string; machine: string; target: number; produced: number; scrap: number; status: string; };
+
+const initialWorkOrders: WorkOrder[] = [
+  { id: "IE-001", machine: "CUP 9MM", target: 5000, produced: 2500, scrap: 50, status: "Devam Ediyor" },
+  { id: "IE-002", machine: "ÖRS 5.56", target: 10000, produced: 10000, scrap: 120, status: "Tamamlandı" },
+  { id: "IE-003", machine: "KOVAN PRES 1", target: 2000, produced: 800, scrap: 15, status: "Devam Ediyor" },
+  { id: "IE-004", machine: "TIRNAK AÇMA 1", target: 7500, produced: 0, scrap: 0, status: "Bekliyor" },
 ];
 
-type WorkOrder = typeof initialWorkOrders[0];
 
 export default function WorkOrdersPage() {
     const [workOrders, setWorkOrders] = React.useState(initialWorkOrders);
     const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);
     const [isEnterCountDialogOpen, setEnterCountDialogOpen] = React.useState(false);
     const [selectedOrder, setSelectedOrder] = React.useState<WorkOrder | null>(null);
+    const [producedCount, setProducedCount] = React.useState("");
+    const [scrapCount, setScrapCount] = React.useState("");
 
     const handleEnterCountClick = (order: WorkOrder) => {
         setSelectedOrder(order);
+        setProducedCount("");
+        setScrapCount("");
         setEnterCountDialogOpen(true);
+    };
+
+    const handleSaveCount = () => {
+        if (!selectedOrder) return;
+
+        const producedToAdd = parseInt(producedCount, 10) || 0;
+        const scrapToAdd = parseInt(scrapCount, 10) || 0;
+
+        setWorkOrders(prev => prev.map(order => {
+            if (order.id === selectedOrder.id) {
+                const newProduced = order.produced + producedToAdd;
+                const newScrap = order.scrap + scrapToAdd;
+                const newStatus = newProduced >= order.target ? 'Tamamlandı' : (newProduced > 0 ? 'Devam Ediyor' : 'Bekliyor');
+                return { ...order, produced: Math.min(newProduced, order.target), scrap: newScrap, status: newStatus };
+            }
+            return order;
+        }));
+        setEnterCountDialogOpen(false);
     };
 
     const handleCloseOrder = (orderId: string) => {
@@ -106,6 +130,7 @@ export default function WorkOrdersPage() {
                   <TableHead>İş Emri No</TableHead>
                   <TableHead>Makine</TableHead>
                   <TableHead className="w-[300px]">İlerleme</TableHead>
+                  <TableHead>Hurda</TableHead>
                   <TableHead>Durum</TableHead>
                   <TableHead>
                     <span className="sr-only">Eylemler</span>
@@ -123,6 +148,7 @@ export default function WorkOrdersPage() {
                         <div className="w-2/5 text-right text-sm text-muted-foreground">{order.produced.toLocaleString()} / {order.target.toLocaleString()}</div>
                       </div>
                     </TableCell>
+                    <TableCell>{order.scrap.toLocaleString()}</TableCell>
                     <TableCell>
                       <Badge variant={order.status === "Tamamlandı" ? "default" : order.status === "Devam Ediyor" ? "secondary" : "outline"}>
                         {order.status}
@@ -170,11 +196,11 @@ export default function WorkOrdersPage() {
                       <SelectValue placeholder="Makine Seçin" />
                   </SelectTrigger>
                   <SelectContent>
-                      <SelectItem value="cnc-torna-1">CNC Torna 1</SelectItem>
-                      <SelectItem value="pres-makinesi-3">Pres Makinesi 3</SelectItem>
-                      <SelectItem value="lazer-kesim">Lazer Kesim</SelectItem>
-                      <SelectItem value="abkant-pres">Abkant Pres</SelectItem>
-                      <SelectItem value="enjeksiyon-makinesi">Enjeksiyon Makinesi</SelectItem>
+                      {machineList.map((machine) => (
+                          <SelectItem key={machine} value={machine.toLowerCase().replace(/\s/g, '-')}>
+                              {machine}
+                          </SelectItem>
+                      ))}
                   </SelectContent>
               </Select>
             </div>
@@ -197,19 +223,26 @@ export default function WorkOrdersPage() {
             <DialogHeader>
                 <DialogTitle>Üretim Adedi Gir</DialogTitle>
                 <DialogDescription>
-                    {selectedOrder?.machine} için üretilen adedi girin. Mevcut adet: {selectedOrder?.produced.toLocaleString()}
+                    {selectedOrder?.machine} için üretilen ve hurdaya ayrılan adetleri girin. 
+                    Mevcut: {selectedOrder?.produced.toLocaleString()} / {selectedOrder?.target.toLocaleString()}
                 </DialogDescription>
             </DialogHeader>
             <div className="grid gap-4 py-4">
                 <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="produced" className="text-right">
-                    Eklenecek Adet
-                </Label>
-                <Input id="produced" type="number" placeholder="örn: 150" className="col-span-3" />
+                  <Label htmlFor="produced" className="text-right">
+                      Üretilen Adet
+                  </Label>
+                  <Input id="produced" type="number" value={producedCount} onChange={(e) => setProducedCount(e.target.value)} placeholder="örn: 150" className="col-span-3" />
+                </div>
+                <div className="grid grid-cols-4 items-center gap-4">
+                  <Label htmlFor="scrap" className="text-right">
+                      Hurda Adedi
+                  </Label>
+                  <Input id="scrap" type="number" value={scrapCount} onChange={(e) => setScrapCount(e.target.value)} placeholder="örn: 5" className="col-span-3" />
                 </div>
             </div>
             <DialogFooter>
-                <Button type="submit" onClick={() => setEnterCountDialogOpen(false)}>Kaydet</Button>
+                <Button type="submit" onClick={handleSaveCount}>Kaydet</Button>
             </DialogFooter>
         </DialogContent>
       </Dialog>

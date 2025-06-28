@@ -10,6 +10,7 @@ import { Separator } from "@/components/ui/separator"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
+import { Card } from "@/components/ui/card"
 import { Send } from "lucide-react"
 
 const users = [
@@ -33,7 +34,7 @@ export default function MessagesPage() {
         direction="horizontal"
         className="h-full rounded-lg border"
       >
-        <ResizablePanel defaultSize={25}>
+        <ResizablePanel defaultSize={25} minSize={20} maxSize={30}>
           <div className="flex h-full flex-col">
             <div className="p-4">
               <h2 className="text-lg font-semibold">Kişiler</h2>
@@ -46,8 +47,8 @@ export default function MessagesPage() {
                         <AvatarImage data-ai-hint="person" src={user.avatar} />
                         <AvatarFallback>{user.initial}</AvatarFallback>
                       </Avatar>
-                      <div className="flex-1">
-                          <p className="font-semibold">{user.name}</p>
+                      <div className="flex-1 overflow-hidden">
+                          <p className="font-semibold truncate">{user.name}</p>
                           <p className="text-sm text-muted-foreground truncate">{user.message}</p>
                       </div>
                       <span className="text-xs text-muted-foreground">{user.time}</span>

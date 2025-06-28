@@ -9,6 +9,7 @@ import {
   MessageSquare,
   Settings,
   ClipboardList,
+  Wrench,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,11 @@ const links = [
     name: "İş Emirleri",
     href: "/work-orders",
     icon: ClipboardList,
+  },
+  {
+    name: "Arıza Yönetimi",
+    href: "/maintenance",
+    icon: Wrench,
   },
   {
     name: "Raporlar",
@@ -52,7 +58,7 @@ export function MainNav({ className }: { className?: string }) {
   return (
     <nav className={cn("flex flex-col gap-2", className)}>
       {links.map((link) => {
-        const isActive = pathname === link.href;
+        const isActive = pathname.startsWith(link.href) && (link.href !== "/dashboard" || pathname === "/dashboard");
         return (
           <Button
             key={link.name}

@@ -42,6 +42,22 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 
+const machineData = [
+    { name: "CUP 9MM", status: "Aktif", activity: "1 saat önce" },
+    { name: "CUP 5.56", status: "Aktif", activity: "2 saat önce" },
+    { name: "ÖRS 9MM", status: "Aktif", activity: "3 saat önce" },
+    { name: "ÖRS 5.56", status: "Aktif", activity: "4 saat önce" },
+    { name: "FMJ 1", status: "Bakımda", activity: "1 gün önce" },
+    { name: "FMJ 2", status: "Aktif", activity: "5 saat önce" },
+    { name: "FMJ OPTIK 1", status: "Pasif", activity: "3 gün önce" },
+    { name: "KOVAN PRES 1", status: "Aktif", activity: "6 saat önce" },
+    { name: "TIRNAK AÇMA 1", status: "Aktif", activity: "7 saat önce" },
+    { name: "KAPSÜL ÇAKMA 1", status: "Bakımda", activity: "2 gün önce" },
+    { name: "OTOMATİK DOLUM 1", status: "Aktif", activity: "8 saat önce" },
+    { name: "LAKLAMA 1 - 9MM", status: "Pasif", activity: "5 gün önce" },
+];
+
+
 export default function MachinesPage() {
   return (
     <div className="flex flex-col gap-8">
@@ -71,13 +87,13 @@ export default function MachinesPage() {
                 <Label htmlFor="name" className="text-right">
                   Makine Adı
                 </Label>
-                <Input id="name" value="CNC Torna 2" className="col-span-3" />
+                <Input id="name" placeholder="örn: CUP 9MM" className="col-span-3" />
               </div>
               <div className="grid grid-cols-4 items-center gap-4">
                 <Label htmlFor="model" className="text-right">
                   Model
                 </Label>
-                <Input id="model" value="Model XYZ-2024" className="col-span-3" />
+                <Input id="model" placeholder="örn: Model XYZ-2024" className="col-span-3" />
               </div>
               <div className="grid grid-cols-4 items-center gap-4">
                 <Label htmlFor="status" className="text-right">
@@ -122,13 +138,7 @@ export default function MachinesPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {[
-                { name: "CNC Torna 1", status: "Aktif", activity: "2 saat önce" },
-                { name: "Pres Makinesi 3", status: "Aktif", activity: "3 saat önce" },
-                { name: "Lazer Kesim", status: "Bakımda", activity: "1 gün önce" },
-                { name: "Abkant Pres", status: "Pasif", activity: "3 gün önce" },
-                { name: "Enjeksiyon Makinesi", status: "Aktif", activity: "5 saat önce" },
-              ].map((machine) => (
+              {machineData.map((machine) => (
                 <TableRow key={machine.name}>
                   <TableCell className="font-medium">{machine.name}</TableCell>
                   <TableCell>
@@ -148,7 +158,8 @@ export default function MachinesPage() {
                       <DropdownMenuContent align="end">
                         <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
                         <DropdownMenuItem>Düzenle</DropdownMenuItem>
-                        <DropdownMenuItem>Sil</DropdownMenuItem>
+                        <DropdownMenuItem>Arıza Bildir</DropdownMenuItem>
+                        <DropdownMenuItem className="text-destructive">Sil</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>
