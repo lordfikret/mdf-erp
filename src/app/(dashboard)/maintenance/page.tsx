@@ -51,9 +51,21 @@ const calculateDuration = (openDateStr: string, closeDateStr: string | null): st
 
     try {
         const parseDateTime = (dateTimeStr: string): Date => {
-            const [datePart, timePart] = dateTimeStr.split(' ');
-            const [day, month, year] = datePart.split('.').map(Number);
-            const [hours, minutes, seconds] = timePart.split(':').map(Number);
+            const parts = dateTimeStr.split(' ');
+            const datePart = parts[0];
+            const timePart = parts.length > 1 ? parts[1] : '00:00:00';
+
+            const [day, month, year] = datePart.split('.').map(s => parseInt(s, 10));
+            
+            const timeParts = timePart.split(':');
+            const hours = parseInt(timeParts[0], 10) || 0;
+            const minutes = parseInt(timeParts[1], 10) || 0;
+            const seconds = parseInt(timeParts[2], 10) || 0;
+            
+            if (isNaN(day) || isNaN(month) || isNaN(year)) {
+              throw new Error("Invalid date part");
+            }
+            
             return new Date(year, month - 1, day, hours, minutes, seconds);
         };
 

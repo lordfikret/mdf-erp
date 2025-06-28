@@ -35,7 +35,7 @@ import {
 const parseDate = (timestamp: string): Date | null => {
   try {
     const datePart = timestamp.split(" ")[0];
-    const [day, month, year] = datePart.split(".").map(Number);
+    const [day, month, year] = datePart.split(".").map(s => parseInt(s, 10));
     if (isNaN(day) || isNaN(month) || isNaN(year)) return null;
     return new Date(year, month - 1, day);
   } catch (e) {
