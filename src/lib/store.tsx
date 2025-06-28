@@ -43,11 +43,10 @@ type StoreActions = {
 
   // WorkOrder Actions
   addWorkOrder: (newOrderData: Omit<WorkOrder, 'produced' | 'scrap' | 'status'>) => void;
-  updateWorkOrderCount: (orderId: string, producedToAdd: number, scrapToAdd: number) => void;
   updateWorkOrderStatus: (orderId: string, status: WorkOrder['status']) => void;
 
   // ProductionEntry Actions
-  addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'>) => void;
+  addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'> & { workOrderId?: string }) => void;
   updateProductionEntry: (entryId: number, updatedData: { produced: number; scrap: number }) => void;
   
   // Machine Actions
@@ -140,28 +139,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     setWorkOrders(prev => [newOrder, ...prev]);
   };
-
-  const updateWorkOrderCount = (orderId: string, producedToAdd: number, scrapToAdd: number) => {
-    setWorkOrders(prev => prev.map(order => {
-      if (order.id === orderId) {
-        const newProduced = order.produced + producedToAdd;
-        const newScrap = order.scrap + scrapToAdd;
-        const newStatus = newProduced >= order.target ? 'Tamamlandı' : (newProduced > 0 ? 'Devam Ediyor' : 'Bekliyor');
-        return { ...order, produced: Math.min(newProduced, order.target), scrap: newScrap, status: newStatus };
-      }
-      return order;
-    }));
-  };
   
   const updateWorkOrderStatus = (orderId: string, status: WorkOrder['status']) => {
       setWorkOrders(prev => prev.map(order => {
         if (order.id === orderId) {
           const updatedOrder = {...order, status};
-          if (status === 'Tamamlandı') {
+          if (status === 'Tamamlandı' && updatedOrder.produced < updatedOrder.target) {
             updatedOrder.produced = updatedOrder.target;
           }
            if (status === 'Devam Ediyor' && updatedOrder.produced >= updatedOrder.target) {
-             // Don't reopen if it's already at target
+             // Don't reopen if it's already at target, just set it back slightly
+             updatedOrder.produced = updatedOrder.target - 1;
            }
           return updatedOrder;
         }
@@ -169,42 +157,47 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
   };
 
-  const updateWorkOrderCountByProduction = (machine: string, produced: number, scrap: number) => {
-      setWorkOrders(prevOrders => {
-        // Find the first "Devam Ediyor" work order for the machine
-        const activeOrder = prevOrders.find(o => o.machine === machine && o.status === 'Devam Ediyor');
-        if (activeOrder) {
-          return prevOrders.map(order => {
-            if (order.id === activeOrder.id) {
-              const newProduced = order.produced + produced;
-              const newScrap = order.scrap + scrap;
-              const newStatus = newProduced >= order.target ? 'Tamamlandı' : 'Devam Ediyor';
-              return { ...order, produced: Math.min(newProduced, order.target), scrap: newScrap, status: newStatus };
-            }
-            return order;
-          });
-        }
-        return prevOrders; // Return previous state if no active order found
-      });
-  };
-
   // ProductionEntry Actions
-  const addProductionEntry = (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'>) => {
+  const addProductionEntry = (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'> & { workOrderId?: string }) => {
     const newEntry: ProductionEntry = {
-      ...data,
+      machine: data.machine,
+      produced: data.produced,
+      scrap: data.scrap,
       id: Date.now(),
       timestamp: new Date().toLocaleString('tr-TR'),
       operator: currentUser.name,
     };
     setProductionEntries(prev => [newEntry, ...prev]);
-    
-    // THIS IS THE KEY FIX: Update work orders based on production entry
-    updateWorkOrderCountByProduction(data.machine, data.produced, data.scrap);
+
+    // Now, update the work order
+    setWorkOrders(prevOrders => {
+        let orderToUpdateId: string | undefined = data.workOrderId;
+
+        // If no specific workOrderId is provided, find the first active one for the machine
+        if (!orderToUpdateId) {
+            const activeOrder = prevOrders.find(o => o.machine === data.machine && (o.status === 'Devam Ediyor' || o.status === 'Bekliyor'));
+            if (activeOrder) {
+                orderToUpdateId = activeOrder.id;
+            }
+        }
+
+        if (orderToUpdateId) {
+            return prevOrders.map(order => {
+                if (order.id === orderToUpdateId) {
+                    const newProduced = order.produced + data.produced;
+                    const newScrap = order.scrap + data.scrap;
+                    const newStatus = newProduced >= order.target ? 'Tamamlandı' : 'Devam Ediyor';
+                    return { ...order, produced: Math.min(newProduced, order.target), scrap: newScrap, status: newStatus };
+                }
+                return order;
+            });
+        }
+        
+        return prevOrders;
+    });
   };
 
   const updateProductionEntry = (entryId: number, updatedData: { produced: number; scrap: number }) => {
-    // Note: This does not reverse-calculate work order changes. That would be complex.
-    // We just update the entry itself.
     setProductionEntries(prev => prev.map(entry =>
       entry.id === entryId ? { ...entry, produced: updatedData.produced, scrap: updatedData.scrap } : entry
     ));
@@ -267,7 +260,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addMalfunction,
     updateMalfunctionStatus,
     addWorkOrder,
-    updateWorkOrderCount,
     updateWorkOrderStatus,
     addProductionEntry,
     updateProductionEntry,

@@ -50,7 +50,7 @@ import { cn } from "@/lib/utils"
 import { Textarea } from "@/components/ui/textarea"
 
 export default function WorkOrdersPage() {
-    const { workOrders, addWorkOrder, updateWorkOrderCount, updateWorkOrderStatus, currentUser } = useStore();
+    const { workOrders, addWorkOrder, addProductionEntry, updateWorkOrderStatus, currentUser } = useStore();
     const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);
     const [isEnterCountDialogOpen, setEnterCountDialogOpen] = React.useState(false);
     const [selectedOrder, setSelectedOrder] = React.useState<WorkOrder | null>(null);
@@ -78,7 +78,14 @@ export default function WorkOrdersPage() {
         const producedToAdd = parseInt(producedCount, 10) || 0;
         const scrapToAdd = parseInt(scrapCount, 10) || 0;
 
-        updateWorkOrderCount(selectedOrder.id, producedToAdd, scrapToAdd);
+        if (producedToAdd > 0 || scrapToAdd > 0) {
+            addProductionEntry({
+                machine: selectedOrder.machine,
+                produced: producedToAdd,
+                scrap: scrapToAdd,
+                workOrderId: selectedOrder.id, // Pass the specific work order ID
+            });
+        }
         setEnterCountDialogOpen(false);
     };
 
@@ -120,10 +127,12 @@ export default function WorkOrdersPage() {
               Üretim iş emirlerini oluşturun ve takip edin.
             </p>
           </div>
-          <Button onClick={() => setCreateDialogOpen(true)}>
-            <PlusCircle className="h-4 w-4 mr-2" />
-            Yeni İş Emri Oluştur
-          </Button>
+          {canManage && (
+            <Button onClick={() => setCreateDialogOpen(true)}>
+              <PlusCircle className="h-4 w-4 mr-2" />
+              Yeni İş Emri Oluştur
+            </Button>
+          )}
         </div>
 
         <Card>
@@ -153,7 +162,7 @@ export default function WorkOrdersPage() {
                   <TableRow key={order.id}>
                     <TableCell className="font-medium">{order.id}</TableCell>
                     <TableCell>{order.machine}</TableCell>
-                    <TableCell>{order.description}</TableCell>
+                    <TableCell className="max-w-[250px] truncate">{order.description}</TableCell>
                     <TableCell>
                       <div className="flex items-center gap-4">
                         <Progress value={(order.produced / order.target) * 100} className="w-3/5" />
@@ -183,14 +192,18 @@ export default function WorkOrdersPage() {
                         <DropdownMenuContent align="end">
                           <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
                           <DropdownMenuItem onSelect={() => handleEnterCountClick(order)} disabled={order.status === 'Tamamlandı'}>Adet Gir</DropdownMenuItem>
-                          {order.status !== 'Tamamlandı' ? (
-                            <DropdownMenuItem onSelect={() => handleCloseOrder(order.id)} disabled={!canManage}>
-                              İş Emrini Kapat
-                            </DropdownMenuItem>
-                          ) : (
-                             <DropdownMenuItem onSelect={() => handleReopenOrder(order.id)} disabled={!canManage}>
-                              İş Emrini Geri Aç
-                            </DropdownMenuItem>
+                          {canManage && (
+                            <>
+                              {order.status !== 'Tamamlandı' ? (
+                                <DropdownMenuItem onSelect={() => handleCloseOrder(order.id)}>
+                                  İş Emrini Kapat
+                                </DropdownMenuItem>
+                              ) : (
+                                <DropdownMenuItem onSelect={() => handleReopenOrder(order.id)}>
+                                  İş Emrini Geri Aç
+                                </DropdownMenuItem>
+                              )}
+                            </>
                           )}
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -246,6 +259,7 @@ export default function WorkOrdersPage() {
                 onChange={(e) => setNewOrderDescription(e.target.value)}
                 placeholder="İş emri ile ilgili detaylar..."
                 className="col-span-3"
+                rows={4}
               />
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
