@@ -1,3 +1,6 @@
+"use client"
+
+import * as React from "react"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -23,10 +26,60 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Badge } from "@/components/ui/badge"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+
+type User = {
+  name: string;
+  email: string;
+  avatar: string;
+  fallback: string;
+  role: "Admin" | "Yönetici" | "Operatör";
+  lastLogin: string;
+};
+
+const initialUsers: User[] = [
+  {
+    name: "Admin User",
+    email: "admin@example.com",
+    avatar: "https://placehold.co/40x40.png",
+    fallback: "AU",
+    role: "Admin",
+    lastLogin: "2 saat önce",
+  },
+  {
+    name: "Ali Veli",
+    email: "ali.veli@example.com",
+    avatar: "https://placehold.co/40x40.png",
+    fallback: "AV",
+    role: "Yönetici",
+    lastLogin: "5 saat önce",
+  },
+    {
+    name: "Ayşe Yılmaz",
+    email: "ayse.yilmaz@example.com",
+    avatar: "https://placehold.co/40x40.png",
+    fallback: "AY",
+    role: "Operatör",
+    lastLogin: "Dün",
+  },
+];
+
 
 export default function SettingsPage() {
+  const [users, setUsers] = React.useState<User[]>(initialUsers);
+
+  const handleRoleChange = (email: string, newRole: User['role']) => {
+    setUsers(users.map(user => user.email === email ? { ...user, role: newRole } : user));
+  };
+
+
   return (
     <div className="flex flex-col gap-8">
       <div>
@@ -87,38 +140,39 @@ export default function SettingsPage() {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        <TableRow>
+                      {users.map((user) => (
+                        <TableRow key={user.email}>
                             <TableCell>
                                 <div className="flex items-center gap-3">
                                     <Avatar>
-                                        <AvatarImage src="https://placehold.co/40x40.png" data-ai-hint="person" />
-                                        <AvatarFallback>AU</AvatarFallback>
+                                        <AvatarImage src={user.avatar} data-ai-hint="person" />
+                                        <AvatarFallback>{user.fallback}</AvatarFallback>
                                     </Avatar>
                                     <div>
-                                        <p className="font-medium">Admin User</p>
-                                        <p className="text-sm text-muted-foreground">admin@example.com</p>
+                                        <p className="font-medium">{user.name}</p>
+                                        <p className="text-sm text-muted-foreground">{user.email}</p>
                                     </div>
                                 </div>
                             </TableCell>
-                            <TableCell><Badge>Admin</Badge></TableCell>
-                            <TableCell>2 saat önce</TableCell>
-                        </TableRow>
-                        <TableRow>
                             <TableCell>
-                                <div className="flex items-center gap-3">
-                                    <Avatar>
-                                        <AvatarImage src="https://placehold.co/40x40.png" data-ai-hint="person" />
-                                        <AvatarFallback>AV</AvatarFallback>
-                                    </Avatar>
-                                    <div>
-                                        <p className="font-medium">Ali Veli</p>
-                                        <p className="text-sm text-muted-foreground">ali.veli@example.com</p>
-                                    </div>
-                                </div>
+                               <Select
+                                  value={user.role}
+                                  onValueChange={(newRole) => handleRoleChange(user.email, newRole as User['role'])}
+                                  disabled={user.role === 'Admin'}
+                                >
+                                  <SelectTrigger className="w-[120px]">
+                                    <SelectValue placeholder="Rol Seçin" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="Admin">Admin</SelectItem>
+                                    <SelectItem value="Yönetici">Yönetici</SelectItem>
+                                    <SelectItem value="Operatör">Operatör</SelectItem>
+                                  </SelectContent>
+                                </Select>
                             </TableCell>
-                            <TableCell><Badge variant="secondary">Kullanıcı</Badge></TableCell>
-                            <TableCell>5 saat önce</TableCell>
+                            <TableCell>{user.lastLogin}</TableCell>
                         </TableRow>
+                      ))}
                     </TableBody>
                  </Table>
             </CardContent>
