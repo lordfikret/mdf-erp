@@ -52,9 +52,15 @@ import { Badge } from "@/components/ui/badge"
 import { MoreHorizontal } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
+import { useToast } from "@/hooks/use-toast"
 
 export default function SettingsPage() {
   const { users, addUser, updateUserRole, updateUserMachineAuth, updateUser, deleteUser, currentUser } = useStore();
+  const { toast } = useToast();
+
+  // Profile Form State
+  const [profileName, setProfileName] = React.useState(currentUser.name);
+  const [profilePassword, setProfilePassword] = React.useState("");
 
   // Auth Dialog State
   const [isAuthDialogOpen, setAuthDialogOpen] = React.useState(false);
@@ -136,6 +142,20 @@ export default function SettingsPage() {
     deleteUser(email);
   };
 
+  const handleProfileUpdate = () => {
+    if (profileName !== currentUser.name) {
+      updateUser(currentUser.email, {
+        name: profileName,
+        role: currentUser.role, 
+      });
+    }
+    toast({
+      title: "Başarılı",
+      description: "Profil bilgileriniz güncellendi.",
+    });
+    setProfilePassword("");
+  };
+
   return (
     <>
       <div className="flex flex-col gap-8">
@@ -163,19 +183,19 @@ export default function SettingsPage() {
               <CardContent className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="name">Ad Soyad</Label>
-                  <Input id="name" defaultValue={currentUser.name} />
+                  <Input id="name" value={profileName} onChange={(e) => setProfileName(e.target.value)} />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="email">Email</Label>
-                  <Input id="email" type="email" defaultValue={currentUser.email} />
+                  <Input id="email" type="email" value={currentUser.email} disabled />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="password">Yeni Şifre</Label>
-                  <Input id="password" type="password" />
+                  <Input id="password" type="password" value={profilePassword} onChange={(e) => setProfilePassword(e.target.value)} />
                 </div>
               </CardContent>
               <CardFooter>
-                <Button>Değişiklikleri Kaydet</Button>
+                <Button onClick={handleProfileUpdate}>Değişiklikleri Kaydet</Button>
               </CardFooter>
             </Card>
           </TabsContent>
