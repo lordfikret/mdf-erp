@@ -48,7 +48,7 @@ import { Progress } from "@/components/ui/progress"
 
 const machineList = [ "CUP 9MM", "CUP 5.56", "ÖRS 9MM", "ÖRS 5.56", "FMJ 1", "FMJ 2", "FMJ OPTIK 1", "FMJ OPTIK 2", "KOVAN PRES 1", "KOVAN PRES 2", "TIRNAK AÇMA 1", "TIRNAK AÇMA 2", "TIRNAK AÇMA 3", "TIRNAK AÇMA 4", "TIRNAK AÇMA 5", "TIRNAK AÇMA 6", "KOVAN OPTİK 1", "KOVAN OPTİK 2", "KAPSÜL ÇAKMA 1", "KAPSÜL ÇAKMA 2", "KAPSÜL ÇAKMA 3", "KAPSÜL ÇAKMA 4", "KAPSÜL ÇAKMA 5", "KAPSÜL ÇAKMA 6", "OTOMATİK DOLUM 1", "OTOMATİK DOLUM 2", "MEKANİK DOLUM 3", "MEKANİK DOLUM 4", "MEKANİK DOLUM 5", "MEKANİK DOLUM 6", "MANUEL DOLUM 7", "MANUEL DOLUM 8", "MANUEL DOLUM 9", "LAKLAMA 1 - 9MM", "LAKLAMA 2 - 9MM", "OPTIK 9 MM", "CUP OPTIK 1", "CUP OPTIK 2", "CUP OPTIK 3", "CUP OPTIK 4", "5.56 Kapsül Çakma", "5.56 Otomatik Dolum 1" ];
 
-type WorkOrder = { id: string; machine: string; target: number; produced: number; scrap: number; status: string; };
+type WorkOrder = { id: string; machine: string; target: number; produced: number; scrap: number; status: "Devam Ediyor" | "Tamamlandı" | "Bekliyor"; };
 
 const initialWorkOrders: WorkOrder[] = [
   { id: "IE-001", machine: "CUP 9MM", target: 5000, produced: 2500, scrap: 50, status: "Devam Ediyor" },
@@ -65,6 +65,10 @@ export default function WorkOrdersPage() {
     const [selectedOrder, setSelectedOrder] = React.useState<WorkOrder | null>(null);
     const [producedCount, setProducedCount] = React.useState("");
     const [scrapCount, setScrapCount] = React.useState("");
+
+    // State for new work order form
+    const [newOrderMachine, setNewOrderMachine] = React.useState("");
+    const [newOrderTarget, setNewOrderTarget] = React.useState("");
 
     const handleEnterCountClick = (order: WorkOrder) => {
         setSelectedOrder(order);
@@ -89,6 +93,28 @@ export default function WorkOrdersPage() {
             return order;
         }));
         setEnterCountDialogOpen(false);
+    };
+
+    const handleCreateWorkOrder = () => {
+        if (!newOrderMachine || !newOrderTarget) {
+            alert("Lütfen tüm alanları doldurun.");
+            return;
+        }
+
+        const newId = `IE-${String(workOrders.length + 1).padStart(3, '0')}`;
+        const newOrder: WorkOrder = {
+            id: newId,
+            machine: newOrderMachine,
+            target: parseInt(newOrderTarget, 10),
+            produced: 0,
+            scrap: 0,
+            status: "Bekliyor"
+        };
+        
+        setWorkOrders(prev => [newOrder, ...prev]);
+        setCreateDialogOpen(false);
+        setNewOrderMachine("");
+        setNewOrderTarget("");
     };
 
     const handleCloseOrder = (orderId: string) => {
@@ -150,7 +176,7 @@ export default function WorkOrdersPage() {
                     </TableCell>
                     <TableCell>{order.scrap.toLocaleString()}</TableCell>
                     <TableCell>
-                      <Badge variant={order.status === "Tamamlandı" ? "default" : order.status === "Devam Ediyor" ? "secondary" : "outline"}>
+                      <Badge variant={order.status === "Tamamlandı" ? "default" : order.status === "Devam Ediyor" ? "secondary" : "outline"} className={order.status === "Devam Ediyor" ? "bg-blue-500 text-white" : ""}>
                         {order.status}
                       </Badge>
                     </TableCell>
@@ -188,16 +214,16 @@ export default function WorkOrdersPage() {
           </DialogHeader>
           <div className="grid gap-4 py-4">
             <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="machine" className="text-right">
+              <Label htmlFor="machine-create" className="text-right">
                 Makine
               </Label>
-              <Select>
-                  <SelectTrigger className="col-span-3">
+              <Select value={newOrderMachine} onValueChange={setNewOrderMachine}>
+                  <SelectTrigger id="machine-create" className="col-span-3">
                       <SelectValue placeholder="Makine Seçin" />
                   </SelectTrigger>
                   <SelectContent>
                       {machineList.map((machine) => (
-                          <SelectItem key={machine} value={machine.toLowerCase().replace(/\s/g, '-')}>
+                          <SelectItem key={machine} value={machine}>
                               {machine}
                           </SelectItem>
                       ))}
@@ -208,11 +234,11 @@ export default function WorkOrdersPage() {
               <Label htmlFor="target" className="text-right">
                 Hedef Adet
               </Label>
-              <Input id="target" type="number" placeholder=" örn: 5000" className="col-span-3" />
+              <Input id="target" type="number" value={newOrderTarget} onChange={e => setNewOrderTarget(e.target.value)} placeholder=" örn: 5000" className="col-span-3" />
             </div>
           </div>
           <DialogFooter>
-            <Button type="submit" onClick={() => setCreateDialogOpen(false)}>Oluştur</Button>
+            <Button type="submit" onClick={handleCreateWorkOrder}>Oluştur</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

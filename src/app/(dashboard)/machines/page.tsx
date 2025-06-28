@@ -1,3 +1,9 @@
+"use client"
+
+import * as React from "react"
+import { useRouter } from "next/navigation"
+import { MoreHorizontal, PlusCircle } from "lucide-react"
+
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -15,7 +21,6 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, PlusCircle } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -41,24 +46,61 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
 
-const machineData = [
-    { name: "CUP 9MM", status: "Aktif", activity: "1 saat önce" },
-    { name: "CUP 5.56", status: "Aktif", activity: "2 saat önce" },
-    { name: "ÖRS 9MM", status: "Aktif", activity: "3 saat önce" },
-    { name: "ÖRS 5.56", status: "Aktif", activity: "4 saat önce" },
-    { name: "FMJ 1", status: "Bakımda", activity: "1 gün önce" },
-    { name: "FMJ 2", status: "Aktif", activity: "5 saat önce" },
-    { name: "FMJ OPTIK 1", status: "Pasif", activity: "3 gün önce" },
-    { name: "KOVAN PRES 1", status: "Aktif", activity: "6 saat önce" },
-    { name: "TIRNAK AÇMA 1", status: "Aktif", activity: "7 saat önce" },
-    { name: "KAPSÜL ÇAKMA 1", status: "Bakımda", activity: "2 gün önce" },
-    { name: "OTOMATİK DOLUM 1", status: "Aktif", activity: "8 saat önce" },
-    { name: "LAKLAMA 1 - 9MM", status: "Pasif", activity: "5 gün önce" },
+type Machine = { name: string; model: string; status: "Aktif" | "Bakımda" | "Pasif"; activity: string; };
+
+const initialMachineData: Machine[] = [
+    { name: "CUP 9MM", model: "Model A", status: "Aktif", activity: "1 saat önce" },
+    { name: "CUP 5.56", model: "Model A", status: "Aktif", activity: "2 saat önce" },
+    { name: "ÖRS 9MM", model: "Model B", status: "Aktif", activity: "3 saat önce" },
+    { name: "ÖRS 5.56", model: "Model B", status: "Aktif", activity: "4 saat önce" },
+    { name: "FMJ 1", model: "Model C", status: "Bakımda", activity: "1 gün önce" },
+    { name: "FMJ 2", model: "Model C", status: "Aktif", activity: "5 saat önce" },
+    { name: "FMJ OPTIK 1", model: "Model D", status: "Pasif", activity: "3 gün önce" },
+    { name: "KOVAN PRES 1", model: "Model E", status: "Aktif", activity: "6 saat önce" },
+    { name: "TIRNAK AÇMA 1", model: "Model F", status: "Aktif", activity: "7 saat önce" },
+    { name: "KAPSÜL ÇAKMA 1", model: "Model G", status: "Bakımda", activity: "2 gün önce" },
+    { name: "OTOMATİK DOLUM 1", model: "Model H", status: "Aktif", activity: "8 saat önce" },
+    { name: "LAKLAMA 1 - 9MM", model: "Model I", status: "Pasif", activity: "5 gün önce" },
 ];
 
 
 export default function MachinesPage() {
+  const router = useRouter();
+  const [machines, setMachines] = React.useState<Machine[]>(initialMachineData);
+  const [isDialogOpen, setDialogOpen] = React.useState(false);
+  
+  const [newMachineName, setNewMachineName] = React.useState("");
+  const [newMachineModel, setNewMachineModel] = React.useState("");
+  const [newMachineStatus, setNewMachineStatus] = React.useState<Machine["status"] | "">("");
+
+  const handleSaveNewMachine = () => {
+    if (!newMachineName || !newMachineModel || !newMachineStatus) {
+        alert("Lütfen tüm alanları doldurun.");
+        return;
+    }
+    const newMachine: Machine = {
+        name: newMachineName,
+        model: newMachineModel,
+        status: newMachineStatus as Machine["status"],
+        activity: "Şimdi eklendi",
+    };
+    setMachines(prev => [newMachine, ...prev]);
+    setDialogOpen(false);
+    setNewMachineName("");
+    setNewMachineModel("");
+    setNewMachineStatus("");
+  };
+
+  const handleDeleteMachine = (machineName: string) => {
+    setMachines(prev => prev.filter(machine => machine.name !== machineName));
+  }
+  
+  const handleReportMalfunction = () => {
+    router.push('/maintenance');
+  }
+
   return (
     <div className="flex flex-col gap-8">
       <div className="flex items-center justify-between">
@@ -68,9 +110,9 @@ export default function MachinesPage() {
             Üretimdeki makineleri yönetin.
           </p>
         </div>
-        <Dialog>
+        <Dialog open={isDialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>
-            <Button>
+            <Button onClick={() => setDialogOpen(true)}>
               <PlusCircle className="h-4 w-4 mr-2" />
               Yeni Makine Ekle
             </Button>
@@ -87,32 +129,32 @@ export default function MachinesPage() {
                 <Label htmlFor="name" className="text-right">
                   Makine Adı
                 </Label>
-                <Input id="name" placeholder="örn: CUP 9MM" className="col-span-3" />
+                <Input id="name" value={newMachineName} onChange={(e) => setNewMachineName(e.target.value)} placeholder="örn: CUP 9MM" className="col-span-3" />
               </div>
               <div className="grid grid-cols-4 items-center gap-4">
                 <Label htmlFor="model" className="text-right">
                   Model
                 </Label>
-                <Input id="model" placeholder="örn: Model XYZ-2024" className="col-span-3" />
+                <Input id="model" value={newMachineModel} onChange={(e) => setNewMachineModel(e.target.value)} placeholder="örn: Model XYZ-2024" className="col-span-3" />
               </div>
               <div className="grid grid-cols-4 items-center gap-4">
                 <Label htmlFor="status" className="text-right">
                   Durum
                 </Label>
-                <Select>
+                <Select value={newMachineStatus} onValueChange={(value) => setNewMachineStatus(value as Machine["status"])}>
                     <SelectTrigger className="col-span-3">
                         <SelectValue placeholder="Durum Seçin" />
                     </SelectTrigger>
                     <SelectContent>
-                        <SelectItem value="active">Aktif</SelectItem>
-                        <SelectItem value="maintenance">Bakımda</SelectItem>
-                        <SelectItem value="inactive">Pasif</SelectItem>
+                        <SelectItem value="Aktif">Aktif</SelectItem>
+                        <SelectItem value="Bakımda">Bakımda</SelectItem>
+                        <SelectItem value="Pasif">Pasif</SelectItem>
                     </SelectContent>
                 </Select>
               </div>
             </div>
             <DialogFooter>
-              <Button type="submit">Kaydet</Button>
+              <Button type="submit" onClick={handleSaveNewMachine}>Kaydet</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -138,7 +180,7 @@ export default function MachinesPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {machineData.map((machine) => (
+              {machines.map((machine) => (
                 <TableRow key={machine.name}>
                   <TableCell className="font-medium">{machine.name}</TableCell>
                   <TableCell>
@@ -148,20 +190,36 @@ export default function MachinesPage() {
                   </TableCell>
                   <TableCell>{machine.activity}</TableCell>
                   <TableCell>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button aria-haspopup="true" size="icon" variant="ghost">
-                          <MoreHorizontal className="h-4 w-4" />
-                          <span className="sr-only">Menüyü aç</span>
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
-                        <DropdownMenuItem>Düzenle</DropdownMenuItem>
-                        <DropdownMenuItem>Arıza Bildir</DropdownMenuItem>
-                        <DropdownMenuItem className="text-destructive">Sil</DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    <AlertDialog>
+                        <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button aria-haspopup="true" size="icon" variant="ghost">
+                            <MoreHorizontal className="h-4 w-4" />
+                            <span className="sr-only">Menüyü aç</span>
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                            <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                            <DropdownMenuItem onSelect={() => alert('Bu özellik yakında eklenecektir.')}>Düzenle</DropdownMenuItem>
+                            <DropdownMenuItem onSelect={handleReportMalfunction}>Arıza Bildir</DropdownMenuItem>
+                            <AlertDialogTrigger asChild>
+                                <DropdownMenuItem className="text-destructive">Sil</DropdownMenuItem>
+                            </AlertDialogTrigger>
+                        </DropdownMenuContent>
+                        </DropdownMenu>
+                         <AlertDialogContent>
+                            <AlertDialogHeader>
+                                <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                Bu eylem geri alınamaz. Bu, makineyi kalıcı olarak silecek.
+                                </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                                <AlertDialogCancel>İptal</AlertDialogCancel>
+                                <AlertDialogAction onClick={() => handleDeleteMachine(machine.name)}>Sil</AlertDialogAction>
+                            </AlertDialogFooter>
+                        </AlertDialogContent>
+                    </AlertDialog>
                   </TableCell>
                 </TableRow>
               ))}
