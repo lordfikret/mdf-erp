@@ -42,6 +42,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -96,6 +97,11 @@ export default function SettingsPage() {
   const [isAuthDialogOpen, setAuthDialogOpen] = React.useState(false);
   const [selectedUser, setSelectedUser] = React.useState<User | null>(null);
   const [tempAssignedMachines, setTempAssignedMachines] = React.useState<string[]>([]);
+  
+  const [isNewUserDialogOpen, setNewUserDialogOpen] = React.useState(false);
+  const [newUserName, setNewUserName] = React.useState("");
+  const [newUserEmail, setNewUserEmail] = React.useState("");
+  const [newUserRole, setNewUserRole] = React.useState<User['role'] | "">("");
 
   const handleRoleChange = (email: string, newRole: User['role']) => {
     setUsers(users.map(user => user.email === email ? { ...user, role: newRole } : user));
@@ -124,6 +130,28 @@ export default function SettingsPage() {
     setSelectedUser(null);
     setTempAssignedMachines([]);
   }
+
+  const handleAddNewUser = () => {
+    if (!newUserName || !newUserEmail || !newUserRole) {
+      alert("Lütfen tüm alanları doldurun.");
+      return;
+    }
+    const newUser: User = {
+      name: newUserName,
+      email: newUserEmail,
+      role: newUserRole as User['role'],
+      avatar: "https://placehold.co/40x40.png",
+      fallback: newUserName.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
+      lastLogin: "Şimdi",
+      assignedMachines: [],
+    };
+    setUsers(prev => [...prev, newUser]);
+    setNewUserDialogOpen(false);
+    // Reset form
+    setNewUserName("");
+    setNewUserEmail("");
+    setNewUserRole("");
+  };
 
   return (
     <>
@@ -249,7 +277,7 @@ export default function SettingsPage() {
                 </TooltipProvider>
               </CardContent>
               <CardFooter>
-                <Button>Yeni Kullanıcı Ekle</Button>
+                 <Button onClick={() => setNewUserDialogOpen(true)}>Yeni Kullanıcı Ekle</Button>
               </CardFooter>
             </Card>
           </TabsContent>
@@ -305,6 +333,51 @@ export default function SettingsPage() {
               </DialogFooter>
           </DialogContent>
       </Dialog>
+
+      <Dialog open={isNewUserDialogOpen} onOpenChange={setNewUserDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Yeni Kullanıcı Ekle</DialogTitle>
+            <DialogDescription>
+              Yeni kullanıcı bilgilerini girin ve rolünü atayın.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="new-name" className="text-right">
+                Ad Soyad
+              </Label>
+              <Input id="new-name" value={newUserName} onChange={(e) => setNewUserName(e.target.value)} className="col-span-3" placeholder="örn: Zeynep Güneş" />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="new-email" className="text-right">
+                Email
+              </Label>
+              <Input id="new-email" type="email" value={newUserEmail} onChange={(e) => newUserEmail(e.target.value)} className="col-span-3" placeholder="örn: zeynep@example.com" />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="new-role" className="text-right">
+                Rol
+              </Label>
+              <Select value={newUserRole} onValueChange={(value) => setNewUserRole(value as User['role'])}>
+                <SelectTrigger className="col-span-3">
+                  <SelectValue placeholder="Rol Seçin" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Yönetici">Yönetici</SelectItem>
+                  <SelectItem value="Operatör">Operatör</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setNewUserDialogOpen(false)}>İptal</Button>
+            <Button onClick={handleAddNewUser}>Kaydet</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }
+
+    
