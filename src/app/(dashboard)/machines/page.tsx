@@ -47,57 +47,44 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
+import { machineList } from "@/lib/data"
 
-type Machine = { name: string; model: string; status: "Aktif" | "Bakımda" | "Pasif"; activity: string; };
+// Data from maintenance page to make dashboard dynamic
+type Malfunction = {
+    id: string;
+    machine: string;
+    description: string;
+    reporter: string;
+    priority: "Yüksek" | "Orta" | "Düşük";
+    status: "Açık" | "Kapalı";
+    date: string;
+};
 
-const initialMachineData: Machine[] = [
-    { name: "CUP 9MM", model: "Model A", status: "Aktif", activity: "1 saat önce" },
-    { name: "CUP 5.56", model: "Model A", status: "Aktif", activity: "2 saat önce" },
-    { name: "ÖRS 9MM", model: "Model B", status: "Aktif", activity: "3 saat önce" },
-    { name: "ÖRS 5.56", model: "Model B", status: "Bakımda", activity: "4 saat önce" },
-    { name: "FMJ 1", model: "Model C", status: "Aktif", activity: "1 gün önce" },
-    { name: "FMJ 2", model: "Model C", status: "Pasif", activity: "5 saat önce" },
-    { name: "FMJ OPTIK 1", model: "Model D", status: "Aktif", activity: "3 gün önce" },
-    { name: "FMJ OPTIK 2", model: "Model D", status: "Aktif", activity: "6 saat önce" },
-    { name: "KOVAN PRES 1", model: "Model E", status: "Bakımda", activity: "7 saat önce" },
-    { name: "KOVAN PRES 2", model: "Model E", status: "Aktif", activity: "2 gün önce" },
-    { name: "TIRNAK AÇMA 1", model: "Model F", status: "Aktif", activity: "8 saat önce" },
-    { name: "TIRNAK AÇMA 2", model: "Model F", status: "Pasif", activity: "5 gün önce" },
-    { name: "TIRNAK AÇMA 3", model: "Model F", status: "Aktif", activity: "1 saat önce" },
-    { name: "TIRNAK AÇMA 4", model: "Model F", status: "Aktif", activity: "2 saat önce" },
-    { name: "TIRNAK AÇMA 5", model: "Model F", status: "Bakımda", activity: "3 saat önce" },
-    { name: "TIRNAK AÇMA 6", model: "Model F", status: "Aktif", activity: "4 saat önce" },
-    { name: "KOVAN OPTİK 1", model: "Model G", status: "Aktif", activity: "1 gün önce" },
-    { name: "KOVAN OPTİK 2", model: "Model G", status: "Pasif", activity: "5 saat önce" },
-    { name: "KAPSÜL ÇAKMA 1", model: "Model H", status: "Aktif", activity: "3 gün önce" },
-    { name: "KAPSÜL ÇAKMA 2", model: "Model H", status: "Bakımda", activity: "6 saat önce" },
-    { name: "KAPSÜL ÇAKMA 3", model: "Model H", status: "Aktif", activity: "7 saat önce" },
-    { name: "KAPSÜL ÇAKMA 4", model: "Model H", status: "Aktif", activity: "2 gün önce" },
-    { name: "KAPSÜL ÇAKMA 5", model: "Model H", status: "Pasif", activity: "8 saat önce" },
-    { name: "KAPSÜL ÇAKMA 6", model: "Model H", status: "Aktif", activity: "5 gün önce" },
-    { name: "OTOMATİK DOLUM 1", model: "Model I", status: "Aktif", activity: "1 saat önce" },
-    { name: "OTOMATİK DOLUM 2", model: "Model I", status: "Bakımda", activity: "2 saat önce" },
-    { name: "MEKANİK DOLUM 3", model: "Model J", status: "Aktif", activity: "3 saat önce" },
-    { name: "MEKANİK DOLUM 4", model: "Model J", status: "Aktif", activity: "4 saat önce" },
-    { name: "MEKANİK DOLUM 5", model: "Model J", status: "Pasif", activity: "1 gün önce" },
-    { name: "MEKANİK DOLUM 6", model: "Model J", status: "Aktif", activity: "5 saat önce" },
-    { name: "MANUEL DOLUM 7", model: "Model K", status: "Aktif", activity: "3 gün önce" },
-    { name: "MANUEL DOLUM 8", model: "Model K", status: "Bakımda", activity: "6 saat önce" },
-    { name: "MANUEL DOLUM 9", model: "Model K", status: "Aktif", activity: "7 saat önce" },
-    { name: "LAKLAMA 1 - 9MM", model: "Model L", status: "Aktif", activity: "2 gün önce" },
-    { name: "LAKLAMA 2 - 9MM", model: "Model L", status: "Pasif", activity: "8 saat önce" },
-    { name: "OPTIK 9 MM", model: "Model M", status: "Aktif", activity: "5 gün önce" },
-    { name: "CUP OPTIK 1", model: "Model N", status: "Aktif", activity: "1 saat önce" },
-    { name: "CUP OPTIK 2", model: "Model N", status: "Bakımda", activity: "2 saat önce" },
-    { name: "CUP OPTIK 3", model: "Model N", status: "Aktif", activity: "3 saat önce" },
-    { name: "CUP OPTIK 4", model: "Model N", status: "Aktif", activity: "4 saat önce" },
-    { name: "5.56 Kapsül Çakma", model: "Model O", status: "Pasif", activity: "1 gün önce" },
-    { name: "5.56 Otomatik Dolum 1", model: "Model P", status: "Aktif", activity: "5 saat önce" },
+const initialMalfunctions: Malfunction[] = [
+    { id: "ARZ-001", machine: "FMJ 1", description: "Makine anormal ses çıkarıyor.", reporter: "Ali Veli", priority: "Yüksek", status: "Açık", date: "25.05.2024" },
+    { id: "ARZ-002", machine: "KAPSÜL ÇAKMA 1", description: "Sensör hatası veriyor, üretim durdu.", reporter: "Ayşe Fatma", priority: "Yüksek", status: "Açık", date: "25.05.2024" },
+    { id: "ARZ-003", machine: "KOVAN PRES 1", description: "Yağ sızıntısı var, acil kontrol edilmeli.", reporter: "Admin User", priority: "Orta", status: "Kapalı", date: "24.05.2024" },
+    { id: "ARZ-004", machine: "TIRNAK AÇMA 3", description: "Periyodik bakım zamanı geldi.", reporter: "Ali Veli", priority: "Düşük", status: "Açık", date: "23.05.2024" },
+    { id: "ARZ-005", machine: "ÖRS 5.56", description: "Bakım gerekiyor", reporter: "Admin User", priority: "Orta", status: "Açık", date: "26.05.2024" },
+    { id: "ARZ-006", machine: "KAPSÜL ÇAKMA 2", description: "Acil durdurma butonu çalışmıyor", reporter: "Ayşe Fatma", priority: "Yüksek", status: "Açık", date: "26.05.2024" },
 ];
 
+type Machine = { name: string; model: string; status: "Aktif" | "Bakımda"; activity: string; };
 
 export default function MachinesPage() {
   const router = useRouter();
+
+  const malfunctioningMachineNames = new Set(
+    initialMalfunctions.filter(m => m.status === 'Açık').map(m => m.machine)
+  );
+
+  const initialMachineData: Machine[] = machineList.map((machineName, index) => ({
+      name: machineName,
+      model: `Model ${String.fromCharCode(65 + (index % 15))}`, // Mock model
+      status: malfunctioningMachineNames.has(machineName) ? "Bakımda" : "Aktif",
+      activity: `${index + 1} saat önce`, // Mock activity
+  }));
+  
   const [machines, setMachines] = React.useState<Machine[]>(initialMachineData);
   const [isDialogOpen, setDialogOpen] = React.useState(false);
   
@@ -178,7 +165,6 @@ export default function MachinesPage() {
                     <SelectContent>
                         <SelectItem value="Aktif">Aktif</SelectItem>
                         <SelectItem value="Bakımda">Bakımda</SelectItem>
-                        <SelectItem value="Pasif">Pasif</SelectItem>
                     </SelectContent>
                 </Select>
               </div>
@@ -214,7 +200,7 @@ export default function MachinesPage() {
                 <TableRow key={machine.name}>
                   <TableCell className="font-medium">{machine.name}</TableCell>
                   <TableCell>
-                    <Badge variant={machine.status === "Aktif" ? "default" : machine.status === "Bakımda" ? "destructive" : "secondary"}>
+                    <Badge variant={machine.status === "Bakımda" ? "destructive" : "default"}>
                       {machine.status}
                     </Badge>
                   </TableCell>
