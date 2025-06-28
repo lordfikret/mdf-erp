@@ -47,14 +47,15 @@ import {
 import { Progress } from "@/components/ui/progress"
 import { machineList, userList } from "@/lib/data"
 import { cn } from "@/lib/utils"
+import { Textarea } from "@/components/ui/textarea"
 
-type WorkOrder = { id: string; machine: string; target: number; produced: number; scrap: number; status: "Devam Ediyor" | "Tamamlandı" | "Bekliyor"; };
+type WorkOrder = { id: string; machine: string; description: string; target: number; produced: number; scrap: number; status: "Devam Ediyor" | "Tamamlandı" | "Bekliyor"; };
 
 const initialWorkOrders: WorkOrder[] = [
-  { id: "IE-001", machine: "CUP 9MM", target: 5000, produced: 2500, scrap: 50, status: "Devam Ediyor" },
-  { id: "IE-002", machine: "ÖRS 5.56", target: 10000, produced: 10000, scrap: 120, status: "Tamamlandı" },
-  { id: "IE-003", machine: "KOVAN PRES 1", target: 2000, produced: 800, scrap: 15, status: "Devam Ediyor" },
-  { id: "IE-004", machine: "TIRNAK AÇMA 1", target: 7500, produced: 0, scrap: 0, status: "Bekliyor" },
+  { id: "IE-001", machine: "CUP 9MM", description: "Haftalık üretim hedefi", target: 5000, produced: 2500, scrap: 50, status: "Devam Ediyor" },
+  { id: "IE-002", machine: "ÖRS 5.56", description: "Acil sevkiyat", target: 10000, produced: 10000, scrap: 120, status: "Tamamlandı" },
+  { id: "IE-003", machine: "KOVAN PRES 1", description: "Yeni ürün denemesi", target: 2000, produced: 800, scrap: 15, status: "Devam Ediyor" },
+  { id: "IE-004", machine: "TIRNAK AÇMA 1", description: "Stok tamamlama", target: 7500, produced: 0, scrap: 0, status: "Bekliyor" },
 ];
 
 
@@ -70,6 +71,7 @@ export default function WorkOrdersPage() {
     const [newOrderId, setNewOrderId] = React.useState("");
     const [newOrderMachine, setNewOrderMachine] = React.useState("");
     const [newOrderTarget, setNewOrderTarget] = React.useState("");
+    const [newOrderDescription, setNewOrderDescription] = React.useState("");
 
     // Simulate logged in user to check roles. For demo purposes, we use Admin.
     const currentUser = userList[0]; // Admin User
@@ -101,7 +103,7 @@ export default function WorkOrdersPage() {
     };
 
     const handleCreateWorkOrder = () => {
-        if (!newOrderId || !newOrderMachine || !newOrderTarget) {
+        if (!newOrderId || !newOrderMachine || !newOrderTarget || !newOrderDescription) {
             alert("Lütfen tüm alanları doldurun.");
             return;
         }
@@ -109,6 +111,7 @@ export default function WorkOrdersPage() {
         const newOrder: WorkOrder = {
             id: newOrderId,
             machine: newOrderMachine,
+            description: newOrderDescription,
             target: parseInt(newOrderTarget, 10),
             produced: 0,
             scrap: 0,
@@ -120,6 +123,7 @@ export default function WorkOrdersPage() {
         setNewOrderId("");
         setNewOrderMachine("");
         setNewOrderTarget("");
+        setNewOrderDescription("");
     };
 
     const handleCloseOrder = (orderId: string) => {
@@ -169,6 +173,7 @@ export default function WorkOrdersPage() {
                 <TableRow>
                   <TableHead>İş Emri No</TableHead>
                   <TableHead>Makine</TableHead>
+                  <TableHead>Açıklama</TableHead>
                   <TableHead className="w-[300px]">İlerleme</TableHead>
                   <TableHead>Hurda</TableHead>
                   <TableHead>Durum</TableHead>
@@ -182,6 +187,7 @@ export default function WorkOrdersPage() {
                   <TableRow key={order.id}>
                     <TableCell className="font-medium">{order.id}</TableCell>
                     <TableCell>{order.machine}</TableCell>
+                    <TableCell>{order.description}</TableCell>
                     <TableCell>
                       <div className="flex items-center gap-4">
                         <Progress value={(order.produced / order.target) * 100} className="w-3/5" />
@@ -263,6 +269,18 @@ export default function WorkOrdersPage() {
                       ))}
                   </SelectContent>
               </Select>
+            </div>
+            <div className="grid grid-cols-4 items-start gap-4">
+              <Label htmlFor="description" className="text-right pt-2">
+                Açıklama
+              </Label>
+              <Textarea
+                id="description"
+                value={newOrderDescription}
+                onChange={(e) => setNewOrderDescription(e.target.value)}
+                placeholder="İş emri ile ilgili detaylar..."
+                className="col-span-3"
+              />
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="target" className="text-right">
