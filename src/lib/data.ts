@@ -90,16 +90,17 @@ export type Malfunction = {
     reporter: string;
     priority: "Yüksek" | "Orta" | "Düşük";
     status: "Açık" | "Kapalı";
-    date: string;
+    openDate: string;
+    closeDate: string | null;
 };
 
 export const initialMalfunctions: Malfunction[] = [
-    { id: "ARZ-001", machine: "FMJ 1", description: "Makine anormal ses çıkarıyor.", reporter: "Ali Veli", priority: "Yüksek", status: "Açık", date: "25.05.2024" },
-    { id: "ARZ-002", machine: "KAPSÜL ÇAKMA 1", description: "Sensör hatası veriyor, üretim durdu.", reporter: "Ayşe Fatma", priority: "Yüksek", status: "Açık", date: "25.05.2024" },
-    { id: "ARZ-003", machine: "KOVAN PRES 1", description: "Yağ sızıntısı var, acil kontrol edilmeli.", reporter: "Admin User", priority: "Orta", status: "Kapalı", date: "24.05.2024" },
-    { id: "ARZ-004", machine: "TIRNAK AÇMA 3", description: "Periyodik bakım zamanı geldi.", reporter: "Ali Veli", priority: "Düşük", status: "Açık", date: "23.05.2024" },
-    { id: "ARZ-005", machine: "ÖRS 5.56", description: "Bakım gerekiyor", reporter: "Admin User", priority: "Orta", status: "Açık", date: "26.05.2024" },
-    { id: "ARZ-006", machine: "KAPSÜL ÇAKMA 2", description: "Acil durdurma butonu çalışmıyor", reporter: "Ayşe Fatma", priority: "Yüksek", status: "Açık", date: "26.05.2024" },
+    { id: "ARZ-001", machine: "FMJ 1", description: "Makine anormal ses çıkarıyor.", reporter: "Ali Veli", priority: "Yüksek", status: "Açık", openDate: "25.05.2024 10:30:15", closeDate: null },
+    { id: "ARZ-002", machine: "KAPSÜL ÇAKMA 1", description: "Sensör hatası veriyor, üretim durdu.", reporter: "Ayşe Yılmaz", priority: "Yüksek", status: "Açık", openDate: "25.05.2024 11:00:42", closeDate: null },
+    { id: "ARZ-003", machine: "KOVAN PRES 1", description: "Yağ sızıntısı var, acil kontrol edilmeli.", reporter: "Admin User", priority: "Orta", status: "Kapalı", openDate: "24.05.2024 09:15:00", closeDate: "24.05.2024 13:00:05" },
+    { id: "ARZ-004", machine: "TIRNAK AÇMA 3", description: "Periyodik bakım zamanı geldi.", reporter: "Ali Veli", priority: "Düşük", status: "Açık", openDate: "23.05.2024 16:45:18", closeDate: null },
+    { id: "ARZ-005", machine: "ÖRS 5.56", description: "Bakım gerekiyor", reporter: "Admin User", priority: "Orta", status: "Açık", openDate: "26.05.2024 08:00:51", closeDate: null },
+    { id: "ARZ-006", machine: "KAPSÜL ÇAKMA 2", description: "Acil durdurma butonu çalışmıyor", reporter: "Ayşe Yılmaz", priority: "Yüksek", status: "Açık", openDate: "26.05.2024 14:20:33", closeDate: null },
 ];
 
 

@@ -38,7 +38,7 @@ type StoreState = {
 
 type StoreActions = {
   // Malfunction Actions
-  addMalfunction: (newMalfunctionData: Omit<Malfunction, 'id' | 'date' | 'reporter' | 'status'>) => void;
+  addMalfunction: (newMalfunctionData: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => void;
   updateMalfunctionStatus: (id: string, status: 'Açık' | 'Kapalı') => void;
 
   // WorkOrder Actions
@@ -105,19 +105,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // --- ACTIONS ---
 
   // Malfunction Actions
-  const addMalfunction = (data: Omit<Malfunction, 'id' | 'date' | 'reporter' | 'status'>) => {
+  const addMalfunction = (data: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
     const newMalfunction: Malfunction = {
       ...data,
       id: `ARZ-${String(malfunctions.length + 1).padStart(3, '0')}`,
-      date: new Date().toLocaleDateString('tr-TR'),
+      openDate: new Date().toLocaleString('tr-TR'),
       reporter: currentUser.name,
       status: 'Açık',
+      closeDate: null,
     };
     setMalfunctions(prev => [newMalfunction, ...prev]);
   };
 
   const updateMalfunctionStatus = (id: string, status: 'Açık' | 'Kapalı') => {
-    setMalfunctions(prev => prev.map(m => (m.id === id ? { ...m, status } : m)));
+    setMalfunctions(prev => prev.map(m => {
+        if (m.id === id) {
+            return { 
+                ...m, 
+                status, 
+                closeDate: status === 'Kapalı' ? new Date().toLocaleString('tr-TR') : null 
+            };
+        }
+        return m;
+    }));
   };
 
   // WorkOrder Actions

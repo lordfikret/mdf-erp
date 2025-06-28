@@ -130,7 +130,8 @@ export default function MaintenancePage() {
                   <TableHead>Bildiren</TableHead>
                   <TableHead>Öncelik</TableHead>
                   <TableHead>Durum</TableHead>
-                  <TableHead>Tarih</TableHead>
+                  <TableHead>Açılış Zamanı</TableHead>
+                  <TableHead>Kapanış Zamanı</TableHead>
                   <TableHead>
                     <span className="sr-only">Eylemler</span>
                   </TableHead>
@@ -140,7 +141,7 @@ export default function MaintenancePage() {
                 {filteredMalfunctions.map((malfunction) => (
                   <TableRow key={malfunction.id}>
                     <TableCell className="font-medium">{malfunction.machine}</TableCell>
-                    <TableCell>{malfunction.description}</TableCell>
+                    <TableCell className="max-w-[300px] truncate">{malfunction.description}</TableCell>
                     <TableCell>{malfunction.reporter}</TableCell>
                     <TableCell>
                         <Badge variant={malfunction.priority === "Yüksek" ? "destructive" : malfunction.priority === "Orta" ? "secondary" : "outline"}>
@@ -152,7 +153,8 @@ export default function MaintenancePage() {
                         {malfunction.status}
                       </Badge>
                     </TableCell>
-                    <TableCell>{malfunction.date}</TableCell>
+                    <TableCell className="text-xs">{malfunction.openDate}</TableCell>
+                    <TableCell className="text-xs">{malfunction.closeDate || '—'}</TableCell>
                     <TableCell>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
