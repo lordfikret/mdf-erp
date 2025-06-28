@@ -1,0 +1,66 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  LayoutDashboard,
+  Cog,
+  BarChart3,
+  MessageSquare,
+  Settings,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+
+const links = [
+  {
+    name: "Gösterge Paneli",
+    href: "/dashboard",
+    icon: LayoutDashboard,
+  },
+  {
+    name: "Makineler",
+    href: "/machines",
+    icon: Cog,
+  },
+  {
+    name: "Raporlar",
+    href: "/reports",
+    icon: BarChart3,
+  },
+  {
+    name: "Mesajlar",
+    href: "/messages",
+    icon: MessageSquare,
+  },
+  {
+    name: "Ayarlar",
+    href: "/settings",
+    icon: Settings,
+  },
+];
+
+export function MainNav({ className }: { className?: string }) {
+  const pathname = usePathname();
+
+  return (
+    <nav className={cn("flex flex-col gap-2", className)}>
+      {links.map((link) => {
+        const isActive = pathname === link.href;
+        return (
+          <Button
+            key={link.name}
+            variant={isActive ? "secondary" : "ghost"}
+            className="justify-start"
+            asChild
+          >
+            <Link href={link.href}>
+              <link.icon className="mr-2 h-4 w-4" />
+              {link.name}
+            </Link>
+          </Button>
+        );
+      })}
+    </nav>
+  );
+}
