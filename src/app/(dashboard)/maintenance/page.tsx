@@ -46,6 +46,45 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 
+const calculateDuration = (openDateStr: string, closeDateStr: string | null): string => {
+    if (!closeDateStr) return '—';
+
+    try {
+        const parseDateTime = (dateTimeStr: string): Date => {
+            const [datePart, timePart] = dateTimeStr.split(' ');
+            const [day, month, year] = datePart.split('.').map(Number);
+            const [hours, minutes, seconds] = timePart.split(':').map(Number);
+            return new Date(year, month - 1, day, hours, minutes, seconds);
+        };
+
+        const openDate = parseDateTime(openDateStr);
+        const closeDate = parseDateTime(closeDateStr);
+
+        let diff = closeDate.getTime() - openDate.getTime();
+
+        if (isNaN(diff) || diff < 0) return '—';
+        if (diff < 60000) return "< 1 dk";
+
+        const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+        diff -= days * (1000 * 60 * 60 * 24);
+
+        const hours = Math.floor(diff / (1000 * 60 * 60));
+        diff -= hours * (1000 * 60 * 60);
+
+        const minutes = Math.floor(diff / (1000 * 60));
+
+        const parts = [];
+        if (days > 0) parts.push(`${days} gün`);
+        if (hours > 0) parts.push(`${hours} saat`);
+        if (minutes > 0) parts.push(`${minutes} dk`);
+        
+        return parts.join(' ');
+    } catch (e) {
+        return 'Hata';
+    }
+};
+
+
 export default function MaintenancePage() {
     const { malfunctions, addMalfunction, updateMalfunctionStatus } = useStore();
     const [isDialogOpen, setDialogOpen] = React.useState(false);
@@ -132,6 +171,7 @@ export default function MaintenancePage() {
                   <TableHead>Durum</TableHead>
                   <TableHead>Açılış Zamanı</TableHead>
                   <TableHead>Kapanış Zamanı</TableHead>
+                  <TableHead>Arızada Kalma Süresi</TableHead>
                   <TableHead>
                     <span className="sr-only">Eylemler</span>
                   </TableHead>
@@ -155,6 +195,7 @@ export default function MaintenancePage() {
                     </TableCell>
                     <TableCell className="text-xs">{malfunction.openDate}</TableCell>
                     <TableCell className="text-xs">{malfunction.closeDate || '—'}</TableCell>
+                    <TableCell className="text-xs font-medium">{calculateDuration(malfunction.openDate, malfunction.closeDate)}</TableCell>
                     <TableCell>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
