@@ -10,6 +10,7 @@ import {
   Settings,
   ClipboardList,
   Wrench,
+  ClipboardPlus,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,11 @@ const links = [
     name: "İş Emirleri",
     href: "/work-orders",
     icon: ClipboardList,
+  },
+  {
+    name: "Üretim Girişi",
+    href: "/uretim-girisi",
+    icon: ClipboardPlus,
   },
   {
     name: "Arıza Yönetimi",
