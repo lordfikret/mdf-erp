@@ -45,14 +45,19 @@ const parseDate = (timestamp: string): Date | null => {
 
 export default function ReportsPage() {
   const { productionEntries } = useStore();
-  const [date, setDate] = React.useState<DateRange | undefined>({
-    from: new Date(new Date().getFullYear(), 0, 1),
-    to: new Date(),
-  })
+  const [date, setDate] = React.useState<DateRange | undefined>(undefined);
+
+  React.useEffect(() => {
+    const to = new Date();
+    const from = new Date();
+    from.setDate(to.getDate() - 1);
+    setDate({ from, to });
+  }, []);
 
   const reportData = React.useMemo(() => {
+    if (!date?.from) return [];
+
     const filteredEntries = productionEntries.filter(entry => {
-        if (!date?.from) return true;
         const entryDate = parseDate(entry.timestamp);
         if (!entryDate) return false;
         
@@ -64,7 +69,7 @@ export default function ReportsPage() {
         }
 
         const to = new Date(date.to);
-        to.setHours(0, 0, 0, 0);
+        to.setHours(23, 59, 59, 999);
         return entryDate >= from && entryDate <= to;
     });
 
