@@ -5,6 +5,7 @@ import { format } from "date-fns"
 import { tr } from "date-fns/locale"
 import { Calendar as CalendarIcon, Download } from "lucide-react"
 import { DateRange } from "react-day-picker"
+import * as XLSX from "xlsx"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -45,8 +46,33 @@ export default function ReportsPage() {
   })
 
   React.useEffect(() => {
+    // This needs to run only on the client to avoid hydration errors
     setDate((prev) => ({...prev, to: new Date()}));
   }, []);
+  
+  const handleExport = () => {
+    // Map data to Turkish headers for the Excel file
+    const dataToExport = reportData.map(item => ({
+      "Makine": item.name,
+      "Üretilen Adet": item.quantity,
+      "Fire Oranı": item.scrap,
+      "Verimlilik": item.efficiency,
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(dataToExport);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Üretim Raporu");
+    
+    // Set column widths for better readability
+    worksheet["!cols"] = [
+      { wch: 25 }, // Makine
+      { wch: 15 }, // Üretilen Adet
+      { wch: 15 }, // Fire Oranı
+      { wch: 15 }, // Verimlilik
+    ];
+    
+    XLSX.writeFile(workbook, "UretimRaporu.xlsx");
+  };
 
   return (
     <div className="flex flex-col gap-8">
@@ -95,7 +121,7 @@ export default function ReportsPage() {
               />
             </PopoverContent>
           </Popover>
-          <Button>
+          <Button onClick={handleExport}>
             <Download className="mr-2 h-4 w-4" />
             Excel'e Aktar
           </Button>
