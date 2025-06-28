@@ -1,6 +1,6 @@
 "use client"
 
-import { Activity, ArrowUpRight, BarChart3, Cog, FileText, PiggyBank } from "lucide-react"
+import { Cog, BarChart3, FileText, PiggyBank } from "lucide-react"
 import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis } from "recharts"
 
 import {
@@ -18,7 +18,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Badge } from "@/components/ui/badge"
 
 const data = [
   { name: "Ocak", total: Math.floor(Math.random() * 5000) + 1000 },
@@ -35,7 +34,33 @@ const data = [
   { name: "Aralık", total: Math.floor(Math.random() * 5000) + 1000 },
 ]
 
+// Data from maintenance page to make dashboard dynamic
+const machineList = [ "CUP 9MM", "CUP 5.56", "ÖRS 9MM", "ÖRS 5.56", "FMJ 1", "FMJ 2", "FMJ OPTIK 1", "FMJ OPTIK 2", "KOVAN PRES 1", "KOVAN PRES 2", "TIRNAK AÇMA 1", "TIRNAK AÇMA 2", "TIRNAK AÇMA 3", "TIRNAK AÇMA 4", "TIRNAK AÇMA 5", "TIRNAK AÇMA 6", "KOVAN OPTİK 1", "KOVAN OPTİK 2", "KAPSÜL ÇAKMA 1", "KAPSÜL ÇAKMA 2", "KAPSÜL ÇAKMA 3", "KAPSÜL ÇAKMA 4", "KAPSÜL ÇAKMA 5", "KAPSÜL ÇAKMA 6", "OTOMATİK DOLUM 1", "OTOMATİK DOLUM 2", "MEKANİK DOLUM 3", "MEKANİK DOLUM 4", "MEKANİK DOLUM 5", "MEKANİK DOLUM 6", "MANUEL DOLUM 7", "MANUEL DOLUM 8", "MANUEL DOLUM 9", "LAKLAMA 1 - 9MM", "LAKLAMA 2 - 9MM", "OPTIK 9 MM", "CUP OPTIK 1", "CUP OPTIK 2", "CUP OPTIK 3", "CUP OPTIK 4", "5.56 Kapsül Çakma", "5.56 Otomatik Dolum 1" ];
+
+type Malfunction = {
+    id: string;
+    machine: string;
+    description: string;
+    reporter: string;
+    priority: "Yüksek" | "Orta" | "Düşük";
+    status: "Açık" | "Kapalı";
+    date: string;
+};
+
+const initialMalfunctions: Malfunction[] = [
+    { id: "ARZ-001", machine: "FMJ 1", description: "Makine anormal ses çıkarıyor.", reporter: "Ali Veli", priority: "Yüksek", status: "Açık", date: "25.05.2024" },
+    { id: "ARZ-002", machine: "KAPSÜL ÇAKMA 1", description: "Sensör hatası veriyor, üretim durdu.", reporter: "Ayşe Fatma", priority: "Yüksek", status: "Açık", date: "25.05.2024" },
+    { id: "ARZ-003", machine: "KOVAN PRES 1", description: "Yağ sızıntısı var, acil kontrol edilmeli.", reporter: "Admin User", priority: "Orta", status: "Kapalı", date: "24.05.2024" },
+    { id: "ARZ-004", machine: "TIRNAK AÇMA 3", description: "Periyodik bakım zamanı geldi.", reporter: "Ali Veli", priority: "Düşük", status: "Açık", date: "23.05.2024" },
+]
+
+
 export default function DashboardPage() {
+  const totalMachines = machineList.length;
+  const openMalfunctions = initialMalfunctions.filter(m => m.status === 'Açık');
+  const malfunctioningMachineNames = new Set(openMalfunctions.map(m => m.machine));
+  const activeMachinesCount = totalMachines - malfunctioningMachineNames.size;
+  
   return (
     <div className="flex flex-col gap-8">
        <div>
@@ -63,9 +88,9 @@ export default function DashboardPage() {
             <Cog className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">12 / 15</div>
+            <div className="text-2xl font-bold">{activeMachinesCount} / {totalMachines}</div>
             <p className="text-xs text-muted-foreground">
-              +180.1% geçen aydan
+              {malfunctioningMachineNames.size} makinede açık arıza var
             </p>
           </CardContent>
         </Card>
@@ -83,13 +108,13 @@ export default function DashboardPage() {
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Bekleyen Raporlar</CardTitle>
+            <CardTitle className="text-sm font-medium">Açık Arıza Kayıtları</CardTitle>
             <FileText className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">3</div>
+            <div className="text-2xl font-bold">{openMalfunctions.length}</div>
             <p className="text-xs text-muted-foreground">
-              +2 geçen haftadan
+              Müdahale bekleyen kayıtlar
             </p>
           </CardContent>
         </Card>
@@ -186,3 +211,5 @@ export default function DashboardPage() {
     </div>
   )
 }
+
+    
