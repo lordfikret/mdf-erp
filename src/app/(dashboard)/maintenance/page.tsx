@@ -18,7 +18,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, PlusCircle, TriangleAlert } from "lucide-react"
+import { MoreHorizontal, PlusCircle } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,7 +33,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import {
@@ -57,10 +56,15 @@ const initialMalfunctions = [
 export default function MaintenancePage() {
     const [malfunctions, setMalfunctions] = React.useState(initialMalfunctions);
     const [isDialogOpen, setDialogOpen] = React.useState(false);
+    const [selectedMachine, setSelectedMachine] = React.useState("all");
 
     const handleCloseMalfunction = (id: string) => {
         setMalfunctions(prev => prev.map(m => m.id === id ? {...m, status: 'Kapalı'} : m))
     }
+
+    const filteredMalfunctions = selectedMachine === 'all'
+        ? malfunctions
+        : malfunctions.filter((m) => m.machine === selectedMachine);
 
   return (
     <>
@@ -79,11 +83,26 @@ export default function MaintenancePage() {
         </div>
 
         <Card>
-          <CardHeader>
-            <CardTitle>Arıza Kayıtları</CardTitle>
-            <CardDescription>
-              Açık ve kapatılmış tüm arıza bildirimleri.
-            </CardDescription>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div>
+                <CardTitle>Arıza Kayıtları</CardTitle>
+                <CardDescription>
+                Açık ve kapatılmış tüm arıza bildirimleri.
+                </CardDescription>
+            </div>
+            <Select value={selectedMachine} onValueChange={setSelectedMachine}>
+                <SelectTrigger className="w-[240px]">
+                    <SelectValue placeholder="Makineye Göre Filtrele" />
+                </SelectTrigger>
+                <SelectContent>
+                    <SelectItem value="all">Tüm Makineler</SelectItem>
+                    {machineList.map((machine) => (
+                        <SelectItem key={machine} value={machine}>
+                            {machine}
+                        </SelectItem>
+                    ))}
+                </SelectContent>
+            </Select>
           </CardHeader>
           <CardContent>
             <Table>
@@ -100,7 +119,7 @@ export default function MaintenancePage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {malfunctions.map((malfunction) => (
+                {filteredMalfunctions.map((malfunction) => (
                   <TableRow key={malfunction.id}>
                     <TableCell className="font-medium">{malfunction.machine}</TableCell>
                     <TableCell>{malfunction.description}</TableCell>
