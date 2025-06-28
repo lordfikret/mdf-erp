@@ -44,12 +44,6 @@ export default function LoginPage() {
               Giriş Yap
             </Button>
           </form>
-          <div className="mt-4 text-center text-sm">
-            Hesabınız yok mu?{" "}
-            <Link href="/signup" className="underline">
-              Kayıt Olun
-            </Link>
-          </div>
         </CardContent>
       </Card>
     </div>

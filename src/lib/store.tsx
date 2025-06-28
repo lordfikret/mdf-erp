@@ -58,6 +58,8 @@ type StoreActions = {
   addUser: (newUserData: Omit<User, 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'>) => void;
   updateUserRole: (email: string, newRole: User['role']) => void;
   updateUserMachineAuth: (email: string, assignedMachines: string[]) => void;
+  updateUser: (email: string, updatedData: { name: string; role: User['role'] }) => void;
+  deleteUser: (email: string) => void;
 };
 
 const StoreContext = React.createContext<(StoreState & StoreActions) | null>(null);
@@ -232,6 +234,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setUsers(users.map(user => user.email === email ? { ...user, assignedMachines } : user));
   };
 
+  const updateUser = (email: string, updatedData: { name: string; role: User['role'] }) => {
+    setUsers(prev => prev.map(user => 
+        user.email === email 
+        ? { ...user, name: updatedData.name, role: updatedData.role, fallback: updatedData.name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2) } 
+        : user
+    ));
+  };
+
+  const deleteUser = (email: string) => {
+    setUsers(prev => prev.filter(user => user.email !== email));
+  };
+
+
   const value = {
     malfunctions,
     workOrders,
@@ -250,7 +265,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     deleteMachine,
     addUser,
     updateUserRole,
-    updateUserMachineAuth
+    updateUserMachineAuth,
+    updateUser,
+    deleteUser
   };
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

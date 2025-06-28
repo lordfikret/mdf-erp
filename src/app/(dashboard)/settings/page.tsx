@@ -44,30 +44,42 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { Badge } from "@/components/ui/badge"
+import { MoreHorizontal } from "lucide-react"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
 
 export default function SettingsPage() {
-  const { users, addUser, updateUserRole, updateUserMachineAuth } = useStore();
+  const { users, addUser, updateUserRole, updateUserMachineAuth, updateUser, deleteUser, currentUser } = useStore();
+
+  // Auth Dialog State
   const [isAuthDialogOpen, setAuthDialogOpen] = React.useState(false);
-  const [selectedUser, setSelectedUser] = React.useState<User | null>(null);
+  const [selectedUserForAuth, setSelectedUserForAuth] = React.useState<User | null>(null);
   const [tempAssignedMachines, setTempAssignedMachines] = React.useState<string[]>([]);
   
+  // New User Dialog State
   const [isNewUserDialogOpen, setNewUserDialogOpen] = React.useState(false);
   const [newUserName, setNewUserName] = React.useState("");
   const [newUserEmail, setNewUserEmail] = React.useState("");
   const [newUserRole, setNewUserRole] = React.useState<User['role'] | "">("");
+
+  // Edit User Dialog State
+  const [isEditDialogOpen, setEditDialogOpen] = React.useState(false);
+  const [editingUser, setEditingUser] = React.useState<User | null>(null);
+  const [editedName, setEditedName] = React.useState("");
+  const [editedRole, setEditedRole] = React.useState<User['role'] | "">("");
+
 
   const handleRoleChange = (email: string, newRole: User['role']) => {
     updateUserRole(email, newRole);
   };
 
   const handleOpenAuthDialog = (user: User) => {
-    setSelectedUser(user);
+    setSelectedUserForAuth(user);
     setTempAssignedMachines(user.assignedMachines);
     setAuthDialogOpen(true);
   }
@@ -79,10 +91,10 @@ export default function SettingsPage() {
   }
 
   const handleSaveMachineAuth = () => {
-    if (!selectedUser) return;
-    updateUserMachineAuth(selectedUser.email, tempAssignedMachines);
+    if (!selectedUserForAuth) return;
+    updateUserMachineAuth(selectedUserForAuth.email, tempAssignedMachines);
     setAuthDialogOpen(false);
-    setSelectedUser(null);
+    setSelectedUserForAuth(null);
     setTempAssignedMachines([]);
   }
 
@@ -101,6 +113,27 @@ export default function SettingsPage() {
     setNewUserName("");
     setNewUserEmail("");
     setNewUserRole("");
+  };
+
+  const handleOpenEditDialog = (user: User) => {
+    setEditingUser(user);
+    setEditedName(user.name);
+    setEditedRole(user.role);
+    setEditDialogOpen(true);
+  };
+
+  const handleUpdateUser = () => {
+    if (!editingUser || !editedName || !editedRole) return;
+    updateUser(editingUser.email, {
+      name: editedName,
+      role: editedRole as User['role'],
+    });
+    setEditDialogOpen(false);
+    setEditingUser(null);
+  };
+
+  const handleDeleteUser = (email: string) => {
+    deleteUser(email);
   };
 
   return (
@@ -130,11 +163,11 @@ export default function SettingsPage() {
               <CardContent className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="name">Ad Soyad</Label>
-                  <Input id="name" defaultValue="Admin User" />
+                  <Input id="name" defaultValue={currentUser.name} />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="email">Email</Label>
-                  <Input id="email" type="email" defaultValue="admin@example.com" />
+                  <Input id="email" type="email" defaultValue={currentUser.email} />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="password">Yeni Şifre</Label>
@@ -182,20 +215,7 @@ export default function SettingsPage() {
                                   </div>
                               </TableCell>
                               <TableCell>
-                                <Select
-                                    value={user.role}
-                                    onValueChange={(newRole) => handleRoleChange(user.email, newRole as User['role'])}
-                                    disabled={user.role === 'Admin'}
-                                  >
-                                    <SelectTrigger className="w-[120px]">
-                                      <SelectValue placeholder="Rol Seçin" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      <SelectItem value="Admin">Admin</SelectItem>
-                                      <SelectItem value="Yönetici">Yönetici</SelectItem>
-                                      <SelectItem value="Operatör">Operatör</SelectItem>
-                                    </SelectContent>
-                                  </Select>
+                                <Badge variant={user.role === 'Admin' ? 'default' : 'secondary'}>{user.role}</Badge>
                               </TableCell>
                                <TableCell>
                                 <Tooltip>
@@ -211,14 +231,44 @@ export default function SettingsPage() {
                               </TableCell>
                               <TableCell>{user.lastLogin}</TableCell>
                                <TableCell className="text-right">
-                                <Button 
-                                  variant="outline" 
-                                  size="sm"
-                                  onClick={() => handleOpenAuthDialog(user)}
-                                  disabled={user.role === 'Admin'}
-                                >
-                                  Yetki Ver
-                                </Button>
+                                {user.role !== 'Admin' && (
+                                   <AlertDialog>
+                                     <DropdownMenu>
+                                      <DropdownMenuTrigger asChild>
+                                          <Button variant="ghost" size="icon">
+                                              <MoreHorizontal className="h-4 w-4" />
+                                          </Button>
+                                      </DropdownMenuTrigger>
+                                      <DropdownMenuContent align="end">
+                                          <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                                          <DropdownMenuItem onSelect={() => handleOpenEditDialog(user)}>
+                                              Düzenle
+                                          </DropdownMenuItem>
+                                          <DropdownMenuItem onSelect={() => handleOpenAuthDialog(user)}>
+                                              Yetki Ver
+                                          </DropdownMenuItem>
+                                          <DropdownMenuSeparator />
+                                           <AlertDialogTrigger asChild>
+                                            <DropdownMenuItem className="text-destructive">
+                                                Sil
+                                            </DropdownMenuItem>
+                                          </AlertDialogTrigger>
+                                      </DropdownMenuContent>
+                                      </DropdownMenu>
+                                      <AlertDialogContent>
+                                          <AlertDialogHeader>
+                                              <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+                                              <AlertDialogDescription>
+                                              Bu eylem geri alınamaz. Bu, kullanıcıyı kalıcı olarak silecektir.
+                                              </AlertDialogDescription>
+                                          </AlertDialogHeader>
+                                          <AlertDialogFooter>
+                                              <AlertDialogCancel>İptal</AlertDialogCancel>
+                                              <AlertDialogAction onClick={() => handleDeleteUser(user.email)}>Sil</AlertDialogAction>
+                                          </AlertDialogFooter>
+                                      </AlertDialogContent>
+                                  </AlertDialog>
+                                )}
                               </TableCell>
                           </TableRow>
                         ))}
@@ -255,7 +305,7 @@ export default function SettingsPage() {
               <DialogHeader>
                   <DialogTitle>Makine Yetki Tanımlama</DialogTitle>
                   <DialogDescription>
-                      <span className="font-semibold">{selectedUser?.name}</span> adlı kullanıcı için makine erişim yetkilerini düzenleyin.
+                      <span className="font-semibold">{selectedUserForAuth?.name}</span> adlı kullanıcı için makine erişim yetkilerini düzenleyin.
                   </DialogDescription>
               </DialogHeader>
               <ScrollArea className="h-72 w-full rounded-md border">
@@ -323,6 +373,63 @@ export default function SettingsPage() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setNewUserDialogOpen(false)}>İptal</Button>
             <Button onClick={handleAddNewUser}>Kaydet</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      
+      <Dialog open={isEditDialogOpen} onOpenChange={setEditDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Kullanıcıyı Düzenle</DialogTitle>
+            <DialogDescription>
+              Kullanıcı bilgilerini güncelleyin. Email adresi değiştirilemez.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="edit-name" className="text-right">
+                Ad Soyad
+              </Label>
+              <Input
+                id="edit-name"
+                value={editedName}
+                onChange={(e) => setEditedName(e.target.value)}
+                className="col-span-3"
+              />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="edit-email" className="text-right">
+                Email
+              </Label>
+              <Input
+                id="edit-email"
+                type="email"
+                value={editingUser?.email || ""}
+                className="col-span-3"
+                disabled
+              />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="edit-role" className="text-right">
+                Rol
+              </Label>
+              <Select
+                value={editedRole}
+                onValueChange={(value) => setEditedRole(value as User['role'])}
+              >
+                <SelectTrigger className="col-span-3">
+                  <SelectValue placeholder="Rol Seçin" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Yönetici">Yönetici</SelectItem>
+                  <SelectItem value="Operatör">Operatör</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditDialogOpen(false)}>İptal</Button>
+            <Button onClick={handleUpdateUser}>Değişiklikleri Kaydet</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
