@@ -63,7 +63,7 @@ export default function WorkOrdersPage() {
     const [newOrderTarget, setNewOrderTarget] = React.useState("");
     const [newOrderDescription, setNewOrderDescription] = React.useState("");
 
-    const canManage = currentUser.role === 'Admin' || currentUser.role === 'Yönetici';
+    const canManage = currentUser.role === 'Admin' || currentUser.role === 'Yönetici' || currentUser.role === 'Usta';
 
     const handleEnterCountClick = (order: WorkOrder) => {
         setSelectedOrder(order);

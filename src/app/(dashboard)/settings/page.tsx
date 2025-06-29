@@ -81,10 +81,6 @@ export default function SettingsPage() {
   const [editedRole, setEditedRole] = React.useState<User['role'] | "">("");
 
 
-  const handleRoleChange = (email: string, newRole: User['role']) => {
-    updateUserRole(email, newRole);
-  };
-
   const handleOpenAuthDialog = (user: User) => {
     setSelectedUserForAuth(user);
     setTempAssignedMachines(user.assignedMachines);
@@ -99,7 +95,7 @@ export default function SettingsPage() {
 
   const handleSaveMachineAuth = () => {
     if (!selectedUserForAuth) return;
-    updateUserMachineAuth(selectedUserForAuth.email, tempAssignedMachines);
+    updateUser(selectedUserForAuth.email, { ...selectedUserForAuth, assignedMachines: tempAssignedMachines });
     setAuthDialogOpen(false);
     setSelectedUserForAuth(null);
     setTempAssignedMachines([]);
@@ -114,7 +110,7 @@ export default function SettingsPage() {
       name: newUserName,
       email: newUserEmail,
       role: newUserRole as User['role'],
-      password: newUserPassword,
+      password_DO_NOT_USE_IN_REAL_APP: newUserPassword,
     });
 
     if (success) {
@@ -139,6 +135,7 @@ export default function SettingsPage() {
   const handleUpdateUser = () => {
     if (!editingUser || !editedName || !editedRole) return;
     updateUser(editingUser.email, {
+      ...editingUser,
       name: editedName,
       role: editedRole as User['role'],
     });
@@ -151,12 +148,10 @@ export default function SettingsPage() {
   };
 
   const handleProfileUpdate = () => {
-    if (profileName !== currentUser.name) {
-      updateUser(currentUser.email, {
+    updateUser(currentUser.email, {
+        ...currentUser,
         name: profileName,
-        role: currentUser.role, 
-      });
-    }
+    });
 
     if (profilePassword) {
       updatePassword(currentUser.email, profilePassword);
@@ -248,7 +243,7 @@ export default function SettingsPage() {
                                   </div>
                               </TableCell>
                               <TableCell>
-                                <Badge variant={user.role === 'Admin' ? 'default' : 'secondary'}>{user.role}</Badge>
+                                <Badge variant={user.role === 'Operatör' ? 'secondary' : 'default'}>{user.role}</Badge>
                               </TableCell>
                                <TableCell>
                                 <Tooltip>
@@ -404,6 +399,7 @@ export default function SettingsPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Yönetici">Yönetici</SelectItem>
+                  <SelectItem value="Usta">Usta</SelectItem>
                   <SelectItem value="Operatör">Operatör</SelectItem>
                 </SelectContent>
               </Select>
@@ -461,6 +457,7 @@ export default function SettingsPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Yönetici">Yönetici</SelectItem>
+                  <SelectItem value="Usta">Usta</SelectItem>
                   <SelectItem value="Operatör">Operatör</SelectItem>
                 </SelectContent>
               </Select>

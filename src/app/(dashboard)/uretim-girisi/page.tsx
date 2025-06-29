@@ -57,11 +57,11 @@ export default function UretimGirisiPage() {
     const [editProduced, setEditProduced] = React.useState("");
     const [editScrap, setEditScrap] = React.useState("");
 
-    const canManage = currentUser.role === 'Admin' || currentUser.role === 'Yönetici';
+    const canManage = currentUser.role === 'Admin' || currentUser.role === 'Yönetici' || currentUser.role === 'Usta';
 
     const getAvailableMachines = () => {
         if (!currentUser) return [];
-        if (currentUser.role === 'Admin' || currentUser.role === 'Yönetici') {
+        if (canManage) {
             return machineList;
         }
         return currentUser.assignedMachines;

@@ -49,7 +49,7 @@ export type User = {
   password_DO_NOT_USE_IN_REAL_APP: string;
   avatar: string;
   fallback: string;
-  role: "Admin" | "Yönetici" | "Operatör";
+  role: "Admin" | "Yönetici" | "Operatör" | "Usta";
   lastLogin: string;
   assignedMachines: string[];
 };
@@ -71,7 +71,7 @@ export const userList: User[] = [
     password_DO_NOT_USE_IN_REAL_APP: "password",
     avatar: "https://placehold.co/40x40.png",
     fallback: "AV",
-    role: "Yönetici",
+    role: "Usta",
     lastLogin: "5 saat önce",
     assignedMachines: ["CUP 9MM", "CUP 5.56", "ÖRS 9MM", "ÖRS 5.56"],
   },
@@ -125,6 +125,7 @@ export type ProductionEntry = {
     scrap: number;
     operator: string;
     timestamp: string;
+    workOrderId?: string;
 };
 
 export const initialProductionEntries: ProductionEntry[] = [
