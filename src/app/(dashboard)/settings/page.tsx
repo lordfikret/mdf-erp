@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -56,6 +57,7 @@ export default function SettingsPage() {
   const { toast } = useToast();
 
   const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))], [machines]);
+  const isAdmin = currentUser?.role === 'Admin';
 
   // Profile Form State
   const [profileName, setProfileName] = React.useState(currentUser?.name || "");
@@ -287,12 +289,12 @@ export default function SettingsPage() {
                                   className="cursor-pointer transition-colors hover:bg-muted"
                                   onClick={() => handleOpenViewAuthDialog(user)}
                                 >
-                                  {user.assignedMachines?.length === machineNameList.length ? 'Tümü' : `${user.assignedMachines?.length || 0} Makine`}
+                                  {user.role === 'Admin' ? 'Tümü' : `${user.assignedMachines?.length || 0} Makine`}
                                 </Badge>
                               </TableCell>
                               <TableCell>{user.lastLogin}</TableCell>
                                <TableCell className="text-right">
-                                {currentUser.id !== user.id && ( // Admins can't edit themselves in this menu
+                                {isAdmin && (
                                    <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
                                         <Button variant="ghost" size="icon">
@@ -317,7 +319,7 @@ export default function SettingsPage() {
                   </Table>
               </CardContent>
               <CardFooter>
-                 <Button onClick={() => setNewUserDialogOpen(true)}>Yeni Kullanıcı Ekle</Button>
+                 {isAdmin && <Button onClick={() => setNewUserDialogOpen(true)}>Yeni Kullanıcı Ekle</Button>}
               </CardFooter>
             </Card>
           </TabsContent>
