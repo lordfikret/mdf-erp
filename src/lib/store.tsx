@@ -67,6 +67,7 @@ type StoreActions = {
   addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'> & { workOrderId?: string }) => Promise<void>;
   updateProductionEntry: (entryId: string, updatedData: { produced: number; scrap: number }) => Promise<void>;
   addMachine: (newMachineData: Omit<Machine, 'id' | 'activity' | 'status'>) => Promise<void>;
+  updateMachine: (machineId: string, updates: Partial<Omit<Machine, 'id'>>) => Promise<void>;
   deleteMachine: (machineId: string) => Promise<void>;
   addUser: (newUserData: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => Promise<{ success: boolean; error?: string }>;
   updateUser: (uid: string, updatedData: { name: string; role: User['role'] }) => Promise<void>;
@@ -299,6 +300,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setMachines(prev => [newMachine, ...prev]);
   };
   
+  const updateMachine = async (machineId: string, updates: Partial<Omit<Machine, 'id'>>) => {
+    await updateItem('machines', machineId, updates);
+    setMachines(prev => prev.map(m => m.id === machineId ? { ...m, ...updates } as Machine : m));
+  };
+
   const deleteMachine = async (machineId: string) => {
       await deleteItem('machines', machineId);
       setMachines(prev => prev.filter(m => m.id !== machineId));
@@ -415,6 +421,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addProductionEntry,
     updateProductionEntry,
     addMachine,
+    updateMachine,
     deleteMachine,
     addUser,
     updateUser,
@@ -426,5 +433,3 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
-
-    
