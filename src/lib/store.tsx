@@ -11,7 +11,6 @@ import {
   type User as AuthUser,
 } from 'firebase/auth';
 import {
-  machineList,
   type Malfunction as MalfunctionType,
   type WorkOrder as WorkOrderType,
   type ProductionEntry as ProductionEntryType,
@@ -40,7 +39,7 @@ export type Message = MessageType;
 export type Machine = {
   id?: string;
   name: string;
-  model: string;
+  department: string;
   status: 'Aktif' | 'Bakımda';
   activity: string;
 };
@@ -110,6 +109,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             const allUsers = await getItems<User>('users');
             if (allUsers.length === 0) {
                 console.log("No users found. Creating first user as Admin.");
+                const machineNameList = (await getItems<Machine>('machines')).map(m => m.name);
                 const newAdminProfile: Omit<User, 'id'> = {
                     name: authUser.email?.split('@')[0] || "Admin",
                     email: authUser.email!,
@@ -117,7 +117,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     avatar: "https://placehold.co/40x40.png",
                     fallback: "AD",
                     lastLogin: new Date().toISOString(),
-                    assignedMachines: machineList,
+                    assignedMachines: machineNameList,
                 };
                 await createUserProfile(authUser.uid, newAdminProfile);
                 userProfile = await getUserProfile(authUser.uid);
