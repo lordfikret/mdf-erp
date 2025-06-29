@@ -1,6 +1,6 @@
 import { db } from './config';
-import { collection, getDocs, addDoc, updateDoc, deleteDoc, doc, query, where, writeBatch } from 'firebase/firestore';
-import type { User, Malfunction, ProductionEntry, WorkOrder, Message, Machine } from '@/lib/data';
+import { collection, getDocs, addDoc, updateDoc, deleteDoc, doc, query, where, writeBatch, setDoc, getDoc } from 'firebase/firestore';
+import type { User, Malfunction, ProductionEntry, WorkOrder, Message, Machine } from '@/lib/store';
 
 // Generic function to get all items from a collection
 export async function getItems<T>(collectionName: string): Promise<T[]> {
@@ -45,22 +45,32 @@ export async function deleteItem(collectionName: string, itemId: string): Promis
   }
 }
 
-// Specific function to get a user by email
-export async function getUserByEmail(email: string): Promise<User | null> {
+// Specific function to get a user profile by UID
+export async function getUserProfile(uid: string): Promise<User | null> {
     try {
-        const usersRef = collection(db, "users");
-        const q = query(usersRef, where("email", "==", email));
-        const querySnapshot = await getDocs(q);
-        if (querySnapshot.empty) {
-            return null;
+        const userRef = doc(db, "users", uid);
+        const userSnap = await getDoc(userRef);
+        if (userSnap.exists()) {
+            return { id: userSnap.id, ...userSnap.data() } as User;
         }
-        const userDoc = querySnapshot.docs[0];
-        return { id: userDoc.id, ...userDoc.data() } as User;
+        return null;
     } catch (error) {
-        console.error("Error getting user by email: ", error);
+        console.error("Error getting user profile: ", error);
         return null;
     }
 }
+
+// Specific function to create a user profile
+export async function createUserProfile(uid: string, data: Omit<User, 'id'>): Promise<void> {
+    try {
+        const userRef = doc(db, "users", uid);
+        await setDoc(userRef, data);
+    } catch (error) {
+        console.error("Error creating user profile: ", error);
+        throw error;
+    }
+}
+
 
 // Specific function to get messages for a conversation
 export async function getMessages(conversationId: string): Promise<Message[]> {
@@ -89,9 +99,8 @@ export async function addMessage(conversationId: string, message: Omit<Message, 
 }
 
 // Function to initialize default data if collections are empty
-export async function initializeDefaultData(initialData: { users: User[], malfunctions: Malfunction[], workOrders: WorkOrder[], machines: Machine[], productionEntries: ProductionEntry[] }) {
+export async function initializeDefaultData(initialData: { malfunctions: Malfunction[], workOrders: WorkOrder[], machines: Machine[], productionEntries: ProductionEntry[] }) {
     const collections = {
-        users: initialData.users,
         malfunctions: initialData.malfunctions,
         workOrders: initialData.workOrders,
         machines: initialData.machines,
@@ -107,7 +116,7 @@ export async function initializeDefaultData(initialData: { users: User[], malfun
             console.log(`Initializing ${key} collection...`);
             value.forEach((item: any) => {
                 const { id, ...data } = item;
-                const docRef = doc(collectionRef, id || undefined); // Use explicit ID if it exists
+                const docRef = id ? doc(collectionRef, id) : doc(collectionRef); // Use explicit ID if it exists
                 batch.set(docRef, data);
             });
         }

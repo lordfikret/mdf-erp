@@ -18,11 +18,17 @@ import { AlertCircle, Loader2 } from "lucide-react"
 
 export default function LoginPage() {
   const router = useRouter()
-  const { login } = useStore()
+  const { login, loggedInUserEmail, isLoading } = useStore()
   const [email, setEmail] = React.useState("")
   const [password, setPassword] = React.useState("")
   const [error, setError] = React.useState("")
   const [isLoggingIn, setIsLoggingIn] = React.useState(false);
+
+  React.useEffect(() => {
+    if (loggedInUserEmail && !isLoading) {
+      router.replace("/dashboard");
+    }
+  }, [loggedInUserEmail, isLoading, router]);
 
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -36,18 +42,20 @@ export default function LoginPage() {
       return
     }
 
-    try {
-      const loginSuccess = await login(email, password)
-      if (loginSuccess) {
-        router.push("/dashboard")
-      } else {
-        setError("Geçersiz email veya şifre. Lütfen tekrar deneyin.")
-      }
-    } catch (err) {
-      setError("Giriş sırasında bir hata oluştu. Lütfen daha sonra tekrar deneyin.");
-    } finally {
-      setIsLoggingIn(false);
+    const result = await login(email, password)
+    if (!result.success) {
+      setError(result.error || "Bir hata oluştu.");
     }
+    // No need to handle success, the onAuthStateChanged listener in store.tsx will trigger the redirect.
+    setIsLoggingIn(false);
+  }
+
+  if (isLoading || loggedInUserEmail) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-background">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
+    );
   }
 
   return (
@@ -77,6 +85,7 @@ export default function LoginPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 className="bg-white/5 border-white/20 placeholder:text-gray-500"
+                autoComplete="email"
               />
             </div>
             <div className="grid gap-2">
@@ -88,6 +97,7 @@ export default function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 required 
                 className="bg-white/5 border-white/20 placeholder:text-gray-500"
+                autoComplete="current-password"
               />
             </div>
             <Button type="submit" className="w-full bg-black text-white hover:bg-zinc-800" disabled={isLoggingIn}>

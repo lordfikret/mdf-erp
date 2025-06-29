@@ -2,8 +2,16 @@
 
 import * as React from 'react';
 import {
+  getAuth,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  signOut,
+  updatePassword as firebaseUpdatePassword,
+  type User as AuthUser,
+} from 'firebase/auth';
+import {
   machineList,
-  userList,
   initialMalfunctions as dataMalfunctions,
   initialWorkOrders as dataWorkOrders,
   initialProductionEntries as dataProductionEntries,
@@ -18,12 +26,13 @@ import {
   addItem,
   updateItem,
   deleteItem,
-  getUserByEmail,
+  getUserProfile,
+  createUserProfile,
   getMessages,
   addMessage,
   initializeDefaultData,
 } from '@/lib/firebase/firestore';
-
+import { auth } from './firebase/config';
 
 // Re-export types for use in components
 export type Malfunction = MalfunctionType;
@@ -40,21 +49,6 @@ export type Machine = {
   activity: string;
 };
 
-// Helper to get item from localStorage (for login state only)
-const getStoredLogin = (): string | null => {
-  if (typeof window === 'undefined') return null;
-  return window.localStorage.getItem('loggedInUserEmail');
-};
-
-const setStoredLogin = (email: string | null) => {
-  if (typeof window === 'undefined') return;
-  if (email) {
-    window.localStorage.setItem('loggedInUserEmail', email);
-  } else {
-    window.localStorage.removeItem('loggedInUserEmail');
-  }
-};
-
 // Store context
 type StoreState = {
   malfunctions: Malfunction[];
@@ -69,7 +63,7 @@ type StoreState = {
 };
 
 type StoreActions = {
-  login: (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => Promise<boolean>;
+  login: (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
   addMalfunction: (newMalfunctionData: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => Promise<void>;
   updateMalfunctionStatus: (id: string, status: 'Açık' | 'Kapalı') => Promise<void>;
@@ -79,11 +73,10 @@ type StoreActions = {
   updateProductionEntry: (entryId: string, updatedData: { produced: number; scrap: number }) => Promise<void>;
   addMachine: (newMachineData: Omit<Machine, 'id' | 'activity' | 'status'>) => Promise<void>;
   deleteMachine: (machineId: string) => Promise<void>;
-  addUser: (newUserData: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'>) => Promise<boolean>;
-  updateUser: (email: string, updatedData: { name: string; role: User['role'] }) => Promise<void>;
-  updatePassword: (email: string, newPassword: string) => Promise<void>;
+  addUser: (newUserData: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'>) => Promise<{ success: boolean; error?: string }>;
+  updateUser: (uid: string, updatedData: { name: string; role: User['role'] }) => Promise<void>;
+  updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string }>;
   updateUserMachineAuth: (userId: string, assignedMachines: string[]) => Promise<void>;
-  deleteUser: (userId: string) => Promise<void>;
   sendMessage: (receiverEmail: string, text: string) => Promise<void>;
   fetchMessages: (conversationId: string) => Promise<void>;
 };
@@ -105,61 +98,89 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [machines, setMachines] = React.useState<Machine[]>([]);
   const [users, setUsers] = React.useState<User[]>([]);
   const [messages, setMessages] = React.useState<Record<string, Message[]>>({});
-  const [loggedInUserEmail, setLoggedInUserEmail] = React.useState<string | null>(getStoredLogin());
   const [currentUser, setCurrentUser] = React.useState<User | null>(null);
+  const [loggedInUserEmail, setLoggedInUserEmail] = React.useState<string | null>(null);
   const [isLoading, setIsLoading] = React.useState(true);
 
   React.useEffect(() => {
-    async function loadData() {
+    // Listen for auth state changes
+    const unsubscribe = onAuthStateChanged(auth, async (authUser) => {
       setIsLoading(true);
-      try {
-        // Initialize default data if collections are empty
-        const initialMachineData = machineList.map((machineName, index) => ({
-          name: machineName,
-          model: `Model ${String.fromCharCode(65 + (index % 15))}`,
-          status: "Aktif",
-          activity: `${Math.floor(Math.random() * 24) + 1} saat önce`,
-        }));
-        await initializeDefaultData({
-            users: userList,
-            malfunctions: dataMalfunctions,
-            workOrders: dataWorkOrders,
-            productionEntries: dataProductionEntries,
-            machines: initialMachineData as any,
-        });
-
+      if (authUser) {
+        let userProfile = await getUserProfile(authUser.uid);
+        
+        // This is the "First user is Admin" logic
+        if (!userProfile) {
+            const allUsers = await getItems<User>('users');
+            if (allUsers.length === 0) {
+                console.log("No users found. Creating first user as Admin.");
+                const newAdminProfile: Omit<User, 'id'> = {
+                    name: authUser.email?.split('@')[0] || "Admin",
+                    email: authUser.email!,
+                    role: 'Admin',
+                    avatar: "https://placehold.co/40x40.png",
+                    fallback: "AD",
+                    lastLogin: new Date().toISOString(),
+                    assignedMachines: machineList,
+                };
+                await createUserProfile(authUser.uid, newAdminProfile);
+                userProfile = await getUserProfile(authUser.uid);
+            }
+        }
+        
+        setCurrentUser(userProfile);
+        setLoggedInUserEmail(authUser.email);
+        
+        // Load all app data only when a user is logged in
         const [
-          loadedUsers,
           loadedMalfunctions,
           loadedWorkOrders,
           loadedProductionEntries,
           loadedMachines,
+          loadedUsers,
         ] = await Promise.all([
-          getItems<User>('users'),
           getItems<Malfunction>('malfunctions'),
           getItems<WorkOrder>('workOrders'),
           getItems<ProductionEntry>('productionEntries'),
           getItems<Machine>('machines'),
+          getItems<User>('users'),
         ]);
 
-        setUsers(loadedUsers);
         setMalfunctions(loadedMalfunctions);
         setWorkOrders(loadedWorkOrders);
         setProductionEntries(loadedProductionEntries);
         setMachines(loadedMachines);
+        setUsers(loadedUsers);
 
-        if (loggedInUserEmail) {
-            const user = loadedUsers.find(u => u.email === loggedInUserEmail);
-            setCurrentUser(user || null);
-        }
-      } catch (error) {
-        console.error("Failed to load initial data:", error);
-      } finally {
-        setIsLoading(false);
+      } else {
+        setCurrentUser(null);
+        setLoggedInUserEmail(null);
+        // Clear data on logout
+        setMalfunctions([]);
+        setWorkOrders([]);
+        setProductionEntries([]);
+        setMachines([]);
+        setUsers([]);
       }
-    }
-    loadData();
-  }, [loggedInUserEmail]);
+      setIsLoading(false);
+    });
+
+    // Initialize non-user data once
+    const initialMachineData = machineList.map((machineName, index) => ({
+      name: machineName,
+      model: `Model ${String.fromCharCode(65 + (index % 15))}`,
+      status: "Aktif",
+      activity: `${Math.floor(Math.random() * 24) + 1} saat önce`,
+    }));
+    initializeDefaultData({
+        malfunctions: dataMalfunctions,
+        workOrders: dataWorkOrders,
+        productionEntries: dataProductionEntries,
+        machines: initialMachineData as any,
+    });
+
+    return () => unsubscribe();
+  }, []);
   
     // Recalculate machine status when malfunctions change
   React.useEffect(() => {
@@ -172,26 +193,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     })));
   }, [malfunctions]);
 
-  const getConversationId = (email1: string, email2: string) => {
+  const getConversationId = (email1: string, email2:string) => {
     return [email1, email2].sort().join('--');
   };
   
   // ACTIONS
-  const login = async (email: string, password_DO_NOT_USE_IN_REAL_APP: string): Promise<boolean> => {
-    const user = await getUserByEmail(email);
-    if (user && user.password_DO_NOT_USE_IN_REAL_APP === password_DO_NOT_USE_IN_REAL_APP) {
-      setLoggedInUserEmail(email);
-      setCurrentUser(user);
-      setStoredLogin(email);
-      return true;
+  const login = async (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => {
+    try {
+      await signInWithEmailAndPassword(auth, email, password_DO_NOT_USE_IN_REAL_APP);
+      return { success: true };
+    } catch (error: any) {
+        console.error("Firebase login error:", error.code);
+        let message = "Giriş sırasında bir hata oluştu.";
+        if (error.code === 'auth/invalid-credential' || error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {
+            message = "Geçersiz email veya şifre.";
+        }
+        return { success: false, error: message };
     }
-    return false;
   };
 
-  const logout = () => {
-    setLoggedInUserEmail(null);
-    setCurrentUser(null);
-    setStoredLogin(null);
+  const logout = async () => {
+    await signOut(auth);
   };
   
   const addMalfunction = async (data: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
@@ -295,50 +317,66 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setMachines(prev => prev.filter(m => m.id !== machineId));
   };
 
-  const addUser = async (data: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'>): Promise<boolean> => {
-    const existingUser = await getUserByEmail(data.email);
-    if (existingUser) return false;
-
-    const newUserPayload = {
-        ...data,
-        avatar: "https://placehold.co/40x40.png",
-        fallback: data.name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
-        lastLogin: "Şimdi",
-        assignedMachines: [],
-    };
-    const newUser = await addItem<User>('users', newUserPayload);
-    setUsers(prev => [...prev, newUser]);
-    return true;
+  const addUser = async (data: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => {
+    const { email, password_DO_NOT_USE_IN_REAL_APP, name, role } = data;
+    try {
+        const userCredential = await createUserWithEmailAndPassword(auth, email, password_DO_NOT_USE_IN_REAL_APP);
+        const newUserProfile: Omit<User, 'id'> = {
+            name,
+            email,
+            role,
+            avatar: "https://placehold.co/40x40.png",
+            fallback: name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
+            lastLogin: new Date().toISOString(),
+            assignedMachines: [],
+        };
+        await createUserProfile(userCredential.user.uid, newUserProfile);
+        const allUsers = await getItems<User>('users');
+        setUsers(allUsers);
+        return { success: true };
+    } catch (error: any) {
+        console.error("Firebase user creation error:", error.code);
+        let message = "Kullanıcı oluşturulurken bir hata oluştu.";
+        if (error.code === 'auth/email-already-in-use') {
+            message = "Bu email adresi zaten kullanımda.";
+        } else if (error.code === 'auth/weak-password') {
+            message = "Şifre en az 6 karakter olmalıdır.";
+        }
+        return { success: false, error: message };
+    }
   };
   
-  const updateUser = async (email: string, updatedData: { name: string; role: User['role'] }) => {
-    const user = users.find(u => u.email === email);
-    if (!user || !user.id) return;
-
+  const updateUser = async (uid: string, updatedData: { name: string; role: User['role'] }) => {
     const updates = {
       ...updatedData,
       fallback: updatedData.name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
     };
     
-    await updateItem('users', user.id, updates);
-    setUsers(prev => prev.map(u => u.id === user.id ? { ...u, ...updates } : u));
+    await updateItem('users', uid, updates);
+    setUsers(prev => prev.map(u => u.id === uid ? { ...u, ...updates } : u));
   };
   
-  const updatePassword = async (email: string, newPassword: string) => {
-    const user = users.find(u => u.email === email);
-    if (!user || !user.id) return;
-    await updateItem('users', user.id, { password_DO_NOT_USE_IN_REAL_APP: newPassword });
-    setUsers(prev => prev.map(u => u.id === user.id ? { ...u, password_DO_NOT_USE_IN_REAL_APP: newPassword } : u));
+  const updatePassword = async (newPassword: string) => {
+    const user = auth.currentUser;
+    if (!user) return { success: false, error: "Önce giriş yapmalısınız." };
+    try {
+        await firebaseUpdatePassword(user, newPassword);
+        return { success: true };
+    } catch (error: any) {
+        console.error("Firebase password update error:", error.code);
+        let message = "Şifre güncellenirken bir hata oluştu.";
+        if (error.code === 'auth/weak-password') {
+            message = "Şifre en az 6 karakter olmalıdır.";
+        } else if (error.code === 'auth/requires-recent-login') {
+            message = "Bu hassas bir işlemdir. Lütfen tekrar giriş yapıp deneyin.";
+        }
+        return { success: false, error: message };
+    }
   };
 
   const updateUserMachineAuth = async (userId: string, assignedMachines: string[]) => {
       await updateItem('users', userId, { assignedMachines });
       setUsers(prev => prev.map(u => u.id === userId ? { ...u, assignedMachines } : u));
-  };
-
-  const deleteUser = async (userId: string) => {
-      await deleteItem('users', userId);
-      setUsers(prev => prev.filter(u => u.id !== userId));
   };
 
   const fetchMessages = async (conversationId: string) => {
@@ -388,7 +426,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateUser,
     updatePassword,
     updateUserMachineAuth,
-    deleteUser,
     sendMessage,
     fetchMessages,
   };

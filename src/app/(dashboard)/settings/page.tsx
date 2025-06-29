@@ -53,7 +53,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useToast } from "@/hooks/use-toast"
 
 export default function SettingsPage() {
-  const { users, addUser, updateUser, deleteUser, currentUser, updatePassword, updateUserMachineAuth, machines } = useStore();
+  const { users, addUser, updateUser, currentUser, updatePassword, updateUserMachineAuth, machines } = useStore();
   const { toast } = useToast();
 
   const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))], [machines]);
@@ -61,6 +61,7 @@ export default function SettingsPage() {
   // Profile Form State
   const [profileName, setProfileName] = React.useState(currentUser?.name || "");
   const [profilePassword, setProfilePassword] = React.useState("");
+  const [profilePasswordConfirm, setProfilePasswordConfirm] = React.useState("");
   
   React.useEffect(() => {
       setProfileName(currentUser?.name || "");
@@ -103,28 +104,33 @@ export default function SettingsPage() {
     setAuthDialogOpen(false);
     setSelectedUserForAuth(null);
     setTempAssignedMachines([]);
+    toast({
+        title: "Başarılı",
+        description: "Kullanıcı yetkileri güncellendi.",
+    });
   }
 
   const handleAddNewUser = async () => {
     if (!newUserName || !newUserEmail || !newUserRole || !newUserPassword) {
-      alert("Lütfen tüm alanları doldurun.");
+      toast({ title: "Hata", description: "Lütfen tüm alanları doldurun.", variant: "destructive" });
       return;
     }
-    const success = await addUser({
+    const result = await addUser({
       name: newUserName,
       email: newUserEmail,
       role: newUserRole as User['role'],
       password_DO_NOT_USE_IN_REAL_APP: newUserPassword,
     });
 
-    if (success) {
+    if (result.success) {
         setNewUserDialogOpen(false);
         setNewUserName("");
         setNewUserEmail("");
         setNewUserRole("");
         setNewUserPassword("");
+        toast({ title: "Başarılı", description: "Yeni kullanıcı eklendi." });
     } else {
-        alert("Bu email adresi zaten kullanımda.");
+        toast({ title: "Hata", description: result.error, variant: "destructive" });
     }
   };
 
@@ -136,35 +142,47 @@ export default function SettingsPage() {
   };
 
   const handleUpdateUser = async () => {
-    if (!editingUser || !editedName || !editedRole) return;
-    await updateUser(editingUser.email, {
+    if (!editingUser || !editedName || !editedRole || !editingUser.id) return;
+    await updateUser(editingUser.id, {
       name: editedName,
       role: editedRole as User['role'],
     });
     setEditDialogOpen(false);
     setEditingUser(null);
-  };
-
-  const handleDeleteUser = async (userId: string) => {
-    await deleteUser(userId);
+    toast({ title: "Başarılı", description: "Kullanıcı bilgileri güncellendi." });
   };
 
   const handleProfileUpdate = async () => {
-    if (!currentUser) return;
-    await updateUser(currentUser.email, {
-        name: profileName,
-        role: currentUser.role,
-    });
+    if (!currentUser || !currentUser.id) return;
 
+    // Update name if changed
+    if (profileName !== currentUser.name) {
+        await updateUser(currentUser.id, {
+            name: profileName,
+            role: currentUser.role,
+        });
+    }
+
+    // Update password if fields are filled
     if (profilePassword) {
-      await updatePassword(currentUser.email, profilePassword);
+      if (profilePassword !== profilePasswordConfirm) {
+        toast({ title: "Hata", description: "Şifreler eşleşmiyor.", variant: "destructive" });
+        return;
+      }
+      const result = await updatePassword(profilePassword);
+      if (result.success) {
+        setProfilePassword("");
+        setProfilePasswordConfirm("");
+      } else {
+        toast({ title: "Hata", description: result.error, variant: "destructive" });
+        return; // Stop if password update failed
+      }
     }
 
     toast({
       title: "Başarılı",
       description: "Profil bilgileriniz güncellendi.",
     });
-    setProfilePassword("");
   };
 
   if (!currentUser) {
@@ -207,6 +225,10 @@ export default function SettingsPage() {
                 <div className="space-y-2">
                   <Label htmlFor="password">Yeni Şifre</Label>
                   <Input id="password" type="password" value={profilePassword} onChange={(e) => setProfilePassword(e.target.value)} placeholder="Değiştirmek için yeni şifre girin" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="password-confirm">Yeni Şifre (Tekrar)</Label>
+                  <Input id="password-confirm" type="password" value={profilePasswordConfirm} onChange={(e) => setProfilePasswordConfirm(e.target.value)} placeholder="Yeni şifrenizi doğrulayın" />
                 </div>
               </CardContent>
               <CardFooter>
@@ -266,43 +288,23 @@ export default function SettingsPage() {
                               </TableCell>
                               <TableCell>{user.lastLogin}</TableCell>
                                <TableCell className="text-right">
-                                {user.role !== 'Admin' && (
-                                   <AlertDialog>
-                                     <DropdownMenu>
-                                      <DropdownMenuTrigger asChild>
-                                          <Button variant="ghost" size="icon">
-                                              <MoreHorizontal className="h-4 w-4" />
-                                          </Button>
-                                      </DropdownMenuTrigger>
-                                      <DropdownMenuContent align="end">
-                                          <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
-                                          <DropdownMenuItem onSelect={() => handleOpenEditDialog(user)}>
-                                              Düzenle
-                                          </DropdownMenuItem>
-                                          <DropdownMenuItem onSelect={() => handleOpenAuthDialog(user)}>
-                                              Yetki Ver
-                                          </DropdownMenuItem>
-                                          <DropdownMenuSeparator />
-                                           <AlertDialogTrigger asChild>
-                                            <DropdownMenuItem className="text-destructive">
-                                                Sil
-                                            </DropdownMenuItem>
-                                          </AlertDialogTrigger>
-                                      </DropdownMenuContent>
-                                      </DropdownMenu>
-                                      <AlertDialogContent>
-                                          <AlertDialogHeader>
-                                              <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
-                                              <AlertDialogDescription>
-                                              Bu eylem geri alınamaz. Bu, kullanıcıyı kalıcı olarak silecektir.
-                                              </AlertDialogDescription>
-                                          </AlertDialogHeader>
-                                          <AlertDialogFooter>
-                                              <AlertDialogCancel>İptal</AlertDialogCancel>
-                                              <AlertDialogAction onClick={() => user.id && handleDeleteUser(user.id)}>Sil</AlertDialogAction>
-                                          </AlertDialogFooter>
-                                      </AlertDialogContent>
-                                  </AlertDialog>
+                                {currentUser.id !== user.id && ( // Admins can't edit themselves in this menu
+                                   <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button variant="ghost" size="icon">
+                                            <MoreHorizontal className="h-4 w-4" />
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end">
+                                        <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                                        <DropdownMenuItem onSelect={() => handleOpenEditDialog(user)}>
+                                            Düzenle
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem onSelect={() => handleOpenAuthDialog(user)}>
+                                            Yetki Ver
+                                        </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                    </DropdownMenu>
                                 )}
                               </TableCell>
                           </TableRow>
