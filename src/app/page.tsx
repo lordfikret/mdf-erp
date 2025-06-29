@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
 } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -20,8 +19,8 @@ import { AlertCircle } from "lucide-react"
 export default function LoginPage() {
   const router = useRouter()
   const { login } = useStore()
-  const [email, setEmail] = React.useState("fikretimurge@medefence.net")
-  const [password, setPassword] = React.useState("123456")
+  const [email, setEmail] = React.useState("")
+  const [password, setPassword] = React.useState("")
   const [error, setError] = React.useState("")
 
   const handleLogin = (e: React.FormEvent) => {
@@ -43,27 +42,24 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-background">
-      <Card className="mx-auto max-w-sm">
+    <div className="login-bg relative flex items-center justify-center min-h-screen text-white">
+      <Card className="mx-auto max-w-sm w-full bg-black/40 backdrop-blur-sm border-white/10 text-white">
         <CardHeader>
           <div className="flex justify-center mb-4">
-            <Image src="https://www.medefence.net/wp-content/uploads/2020/12/logo-medefence-dark.png" alt="Medefence Logo" width={180} height={42} priority />
+            <Image src="https://www.medefence.net/wp-content/uploads/2020/12/logo-medefence-light.png" alt="Medefence Logo" width={180} height={42} priority />
           </div>
-          <CardDescription className="text-center pt-2">
-            Hesabınıza giriş yapın
-          </CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleLogin} className="grid gap-4">
             {error && (
-              <Alert variant="destructive">
-                <AlertCircle className="h-4 w-4" />
+              <Alert variant="destructive" className="bg-red-500/20 border-red-500/30 text-red-300">
+                <AlertCircle className="h-4 w-4 !text-red-300" />
                 <AlertTitle>Giriş Başarısız</AlertTitle>
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
             <div className="grid gap-2">
-              <Label htmlFor="email">Email</Label>
+              <Label htmlFor="email" className="text-white/80">Email</Label>
               <Input
                 id="email"
                 type="email"
@@ -71,26 +67,29 @@ export default function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
+                className="bg-white/5 border-white/20 placeholder:text-gray-500"
               />
             </div>
             <div className="grid gap-2">
-              <div className="flex items-center">
-                <Label htmlFor="password">Şifre</Label>
-              </div>
+              <Label htmlFor="password" className="text-white/80">Şifre</Label>
               <Input 
                 id="password" 
                 type="password" 
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required 
+                className="bg-white/5 border-white/20 placeholder:text-gray-500"
               />
             </div>
-            <Button type="submit" className="w-full">
+            <Button type="submit" className="w-full bg-black text-white hover:bg-zinc-800">
               Giriş Yap
             </Button>
           </form>
         </CardContent>
       </Card>
+      <p className="absolute bottom-6 text-center w-full text-white/50 text-sm">
+        Designed By Medef Defence
+      </p>
     </div>
   )
 }
