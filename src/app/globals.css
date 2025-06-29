@@ -7,8 +7,8 @@ body {
 }
 
 .login-bg {
-    background-color: #0c0a09; /* A very dark brown/black as fallback */
-    background-image: linear-gradient(170deg, hsl(39, 70%, 15%) 0%, hsl(0, 0%, 5%) 100%);
+    background-color: hsl(39, 70%, 25%); /* A lighter gold/brown as fallback */
+    background-image: linear-gradient(170deg, hsl(39, 70%, 25%) 0%, hsl(0, 0%, 8%) 100%);
 }
 
 @layer base {
