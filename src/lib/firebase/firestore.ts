@@ -97,31 +97,3 @@ export async function addMessage(conversationId: string, message: Omit<Message, 
         throw error;
     }
 }
-
-// Function to initialize default data if collections are empty
-export async function initializeDefaultData(initialData: { malfunctions: Malfunction[], workOrders: WorkOrder[], machines: Machine[], productionEntries: ProductionEntry[] }) {
-    const collections = {
-        malfunctions: initialData.malfunctions,
-        workOrders: initialData.workOrders,
-        machines: initialData.machines,
-        productionEntries: initialData.productionEntries,
-    };
-
-    const batch = writeBatch(db);
-
-    for (const [key, value] of Object.entries(collections)) {
-        const collectionRef = collection(db, key);
-        const snapshot = await getDocs(query(collectionRef));
-        if (snapshot.empty) {
-            console.log(`Initializing ${key} collection...`);
-            value.forEach((item: any) => {
-                const { id, ...data } = item;
-                const docRef = id ? doc(collectionRef, id) : doc(collectionRef); // Use explicit ID if it exists
-                batch.set(docRef, data);
-            });
-        }
-    }
-
-    await batch.commit();
-    console.log("Default data initialization check complete.");
-}

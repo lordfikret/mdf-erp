@@ -12,9 +12,6 @@ import {
 } from 'firebase/auth';
 import {
   machineList,
-  initialMalfunctions as dataMalfunctions,
-  initialWorkOrders as dataWorkOrders,
-  initialProductionEntries as dataProductionEntries,
   type Malfunction as MalfunctionType,
   type WorkOrder as WorkOrderType,
   type ProductionEntry as ProductionEntryType,
@@ -30,7 +27,6 @@ import {
   createUserProfile,
   getMessages,
   addMessage,
-  initializeDefaultData,
 } from '@/lib/firebase/firestore';
 import { auth } from './firebase/config';
 
@@ -73,7 +69,7 @@ type StoreActions = {
   updateProductionEntry: (entryId: string, updatedData: { produced: number; scrap: number }) => Promise<void>;
   addMachine: (newMachineData: Omit<Machine, 'id' | 'activity' | 'status'>) => Promise<void>;
   deleteMachine: (machineId: string) => Promise<void>;
-  addUser: (newUserData: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'>) => Promise<{ success: boolean; error?: string }>;
+  addUser: (newUserData: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => Promise<{ success: boolean; error?: string }>;
   updateUser: (uid: string, updatedData: { name: string; role: User['role'] }) => Promise<void>;
   updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string }>;
   updateUserMachineAuth: (userId: string, assignedMachines: string[]) => Promise<void>;
@@ -163,20 +159,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setUsers([]);
       }
       setIsLoading(false);
-    });
-
-    // Initialize non-user data once
-    const initialMachineData = machineList.map((machineName, index) => ({
-      name: machineName,
-      model: `Model ${String.fromCharCode(65 + (index % 15))}`,
-      status: "Aktif",
-      activity: `${Math.floor(Math.random() * 24) + 1} saat önce`,
-    }));
-    initializeDefaultData({
-        malfunctions: dataMalfunctions,
-        workOrders: dataWorkOrders,
-        productionEntries: dataProductionEntries,
-        machines: initialMachineData as any,
     });
 
     return () => unsubscribe();
@@ -354,6 +336,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     
     await updateItem('users', uid, updates);
     setUsers(prev => prev.map(u => u.id === uid ? { ...u, ...updates } : u));
+    if (currentUser?.id === uid) {
+      setCurrentUser(prev => prev ? {...prev, ...updates} : null);
+    }
   };
   
   const updatePassword = async (newPassword: string) => {
