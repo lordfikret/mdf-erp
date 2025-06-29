@@ -40,13 +40,6 @@ import {
 } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
 
 export default function MachinesPage() {
@@ -56,23 +49,20 @@ export default function MachinesPage() {
   
   const [newMachineName, setNewMachineName] = React.useState("");
   const [newMachineModel, setNewMachineModel] = React.useState("");
-  const [newMachineStatus, setNewMachineStatus] = React.useState<Machine["status"] | "">("");
 
   const handleSaveNewMachine = () => {
-    if (!newMachineName || !newMachineModel || !newMachineStatus) {
+    if (!newMachineName || !newMachineModel) {
         alert("Lütfen tüm alanları doldurun.");
         return;
     }
-    const newMachine: Omit<Machine, 'activity'> = {
+    const newMachine: Omit<Machine, 'activity' | 'status'> = {
         name: newMachineName,
         model: newMachineModel,
-        status: newMachineStatus as Machine["status"],
     };
     addMachine(newMachine);
     setDialogOpen(false);
     setNewMachineName("");
     setNewMachineModel("");
-    setNewMachineStatus("");
   };
 
   const handleDelete = (machineName: string) => {
@@ -118,20 +108,6 @@ export default function MachinesPage() {
                   Model
                 </Label>
                 <Input id="model" value={newMachineModel} onChange={(e) => setNewMachineModel(e.target.value)} placeholder="örn: Model XYZ-2024" className="col-span-3" />
-              </div>
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="status" className="text-right">
-                  Durum
-                </Label>
-                <Select value={newMachineStatus} onValueChange={(value) => setNewMachineStatus(value as Machine["status"])}>
-                    <SelectTrigger className="col-span-3">
-                        <SelectValue placeholder="Durum Seçin" />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="Aktif">Aktif</SelectItem>
-                        <SelectItem value="Bakımda">Bakımda</SelectItem>
-                    </SelectContent>
-                </Select>
               </div>
             </div>
             <DialogFooter>

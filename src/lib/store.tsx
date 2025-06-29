@@ -25,6 +25,32 @@ export type Machine = {
   activity: string;
 };
 
+// Helper to get item from localStorage
+const getStoredItem = <T,>(key: string, fallback: T): T => {
+  if (typeof window === 'undefined') {
+    return fallback;
+  }
+  try {
+    const item = window.localStorage.getItem(key);
+    return item ? JSON.parse(item) : fallback;
+  } catch (error) {
+    console.warn(`Error reading localStorage key “${key}”:`, error);
+    return fallback;
+  }
+};
+
+// Helper to set item in localStorage
+const setStoredItem = <T,>(key: string, value: T) => {
+  if (typeof window === 'undefined') {
+      return;
+  }
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch (error) {
+    console.warn(`Error setting localStorage key “${key}”:`, error);
+  }
+};
+
 
 // Store context
 type StoreState = {
@@ -50,7 +76,7 @@ type StoreActions = {
   updateProductionEntry: (entryId: number, updatedData: { produced: number; scrap: number }) => void;
   
   // Machine Actions
-  addMachine: (newMachineData: Omit<Machine, 'activity'>) => void;
+  addMachine: (newMachineData: Omit<Machine, 'activity' | 'status'>) => void;
   deleteMachine: (machineName: string) => void;
   
   // User Actions
@@ -73,14 +99,15 @@ export function useStore() {
 
 // The provider component
 export function StoreProvider({ children }: { children: React.ReactNode }) {
-  const [users, setUsers] = React.useState<User[]>(userList);
-  const [malfunctions, setMalfunctions] = React.useState<Malfunction[]>(dataMalfunctions);
-  const [workOrders, setWorkOrders] = React.useState<WorkOrder[]>(dataWorkOrders);
-  const [productionEntries, setProductionEntries] = React.useState<ProductionEntry[]>(dataProductionEntries);
+  const [users, setUsers] = React.useState<User[]>(() => getStoredItem('users', userList));
+  const [malfunctions, setMalfunctions] = React.useState<Malfunction[]>(() => getStoredItem('malfunctions', dataMalfunctions));
+  const [workOrders, setWorkOrders] = React.useState<WorkOrder[]>(() => getStoredItem('workOrders', dataWorkOrders));
+  const [productionEntries, setProductionEntries] = React.useState<ProductionEntry[]>(() => getStoredItem('productionEntries', dataProductionEntries));
   
-  const getInitialMachineData = (malfunctions: Malfunction[]): Machine[] => {
+  const getInitialMachineData = (): Machine[] => {
+      const initialMalfunctions = getStoredItem('malfunctions', dataMalfunctions);
       const malfunctioningMachineNames = new Set(
-          malfunctions.filter(m => m.status === 'Açık').map(m => m.machine)
+          initialMalfunctions.filter(m => m.status === 'Açık').map(m => m.machine)
       );
       return machineList.map((machineName, index) => ({
           name: machineName,
@@ -90,14 +117,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
   };
   
-  const [machines, setMachines] = React.useState<Machine[]>(() => getInitialMachineData(malfunctions));
+  const [machines, setMachines] = React.useState<Machine[]>(() => getStoredItem('machines', getInitialMachineData()));
+
+  // Persist state to localStorage
+  React.useEffect(() => { setStoredItem('users', users); }, [users]);
+  React.useEffect(() => { setStoredItem('malfunctions', malfunctions); }, [malfunctions]);
+  React.useEffect(() => { setStoredItem('workOrders', workOrders); }, [workOrders]);
+  React.useEffect(() => { setStoredItem('productionEntries', productionEntries); }, [productionEntries]);
+  React.useEffect(() => { setStoredItem('machines', machines); }, [machines]);
 
   // Simulating logged-in user
   const currentUser = users[0];
 
-  // Recalculate machines when malfunctions change
+  // Recalculate machine status when malfunctions change
   React.useEffect(() => {
-    setMachines(getInitialMachineData(malfunctions));
+    const malfunctioningMachineNames = new Set(
+        malfunctions.filter(m => m.status === 'Açık').map(m => m.machine)
+    );
+    setMachines(prevMachines => prevMachines.map(m => ({
+        ...m,
+        status: malfunctioningMachineNames.has(m.name) ? "Bakımda" : "Aktif",
+    })));
   }, [malfunctions]);
 
 
@@ -204,13 +244,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   };
 
   // Machine Actions
-  const addMachine = (data: Omit<Machine, 'activity'>) => {
+  const addMachine = (data: Omit<Machine, 'activity' | 'status'>) => {
     const newMachine: Machine = {
       ...data,
+      status: "Aktif",
       activity: "Şimdi eklendi",
     };
     setMachines(prev => [newMachine, ...prev]);
-    // Note: This doesn't add to the master `machineList`, so it's temporary.
   };
 
   const deleteMachine = (machineName: string) => {
