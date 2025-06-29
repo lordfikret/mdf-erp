@@ -57,7 +57,7 @@ export default function SettingsPage() {
   const { toast } = useToast();
 
   const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))], [machines]);
-  const isAdmin = currentUser?.role === 'Admin';
+  const isAdmin = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
 
   // Profile Form State
   const [profileName, setProfileName] = React.useState(currentUser?.name || "");
@@ -289,7 +289,7 @@ export default function SettingsPage() {
                                   className="cursor-pointer transition-colors hover:bg-muted"
                                   onClick={() => handleOpenViewAuthDialog(user)}
                                 >
-                                  {user.role === 'Admin' ? 'Tümü' : `${user.assignedMachines?.length || 0} Makine`}
+                                  {user.role === 'Admin' || user.role === 'Yönetici' ? 'Tümü' : `${user.assignedMachines?.length || 0} Makine`}
                                 </Badge>
                               </TableCell>
                               <TableCell>{user.lastLogin}</TableCell>
@@ -412,6 +412,7 @@ export default function SettingsPage() {
                   <SelectValue placeholder="Rol Seçin" />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="Admin">Admin</SelectItem>
                   <SelectItem value="Yönetici">Yönetici</SelectItem>
                   <SelectItem value="Usta">Usta</SelectItem>
                   <SelectItem value="Operatör">Operatör</SelectItem>
@@ -470,6 +471,7 @@ export default function SettingsPage() {
                   <SelectValue placeholder="Rol Seçin" />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="Admin">Admin</SelectItem>
                   <SelectItem value="Yönetici">Yönetici</SelectItem>
                   <SelectItem value="Usta">Usta</SelectItem>
                   <SelectItem value="Operatör">Operatör</SelectItem>
@@ -499,7 +501,11 @@ export default function SettingsPage() {
                             <div key={machine} className="text-sm font-medium">{machine}</div>
                         ))
                     ) : (
-                        <p className="text-sm text-muted-foreground">Bu kullanıcıya atanmış makine bulunmuyor.</p>
+                         viewingUser?.role === 'Admin' || viewingUser?.role === 'Yönetici' ? (
+                            <p className="text-sm text-muted-foreground">Yöneticiler tüm makinelere yetkilidir.</p>
+                         ) : (
+                            <p className="text-sm text-muted-foreground">Bu kullanıcıya atanmış makine bulunmuyor.</p>
+                         )
                     )}
                 </div>
             </ScrollArea>
@@ -513,3 +519,5 @@ export default function SettingsPage() {
     </>
   )
 }
+
+    

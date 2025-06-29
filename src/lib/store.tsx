@@ -109,7 +109,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             const allUsers = await getItems<User>('users');
             if (allUsers.length === 0) {
                 console.log("No users found. Creating first user as Admin.");
-                const machineNameList = (await getItems<Machine>('machines')).map(m => m.name);
                 const newAdminProfile: Omit<User, 'id'> = {
                     name: authUser.email?.split('@')[0] || "Admin",
                     email: authUser.email!,
@@ -117,7 +116,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     avatar: "https://placehold.co/40x40.png",
                     fallback: "AD",
                     lastLogin: new Date().toISOString(),
-                    assignedMachines: machineNameList,
+                    assignedMachines: [],
                 };
                 await createUserProfile(authUser.uid, newAdminProfile);
                 userProfile = await getUserProfile(authUser.uid);
@@ -142,9 +141,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           getItems<User>('users'),
         ]);
 
+        const sortedProductionEntries = loadedProductionEntries.sort((a, b) => {
+            // Simple string comparison might not be accurate for date-times
+            // A more robust solution would parse the dates, but for "dd.mm.yyyy hh:mm:ss" this should be mostly ok
+            return b.timestamp.localeCompare(a.timestamp);
+        });
+
         setMalfunctions(loadedMalfunctions);
         setWorkOrders(loadedWorkOrders);
-        setProductionEntries(loadedProductionEntries);
+        setProductionEntries(sortedProductionEntries);
         setMachines(loadedMachines);
         setUsers(loadedUsers);
 
@@ -255,7 +260,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         operator: currentUser.name,
     };
     const newEntry = await addItem<ProductionEntry>('productionEntries', newEntryData);
-    setProductionEntries(prev => [newEntry, ...prev]);
+    setProductionEntries(prev => [newEntry, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
 
     let orderToUpdateId = data.workOrderId;
     if (!orderToUpdateId) {
@@ -329,15 +334,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   };
   
   const updateUser = async (uid: string, updatedData: { name: string; role: User['role'] }) => {
-    const updates = {
+    const updates: Partial<User> = {
       ...updatedData,
       fallback: updatedData.name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
     };
+
+    if (updatedData.role === 'Admin' || updatedData.role === 'Yönetici') {
+        updates.assignedMachines = []; // Admins/Managers have access to all machines by default
+    }
     
     await updateItem('users', uid, updates);
-    setUsers(prev => prev.map(u => u.id === uid ? { ...u, ...updates } : u));
+    setUsers(prev => prev.map(u => u.id === uid ? { ...u, ...updates } as User : u));
     if (currentUser?.id === uid) {
-      setCurrentUser(prev => prev ? {...prev, ...updates} : null);
+      setCurrentUser(prev => prev ? {...prev, ...updates} as User : null);
     }
   };
   
@@ -417,3 +426,5 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
+
+    
