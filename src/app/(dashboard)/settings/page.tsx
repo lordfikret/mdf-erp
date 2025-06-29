@@ -55,7 +55,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useToast } from "@/hooks/use-toast"
 
 export default function SettingsPage() {
-  const { users, addUser, updateUserRole, updateUserMachineAuth, updateUser, deleteUser, currentUser } = useStore();
+  const { users, addUser, updateUser, deleteUser, currentUser, updatePassword } = useStore();
   const { toast } = useToast();
 
   // Profile Form State
@@ -72,6 +72,7 @@ export default function SettingsPage() {
   const [newUserName, setNewUserName] = React.useState("");
   const [newUserEmail, setNewUserEmail] = React.useState("");
   const [newUserRole, setNewUserRole] = React.useState<User['role'] | "">("");
+  const [newUserPassword, setNewUserPassword] = React.useState("");
 
   // Edit User Dialog State
   const [isEditDialogOpen, setEditDialogOpen] = React.useState(false);
@@ -105,20 +106,27 @@ export default function SettingsPage() {
   }
 
   const handleAddNewUser = () => {
-    if (!newUserName || !newUserEmail || !newUserRole) {
+    if (!newUserName || !newUserEmail || !newUserRole || !newUserPassword) {
       alert("Lütfen tüm alanları doldurun.");
       return;
     }
-    addUser({
+    const success = addUser({
       name: newUserName,
       email: newUserEmail,
       role: newUserRole as User['role'],
+      password: newUserPassword,
     });
-    setNewUserDialogOpen(false);
-    // Reset form
-    setNewUserName("");
-    setNewUserEmail("");
-    setNewUserRole("");
+
+    if (success) {
+        setNewUserDialogOpen(false);
+        // Reset form
+        setNewUserName("");
+        setNewUserEmail("");
+        setNewUserRole("");
+        setNewUserPassword("");
+    } else {
+        alert("Bu email adresi zaten kullanımda.");
+    }
   };
 
   const handleOpenEditDialog = (user: User) => {
@@ -149,6 +157,11 @@ export default function SettingsPage() {
         role: currentUser.role, 
       });
     }
+
+    if (profilePassword) {
+      updatePassword(currentUser.email, profilePassword);
+    }
+
     toast({
       title: "Başarılı",
       description: "Profil bilgileriniz güncellendi.",
@@ -191,7 +204,7 @@ export default function SettingsPage() {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="password">Yeni Şifre</Label>
-                  <Input id="password" type="password" value={profilePassword} onChange={(e) => setProfilePassword(e.target.value)} />
+                  <Input id="password" type="password" value={profilePassword} onChange={(e) => setProfilePassword(e.target.value)} placeholder="Değiştirmek için yeni şifre girin" />
                 </div>
               </CardContent>
               <CardFooter>
@@ -374,6 +387,12 @@ export default function SettingsPage() {
                 Email
               </Label>
               <Input id="new-email" type="email" value={newUserEmail} onChange={(e) => setNewUserEmail(e.target.value)} className="col-span-3" placeholder="örn: zeynep@example.com" />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="new-password" className="text-right">
+                Şifre
+              </Label>
+              <Input id="new-password" type="password" value={newUserPassword} onChange={(e) => setNewUserPassword(e.target.value)} className="col-span-3" placeholder="Yeni kullanıcı için şifre" />
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="new-role" className="text-right">

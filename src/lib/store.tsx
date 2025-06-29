@@ -60,11 +60,12 @@ type StoreState = {
   machines: Machine[];
   users: User[];
   currentUser: User;
+  loggedInUserEmail: string | null;
 };
 
 type StoreActions = {
   // Login Actions
-  login: (email: string) => boolean;
+  login: (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => boolean;
   logout: () => void;
 
   // Malfunction Actions
@@ -88,6 +89,7 @@ type StoreActions = {
   updateUserRole: (email: string, newRole: User['role']) => void;
   updateUserMachineAuth: (email: string, assignedMachines: string[]) => void;
   updateUser: (email: string, updatedData: { name: string; role: User['role'] }) => void;
+  updatePassword: (email: string, newPassword: string) => void;
   deleteUser: (email: string) => void;
 };
 
@@ -153,9 +155,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // --- ACTIONS ---
   
   // Login Actions
-  const login = (email: string): boolean => {
-      const userExists = users.some(user => user.email === email);
-      if (userExists) {
+  const login = (email: string, password_DO_NOT_USE_IN_REAL_APP: string): boolean => {
+      const user = users.find(u => u.email === email && u.password_DO_NOT_USE_IN_REAL_APP === password_DO_NOT_USE_IN_REAL_APP);
+      if (user) {
           setLoggedInUserEmail(email);
           return true;
       }
@@ -312,6 +314,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         : user
     ));
   };
+  
+  const updatePassword = (email: string, newPassword: string) => {
+    setUsers(prev => prev.map(user => 
+        user.email === email 
+        ? { ...user, password_DO_NOT_USE_IN_REAL_APP: newPassword } 
+        : user
+    ));
+  };
 
   const deleteUser = (email: string) => {
     setUsers(prev => prev.filter(user => user.email !== email));
@@ -325,6 +335,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     machines,
     users,
     currentUser,
+    loggedInUserEmail,
     login,
     logout,
     addMalfunction,
@@ -339,6 +350,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateUserRole,
     updateUserMachineAuth,
     updateUser,
+    updatePassword,
     deleteUser
   };
 

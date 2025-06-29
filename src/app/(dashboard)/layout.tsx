@@ -1,20 +1,84 @@
-import { MainNav } from "@/components/main-nav";
-import { UserNav } from "@/components/user-nav";
-import { ThemeToggle } from "@/components/theme-toggle";
-import { SidebarProvider, Sidebar, SidebarInset } from "@/components/ui/sidebar";
+"use client";
+
+import * as React from "react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
+import { MainNav } from "@/components/main-nav";
+import { ThemeToggle } from "@/components/theme-toggle";
+import {
+  Sidebar,
+  SidebarInset,
+  SidebarProvider,
+} from "@/components/ui/sidebar";
+import { Skeleton } from "@/components/ui/skeleton";
+import { UserNav } from "@/components/user-nav";
+import { useStore } from "@/lib/store";
 
 export default function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const { loggedInUserEmail, currentUser } = useStore();
+  const router = useRouter();
+  const [isChecking, setIsChecking] = React.useState(true);
+
+  React.useEffect(() => {
+    // The store initializes from localStorage, which can take a moment.
+    // Check if the email is present after the initial render.
+    if (loggedInUserEmail === null) {
+      router.replace("/");
+    } else {
+      setIsChecking(false);
+    }
+  }, [loggedInUserEmail, router]);
+
+  if (isChecking || !currentUser) {
+    // Show a loading skeleton for the whole page to prevent flashes of content
+    // while we verify the user is logged in.
+    return (
+      <div className="flex min-h-screen">
+        <div className="hidden md:flex flex-col w-64 p-4 border-r bg-muted/30">
+          <Skeleton className="h-8 w-3/4 mb-10 ml-4" />
+          <div className="space-y-2">
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+          </div>
+        </div>
+        <div className="flex-1">
+           <header className="sticky top-0 z-10 w-full">
+                <div className="flex items-center p-4 border-b h-16">
+                    <div className="flex-1"></div>
+                    <div className="flex items-center gap-4">
+                        <Skeleton className="h-8 w-8 rounded-full" />
+                        <Skeleton className="h-8 w-8 rounded-full" />
+                    </div>
+                </div>
+            </header>
+            <main className="p-4 md:p-8">
+                <Skeleton className="h-10 w-1/3 mb-8" />
+                <Skeleton className="h-96 w-full" />
+            </main>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <SidebarProvider>
       <Sidebar>
         <div className="flex flex-col h-full">
           <div className="p-4 flex items-center justify-center">
-            <Image src="https://www.medefence.net/wp-content/uploads/2020/12/logo-medefence-light.png" alt="Medefence Logo" width={150} height={35} priority />
+            <Image
+              src="https://www.medefence.net/wp-content/uploads/2020/12/logo-medefence-light.png"
+              alt="Medefence Logo"
+              width={150}
+              height={35}
+              priority
+            />
           </div>
           <MainNav className="p-4" />
         </div>
@@ -31,9 +95,7 @@ export default function DashboardLayout({
             </div>
           </div>
         </header>
-        <main className="p-4 md:p-8">
-            {children}
-        </main>
+        <main className="p-4 md:p-8">{children}</main>
       </SidebarInset>
     </SidebarProvider>
   );

@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
 import { useStore } from "@/lib/store"
@@ -21,8 +20,8 @@ import { AlertCircle } from "lucide-react"
 export default function LoginPage() {
   const router = useRouter()
   const { login } = useStore()
-  const [email, setEmail] = React.useState("admin@example.com")
-  const [password, setPassword] = React.useState("password")
+  const [email, setEmail] = React.useState("fikretimurge@medefence.net")
+  const [password, setPassword] = React.useState("123456")
   const [error, setError] = React.useState("")
 
   const handleLogin = (e: React.FormEvent) => {
@@ -34,9 +33,7 @@ export default function LoginPage() {
       return
     }
 
-    // In a real app, you'd also check the password.
-    // Here, we just check if the user exists.
-    const loginSuccess = login(email)
+    const loginSuccess = login(email, password)
 
     if (loginSuccess) {
       router.push("/dashboard")
@@ -92,12 +89,6 @@ export default function LoginPage() {
               Giriş Yap
             </Button>
           </form>
-           <div className="mt-4 text-center text-sm">
-            Hesabınız yok mu?{" "}
-            <Link href="/signup" className="underline">
-              Kayıt Olun
-            </Link>
-          </div>
         </CardContent>
       </Card>
     </div>

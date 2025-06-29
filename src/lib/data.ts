@@ -46,6 +46,7 @@ export const machineList = [
 export type User = {
   name: string;
   email: string;
+  password_DO_NOT_USE_IN_REAL_APP: string;
   avatar: string;
   fallback: string;
   role: "Admin" | "Yönetici" | "Operatör";
@@ -55,10 +56,11 @@ export type User = {
 
 export const userList: User[] = [
   {
-    name: "Admin User",
-    email: "admin@example.com",
+    name: "Fikret Murge",
+    email: "fikretimurge@medefence.net",
+    password_DO_NOT_USE_IN_REAL_APP: "123456",
     avatar: "https://placehold.co/40x40.png",
-    fallback: "AU",
+    fallback: "FM",
     role: "Admin",
     lastLogin: "2 saat önce",
     assignedMachines: machineList,
@@ -66,6 +68,7 @@ export const userList: User[] = [
   {
     name: "Ali Veli",
     email: "ali.veli@example.com",
+    password_DO_NOT_USE_IN_REAL_APP: "password",
     avatar: "https://placehold.co/40x40.png",
     fallback: "AV",
     role: "Yönetici",
@@ -75,6 +78,7 @@ export const userList: User[] = [
     {
     name: "Ayşe Yılmaz",
     email: "ayse.yilmaz@example.com",
+    password_DO_NOT_USE_IN_REAL_APP: "password",
     avatar: "https://placehold.co/40x40.png",
     fallback: "AY",
     role: "Operatör",
