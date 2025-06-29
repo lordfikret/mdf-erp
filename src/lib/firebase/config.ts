@@ -4,12 +4,12 @@ import { getFirestore } from "firebase/firestore";
 
 // TODO: Add your own Firebase configuration from your Firebase project settings
 const firebaseConfig = {
-  apiKey: "YOUR_API_KEY",
-  authDomain: "YOUR_AUTH_DOMAIN",
-  projectId: "YOUR_PROJECT_ID",
-  storageBucket: "YOUR_STORAGE_BUCKET",
-  messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
-  appId: "YOUR_APP_ID"
+  apiKey: "AIzaSyBDgh27atN6Yghy99lTEjvtK7zND1glyeo",
+  authDomain: "retim-takip.firebaseapp.com",
+  projectId: "retim-takip",
+  storageBucket: "retim-takip.firebasestorage.app",
+  messagingSenderId: "153276903098",
+  appId: "1:153276903098:web:86256468fc29a4d0a0dc83"
 };
 
 // Initialize Firebase

@@ -1,3 +1,4 @@
+
 export const machineList = [
   "CUP 9MM",
   "CUP 5.56",
@@ -66,28 +67,6 @@ export const userList: User[] = [
     role: "Admin",
     lastLogin: "2 saat önce",
     assignedMachines: machineList,
-  },
-  {
-    id: "usta-user",
-    name: "Ali Veli",
-    email: "ali.veli@example.com",
-    password_DO_NOT_USE_IN_REAL_APP: "password",
-    avatar: "https://placehold.co/40x40.png",
-    fallback: "AV",
-    role: "Usta",
-    lastLogin: "5 saat önce",
-    assignedMachines: ["CUP 9MM", "CUP 5.56", "ÖRS 9MM", "ÖRS 5.56"],
-  },
-    {
-    id: "operator-user",
-    name: "Ayşe Yılmaz",
-    email: "ayse.yilmaz@example.com",
-    password_DO_NOT_USE_IN_REAL_APP: "password",
-    avatar: "https://placehold.co/40x40.png",
-    fallback: "AY",
-    role: "Operatör",
-    lastLogin: "Dün",
-    assignedMachines: ["FMJ 1", "FMJ 2", "KOVAN PRES 1"],
   },
 ];
 
