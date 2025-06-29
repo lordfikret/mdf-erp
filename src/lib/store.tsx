@@ -63,6 +63,10 @@ type StoreState = {
 };
 
 type StoreActions = {
+  // Login Actions
+  login: (email: string) => boolean;
+  logout: () => void;
+
   // Malfunction Actions
   addMalfunction: (newMalfunctionData: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => void;
   updateMalfunctionStatus: (id: string, status: 'Açık' | 'Kapalı') => void;
@@ -80,7 +84,7 @@ type StoreActions = {
   deleteMachine: (machineName: string) => void;
   
   // User Actions
-  addUser: (newUserData: Omit<User, 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'>) => void;
+  addUser: (newUserData: Omit<User, 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'>) => boolean;
   updateUserRole: (email: string, newRole: User['role']) => void;
   updateUserMachineAuth: (email: string, assignedMachines: string[]) => void;
   updateUser: (email: string, updatedData: { name: string; role: User['role'] }) => void;
@@ -103,6 +107,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [malfunctions, setMalfunctions] = React.useState<Malfunction[]>(() => getStoredItem('malfunctions', dataMalfunctions));
   const [workOrders, setWorkOrders] = React.useState<WorkOrder[]>(() => getStoredItem('workOrders', dataWorkOrders));
   const [productionEntries, setProductionEntries] = React.useState<ProductionEntry[]>(() => getStoredItem('productionEntries', dataProductionEntries));
+  const [loggedInUserEmail, setLoggedInUserEmail] = React.useState<string | null>(() => getStoredItem('loggedInUserEmail', null));
   
   const getInitialMachineData = (): Machine[] => {
       const initialMalfunctions = getStoredItem('malfunctions', dataMalfunctions);
@@ -125,9 +130,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   React.useEffect(() => { setStoredItem('workOrders', workOrders); }, [workOrders]);
   React.useEffect(() => { setStoredItem('productionEntries', productionEntries); }, [productionEntries]);
   React.useEffect(() => { setStoredItem('machines', machines); }, [machines]);
+  React.useEffect(() => { setStoredItem('loggedInUserEmail', loggedInUserEmail); }, [loggedInUserEmail]);
 
-  // Simulating logged-in user
-  const currentUser = users[0];
+
+  // Derive current user from loggedInUserEmail, fallback to the first user (admin)
+  const currentUser = React.useMemo(() => {
+      return users.find(u => u.email === loggedInUserEmail) || users[0];
+  }, [users, loggedInUserEmail]);
 
   // Recalculate machine status when malfunctions change
   React.useEffect(() => {
@@ -142,6 +151,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
 
   // --- ACTIONS ---
+  
+  // Login Actions
+  const login = (email: string): boolean => {
+      const userExists = users.some(user => user.email === email);
+      if (userExists) {
+          setLoggedInUserEmail(email);
+          return true;
+      }
+      return false;
+  };
+
+  const logout = () => {
+      setLoggedInUserEmail(null);
+  };
+
 
   // Malfunction Actions
   const addMalfunction = (data: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
@@ -259,6 +283,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   // User Actions
   const addUser = (data: Omit<User, 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'>) => {
+     if (users.some(user => user.email === data.email)) {
+        return false; // User already exists
+     }
      const newUser: User = {
         ...data,
         avatar: "https://placehold.co/40x40.png",
@@ -267,6 +294,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         assignedMachines: [],
       };
       setUsers(prev => [...prev, newUser]);
+      return true;
   };
 
   const updateUserRole = (email: string, newRole: User['role']) => {
@@ -297,6 +325,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     machines,
     users,
     currentUser,
+    login,
+    logout,
     addMalfunction,
     updateMalfunctionStatus,
     addWorkOrder,

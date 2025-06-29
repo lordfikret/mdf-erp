@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useStore } from "@/lib/store";
 import {
   Avatar,
   AvatarFallback,
@@ -18,22 +20,34 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 export function UserNav() {
+  const router = useRouter();
+  const { currentUser, logout } = useStore();
+
+  const handleLogout = () => {
+    logout();
+    router.push("/");
+  };
+
+  if (!currentUser) {
+    return null; // Or a loading spinner, or a login button
+  }
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" className="relative h-8 w-8 rounded-full">
           <Avatar className="h-8 w-8">
-            <AvatarImage src="https://placehold.co/40x40.png" alt="@admin" data-ai-hint="person" />
-            <AvatarFallback>A</AvatarFallback>
+            <AvatarImage src={currentUser.avatar} alt={currentUser.name} data-ai-hint="person" />
+            <AvatarFallback>{currentUser.fallback}</AvatarFallback>
           </Avatar>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-56" align="end" forceMount>
         <DropdownMenuLabel className="font-normal">
           <div className="flex flex-col space-y-1">
-            <p className="text-sm font-medium leading-none">Admin</p>
+            <p className="text-sm font-medium leading-none">{currentUser.name}</p>
             <p className="text-xs leading-none text-muted-foreground">
-              admin@example.com
+              {currentUser.email}
             </p>
           </div>
         </DropdownMenuLabel>
@@ -47,8 +61,8 @@ export function UserNav() {
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link href="/">Çıkış Yap</Link>
+        <DropdownMenuItem onSelect={handleLogout}>
+          Çıkış Yap
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
