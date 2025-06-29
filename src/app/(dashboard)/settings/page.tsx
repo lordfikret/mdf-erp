@@ -42,14 +42,13 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogClose
 } from "@/components/ui/dialog"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { Badge } from "@/components/ui/badge"
 import { MoreHorizontal } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
 import { useToast } from "@/hooks/use-toast"
 
 export default function SettingsPage() {
@@ -71,6 +70,10 @@ export default function SettingsPage() {
   const [isAuthDialogOpen, setAuthDialogOpen] = React.useState(false);
   const [selectedUserForAuth, setSelectedUserForAuth] = React.useState<User | null>(null);
   const [tempAssignedMachines, setTempAssignedMachines] = React.useState<string[]>([]);
+
+  // State for viewing assigned machines
+  const [isViewAuthDialogOpen, setViewAuthDialogOpen] = React.useState(false);
+  const [viewingUser, setViewingUser] = React.useState<User | null>(null);
   
   // New User Dialog State
   const [isNewUserDialogOpen, setNewUserDialogOpen] = React.useState(false);
@@ -91,6 +94,11 @@ export default function SettingsPage() {
     setTempAssignedMachines(user.assignedMachines || []);
     setAuthDialogOpen(true);
   }
+
+  const handleOpenViewAuthDialog = (user: User) => {
+    setViewingUser(user);
+    setViewAuthDialogOpen(true);
+  };
 
   const handleMachineCheckboxChange = (machineName: string, checked: boolean | 'indeterminate') => {
       setTempAssignedMachines(prev => 
@@ -245,7 +253,6 @@ export default function SettingsPage() {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <TooltipProvider>
                   <Table>
                       <TableHeader>
                           <TableRow>
@@ -275,16 +282,13 @@ export default function SettingsPage() {
                                 <Badge variant={user.role === 'Operatör' ? 'secondary' : 'default'}>{user.role}</Badge>
                               </TableCell>
                                <TableCell>
-                                <Tooltip>
-                                  <TooltipTrigger>
-                                     <Badge variant="outline">{user.assignedMachines?.length === machineNameList.length ? 'Tümü' : `${user.assignedMachines?.length || 0} Makine`}</Badge>
-                                  </TooltipTrigger>
-                                  <TooltipContent>
-                                    <div className="max-w-xs p-2">
-                                      {user.assignedMachines && user.assignedMachines.length > 0 ? user.assignedMachines.join(', ') : 'Makine atanmamış'}
-                                    </div>
-                                  </TooltipContent>
-                                </Tooltip>
+                                <Badge
+                                  variant="outline"
+                                  className="cursor-pointer transition-colors hover:bg-muted"
+                                  onClick={() => handleOpenViewAuthDialog(user)}
+                                >
+                                  {user.assignedMachines?.length === machineNameList.length ? 'Tümü' : `${user.assignedMachines?.length || 0} Makine`}
+                                </Badge>
                               </TableCell>
                               <TableCell>{user.lastLogin}</TableCell>
                                <TableCell className="text-right">
@@ -311,7 +315,6 @@ export default function SettingsPage() {
                         ))}
                       </TableBody>
                   </Table>
-                </TooltipProvider>
               </CardContent>
               <CardFooter>
                  <Button onClick={() => setNewUserDialogOpen(true)}>Yeni Kullanıcı Ekle</Button>
@@ -476,6 +479,33 @@ export default function SettingsPage() {
             <Button variant="outline" onClick={() => setEditDialogOpen(false)}>İptal</Button>
             <Button onClick={handleUpdateUser}>Değişiklikleri Kaydet</Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isViewAuthDialogOpen} onOpenChange={setViewAuthDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+                <DialogTitle>{viewingUser?.name} - Yetkili Makineler</DialogTitle>
+                <DialogDescription>
+                    Bu kullanıcının veri girişi yapabileceği makinelerin listesi.
+                </DialogDescription>
+            </DialogHeader>
+            <ScrollArea className="h-72 w-full rounded-md border">
+                <div className="p-4 space-y-3">
+                    {viewingUser?.assignedMachines && viewingUser.assignedMachines.length > 0 ? (
+                        viewingUser.assignedMachines.sort().map(machine => (
+                            <div key={machine} className="text-sm font-medium">{machine}</div>
+                        ))
+                    ) : (
+                        <p className="text-sm text-muted-foreground">Bu kullanıcıya atanmış makine bulunmuyor.</p>
+                    )}
+                </div>
+            </ScrollArea>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button variant="outline">Kapat</Button>
+              </DialogClose>
+            </DialogFooter>
         </DialogContent>
       </Dialog>
     </>
