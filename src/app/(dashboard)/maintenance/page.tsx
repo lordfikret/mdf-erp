@@ -2,7 +2,6 @@
 
 import * as React from "react"
 import { useStore, type Malfunction } from "@/lib/store"
-import { machineList } from "@/lib/data"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -98,7 +97,7 @@ const calculateDuration = (openDateStr: string, closeDateStr: string | null): st
 
 
 export default function MaintenancePage() {
-    const { malfunctions, addMalfunction, updateMalfunctionStatus } = useStore();
+    const { malfunctions, addMalfunction, updateMalfunctionStatus, machines } = useStore();
     const [isDialogOpen, setDialogOpen] = React.useState(false);
     const [selectedMachine, setSelectedMachine] = React.useState("all");
 
@@ -111,13 +110,13 @@ export default function MaintenancePage() {
         updateMalfunctionStatus(id, 'Kapalı');
     }
 
-    const handleCreateMalfunction = () => {
+    const handleCreateMalfunction = async () => {
         if (!newMalfunctionMachine || !newMalfunctionPriority || !newMalfunctionDescription) {
             alert("Lütfen tüm alanları doldurun.");
             return;
         }
 
-        addMalfunction({
+        await addMalfunction({
             machine: newMalfunctionMachine,
             description: newMalfunctionDescription,
             priority: newMalfunctionPriority as Malfunction['priority'],
@@ -133,6 +132,8 @@ export default function MaintenancePage() {
     const filteredMalfunctions = selectedMachine === 'all'
         ? malfunctions
         : malfunctions.filter((m) => m.machine === selectedMachine);
+    
+    const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))], [machines]);
 
   return (
     <>
@@ -164,7 +165,7 @@ export default function MaintenancePage() {
                 </SelectTrigger>
                 <SelectContent>
                     <SelectItem value="all">Tüm Makineler</SelectItem>
-                    {machineList.map((machine) => (
+                    {machineNameList.map((machine) => (
                         <SelectItem key={machine} value={machine}>
                             {machine}
                         </SelectItem>
@@ -249,7 +250,7 @@ export default function MaintenancePage() {
                       <SelectValue placeholder="Makine Seçin" />
                   </SelectTrigger>
                   <SelectContent>
-                      {machineList.map((machine) => (
+                      {machineNameList.map((machine) => (
                           <SelectItem key={machine} value={machine}>
                               {machine}
                           </SelectItem>

@@ -44,6 +44,7 @@ export const machineList = [
 ];
 
 export type User = {
+  id?: string;
   name: string;
   email: string;
   password_DO_NOT_USE_IN_REAL_APP: string;
@@ -56,6 +57,7 @@ export type User = {
 
 export const userList: User[] = [
   {
+    id: "admin-user",
     name: "Fikret Murge",
     email: "fikretimurge@medefence.net",
     password_DO_NOT_USE_IN_REAL_APP: "123456",
@@ -66,6 +68,7 @@ export const userList: User[] = [
     assignedMachines: machineList,
   },
   {
+    id: "usta-user",
     name: "Ali Veli",
     email: "ali.veli@example.com",
     password_DO_NOT_USE_IN_REAL_APP: "password",
@@ -76,6 +79,7 @@ export const userList: User[] = [
     assignedMachines: ["CUP 9MM", "CUP 5.56", "ÖRS 9MM", "ÖRS 5.56"],
   },
     {
+    id: "operator-user",
     name: "Ayşe Yılmaz",
     email: "ayse.yilmaz@example.com",
     password_DO_NOT_USE_IN_REAL_APP: "password",
@@ -108,18 +112,27 @@ export const initialMalfunctions: Malfunction[] = [
 ];
 
 
-export type WorkOrder = { id: string; machine: string; description: string; target: number; produced: number; scrap: number; status: "Devam Ediyor" | "Tamamlandı" | "Bekliyor"; };
+export type WorkOrder = { 
+    id: string; 
+    id_custom: string;
+    machine: string; 
+    description: string; 
+    target: number; 
+    produced: number; 
+    scrap: number; 
+    status: "Devam Ediyor" | "Tamamlandı" | "Bekliyor"; 
+};
 
 export const initialWorkOrders: WorkOrder[] = [
-  { id: "IE-001", machine: "CUP 9MM", description: "Haftalık üretim hedefi", target: 5000, produced: 2500, scrap: 50, status: "Devam Ediyor" },
-  { id: "IE-002", machine: "ÖRS 5.56", description: "Acil sevkiyat", target: 10000, produced: 10000, scrap: 120, status: "Tamamlandı" },
-  { id: "IE-003", machine: "KOVAN PRES 1", description: "Yeni ürün denemesi", target: 2000, produced: 800, scrap: 15, status: "Devam Ediyor" },
-  { id: "IE-004", machine: "TIRNAK AÇMA 1", description: "Stok tamamlama", target: 7500, produced: 0, scrap: 0, status: "Bekliyor" },
+  { id: "IE-001", id_custom: "IE-001", machine: "CUP 9MM", description: "Haftalık üretim hedefi", target: 5000, produced: 2500, scrap: 50, status: "Devam Ediyor" },
+  { id: "IE-002", id_custom: "IE-002", machine: "ÖRS 5.56", description: "Acil sevkiyat", target: 10000, produced: 10000, scrap: 120, status: "Tamamlandı" },
+  { id: "IE-003", id_custom: "IE-003", machine: "KOVAN PRES 1", description: "Yeni ürün denemesi", target: 2000, produced: 800, scrap: 15, status: "Devam Ediyor" },
+  { id: "IE-004", id_custom: "IE-004", machine: "TIRNAK AÇMA 1", description: "Stok tamamlama", target: 7500, produced: 0, scrap: 0, status: "Bekliyor" },
 ];
 
 
 export type ProductionEntry = {
-    id: number;
+    id: string;
     machine: string;
     produced: number;
     scrap: number;
@@ -129,9 +142,9 @@ export type ProductionEntry = {
 };
 
 export const initialProductionEntries: ProductionEntry[] = [
-    { id: 1, machine: "FMJ 1", produced: 1500, scrap: 25, operator: "Ayşe Yılmaz", timestamp: "26.05.2024 14:30" },
-    { id: 2, machine: "KOVAN PRES 1", produced: 2200, scrap: 40, operator: "Ayşe Yılmaz", timestamp: "26.05.2024 11:15" },
-    { id: 3, machine: "FMJ 2", produced: 800, scrap: 10, operator: "Ayşe Yılmaz", timestamp: "25.05.2024 16:00" },
+    { id: "PROD-1", machine: "FMJ 1", produced: 1500, scrap: 25, operator: "Ayşe Yılmaz", timestamp: "26.05.2024 14:30" },
+    { id: "PROD-2", machine: "KOVAN PRES 1", produced: 2200, scrap: 40, operator: "Ayşe Yılmaz", timestamp: "26.05.2024 11:15" },
+    { id: "PROD-3", machine: "FMJ 2", produced: 800, scrap: 10, operator: "Ayşe Yılmaz", timestamp: "25.05.2024 16:00" },
 ];
 
 export type Message = {
@@ -140,5 +153,3 @@ export type Message = {
   text: string;
   timestamp: string; // ISO 8601 format
 };
-
-export const initialMessages: Record<string, Message[]> = {};

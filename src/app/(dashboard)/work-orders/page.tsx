@@ -2,7 +2,6 @@
 
 import * as React from "react"
 import { useStore, type WorkOrder } from "@/lib/store"
-import { machineList } from "@/lib/data"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -50,12 +49,13 @@ import { cn } from "@/lib/utils"
 import { Textarea } from "@/components/ui/textarea"
 
 export default function WorkOrdersPage() {
-    const { workOrders, addWorkOrder, addProductionEntry, updateWorkOrderStatus, currentUser } = useStore();
+    const { workOrders, addWorkOrder, addProductionEntry, updateWorkOrderStatus, currentUser, machines } = useStore();
     const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);
     const [isEnterCountDialogOpen, setEnterCountDialogOpen] = React.useState(false);
     const [selectedOrder, setSelectedOrder] = React.useState<WorkOrder | null>(null);
     const [producedCount, setProducedCount] = React.useState("");
     const [scrapCount, setScrapCount] = React.useState("");
+    const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))], [machines]);
 
     // State for new work order form
     const [newOrderId, setNewOrderId] = React.useState("");
@@ -63,7 +63,7 @@ export default function WorkOrdersPage() {
     const [newOrderTarget, setNewOrderTarget] = React.useState("");
     const [newOrderDescription, setNewOrderDescription] = React.useState("");
 
-    const canManage = currentUser.role === 'Admin' || currentUser.role === 'Yönetici';
+    const canManage = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici' || currentUser?.role === 'Usta';
 
     const handleEnterCountClick = (order: WorkOrder) => {
         setSelectedOrder(order);
@@ -72,31 +72,31 @@ export default function WorkOrdersPage() {
         setEnterCountDialogOpen(true);
     };
 
-    const handleSaveCount = () => {
+    const handleSaveCount = async () => {
         if (!selectedOrder) return;
 
         const producedToAdd = parseInt(producedCount, 10) || 0;
         const scrapToAdd = parseInt(scrapCount, 10) || 0;
 
         if (producedToAdd > 0 || scrapToAdd > 0) {
-            addProductionEntry({
+            await addProductionEntry({
                 machine: selectedOrder.machine,
                 produced: producedToAdd,
                 scrap: scrapToAdd,
-                workOrderId: selectedOrder.id, // Pass the specific work order ID
+                workOrderId: selectedOrder.id,
             });
         }
         setEnterCountDialogOpen(false);
     };
 
-    const handleCreateWorkOrder = () => {
+    const handleCreateWorkOrder = async () => {
         if (!newOrderId || !newOrderMachine || !newOrderTarget || !newOrderDescription) {
             alert("Lütfen tüm alanları doldurun.");
             return;
         }
 
-        addWorkOrder({
-            id: newOrderId,
+        await addWorkOrder({
+            id_custom: newOrderId,
             machine: newOrderMachine,
             description: newOrderDescription,
             target: parseInt(newOrderTarget, 10),
@@ -109,13 +109,15 @@ export default function WorkOrdersPage() {
         setNewOrderDescription("");
     };
 
-    const handleCloseOrder = (orderId: string) => {
-        updateWorkOrderStatus(orderId, 'Tamamlandı');
+    const handleCloseOrder = async (orderId: string) => {
+        await updateWorkOrderStatus(orderId, 'Tamamlandı');
     };
     
-    const handleReopenOrder = (orderId: string) => {
-        updateWorkOrderStatus(orderId, 'Devam Ediyor');
+    const handleReopenOrder = async (orderId: string) => {
+        await updateWorkOrderStatus(orderId, 'Devam Ediyor');
     };
+
+    if (!currentUser) return null;
 
   return (
     <>
@@ -160,7 +162,7 @@ export default function WorkOrdersPage() {
               <TableBody>
                 {workOrders.map((order) => (
                   <TableRow key={order.id}>
-                    <TableCell className="font-medium">{order.id}</TableCell>
+                    <TableCell className="font-medium">{order.id_custom}</TableCell>
                     <TableCell>{order.machine}</TableCell>
                     <TableCell className="max-w-[250px] truncate">{order.description}</TableCell>
                     <TableCell>
@@ -241,7 +243,7 @@ export default function WorkOrdersPage() {
                       <SelectValue placeholder="Makine Seçin" />
                   </SelectTrigger>
                   <SelectContent>
-                      {machineList.map((machine) => (
+                      {machineNameList.map((machine) => (
                           <SelectItem key={machine} value={machine}>
                               {machine}
                           </SelectItem>

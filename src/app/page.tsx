@@ -14,7 +14,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { AlertCircle } from "lucide-react"
+import { AlertCircle, Loader2 } from "lucide-react"
 
 export default function LoginPage() {
   const router = useRouter()
@@ -22,22 +22,31 @@ export default function LoginPage() {
   const [email, setEmail] = React.useState("")
   const [password, setPassword] = React.useState("")
   const [error, setError] = React.useState("")
+  const [isLoggingIn, setIsLoggingIn] = React.useState(false);
 
-  const handleLogin = (e: React.FormEvent) => {
+
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
     setError("")
+    setIsLoggingIn(true);
 
     if (!email || !password) {
       setError("Lütfen tüm alanları doldurun.")
+      setIsLoggingIn(false);
       return
     }
 
-    const loginSuccess = login(email, password)
-
-    if (loginSuccess) {
-      router.push("/dashboard")
-    } else {
-      setError("Geçersiz email veya şifre. Lütfen tekrar deneyin.")
+    try {
+      const loginSuccess = await login(email, password)
+      if (loginSuccess) {
+        router.push("/dashboard")
+      } else {
+        setError("Geçersiz email veya şifre. Lütfen tekrar deneyin.")
+      }
+    } catch (err) {
+      setError("Giriş sırasında bir hata oluştu. Lütfen daha sonra tekrar deneyin.");
+    } finally {
+      setIsLoggingIn(false);
     }
   }
 
@@ -81,7 +90,8 @@ export default function LoginPage() {
                 className="bg-white/5 border-white/20 placeholder:text-gray-500"
               />
             </div>
-            <Button type="submit" className="w-full bg-black text-white hover:bg-zinc-800">
+            <Button type="submit" className="w-full bg-black text-white hover:bg-zinc-800" disabled={isLoggingIn}>
+               {isLoggingIn && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Giriş Yap
             </Button>
           </form>

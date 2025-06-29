@@ -7,13 +7,23 @@ import {
   initialMalfunctions as dataMalfunctions,
   initialWorkOrders as dataWorkOrders,
   initialProductionEntries as dataProductionEntries,
-  initialMessages as dataMessages,
   type Malfunction as MalfunctionType,
   type WorkOrder as WorkOrderType,
   type ProductionEntry as ProductionEntryType,
   type User as UserType,
   type Message as MessageType,
 } from '@/lib/data';
+import {
+  getItems,
+  addItem,
+  updateItem,
+  deleteItem,
+  getUserByEmail,
+  getMessages,
+  addMessage,
+  initializeDefaultData,
+} from '@/lib/firebase/firestore';
+
 
 // Re-export types for use in components
 export type Malfunction = MalfunctionType;
@@ -23,38 +33,27 @@ export type User = UserType;
 export type Message = MessageType;
 
 export type Machine = {
+  id?: string;
   name: string;
   model: string;
   status: 'Aktif' | 'Bakımda';
   activity: string;
 };
 
-// Helper to get item from localStorage
-const getStoredItem = <T,>(key: string, fallback: T): T => {
-  if (typeof window === 'undefined') {
-    return fallback;
-  }
-  try {
-    const item = window.localStorage.getItem(key);
-    return item ? JSON.parse(item) : fallback;
-  } catch (error) {
-    console.warn(`Error reading localStorage key “${key}”:`, error);
-    return fallback;
-  }
+// Helper to get item from localStorage (for login state only)
+const getStoredLogin = (): string | null => {
+  if (typeof window === 'undefined') return null;
+  return window.localStorage.getItem('loggedInUserEmail');
 };
 
-// Helper to set item in localStorage
-const setStoredItem = <T,>(key: string, value: T) => {
-  if (typeof window === 'undefined') {
-      return;
-  }
-  try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-  } catch (error) {
-    console.warn(`Error setting localStorage key “${key}”:`, error);
+const setStoredLogin = (email: string | null) => {
+  if (typeof window === 'undefined') return;
+  if (email) {
+    window.localStorage.setItem('loggedInUserEmail', email);
+  } else {
+    window.localStorage.removeItem('loggedInUserEmail');
   }
 };
-
 
 // Store context
 type StoreState = {
@@ -64,41 +63,29 @@ type StoreState = {
   machines: Machine[];
   users: User[];
   messages: Record<string, Message[]>;
-  currentUser: User;
+  currentUser: User | null;
   loggedInUserEmail: string | null;
+  isLoading: boolean;
 };
 
 type StoreActions = {
-  // Login Actions
-  login: (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => boolean;
+  login: (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => Promise<boolean>;
   logout: () => void;
-
-  // Malfunction Actions
-  addMalfunction: (newMalfunctionData: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => void;
-  updateMalfunctionStatus: (id: string, status: 'Açık' | 'Kapalı') => void;
-
-  // WorkOrder Actions
-  addWorkOrder: (newOrderData: Omit<WorkOrder, 'produced' | 'scrap' | 'status'>) => void;
-  updateWorkOrderStatus: (orderId: string, status: WorkOrder['status']) => void;
-
-  // ProductionEntry Actions
-  addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'> & { workOrderId?: string }) => void;
-  updateProductionEntry: (entryId: number, updatedData: { produced: number; scrap: number }) => void;
-  
-  // Machine Actions
-  addMachine: (newMachineData: Omit<Machine, 'activity' | 'status'>) => void;
-  deleteMachine: (machineName: string) => void;
-  
-  // User Actions
-  addUser: (newUserData: Omit<User, 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'>) => boolean;
-  updateUserRole: (email: string, newRole: User['role']) => void;
-  updateUserMachineAuth: (email: string, assignedMachines: string[]) => void;
-  updateUser: (email: string, updatedData: { name: string; role: User['role'] }) => void;
-  updatePassword: (email: string, newPassword: string) => void;
-  deleteUser: (email: string) => void;
-
-  // Message Actions
-  sendMessage: (receiverEmail: string, text: string) => void;
+  addMalfunction: (newMalfunctionData: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => Promise<void>;
+  updateMalfunctionStatus: (id: string, status: 'Açık' | 'Kapalı') => Promise<void>;
+  addWorkOrder: (newOrderData: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status'>) => Promise<void>;
+  updateWorkOrderStatus: (orderId: string, status: WorkOrder['status']) => Promise<void>;
+  addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'> & { workOrderId?: string }) => Promise<void>;
+  updateProductionEntry: (entryId: string, updatedData: { produced: number; scrap: number }) => Promise<void>;
+  addMachine: (newMachineData: Omit<Machine, 'id' | 'activity' | 'status'>) => Promise<void>;
+  deleteMachine: (machineId: string) => Promise<void>;
+  addUser: (newUserData: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'>) => Promise<boolean>;
+  updateUser: (email: string, updatedData: { name: string; role: User['role'] }) => Promise<void>;
+  updatePassword: (email: string, newPassword: string) => Promise<void>;
+  updateUserMachineAuth: (userId: string, assignedMachines: string[]) => Promise<void>;
+  deleteUser: (userId: string) => Promise<void>;
+  sendMessage: (receiverEmail: string, text: string) => Promise<void>;
+  fetchMessages: (conversationId: string) => Promise<void>;
 };
 
 const StoreContext = React.createContext<(StoreState & StoreActions) | null>(null);
@@ -111,46 +98,70 @@ export function useStore() {
   return context;
 }
 
-// The provider component
 export function StoreProvider({ children }: { children: React.ReactNode }) {
-  const [users, setUsers] = React.useState<User[]>(() => getStoredItem('users', userList));
-  const [malfunctions, setMalfunctions] = React.useState<Malfunction[]>(() => getStoredItem('malfunctions', dataMalfunctions));
-  const [workOrders, setWorkOrders] = React.useState<WorkOrder[]>(() => getStoredItem('workOrders', dataWorkOrders));
-  const [productionEntries, setProductionEntries] = React.useState<ProductionEntry[]>(() => getStoredItem('productionEntries', dataProductionEntries));
-  const [messages, setMessages] = React.useState<Record<string, Message[]>>(() => getStoredItem('messages', dataMessages));
-  const [loggedInUserEmail, setLoggedInUserEmail] = React.useState<string | null>(() => getStoredItem('loggedInUserEmail', null));
-  
-  const getInitialMachineData = (): Machine[] => {
-      const initialMalfunctions = getStoredItem('malfunctions', dataMalfunctions);
-      const malfunctioningMachineNames = new Set(
-          initialMalfunctions.filter(m => m.status === 'Açık').map(m => m.machine)
-      );
-      return machineList.map((machineName, index) => ({
+  const [malfunctions, setMalfunctions] = React.useState<Malfunction[]>([]);
+  const [workOrders, setWorkOrders] = React.useState<WorkOrder[]>([]);
+  const [productionEntries, setProductionEntries] = React.useState<ProductionEntry[]>([]);
+  const [machines, setMachines] = React.useState<Machine[]>([]);
+  const [users, setUsers] = React.useState<User[]>([]);
+  const [messages, setMessages] = React.useState<Record<string, Message[]>>({});
+  const [loggedInUserEmail, setLoggedInUserEmail] = React.useState<string | null>(getStoredLogin());
+  const [currentUser, setCurrentUser] = React.useState<User | null>(null);
+  const [isLoading, setIsLoading] = React.useState(true);
+
+  React.useEffect(() => {
+    async function loadData() {
+      setIsLoading(true);
+      try {
+        // Initialize default data if collections are empty
+        const initialMachineData = machineList.map((machineName, index) => ({
           name: machineName,
           model: `Model ${String.fromCharCode(65 + (index % 15))}`,
-          status: malfunctioningMachineNames.has(machineName) ? "Bakımda" : "Aktif",
+          status: "Aktif",
           activity: `${Math.floor(Math.random() * 24) + 1} saat önce`,
-      }));
-  };
+        }));
+        await initializeDefaultData({
+            users: userList,
+            malfunctions: dataMalfunctions,
+            workOrders: dataWorkOrders,
+            productionEntries: dataProductionEntries,
+            machines: initialMachineData as any,
+        });
+
+        const [
+          loadedUsers,
+          loadedMalfunctions,
+          loadedWorkOrders,
+          loadedProductionEntries,
+          loadedMachines,
+        ] = await Promise.all([
+          getItems<User>('users'),
+          getItems<Malfunction>('malfunctions'),
+          getItems<WorkOrder>('workOrders'),
+          getItems<ProductionEntry>('productionEntries'),
+          getItems<Machine>('machines'),
+        ]);
+
+        setUsers(loadedUsers);
+        setMalfunctions(loadedMalfunctions);
+        setWorkOrders(loadedWorkOrders);
+        setProductionEntries(loadedProductionEntries);
+        setMachines(loadedMachines);
+
+        if (loggedInUserEmail) {
+            const user = loadedUsers.find(u => u.email === loggedInUserEmail);
+            setCurrentUser(user || null);
+        }
+      } catch (error) {
+        console.error("Failed to load initial data:", error);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    loadData();
+  }, [loggedInUserEmail]);
   
-  const [machines, setMachines] = React.useState<Machine[]>(() => getStoredItem('machines', getInitialMachineData()));
-
-  // Persist state to localStorage
-  React.useEffect(() => { setStoredItem('users', users); }, [users]);
-  React.useEffect(() => { setStoredItem('malfunctions', malfunctions); }, [malfunctions]);
-  React.useEffect(() => { setStoredItem('workOrders', workOrders); }, [workOrders]);
-  React.useEffect(() => { setStoredItem('productionEntries', productionEntries); }, [productionEntries]);
-  React.useEffect(() => { setStoredItem('machines', machines); }, [machines]);
-  React.useEffect(() => { setStoredItem('messages', messages); }, [messages]);
-  React.useEffect(() => { setStoredItem('loggedInUserEmail', loggedInUserEmail); }, [loggedInUserEmail]);
-
-
-  // Derive current user from loggedInUserEmail, fallback to the first user (admin)
-  const currentUser = React.useMemo(() => {
-      return users.find(u => u.email === loggedInUserEmail) || users[0];
-  }, [users, loggedInUserEmail]);
-
-  // Recalculate machine status when malfunctions change
+    // Recalculate machine status when malfunctions change
   React.useEffect(() => {
     const malfunctioningMachineNames = new Set(
         malfunctions.filter(m => m.status === 'Açık').map(m => m.machine)
@@ -164,202 +175,194 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const getConversationId = (email1: string, email2: string) => {
     return [email1, email2].sort().join('--');
   };
-
-  // --- ACTIONS ---
   
-  // Login Actions
-  const login = (email: string, password_DO_NOT_USE_IN_REAL_APP: string): boolean => {
-      const user = users.find(u => u.email === email && u.password_DO_NOT_USE_IN_REAL_APP === password_DO_NOT_USE_IN_REAL_APP);
-      if (user) {
-          setLoggedInUserEmail(email);
-          return true;
-      }
-      return false;
+  // ACTIONS
+  const login = async (email: string, password_DO_NOT_USE_IN_REAL_APP: string): Promise<boolean> => {
+    const user = await getUserByEmail(email);
+    if (user && user.password_DO_NOT_USE_IN_REAL_APP === password_DO_NOT_USE_IN_REAL_APP) {
+      setLoggedInUserEmail(email);
+      setCurrentUser(user);
+      setStoredLogin(email);
+      return true;
+    }
+    return false;
   };
 
   const logout = () => {
-      setLoggedInUserEmail(null);
+    setLoggedInUserEmail(null);
+    setCurrentUser(null);
+    setStoredLogin(null);
   };
-
-
-  // Malfunction Actions
-  const addMalfunction = (data: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
-    const newMalfunction: Malfunction = {
+  
+  const addMalfunction = async (data: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
+    if (!currentUser) throw new Error("User not logged in");
+    const newMalfunctionData = {
       ...data,
-      id: `ARZ-${String(malfunctions.length + 1).padStart(3, '0')}`,
       openDate: new Date().toLocaleString('tr-TR'),
       reporter: currentUser.name,
-      status: 'Açık',
+      status: 'Açık' as 'Açık',
       closeDate: null,
     };
+    const newMalfunction = await addItem<Malfunction>('malfunctions', newMalfunctionData);
     setMalfunctions(prev => [newMalfunction, ...prev]);
   };
 
-  const updateMalfunctionStatus = (id: string, status: 'Açık' | 'Kapalı') => {
-    setMalfunctions(prev => prev.map(m => {
-        if (m.id === id) {
-            return { 
-                ...m, 
-                status, 
-                closeDate: status === 'Kapalı' ? new Date().toLocaleString('tr-TR') : null 
-            };
-        }
-        return m;
-    }));
+  const updateMalfunctionStatus = async (id: string, status: 'Açık' | 'Kapalı') => {
+    const updates = { status, closeDate: status === 'Kapalı' ? new Date().toLocaleString('tr-TR') : null };
+    await updateItem('malfunctions', id, updates);
+    setMalfunctions(prev => prev.map(m => m.id === id ? { ...m, ...updates } : m));
   };
-
-  // WorkOrder Actions
-  const addWorkOrder = (data: Omit<WorkOrder, 'produced' | 'scrap' | 'status'>) => {
-    const newOrder: WorkOrder = {
+  
+  const addWorkOrder = async (data: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status'>) => {
+    const newOrderData = {
       ...data,
       produced: 0,
       scrap: 0,
-      status: 'Bekliyor',
+      status: 'Bekliyor' as 'Bekliyor',
     };
+    const newOrder = await addItem<WorkOrder>('workOrders', newOrderData);
     setWorkOrders(prev => [newOrder, ...prev]);
   };
-  
-  const updateWorkOrderStatus = (orderId: string, status: WorkOrder['status']) => {
-      setWorkOrders(prev => prev.map(order => {
-        if (order.id === orderId) {
-          const updatedOrder = {...order, status};
-          if (status === 'Tamamlandı' && updatedOrder.produced < updatedOrder.target) {
-            updatedOrder.produced = updatedOrder.target;
-          }
-           if (status === 'Devam Ediyor' && updatedOrder.produced >= updatedOrder.target) {
-             // Don't reopen if it's already at target, just set it back slightly
-             updatedOrder.produced = updatedOrder.target - 1;
-           }
-          return updatedOrder;
-        }
-        return order;
-      }));
+
+  const updateWorkOrderStatus = async (orderId: string, status: WorkOrder['status']) => {
+      const order = workOrders.find(o => o.id === orderId);
+      if (!order) return;
+      
+      const updates: Partial<WorkOrder> = { status };
+      if (status === 'Tamamlandı' && order.produced < order.target) {
+        updates.produced = order.target;
+      }
+      if (status === 'Devam Ediyor' && order.produced >= order.target) {
+        updates.produced = order.target > 0 ? order.target - 1 : 0;
+      }
+      
+      await updateItem('workOrders', orderId, updates);
+      setWorkOrders(prev => prev.map(o => o.id === orderId ? { ...o, ...updates } as WorkOrder : o));
   };
 
-  // ProductionEntry Actions
-  const addProductionEntry = (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'> & { workOrderId?: string }) => {
-    const newEntry: ProductionEntry = {
-      machine: data.machine,
-      produced: data.produced,
-      scrap: data.scrap,
-      id: Date.now(),
-      timestamp: new Date().toLocaleString('tr-TR'),
-      operator: currentUser.name,
+  const addProductionEntry = async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'> & { workOrderId?: string }) => {
+    if (!currentUser) throw new Error("User not logged in");
+    const newEntryData = {
+        machine: data.machine,
+        produced: data.produced,
+        scrap: data.scrap,
+        workOrderId: data.workOrderId,
+        timestamp: new Date().toLocaleString('tr-TR'),
+        operator: currentUser.name,
     };
+    const newEntry = await addItem<ProductionEntry>('productionEntries', newEntryData);
     setProductionEntries(prev => [newEntry, ...prev]);
 
-    // Now, update the work order
-    setWorkOrders(prevOrders => {
-        let orderToUpdateId: string | undefined = data.workOrderId;
+    let orderToUpdateId = data.workOrderId;
+    if (!orderToUpdateId) {
+        const activeOrder = workOrders.find(o => o.machine === data.machine && (o.status === 'Devam Ediyor' || o.status === 'Bekliyor'));
+        if (activeOrder) orderToUpdateId = activeOrder.id;
+    }
 
-        // If no specific workOrderId is provided, find the first active one for the machine
-        if (!orderToUpdateId) {
-            const activeOrder = prevOrders.find(o => o.machine === data.machine && (o.status === 'Devam Ediyor' || o.status === 'Bekliyor'));
-            if (activeOrder) {
-                orderToUpdateId = activeOrder.id;
-            }
+    if (orderToUpdateId) {
+        const order = workOrders.find(o => o.id === orderToUpdateId);
+        if (order) {
+            const newProduced = order.produced + data.produced;
+            const newStatus = newProduced >= order.target ? 'Tamamlandı' : 'Devam Ediyor';
+            const updates = {
+                produced: Math.min(newProduced, order.target),
+                scrap: order.scrap + data.scrap,
+                status: newStatus as WorkOrder['status'],
+            };
+            await updateItem('workOrders', order.id, updates);
+            setWorkOrders(prev => prev.map(o => o.id === order.id ? { ...o, ...updates } as WorkOrder : o));
         }
-
-        if (orderToUpdateId) {
-            return prevOrders.map(order => {
-                if (order.id === orderToUpdateId) {
-                    const newProduced = order.produced + data.produced;
-                    const newScrap = order.scrap + data.scrap;
-                    const newStatus = newProduced >= order.target ? 'Tamamlandı' : 'Devam Ediyor';
-                    return { ...order, produced: Math.min(newProduced, order.target), scrap: newScrap, status: newStatus };
-                }
-                return order;
-            });
-        }
-        
-        return prevOrders;
-    });
+    }
   };
 
-  const updateProductionEntry = (entryId: number, updatedData: { produced: number; scrap: number }) => {
-    setProductionEntries(prev => prev.map(entry =>
-      entry.id === entryId ? { ...entry, produced: updatedData.produced, scrap: updatedData.scrap } : entry
-    ));
+  const updateProductionEntry = async (entryId: string, updatedData: { produced: number; scrap: number }) => {
+      await updateItem('productionEntries', entryId, updatedData);
+      setProductionEntries(prev => prev.map(entry => entry.id === entryId ? { ...entry, ...updatedData } : entry));
   };
 
-  // Machine Actions
-  const addMachine = (data: Omit<Machine, 'activity' | 'status'>) => {
-    const newMachine: Machine = {
+  const addMachine = async (data: Omit<Machine, 'id' | 'activity' | 'status'>) => {
+    const newMachineData = {
       ...data,
-      status: "Aktif",
+      status: 'Aktif' as 'Aktif',
       activity: "Şimdi eklendi",
     };
+    const newMachine = await addItem<Machine>('machines', newMachineData);
     setMachines(prev => [newMachine, ...prev]);
   };
-
-  const deleteMachine = (machineName: string) => {
-    setMachines(prev => prev.filter(m => m.name !== machineName));
+  
+  const deleteMachine = async (machineId: string) => {
+      await deleteItem('machines', machineId);
+      setMachines(prev => prev.filter(m => m.id !== machineId));
   };
 
-  // User Actions
-  const addUser = (data: Omit<User, 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'>) => {
-     if (users.some(user => user.email === data.email)) {
-        return false; // User already exists
-     }
-     const newUser: User = {
+  const addUser = async (data: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'>): Promise<boolean> => {
+    const existingUser = await getUserByEmail(data.email);
+    if (existingUser) return false;
+
+    const newUserPayload = {
         ...data,
         avatar: "https://placehold.co/40x40.png",
         fallback: data.name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
         lastLogin: "Şimdi",
         assignedMachines: [],
-      };
-      setUsers(prev => [...prev, newUser]);
-      return true;
-  };
-
-  const updateUserRole = (email: string, newRole: User['role']) => {
-    setUsers(users.map(user => user.email === email ? { ...user, role: newRole } : user));
+    };
+    const newUser = await addItem<User>('users', newUserPayload);
+    setUsers(prev => [...prev, newUser]);
+    return true;
   };
   
-  const updateUserMachineAuth = (email: string, assignedMachines: string[]) => {
-    setUsers(users.map(user => user.email === email ? { ...user, assignedMachines } : user));
-  };
+  const updateUser = async (email: string, updatedData: { name: string; role: User['role'] }) => {
+    const user = users.find(u => u.email === email);
+    if (!user || !user.id) return;
 
-  const updateUser = (email: string, updatedData: { name: string; role: User['role'] }) => {
-    setUsers(prev => prev.map(user => 
-        user.email === email 
-        ? { ...user, name: updatedData.name, role: updatedData.role, fallback: updatedData.name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2) } 
-        : user
-    ));
+    const updates = {
+      ...updatedData,
+      fallback: updatedData.name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
+    };
+    
+    await updateItem('users', user.id, updates);
+    setUsers(prev => prev.map(u => u.id === user.id ? { ...u, ...updates } : u));
   };
   
-  const updatePassword = (email: string, newPassword: string) => {
-    setUsers(prev => prev.map(user => 
-        user.email === email 
-        ? { ...user, password_DO_NOT_USE_IN_REAL_APP: newPassword } 
-        : user
-    ));
+  const updatePassword = async (email: string, newPassword: string) => {
+    const user = users.find(u => u.email === email);
+    if (!user || !user.id) return;
+    await updateItem('users', user.id, { password_DO_NOT_USE_IN_REAL_APP: newPassword });
+    setUsers(prev => prev.map(u => u.id === user.id ? { ...u, password_DO_NOT_USE_IN_REAL_APP: newPassword } : u));
   };
 
-  const deleteUser = (email: string) => {
-    setUsers(prev => prev.filter(user => user.email !== email));
+  const updateUserMachineAuth = async (userId: string, assignedMachines: string[]) => {
+      await updateItem('users', userId, { assignedMachines });
+      setUsers(prev => prev.map(u => u.id === userId ? { ...u, assignedMachines } : u));
   };
 
-  // Message Actions
-  const sendMessage = (receiverEmail: string, text: string) => {
+  const deleteUser = async (userId: string) => {
+      await deleteItem('users', userId);
+      setUsers(prev => prev.filter(u => u.id !== userId));
+  };
+
+  const fetchMessages = async (conversationId: string) => {
+    const loadedMessages = await getMessages(conversationId);
+    setMessages(prev => ({
+        ...prev,
+        [conversationId]: loadedMessages
+    }));
+  };
+
+  const sendMessage = async (receiverEmail: string, text: string) => {
     if (!currentUser) return;
     const conversationId = getConversationId(currentUser.email, receiverEmail);
-    const newMessage: Message = {
-        id: Date.now().toString(),
+    const newMessageData = {
         senderEmail: currentUser.email,
         text,
         timestamp: new Date().toISOString(),
     };
-
+    const newMessage = await addMessage(conversationId, newMessageData);
     setMessages(prev => {
-        const existingConversation = prev[conversationId] || [];
-        return {
-            ...prev,
-            [conversationId]: [...existingConversation, newMessage],
-        };
+        const existing = prev[conversationId] || [];
+        return { ...prev, [conversationId]: [...existing, newMessage] };
     });
   };
-
 
   const value = {
     malfunctions,
@@ -370,6 +373,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     messages,
     currentUser,
     loggedInUserEmail,
+    isLoading,
     login,
     logout,
     addMalfunction,
@@ -381,12 +385,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addMachine,
     deleteMachine,
     addUser,
-    updateUserRole,
-    updateUserMachineAuth,
     updateUser,
     updatePassword,
+    updateUserMachineAuth,
     deleteUser,
-    sendMessage
+    sendMessage,
+    fetchMessages,
   };
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

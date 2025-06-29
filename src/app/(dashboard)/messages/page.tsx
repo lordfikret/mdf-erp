@@ -20,17 +20,23 @@ const getConversationId = (email1: string, email2: string) => {
 };
 
 export default function MessagesPage() {
-    const { currentUser, users, messages, sendMessage } = useStore();
-    const otherUsers = React.useMemo(() => users.filter(u => u.email !== currentUser.email), [users, currentUser]);
+    const { currentUser, users, messages, sendMessage, fetchMessages } = useStore();
+    const otherUsers = React.useMemo(() => users.filter(u => u.email !== currentUser?.email), [users, currentUser]);
     
     const [selectedUser, setSelectedUser] = React.useState<User | null>(null);
     const [newMessage, setNewMessage] = React.useState("");
     const scrollAreaRef = React.useRef<HTMLDivElement>(null);
 
-    const conversationId = selectedUser ? getConversationId(currentUser.email, selectedUser.email) : null;
+    const conversationId = selectedUser && currentUser ? getConversationId(currentUser.email, selectedUser.email) : null;
     const conversationMessages = React.useMemo(() => {
         return conversationId ? messages[conversationId] || [] : [];
     }, [conversationId, messages]);
+
+    React.useEffect(() => {
+        if (conversationId) {
+            fetchMessages(conversationId);
+        }
+    }, [conversationId, fetchMessages]);
     
     React.useEffect(() => {
         if (scrollAreaRef.current) {
@@ -41,13 +47,14 @@ export default function MessagesPage() {
         }
     }, [conversationMessages]);
 
-    const handleSendMessage = () => {
+    const handleSendMessage = async () => {
         if (newMessage.trim() === "" || !selectedUser) return;
-        sendMessage(selectedUser.email, newMessage);
+        await sendMessage(selectedUser.email, newMessage);
         setNewMessage("");
     };
-
+    
     const usersWithLastMessage = React.useMemo(() => {
+        if (!currentUser) return [];
         return otherUsers.map(user => {
             const convId = getConversationId(currentUser.email, user.email);
             const convMessages = messages[convId] || [];
@@ -60,11 +67,14 @@ export default function MessagesPage() {
             if (a.lastMessage && !b.lastMessage) return -1;
             if (!a.lastMessage && b.lastMessage) return 1;
             if (a.lastMessage && b.lastMessage) {
-                return new Date(b.lastMessage.timestamp).getTime() - new Date(a.lastMessage.timestamp).getTime();
+                // Handle potential invalid date strings
+                const timeA = a.lastMessage.timestamp ? new Date(a.lastMessage.timestamp).getTime() : 0;
+                const timeB = b.lastMessage.timestamp ? new Date(b.lastMessage.timestamp).getTime() : 0;
+                return timeB - timeA;
             }
             return 0;
         });
-    }, [otherUsers, messages, currentUser.email]);
+    }, [otherUsers, messages, currentUser]);
     
     React.useEffect(() => {
         if (!selectedUser && usersWithLastMessage.length > 0) {
@@ -74,6 +84,9 @@ export default function MessagesPage() {
         }
     }, [usersWithLastMessage, selectedUser, users]);
 
+  if (!currentUser) {
+    return null; // Or a loading indicator
+  }
 
   return (
     <div className="flex flex-col h-[calc(100vh-120px)]">
@@ -99,9 +112,14 @@ export default function MessagesPage() {
                 const lastMessageText = user.lastMessage 
                     ? `${user.lastMessage.senderEmail === currentUser.email ? 'Siz: ' : ''}${user.lastMessage.text}` 
                     : 'Henüz mesaj yok';
-                const lastMessageTime = user.lastMessage 
-                    ? new Date(user.lastMessage.timestamp).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit'})
-                    : '';
+                let lastMessageTime = '';
+                if (user.lastMessage?.timestamp) {
+                    try {
+                        lastMessageTime = new Date(user.lastMessage.timestamp).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit'});
+                    } catch (e) {
+                        // ignore invalid date
+                    }
+                }
 
                 return (
                   <div key={user.email} onClick={() => setSelectedUser(user)} className={`flex items-center gap-3 p-4 cursor-pointer ${selectedUser?.email === user.email ? 'bg-muted' : 'hover:bg-muted/50'}`}>
@@ -135,16 +153,26 @@ export default function MessagesPage() {
             </div>
             <ScrollArea className="flex-grow p-4" ref={scrollAreaRef}>
                 <div className="space-y-4">
-                    {conversationMessages.map(message => (
-                        <div key={message.id} className={`flex ${message.senderEmail === currentUser.email ? 'justify-end' : 'justify-start'}`}>
-                            <div className={`${message.senderEmail === currentUser.email ? 'bg-primary text-primary-foreground' : 'bg-muted'} p-3 rounded-lg max-w-md`}>
-                                <p>{message.text}</p>
-                                <p className={`text-xs mt-1 ${message.senderEmail === currentUser.email ? 'text-primary-foreground/70' : 'text-muted-foreground'} text-right`}>
-                                    {new Date(message.timestamp).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit'})}
-                                </p>
+                    {conversationMessages.map(message => {
+                        let messageTime = '';
+                        if (message.timestamp) {
+                           try {
+                               messageTime = new Date(message.timestamp).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit'});
+                           } catch (e) {
+                               // ignore
+                           }
+                        }
+                        return (
+                            <div key={message.id} className={`flex ${message.senderEmail === currentUser.email ? 'justify-end' : 'justify-start'}`}>
+                                <div className={`${message.senderEmail === currentUser.email ? 'bg-primary text-primary-foreground' : 'bg-muted'} p-3 rounded-lg max-w-md`}>
+                                    <p>{message.text}</p>
+                                    <p className={`text-xs mt-1 ${message.senderEmail === currentUser.email ? 'text-primary-foreground/70' : 'text-muted-foreground'} text-right`}>
+                                        {messageTime}
+                                    </p>
+                                </div>
                             </div>
-                        </div>
-                    ))}
+                        )
+                    })}
                 </div>
             </ScrollArea>
             <div className="p-4 border-t">

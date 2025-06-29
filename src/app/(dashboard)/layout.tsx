@@ -19,23 +19,19 @@ export default function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { loggedInUserEmail, currentUser } = useStore();
+  const { loggedInUserEmail, currentUser, isLoading } = useStore();
   const router = useRouter();
-  const [isChecking, setIsChecking] = React.useState(true);
 
   React.useEffect(() => {
-    // The store initializes from localStorage, which can take a moment.
-    // Check if the email is present after the initial render.
-    if (loggedInUserEmail === null) {
+    // isLoading is the source of truth now. 
+    // When loading is finished, if there's no email, redirect.
+    if (!isLoading && !loggedInUserEmail) {
       router.replace("/");
-    } else {
-      setIsChecking(false);
     }
-  }, [loggedInUserEmail, router]);
+  }, [loggedInUserEmail, isLoading, router]);
 
-  if (isChecking || !currentUser) {
-    // Show a loading skeleton for the whole page to prevent flashes of content
-    // while we verify the user is logged in.
+  if (isLoading || !currentUser) {
+    // Show a loading skeleton for the whole page while we fetch data from Firestore.
     return (
       <div className="flex min-h-screen">
         <div className="hidden md:flex flex-col w-64 p-4 border-r bg-muted/30">

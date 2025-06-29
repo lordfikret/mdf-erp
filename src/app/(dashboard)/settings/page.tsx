@@ -1,9 +1,7 @@
-
 "use client"
 
 import * as React from "react"
 import { useStore, type User } from "@/lib/store"
-import { machineList } from "@/lib/data"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -55,12 +53,18 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useToast } from "@/hooks/use-toast"
 
 export default function SettingsPage() {
-  const { users, addUser, updateUser, deleteUser, currentUser, updatePassword, updateUserMachineAuth } = useStore();
+  const { users, addUser, updateUser, deleteUser, currentUser, updatePassword, updateUserMachineAuth, machines } = useStore();
   const { toast } = useToast();
 
+  const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))], [machines]);
+
   // Profile Form State
-  const [profileName, setProfileName] = React.useState(currentUser.name);
+  const [profileName, setProfileName] = React.useState(currentUser?.name || "");
   const [profilePassword, setProfilePassword] = React.useState("");
+  
+  React.useEffect(() => {
+      setProfileName(currentUser?.name || "");
+  }, [currentUser]);
 
   // Auth Dialog State
   const [isAuthDialogOpen, setAuthDialogOpen] = React.useState(false);
@@ -83,7 +87,7 @@ export default function SettingsPage() {
 
   const handleOpenAuthDialog = (user: User) => {
     setSelectedUserForAuth(user);
-    setTempAssignedMachines(user.assignedMachines);
+    setTempAssignedMachines(user.assignedMachines || []);
     setAuthDialogOpen(true);
   }
 
@@ -93,20 +97,20 @@ export default function SettingsPage() {
       );
   }
 
-  const handleSaveMachineAuth = () => {
-    if (!selectedUserForAuth) return;
-    updateUserMachineAuth(selectedUserForAuth.email, tempAssignedMachines);
+  const handleSaveMachineAuth = async () => {
+    if (!selectedUserForAuth || !selectedUserForAuth.id) return;
+    await updateUserMachineAuth(selectedUserForAuth.id, tempAssignedMachines);
     setAuthDialogOpen(false);
     setSelectedUserForAuth(null);
     setTempAssignedMachines([]);
   }
 
-  const handleAddNewUser = () => {
+  const handleAddNewUser = async () => {
     if (!newUserName || !newUserEmail || !newUserRole || !newUserPassword) {
       alert("Lütfen tüm alanları doldurun.");
       return;
     }
-    const success = addUser({
+    const success = await addUser({
       name: newUserName,
       email: newUserEmail,
       role: newUserRole as User['role'],
@@ -115,7 +119,6 @@ export default function SettingsPage() {
 
     if (success) {
         setNewUserDialogOpen(false);
-        // Reset form
         setNewUserName("");
         setNewUserEmail("");
         setNewUserRole("");
@@ -132,10 +135,9 @@ export default function SettingsPage() {
     setEditDialogOpen(true);
   };
 
-  const handleUpdateUser = () => {
+  const handleUpdateUser = async () => {
     if (!editingUser || !editedName || !editedRole) return;
-    updateUser(editingUser.email, {
-      ...editingUser,
+    await updateUser(editingUser.email, {
       name: editedName,
       role: editedRole as User['role'],
     });
@@ -143,18 +145,19 @@ export default function SettingsPage() {
     setEditingUser(null);
   };
 
-  const handleDeleteUser = (email: string) => {
-    deleteUser(email);
+  const handleDeleteUser = async (userId: string) => {
+    await deleteUser(userId);
   };
 
-  const handleProfileUpdate = () => {
-    updateUser(currentUser.email, {
-        ...currentUser,
+  const handleProfileUpdate = async () => {
+    if (!currentUser) return;
+    await updateUser(currentUser.email, {
         name: profileName,
+        role: currentUser.role,
     });
 
     if (profilePassword) {
-      updatePassword(currentUser.email, profilePassword);
+      await updatePassword(currentUser.email, profilePassword);
     }
 
     toast({
@@ -163,6 +166,10 @@ export default function SettingsPage() {
     });
     setProfilePassword("");
   };
+
+  if (!currentUser) {
+      return <div>Yükleniyor...</div>;
+  }
 
   return (
     <>
@@ -229,7 +236,7 @@ export default function SettingsPage() {
                       </TableHeader>
                       <TableBody>
                         {users.map((user) => (
-                          <TableRow key={user.email}>
+                          <TableRow key={user.id}>
                               <TableCell>
                                   <div className="flex items-center gap-3">
                                       <Avatar>
@@ -248,11 +255,11 @@ export default function SettingsPage() {
                                <TableCell>
                                 <Tooltip>
                                   <TooltipTrigger>
-                                     <Badge variant="outline">{user.assignedMachines.length === machineList.length ? 'Tümü' : `${user.assignedMachines.length} Makine`}</Badge>
+                                     <Badge variant="outline">{user.assignedMachines?.length === machineNameList.length ? 'Tümü' : `${user.assignedMachines?.length || 0} Makine`}</Badge>
                                   </TooltipTrigger>
                                   <TooltipContent>
                                     <div className="max-w-xs p-2">
-                                      {user.assignedMachines.length > 0 ? user.assignedMachines.join(', ') : 'Makine atanmamış'}
+                                      {user.assignedMachines && user.assignedMachines.length > 0 ? user.assignedMachines.join(', ') : 'Makine atanmamış'}
                                     </div>
                                   </TooltipContent>
                                 </Tooltip>
@@ -292,7 +299,7 @@ export default function SettingsPage() {
                                           </AlertDialogHeader>
                                           <AlertDialogFooter>
                                               <AlertDialogCancel>İptal</AlertDialogCancel>
-                                              <AlertDialogAction onClick={() => handleDeleteUser(user.email)}>Sil</AlertDialogAction>
+                                              <AlertDialogAction onClick={() => user.id && handleDeleteUser(user.id)}>Sil</AlertDialogAction>
                                           </AlertDialogFooter>
                                       </AlertDialogContent>
                                   </AlertDialog>
@@ -338,7 +345,7 @@ export default function SettingsPage() {
               </DialogHeader>
               <ScrollArea className="h-72 w-full rounded-md border">
                 <div className="p-4 space-y-2">
-                    {machineList.map(machine => (
+                    {machineNameList.map(machine => (
                         <div key={machine} className="flex items-center space-x-2">
                             <Checkbox 
                                 id={`auth-${machine}`}
@@ -472,4 +479,3 @@ export default function SettingsPage() {
     </>
   )
 }
-    

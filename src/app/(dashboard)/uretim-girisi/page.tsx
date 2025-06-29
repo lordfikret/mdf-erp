@@ -2,7 +2,6 @@
 
 import * as React from "react"
 import { useStore, type ProductionEntry } from "@/lib/store"
-import { machineList } from "@/lib/data"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -44,7 +43,8 @@ export default function UretimGirisiPage() {
         productionEntries, 
         addProductionEntry, 
         updateProductionEntry, 
-        currentUser 
+        currentUser,
+        machines
     } = useStore();
     const { toast } = useToast();
     const [selectedMachine, setSelectedMachine] = React.useState("");
@@ -57,19 +57,20 @@ export default function UretimGirisiPage() {
     const [editProduced, setEditProduced] = React.useState("");
     const [editScrap, setEditScrap] = React.useState("");
 
-    const canManage = currentUser.role === 'Admin' || currentUser.role === 'Yönetici';
+    const canManage = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
+    const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))], [machines]);
 
     const getAvailableMachines = () => {
         if (!currentUser) return [];
         if (canManage) {
-            return machineList;
+            return machineNameList;
         }
-        return currentUser.assignedMachines;
+        return currentUser.assignedMachines || [];
     }
     
     const availableMachines = getAvailableMachines();
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
         if (!selectedMachine || !producedCount) {
@@ -81,7 +82,7 @@ export default function UretimGirisiPage() {
             return;
         }
 
-        addProductionEntry({
+        await addProductionEntry({
             machine: selectedMachine,
             produced: parseInt(producedCount, 10) || 0,
             scrap: parseInt(scrapCount, 10) || 0,
@@ -105,10 +106,10 @@ export default function UretimGirisiPage() {
         setEditDialogOpen(true);
     };
     
-    const handleSaveChanges = () => {
-        if (!selectedEntry) return;
+    const handleSaveChanges = async () => {
+        if (!selectedEntry || !selectedEntry.id) return;
 
-        updateProductionEntry(selectedEntry.id, {
+        await updateProductionEntry(selectedEntry.id, {
             produced: parseInt(editProduced, 10) || 0, 
             scrap: parseInt(editScrap, 10) || 0,
         });
@@ -120,6 +121,10 @@ export default function UretimGirisiPage() {
             description: "Giriş başarıyla güncellendi.",
         });
     };
+
+    if (!currentUser) {
+        return null; // or a loading skeleton
+    }
 
   return (
     <>

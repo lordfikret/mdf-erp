@@ -50,23 +50,23 @@ export default function MachinesPage() {
   const [newMachineName, setNewMachineName] = React.useState("");
   const [newMachineModel, setNewMachineModel] = React.useState("");
 
-  const handleSaveNewMachine = () => {
+  const handleSaveNewMachine = async () => {
     if (!newMachineName || !newMachineModel) {
         alert("Lütfen tüm alanları doldurun.");
         return;
     }
-    const newMachine: Omit<Machine, 'activity' | 'status'> = {
+    const newMachine: Omit<Machine, 'id' | 'activity' | 'status'> = {
         name: newMachineName,
         model: newMachineModel,
     };
-    addMachine(newMachine);
+    await addMachine(newMachine);
     setDialogOpen(false);
     setNewMachineName("");
     setNewMachineModel("");
   };
 
-  const handleDelete = (machineName: string) => {
-    deleteMachine(machineName);
+  const handleDelete = (machineId: string) => {
+    deleteMachine(machineId);
   }
   
   const handleReportMalfunction = () => {
@@ -138,7 +138,7 @@ export default function MachinesPage() {
             </TableHeader>
             <TableBody>
               {machines.map((machine) => (
-                <TableRow key={machine.name}>
+                <TableRow key={machine.id}>
                   <TableCell className="font-medium">{machine.name}</TableCell>
                   <TableCell>
                     <Badge variant={machine.status === "Bakımda" ? "destructive" : "default"}>
@@ -173,7 +173,7 @@ export default function MachinesPage() {
                             </AlertDialogHeader>
                             <AlertDialogFooter>
                                 <AlertDialogCancel>İptal</AlertDialogCancel>
-                                <AlertDialogAction onClick={() => handleDelete(machine.name)}>Sil</AlertDialogAction>
+                                <AlertDialogAction onClick={() => machine.id && handleDelete(machine.id)}>Sil</AlertDialogAction>
                             </AlertDialogFooter>
                         </AlertDialogContent>
                     </AlertDialog>
