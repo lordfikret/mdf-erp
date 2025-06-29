@@ -133,3 +133,12 @@ export const initialProductionEntries: ProductionEntry[] = [
     { id: 2, machine: "KOVAN PRES 1", produced: 2200, scrap: 40, operator: "Ayşe Yılmaz", timestamp: "26.05.2024 11:15" },
     { id: 3, machine: "FMJ 2", produced: 800, scrap: 10, operator: "Ayşe Yılmaz", timestamp: "25.05.2024 16:00" },
 ];
+
+export type Message = {
+  id: string;
+  senderEmail: string;
+  text: string;
+  timestamp: string; // ISO 8601 format
+};
+
+export const initialMessages: Record<string, Message[]> = {};

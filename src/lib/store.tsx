@@ -7,10 +7,12 @@ import {
   initialMalfunctions as dataMalfunctions,
   initialWorkOrders as dataWorkOrders,
   initialProductionEntries as dataProductionEntries,
+  initialMessages as dataMessages,
   type Malfunction as MalfunctionType,
   type WorkOrder as WorkOrderType,
   type ProductionEntry as ProductionEntryType,
   type User as UserType,
+  type Message as MessageType,
 } from '@/lib/data';
 
 // Re-export types for use in components
@@ -18,6 +20,8 @@ export type Malfunction = MalfunctionType;
 export type WorkOrder = WorkOrderType;
 export type ProductionEntry = ProductionEntryType;
 export type User = UserType;
+export type Message = MessageType;
+
 export type Machine = {
   name: string;
   model: string;
@@ -59,6 +63,7 @@ type StoreState = {
   productionEntries: ProductionEntry[];
   machines: Machine[];
   users: User[];
+  messages: Record<string, Message[]>;
   currentUser: User;
   loggedInUserEmail: string | null;
 };
@@ -91,6 +96,9 @@ type StoreActions = {
   updateUser: (email: string, updatedData: { name: string; role: User['role'] }) => void;
   updatePassword: (email: string, newPassword: string) => void;
   deleteUser: (email: string) => void;
+
+  // Message Actions
+  sendMessage: (receiverEmail: string, text: string) => void;
 };
 
 const StoreContext = React.createContext<(StoreState & StoreActions) | null>(null);
@@ -109,6 +117,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [malfunctions, setMalfunctions] = React.useState<Malfunction[]>(() => getStoredItem('malfunctions', dataMalfunctions));
   const [workOrders, setWorkOrders] = React.useState<WorkOrder[]>(() => getStoredItem('workOrders', dataWorkOrders));
   const [productionEntries, setProductionEntries] = React.useState<ProductionEntry[]>(() => getStoredItem('productionEntries', dataProductionEntries));
+  const [messages, setMessages] = React.useState<Record<string, Message[]>>(() => getStoredItem('messages', dataMessages));
   const [loggedInUserEmail, setLoggedInUserEmail] = React.useState<string | null>(() => getStoredItem('loggedInUserEmail', null));
   
   const getInitialMachineData = (): Machine[] => {
@@ -132,6 +141,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   React.useEffect(() => { setStoredItem('workOrders', workOrders); }, [workOrders]);
   React.useEffect(() => { setStoredItem('productionEntries', productionEntries); }, [productionEntries]);
   React.useEffect(() => { setStoredItem('machines', machines); }, [machines]);
+  React.useEffect(() => { setStoredItem('messages', messages); }, [messages]);
   React.useEffect(() => { setStoredItem('loggedInUserEmail', loggedInUserEmail); }, [loggedInUserEmail]);
 
 
@@ -151,6 +161,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     })));
   }, [malfunctions]);
 
+  const getConversationId = (email1: string, email2: string) => {
+    return [email1, email2].sort().join('--');
+  };
 
   // --- ACTIONS ---
   
@@ -327,6 +340,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setUsers(prev => prev.filter(user => user.email !== email));
   };
 
+  // Message Actions
+  const sendMessage = (receiverEmail: string, text: string) => {
+    if (!currentUser) return;
+    const conversationId = getConversationId(currentUser.email, receiverEmail);
+    const newMessage: Message = {
+        id: Date.now().toString(),
+        senderEmail: currentUser.email,
+        text,
+        timestamp: new Date().toISOString(),
+    };
+
+    setMessages(prev => {
+        const existingConversation = prev[conversationId] || [];
+        return {
+            ...prev,
+            [conversationId]: [...existingConversation, newMessage],
+        };
+    });
+  };
+
 
   const value = {
     malfunctions,
@@ -334,6 +367,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     productionEntries,
     machines,
     users,
+    messages,
     currentUser,
     loggedInUserEmail,
     login,
@@ -351,7 +385,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateUserMachineAuth,
     updateUser,
     updatePassword,
-    deleteUser
+    deleteUser,
+    sendMessage
   };
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

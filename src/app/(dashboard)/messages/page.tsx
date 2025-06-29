@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useStore, type User, type Message } from "@/lib/store"
 import {
   ResizableHandle,
   ResizablePanel,
@@ -12,80 +13,66 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { Send, Bot } from "lucide-react"
+import { Send, MessageSquare } from "lucide-react"
 
-type User = { 
-  name: string; 
-  avatar: string; 
-  initial: string; 
-  lastMessage: string; 
-  time: string;
+const getConversationId = (email1: string, email2: string) => {
+    return [email1, email2].sort().join('--');
 };
 
-type Message = {
-    id: number;
-    text: string;
-    sender: 'user' | 'other';
-    isTyping?: boolean;
-}
-
-const users: User[] = [
-    { name: "Ali Veli", avatar: "https://placehold.co/32x32.png", initial: "AV", lastMessage: "Tamamdır, kontrol ediyorum.", time: "10:30" },
-    { name: "Ayşe Yılmaz", avatar: "https://placehold.co/32x32.png", initial: "AY", lastMessage: "Yeni verileri girdim.", time: "09:15" },
-    { name: "Mehmet Öztürk", avatar: "https://placehold.co/32x32.png", initial: "MÖ", lastMessage: "Raporu gönderdim.", time: "Dün" },
-    { name: "Fatma Kaya", avatar: "https://placehold.co/32x32.png", initial: "FK", lastMessage: "Makine bakıma alındı.", time: "2 gün önce" },
-];
-
-const initialMessages: Message[] = [
-    { id: 1, text: "Merhaba, CNC Torna 1'in bugünkü üretim adedi nedir?", sender: 'other' },
-    { id: 2, text: "Merhaba, 2,500 adet. Sisteme girdim.", sender: 'user' },
-    { id: 3, text: "Tamamdır, kontrol ediyorum.", sender: 'other' },
-];
-
 export default function MessagesPage() {
-    const [selectedUser, setSelectedUser] = React.useState<User>(users[0]);
-    const [messages, setMessages] = React.useState<Message[]>(initialMessages);
+    const { currentUser, users, messages, sendMessage } = useStore();
+    const otherUsers = React.useMemo(() => users.filter(u => u.email !== currentUser.email), [users, currentUser]);
+    
+    const [selectedUser, setSelectedUser] = React.useState<User | null>(null);
     const [newMessage, setNewMessage] = React.useState("");
     const scrollAreaRef = React.useRef<HTMLDivElement>(null);
 
+    const conversationId = selectedUser ? getConversationId(currentUser.email, selectedUser.email) : null;
+    const conversationMessages = React.useMemo(() => {
+        return conversationId ? messages[conversationId] || [] : [];
+    }, [conversationId, messages]);
+    
     React.useEffect(() => {
         if (scrollAreaRef.current) {
-             const scrollableView = scrollAreaRef.current.querySelector('div');
+             const scrollableView = scrollAreaRef.current.querySelector('div[data-radix-scroll-area-viewport]');
              if(scrollableView) {
                 scrollableView.scrollTop = scrollableView.scrollHeight;
              }
         }
-    }, [messages]);
+    }, [conversationMessages]);
 
     const handleSendMessage = () => {
-        if (newMessage.trim() === "") return;
-
-        const userMessage: Message = {
-            id: messages.length + 1,
-            text: newMessage,
-            sender: 'user',
-        };
-
-        const typingIndicator: Message = {
-            id: messages.length + 2,
-            text: "",
-            sender: 'other',
-            isTyping: true,
-        }
-
-        setMessages(prev => [...prev, userMessage, typingIndicator]);
+        if (newMessage.trim() === "" || !selectedUser) return;
+        sendMessage(selectedUser.email, newMessage);
         setNewMessage("");
-
-        // Simulate a reply
-        setTimeout(() => {
-            const replyMessage: Message = {
-                id: messages.length + 3,
-                text: "Anlaşıldı, hemen ilgileniyorum.",
-                sender: 'other',
-            };
-            setMessages(prev => [...prev.filter(m => !m.isTyping), replyMessage]);
-        }, 2000);
     };
+
+    const usersWithLastMessage = React.useMemo(() => {
+        return otherUsers.map(user => {
+            const convId = getConversationId(currentUser.email, user.email);
+            const convMessages = messages[convId] || [];
+            const lastMessage = convMessages.length > 0 ? convMessages[convMessages.length - 1] : null;
+            return {
+                ...user,
+                lastMessage,
+            };
+        }).sort((a, b) => {
+            if (a.lastMessage && !b.lastMessage) return -1;
+            if (!a.lastMessage && b.lastMessage) return 1;
+            if (a.lastMessage && b.lastMessage) {
+                return new Date(b.lastMessage.timestamp).getTime() - new Date(a.lastMessage.timestamp).getTime();
+            }
+            return 0;
+        });
+    }, [otherUsers, messages, currentUser.email]);
+    
+    React.useEffect(() => {
+        if (!selectedUser && usersWithLastMessage.length > 0) {
+            const firstUserEmail = usersWithLastMessage[0].email;
+            const userToSelect = users.find(u => u.email === firstUserEmail);
+            setSelectedUser(userToSelect || null);
+        }
+    }, [usersWithLastMessage, selectedUser, users]);
 
 
   return (
@@ -93,7 +80,7 @@ export default function MessagesPage() {
        <div className="mb-8">
         <h1 className="text-3xl font-bold">Mesajlar</h1>
         <p className="text-muted-foreground">
-          Ekip içi anlık iletişim.
+          Ekip içi özel iletişim. Mesajlarınız sadece sizinle alıcı arasında özeldir.
         </p>
       </div>
       <Card className="flex-grow">
@@ -108,49 +95,54 @@ export default function MessagesPage() {
             </div>
             <Separator />
             <ScrollArea className="flex-grow">
-              {users.map(user => (
-                  <div key={user.name} onClick={() => setSelectedUser(user)} className={`flex items-center gap-3 p-4 cursor-pointer ${selectedUser.name === user.name ? 'bg-muted' : 'hover:bg-muted/50'}`}>
+              {usersWithLastMessage.map(user => {
+                const lastMessageText = user.lastMessage 
+                    ? `${user.lastMessage.senderEmail === currentUser.email ? 'Siz: ' : ''}${user.lastMessage.text}` 
+                    : 'Henüz mesaj yok';
+                const lastMessageTime = user.lastMessage 
+                    ? new Date(user.lastMessage.timestamp).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit'})
+                    : '';
+
+                return (
+                  <div key={user.email} onClick={() => setSelectedUser(user)} className={`flex items-center gap-3 p-4 cursor-pointer ${selectedUser?.email === user.email ? 'bg-muted' : 'hover:bg-muted/50'}`}>
                       <Avatar>
                         <AvatarImage data-ai-hint="person" src={user.avatar} />
-                        <AvatarFallback>{user.initial}</AvatarFallback>
+                        <AvatarFallback>{user.fallback}</AvatarFallback>
                       </Avatar>
                       <div className="flex-1 overflow-hidden">
                           <p className="font-semibold truncate">{user.name}</p>
-                          <p className="text-sm text-muted-foreground truncate">{user.lastMessage}</p>
+                          <p className="text-sm text-muted-foreground truncate">{lastMessageText}</p>
                       </div>
-                      <span className="text-xs text-muted-foreground">{user.time}</span>
+                      <span className="text-xs text-muted-foreground">{lastMessageTime}</span>
                   </div>
-              ))}
+              )})}
             </ScrollArea>
           </div>
         </ResizablePanel>
         <ResizableHandle withHandle />
         <ResizablePanel defaultSize={75}>
+         {selectedUser ? (
           <div className="flex h-full flex-col">
             <div className="p-4 flex items-center gap-3 border-b">
                 <Avatar>
                     <AvatarImage data-ai-hint="person" src={selectedUser.avatar} />
-                    <AvatarFallback>{selectedUser.initial}</AvatarFallback>
+                    <AvatarFallback>{selectedUser.fallback}</AvatarFallback>
                 </Avatar>
                 <div>
                     <h3 className="font-semibold">{selectedUser.name}</h3>
-                    <p className="text-sm text-muted-foreground">Aktif</p>
+                    <p className="text-sm text-muted-foreground">{selectedUser.role}</p>
                 </div>
             </div>
             <ScrollArea className="flex-grow p-4" ref={scrollAreaRef}>
                 <div className="space-y-4">
-                    {messages.map(message => (
-                        <div key={message.id} className={`flex ${message.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
-                            {message.isTyping ? (
-                                <div className="bg-muted p-3 rounded-lg max-w-xs flex items-center space-x-2">
-                                    <Bot className="h-5 w-5 animate-pulse" />
-                                    <span className="text-sm text-muted-foreground italic">yazıyor...</span>
-                                </div>
-                            ) : (
-                                <div className={`${message.sender === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted'} p-3 rounded-lg max-w-md`}>
-                                    <p>{message.text}</p>
-                                </div>
-                            )}
+                    {conversationMessages.map(message => (
+                        <div key={message.id} className={`flex ${message.senderEmail === currentUser.email ? 'justify-end' : 'justify-start'}`}>
+                            <div className={`${message.senderEmail === currentUser.email ? 'bg-primary text-primary-foreground' : 'bg-muted'} p-3 rounded-lg max-w-md`}>
+                                <p>{message.text}</p>
+                                <p className={`text-xs mt-1 ${message.senderEmail === currentUser.email ? 'text-primary-foreground/70' : 'text-muted-foreground'} text-right`}>
+                                    {new Date(message.timestamp).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit'})}
+                                </p>
+                            </div>
                         </div>
                     ))}
                 </div>
@@ -170,6 +162,14 @@ export default function MessagesPage() {
               </form>
             </div>
           </div>
+           ) : (
+            <div className="flex h-full items-center justify-center">
+                <div className="text-center text-muted-foreground">
+                    <MessageSquare className="mx-auto h-12 w-12" />
+                    <p className="mt-2">Görüntülemek için bir kişi seçin.</p>
+                </div>
+            </div>
+           )}
         </ResizablePanel>
       </ResizablePanelGroup>
       </Card>
