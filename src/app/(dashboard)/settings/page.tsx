@@ -56,7 +56,7 @@ export default function SettingsPage() {
   const { users, addUser, updateUser, currentUser, updatePassword, updateUserMachineAuth, machines } = useStore();
   const { toast } = useToast();
 
-  const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))], [machines]);
+  const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))].sort(), [machines]);
   const isAdmin = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
 
   // Profile Form State
@@ -294,7 +294,7 @@ export default function SettingsPage() {
                               </TableCell>
                               <TableCell>{user.lastLogin}</TableCell>
                                <TableCell className="text-right">
-                                {isAdmin && (
+                                {isAdmin && currentUser.id !== user.id && (
                                    <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
                                         <Button variant="ghost" size="icon">
@@ -496,16 +496,14 @@ export default function SettingsPage() {
             </DialogHeader>
             <ScrollArea className="h-72 w-full rounded-md border">
                 <div className="p-4 space-y-3">
-                    {viewingUser?.assignedMachines && viewingUser.assignedMachines.length > 0 ? (
+                    {viewingUser?.role === 'Admin' || viewingUser?.role === 'Yönetici' ? (
+                        <p className="text-sm text-muted-foreground">Yöneticiler tüm makinelere yetkilidir.</p>
+                    ) : viewingUser?.assignedMachines && viewingUser.assignedMachines.length > 0 ? (
                         viewingUser.assignedMachines.sort().map(machine => (
                             <div key={machine} className="text-sm font-medium">{machine}</div>
                         ))
                     ) : (
-                         viewingUser?.role === 'Admin' || viewingUser?.role === 'Yönetici' ? (
-                            <p className="text-sm text-muted-foreground">Yöneticiler tüm makinelere yetkilidir.</p>
-                         ) : (
-                            <p className="text-sm text-muted-foreground">Bu kullanıcıya atanmış makine bulunmuyor.</p>
-                         )
+                        <p className="text-sm text-muted-foreground">Bu kullanıcıya atanmış makine bulunmuyor.</p>
                     )}
                 </div>
             </ScrollArea>
