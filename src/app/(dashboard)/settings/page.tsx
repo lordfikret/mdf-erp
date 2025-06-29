@@ -55,7 +55,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useToast } from "@/hooks/use-toast"
 
 export default function SettingsPage() {
-  const { users, addUser, updateUser, deleteUser, currentUser, updatePassword } = useStore();
+  const { users, addUser, updateUser, deleteUser, currentUser, updatePassword, updateUserMachineAuth } = useStore();
   const { toast } = useToast();
 
   // Profile Form State
@@ -95,7 +95,7 @@ export default function SettingsPage() {
 
   const handleSaveMachineAuth = () => {
     if (!selectedUserForAuth) return;
-    updateUser(selectedUserForAuth.email, { ...selectedUserForAuth, assignedMachines: tempAssignedMachines });
+    updateUserMachineAuth(selectedUserForAuth.email, tempAssignedMachines);
     setAuthDialogOpen(false);
     setSelectedUserForAuth(null);
     setTempAssignedMachines([]);
