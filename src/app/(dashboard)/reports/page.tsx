@@ -7,6 +7,7 @@ import { Calendar as CalendarIcon, Download } from "lucide-react"
 import { DateRange } from "react-day-picker"
 import * as XLSX from "xlsx"
 import { useStore } from "@/lib/store"
+import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis } from "recharts"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -69,7 +70,7 @@ export default function ReportsPage() {
         const entryDate = parseDate(entry.timestamp);
         if (!entryDate) return false;
         
-        const from = new Date(date.from);
+        const from = new Date(date.from as Date);
         from.setHours(0, 0, 0, 0);
 
         if (!date.to) {
@@ -179,36 +180,70 @@ export default function ReportsPage() {
         </div>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Üretim Raporu</CardTitle>
-          <CardDescription>
-            Seçilen tarih aralığındaki makine bazlı üretim verileri.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Makine</TableHead>
-                <TableHead className="text-right">Üretilen Adet</TableHead>
-                <TableHead className="text-right">Fire Adedi</TableHead>
-                <TableHead className="text-right">Verimlilik</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {reportData.map((item) => (
-                <TableRow key={item.name}>
-                  <TableCell className="font-medium">{item.name}</TableCell>
-                  <TableCell className="text-right">{item.quantity.toLocaleString('tr-TR')}</TableCell>
-                  <TableCell className="text-right">{item.scrap.toLocaleString('tr-TR')}</TableCell>
-                  <TableCell className="text-right text-primary font-semibold">{item.efficiency}</TableCell>
+      <div className="grid gap-8 xl:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Makine Bazlı Üretim Grafiği</CardTitle>
+            <CardDescription>Seçilen tarih aralığındaki toplam üretim adetleri.</CardDescription>
+          </CardHeader>
+          <CardContent className="pl-2">
+            <ResponsiveContainer width="100%" height={400}>
+              <BarChart data={reportData}>
+                <XAxis
+                  dataKey="name"
+                  stroke="hsl(var(--muted-foreground))"
+                  fontSize={10}
+                  tickLine={false}
+                  axisLine={false}
+                  interval={0}
+                  angle={-60}
+                  textAnchor="end"
+                  height={100}
+                />
+                <YAxis
+                  stroke="hsl(var(--muted-foreground))"
+                  fontSize={12}
+                  tickLine={false}
+                  axisLine={false}
+                  tickFormatter={(value) => typeof value === 'number' ? value.toLocaleString('tr-TR') : value}
+                />
+                <Bar dataKey="quantity" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+        
+        <Card>
+          <CardHeader>
+            <CardTitle>Üretim Raporu</CardTitle>
+            <CardDescription>
+              Seçilen tarih aralığındaki makine bazlı üretim verileri.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Makine</TableHead>
+                  <TableHead className="text-right">Üretilen Adet</TableHead>
+                  <TableHead className="text-right">Fire Adedi</TableHead>
+                  <TableHead className="text-right">Verimlilik</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+              </TableHeader>
+              <TableBody>
+                {reportData.map((item) => (
+                  <TableRow key={item.name}>
+                    <TableCell className="font-medium">{item.name}</TableCell>
+                    <TableCell className="text-right">{item.quantity.toLocaleString('tr-TR')}</TableCell>
+                    <TableCell className="text-right">{item.scrap.toLocaleString('tr-TR')}</TableCell>
+                    <TableCell className="text-right text-primary font-semibold">{item.efficiency}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   )
 }
