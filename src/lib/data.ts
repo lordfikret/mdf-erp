@@ -47,6 +47,7 @@ export const machineList = [
 export type User = {
   id?: string;
   name: string;
+  username: string;
   email: string;
   avatar: string;
   fallback: string;
@@ -55,19 +56,13 @@ export type User = {
   assignedMachines: string[];
 };
 
-// This is now only for reference for the structure of a User
-export const userList: User[] = [
-  {
-    id: "admin-user",
-    name: "Fikret Murge",
-    email: "fikretimurge@medefence.net",
-    avatar: "https://placehold.co/40x40.png",
-    fallback: "FM",
-    role: "Admin",
-    lastLogin: "2 saat önce",
-    assignedMachines: machineList,
-  },
-];
+export type Machine = {
+  id?: string;
+  name: string;
+  department: string;
+  status: 'Aktif' | 'Bakımda';
+  activity: string;
+};
 
 export type Malfunction = {
     id: string;

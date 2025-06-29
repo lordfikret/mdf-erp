@@ -80,7 +80,7 @@ export default function SettingsPage() {
   // New User Dialog State
   const [isNewUserDialogOpen, setNewUserDialogOpen] = React.useState(false);
   const [newUserName, setNewUserName] = React.useState("");
-  const [newUserEmail, setNewUserEmail] = React.useState("");
+  const [newUsername, setNewUsername] = React.useState("");
   const [newUserRole, setNewUserRole] = React.useState<User['role'] | "">("");
   const [newUserPassword, setNewUserPassword] = React.useState("");
 
@@ -121,13 +121,13 @@ export default function SettingsPage() {
   }
 
   const handleAddNewUser = async () => {
-    if (!newUserName || !newUserEmail || !newUserRole || !newUserPassword) {
+    if (!newUserName || !newUsername || !newUserRole || !newUserPassword) {
       toast({ title: "Hata", description: "Lütfen tüm alanları doldurun.", variant: "destructive" });
       return;
     }
     const result = await addUser({
       name: newUserName,
-      email: newUserEmail,
+      username: newUsername,
       role: newUserRole as User['role'],
       password_DO_NOT_USE_IN_REAL_APP: newUserPassword,
     });
@@ -135,7 +135,7 @@ export default function SettingsPage() {
     if (result.success) {
         setNewUserDialogOpen(false);
         setNewUserName("");
-        setNewUserEmail("");
+        setNewUsername("");
         setNewUserRole("");
         setNewUserPassword("");
         toast({ title: "Başarılı", description: "Yeni kullanıcı eklendi." });
@@ -229,8 +229,8 @@ export default function SettingsPage() {
                   <Input id="name" value={profileName} onChange={(e) => setProfileName(e.target.value)} />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="email">Email</Label>
-                  <Input id="email" type="email" value={currentUser.email} disabled />
+                  <Label htmlFor="username">Kullanıcı Adı</Label>
+                  <Input id="username" type="text" value={currentUser.username} disabled />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="password">Yeni Şifre</Label>
@@ -276,7 +276,7 @@ export default function SettingsPage() {
                                       </Avatar>
                                       <div>
                                           <p className="font-medium">{user.name}</p>
-                                          <p className="text-sm text-muted-foreground">{user.email}</p>
+                                          <p className="text-sm text-muted-foreground">{user.username}</p>
                                       </div>
                                   </div>
                               </TableCell>
@@ -392,10 +392,10 @@ export default function SettingsPage() {
               <Input id="new-name" value={newUserName} onChange={(e) => setNewUserName(e.target.value)} className="col-span-3" placeholder="örn: Zeynep Güneş" />
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="new-email" className="text-right">
-                Email
+              <Label htmlFor="new-username" className="text-right">
+                Kullanıcı Adı
               </Label>
-              <Input id="new-email" type="email" value={newUserEmail} onChange={(e) => setNewUserEmail(e.target.value)} className="col-span-3" placeholder="örn: zeynep@example.com" />
+              <Input id="new-username" value={newUsername} onChange={(e) => setNewUsername(e.target.value)} className="col-span-3" placeholder="örn: zeynep.gunes" />
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="new-password" className="text-right">
@@ -432,7 +432,7 @@ export default function SettingsPage() {
           <DialogHeader>
             <DialogTitle>Kullanıcıyı Düzenle</DialogTitle>
             <DialogDescription>
-              Kullanıcı bilgilerini güncelleyin. Email adresi değiştirilemez.
+              Kullanıcı bilgilerini güncelleyin. Kullanıcı adı değiştirilemez.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
@@ -448,13 +448,13 @@ export default function SettingsPage() {
               />
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="edit-email" className="text-right">
-                Email
+              <Label htmlFor="edit-username" className="text-right">
+                Kullanıcı Adı
               </Label>
               <Input
-                id="edit-email"
-                type="email"
-                value={editingUser?.email || ""}
+                id="edit-username"
+                type="text"
+                value={editingUser?.username || ""}
                 className="col-span-3"
                 disabled
               />
@@ -517,5 +517,3 @@ export default function SettingsPage() {
     </>
   )
 }
-
-    

@@ -1,6 +1,6 @@
 import { db } from './config';
 import { collection, getDocs, addDoc, updateDoc, deleteDoc, doc, query, where, writeBatch, setDoc, getDoc } from 'firebase/firestore';
-import type { User, Malfunction, ProductionEntry, WorkOrder, Message, Machine } from '@/lib/store';
+import type { User, Malfunction, ProductionEntry, WorkOrder, Message } from '@/lib/data';
 
 // Generic function to get all items from a collection
 export async function getItems<T>(collectionName: string): Promise<T[]> {
