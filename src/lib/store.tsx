@@ -273,7 +273,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const addProductionEntry = async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'> & { workOrderId?: string }) => {
     if (!currentUser) throw new Error("User not logged in");
-    
+
+    // Start with base data
     const newEntryData: Omit<ProductionEntry, 'id'> = {
         machine: data.machine,
         produced: data.produced,
@@ -282,41 +283,53 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         operator: currentUser.name,
     };
 
-    if (data.workOrderId) {
-        newEntryData.workOrderId = data.workOrderId;
-    }
-
-    const newEntry = await addItem<ProductionEntry>('productionEntries', newEntryData);
-    setProductionEntries(prev => [newEntry, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
-
     let orderToUpdate: WorkOrder | undefined;
 
-    // Priority 1: Direct link from 'Adet Gir' on work order page
+    // --- Find the Work Order to Update ---
+    // Priority 1: A specific work order ID was provided.
     if (data.workOrderId) {
         orderToUpdate = workOrders.find(o => o.id === data.workOrderId);
-    } else {
-    // Priority 2: Find an active work order for the machine's department
+    } 
+    // Priority 2: No ID provided, so find an active work order for the machine's department.
+    else {
         const machine = machines.find(m => m.name === data.machine);
         if (machine) {
-            orderToUpdate = workOrders.find(o => 
+            const activeOrdersForDept = workOrders.filter(o => 
                 o.department === machine.department && 
                 (o.status === 'Devam Ediyor' || o.status === 'Bekliyor')
             );
+            // Prioritize 'Devam Ediyor' over 'Bekliyor'
+            orderToUpdate = activeOrdersForDept.find(o => o.status === 'Devam Ediyor') || activeOrdersForDept[0];
         }
     }
     
+    // --- Update Work Order and Link Production Entry ---
     if (orderToUpdate) {
+        // Link the production entry to the found work order
+        newEntryData.workOrderId = orderToUpdate.id;
+
         const newProduced = orderToUpdate.produced + data.produced;
-        const newStatus = newProduced >= orderToUpdate.target ? 'Tamamlandı' : 'Devam Ediyor';
+        // Status should only change if it's not already 'Tamamlandı'
+        const newStatus = (orderToUpdate.status !== 'Tamamlandı' && newProduced >= orderToUpdate.target) 
+            ? 'Tamamlandı' 
+            : orderToUpdate.status === 'Bekliyor' ? 'Devam Ediyor' : orderToUpdate.status;
+
         const updates = {
             produced: newProduced,
             scrap: orderToUpdate.scrap + data.scrap,
-            status: newStatus as WorkOrder['status'],
+            status: newStatus,
         };
+        
         await updateItem('workOrders', orderToUpdate.id, updates);
         setWorkOrders(prev => prev.map(o => o.id === orderToUpdate!.id ? { ...o, ...updates } as WorkOrder : o));
     }
+
+    // --- Save the Production Entry ---
+    // The entry is now linked if an order was found
+    const newEntry = await addItem<ProductionEntry>('productionEntries', newEntryData);
+    setProductionEntries(prev => [newEntry, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
   };
+
 
   const updateProductionEntry = async (entryId: string, updatedData: { produced: number; scrap: number }) => {
       await updateItem('productionEntries', entryId, updatedData);
