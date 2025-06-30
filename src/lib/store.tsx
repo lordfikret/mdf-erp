@@ -76,7 +76,7 @@ type StoreActions = {
   updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string }>;
   updateUserMachineAuth: (userId: string, assignedMachines: string[]) => Promise<void>;
   addCategory: (newCategoryData: Omit<Category, 'id'>) => Promise<void>;
-  deleteCategory: (categoryId: string) => Promise<{ success: boolean; error?: string }>;
+  deleteCategory: (category: CategoryType) => Promise<{ success: boolean; error?: string }>;
   addDepartment: (newDepartmentData: Omit<Department, 'id'>) => Promise<void>;
   updateDepartment: (departmentId: string, updates: Partial<Omit<Department, 'id'>>) => Promise<void>;
   deleteDepartment: (departmentId: string) => Promise<void>;
@@ -273,14 +273,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const addProductionEntry = async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'> & { workOrderId?: string }) => {
     if (!currentUser) throw new Error("User not logged in");
-    const newEntryData = {
+    
+    const newEntryData: Omit<ProductionEntry, 'id'> = {
         machine: data.machine,
         produced: data.produced,
         scrap: data.scrap,
-        workOrderId: data.workOrderId,
         timestamp: new Date().toLocaleString('tr-TR'),
         operator: currentUser.name,
     };
+
+    if (data.workOrderId) {
+        newEntryData.workOrderId = data.workOrderId;
+    }
+
     const newEntry = await addItem<ProductionEntry>('productionEntries', newEntryData);
     setProductionEntries(prev => [newEntry, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
 
@@ -426,13 +431,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setCategories(prev => [...prev, newCategory].sort((a, b) => a.name.localeCompare(b.name)));
   };
 
-  const deleteCategory = async (categoryId: string) => {
-    const categoryToDelete = categories.find(c => c.id === categoryId);
-    if (!categoryToDelete) {
-        return { success: false, error: "Başlık bulunamadı." };
-    }
-
-    const deptsInCat = departments.filter(d => d.category === categoryToDelete.name);
+  const deleteCategory = async (category: CategoryType) => {
+    const categoryId = category.id;
+    const deptsInCat = departments.filter(d => d.category === category.name);
     const machinesInCat = machines.filter(m => deptsInCat.some(d => d.name === m.department));
 
     if (machinesInCat.length > 0) {
@@ -451,7 +452,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     await batch.commit();
 
-    setDepartments(prev => prev.filter(d => d.category !== categoryToDelete.name));
+    setDepartments(prev => prev.filter(d => d.category !== category.name));
     setCategories(prev => prev.filter(c => c.id !== categoryId));
     
     return { success: true };
