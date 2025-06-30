@@ -56,7 +56,7 @@ type StoreState = {
 };
 
 type StoreActions = {
-  login: (username: string, password_DO_NOT_USE_IN_REAL_APP: string) => Promise<{ success: boolean; error?: string }>;
+  login: (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
   addMalfunction: (newMalfunctionData: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => Promise<void>;
   updateMalfunctionStatus: (id: string, status: 'Açık' | 'Kapalı') => Promise<void>;
@@ -68,7 +68,7 @@ type StoreActions = {
   addMachine: (newMachineData: Omit<Machine, 'id' | 'activity' | 'status'>) => Promise<void>;
   updateMachine: (machineId: string, updates: Partial<Omit<Machine, 'id'>>) => Promise<void>;
   deleteMachine: (machineId: string) => Promise<void>;
-  addUser: (newUserData: Omit<User, 'id' | 'email' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => Promise<{ success: boolean; error?: string }>;
+  addUser: (newUserData: Omit<User, 'id' | 'username' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => Promise<{ success: boolean; error?: string }>;
   updateUser: (uid: string, updatedData: { name: string; role: User['role'] }) => Promise<void>;
   updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string }>;
   updateUserMachineAuth: (userId: string, assignedMachines: string[]) => Promise<void>;
@@ -192,16 +192,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   };
   
   // ACTIONS
-  const login = async (username: string, password_DO_NOT_USE_IN_REAL_APP: string) => {
+  const login = async (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => {
     try {
-      const email = `${username.toLowerCase().trim()}@uretim-takip.app`;
-      await signInWithEmailAndPassword(auth, email, password_DO_NOT_USE_IN_REAL_APP);
+      await signInWithEmailAndPassword(auth, email.trim(), password_DO_NOT_USE_IN_REAL_APP);
       return { success: true };
     } catch (error: any) {
         console.error("Firebase login error:", error.code);
         let message = "Giriş sırasında bir hata oluştu.";
         if (error.code === 'auth/invalid-credential' || error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {
-            message = "Geçersiz kullanıcı adı veya şifre.";
+            message = "Geçersiz e-posta veya şifre.";
         }
         return { success: false, error: message };
     }
@@ -322,15 +321,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setMachines(prev => prev.filter(m => m.id !== machineId));
   };
 
-  const addUser = async (data: Omit<User, 'id' | 'email' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => {
-    const { username, password_DO_NOT_USE_IN_REAL_APP, name, role } = data;
+  const addUser = async (data: Omit<User, 'id' | 'username' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => {
+    const { email, password_DO_NOT_USE_IN_REAL_APP, name, role } = data;
     try {
-        const email = `${username.toLowerCase().trim()}@uretim-takip.app`;
-        const userCredential = await createUserWithEmailAndPassword(auth, email, password_DO_NOT_USE_IN_REAL_APP);
+        const emailTrimmed = email.trim();
+        const userCredential = await createUserWithEmailAndPassword(auth, emailTrimmed, password_DO_NOT_USE_IN_REAL_APP);
         const newUserProfile: Omit<User, 'id'> = {
             name,
-            username,
-            email,
+            username: emailTrimmed.split('@')[0],
+            email: emailTrimmed,
             role,
             avatar: "https://placehold.co/40x40.png",
             fallback: name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
@@ -345,11 +344,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         console.error("Firebase user creation error:", error.code);
         let message = "Kullanıcı oluşturulurken bir hata oluştu.";
         if (error.code === 'auth/email-already-in-use') {
-            message = "Bu kullanıcı adı zaten kullanımda.";
+            message = "Bu e-posta adresi zaten kullanımda.";
         } else if (error.code === 'auth/weak-password') {
             message = "Şifre en az 6 karakter olmalıdır.";
         } else if (error.code === 'auth/invalid-email') {
-            message = "Kullanıcı adı geçersiz karakterler içeriyor.";
+            message = "Geçersiz e-posta adresi.";
         }
         return { success: false, error: message };
     }

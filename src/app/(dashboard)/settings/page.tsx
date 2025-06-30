@@ -58,7 +58,7 @@ export default function SettingsPage() {
   const { toast } = useToast();
 
   const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))].sort(), [machines]);
-  const isAdmin = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
+  const isAdminOrManager = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
 
   // Profile Form State
   const [profileName, setProfileName] = React.useState(currentUser?.name || "");
@@ -81,7 +81,7 @@ export default function SettingsPage() {
   // New User Dialog State
   const [isNewUserDialogOpen, setNewUserDialogOpen] = React.useState(false);
   const [newUserName, setNewUserName] = React.useState("");
-  const [newUsername, setNewUsername] = React.useState("");
+  const [newUserEmail, setNewUserEmail] = React.useState("");
   const [newUserRole, setNewUserRole] = React.useState<User['role'] | "">("");
   const [newUserPassword, setNewUserPassword] = React.useState("");
 
@@ -127,13 +127,13 @@ export default function SettingsPage() {
   }
 
   const handleAddNewUser = async () => {
-    if (!newUserName || !newUsername || !newUserRole || !newUserPassword) {
+    if (!newUserName || !newUserEmail || !newUserRole || !newUserPassword) {
       toast({ title: "Hata", description: "Lütfen tüm alanları doldurun.", variant: "destructive" });
       return;
     }
     const result = await addUser({
       name: newUserName,
-      username: newUsername,
+      email: newUserEmail,
       role: newUserRole as User['role'],
       password_DO_NOT_USE_IN_REAL_APP: newUserPassword,
     });
@@ -141,7 +141,7 @@ export default function SettingsPage() {
     if (result.success) {
         setNewUserDialogOpen(false);
         setNewUserName("");
-        setNewUsername("");
+        setNewUserEmail("");
         setNewUserRole("");
         setNewUserPassword("");
         toast({ title: "Başarılı", description: "Yeni kullanıcı eklendi." });
@@ -245,7 +245,7 @@ export default function SettingsPage() {
           <TabsList className="grid w-full grid-cols-4">
             <TabsTrigger value="profile">Profil</TabsTrigger>
             <TabsTrigger value="users">Kullanıcılar</TabsTrigger>
-            {isAdmin && <TabsTrigger value="departments">Bölümler</TabsTrigger>}
+            {isAdminOrManager && <TabsTrigger value="departments">Bölümler</TabsTrigger>}
             <TabsTrigger value="general">Genel</TabsTrigger>
           </TabsList>
           <TabsContent value="profile">
@@ -262,8 +262,8 @@ export default function SettingsPage() {
                   <Input id="name" value={profileName} onChange={(e) => setProfileName(e.target.value)} />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="username">Kullanıcı Adı</Label>
-                  <Input id="username" type="text" value={currentUser.username} disabled />
+                  <Label htmlFor="email">E-posta</Label>
+                  <Input id="email" type="email" value={currentUser.email} disabled />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="password">Yeni Şifre</Label>
@@ -309,7 +309,7 @@ export default function SettingsPage() {
                                       </Avatar>
                                       <div>
                                           <p className="font-medium">{user.name}</p>
-                                          <p className="text-sm text-muted-foreground">{user.username}</p>
+                                          <p className="text-sm text-muted-foreground">{user.email}</p>
                                       </div>
                                   </div>
                               </TableCell>
@@ -327,7 +327,7 @@ export default function SettingsPage() {
                               </TableCell>
                               <TableCell>{user.lastLogin}</TableCell>
                                <TableCell className="text-right">
-                                {isAdmin && currentUser.id !== user.id && (
+                                {isAdminOrManager && currentUser.id !== user.id && (
                                    <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
                                         <Button variant="ghost" size="icon">
@@ -352,12 +352,12 @@ export default function SettingsPage() {
                   </Table>
               </CardContent>
               <CardFooter>
-                 {isAdmin && <Button onClick={() => setNewUserDialogOpen(true)}>Yeni Kullanıcı Ekle</Button>}
+                 {isAdminOrManager && <Button onClick={() => setNewUserDialogOpen(true)}>Yeni Kullanıcı Ekle</Button>}
               </CardFooter>
             </Card>
           </TabsContent>
           <TabsContent value="departments">
-             {isAdmin && (
+             {isAdminOrManager && (
                 <Card>
                     <CardHeader>
                         <CardTitle>Bölüm Yönetimi</CardTitle>
@@ -490,10 +490,10 @@ export default function SettingsPage() {
               <Input id="new-name" value={newUserName} onChange={(e) => setNewUserName(e.target.value)} className="col-span-3" placeholder="örn: Zeynep Güneş" />
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="new-username" className="text-right">
-                Kullanıcı Adı
+              <Label htmlFor="new-email" className="text-right">
+                E-posta
               </Label>
-              <Input id="new-username" value={newUsername} onChange={(e) => setNewUsername(e.target.value)} className="col-span-3" placeholder="örn: zeynep.gunes" />
+              <Input id="new-email" type="email" value={newUserEmail} onChange={(e) => setNewUserEmail(e.target.value)} className="col-span-3" placeholder="örn: zeynep.gunes@sirket.com" />
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="new-password" className="text-right">
@@ -530,7 +530,7 @@ export default function SettingsPage() {
           <DialogHeader>
             <DialogTitle>Kullanıcıyı Düzenle</DialogTitle>
             <DialogDescription>
-              Kullanıcı bilgilerini güncelleyin. Kullanıcı adı değiştirilemez.
+              Kullanıcı bilgilerini güncelleyin. E-posta adresi değiştirilemez.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
@@ -546,13 +546,13 @@ export default function SettingsPage() {
               />
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="edit-username" className="text-right">
-                Kullanıcı Adı
+              <Label htmlFor="edit-email" className="text-right">
+                E-posta
               </Label>
               <Input
-                id="edit-username"
-                type="text"
-                value={editingUser?.username || ""}
+                id="edit-email"
+                type="email"
+                value={editingUser?.email || ""}
                 className="col-span-3"
                 disabled
               />

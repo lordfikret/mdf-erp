@@ -19,7 +19,7 @@ import { AlertCircle, Loader2 } from "lucide-react"
 export default function LoginPage() {
   const router = useRouter()
   const { login, loggedInUserEmail, isLoading } = useStore()
-  const [username, setUsername] = React.useState("")
+  const [email, setEmail] = React.useState("")
   const [password, setPassword] = React.useState("")
   const [error, setError] = React.useState("")
   const [isLoggingIn, setIsLoggingIn] = React.useState(false);
@@ -36,13 +36,13 @@ export default function LoginPage() {
     setError("")
     setIsLoggingIn(true);
 
-    if (!username || !password) {
+    if (!email || !password) {
       setError("Lütfen tüm alanları doldurun.")
       setIsLoggingIn(false);
       return
     }
 
-    const result = await login(username, password)
+    const result = await login(email, password)
     if (!result.success) {
       setError(result.error || "Bir hata oluştu.");
     }
@@ -76,16 +76,16 @@ export default function LoginPage() {
               </Alert>
             )}
             <div className="grid gap-2">
-              <Label htmlFor="username" className="text-white/80">Kullanıcı Adı</Label>
+              <Label htmlFor="email" className="text-white/80">E-posta</Label>
               <Input
-                id="username"
-                type="text"
-                placeholder="kullanici.adi"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
+                id="email"
+                type="email"
+                placeholder="ornek@sirket.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 required
                 className="bg-white/5 border-white/20 placeholder:text-gray-500"
-                autoComplete="username"
+                autoComplete="email"
               />
             </div>
             <div className="grid gap-2">
