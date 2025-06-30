@@ -22,7 +22,7 @@ export default function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { loggedInUserEmail, currentUser, isLoading, logoUrl } = useStore();
+  const { loggedInUserEmail, currentUser, isLoading } = useStore();
   const router = useRouter();
 
   React.useEffect(() => {
@@ -82,18 +82,14 @@ export default function DashboardLayout({
     <SidebarProvider>
       <Sidebar>
         <SidebarHeader className="flex items-center justify-center p-4 border-b h-[65px]">
-          {logoUrl ? (
-            <Image
-              src={logoUrl}
-              data-ai-hint="logo"
-              alt="Medefence Logo"
-              width={180}
-              height={42}
-              priority
-            />
-          ) : (
-             <Skeleton className="h-10 w-[180px]" />
-          )}
+          <Image
+            src="https://placehold.co/180x42.png"
+            data-ai-hint="logo"
+            alt="Medefence Logo"
+            width={180}
+            height={42}
+            priority
+          />
         </SidebarHeader>
         <SidebarContent>
           <MainNav className="p-4" />

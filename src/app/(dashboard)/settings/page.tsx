@@ -49,13 +49,12 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, Loader2 } from "lucide-react"
+import { MoreHorizontal } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { useToast } from "@/hooks/use-toast"
-import Image from "next/image"
 
 export default function SettingsPage() {
-  const { users, addUser, updateUser, currentUser, updatePassword, updateUserMachineAuth, machines, departments, categories, addDepartment, updateDepartment, deleteDepartment, uploadAppLogo, logoUrl } = useStore();
+  const { users, addUser, updateUser, currentUser, updatePassword, updateUserMachineAuth, machines, departments, categories, addDepartment, updateDepartment, deleteDepartment } = useStore();
   const { toast } = useToast();
 
   const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))].sort(), [machines]);
@@ -97,10 +96,6 @@ export default function SettingsPage() {
   const [editingDepartment, setEditingDepartment] = React.useState<Department | null>(null);
   const [departmentName, setDepartmentName] = React.useState("");
   const [departmentCategory, setDepartmentCategory] = React.useState("");
-
-  // Logo upload state
-  const [selectedLogo, setSelectedLogo] = React.useState<File | null>(null);
-  const [isUploadingLogo, setIsUploadingLogo] = React.useState(false);
 
 
   const handleOpenAuthDialog = (user: User) => {
@@ -238,23 +233,6 @@ export default function SettingsPage() {
     }
   };
 
-  const handleLogoUpload = async () => {
-    if (!selectedLogo) {
-      toast({ title: "Hata", description: "Lütfen bir logo dosyası seçin.", variant: "destructive" });
-      return;
-    }
-    setIsUploadingLogo(true);
-    try {
-      await uploadAppLogo(selectedLogo);
-      toast({ title: "Başarılı", description: "Uygulama logosu güncellendi." });
-      setSelectedLogo(null);
-    } catch (error) {
-      console.error("Logo upload failed:", error);
-      toast({ title: "Hata", description: "Logo yüklenirken bir sorun oluştu.", variant: "destructive" });
-    } finally {
-      setIsUploadingLogo(false);
-    }
-  };
 
   if (!currentUser) {
       return <div>Yükleniyor...</div>;
@@ -271,11 +249,10 @@ export default function SettingsPage() {
         </div>
 
         <Tabs defaultValue="profile" className="w-full">
-          <TabsList className="grid w-full grid-cols-4">
+          <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="profile">Profil</TabsTrigger>
             <TabsTrigger value="users">Kullanıcılar</TabsTrigger>
             {isAdminOrManager && <TabsTrigger value="departments">Bölümler</TabsTrigger>}
-            {isAdminOrManager && <TabsTrigger value="general">Genel</TabsTrigger>}
           </TabsList>
           <TabsContent value="profile">
             <Card>
@@ -464,57 +441,6 @@ export default function SettingsPage() {
                     </CardContent>
                     <CardFooter>
                         <Button onClick={() => handleOpenDepartmentDialog(null)}>Yeni Bölüm Ekle</Button>
-                    </CardFooter>
-                </Card>
-             )}
-          </TabsContent>
-           <TabsContent value="general">
-             {isAdminOrManager && (
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Genel Uygulama Ayarları</CardTitle>
-                        <CardDescription>
-                            Uygulamanın genel ayarlarını buradan yönetin.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-6">
-                        <div>
-                          <Label>Uygulama Logosu</Label>
-                          <p className="text-sm text-muted-foreground mb-2">
-                            Giriş ekranında ve panelde görünecek olan logoyu buradan güncelleyebilirsiniz.
-                          </p>
-                          <div className="flex items-center gap-6 p-4 border rounded-md">
-                              <div className="w-48">
-                                {logoUrl && (
-                                  <Image
-                                    src={logoUrl}
-                                    alt="Mevcut Logo"
-                                    width={180}
-                                    height={42}
-                                    className="rounded-md"
-                                  />
-                                )}
-                              </div>
-                              <div className="flex-1 space-y-2">
-                                <Input
-                                  id="logo-upload"
-                                  type="file"
-                                  accept="image/png, image/jpeg, image/svg+xml"
-                                  onChange={(e) => setSelectedLogo(e.target.files?.[0] || null)}
-                                  disabled={isUploadingLogo}
-                                />
-                                 <p className="text-xs text-muted-foreground">
-                                    Önerilen boyut: 180x42. PNG, JPG veya SVG formatında olabilir.
-                                </p>
-                              </div>
-                          </div>
-                        </div>
-                    </CardContent>
-                    <CardFooter>
-                        <Button onClick={handleLogoUpload} disabled={isUploadingLogo || !selectedLogo}>
-                            {isUploadingLogo && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                            Logoyu Kaydet
-                        </Button>
                     </CardFooter>
                 </Card>
              )}

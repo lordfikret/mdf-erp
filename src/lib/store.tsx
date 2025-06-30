@@ -10,11 +10,6 @@ import {
   updatePassword as firebaseUpdatePassword,
 } from 'firebase/auth';
 import {
-  ref,
-  uploadBytes,
-  getDownloadURL,
-} from 'firebase/storage';
-import {
   type Malfunction as MalfunctionType,
   type WorkOrder as WorkOrderType,
   type ProductionEntry as ProductionEntryType,
@@ -35,8 +30,8 @@ import {
   getMessages,
   addMessage,
 } from '@/lib/firebase/firestore';
-import { auth, db, storage } from './firebase/config';
-import { collection, doc, getDoc, writeBatch, setDoc } from 'firebase/firestore';
+import { auth, db } from './firebase/config';
+import { collection, doc, writeBatch } from 'firebase/firestore';
 import { parseTurkishDate } from './utils';
 
 // Re-export types for use in components
@@ -49,8 +44,6 @@ export type Machine = MachineType;
 export type Department = DepartmentType;
 export type Category = CategoryType;
 export type Announcement = AnnouncementType;
-
-const DEFAULT_LOGO_URL = "https://placehold.co/180x42.png";
 
 // Store context
 type StoreState = {
@@ -66,13 +59,11 @@ type StoreState = {
   currentUser: User | null;
   loggedInUserEmail: string | null;
   isLoading: boolean;
-  logoUrl: string | null;
 };
 
 type StoreActions = {
   login: (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
-  uploadAppLogo: (file: File) => Promise<void>;
   addMalfunction: (newMalfunctionData: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => Promise<void>;
   updateMalfunction: (id: string, updates: Partial<Omit<Malfunction, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => Promise<void>;
   updateMalfunctionStatus: (id: string, status: 'Açık' | 'Kapalı') => Promise<void>;
@@ -80,7 +71,7 @@ type StoreActions = {
   addWorkOrder: (newOrderData: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status'>) => Promise<void>;
   updateWorkOrderStatus: (orderId: string, status: WorkOrder['status']) => Promise<void>;
   addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'>) => Promise<void>;
-  updateProductionEntry: (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator' | 'timestamp'>>) => Promise<void>;
+  updateProductionEntry: (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => Promise<void>;
   addMachine: (newMachineData: Omit<Machine, 'id' | 'activity' | 'status'>) => Promise<void>;
   updateMachine: (machineId: string, updates: Partial<Omit<Machine, 'id'>>) => Promise<void>;
   deleteMachine: (machineId: string) => Promise<void>;
@@ -122,21 +113,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [currentUser, setCurrentUser] = React.useState<User | null>(null);
   const [loggedInUserEmail, setLoggedInUserEmail] = React.useState<string | null>(null);
   const [isLoading, setIsLoading] = React.useState(true);
-  const [logoUrl, setLogoUrl] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (authUser) => {
       try {
         setIsLoading(true);
-
-        const appSettingsRef = doc(db, 'settings', 'app');
-        const appSettingsSnap = await getDoc(appSettingsRef);
-        if (appSettingsSnap.exists()) {
-            setLogoUrl(appSettingsSnap.data().logoUrl);
-        } else {
-            setLogoUrl(DEFAULT_LOGO_URL);
-        }
-
         if (authUser) {
           let userProfile = await getUserProfile(authUser.uid);
           
@@ -223,7 +204,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setDepartments([]);
         setCategories([]);
         setAnnouncements([]);
-        setLogoUrl(DEFAULT_LOGO_URL);
       } finally {
         setIsLoading(false);
       }
@@ -266,15 +246,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     await signOut(auth);
   };
   
-  const uploadAppLogo = async (file: File) => {
-    const storageRef = ref(storage, 'app-logo/logo');
-    await uploadBytes(storageRef, file);
-    const downloadUrl = await getDownloadURL(storageRef);
-    const settingsRef = doc(db, 'settings', 'app');
-    await setDoc(settingsRef, { logoUrl: downloadUrl }, { merge: true });
-    setLogoUrl(downloadUrl);
-  };
-
   const addMalfunction = async (data: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
     if (!currentUser) throw new Error("User not logged in");
     const newMalfunctionData = {
@@ -659,10 +630,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     currentUser,
     loggedInUserEmail,
     isLoading,
-    logoUrl,
     login,
     logout,
-    uploadAppLogo,
     addMalfunction,
     updateMalfunction,
     updateMalfunctionStatus,
