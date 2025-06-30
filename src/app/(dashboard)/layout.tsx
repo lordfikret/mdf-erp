@@ -13,6 +13,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { UserNav } from "@/components/user-nav";
 import { useStore } from "@/lib/store";
+import { Loader2 } from "lucide-react";
 
 export default function DashboardLayout({
   children,
@@ -23,14 +24,13 @@ export default function DashboardLayout({
   const router = useRouter();
 
   React.useEffect(() => {
-    // isLoading is the source of truth now. 
     // When loading is finished, if there's no email, redirect.
     if (!isLoading && !loggedInUserEmail) {
       router.replace("/");
     }
   }, [loggedInUserEmail, isLoading, router]);
 
-  if (isLoading || !currentUser) {
+  if (isLoading) {
     // Show a loading skeleton for the whole page while we fetch data from Firestore.
     return (
       <div className="flex min-h-screen">
@@ -60,6 +60,17 @@ export default function DashboardLayout({
             </main>
         </div>
       </div>
+    );
+  }
+  
+  // If loading is done, but we still don't have a user, it's a transitional state.
+  // The useEffect above will handle redirection. We show a minimal loader
+  // to prevent a flash of content or an error.
+  if (!currentUser) {
+    return (
+        <div className="flex h-screen w-full items-center justify-center">
+            <Loader2 className="h-8 w-8 animate-spin" />
+        </div>
     );
   }
 

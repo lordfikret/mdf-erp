@@ -108,24 +108,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (authUser) {
         let userProfile = await getUserProfile(authUser.uid);
         
+        // If user is authenticated but has no profile in Firestore, create one.
         if (!userProfile) {
-            const allUsers = await getItems<User>('users');
-            if (allUsers.length === 0) {
-                console.log("No users found. Creating first user as Admin.");
-                const username = authUser.email!.split('@')[0];
-                const newAdminProfile: Omit<User, 'id'> = {
-                    name: username.charAt(0).toUpperCase() + username.slice(1),
-                    username: username,
-                    email: authUser.email!,
-                    role: 'Admin',
-                    avatar: "https://placehold.co/40x40.png",
-                    fallback: username.substring(0, 2).toUpperCase(),
-                    lastLogin: new Date().toISOString(),
-                    assignedMachines: [],
-                };
-                await createUserProfile(authUser.uid, newAdminProfile);
-                userProfile = await getUserProfile(authUser.uid);
-            }
+            const allUsersInDb = await getItems<User>('users');
+            const isFirstUserEver = allUsersInDb.length === 0;
+            const email = authUser.email!;
+            const username = email.split('@')[0];
+            const name = username.charAt(0).toUpperCase() + username.slice(1);
+            
+            const newUserProfileData: Omit<User, 'id'> = {
+                name: name,
+                username: username,
+                email: email,
+                // First user becomes Admin, subsequent users with no profile default to Operatör.
+                role: isFirstUserEver ? 'Admin' : 'Operatör',
+                avatar: "https://placehold.co/40x40.png",
+                fallback: name.substring(0, 2).toUpperCase(),
+                lastLogin: new Date().toISOString(),
+                assignedMachines: [],
+            };
+            
+            console.log(isFirstUserEver ? "First user detected. Creating as Admin." : "Authenticated user profile not found. Creating default 'Operatör' profile.");
+            await createUserProfile(authUser.uid, newUserProfileData);
+            userProfile = await getUserProfile(authUser.uid); // Re-fetch the newly created profile.
         }
         
         setCurrentUser(userProfile);
@@ -326,9 +331,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     try {
         const emailTrimmed = email.trim();
         const userCredential = await createUserWithEmailAndPassword(auth, emailTrimmed, password_DO_NOT_USE_IN_REAL_APP);
+        const username = emailTrimmed.split('@')[0];
         const newUserProfile: Omit<User, 'id'> = {
             name,
-            username: emailTrimmed.split('@')[0],
+            username: username,
             email: emailTrimmed,
             role,
             avatar: "https://placehold.co/40x40.png",
@@ -405,6 +411,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   };
 
   const deleteDepartment = async (departmentId: string) => {
+    // Before deleting a department, update all machines in that department to a default 'Diğer' category.
+    const departmentToDelete = departments.find(d => d.id === departmentId);
+    if (departmentToDelete) {
+        const machinesToUpdate = machines.filter(m => m.department === departmentToDelete.name);
+        const batch = writeBatch(db);
+        machinesToUpdate.forEach(machine => {
+            const machineRef = doc(db, 'machines', machine.id!);
+            batch.update(machineRef, { department: 'Diğer' });
+        });
+        await batch.commit();
+        setMachines(prev => prev.map(m => m.department === departmentToDelete.name ? { ...m, department: 'Diğer' } : m));
+    }
+    
     await deleteItem('departments', departmentId);
     setDepartments(prev => prev.filter(d => d.id !== departmentId));
   };
