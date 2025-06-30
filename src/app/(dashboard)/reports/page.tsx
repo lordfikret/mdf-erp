@@ -55,8 +55,8 @@ const parseDate = (timestamp: string): Date | null => {
 
 type ReportDataItem = {
   name: string;
-  primary: number;
-  secondary: number;
+  metrics: Record<string, number>;
+  netProduction: number;
   efficiency: string;
   machineRef: Machine;
 };
@@ -93,7 +93,7 @@ export default function ReportsPage() {
     return departments.filter(d => d.category === selectedCategory);
   }, [departments, selectedCategory]);
 
-  const reportData = React.useMemo(() => {
+  const reportData: ReportDataItem[] = React.useMemo(() => {
     const dateFilteredEntries = productionEntries.filter(entry => {
         if (!date?.from) return false;
         const entryDate = parseDate(entry.timestamp);
@@ -132,76 +132,104 @@ export default function ReportsPage() {
         ? dateFilteredEntries.filter(entry => relevantMachineNames!.has(entry.machine))
         : dateFilteredEntries;
 
-    const aggregation: { [key: string]: { name: string; primary: number; secondary: number, machineRef: Machine } } = {};
+    const aggregation: { [key: string]: { name: string; metrics: Record<string, number>, machineRef: Machine } } = {};
     
     finalFilteredEntries.forEach(entry => {
         const machine = machinesByName.get(entry.machine);
         if (!machine) return;
 
         if (!aggregation[entry.machine]) {
-            aggregation[entry.machine] = { name: entry.machine, primary: 0, secondary: 0, machineRef: machine };
+            aggregation[entry.machine] = { name: entry.machine, metrics: {}, machineRef: machine };
         }
         
-        const primaryMetricName = machine.outputTypes?.[0];
-        const secondaryMetricName = machine.outputTypes?.[1];
-
-        if (primaryMetricName) {
-          aggregation[entry.machine].primary += entry.metrics[primaryMetricName] || 0;
-        }
-        if (secondaryMetricName) {
-          aggregation[entry.machine].secondary += entry.metrics[secondaryMetricName] || 0;
-        }
+        machine.outputTypes?.forEach(type => {
+            aggregation[entry.machine].metrics[type] = (aggregation[entry.machine].metrics[type] || 0) + (entry.metrics[type] || 0);
+        });
     });
 
     return Object.values(aggregation).map(item => {
-        const total = item.primary + item.secondary;
-        const efficiency = total > 0 ? ((item.primary / total) * 100) : 0;
+        const primaryMetricName = item.machineRef.outputTypes?.[0];
+        if (!primaryMetricName) {
+            return { ...item, netProduction: 0, efficiency: '0.0%' };
+        }
+
+        const primaryValue = item.metrics[primaryMetricName] || 0;
+        const otherValues = item.machineRef.outputTypes
+            .slice(1)
+            .reduce((sum, type) => sum + (item.metrics[type] || 0), 0);
+        
+        let netProduction: number;
+        let efficiency: number;
+
+        // Smart calculation logic
+        if (primaryMetricName.toLowerCase().includes('üretim') || primaryMetricName.toLowerCase().includes('üretilen')) {
+            // Subtractive Model: Net = Gross - Deductions
+            netProduction = primaryValue - otherValues;
+            const total = primaryValue;
+            efficiency = total > 0 ? (netProduction / total) * 100 : 0;
+        } else {
+            // Component Model: Net = Primary Component, Total = Sum of Components
+            netProduction = primaryValue;
+            const total = primaryValue + otherValues;
+            efficiency = total > 0 ? (netProduction / total) * 100 : 0;
+        }
+
         return {
             ...item,
+            netProduction,
             efficiency: efficiency.toFixed(1) + '%',
         };
-    }).sort((a, b) => b.primary - a.primary);
+    }).sort((a, b) => b.netProduction - a.netProduction);
   }, [productionEntries, date, selectedCategory, selectedDepartment, machines, departments, machinesByName]);
 
   const totals = React.useMemo(() => {
     return reportData.reduce((acc, item) => {
-        acc.primary += item.primary;
-        acc.secondary += item.secondary;
+        acc.netProduction += item.netProduction;
+        
+        const primaryMetricName = item.machineRef.outputTypes?.[0];
+        if (primaryMetricName) {
+            acc.primary += item.metrics[primaryMetricName] || 0;
+        }
+        item.machineRef.outputTypes?.slice(1).forEach(type => {
+            acc.others += item.metrics[type] || 0;
+        });
+
         return acc;
-    }, { primary: 0, secondary: 0 });
+    }, { primary: 0, others: 0, netProduction: 0 });
   }, [reportData]);
 
   const overallEfficiency = React.useMemo(() => {
-    const total = totals.primary + totals.secondary;
-    if (total === 0) return "0.0%";
-    return ((totals.primary / total) * 100).toFixed(1) + '%';
+    const totalGross = totals.primary; // Assuming primary is always the gross for overall calculation
+    const totalNet = totals.netProduction;
+    if (totalGross === 0 && (totals.primary + totals.others) === 0) return "0.0%";
+
+    // Use a blended approach for overall efficiency
+    const totalPopulation = totals.primary + totals.others;
+    if (totalPopulation === 0) return "0.0%";
+
+    return ((totalNet / totalPopulation) * 100).toFixed(1) + '%';
   }, [totals]);
 
   
   const handleExport = () => {
-    const dataToExport = reportData.map(item => ({
-      "Makine": item.name,
-      [item.machineRef.outputTypes?.[0] || 'Birincil Çıktı']: item.primary,
-      [item.machineRef.outputTypes?.[1] || 'İkincil Çıktı']: item.secondary,
-      "Verimlilik": item.efficiency,
-    }));
-    
-    dataToExport.push({
-        "Makine": "TOPLAM",
-        [item.machineRef.outputTypes?.[0] || 'Birincil Çıktı']: totals.primary,
-        [item.machineRef.outputTypes?.[1] || 'İkincil Çıktı']: totals.secondary,
-        "Verimlilik": overallEfficiency,
+    const dataToExport = reportData.map(item => {
+      const row: { [key: string]: string | number } = { "Makine": item.name };
+      item.machineRef.outputTypes?.forEach(type => {
+        row[type] = item.metrics[type] || 0;
+      });
+      row["Net Sağlam"] = item.netProduction;
+      row["Verimlilik"] = item.efficiency;
+      return row;
     });
+    
+    // Custom footer totals can be added here if needed.
 
     const worksheet = XLSX.utils.json_to_sheet(dataToExport);
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, "Üretim Raporu");
     
     worksheet["!cols"] = [
-      { wch: 25 },
-      { wch: 20 },
-      { wch: 20 },
-      { wch: 15 },
+      { wch: 25 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 }
     ];
     
     XLSX.writeFile(workbook, "UretimRaporu.xlsx");
@@ -304,12 +332,12 @@ export default function ReportsPage() {
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-3">
             <div className="rounded-lg border p-4">
-                <p className="text-sm font-medium text-muted-foreground">Toplam {primaryMetricLabel}</p>
+                <p className="text-sm font-medium text-muted-foreground">Toplam Birincil Çıktı</p>
                 <p className="text-3xl font-bold">{totals.primary.toLocaleString('tr-TR')}</p>
             </div>
             <div className="rounded-lg border p-4">
-                <p className="text-sm font-medium text-muted-foreground">Toplam {secondaryMetricLabel}</p>
-                <p className="text-3xl font-bold">{totals.secondary.toLocaleString('tr-TR')}</p>
+                <p className="text-sm font-medium text-muted-foreground">Toplam Net Sağlam Üretim</p>
+                <p className="text-3xl font-bold text-green-600">{totals.netProduction.toLocaleString('tr-TR')}</p>
             </div>
             <div className="rounded-lg border p-4">
                 <p className="text-sm font-medium text-muted-foreground">Genel Verimlilik</p>
@@ -349,47 +377,27 @@ export default function ReportsPage() {
                     content={({ active, payload }) => {
                         if (active && payload && payload.length) {
                             const data = payload[0].payload as ReportDataItem;
-                            const primaryLabel = data.machineRef.outputTypes?.[0] || primaryMetricLabel;
-                            const secondaryLabel = data.machineRef.outputTypes?.[1] || secondaryMetricLabel;
-
                             return (
-                                <div className="rounded-lg border bg-background p-2 shadow-sm">
-                                <div className="grid grid-cols-2 gap-2">
-                                    <div className="flex flex-col">
-                                    <span className="text-[0.70rem] uppercase text-muted-foreground">
-                                        Makine
-                                    </span>
-                                    <span className="font-bold text-muted-foreground">
-                                        {data.name}
-                                    </span>
+                                <div className="rounded-lg border bg-background p-2 shadow-sm text-xs">
+                                    <div className="flex flex-col gap-1">
+                                        <span className="font-bold text-base text-foreground">
+                                            {data.name}
+                                        </span>
+                                        <span className="font-bold text-primary">
+                                            Verimlilik: {data.efficiency}
+                                        </span>
+                                        <span className="font-semibold text-green-600">
+                                            Net Sağlam: {data.netProduction?.toLocaleString('tr-TR')}
+                                        </span>
                                     </div>
-                                    <div className="flex flex-col">
-                                    <span className="text-[0.70rem] uppercase text-muted-foreground">
-                                        Verimlilik
-                                    </span>
-                                    <span className="font-bold text-primary">
-                                        {data.efficiency}
-                                    </span>
+                                    <div className="grid grid-cols-2 gap-x-4 gap-y-1 mt-2 border-t pt-2">
+                                    {data.machineRef.outputTypes?.map(type => (
+                                        <React.Fragment key={type}>
+                                            <span className="text-muted-foreground">{type}</span>
+                                            <span className="font-medium text-right">{data.metrics[type]?.toLocaleString('tr-TR') || 0}</span>
+                                        </React.Fragment>
+                                    ))}
                                     </div>
-                                </div>
-                                <div className="grid grid-cols-2 gap-2 mt-2">
-                                     <div className="flex flex-col">
-                                    <span className="text-[0.70rem] uppercase text-muted-foreground">
-                                        {primaryLabel}
-                                    </span>
-                                    <span className="font-bold" style={{color: 'hsl(var(--primary))'}}>
-                                        {data.primary?.toLocaleString('tr-TR')}
-                                    </span>
-                                    </div>
-                                    <div className="flex flex-col">
-                                    <span className="text-[0.70rem] uppercase text-muted-foreground">
-                                        {secondaryLabel}
-                                    </span>
-                                    <span className="font-bold" style={{color: 'hsl(var(--destructive))'}}>
-                                        {data.secondary?.toLocaleString('tr-TR')}
-                                    </span>
-                                    </div>
-                                </div>
                                 </div>
                             );
                         }
@@ -397,8 +405,7 @@ export default function ReportsPage() {
                     }}
                  />
                 <Legend />
-                <Bar dataKey="primary" name={primaryMetricLabel} stackId="a" fill="hsl(var(--primary))" radius={[0, 4, 4, 0]} />
-                <Bar dataKey="secondary" name={secondaryMetricLabel} stackId="a" fill="hsl(var(--destructive))" radius={[0, 4, 4, 0]}/>
+                <Bar dataKey="netProduction" name="Net Sağlam Üretim" stackId="a" fill="hsl(var(--primary))" radius={[0, 4, 4, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </CardContent>
@@ -416,8 +423,7 @@ export default function ReportsPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Makine</TableHead>
-                  <TableHead className="text-right">{primaryMetricLabel}</TableHead>
-                  <TableHead className="text-right">{secondaryMetricLabel}</TableHead>
+                  <TableHead className="text-right">Net Sağlam</TableHead>
                   <TableHead className="text-right">Verimlilik</TableHead>
                 </TableRow>
               </TableHeader>
@@ -425,8 +431,7 @@ export default function ReportsPage() {
                 {reportData.map((item) => (
                   <TableRow key={item.name}>
                     <TableCell className="font-medium">{item.name}</TableCell>
-                    <TableCell className="text-right">{item.primary.toLocaleString('tr-TR')}</TableCell>
-                    <TableCell className="text-right">{item.secondary.toLocaleString('tr-TR')}</TableCell>
+                    <TableCell className="text-right font-semibold">{item.netProduction.toLocaleString('tr-TR')}</TableCell>
                     <TableCell className="text-right text-primary font-semibold">{item.efficiency}</TableCell>
                   </TableRow>
                 ))}

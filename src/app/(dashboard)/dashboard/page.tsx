@@ -30,26 +30,39 @@ export default function DashboardPage() {
   const { machines, malfunctions, productionEntries } = useStore();
   const machinesByName = React.useMemo(() => new Map(machines.map(m => [m.name, m])), [machines]);
 
-  const { totalProduction, totalScrap } = React.useMemo(() => {
+  const { totalPrimary, totalOthers } = React.useMemo(() => {
     return productionEntries.reduce((acc, entry) => {
         const machine = machinesByName.get(entry.machine);
-        const outputTypes = machine?.outputTypes || [];
+        if (!machine || !machine.outputTypes || machine.outputTypes.length === 0) return acc;
         
-        const primaryMetricName = outputTypes[0] || "Üretilen Adet";
-        const secondaryMetricName = outputTypes[1] || "Hurda Adedi";
-        
-        acc.totalProduction += entry.metrics[primaryMetricName] || 0;
-        acc.totalScrap += entry.metrics[secondaryMetricName] || 0;
+        const primaryMetricName = machine.outputTypes[0];
+        acc.totalPrimary += entry.metrics[primaryMetricName] || 0;
+
+        machine.outputTypes.slice(1).forEach(metricName => {
+            acc.totalOthers += entry.metrics[metricName] || 0;
+        });
         
         return acc;
-    }, { totalProduction: 0, totalScrap: 0 });
+    }, { totalPrimary: 0, totalOthers: 0 });
   }, [productionEntries, machinesByName]);
 
   const efficiencyRate = React.useMemo(() => {
-    const total = totalProduction + totalScrap;
-    if (total === 0) return 0;
-    return (totalProduction / total) * 100;
-  }, [totalProduction, totalScrap]);
+    const primaryMachineOutputType = machines.length > 0 && machines[0].outputTypes ? machines[0].outputTypes[0] : "";
+    
+    // Heuristic to decide calculation model. We assume if the first machine's primary output is "üretim", it's a subtractive model for the whole dashboard. This is a simplification.
+    // A more robust solution would be to calculate efficiency per machine type and then average, but for a general dashboard card, this is a reasonable approach.
+    if (primaryMachineOutputType.toLowerCase().includes('üretim')) {
+        // Subtractive model
+        const netProduction = totalPrimary - totalOthers;
+        if (totalPrimary === 0) return 0;
+        return (netProduction / totalPrimary) * 100;
+    } else {
+        // Component model
+        const total = totalPrimary + totalOthers;
+        if (total === 0) return 0;
+        return (totalPrimary / total) * 100;
+    }
+  }, [totalPrimary, totalOthers, machines]);
 
 
   const chartData = React.useMemo(() => {
@@ -97,7 +110,7 @@ export default function DashboardPage() {
             <PiggyBank className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{totalProduction.toLocaleString('tr-TR')} Adet</div>
+            <div className="text-2xl font-bold">{totalPrimary.toLocaleString('tr-TR')} Adet</div>
             <p className="text-xs text-muted-foreground">
               Tüm zamanlar
             </p>
@@ -117,13 +130,13 @@ export default function DashboardPage() {
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Verimlilik Oranı</CardTitle>
+            <CardTitle className="text-sm font-medium">Genel Verimlilik Oranı</CardTitle>
             <BarChart3 className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{efficiencyRate.toFixed(1)}%</div>
             <p className="text-xs text-muted-foreground">
-             (Birincil / (Birincil + İkincil))
+             (Net Sağlam / Toplam)
             </p>
           </CardContent>
         </Card>

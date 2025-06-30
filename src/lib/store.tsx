@@ -73,7 +73,7 @@ type StoreActions = {
   addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'>) => Promise<void>;
   updateProductionEntry: (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => Promise<void>;
   addMachine: (newMachineData: Omit<Machine, 'id' | 'activity' | 'status'>) => Promise<void>;
-  updateMachine: (machineId: string, updates: Partial<Omit<Machine, 'id'>>) => Promise<void>;
+  updateMachine: (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => Promise<void>;
   deleteMachine: (machineId: string) => Promise<void>;
   addUser: (newUserData: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => Promise<{ success: boolean; error?: string }>;
   updateUser: (uid: string, updatedData: { name: string; role: User['role'] }) => Promise<void>;
@@ -82,7 +82,7 @@ type StoreActions = {
   addCategory: (newCategoryData: Omit<Category, 'id'>) => Promise<void>;
   deleteCategory: (category: CategoryType) => Promise<{ success: boolean; error?: string }>;
   addDepartment: (newDepartmentData: Omit<Department, 'id'>) => Promise<void>;
-  updateDepartment: (departmentId: string, updates: Partial<Omit<Department, 'id'>>) => Promise<void>;
+  updateDepartment: (departmentId: string, updates: Partial<Omit<Department, 'id' | 'name'>>) => Promise<void>;
   deleteDepartment: (departmentId: string) => Promise<{ success: boolean; error?: string }>;
   addAnnouncement: (text: string) => Promise<void>;
   deleteAnnouncement: (announcementId: string) => Promise<void>;
@@ -386,15 +386,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       
       const primaryMetricName = machine.outputTypes[0];
-      const secondaryMetricName = machine.outputTypes.length > 1 ? machine.outputTypes[1] : null;
-
       const oldPrimaryMetric = entryToUpdate.metrics[primaryMetricName] || 0;
       const newPrimaryMetric = updatedData.metrics?.[primaryMetricName] ?? oldPrimaryMetric;
       const primaryDiff = newPrimaryMetric - oldPrimaryMetric;
 
-      const oldSecondaryMetric = secondaryMetricName ? (entryToUpdate.metrics[secondaryMetricName] || 0) : 0;
-      const newSecondaryMetric = secondaryMetricName ? (updatedData.metrics?.[secondaryMetricName] ?? oldSecondaryMetric) : 0;
-      const secondaryDiff = newSecondaryMetric - oldSecondaryMetric;
+      const otherMetricsDiff = machine.outputTypes.slice(1).reduce((acc, metricName) => {
+          const oldMetric = entryToUpdate.metrics[metricName] || 0;
+          const newMetric = updatedData.metrics?.[metricName] ?? oldMetric;
+          return acc + (newMetric - oldMetric);
+      }, 0);
 
       const batch = writeBatch(db);
       const entryRef = doc(db, "productionEntries", entryId);
@@ -402,7 +402,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
       let updatedWorkOrderInState: WorkOrder | null = null;
   
-      if (primaryDiff !== 0 || secondaryDiff !== 0) {
+      if (primaryDiff !== 0 || otherMetricsDiff !== 0) {
           const activeWorkOrder = [...workOrders]
               .filter(o => o.department === machine.department && o.status !== 'Tamamlandı')
               .sort((a, b) => a.status === 'Devam Ediyor' ? -1 : 1)[0];
@@ -410,7 +410,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           if (activeWorkOrder) {
               const workOrderRef = doc(db, "workOrders", activeWorkOrder.id);
               const newProduced = activeWorkOrder.produced + primaryDiff;
-              const newScrap = activeWorkOrder.scrap + secondaryDiff;
+              const newScrap = activeWorkOrder.scrap + otherMetricsDiff;
   
               let newStatus = activeWorkOrder.status;
               if (newStatus !== 'Tamamlandı' && activeWorkOrder.target > 0 && newProduced >= activeWorkOrder.target) {
@@ -460,7 +460,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setMachines(prev => [machineToAdd, ...prev]);
   };
   
-  const updateMachine = async (machineId: string, updates: Partial<Omit<Machine, 'id'>>) => {
+  const updateMachine = async (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => {
     await updateItem('machines', machineId, updates);
     setMachines(prev => prev.map(m => m.id === machineId ? { ...m, ...updates } as Machine : m));
   };
@@ -579,7 +579,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setDepartments(prev => [...prev, newDepartment].sort((a,b) => a.name.localeCompare(b.name)));
   };
 
-  const updateDepartment = async (departmentId: string, updates: Partial<Omit<Department, 'id'>>) => {
+  const updateDepartment = async (departmentId: string, updates: Partial<Omit<Department, 'id' | 'name'>>) => {
     await updateItem('departments', departmentId, updates);
     setDepartments(prev => prev.map(d => d.id === departmentId ? { ...d, ...updates } as Department : d).sort((a,b) => a.name.localeCompare(b.name)));
   };
