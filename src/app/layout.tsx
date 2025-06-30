@@ -6,6 +6,9 @@ import { StoreProvider } from '@/lib/store';
 export const metadata: Metadata = {
   title: 'Üretim Takip',
   description: 'Üretim adetleri girebileceğimiz bir ERP sistemi',
+  icons: {
+    icon: '/favicon.ico',
+  },
 };
 
 export default function RootLayout({
