@@ -22,7 +22,7 @@ export default function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { loggedInUserEmail, currentUser, isLoading } = useStore();
+  const { loggedInUserEmail, currentUser, isLoading, currentUserPermissions } = useStore();
   const router = useRouter();
 
   React.useEffect(() => {
@@ -32,7 +32,13 @@ export default function DashboardLayout({
     }
   }, [loggedInUserEmail, isLoading, router]);
 
-  if (isLoading) {
+  // The main loading condition. Keep showing the skeleton if:
+  // 1. The initial data load is in progress (isLoading).
+  // 2. Or, we have a logged-in user but their specific permissions haven't been calculated yet.
+  const isStillLoading = isLoading || (loggedInUserEmail && !currentUserPermissions);
+
+
+  if (isStillLoading) {
     // Show a loading skeleton for the whole page while we fetch data from Firestore.
     return (
       <div className="flex min-h-screen">
