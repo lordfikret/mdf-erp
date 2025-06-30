@@ -31,7 +31,7 @@ import {
   addMessage,
 } from '@/lib/firebase/firestore';
 import { auth, db } from './firebase/config';
-import { collection, doc, writeBatch } from 'firebase/firestore';
+import { collection, doc, writeBatch, query, orderBy, onSnapshot } from 'firebase/firestore';
 import { parseTurkishDate } from './utils';
 
 // Re-export types for use in components
@@ -87,7 +87,8 @@ type StoreActions = {
   addAnnouncement: (text: string) => Promise<void>;
   deleteAnnouncement: (announcementId: string) => Promise<void>;
   sendMessage: (receiverEmail: string, text: string) => Promise<void>;
-  fetchMessages: (conversationId: string) => Promise<void>;
+  listenForMessages: (conversationId: string) => void;
+  cleanupListener: (conversationId: string) => void;
 };
 
 const StoreContext = React.createContext<(StoreState & StoreActions) | null>(null);
@@ -113,6 +114,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [currentUser, setCurrentUser] = React.useState<User | null>(null);
   const [loggedInUserEmail, setLoggedInUserEmail] = React.useState<string | null>(null);
   const [isLoading, setIsLoading] = React.useState(true);
+  const [messageListeners, setMessageListeners] = React.useState<Record<string, () => void>>({});
 
   React.useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (authUser) => {
@@ -192,7 +194,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           setUsers(loadedUsers);
           setDepartments(loadedDepartments.sort((a, b) => a.name.localeCompare(b.name)));
           setCategories(loadedCategories.sort((a, b) => a.name.localeCompare(b.name)));
-          setAnnouncements(loadedAnnouncements.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()));
+          setAnnouncements(loadedAnnouncements.sort((a, b) => new Date(b.timestamp).getTime() - new Date(b.timestamp).getTime()));
 
         } else {
           setCurrentUser(null);
@@ -238,6 +240,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         status: malfunctioningMachineNames.has(m.name) ? "Bakımda" : "Aktif",
     })));
   }, [malfunctions]);
+
+  // General cleanup for all message listeners on unmount/logout
+  React.useEffect(() => {
+    return () => {
+      Object.values(messageListeners).forEach(unsub => unsub());
+      setMessageListeners({});
+    };
+  }, []);
+
 
   const getConversationId = (email1: string, email2:string) => {
     return [email1, email2].sort().join('--');
@@ -615,13 +626,34 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       await deleteItem('announcements', announcementId);
       setAnnouncements(prev => prev.filter(a => a.id !== announcementId));
   };
-
-  const fetchMessages = async (conversationId: string) => {
-    const loadedMessages = await getMessages(conversationId);
-    setMessages(prev => ({
+  
+  const listenForMessages = (conversationId: string) => {
+    if (messageListeners[conversationId]) {
+      return;
+    }
+    const messagesRef = collection(db, `conversations/${conversationId}/messages`);
+    const q = query(messagesRef, orderBy("timestamp", "asc"));
+    
+    const unsubscribe = onSnapshot(q, (querySnapshot) => {
+      const loadedMessages = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Message));
+      setMessages(prev => ({
         ...prev,
         [conversationId]: loadedMessages
-    }));
+      }));
+    });
+    
+    setMessageListeners(prev => ({...prev, [conversationId]: unsubscribe }));
+  };
+  
+  const cleanupListener = (conversationId: string) => {
+      if (messageListeners[conversationId]) {
+        messageListeners[conversationId](); // Unsubscribe
+        setMessageListeners(prev => {
+            const newListeners = { ...prev };
+            delete newListeners[conversationId];
+            return newListeners;
+        });
+      }
   };
 
   const sendMessage = async (receiverEmail: string, text: string) => {
@@ -632,11 +664,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         text,
         timestamp: new Date().toISOString(),
     };
-    const newMessage = await addMessage(conversationId, newMessageData);
-    setMessages(prev => {
-        const existing = prev[conversationId] || [];
-        return { ...prev, [conversationId]: [...existing, newMessage] };
-    });
+    // The listener will pick up the new message automatically.
+    // No need for optimistic updates.
+    await addMessage(conversationId, newMessageData);
   };
 
   const value = {
@@ -677,7 +707,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addAnnouncement,
     deleteAnnouncement,
     sendMessage,
-    fetchMessages,
+    listenForMessages,
+    cleanupListener,
   };
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

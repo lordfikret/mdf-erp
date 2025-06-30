@@ -20,7 +20,7 @@ const getConversationId = (email1: string, email2: string) => {
 };
 
 export default function MessagesPage() {
-    const { currentUser, users, messages, sendMessage, fetchMessages } = useStore();
+    const { currentUser, users, messages, sendMessage, listenForMessages, cleanupListener } = useStore();
     const otherUsers = React.useMemo(() => users.filter(u => u.email !== currentUser?.email), [users, currentUser]);
     
     const [selectedUser, setSelectedUser] = React.useState<User | null>(null);
@@ -31,12 +31,16 @@ export default function MessagesPage() {
     const conversationMessages = React.useMemo(() => {
         return conversationId ? messages[conversationId] || [] : [];
     }, [conversationId, messages]);
-
+    
     React.useEffect(() => {
         if (conversationId) {
-            fetchMessages(conversationId);
+            listenForMessages(conversationId);
+            
+            return () => {
+                cleanupListener(conversationId);
+            }
         }
-    }, [conversationId, fetchMessages]);
+    }, [conversationId, listenForMessages, cleanupListener]);
     
     React.useEffect(() => {
         if (scrollAreaRef.current) {
