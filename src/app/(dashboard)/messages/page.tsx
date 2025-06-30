@@ -20,7 +20,7 @@ const getConversationId = (email1: string, email2: string) => {
 };
 
 export default function MessagesPage() {
-    const { currentUser, users, messages, sendMessage, listenForMessages, cleanupListener } = useStore();
+    const { currentUser, users, messages, sendMessage, listenForMessages, cleanupListener, markConversationAsRead } = useStore();
     const otherUsers = React.useMemo(() => users.filter(u => u.email !== currentUser?.email), [users, currentUser]);
     
     const [selectedUser, setSelectedUser] = React.useState<User | null>(null);
@@ -28,6 +28,7 @@ export default function MessagesPage() {
     const scrollAreaRef = React.useRef<HTMLDivElement>(null);
 
     const conversationId = selectedUser && currentUser ? getConversationId(currentUser.email, selectedUser.email) : null;
+    
     const conversationMessages = React.useMemo(() => {
         return conversationId ? messages[conversationId] || [] : [];
     }, [conversationId, messages]);
@@ -41,6 +42,12 @@ export default function MessagesPage() {
             }
         }
     }, [conversationId, listenForMessages, cleanupListener]);
+
+    React.useEffect(() => {
+        if (conversationId) {
+            markConversationAsRead(conversationId);
+        }
+    }, [conversationId, conversationMessages, markConversationAsRead]);
     
     React.useEffect(() => {
         if (scrollAreaRef.current) {
@@ -157,7 +164,7 @@ export default function MessagesPage() {
             </div>
             <ScrollArea className="flex-grow p-4" ref={scrollAreaRef}>
                 <div className="space-y-4">
-                    {conversationMessages.map(message => {
+                    {conversationMessages.map((message, index) => {
                         let messageTime = '';
                         if (message.timestamp) {
                            try {
@@ -167,7 +174,7 @@ export default function MessagesPage() {
                            }
                         }
                         return (
-                            <div key={message.id} className={`flex ${message.senderEmail === currentUser.email ? 'justify-end' : 'justify-start'}`}>
+                            <div key={`${message.id}-${index}`} className={`flex ${message.senderEmail === currentUser.email ? 'justify-end' : 'justify-start'}`}>
                                 <div className={`${message.senderEmail === currentUser.email ? 'bg-primary text-primary-foreground' : 'bg-muted'} p-3 rounded-lg max-w-md`}>
                                     <p>{message.text}</p>
                                     <p className={`text-xs mt-1 ${message.senderEmail === currentUser.email ? 'text-primary-foreground/70' : 'text-muted-foreground'} text-right`}>

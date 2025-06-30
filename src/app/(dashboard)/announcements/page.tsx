@@ -26,9 +26,15 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Megaphone, PlusCircle, Trash2 } from "lucide-react"
 
 export default function AnnouncementsPage() {
-  const { announcements, addAnnouncement, deleteAnnouncement, currentUser, users } = useStore();
+  const { announcements, addAnnouncement, deleteAnnouncement, currentUser, users, unreadAnnouncementsCount, markAnnouncementsAsRead } = useStore();
   const [isDialogOpen, setDialogOpen] = React.useState(false);
   const [newAnnouncementText, setNewAnnouncementText] = React.useState("");
+
+  React.useEffect(() => {
+    if (unreadAnnouncementsCount > 0) {
+      markAnnouncementsAsRead();
+    }
+  }, [unreadAnnouncementsCount, markAnnouncementsAsRead]);
 
   const canManageAnnouncements = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
 

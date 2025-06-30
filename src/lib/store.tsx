@@ -27,8 +27,6 @@ import {
   deleteItem,
   getUserProfile,
   createUserProfile,
-  getMessages,
-  addMessage,
 } from '@/lib/firebase/firestore';
 import { auth, db } from './firebase/config';
 import { collection, doc, writeBatch, query, orderBy, onSnapshot } from 'firebase/firestore';
@@ -59,6 +57,8 @@ type StoreState = {
   currentUser: User | null;
   loggedInUserEmail: string | null;
   isLoading: boolean;
+  unreadAnnouncementsCount: number;
+  unreadMessagesCount: number;
 };
 
 type StoreActions = {
@@ -89,6 +89,8 @@ type StoreActions = {
   sendMessage: (receiverEmail: string, text: string) => Promise<void>;
   listenForMessages: (conversationId: string) => void;
   cleanupListener: (conversationId: string) => void;
+  markAnnouncementsAsRead: () => void;
+  markConversationAsRead: (conversationId: string) => void;
 };
 
 const StoreContext = React.createContext<(StoreState & StoreActions) | null>(null);
@@ -100,6 +102,10 @@ export function useStore() {
   }
   return context;
 }
+
+const getConversationId = (email1: string, email2:string) => {
+    return [email1, email2].sort().join('--');
+};
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [malfunctions, setMalfunctions] = React.useState<Malfunction[]>([]);
@@ -115,6 +121,32 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [loggedInUserEmail, setLoggedInUserEmail] = React.useState<string | null>(null);
   const [isLoading, setIsLoading] = React.useState(true);
   const [messageListeners, setMessageListeners] = React.useState<Record<string, () => void>>({});
+  const [unreadAnnouncementsCount, setUnreadAnnouncementsCount] = React.useState(0);
+  const [unreadMessagesCount, setUnreadMessagesCount] = React.useState(0);
+
+  const calculateUnreadAnnouncements = React.useCallback((announcementsToCount: Announcement[], user: User | null) => {
+    if (!user) return 0;
+    const lastReadTimestamp = user.lastReadAnnouncementsTimestamp ? new Date(user.lastReadAnnouncementsTimestamp).getTime() : 0;
+    return announcementsToCount.filter(a => new Date(a.timestamp).getTime() > lastReadTimestamp).length;
+  }, []);
+
+  const calculateUnreadMessages = React.useCallback((allMessages: Record<string, Message[]>, user: User | null, allUsers: User[]) => {
+      if (!user) return 0;
+      let count = 0;
+      const otherUsers = allUsers.filter(u => u.email !== user.email);
+      for (const otherUser of otherUsers) {
+          const convId = getConversationId(user.email, otherUser.email);
+          const conversation = allMessages[convId];
+          if (conversation && conversation.length > 0) {
+              const lastMessage = conversation[conversation.length - 1];
+              const lastReadTimestamp = user.lastReadMessages?.[convId] ? new Date(user.lastReadMessages[convId]).getTime() : 0;
+              if (new Date(lastMessage.timestamp).getTime() > lastReadTimestamp) {
+                  count++;
+              }
+          }
+      }
+      return count;
+  }, []);
 
   React.useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (authUser) => {
@@ -187,6 +219,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               return parseTurkishDate(b.timestamp).getTime() - parseTurkishDate(a.timestamp).getTime();
           });
 
+          const sortedAnnouncements = loadedAnnouncements.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+
           setMalfunctions(loadedMalfunctions.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime()));
           setWorkOrders(loadedWorkOrders);
           setProductionEntries(sortedProductionEntries);
@@ -194,7 +228,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           setUsers(loadedUsers);
           setDepartments(loadedDepartments.sort((a, b) => a.name.localeCompare(b.name)));
           setCategories(loadedCategories.sort((a, b) => a.name.localeCompare(b.name)));
-          setAnnouncements(loadedAnnouncements.sort((a, b) => new Date(b.timestamp).getTime() - new Date(b.timestamp).getTime()));
+          setAnnouncements(sortedAnnouncements);
+          setUnreadAnnouncementsCount(calculateUnreadAnnouncements(sortedAnnouncements, userProfile));
 
         } else {
           setCurrentUser(null);
@@ -208,6 +243,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           setDepartments([]);
           setCategories([]);
           setAnnouncements([]);
+          setUnreadAnnouncementsCount(0);
+          setUnreadMessagesCount(0);
         }
       } catch (error) {
         console.error("Critical error during initial data load:", error);
@@ -222,13 +259,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setDepartments([]);
         setCategories([]);
         setAnnouncements([]);
+        setUnreadAnnouncementsCount(0);
+        setUnreadMessagesCount(0);
       } finally {
         setIsLoading(false);
       }
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [calculateUnreadAnnouncements]);
   
     // Recalculate machine status when malfunctions change
   React.useEffect(() => {
@@ -241,6 +280,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     })));
   }, [malfunctions]);
 
+  // Recalculate unread messages when messages or users change
+  React.useEffect(() => {
+    setUnreadMessagesCount(calculateUnreadMessages(messages, currentUser, users));
+  }, [messages, currentUser, users, calculateUnreadMessages]);
+
   // General cleanup for all message listeners on unmount/logout
   React.useEffect(() => {
     return () => {
@@ -248,11 +292,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setMessageListeners({});
     };
   }, []);
-
-
-  const getConversationId = (email1: string, email2:string) => {
-    return [email1, email2].sort().join('--');
-  };
   
   // ACTIONS
   const login = async (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => {
@@ -620,14 +659,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     const newAnnouncement = await addItem<Announcement>('announcements', newAnnouncementData);
     setAnnouncements(prev => [newAnnouncement, ...prev]);
+    setUnreadAnnouncementsCount(calculateUnreadAnnouncements([newAnnouncement, ...announcements], currentUser));
   };
 
   const deleteAnnouncement = async (announcementId: string) => {
       await deleteItem('announcements', announcementId);
-      setAnnouncements(prev => prev.filter(a => a.id !== announcementId));
+      const newAnnouncements = announcements.filter(a => a.id !== announcementId);
+      setAnnouncements(newAnnouncements);
+      setUnreadAnnouncementsCount(calculateUnreadAnnouncements(newAnnouncements, currentUser));
   };
   
-  const listenForMessages = (conversationId: string) => {
+  const listenForMessages = React.useCallback((conversationId: string) => {
     if (messageListeners[conversationId]) {
       return;
     }
@@ -643,9 +685,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
     
     setMessageListeners(prev => ({...prev, [conversationId]: unsubscribe }));
-  };
+  }, [messageListeners]);
   
-  const cleanupListener = (conversationId: string) => {
+  const cleanupListener = React.useCallback((conversationId: string) => {
       if (messageListeners[conversationId]) {
         messageListeners[conversationId](); // Unsubscribe
         setMessageListeners(prev => {
@@ -654,7 +696,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             return newListeners;
         });
       }
-  };
+  }, [messageListeners]);
 
   const sendMessage = async (receiverEmail: string, text: string) => {
     if (!currentUser) return;
@@ -664,10 +706,36 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         text,
         timestamp: new Date().toISOString(),
     };
-    // The listener will pick up the new message automatically.
-    // No need for optimistic updates.
-    await addMessage(conversationId, newMessageData);
+    await addItem( `conversations/${conversationId}/messages`, newMessageData);
   };
+  
+  const markAnnouncementsAsRead = React.useCallback(async () => {
+    if (!currentUser || !currentUser.id) return;
+    const newTimestamp = new Date().toISOString();
+    await updateItem('users', currentUser.id, { lastReadAnnouncementsTimestamp: newTimestamp });
+    setCurrentUser(prev => prev ? { ...prev, lastReadAnnouncementsTimestamp: newTimestamp } : null);
+    setUnreadAnnouncementsCount(0);
+  }, [currentUser]);
+
+  const markConversationAsRead = React.useCallback(async (conversationId: string) => {
+    if (!currentUser || !currentUser.id) return;
+
+    const newTimestamp = new Date().toISOString();
+    const lastRead = currentUser.lastReadMessages?.[conversationId];
+    
+    // Only update if the new timestamp is different to avoid unnecessary writes
+    if (lastRead === newTimestamp) return;
+
+    const updatedLastReadMessages = {
+      ...(currentUser.lastReadMessages || {}),
+      [conversationId]: newTimestamp,
+    };
+    
+    await updateItem('users', currentUser.id, { lastReadMessages: updatedLastReadMessages });
+    setCurrentUser(prev => prev ? { ...prev, lastReadMessages: updatedLastReadMessages } : null);
+    // Recalculation will be triggered by the currentUser state update via useEffect
+  }, [currentUser]);
+
 
   const value = {
     malfunctions,
@@ -682,6 +750,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     currentUser,
     loggedInUserEmail,
     isLoading,
+    unreadAnnouncementsCount,
+    unreadMessagesCount,
     login,
     logout,
     addMalfunction,
@@ -709,6 +779,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     sendMessage,
     listenForMessages,
     cleanupListener,
+    markAnnouncementsAsRead,
+    markConversationAsRead,
   };
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

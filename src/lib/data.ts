@@ -54,6 +54,8 @@ export type User = {
   role: "Admin" | "Yönetici" | "Operatör" | "Usta";
   lastLogin: string;
   assignedMachines: string[];
+  lastReadAnnouncementsTimestamp?: string;
+  lastReadMessages?: Record<string, string>; // conversationId -> ISO timestamp
 };
 
 export type Machine = {

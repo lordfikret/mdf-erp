@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useStore } from "@/lib/store";
 import {
   LayoutDashboard,
   Cog,
@@ -16,6 +17,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton } from "@/components/ui/sidebar";
+import { Badge } from "@/components/ui/badge";
 
 const allLinks = [
   {
@@ -67,17 +69,35 @@ const allLinks = [
 
 export function MainNav({ className }: { className?: string }) {
   const pathname = usePathname();
+  const { unreadMessagesCount, unreadAnnouncementsCount } = useStore();
 
   return (
     <SidebarMenu className={cn("w-full", className)}>
       {allLinks.map((link) => {
         const isActive = pathname.startsWith(link.href) && (link.href !== "/dashboard" || pathname === "/dashboard");
+        const isMessages = link.name === "Mesajlar";
+        const isAnnouncements = link.name === "Duyurular";
+        const messageBadge = isMessages && unreadMessagesCount > 0;
+        const announcementBadge = isAnnouncements && unreadAnnouncementsCount > 0;
+
         return (
           <SidebarMenuItem key={link.name}>
             <SidebarMenuButton asChild isActive={isActive}>
-              <Link href={link.href}>
-                <link.icon />
-                <span>{link.name}</span>
+              <Link href={link.href} className="flex items-center justify-between w-full">
+                <div className="flex items-center gap-2">
+                  <link.icon />
+                  <span>{link.name}</span>
+                </div>
+                {messageBadge && (
+                  <Badge className="h-5 w-5 p-0 flex items-center justify-center rounded-full">
+                    {unreadMessagesCount}
+                  </Badge>
+                )}
+                {announcementBadge && (
+                   <Badge className="h-5 w-5 p-0 flex items-center justify-center rounded-full">
+                    {unreadAnnouncementsCount}
+                  </Badge>
+                )}
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
