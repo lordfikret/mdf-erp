@@ -30,8 +30,9 @@ import {
   getMessages,
   addMessage,
 } from '@/lib/firebase/firestore';
-import { auth, db } from './firebase/config';
+import { auth, db, storage } from './firebase/config';
 import { collection, doc, writeBatch } from 'firebase/firestore';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 
 // Re-export types for use in components
 export type Malfunction = MalfunctionType;
@@ -78,6 +79,7 @@ type StoreActions = {
   updateUser: (uid: string, updatedData: { name: string; role: User['role'] }) => Promise<void>;
   updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string }>;
   updateUserMachineAuth: (userId: string, assignedMachines: string[]) => Promise<void>;
+  updateUserProfilePicture: (file: File) => Promise<{ success: boolean; error?: string }>;
   addCategory: (newCategoryData: Omit<Category, 'id'>) => Promise<void>;
   deleteCategory: (category: CategoryType) => Promise<{ success: boolean; error?: string }>;
   addDepartment: (newDepartmentData: Omit<Department, 'id'>) => Promise<void>;
@@ -325,21 +327,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         };
 
         const finalEntryData = { ...newEntryData, workOrderId: activeWorkOrder.id };
-        const newEntryForState: ProductionEntry = {
-            ...finalEntryData,
-            id: 'temp-' + Date.now(), // temporary id for local state
-        };
         
-        setProductionEntries(prev => [newEntryForState, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
-        
-        setWorkOrders(prevWorkOrders => {
-          return prevWorkOrders.map(order => {
-              if (order.id === activeWorkOrder.id) {
-                  return { ...order, ...workOrderUpdates };
-              }
-              return order;
-          });
-        });
+        // Update local state first for immediate UI feedback
+        const newWorkOrders = workOrders.map(order => 
+            order.id === activeWorkOrder.id ? { ...order, ...workOrderUpdates } : order
+        );
+        setWorkOrders(newWorkOrders);
+        currentWorkOrders = newWorkOrders; // Update for batch
         
         const batch = writeBatch(db);
         const workOrderRef = doc(db, "workOrders", activeWorkOrder.id);
@@ -347,14 +341,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         
         const productionEntryRef = doc(collection(db, "productionEntries"));
         batch.set(productionEntryRef, finalEntryData);
+        
+        const newEntryForState: ProductionEntry = {
+            ...finalEntryData,
+            id: productionEntryRef.id,
+        };
+        setProductionEntries(prev => [newEntryForState, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
 
         await batch.commit();
 
-        setProductionEntries(prev => prev.map(p => p.id === newEntryForState.id ? {...p, id: productionEntryRef.id} : p));
-
     } 
     else {
-        const newEntry = await addItem<ProductionEntry>('productionEntries', newEntryData);
+        const newEntry = await addItem<ProductionEntry>('productionEntries', { ...newEntryData });
         setProductionEntries(prev => [newEntry, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
     }
   };
@@ -375,10 +373,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     
     const machineToAdd: Machine = {
       id: newMachineFromDb.id,
-      name: newMachineData.name,
-      department: newMachineData.department,
-      status: newMachineData.status,
-      activity: newMachineData.activity,
+      ...newMachineData,
     };
 
     setMachines(prev => [machineToAdd, ...prev]);
@@ -464,6 +459,33 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const updateUserMachineAuth = async (userId: string, assignedMachines: string[]) => {
       await updateItem('users', userId, { assignedMachines });
       setUsers(prev => prev.map(u => u.id === userId ? { ...u, assignedMachines } : u));
+  };
+
+  const updateUserProfilePicture = async (file: File) => {
+    if (!currentUser || !currentUser.id) {
+        return { success: false, error: "Kullanıcı bulunamadı." };
+    }
+    if (!file.type.startsWith('image/')) {
+        return { success: false, error: "Lütfen bir resim dosyası seçin." };
+    }
+
+    const storageRef = ref(storage, `profile-pictures/${currentUser.id}`);
+    
+    try {
+        await uploadBytes(storageRef, file);
+        const downloadURL = await getDownloadURL(storageRef);
+
+        await updateItem('users', currentUser.id, { avatar: downloadURL });
+        
+        const updatedUser = { ...currentUser, avatar: downloadURL };
+        setCurrentUser(updatedUser);
+        setUsers(prevUsers => prevUsers.map(u => u.id === currentUser.id ? updatedUser : u));
+
+        return { success: true };
+    } catch (error) {
+        console.error("Error uploading profile picture: ", error);
+        return { success: false, error: "Profil resmi yüklenirken bir hata oluştu." };
+    }
   };
   
   const addCategory = async (data: Omit<Category, 'id'>) => {
@@ -595,6 +617,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateUser,
     updatePassword,
     updateUserMachineAuth,
+    updateUserProfilePicture,
     addCategory,
     deleteCategory,
     addDepartment,
