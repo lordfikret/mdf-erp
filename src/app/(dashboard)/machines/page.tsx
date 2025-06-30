@@ -34,7 +34,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
@@ -50,13 +49,25 @@ export default function MachinesPage() {
   // Add Dialog State
   const [isAddDialogOpen, setAddDialogOpen] = React.useState(false);
   const [newMachineName, setNewMachineName] = React.useState("");
+  const [newMachineCategory, setNewMachineCategory] = React.useState<Department['category'] | "">("");
   const [newMachineDepartment, setNewMachineDepartment] = React.useState("");
 
   // Edit Dialog State
   const [isEditDialogOpen, setEditDialogOpen] = React.useState(false);
   const [editingMachine, setEditingMachine] = React.useState<Machine | null>(null);
   const [editedMachineName, setEditedMachineName] = React.useState("");
+  const [editedMachineCategory, setEditedMachineCategory] = React.useState<Department['category'] | "">("");
   const [editedMachineDepartment, setEditedMachineDepartment] = React.useState("");
+
+  const departmentsForNewMachine = React.useMemo(() => {
+    if (!newMachineCategory) return [];
+    return departments.filter(d => d.category === newMachineCategory).sort((a,b) => a.name.localeCompare(b.name));
+  }, [departments, newMachineCategory]);
+  
+  const departmentsForEditedMachine = React.useMemo(() => {
+    if (!editedMachineCategory) return [];
+    return departments.filter(d => d.category === editedMachineCategory).sort((a,b) => a.name.localeCompare(b.name));
+  }, [departments, editedMachineCategory]);
   
   const handleSaveNewMachine = async () => {
     if (!newMachineName || !newMachineDepartment) {
@@ -70,13 +81,16 @@ export default function MachinesPage() {
     await addMachine(newMachine);
     setAddDialogOpen(false);
     setNewMachineName("");
+    setNewMachineCategory("");
     setNewMachineDepartment("");
   };
 
   const handleOpenEditDialog = (machine: Machine) => {
     if (!machine.id) return;
+    const machineDept = departments.find(d => d.name === machine.department);
     setEditingMachine(machine);
     setEditedMachineName(machine.name);
+    setEditedMachineCategory(machineDept?.category || "");
     setEditedMachineDepartment(machine.department);
     setEditDialogOpen(true);
   };
@@ -130,9 +144,6 @@ export default function MachinesPage() {
     return groups;
   }, [machines, departments]);
 
-  const departments9mm = React.useMemo(() => departments.filter(d => d.category === '9mm').sort((a,b) => a.name.localeCompare(b.name)), [departments]);
-  const departments556mm = React.useMemo(() => departments.filter(d => d.category === '5.56mm').sort((a,b) => a.name.localeCompare(b.name)), [departments]);
-
   return (
     <>
       <div className="flex flex-col gap-8">
@@ -164,23 +175,33 @@ export default function MachinesPage() {
                   </Label>
                   <Input id="name" value={newMachineName} onChange={(e) => setNewMachineName(e.target.value)} placeholder="örn: CUP 9MM" className="col-span-3" />
                 </div>
+                 <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="category" className="text-right">
+                      Kategori
+                    </Label>
+                    <Select value={newMachineCategory} onValueChange={(value) => {
+                      setNewMachineCategory(value as Department['category']);
+                      setNewMachineDepartment("");
+                    }}>
+                        <SelectTrigger className="col-span-3">
+                            <SelectValue placeholder="Kategori Seçin" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="9mm">9mm</SelectItem>
+                            <SelectItem value="5.56mm">5.56mm</SelectItem>
+                        </SelectContent>
+                    </Select>
+                  </div>
                 <div className="grid grid-cols-4 items-center gap-4">
                   <Label htmlFor="department" className="text-right">
                     Bölüm
                   </Label>
-                  <Select value={newMachineDepartment} onValueChange={setNewMachineDepartment}>
+                  <Select value={newMachineDepartment} onValueChange={setNewMachineDepartment} disabled={!newMachineCategory}>
                       <SelectTrigger className="col-span-3">
-                          <SelectValue placeholder="Bölüm Seçin" />
+                          <SelectValue placeholder={newMachineCategory ? "Bölüm Seçin" : "Önce kategori seçin"} />
                       </SelectTrigger>
                       <SelectContent>
-                          <SelectGroup>
-                              <SelectLabel>9mm</SelectLabel>
-                              {departments9mm.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
-                          </SelectGroup>
-                          <SelectGroup>
-                              <SelectLabel>5.56mm</SelectLabel>
-                              {departments556mm.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
-                          </SelectGroup>
+                          {departmentsForNewMachine.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
                       </SelectContent>
                   </Select>
                 </div>
@@ -194,6 +215,7 @@ export default function MachinesPage() {
 
         <Accordion type="multiple" defaultValue={['9mm', '5.56mm']} className="w-full space-y-6">
             {Object.entries(groupedMachines).map(([category, departmentList]) => (
+              Object.keys(departmentList).length > 0 && (
                 <AccordionItem value={category} key={category} className="border-none">
                     <AccordionTrigger className="text-2xl font-bold p-0 hover:no-underline">
                         {category.toUpperCase()}
@@ -277,6 +299,7 @@ export default function MachinesPage() {
                         </Accordion>
                     </AccordionContent>
                 </AccordionItem>
+              )
             ))}
         </Accordion>
       </div>
@@ -297,22 +320,32 @@ export default function MachinesPage() {
                     <Input id="edit-name" value={editedMachineName} onChange={(e) => setEditedMachineName(e.target.value)} className="col-span-3" />
                 </div>
                 <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="edit-category" className="text-right">
+                        Kategori
+                    </Label>
+                    <Select value={editedMachineCategory} onValueChange={(value) => {
+                        setEditedMachineCategory(value as Department['category']);
+                        setEditedMachineDepartment("");
+                    }}>
+                        <SelectTrigger className="col-span-3">
+                            <SelectValue placeholder="Kategori Seçin" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="9mm">9mm</SelectItem>
+                            <SelectItem value="5.56mm">5.56mm</SelectItem>
+                        </SelectContent>
+                    </Select>
+                </div>
+                <div className="grid grid-cols-4 items-center gap-4">
                     <Label htmlFor="edit-department" className="text-right">
                         Bölüm
                     </Label>
-                    <Select value={editedMachineDepartment} onValueChange={setEditedMachineDepartment}>
+                    <Select value={editedMachineDepartment} onValueChange={setEditedMachineDepartment} disabled={!editedMachineCategory}>
                         <SelectTrigger className="col-span-3">
-                            <SelectValue placeholder="Bölüm Seçin" />
+                            <SelectValue placeholder={editedMachineCategory ? "Bölüm Seçin" : "Önce kategori seçin"} />
                         </SelectTrigger>
                         <SelectContent>
-                           <SelectGroup>
-                              <SelectLabel>9mm</SelectLabel>
-                              {departments9mm.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
-                          </SelectGroup>
-                          <SelectGroup>
-                              <SelectLabel>5.56mm</SelectLabel>
-                              {departments556mm.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
-                          </SelectGroup>
+                            {departmentsForEditedMachine.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
                         </SelectContent>
                     </Select>
                 </div>
