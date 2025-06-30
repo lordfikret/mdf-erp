@@ -7,6 +7,8 @@ import { MainNav } from "@/components/main-nav";
 import { ThemeToggle } from "@/components/theme-toggle";
 import {
   Sidebar,
+  SidebarContent,
+  SidebarHeader,
   SidebarInset,
   SidebarProvider,
 } from "@/components/ui/sidebar";
@@ -34,14 +36,16 @@ export default function DashboardLayout({
     // Show a loading skeleton for the whole page while we fetch data from Firestore.
     return (
       <div className="flex min-h-screen">
-        <div className="hidden md:flex flex-col w-64 p-4 border-r bg-muted/30">
-          <Skeleton className="h-8 w-3/4 mb-10 ml-4" />
-          <div className="space-y-2">
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
+        <div className="hidden md:flex flex-col w-64 border-r bg-muted/30">
+          <div className="flex items-center justify-center p-4 border-b h-[65px]">
+            <Skeleton className="h-8 w-3/4" />
+          </div>
+          <div className="p-4 space-y-1">
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
           </div>
         </div>
         <div className="flex-1">
@@ -77,19 +81,19 @@ export default function DashboardLayout({
   return (
     <SidebarProvider>
       <Sidebar>
-        <div className="flex flex-col h-full">
-          <div className="p-4 flex items-center justify-center">
-            <Image
-              src="https://placehold.co/150x35.png"
-              data-ai-hint="logo"
-              alt="Medefence Logo"
-              width={150}
-              height={35}
-              priority
-            />
-          </div>
+        <SidebarHeader className="flex items-center justify-center p-4 border-b h-[65px]">
+          <Image
+            src="https://placehold.co/150x35.png"
+            data-ai-hint="logo"
+            alt="Medefence Logo"
+            width={150}
+            height={35}
+            priority
+          />
+        </SidebarHeader>
+        <SidebarContent>
           <MainNav className="p-4" />
-        </div>
+        </SidebarContent>
       </Sidebar>
       <SidebarInset>
         <header className="sticky top-0 z-10 w-full bg-background/95 backdrop-blur-sm">

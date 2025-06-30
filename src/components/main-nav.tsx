@@ -1,4 +1,3 @@
-
 "use client";
 
 import * as React from "react";
@@ -17,8 +16,8 @@ import {
   Shield,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
 import { useStore, type PermissionKey } from "@/lib/store";
+import { SidebarMenu, SidebarMenuItem, SidebarMenuButton } from "@/components/ui/sidebar";
 
 const allLinks = [
   {
@@ -93,23 +92,20 @@ export function MainNav({ className }: { className?: string }) {
   }, [currentUserPermissions]);
 
   return (
-    <nav className={cn("flex flex-col gap-2", className)}>
+    <SidebarMenu className={cn("w-full", className)}>
       {visibleLinks.map((link) => {
         const isActive = pathname.startsWith(link.href) && (link.href !== "/dashboard" || pathname === "/dashboard");
         return (
-          <Button
-            key={link.name}
-            variant={isActive ? "secondary" : "ghost"}
-            className="justify-start"
-            asChild
-          >
-            <Link href={link.href}>
-              <link.icon className="mr-2 h-4 w-4" />
-              {link.name}
-            </Link>
-          </Button>
+          <SidebarMenuItem key={link.name}>
+            <SidebarMenuButton asChild isActive={isActive}>
+              <Link href={link.href}>
+                <link.icon />
+                <span>{link.name}</span>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
         );
       })}
-    </nav>
+    </SidebarMenu>
   );
 }
