@@ -125,7 +125,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     unreadMessagesCount: 0,
   });
   
-  const [messageListeners, setMessageListeners] = React.useState<Record<string, () => void>>({});
+  const messageListenersRef = React.useRef<Record<string, () => void>>({});
 
   const calculateUnreadAnnouncements = React.useCallback((announcementsToCount: Announcement[], user: User | null) => {
     if (!user) return 0;
@@ -318,10 +318,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // General cleanup for all message listeners on unmount/logout
   React.useEffect(() => {
     return () => {
-      Object.values(messageListeners).forEach(unsub => unsub());
-      setMessageListeners({});
+      Object.values(messageListenersRef.current).forEach(unsub => unsub());
+      messageListenersRef.current = {};
     };
-  }, [messageListeners]);
+  }, []);
   
   // ACTIONS
   const login = React.useCallback(async (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => {
@@ -721,7 +721,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [state.currentUser, calculateUnreadAnnouncements]);
   
   const listenForMessages = React.useCallback((conversationId: string) => {
-    if (messageListeners[conversationId]) {
+    if (messageListenersRef.current[conversationId]) {
       return;
     }
     const messagesRef = collection(db, `conversations/${conversationId}/messages`);
@@ -737,19 +737,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       console.error(`Error listening to conversation ${conversationId}:`, error);
     });
     
-    setMessageListeners(prev => ({...prev, [conversationId]: unsubscribe }));
-  }, [messageListeners]);
+    messageListenersRef.current[conversationId] = unsubscribe;
+  }, []);
   
   const cleanupListener = React.useCallback((conversationId: string) => {
-      if (messageListeners[conversationId]) {
-        messageListeners[conversationId](); // Unsubscribe
-        setMessageListeners(prev => {
-            const newListeners = { ...prev };
-            delete newListeners[conversationId];
-            return newListeners;
-        });
+      if (messageListenersRef.current[conversationId]) {
+        messageListenersRef.current[conversationId](); // Unsubscribe
+        delete messageListenersRef.current[conversationId];
       }
-  }, [messageListeners]);
+  }, []);
 
   const sendMessage = React.useCallback(async (receiverEmail: string, text: string) => {
     if (!state.currentUser) return;
@@ -791,7 +787,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }));
   }, [state.currentUser]);
 
-  const actions: StoreActions = {
+  const actions = React.useMemo(() => ({
     login,
     logout,
     addMalfunction,
@@ -821,7 +817,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     cleanupListener,
     markAnnouncementsAsRead,
     markConversationAsRead,
-  };
+  }), [
+    login, logout, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, 
+    addWorkOrder, updateWorkOrderStatus, addProductionEntry, updateProductionEntry, addMachine, 
+    updateMachine, deleteMachine, addUser, updateUser, updatePassword, updateUserMachineAuth, 
+    addCategory, deleteCategory, addDepartment, updateDepartment, deleteDepartment, 
+    addAnnouncement, deleteAnnouncement, sendMessage, listenForMessages, cleanupListener, 
+    markAnnouncementsAsRead, markConversationAsRead
+  ]);
 
   const contextValue = React.useMemo(() => ({
       ...state,
