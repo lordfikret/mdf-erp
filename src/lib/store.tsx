@@ -108,21 +108,28 @@ const getConversationId = (email1: string, email2:string) => {
 };
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
-  const [malfunctions, setMalfunctions] = React.useState<Malfunction[]>([]);
-  const [workOrders, setWorkOrders] = React.useState<WorkOrder[]>([]);
-  const [productionEntries, setProductionEntries] = React.useState<ProductionEntry[]>([]);
-  const [machines, setMachines] = React.useState<Machine[]>([]);
-  const [users, setUsers] = React.useState<User[]>([]);
-  const [departments, setDepartments] = React.useState<Department[]>([]);
-  const [categories, setCategories] = React.useState<Category[]>([]);
-  const [announcements, setAnnouncements] = React.useState<Announcement[]>([]);
-  const [messages, setMessages] = React.useState<Record<string, Message[]>>({});
-  const [currentUser, setCurrentUser] = React.useState<User | null>(null);
-  const [loggedInUserEmail, setLoggedInUserEmail] = React.useState<string | null>(null);
-  const [isLoading, setIsLoading] = React.useState(true);
+  const [state, setState] = React.useState<StoreState>({
+    malfunctions: [],
+    workOrders: [],
+    productionEntries: [],
+    machines: [],
+    users: [],
+    departments: [],
+    categories: [],
+    announcements: [],
+    messages: {},
+    currentUser: null,
+    loggedInUserEmail: null,
+    isLoading: true,
+    unreadAnnouncementsCount: 0,
+    unreadMessagesCount: 0,
+  });
+  
   const [messageListeners, setMessageListeners] = React.useState<Record<string, () => void>>({});
-  const [unreadAnnouncementsCount, setUnreadAnnouncementsCount] = React.useState(0);
-  const [unreadMessagesCount, setUnreadMessagesCount] = React.useState(0);
+
+  const setStateAndKeepListeners = React.useCallback((newState: Partial<StoreState>) => {
+    setState(prevState => ({...prevState, ...newState}));
+  }, []);
 
   const calculateUnreadAnnouncements = React.useCallback((announcementsToCount: Announcement[], user: User | null) => {
     if (!user) return 0;
@@ -140,7 +147,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           if (conversation && conversation.length > 0) {
               const lastMessage = conversation[conversation.length - 1];
               const lastReadTimestamp = user.lastReadMessages?.[convId] ? new Date(user.lastReadMessages[convId]).getTime() : 0;
-              if (new Date(lastMessage.timestamp).getTime() > lastReadTimestamp) {
+              if (lastMessage && lastMessage.timestamp && new Date(lastMessage.timestamp).getTime() > lastReadTimestamp) {
                   count++;
               }
           }
@@ -151,7 +158,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (authUser) => {
       try {
-        setIsLoading(true);
+        setStateAndKeepListeners({ isLoading: true });
         if (authUser) {
           let userProfile = await getUserProfile(authUser.uid);
           
@@ -175,9 +182,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               await createUserProfile(authUser.uid, newUserProfileData);
               userProfile = await getUserProfile(authUser.uid);
           }
-          
-          setCurrentUser(userProfile);
-          setLoggedInUserEmail(authUser.email);
           
           const [
             loadedMalfunctions,
@@ -220,70 +224,90 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           });
 
           const sortedAnnouncements = loadedAnnouncements.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+          
+          const malfunctioningMachineNames = new Set(
+            loadedMalfunctions.filter(m => m.status === 'Açık').map(m => m.machine)
+          );
+          const finalMachines = loadedMachines.map(m => ({
+              ...m,
+              status: malfunctioningMachineNames.has(m.name) ? "Bakımda" : "Aktif",
+          }));
 
-          setMalfunctions(loadedMalfunctions.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime()));
-          setWorkOrders(loadedWorkOrders);
-          setProductionEntries(sortedProductionEntries);
-          setMachines(loadedMachines);
-          setUsers(loadedUsers);
-          setDepartments(loadedDepartments.sort((a, b) => a.name.localeCompare(b.name)));
-          setCategories(loadedCategories.sort((a, b) => a.name.localeCompare(b.name)));
-          setAnnouncements(sortedAnnouncements);
-          setUnreadAnnouncementsCount(calculateUnreadAnnouncements(sortedAnnouncements, userProfile));
+          setStateAndKeepListeners({
+            currentUser: userProfile,
+            loggedInUserEmail: authUser.email,
+            malfunctions: loadedMalfunctions.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime()),
+            workOrders: loadedWorkOrders,
+            productionEntries: sortedProductionEntries,
+            machines: finalMachines,
+            users: loadedUsers,
+            departments: loadedDepartments.sort((a, b) => a.name.localeCompare(b.name)),
+            categories: loadedCategories.sort((a, b) => a.name.localeCompare(b.name)),
+            announcements: sortedAnnouncements,
+            unreadAnnouncementsCount: calculateUnreadAnnouncements(sortedAnnouncements, userProfile),
+          });
 
         } else {
-          setCurrentUser(null);
-          setLoggedInUserEmail(null);
-          // Clear data on logout
-          setMalfunctions([]);
-          setWorkOrders([]);
-          setProductionEntries([]);
-          setMachines([]);
-          setUsers([]);
-          setDepartments([]);
-          setCategories([]);
-          setAnnouncements([]);
-          setUnreadAnnouncementsCount(0);
-          setUnreadMessagesCount(0);
+          setStateAndKeepListeners({
+            currentUser: null,
+            loggedInUserEmail: null,
+            malfunctions: [],
+            workOrders: [],
+            productionEntries: [],
+            machines: [],
+            users: [],
+            departments: [],
+            categories: [],
+            announcements: [],
+            unreadAnnouncementsCount: 0,
+            unreadMessagesCount: 0,
+            messages: {}
+          });
         }
       } catch (error) {
         console.error("Critical error during initial data load:", error);
-        // Reset to a clean, logged-out state on any critical failure
-        setCurrentUser(null);
-        setLoggedInUserEmail(null);
-        setMalfunctions([]);
-        setWorkOrders([]);
-        setProductionEntries([]);
-        setMachines([]);
-        setUsers([]);
-        setDepartments([]);
-        setCategories([]);
-        setAnnouncements([]);
-        setUnreadAnnouncementsCount(0);
-        setUnreadMessagesCount(0);
+        setStateAndKeepListeners({
+            currentUser: null,
+            loggedInUserEmail: null,
+            malfunctions: [],
+            workOrders: [],
+            productionEntries: [],
+            machines: [],
+            users: [],
+            departments: [],
+            categories: [],
+            announcements: [],
+            unreadAnnouncementsCount: 0,
+            unreadMessagesCount: 0,
+            messages: {}
+        });
       } finally {
-        setIsLoading(false);
+        setStateAndKeepListeners({ isLoading: false });
       }
     });
 
     return () => unsubscribe();
-  }, [calculateUnreadAnnouncements]);
-  
-    // Recalculate machine status when malfunctions change
+  }, [calculateUnreadAnnouncements, setStateAndKeepListeners]);
+
+  React.useEffect(() => {
+    setState(prevState => ({
+        ...prevState,
+        unreadMessagesCount: calculateUnreadMessages(prevState.messages, prevState.currentUser, prevState.users)
+    }));
+  }, [state.messages, state.currentUser, state.users, calculateUnreadMessages]);
+
   React.useEffect(() => {
     const malfunctioningMachineNames = new Set(
-        malfunctions.filter(m => m.status === 'Açık').map(m => m.machine)
+        state.malfunctions.filter(m => m.status === 'Açık').map(m => m.machine)
     );
-    setMachines(prevMachines => prevMachines.map(m => ({
+    setState(prevState => ({
+      ...prevState,
+      machines: prevState.machines.map(m => ({
         ...m,
         status: malfunctioningMachineNames.has(m.name) ? "Bakımda" : "Aktif",
-    })));
-  }, [malfunctions]);
-
-  // Recalculate unread messages when messages or users change
-  React.useEffect(() => {
-    setUnreadMessagesCount(calculateUnreadMessages(messages, currentUser, users));
-  }, [messages, currentUser, users, calculateUnreadMessages]);
+      }))
+    }));
+  }, [state.malfunctions]);
 
   // General cleanup for all message listeners on unmount/logout
   React.useEffect(() => {
@@ -313,32 +337,35 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
   
   const addMalfunction = React.useCallback(async (data: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
-    if (!currentUser) throw new Error("User not logged in");
+    if (!state.currentUser) throw new Error("User not logged in");
     const newMalfunctionData = {
       ...data,
       openDate: new Date().toLocaleString('tr-TR'),
-      reporter: currentUser.name,
+      reporter: state.currentUser.name,
       status: 'Açık' as 'Açık',
       closeDate: null,
     };
     const newMalfunction = await addItem<Malfunction>('malfunctions', newMalfunctionData);
-    setMalfunctions(prev => [newMalfunction, ...prev].sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime()));
-  }, [currentUser]);
+    setState(prev => ({
+      ...prev,
+      malfunctions: [newMalfunction, ...prev.malfunctions].sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime())
+    }));
+  }, [state.currentUser]);
 
   const updateMalfunction = React.useCallback(async (id: string, updates: Partial<Omit<Malfunction, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => {
     await updateItem('malfunctions', id, updates);
-    setMalfunctions(prev => prev.map(m => m.id === id ? { ...m, ...updates } as Malfunction : m));
+    setState(prev => ({ ...prev, malfunctions: prev.malfunctions.map(m => m.id === id ? { ...m, ...updates } as Malfunction : m) }));
   }, []);
 
   const updateMalfunctionStatus = React.useCallback(async (id: string, status: 'Açık' | 'Kapalı') => {
     const updates = { status, closeDate: status === 'Kapalı' ? new Date().toLocaleString('tr-TR') : null };
     await updateItem('malfunctions', id, updates);
-    setMalfunctions(prev => prev.map(m => m.id === id ? { ...m, ...updates } : m));
+    setState(prev => ({ ...prev, malfunctions: prev.malfunctions.map(m => m.id === id ? { ...m, ...updates } : m) }));
   }, []);
 
   const deleteMalfunction = React.useCallback(async (malfunctionId: string) => {
       await deleteItem('malfunctions', malfunctionId);
-      setMalfunctions(prev => prev.filter(m => m.id !== malfunctionId));
+      setState(prev => ({ ...prev, malfunctions: prev.malfunctions.filter(m => m.id !== malfunctionId)}));
   }, []);
   
   const addWorkOrder = React.useCallback(async (data: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status'>) => {
@@ -349,11 +376,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       status: 'Bekliyor' as 'Bekliyor',
     };
     const newOrder = await addItem<WorkOrder>('workOrders', newOrderData);
-    setWorkOrders(prev => [newOrder, ...prev]);
+    setState(prev => ({ ...prev, workOrders: [newOrder, ...prev.workOrders] }));
   }, []);
 
   const updateWorkOrderStatus = React.useCallback(async (orderId: string, status: WorkOrder['status']) => {
-      const order = workOrders.find(o => o.id === orderId);
+      const order = state.workOrders.find(o => o.id === orderId);
       if (!order) return;
       
       const updates: Partial<WorkOrder> = { status };
@@ -365,28 +392,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       
       await updateItem('workOrders', orderId, updates);
-      setWorkOrders(prev => prev.map(o => o.id === orderId ? { ...o, ...updates } as WorkOrder : o));
-  }, [workOrders]);
+      setState(prev => ({ ...prev, workOrders: prev.workOrders.map(o => o.id === orderId ? { ...o, ...updates } as WorkOrder : o) }));
+  }, [state.workOrders]);
   
   const addProductionEntry = React.useCallback(async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'>) => {
-    if (!currentUser) throw new Error("User not logged in");
+    if (!state.currentUser) throw new Error("User not logged in");
     
     const finalEntryData = {
         ...data,
         timestamp: new Date().toLocaleString('tr-TR'),
-        operator: currentUser.name,
+        operator: state.currentUser.name,
     };
 
     const newEntry = await addItem<ProductionEntry>('productionEntries', finalEntryData);
-    setProductionEntries(prev => [newEntry, ...prev].sort((a, b) => parseTurkishDate(b.timestamp).getTime() - parseTurkishDate(a.timestamp).getTime()));
+    setState(prev => ({ ...prev, productionEntries: [newEntry, ...prev.productionEntries].sort((a, b) => parseTurkishDate(b.timestamp).getTime() - parseTurkishDate(a.timestamp).getTime()) }));
 
-    const machine = machines.find(m => m.name === data.machine);
+    const machine = state.machines.find(m => m.name === data.machine);
     if (!machine) {
         console.error("Machine not found for production entry:", data.machine);
         return;
     }
     
-    const activeWorkOrder = [...workOrders]
+    const activeWorkOrder = [...state.workOrders]
         .filter(o => o.department === machine.department && (o.status === 'Devam Ediyor' || o.status === 'Bekliyor'))
         .sort((a, b) => a.status === 'Devam Ediyor' ? -1 : 1)
         [0];
@@ -416,19 +443,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         
         await updateItem('workOrders', activeWorkOrder.id, workOrderUpdates);
 
-        setWorkOrders(currentWorkOrders => 
-            currentWorkOrders.map(order => 
+        setState(prev => ({
+            ...prev,
+            workOrders: prev.workOrders.map(order => 
                 order.id === activeWorkOrder.id ? { ...order, ...workOrderUpdates } : order
             )
-        );
+        }));
     }
-  }, [currentUser, machines, workOrders]);
+  }, [state.currentUser, state.machines, state.workOrders]);
 
   const updateProductionEntry = React.useCallback(async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {
-      const entryToUpdate = productionEntries.find(e => e.id === entryId);
+      const entryToUpdate = state.productionEntries.find(e => e.id === entryId);
       if (!entryToUpdate) return;
   
-      const machine = machines.find(m => m.name === entryToUpdate.machine);
+      const machine = state.machines.find(m => m.name === entryToUpdate.machine);
       if (!machine || !machine.outputTypes || machine.outputTypes.length === 0) {
           console.error("Cannot update entry, machine or its outputTypes not found.");
           return;
@@ -452,7 +480,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       let updatedWorkOrderInState: WorkOrder | null = null;
   
       if (primaryDiff !== 0 || otherMetricsDiff !== 0) {
-          const activeWorkOrder = [...workOrders]
+          const activeWorkOrder = [...state.workOrders]
               .filter(o => o.department === machine.department && o.status !== 'Tamamlandı')
               .sort((a, b) => a.status === 'Devam Ediyor' ? -1 : 1)[0];
   
@@ -479,17 +507,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
   
       await batch.commit();
-  
-      setProductionEntries(prev => prev
+      
+      const finalUpdatedWorkOrder = updatedWorkOrderInState;
+      setState(prev => ({
+        ...prev,
+        productionEntries: prev.productionEntries
           .map(entry => entry.id === entryId ? { ...entry, ...updatedData } as ProductionEntry : entry)
-          .sort((a, b) => parseTurkishDate(b.timestamp).getTime() - parseTurkishDate(a.timestamp).getTime())
-      );
-  
-      if (updatedWorkOrderInState) {
-          const finalUpdatedWorkOrder = updatedWorkOrderInState;
-          setWorkOrders(prev => prev.map(wo => wo.id === finalUpdatedWorkOrder.id ? finalUpdatedWorkOrder : wo));
-      }
-  }, [productionEntries, machines, workOrders]);
+          .sort((a, b) => parseTurkishDate(b.timestamp).getTime() - parseTurkishDate(a.timestamp).getTime()),
+        ...(finalUpdatedWorkOrder && {
+          workOrders: prev.workOrders.map(wo => wo.id === finalUpdatedWorkOrder!.id ? finalUpdatedWorkOrder : wo)
+        })
+      }));
+  }, [state.productionEntries, state.machines, state.workOrders]);
 
   const addMachine = React.useCallback(async (data: Omit<Machine, 'id' | 'activity' | 'status'>) => {
     const newMachineData = {
@@ -506,17 +535,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       ...newMachineData,
     };
 
-    setMachines(prev => [machineToAdd, ...prev]);
+    setState(prev => ({ ...prev, machines: [machineToAdd, ...prev.machines]}));
   }, []);
   
   const updateMachine = React.useCallback(async (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => {
     await updateItem('machines', machineId, updates);
-    setMachines(prev => prev.map(m => m.id === machineId ? { ...m, ...updates } as Machine : m));
+    setState(prev => ({ ...prev, machines: prev.machines.map(m => m.id === machineId ? { ...m, ...updates } as Machine : m) }));
   }, []);
 
   const deleteMachine = React.useCallback(async (machineId: string) => {
       await deleteItem('machines', machineId);
-      setMachines(prev => prev.filter(m => m.id !== machineId));
+      setState(prev => ({ ...prev, machines: prev.machines.filter(m => m.id !== machineId) }));
   }, []);
 
   const addUser = React.useCallback(async (data: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => {
@@ -534,8 +563,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             assignedMachines: [],
         };
         await createUserProfile(userCredential.user.uid, newUserProfile);
-        const allUsers = await getItems<User>('users');
-        setUsers(allUsers);
+        
+        const userToAdd: User = { id: userCredential.user.uid, ...newUserProfile };
+        setState(prev => ({ ...prev, users: [...prev.users, userToAdd]}));
+        
         return { success: true };
     } catch (error: any) {
         console.error("Firebase user creation error:", error.code);
@@ -562,11 +593,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
     
     await updateItem('users', uid, updates);
-    setUsers(prev => prev.map(u => u.id === uid ? { ...u, ...updates } as User : u));
-    if (currentUser?.id === uid) {
-      setCurrentUser(prev => prev ? {...prev, ...updates} as User : null);
-    }
-  }, [currentUser]);
+    setState(prev => ({
+        ...prev,
+        users: prev.users.map(u => u.id === uid ? { ...u, ...updates } as User : u),
+        ...(prev.currentUser?.id === uid && { currentUser: { ...prev.currentUser, ...updates} as User })
+    }));
+  }, []);
   
   const updatePassword = React.useCallback(async (newPassword: string) => {
     const user = auth.currentUser;
@@ -588,18 +620,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const updateUserMachineAuth = React.useCallback(async (userId: string, assignedMachines: string[]) => {
       await updateItem('users', userId, { assignedMachines });
-      setUsers(prev => prev.map(u => u.id === userId ? { ...u, assignedMachines } : u));
+      setState(prev => ({ ...prev, users: prev.users.map(u => u.id === userId ? { ...u, assignedMachines } : u) }));
   }, []);
   
   const addCategory = React.useCallback(async (data: Omit<Category, 'id'>) => {
     const newCategory = await addItem<Category>('categories', data);
-    setCategories(prev => [...prev, newCategory].sort((a, b) => a.name.localeCompare(b.name)));
+    setState(prev => ({ ...prev, categories: [...prev.categories, newCategory].sort((a, b) => a.name.localeCompare(b.name)) }));
   }, []);
 
   const deleteCategory = React.useCallback(async (category: CategoryType) => {
     const categoryId = category.id;
-    const deptsInCat = departments.filter(d => d.category === category.name);
-    const machinesInCat = machines.filter(m => deptsInCat.some(d => d.name === m.department));
+    const deptsInCat = state.departments.filter(d => d.category === category.name);
+    const machinesInCat = state.machines.filter(m => deptsInCat.some(d => d.name === m.department));
 
     if (machinesInCat.length > 0) {
         return { success: false, error: "Bu başlık altında makineler bulunduğu için silinemez. Lütfen önce makineleri silin veya başka bölümlere taşıyın." };
@@ -617,56 +649,70 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     await batch.commit();
 
-    setDepartments(prev => prev.filter(d => d.category !== category.name));
-    setCategories(prev => prev.filter(c => c.id !== categoryId));
+    setState(prev => ({
+        ...prev,
+        departments: prev.departments.filter(d => d.category !== category.name),
+        categories: prev.categories.filter(c => c.id !== categoryId)
+    }));
     
     return { success: true };
-  }, [departments, machines]);
+  }, [state.departments, state.machines]);
 
   const addDepartment = React.useCallback(async (data: Omit<Department, 'id'>) => {
     const newDepartment = await addItem<Department>('departments', data);
-    setDepartments(prev => [...prev, newDepartment].sort((a,b) => a.name.localeCompare(b.name)));
+    setState(prev => ({ ...prev, departments: [...prev.departments, newDepartment].sort((a,b) => a.name.localeCompare(b.name)) }));
   }, []);
 
   const updateDepartment = React.useCallback(async (departmentId: string, updates: Partial<Omit<Department, 'id' | 'name'>>) => {
     await updateItem('departments', departmentId, updates);
-    setDepartments(prev => prev.map(d => d.id === departmentId ? { ...d, ...updates } as Department : d).sort((a,b) => a.name.localeCompare(b.name)));
+    setState(prev => ({ ...prev, departments: prev.departments.map(d => d.id === departmentId ? { ...d, ...updates } as Department : d).sort((a,b) => a.name.localeCompare(b.name)) }));
   }, []);
 
   const deleteDepartment = React.useCallback(async (departmentId: string): Promise<{ success: boolean; error?: string }> => {
-    const departmentToDelete = departments.find(d => d.id === departmentId);
+    const departmentToDelete = state.departments.find(d => d.id === departmentId);
     if (departmentToDelete) {
-        const machinesInDept = machines.filter(m => m.department === departmentToDelete.name);
+        const machinesInDept = state.machines.filter(m => m.department === departmentToDelete.name);
         if (machinesInDept.length > 0) {
             return { success: false, error: "Bu bölüm silinemez çünkü içinde atanmış makineler var." };
         }
     }
     
     await deleteItem('departments', departmentId);
-    setDepartments(prev => prev.filter(d => d.id !== departmentId));
+    setState(prev => ({ ...prev, departments: prev.departments.filter(d => d.id !== departmentId) }));
     return { success: true };
-  }, [departments, machines]);
+  }, [state.departments, state.machines]);
   
   const addAnnouncement = React.useCallback(async (text: string) => {
-    if (!currentUser) throw new Error("User not logged in");
+    if (!state.currentUser) throw new Error("User not logged in");
     const newAnnouncementData = {
         text,
-        authorName: currentUser.name,
-        authorEmail: currentUser.email,
-        authorRole: currentUser.role,
+        authorName: state.currentUser.name,
+        authorEmail: state.currentUser.email,
+        authorRole: state.currentUser.role,
         timestamp: new Date().toISOString(),
     };
     const newAnnouncement = await addItem<Announcement>('announcements', newAnnouncementData);
-    setAnnouncements(prev => [newAnnouncement, ...prev]);
-    setUnreadAnnouncementsCount(calculateUnreadAnnouncements([newAnnouncement, ...announcements], currentUser));
-  }, [currentUser, announcements, calculateUnreadAnnouncements]);
+    setState(prev => {
+      const newAnnouncements = [newAnnouncement, ...prev.announcements];
+      return {
+        ...prev,
+        announcements: newAnnouncements,
+        unreadAnnouncementsCount: calculateUnreadAnnouncements(newAnnouncements, prev.currentUser)
+      }
+    });
+  }, [state.currentUser, calculateUnreadAnnouncements]);
 
   const deleteAnnouncement = React.useCallback(async (announcementId: string) => {
       await deleteItem('announcements', announcementId);
-      const newAnnouncements = announcements.filter(a => a.id !== announcementId);
-      setAnnouncements(newAnnouncements);
-      setUnreadAnnouncementsCount(calculateUnreadAnnouncements(newAnnouncements, currentUser));
-  }, [announcements, currentUser, calculateUnreadAnnouncements]);
+      setState(prev => {
+        const newAnnouncements = prev.announcements.filter(a => a.id !== announcementId);
+        return {
+          ...prev,
+          announcements: newAnnouncements,
+          unreadAnnouncementsCount: calculateUnreadAnnouncements(newAnnouncements, prev.currentUser)
+        }
+      });
+  }, [calculateUnreadAnnouncements]);
   
   const listenForMessages = React.useCallback((conversationId: string) => {
     if (messageListeners[conversationId]) {
@@ -677,10 +723,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
       const loadedMessages = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Message));
-      setMessages(prev => ({
+      setState(prev => ({
         ...prev,
-        [conversationId]: loadedMessages
+        messages: { ...prev.messages, [conversationId]: loadedMessages }
       }));
+    }, (error) => {
+      console.error(`Error listening to conversation ${conversationId}:`, error);
     });
     
     setMessageListeners(prev => ({...prev, [conversationId]: unsubscribe }));
@@ -698,59 +746,49 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [messageListeners]);
 
   const sendMessage = React.useCallback(async (receiverEmail: string, text: string) => {
-    if (!currentUser) return;
-    const conversationId = getConversationId(currentUser.email, receiverEmail);
+    if (!state.currentUser) return;
+    const conversationId = getConversationId(state.currentUser.email, receiverEmail);
     const newMessageData = {
-        senderEmail: currentUser.email,
+        senderEmail: state.currentUser.email,
         text,
         timestamp: new Date().toISOString(),
     };
+    // The listener will automatically update the UI
     await addItem( `conversations/${conversationId}/messages`, newMessageData);
-  }, [currentUser]);
+  }, [state.currentUser]);
   
   const markAnnouncementsAsRead = React.useCallback(async () => {
-    if (!currentUser || !currentUser.id) return;
+    if (!state.currentUser || !state.currentUser.id) return;
     const newTimestamp = new Date().toISOString();
-    await updateItem('users', currentUser.id, { lastReadAnnouncementsTimestamp: newTimestamp });
-    setCurrentUser(prev => prev ? { ...prev, lastReadAnnouncementsTimestamp: newTimestamp } : null);
-    setUnreadAnnouncementsCount(0);
-  }, [currentUser]);
+    await updateItem('users', state.currentUser.id, { lastReadAnnouncementsTimestamp: newTimestamp });
+    setState(prev => ({
+      ...prev,
+      currentUser: prev.currentUser ? { ...prev.currentUser, lastReadAnnouncementsTimestamp: newTimestamp } : null,
+      unreadAnnouncementsCount: 0
+    }));
+  }, [state.currentUser]);
 
   const markConversationAsRead = React.useCallback(async (conversationId: string) => {
-    if (!currentUser || !currentUser.id) return;
+    if (!state.currentUser || !state.currentUser.id) return;
 
     const newTimestamp = new Date().toISOString();
-    const lastRead = currentUser.lastReadMessages?.[conversationId];
+    const lastRead = state.currentUser.lastReadMessages?.[conversationId];
     
-    // Only update if the new timestamp is different to avoid unnecessary writes
     if (lastRead === newTimestamp) return;
 
     const updatedLastReadMessages = {
-      ...(currentUser.lastReadMessages || {}),
+      ...(state.currentUser.lastReadMessages || {}),
       [conversationId]: newTimestamp,
     };
     
-    await updateItem('users', currentUser.id, { lastReadMessages: updatedLastReadMessages });
-    setCurrentUser(prev => prev ? { ...prev, lastReadMessages: updatedLastReadMessages } : null);
-    // Recalculation will be triggered by the currentUser state update via useEffect
-  }, [currentUser]);
+    await updateItem('users', state.currentUser.id, { lastReadMessages: updatedLastReadMessages });
+    setState(prev => ({
+      ...prev,
+      currentUser: prev.currentUser ? { ...prev.currentUser, lastReadMessages: updatedLastReadMessages } : null,
+    }));
+  }, [state.currentUser]);
 
-
-  const value = {
-    malfunctions,
-    workOrders,
-    productionEntries,
-    machines,
-    users,
-    departments,
-    categories,
-    announcements,
-    messages,
-    currentUser,
-    loggedInUserEmail,
-    isLoading,
-    unreadAnnouncementsCount,
-    unreadMessagesCount,
+  const actions: StoreActions = {
     login,
     logout,
     addMalfunction,
@@ -782,5 +820,5 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     markConversationAsRead,
   };
 
-  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
+  return <StoreContext.Provider value={{...state, ...actions}}>{children}</StoreContext.Provider>;
 }
