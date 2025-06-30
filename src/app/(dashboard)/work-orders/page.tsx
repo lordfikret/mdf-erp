@@ -41,9 +41,7 @@ import { Input } from "@/components/ui/input"
 import {
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
-  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
@@ -64,20 +62,28 @@ export default function WorkOrdersPage() {
 
     // State for new work order form
     const [newOrderId, setNewOrderId] = React.useState("");
+    const [newOrderCategory, setNewOrderCategory] = React.useState<"9mm" | "5.56mm" | "">("");
     const [newOrderDepartment, setNewOrderDepartment] = React.useState("");
     const [newOrderTarget, setNewOrderTarget] = React.useState("");
     const [newOrderDescription, setNewOrderDescription] = React.useState("");
 
     const canManage = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici' || currentUser?.role === 'Usta';
 
-    const departments9mm = React.useMemo(() => departments.filter(d => d.category === '9mm').sort((a,b) => a.name.localeCompare(b.name)), [departments]);
-    const departments556mm = React.useMemo(() => departments.filter(d => d.category === '5.56mm').sort((a,b) => a.name.localeCompare(b.name)), [departments]);
     const machinesInSelectedOrderDept = React.useMemo(() => {
         if (!selectedOrder) return [];
         return machines
             .filter(m => m.department === selectedOrder.department)
             .sort((a, b) => a.name.localeCompare(b.name));
     }, [selectedOrder, machines]);
+
+    React.useEffect(() => {
+        setNewOrderDepartment(""); // Reset department when category changes
+    }, [newOrderCategory]);
+
+    const departmentsForSelectedCategory = React.useMemo(() => {
+        if (!newOrderCategory) return [];
+        return departments.filter(d => d.category === newOrderCategory).sort((a,b) => a.name.localeCompare(b.name));
+    }, [departments, newOrderCategory]);
 
     const handleEnterCountClick = (order: WorkOrder) => {
         setSelectedOrder(order);
@@ -122,6 +128,7 @@ export default function WorkOrdersPage() {
         
         setCreateDialogOpen(false);
         setNewOrderId("");
+        setNewOrderCategory("");
         setNewOrderDepartment("");
         setNewOrderTarget("");
         setNewOrderDescription("");
@@ -244,7 +251,7 @@ export default function WorkOrdersPage() {
           <DialogHeader>
             <DialogTitle>Yeni İş Emri Oluştur</DialogTitle>
             <DialogDescription>
-              Yeni iş emri için bölüm seçin ve hedef adedi girin.
+              Yeni iş emri için kategori ve bölüm seçip hedef adedi girin.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
@@ -255,22 +262,29 @@ export default function WorkOrdersPage() {
               <Input id="work-order-id" value={newOrderId} onChange={e => setNewOrderId(e.target.value)} placeholder="örn: IE-005" className="col-span-3" />
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="category-create" className="text-right">
+                Kategori
+              </Label>
+              <Select value={newOrderCategory} onValueChange={(value) => setNewOrderCategory(value as "9mm" | "5.56mm")}>
+                  <SelectTrigger id="category-create" className="col-span-3">
+                      <SelectValue placeholder="Kategori Seçin" />
+                  </SelectTrigger>
+                  <SelectContent>
+                      <SelectItem value="9mm">9mm</SelectItem>
+                      <SelectItem value="5.56mm">5.56mm</SelectItem>
+                  </SelectContent>
+              </Select>
+            </div>
+             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="department-create" className="text-right">
                 Bölüm
               </Label>
-              <Select value={newOrderDepartment} onValueChange={setNewOrderDepartment}>
+              <Select value={newOrderDepartment} onValueChange={setNewOrderDepartment} disabled={!newOrderCategory}>
                   <SelectTrigger id="department-create" className="col-span-3">
-                      <SelectValue placeholder="Bölüm Seçin" />
+                      <SelectValue placeholder={newOrderCategory ? "Bölüm Seçin" : "Önce Kategori Seçin"} />
                   </SelectTrigger>
                   <SelectContent>
-                      <SelectGroup>
-                          <SelectLabel>9mm</SelectLabel>
-                          {departments9mm.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
-                      </SelectGroup>
-                      <SelectGroup>
-                          <SelectLabel>5.56mm</SelectLabel>
-                          {departments556mm.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
-                      </SelectGroup>
+                      {departmentsForSelectedCategory.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
                   </SelectContent>
               </Select>
             </div>
