@@ -71,7 +71,7 @@ type StoreActions = {
   addWorkOrder: (newOrderData: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status'>) => Promise<void>;
   updateWorkOrderStatus: (orderId: string, status: WorkOrder['status']) => Promise<void>;
   addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'>) => Promise<void>;
-  updateProductionEntry: (entryId: string, updatedData: { produced: number; scrap: number }) => Promise<void>;
+  updateProductionEntry: (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => Promise<void>;
   addMachine: (newMachineData: Omit<Machine, 'id' | 'activity' | 'status'>) => Promise<void>;
   updateMachine: (machineId: string, updates: Partial<Omit<Machine, 'id'>>) => Promise<void>;
   deleteMachine: (machineId: string) => Promise<void>;
@@ -304,73 +304,71 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
  const addProductionEntry = async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'>) => {
     if (!currentUser) throw new Error("User not logged in");
-
+    
     setWorkOrders(currentWorkOrders => {
-        const machine = machines.find(m => m.name === data.machine);
-        if (!machine) {
-            console.error("Machine not found for production entry:", data.machine);
-            const newEntryData: Omit<ProductionEntry, 'id'> = { ...data, timestamp: new Date().toLocaleString('tr-TR'), operator: currentUser.name };
-            addItem<ProductionEntry>('productionEntries', newEntryData).then(newEntry => {
-                setProductionEntries(prev => [newEntry, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
-            });
-            return currentWorkOrders; 
-        }
+      const machine = machines.find(m => m.name === data.machine);
+      if (!machine) {
+          console.error("Machine not found for production entry:", data.machine);
+          return currentWorkOrders;
+      }
 
-        const activeWorkOrder = [...currentWorkOrders] 
-            .filter(o => o.department === machine.department && (o.status === 'Devam Ediyor' || o.status === 'Bekliyor'))
-            .sort((a, b) => a.status === 'Devam Ediyor' ? -1 : 1)[0];
-            
-        const finalEntryData = { ...data, timestamp: new Date().toLocaleString('tr-TR'), operator: currentUser.name, workOrderId: activeWorkOrder?.id };
-        const newEntryRef = doc(collection(db, "productionEntries"));
+      const activeWorkOrder = [...currentWorkOrders]
+          .filter(o => o.department === machine.department && (o.status === 'Devam Ediyor' || o.status === 'Bekliyor'))
+          .sort((a, b) => a.status === 'Devam Ediyor' ? -1 : 1)[0];
 
-        if (activeWorkOrder) {
-            const newProduced = activeWorkOrder.produced + data.produced;
-            const newScrap = activeWorkOrder.scrap + data.scrap;
-            
-            let newStatus = activeWorkOrder.status;
-            if (newStatus === 'Bekliyor' && (data.produced > 0 || data.scrap > 0)) {
-                newStatus = 'Devam Ediyor';
-            }
-            if (newStatus !== 'Tamamlandı' && activeWorkOrder.target > 0 && newProduced >= activeWorkOrder.target) {
-                newStatus = 'Tamamlandı';
-            }
+      const finalEntryData = { ...data, timestamp: new Date().toLocaleString('tr-TR'), operator: currentUser.name, workOrderId: activeWorkOrder?.id };
+      
+      if (activeWorkOrder) {
+          const newProduced = activeWorkOrder.produced + data.produced;
+          const newScrap = activeWorkOrder.scrap + data.scrap;
+          
+          let newStatus = activeWorkOrder.status;
+          if (newStatus === 'Bekliyor' && (data.produced > 0 || data.scrap > 0)) {
+              newStatus = 'Devam Ediyor';
+          }
+          if (newStatus !== 'Tamamlandı' && activeWorkOrder.target > 0 && newProduced >= activeWorkOrder.target) {
+              newStatus = 'Tamamlandı';
+          }
 
-            const workOrderUpdates = {
-                produced: newProduced,
-                scrap: newScrap,
-                status: newStatus,
-            };
+          const workOrderUpdates = {
+              produced: newProduced,
+              scrap: newScrap,
+              status: newStatus,
+          };
+          
+          const newWorkOrdersState = currentWorkOrders.map(order => 
+              order.id === activeWorkOrder.id ? { ...order, ...workOrderUpdates } : order
+          );
 
-            const newWorkOrdersState = currentWorkOrders.map(order => 
-                order.id === activeWorkOrder.id ? { ...order, ...workOrderUpdates } : order
-            );
-            
-            const batch = writeBatch(db);
-            const workOrderRef = doc(db, "workOrders", activeWorkOrder.id);
-            batch.update(workOrderRef, workOrderUpdates);
-            batch.set(newEntryRef, finalEntryData);
-            batch.commit().then(() => {
-                const newEntryForState: ProductionEntry = { ...finalEntryData, id: newEntryRef.id };
-                setProductionEntries(prev => [newEntryForState, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
-            });
+          const batch = writeBatch(db);
+          const workOrderRef = doc(db, "workOrders", activeWorkOrder.id);
+          batch.update(workOrderRef, workOrderUpdates);
+          
+          const newEntryRef = doc(collection(db, "productionEntries"));
+          batch.set(newEntryRef, finalEntryData);
+          
+          batch.commit().then(() => {
+              const newEntryForState: ProductionEntry = { ...finalEntryData, id: newEntryRef.id };
+              setProductionEntries(prev => [newEntryForState, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
+          });
 
-            return newWorkOrdersState;
-        } else {
-            addItem<ProductionEntry>('productionEntries', finalEntryData).then(newEntry => {
-                setProductionEntries(prev => [newEntry, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
-            });
-            return currentWorkOrders;
-        }
+          return newWorkOrdersState;
+      } else {
+          addItem<ProductionEntry>('productionEntries', finalEntryData).then(newEntry => {
+              setProductionEntries(prev => [newEntry, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
+          });
+          return currentWorkOrders;
+      }
     });
 };
 
 
-  const updateProductionEntry = async (entryId: string, updatedData: { produced: number; scrap: number }) => {
+  const updateProductionEntry = async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {
       const entryToUpdate = productionEntries.find(e => e.id === entryId);
       if (!entryToUpdate) return;
       
-      const producedDiff = updatedData.produced - entryToUpdate.produced;
-      const scrapDiff = updatedData.scrap - entryToUpdate.scrap;
+      const producedDiff = (updatedData.produced ?? entryToUpdate.produced) - entryToUpdate.produced;
+      const scrapDiff = (updatedData.scrap ?? entryToUpdate.scrap) - entryToUpdate.scrap;
       
       const batch = writeBatch(db);
       const entryRef = doc(db, "productionEntries", entryId);
@@ -398,15 +396,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             };
             batch.update(workOrderRef, workOrderUpdates);
 
-            // Update local state for work orders
-            setWorkOrders(prev => prev.map(wo => wo.id === entryToUpdate.workOrderId ? { ...wo, ...workOrderUpdates } as WorkOrder : wo));
+            setWorkOrders(prev => {
+                const newWorkOrdersState = prev.map(wo => wo.id === entryToUpdate.workOrderId ? { ...wo, ...workOrderUpdates } as WorkOrder : wo);
+                return newWorkOrdersState;
+            });
         }
       }
 
       await batch.commit();
       
-      // Update local state for production entries
-      setProductionEntries(prev => prev.map(entry => entry.id === entryId ? { ...entry, ...updatedData } : entry));
+      setProductionEntries(prev => prev.map(entry => entry.id === entryId ? { ...entry, ...updatedData } : entry)
+        .sort((a,b) => b.timestamp.localeCompare(a.timestamp))
+      );
   };
 
   const addMachine = async (data: Omit<Machine, 'id' | 'activity' | 'status'>) => {

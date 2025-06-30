@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -56,6 +57,7 @@ export default function UretimGirisiPage() {
     const [selectedEntry, setSelectedEntry] = React.useState<ProductionEntry | null>(null);
     const [editProduced, setEditProduced] = React.useState("");
     const [editScrap, setEditScrap] = React.useState("");
+    const [editTimestamp, setEditTimestamp] = React.useState("");
 
     const canManage = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
     const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))], [machines]);
@@ -103,6 +105,7 @@ export default function UretimGirisiPage() {
         setSelectedEntry(entry);
         setEditProduced(String(entry.produced));
         setEditScrap(String(entry.scrap));
+        setEditTimestamp(entry.timestamp);
         setEditDialogOpen(true);
     };
     
@@ -112,6 +115,7 @@ export default function UretimGirisiPage() {
         await updateProductionEntry(selectedEntry.id, {
             produced: parseInt(editProduced, 10) || 0, 
             scrap: parseInt(editScrap, 10) || 0,
+            timestamp: editTimestamp,
         });
         
         setEditDialogOpen(false);
@@ -265,6 +269,20 @@ export default function UretimGirisiPage() {
                           className="col-span-3"
                       />
                   </div>
+                  {canManage && (
+                    <div className="grid grid-cols-4 items-center gap-4">
+                        <Label htmlFor="edit-timestamp" className="text-right">
+                            Zaman
+                        </Label>
+                        <Input 
+                            id="edit-timestamp" 
+                            type="text"
+                            value={editTimestamp}
+                            onChange={(e) => setEditTimestamp(e.target.value)}
+                            className="col-span-3"
+                        />
+                    </div>
+                  )}
               </div>
               <DialogFooter>
                   <Button variant="outline" onClick={() => setEditDialogOpen(false)}>İptal</Button>
