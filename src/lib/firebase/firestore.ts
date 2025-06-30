@@ -1,9 +1,10 @@
+
 import { db } from './config';
 import { collection, getDocs, addDoc, updateDoc, deleteDoc, doc, query, where, writeBatch, setDoc, getDoc } from 'firebase/firestore';
 import type { User, Malfunction, ProductionEntry, WorkOrder, Message } from '@/lib/data';
 
 // Generic function to get all items from a collection
-export async function getItems<T>(collectionName: string): Promise<T[]> {
+export async function getItems<T extends {id: string}>(collectionName: string): Promise<T[]> {
   try {
     const querySnapshot = await getDocs(collection(db, collectionName));
     return querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as T));
@@ -28,7 +29,7 @@ export async function addItem<T>(collectionName: string, item: Omit<T, 'id'>): P
 export async function updateItem<T>(collectionName: string, itemId: string, updates: Partial<T>): Promise<void> {
   try {
     const itemRef = doc(db, collectionName, itemId);
-    await updateDoc(itemRef, updates);
+    await updateDoc(itemRef, updates as any);
   } catch (error) {
     console.error(`Error updating document in ${collectionName}: `, error);
     throw error;
