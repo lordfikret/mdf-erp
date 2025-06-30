@@ -127,10 +127,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const [messageListeners, setMessageListeners] = React.useState<Record<string, () => void>>({});
 
-  const setStateAndKeepListeners = React.useCallback((newState: Partial<StoreState>) => {
-    setState(prevState => ({...prevState, ...newState}));
-  }, []);
-
   const calculateUnreadAnnouncements = React.useCallback((announcementsToCount: Announcement[], user: User | null) => {
     if (!user) return 0;
     const lastReadTimestamp = user.lastReadAnnouncementsTimestamp ? new Date(user.lastReadAnnouncementsTimestamp).getTime() : 0;
@@ -147,7 +143,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           if (conversation && conversation.length > 0) {
               const lastMessage = conversation[conversation.length - 1];
               const lastReadTimestamp = user.lastReadMessages?.[convId] ? new Date(user.lastReadMessages[convId]).getTime() : 0;
-              if (lastMessage && lastMessage.timestamp && new Date(lastMessage.timestamp).getTime() > lastReadTimestamp) {
+              if (lastMessage && lastMessage.senderEmail !== user.email && lastMessage.timestamp && new Date(lastMessage.timestamp).getTime() > lastReadTimestamp) {
                   count++;
               }
           }
@@ -158,7 +154,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (authUser) => {
       try {
-        setStateAndKeepListeners({ isLoading: true });
+        setState(prevState => ({ ...prevState, isLoading: true }));
         if (authUser) {
           let userProfile = await getUserProfile(authUser.uid);
           
@@ -233,7 +229,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               status: malfunctioningMachineNames.has(m.name) ? "Bakımda" : "Aktif",
           }));
 
-          setStateAndKeepListeners({
+          setState(prevState => ({
+            ...prevState,
             currentUser: userProfile,
             loggedInUserEmail: authUser.email,
             malfunctions: loadedMalfunctions.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime()),
@@ -245,10 +242,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             categories: loadedCategories.sort((a, b) => a.name.localeCompare(b.name)),
             announcements: sortedAnnouncements,
             unreadAnnouncementsCount: calculateUnreadAnnouncements(sortedAnnouncements, userProfile),
-          });
+          }));
 
         } else {
-          setStateAndKeepListeners({
+          setState(prevState => ({
+            ...prevState,
             currentUser: null,
             loggedInUserEmail: null,
             malfunctions: [],
@@ -262,11 +260,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             unreadAnnouncementsCount: 0,
             unreadMessagesCount: 0,
             messages: {}
-          });
+          }));
         }
       } catch (error) {
         console.error("Critical error during initial data load:", error);
-        setStateAndKeepListeners({
+        setState(prevState => ({
+            ...prevState,
             currentUser: null,
             loggedInUserEmail: null,
             malfunctions: [],
@@ -280,14 +279,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             unreadAnnouncementsCount: 0,
             unreadMessagesCount: 0,
             messages: {}
-        });
+        }));
       } finally {
-        setStateAndKeepListeners({ isLoading: false });
+        setState(prevState => ({ ...prevState, isLoading: false }));
       }
     });
 
     return () => unsubscribe();
-  }, [calculateUnreadAnnouncements, setStateAndKeepListeners]);
+  }, [calculateUnreadAnnouncements]);
 
   React.useEffect(() => {
     setState(prevState => ({
@@ -300,14 +299,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const malfunctioningMachineNames = new Set(
         state.malfunctions.filter(m => m.status === 'Açık').map(m => m.machine)
     );
-    setState(prevState => ({
-      ...prevState,
-      machines: prevState.machines.map(m => ({
-        ...m,
-        status: malfunctioningMachineNames.has(m.name) ? "Bakımda" : "Aktif",
-      }))
-    }));
-  }, [state.malfunctions]);
+    const machinesHaveChanged = state.machines.some(m => {
+        const isMalfunctioning = malfunctioningMachineNames.has(m.name);
+        return (isMalfunctioning && m.status !== 'Bakımda') || (!isMalfunctioning && m.status !== 'Aktif');
+    });
+
+    if (machinesHaveChanged) {
+        setState(prevState => ({
+          ...prevState,
+          machines: prevState.machines.map(m => ({
+            ...m,
+            status: malfunctioningMachineNames.has(m.name) ? "Bakımda" : "Aktif",
+          }))
+        }));
+    }
+  }, [state.malfunctions, state.machines]);
 
   // General cleanup for all message listeners on unmount/logout
   React.useEffect(() => {
@@ -712,7 +718,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           unreadAnnouncementsCount: calculateUnreadAnnouncements(newAnnouncements, prev.currentUser)
         }
       });
-  }, [calculateUnreadAnnouncements]);
+  }, [state.currentUser, calculateUnreadAnnouncements]);
   
   const listenForMessages = React.useCallback((conversationId: string) => {
     if (messageListeners[conversationId]) {
@@ -772,10 +778,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!state.currentUser || !state.currentUser.id) return;
 
     const newTimestamp = new Date().toISOString();
-    const lastRead = state.currentUser.lastReadMessages?.[conversationId];
     
-    if (lastRead === newTimestamp) return;
-
     const updatedLastReadMessages = {
       ...(state.currentUser.lastReadMessages || {}),
       [conversationId]: newTimestamp,
@@ -820,5 +823,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     markConversationAsRead,
   };
 
-  return <StoreContext.Provider value={{...state, ...actions}}>{children}</StoreContext.Provider>;
+  const contextValue = React.useMemo(() => ({
+      ...state,
+      ...actions
+  }), [state, actions]);
+
+  return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }

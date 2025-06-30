@@ -53,10 +53,22 @@ export default function MessagesPage() {
     }, [conversationId, listenForMessages, cleanupListener]);
 
     React.useEffect(() => {
-        if (conversationId) {
+      // This effect now has a guard to prevent infinite loops.
+      // It checks if the last message is newer than the last read timestamp before calling the update action.
+      if (conversationId && currentUser && conversationMessages.length > 0) {
+        const lastMessage = conversationMessages[conversationMessages.length - 1];
+        if (!lastMessage?.timestamp) return;
+
+        const lastMessageTimestamp = new Date(lastMessage.timestamp).getTime();
+        const lastReadTimestamp = currentUser.lastReadMessages?.[conversationId]
+          ? new Date(currentUser.lastReadMessages[conversationId]).getTime()
+          : 0;
+        
+        if (lastMessageTimestamp > lastReadTimestamp) {
             markConversationAsRead(conversationId);
         }
-    }, [conversationId, conversationMessages, markConversationAsRead]);
+      }
+    }, [conversationId, conversationMessages, currentUser, markConversationAsRead]);
     
     React.useEffect(() => {
         if (scrollAreaRef.current) {
