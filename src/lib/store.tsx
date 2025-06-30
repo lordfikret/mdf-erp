@@ -319,12 +319,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const addMachine = async (data: Omit<Machine, 'id' | 'activity' | 'status'>) => {
     const newMachineData = {
-      ...data,
-      status: 'Aktif' as 'Aktif',
-      activity: "Şimdi eklendi",
+      name: data.name,
+      department: data.department,
+      status: 'Aktif' as const,
+      activity: 'Şimdi eklendi',
     };
-    const newMachine = await addItem<Machine>('machines', newMachineData);
-    setMachines(prev => [newMachine, ...prev]);
+    const newMachineFromDb = await addItem<Machine>('machines', newMachineData);
+    
+    // Explicitly create the object to ensure all properties are present before setting state
+    const machineToAdd: Machine = {
+      id: newMachineFromDb.id,
+      name: newMachineFromDb.name,
+      department: newMachineFromDb.department,
+      status: newMachineFromDb.status,
+      activity: newMachineFromDb.activity,
+    };
+
+    setMachines(prev => [machineToAdd, ...prev]);
   };
   
   const updateMachine = async (machineId: string, updates: Partial<Omit<Machine, 'id'>>) => {
