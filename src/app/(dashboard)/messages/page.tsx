@@ -22,6 +22,12 @@ const getConversationId = (email1: string, email2: string) => {
 export default function MessagesPage() {
     const { currentUser, users, messages, sendMessage, listenForMessages, cleanupListener, markConversationAsRead } = useStore();
     
+    // Using a ref to hold a stable reference to the function to avoid useEffect dependency loops.
+    const markConversationAsReadRef = React.useRef(markConversationAsRead);
+    React.useEffect(() => {
+        markConversationAsReadRef.current = markConversationAsRead;
+    });
+
     const otherUsers = React.useMemo(() => {
         if (!currentUser) return [];
         // Filter out the current user and then remove any potential duplicates from the list.
@@ -53,8 +59,6 @@ export default function MessagesPage() {
     }, [conversationId, listenForMessages, cleanupListener]);
 
     React.useEffect(() => {
-      // This effect now has a guard to prevent infinite loops.
-      // It checks if the last message is newer than the last read timestamp before calling the update action.
       if (conversationId && currentUser && conversationMessages.length > 0) {
         const lastMessage = conversationMessages[conversationMessages.length - 1];
         if (!lastMessage?.timestamp) return;
@@ -65,10 +69,10 @@ export default function MessagesPage() {
           : 0;
         
         if (lastMessageTimestamp > lastReadTimestamp) {
-            markConversationAsRead(conversationId);
+            markConversationAsReadRef.current(conversationId);
         }
       }
-    }, [conversationId, conversationMessages, currentUser, markConversationAsRead]);
+    }, [conversationId, conversationMessages, currentUser]);
     
     React.useEffect(() => {
         if (scrollAreaRef.current) {
