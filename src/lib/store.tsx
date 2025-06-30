@@ -274,23 +274,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const addProductionEntry = async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'> & { workOrderId?: string }) => {
     if (!currentUser) throw new Error("User not logged in");
 
-    // Start with base data
-    const newEntryData: Omit<ProductionEntry, 'id'> = {
-        machine: data.machine,
-        produced: data.produced,
-        scrap: data.scrap,
-        timestamp: new Date().toLocaleString('tr-TR'),
-        operator: currentUser.name,
-    };
-
     let orderToUpdate: WorkOrder | undefined;
 
     // --- Find the Work Order to Update ---
-    // Priority 1: A specific work order ID was provided.
+    // Priority 1: A specific work order ID was provided (from İş Emirleri page).
     if (data.workOrderId) {
         orderToUpdate = workOrders.find(o => o.id === data.workOrderId);
     } 
-    // Priority 2: No ID provided, so find an active work order for the machine's department.
+    // Priority 2: No ID provided, so find an active work order for the machine's department (from Üretim Girişi page).
     else {
         const machine = machines.find(m => m.name === data.machine);
         if (machine) {
@@ -303,20 +294,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
     }
     
-    // --- Update Work Order and Link Production Entry ---
+    // --- If a relevant work order is found, update it ---
     if (orderToUpdate) {
-        // Link the production entry to the found work order
-        newEntryData.workOrderId = orderToUpdate.id;
-
         const newProduced = orderToUpdate.produced + data.produced;
-        // Status should only change if it's not already 'Tamamlandı'
-        const newStatus = (orderToUpdate.status !== 'Tamamlandı' && newProduced >= orderToUpdate.target) 
-            ? 'Tamamlandı' 
-            : orderToUpdate.status === 'Bekliyor' ? 'Devam Ediyor' : orderToUpdate.status;
+        const newScrap = orderToUpdate.scrap + data.scrap;
+        
+        const newStatus = 
+            (orderToUpdate.status !== 'Tamamlandı' && newProduced >= orderToUpdate.target) 
+                ? 'Tamamlandı' 
+            : (orderToUpdate.status === 'Bekliyor' && (data.produced > 0 || data.scrap > 0)) 
+                ? 'Devam Ediyor' 
+                : orderToUpdate.status;
 
         const updates = {
             produced: newProduced,
-            scrap: orderToUpdate.scrap + data.scrap,
+            scrap: newScrap,
             status: newStatus,
         };
         
@@ -324,9 +316,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setWorkOrders(prev => prev.map(o => o.id === orderToUpdate!.id ? { ...o, ...updates } as WorkOrder : o));
     }
 
-    // --- Save the Production Entry ---
-    // The entry is now linked if an order was found
-    const newEntry = await addItem<ProductionEntry>('productionEntries', newEntryData);
+    // --- Prepare and save the Production Entry ---
+    const entryForFirestore: Omit<ProductionEntry, 'id'> = {
+        machine: data.machine,
+        produced: data.produced,
+        scrap: data.scrap,
+        timestamp: new Date().toLocaleString('tr-TR'),
+        operator: currentUser.name,
+        // Conditionally add workOrderId ONLY if an order was found and updated
+        ...(orderToUpdate && { workOrderId: orderToUpdate.id })
+    };
+    
+    const newEntry = await addItem<ProductionEntry>('productionEntries', entryForFirestore);
     setProductionEntries(prev => [newEntry, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
   };
 
@@ -345,7 +346,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     const newMachineFromDb = await addItem<Machine>('machines', newMachineData);
     
-    // Explicitly create the object to ensure all properties are present before setting state
     const machineToAdd: Machine = {
       id: newMachineFromDb.id,
       name: newMachineFromDb.name,
