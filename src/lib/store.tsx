@@ -18,6 +18,7 @@ import {
   type User as UserType,
   type Message as MessageType,
   type Machine as MachineType,
+  type Department as DepartmentType,
 } from '@/lib/data';
 import {
   getItems,
@@ -38,6 +39,7 @@ export type ProductionEntry = ProductionEntryType;
 export type User = UserType;
 export type Message = MessageType;
 export type Machine = MachineType;
+export type Department = DepartmentType;
 
 // Store context
 type StoreState = {
@@ -46,6 +48,7 @@ type StoreState = {
   productionEntries: ProductionEntry[];
   machines: Machine[];
   users: User[];
+  departments: Department[];
   messages: Record<string, Message[]>;
   currentUser: User | null;
   loggedInUserEmail: string | null;
@@ -57,6 +60,7 @@ type StoreActions = {
   logout: () => void;
   addMalfunction: (newMalfunctionData: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => Promise<void>;
   updateMalfunctionStatus: (id: string, status: 'Açık' | 'Kapalı') => Promise<void>;
+  deleteMalfunction: (malfunctionId: string) => Promise<void>;
   addWorkOrder: (newOrderData: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status'>) => Promise<void>;
   updateWorkOrderStatus: (orderId: string, status: WorkOrder['status']) => Promise<void>;
   addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'> & { workOrderId?: string }) => Promise<void>;
@@ -68,6 +72,9 @@ type StoreActions = {
   updateUser: (uid: string, updatedData: { name: string; role: User['role'] }) => Promise<void>;
   updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string }>;
   updateUserMachineAuth: (userId: string, assignedMachines: string[]) => Promise<void>;
+  addDepartment: (newDepartmentData: Omit<Department, 'id'>) => Promise<void>;
+  updateDepartment: (departmentId: string, updates: Partial<Omit<Department, 'id'>>) => Promise<void>;
+  deleteDepartment: (departmentId: string) => Promise<void>;
   sendMessage: (receiverEmail: string, text: string) => Promise<void>;
   fetchMessages: (conversationId: string) => Promise<void>;
 };
@@ -88,6 +95,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [productionEntries, setProductionEntries] = React.useState<ProductionEntry[]>([]);
   const [machines, setMachines] = React.useState<Machine[]>([]);
   const [users, setUsers] = React.useState<User[]>([]);
+  const [departments, setDepartments] = React.useState<Department[]>([]);
   const [messages, setMessages] = React.useState<Record<string, Message[]>>({});
   const [currentUser, setCurrentUser] = React.useState<User | null>(null);
   const [loggedInUserEmail, setLoggedInUserEmail] = React.useState<string | null>(null);
@@ -100,7 +108,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (authUser) {
         let userProfile = await getUserProfile(authUser.uid);
         
-        // This is the "First user is Admin" logic
         if (!userProfile) {
             const allUsers = await getItems<User>('users');
             if (allUsers.length === 0) {
@@ -131,25 +138,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           loadedProductionEntries,
           loadedMachines,
           loadedUsers,
+          loadedDepartments,
         ] = await Promise.all([
           getItems<Malfunction>('malfunctions'),
           getItems<WorkOrder>('workOrders'),
           getItems<ProductionEntry>('productionEntries'),
           getItems<Machine>('machines'),
           getItems<User>('users'),
+          getItems<Department>('departments'),
         ]);
 
         const sortedProductionEntries = loadedProductionEntries.sort((a, b) => {
-            // Simple string comparison might not be accurate for date-times
-            // A more robust solution would parse the dates, but for "dd.mm.yyyy hh:mm:ss" this should be mostly ok
             return b.timestamp.localeCompare(a.timestamp);
         });
 
-        setMalfunctions(loadedMalfunctions);
+        setMalfunctions(loadedMalfunctions.sort((a,b) => new Date(b.openDate).getTime() - new Date(a.openDate).getTime()));
         setWorkOrders(loadedWorkOrders);
         setProductionEntries(sortedProductionEntries);
         setMachines(loadedMachines);
         setUsers(loadedUsers);
+        setDepartments(loadedDepartments.sort((a, b) => a.name.localeCompare(b.name)));
 
       } else {
         setCurrentUser(null);
@@ -160,6 +168,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setProductionEntries([]);
         setMachines([]);
         setUsers([]);
+        setDepartments([]);
       }
       setIsLoading(false);
     });
@@ -219,6 +228,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const updates = { status, closeDate: status === 'Kapalı' ? new Date().toLocaleString('tr-TR') : null };
     await updateItem('malfunctions', id, updates);
     setMalfunctions(prev => prev.map(m => m.id === id ? { ...m, ...updates } : m));
+  };
+
+  const deleteMalfunction = async (malfunctionId: string) => {
+      await deleteItem('malfunctions', malfunctionId);
+      setMalfunctions(prev => prev.filter(m => m.id !== malfunctionId));
   };
   
   const addWorkOrder = async (data: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status'>) => {
@@ -380,6 +394,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       await updateItem('users', userId, { assignedMachines });
       setUsers(prev => prev.map(u => u.id === userId ? { ...u, assignedMachines } : u));
   };
+  
+  const addDepartment = async (data: Omit<Department, 'id'>) => {
+    const newDepartment = await addItem<Department>('departments', data);
+    setDepartments(prev => [...prev, newDepartment].sort((a,b) => a.name.localeCompare(b.name)));
+  };
+
+  const updateDepartment = async (departmentId: string, updates: Partial<Omit<Department, 'id'>>) => {
+    await updateItem('departments', departmentId, updates);
+    setDepartments(prev => prev.map(d => d.id === departmentId ? { ...d, ...updates } as Department : d).sort((a,b) => a.name.localeCompare(b.name)));
+  };
+
+  const deleteDepartment = async (departmentId: string) => {
+    await deleteItem('departments', departmentId);
+    setDepartments(prev => prev.filter(d => d.id !== departmentId));
+  };
 
   const fetchMessages = async (conversationId: string) => {
     const loadedMessages = await getMessages(conversationId);
@@ -410,6 +439,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     productionEntries,
     machines,
     users,
+    departments,
     messages,
     currentUser,
     loggedInUserEmail,
@@ -418,6 +448,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     logout,
     addMalfunction,
     updateMalfunctionStatus,
+    deleteMalfunction,
     addWorkOrder,
     updateWorkOrderStatus,
     addProductionEntry,
@@ -429,6 +460,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateUser,
     updatePassword,
     updateUserMachineAuth,
+    addDepartment,
+    updateDepartment,
+    deleteDepartment,
     sendMessage,
     fetchMessages,
   };

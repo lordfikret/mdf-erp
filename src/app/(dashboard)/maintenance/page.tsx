@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -35,6 +36,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
+
 import { Label } from "@/components/ui/label"
 import {
   Select,
@@ -97,7 +100,7 @@ const calculateDuration = (openDateStr: string, closeDateStr: string | null): st
 
 
 export default function MaintenancePage() {
-    const { malfunctions, addMalfunction, updateMalfunctionStatus, machines } = useStore();
+    const { malfunctions, addMalfunction, updateMalfunctionStatus, deleteMalfunction, machines, currentUser } = useStore();
     const [isDialogOpen, setDialogOpen] = React.useState(false);
     const [selectedMachine, setSelectedMachine] = React.useState("all");
 
@@ -105,9 +108,15 @@ export default function MaintenancePage() {
     const [newMalfunctionMachine, setNewMalfunctionMachine] = React.useState("");
     const [newMalfunctionPriority, setNewMalfunctionPriority] = React.useState<Malfunction['priority'] | "">("");
     const [newMalfunctionDescription, setNewMalfunctionDescription] = React.useState("");
+    
+    const isAdmin = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
 
     const handleCloseMalfunction = (id: string) => {
         updateMalfunctionStatus(id, 'Kapalı');
+    }
+
+    const handleDeleteMalfunction = (id: string) => {
+        deleteMalfunction(id);
     }
 
     const handleCreateMalfunction = async () => {
@@ -210,19 +219,38 @@ export default function MaintenancePage() {
                     <TableCell className="text-xs">{malfunction.closeDate || '—'}</TableCell>
                     <TableCell className="text-xs font-medium">{calculateDuration(malfunction.openDate, malfunction.closeDate)}</TableCell>
                     <TableCell>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button aria-haspopup="true" size="icon" variant="ghost">
-                            <MoreHorizontal className="h-4 w-4" />
-                            <span className="sr-only">Menüyü aç</span>
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
-                          <DropdownMenuItem onSelect={() => handleCloseMalfunction(malfunction.id)} disabled={malfunction.status === 'Kapalı'}>Arızayı Kapat</DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => alert('Bu özellik yakında eklenecektir.')}>Düzenle</DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                      <AlertDialog>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button aria-haspopup="true" size="icon" variant="ghost">
+                                <MoreHorizontal className="h-4 w-4" />
+                                <span className="sr-only">Menüyü aç</span>
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                              <DropdownMenuItem onSelect={() => handleCloseMalfunction(malfunction.id)} disabled={malfunction.status === 'Kapalı'}>Arızayı Kapat</DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => alert('Bu özellik yakında eklenecektir.')}>Düzenle</DropdownMenuItem>
+                              {isAdmin && (
+                                <AlertDialogTrigger asChild>
+                                  <DropdownMenuItem className="text-destructive">Sil</DropdownMenuItem>
+                                </AlertDialogTrigger>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                          <AlertDialogContent>
+                              <AlertDialogHeader>
+                                  <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+                                  <AlertDialogDescription>
+                                  Bu eylem geri alınamaz. Arıza kaydı kalıcı olarak silinecektir.
+                                  </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                  <AlertDialogCancel>İptal</AlertDialogCancel>
+                                  <AlertDialogAction onClick={() => handleDeleteMalfunction(malfunction.id)}>Sil</AlertDialogAction>
+                              </AlertDialogFooter>
+                          </AlertDialogContent>
+                      </AlertDialog>
                     </TableCell>
                   </TableRow>
                 ))}

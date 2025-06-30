@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -33,7 +34,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
@@ -44,8 +44,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 
 export default function MachinesPage() {
   const router = useRouter();
-  const { machines, addMachine, deleteMachine, updateMachine } = useStore();
+  const { machines, departments, addMachine, deleteMachine, updateMachine } = useStore();
 
+  const departmentNames = React.useMemo(() => departments.map(d => d.name).sort(), [departments]);
+  
   // Add Dialog State
   const [isAddDialogOpen, setAddDialogOpen] = React.useState(false);
   const [newMachineName, setNewMachineName] = React.useState("");
@@ -57,8 +59,6 @@ export default function MachinesPage() {
   const [editedMachineName, setEditedMachineName] = React.useState("");
   const [editedMachineDepartment, setEditedMachineDepartment] = React.useState("");
   
-  const departments = ['Lead Core', 'Komponent', 'Dolum', 'Kapsül', 'Diğer'];
-
   const handleSaveNewMachine = async () => {
     if (!newMachineName || !newMachineDepartment) {
         alert("Lütfen tüm alanları doldurun.");
@@ -107,15 +107,13 @@ export default function MachinesPage() {
   const groupedMachines = React.useMemo(() => {
     const groups: { [key: string]: Machine[] } = {};
     
-    departments.forEach(dep => {
+    departmentNames.forEach(dep => {
         groups[dep] = [];
     });
+    groups['Diğer'] = [];
     
     machines.forEach(machine => {
-        const departmentKey = departments.includes(machine.department) ? machine.department : 'Diğer';
-        if (!groups[departmentKey]) {
-            groups[departmentKey] = [];
-        }
+        const departmentKey = departmentNames.includes(machine.department) ? machine.department : 'Diğer';
         groups[departmentKey].push(machine);
     });
 
@@ -124,7 +122,9 @@ export default function MachinesPage() {
     }
 
     return groups;
-  }, [machines]);
+  }, [machines, departmentNames]);
+
+  const allDepartmentKeys = React.useMemo(() => Object.keys(groupedMachines), [groupedMachines]);
 
 
   return (
@@ -167,7 +167,7 @@ export default function MachinesPage() {
                           <SelectValue placeholder="Bölüm Seçin" />
                       </SelectTrigger>
                       <SelectContent>
-                          {departments.map(dep => <SelectItem key={dep} value={dep}>{dep}</SelectItem>)}
+                          {departmentNames.map(dep => <SelectItem key={dep} value={dep}>{dep}</SelectItem>)}
                       </SelectContent>
                   </Select>
                 </div>
@@ -179,7 +179,7 @@ export default function MachinesPage() {
           </Dialog>
         </div>
 
-        <Accordion type="multiple" defaultValue={departments} className="w-full space-y-4">
+        <Accordion type="multiple" defaultValue={allDepartmentKeys} className="w-full space-y-4">
           {Object.entries(groupedMachines).map(([department, machineList]) => (
             machineList.length > 0 && (
               <AccordionItem value={department} key={department} className="border-none">
@@ -281,7 +281,7 @@ export default function MachinesPage() {
                             <SelectValue placeholder="Bölüm Seçin" />
                         </SelectTrigger>
                         <SelectContent>
-                            {departments.map(dep => <SelectItem key={dep} value={dep}>{dep}</SelectItem>)}
+                            {departmentNames.map(dep => <SelectItem key={dep} value={dep}>{dep}</SelectItem>)}
                         </SelectContent>
                     </Select>
                 </div>

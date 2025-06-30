@@ -64,6 +64,11 @@ export type Machine = {
   activity: string;
 };
 
+export type Department = {
+    id: string;
+    name: string;
+};
+
 export type Malfunction = {
     id: string;
     machine: string;

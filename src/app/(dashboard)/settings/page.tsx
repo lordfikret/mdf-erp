@@ -2,7 +2,7 @@
 "use client"
 
 import * as React from "react"
-import { useStore, type User } from "@/lib/store"
+import { useStore, type User, type Department } from "@/lib/store"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -45,15 +45,16 @@ import {
   DialogTitle,
   DialogClose
 } from "@/components/ui/dialog"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
 import { MoreHorizontal } from "lucide-react"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { useToast } from "@/hooks/use-toast"
 
 export default function SettingsPage() {
-  const { users, addUser, updateUser, currentUser, updatePassword, updateUserMachineAuth, machines } = useStore();
+  const { users, addUser, updateUser, currentUser, updatePassword, updateUserMachineAuth, machines, departments, addDepartment, updateDepartment, deleteDepartment } = useStore();
   const { toast } = useToast();
 
   const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))].sort(), [machines]);
@@ -89,6 +90,11 @@ export default function SettingsPage() {
   const [editingUser, setEditingUser] = React.useState<User | null>(null);
   const [editedName, setEditedName] = React.useState("");
   const [editedRole, setEditedRole] = React.useState<User['role'] | "">("");
+
+  // Department state
+  const [isDepartmentDialogOpen, setDepartmentDialogOpen] = React.useState(false);
+  const [editingDepartment, setEditingDepartment] = React.useState<Department | null>(null);
+  const [departmentName, setDepartmentName] = React.useState("");
 
 
   const handleOpenAuthDialog = (user: User) => {
@@ -195,6 +201,32 @@ export default function SettingsPage() {
     });
   };
 
+  const handleOpenDepartmentDialog = (department: Department | null) => {
+    setEditingDepartment(department);
+    setDepartmentName(department ? department.name : "");
+    setDepartmentDialogOpen(true);
+  };
+  
+  const handleSaveDepartment = async () => {
+    if (!departmentName) {
+      toast({ title: "Hata", description: "Bölüm adı boş olamaz.", variant: "destructive" });
+      return;
+    }
+    if (editingDepartment) {
+      await updateDepartment(editingDepartment.id, { name: departmentName });
+      toast({ title: "Başarılı", description: "Bölüm güncellendi." });
+    } else {
+      await addDepartment({ name: departmentName });
+      toast({ title: "Başarılı", description: "Yeni bölüm eklendi." });
+    }
+    setDepartmentDialogOpen(false);
+  };
+
+  const handleDeleteDepartment = async (departmentId: string) => {
+    await deleteDepartment(departmentId);
+    toast({ title: "Başarılı", description: "Bölüm silindi." });
+  };
+
   if (!currentUser) {
       return <div>Yükleniyor...</div>;
   }
@@ -209,10 +241,11 @@ export default function SettingsPage() {
           </p>
         </div>
 
-        <Tabs defaultValue="users" className="w-full">
-          <TabsList className="grid w-full grid-cols-3">
+        <Tabs defaultValue="profile" className="w-full">
+          <TabsList className="grid w-full grid-cols-4">
             <TabsTrigger value="profile">Profil</TabsTrigger>
             <TabsTrigger value="users">Kullanıcılar</TabsTrigger>
+            {isAdmin && <TabsTrigger value="departments">Bölümler</TabsTrigger>}
             <TabsTrigger value="general">Genel</TabsTrigger>
           </TabsList>
           <TabsContent value="profile">
@@ -322,6 +355,71 @@ export default function SettingsPage() {
                  {isAdmin && <Button onClick={() => setNewUserDialogOpen(true)}>Yeni Kullanıcı Ekle</Button>}
               </CardFooter>
             </Card>
+          </TabsContent>
+          <TabsContent value="departments">
+             {isAdmin && (
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Bölüm Yönetimi</CardTitle>
+                        <CardDescription>
+                            Üretim bölümlerini ekleyin, düzenleyin veya silin.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>Bölüm Adı</TableHead>
+                                    <TableHead className="text-right">Eylemler</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {departments.map((dep) => (
+                                    <TableRow key={dep.id}>
+                                        <TableCell className="font-medium">{dep.name}</TableCell>
+                                        <TableCell className="text-right">
+                                            <AlertDialog>
+                                                <DropdownMenu>
+                                                    <DropdownMenuTrigger asChild>
+                                                        <Button variant="ghost" size="icon">
+                                                            <MoreHorizontal className="h-4 w-4" />
+                                                        </Button>
+                                                    </DropdownMenuTrigger>
+                                                    <DropdownMenuContent align="end">
+                                                        <DropdownMenuItem onSelect={() => handleOpenDepartmentDialog(dep)}>
+                                                            Düzenle
+                                                        </DropdownMenuItem>
+                                                        <AlertDialogTrigger asChild>
+                                                            <DropdownMenuItem className="text-destructive">
+                                                                Sil
+                                                            </DropdownMenuItem>
+                                                        </AlertDialogTrigger>
+                                                    </DropdownMenuContent>
+                                                </DropdownMenu>
+                                                <AlertDialogContent>
+                                                    <AlertDialogHeader>
+                                                        <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+                                                        <AlertDialogDescription>
+                                                        Bu eylem geri alınamaz. Bu bölümü kalıcı olarak silecektir. Bu bölüme ait makineler "Diğer" bölümüne taşınacaktır.
+                                                        </AlertDialogDescription>
+                                                    </AlertDialogHeader>
+                                                    <AlertDialogFooter>
+                                                        <AlertDialogCancel>İptal</AlertDialogCancel>
+                                                        <AlertDialogAction onClick={() => handleDeleteDepartment(dep.id)}>Sil</AlertDialogAction>
+                                                    </AlertDialogFooter>
+                                                </AlertDialogContent>
+                                            </AlertDialog>
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    </CardContent>
+                    <CardFooter>
+                        <Button onClick={() => handleOpenDepartmentDialog(null)}>Yeni Bölüm Ekle</Button>
+                    </CardFooter>
+                </Card>
+             )}
           </TabsContent>
           <TabsContent value="general">
             <Card>
@@ -484,6 +582,24 @@ export default function SettingsPage() {
             <Button onClick={handleUpdateUser}>Değişiklikleri Kaydet</Button>
           </DialogFooter>
         </DialogContent>
+      </Dialog>
+      
+      <Dialog open={isDepartmentDialogOpen} onOpenChange={setDepartmentDialogOpen}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+                <DialogTitle>{editingDepartment ? 'Bölümü Düzenle' : 'Yeni Bölüm Ekle'}</DialogTitle>
+            </DialogHeader>
+            <div className="grid gap-4 py-4">
+                <div className="space-y-2">
+                    <Label htmlFor="department-name">Bölüm Adı</Label>
+                    <Input id="department-name" value={departmentName} onChange={(e) => setDepartmentName(e.target.value)} />
+                </div>
+            </div>
+            <DialogFooter>
+                <Button variant="outline" onClick={() => setDepartmentDialogOpen(false)}>İptal</Button>
+                <Button onClick={handleSaveDepartment}>Kaydet</Button>
+            </DialogFooter>
+          </DialogContent>
       </Dialog>
 
       <Dialog open={isViewAuthDialogOpen} onOpenChange={setViewAuthDialogOpen}>
