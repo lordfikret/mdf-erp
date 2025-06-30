@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -40,7 +41,9 @@ import { Input } from "@/components/ui/input"
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
@@ -49,38 +52,53 @@ import { cn } from "@/lib/utils"
 import { Textarea } from "@/components/ui/textarea"
 
 export default function WorkOrdersPage() {
-    const { workOrders, addWorkOrder, addProductionEntry, updateWorkOrderStatus, currentUser, machines } = useStore();
+    const { workOrders, addWorkOrder, addProductionEntry, updateWorkOrderStatus, currentUser, machines, departments } = useStore();
     const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);
     const [isEnterCountDialogOpen, setEnterCountDialogOpen] = React.useState(false);
+    
+    // State for count entry
     const [selectedOrder, setSelectedOrder] = React.useState<WorkOrder | null>(null);
+    const [entryMachine, setEntryMachine] = React.useState("");
     const [producedCount, setProducedCount] = React.useState("");
     const [scrapCount, setScrapCount] = React.useState("");
-    const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))], [machines]);
 
     // State for new work order form
     const [newOrderId, setNewOrderId] = React.useState("");
-    const [newOrderMachine, setNewOrderMachine] = React.useState("");
+    const [newOrderDepartment, setNewOrderDepartment] = React.useState("");
     const [newOrderTarget, setNewOrderTarget] = React.useState("");
     const [newOrderDescription, setNewOrderDescription] = React.useState("");
 
     const canManage = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici' || currentUser?.role === 'Usta';
 
+    const departments9mm = React.useMemo(() => departments.filter(d => d.category === '9mm').sort((a,b) => a.name.localeCompare(b.name)), [departments]);
+    const departments556mm = React.useMemo(() => departments.filter(d => d.category === '5.56mm').sort((a,b) => a.name.localeCompare(b.name)), [departments]);
+    const machinesInSelectedOrderDept = React.useMemo(() => {
+        if (!selectedOrder) return [];
+        return machines
+            .filter(m => m.department === selectedOrder.department)
+            .sort((a, b) => a.name.localeCompare(b.name));
+    }, [selectedOrder, machines]);
+
     const handleEnterCountClick = (order: WorkOrder) => {
         setSelectedOrder(order);
         setProducedCount("");
         setScrapCount("");
+        setEntryMachine("");
         setEnterCountDialogOpen(true);
     };
 
     const handleSaveCount = async () => {
-        if (!selectedOrder) return;
+        if (!selectedOrder || !entryMachine) {
+            alert("Lütfen makine seçimi yapınız.")
+            return;
+        };
 
         const producedToAdd = parseInt(producedCount, 10) || 0;
         const scrapToAdd = parseInt(scrapCount, 10) || 0;
 
         if (producedToAdd > 0 || scrapToAdd > 0) {
             await addProductionEntry({
-                machine: selectedOrder.machine,
+                machine: entryMachine,
                 produced: producedToAdd,
                 scrap: scrapToAdd,
                 workOrderId: selectedOrder.id,
@@ -90,21 +108,21 @@ export default function WorkOrdersPage() {
     };
 
     const handleCreateWorkOrder = async () => {
-        if (!newOrderId || !newOrderMachine || !newOrderTarget || !newOrderDescription) {
+        if (!newOrderId || !newOrderDepartment || !newOrderTarget || !newOrderDescription) {
             alert("Lütfen tüm alanları doldurun.");
             return;
         }
 
         await addWorkOrder({
             id_custom: newOrderId,
-            machine: newOrderMachine,
+            department: newOrderDepartment,
             description: newOrderDescription,
             target: parseInt(newOrderTarget, 10),
         });
         
         setCreateDialogOpen(false);
         setNewOrderId("");
-        setNewOrderMachine("");
+        setNewOrderDepartment("");
         setNewOrderTarget("");
         setNewOrderDescription("");
     };
@@ -126,7 +144,7 @@ export default function WorkOrdersPage() {
           <div>
             <h1 className="text-3xl font-bold">İş Emirleri</h1>
             <p className="text-muted-foreground">
-              Üretim iş emirlerini oluşturun ve takip edin.
+              Üretim iş emirlerini bölümlere göre oluşturun ve takip edin.
             </p>
           </div>
           {canManage && (
@@ -149,7 +167,7 @@ export default function WorkOrdersPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>İş Emri No</TableHead>
-                  <TableHead>Makine</TableHead>
+                  <TableHead>Bölüm</TableHead>
                   <TableHead>Açıklama</TableHead>
                   <TableHead className="w-[300px]">İlerleme</TableHead>
                   <TableHead>Hurda</TableHead>
@@ -160,14 +178,16 @@ export default function WorkOrdersPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {workOrders.map((order) => (
+                {workOrders.map((order) => {
+                  const progress = order.target > 0 ? (order.produced / order.target) * 100 : 0;
+                  return (
                   <TableRow key={order.id}>
                     <TableCell className="font-medium">{order.id_custom}</TableCell>
-                    <TableCell>{order.machine}</TableCell>
+                    <TableCell>{order.department}</TableCell>
                     <TableCell className="max-w-[250px] truncate">{order.description}</TableCell>
                     <TableCell>
                       <div className="flex items-center gap-4">
-                        <Progress value={(order.produced / order.target) * 100} className="w-3/5" />
+                        <Progress value={progress} className="w-3/5" />
                         <div className="w-2/5 text-right text-sm text-muted-foreground">{order.produced.toLocaleString()} / {order.target.toLocaleString()}</div>
                       </div>
                     </TableCell>
@@ -211,7 +231,7 @@ export default function WorkOrdersPage() {
                       </DropdownMenu>
                     </TableCell>
                   </TableRow>
-                ))}
+                )})}
               </TableBody>
             </Table>
           </CardContent>
@@ -224,7 +244,7 @@ export default function WorkOrdersPage() {
           <DialogHeader>
             <DialogTitle>Yeni İş Emri Oluştur</DialogTitle>
             <DialogDescription>
-              Yeni iş emri için makine seçin ve hedef adedi girin.
+              Yeni iş emri için bölüm seçin ve hedef adedi girin.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
@@ -235,19 +255,22 @@ export default function WorkOrdersPage() {
               <Input id="work-order-id" value={newOrderId} onChange={e => setNewOrderId(e.target.value)} placeholder="örn: IE-005" className="col-span-3" />
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="machine-create" className="text-right">
-                Makine
+              <Label htmlFor="department-create" className="text-right">
+                Bölüm
               </Label>
-              <Select value={newOrderMachine} onValueChange={setNewOrderMachine}>
-                  <SelectTrigger id="machine-create" className="col-span-3">
-                      <SelectValue placeholder="Makine Seçin" />
+              <Select value={newOrderDepartment} onValueChange={setNewOrderDepartment}>
+                  <SelectTrigger id="department-create" className="col-span-3">
+                      <SelectValue placeholder="Bölüm Seçin" />
                   </SelectTrigger>
                   <SelectContent>
-                      {machineNameList.map((machine) => (
-                          <SelectItem key={machine} value={machine}>
-                              {machine}
-                          </SelectItem>
-                      ))}
+                      <SelectGroup>
+                          <SelectLabel>9mm</SelectLabel>
+                          {departments9mm.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
+                      </SelectGroup>
+                      <SelectGroup>
+                          <SelectLabel>5.56mm</SelectLabel>
+                          {departments556mm.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
+                      </SelectGroup>
                   </SelectContent>
               </Select>
             </div>
@@ -283,11 +306,26 @@ export default function WorkOrdersPage() {
             <DialogHeader>
                 <DialogTitle>Üretim Adedi Gir</DialogTitle>
                 <DialogDescription>
-                    {selectedOrder?.machine} için üretilen ve hurdaya ayrılan adetleri girin. 
+                    {selectedOrder?.department} bölümü için üretilen adedi girin. 
                     Mevcut: {selectedOrder?.produced.toLocaleString()} / {selectedOrder?.target.toLocaleString()}
                 </DialogDescription>
             </DialogHeader>
             <div className="grid gap-4 py-4">
+                <div className="grid grid-cols-4 items-center gap-4">
+                  <Label htmlFor="machine-entry" className="text-right">
+                      Makine
+                  </Label>
+                  <Select value={entryMachine} onValueChange={setEntryMachine}>
+                      <SelectTrigger id="machine-entry" className="col-span-3">
+                        <SelectValue placeholder="Makine Seçin" />
+                      </SelectTrigger>
+                      <SelectContent>
+                          {machinesInSelectedOrderDept.map(m => (
+                              <SelectItem key={m.id} value={m.name}>{m.name}</SelectItem>
+                          ))}
+                      </SelectContent>
+                  </Select>
+                </div>
                 <div className="grid grid-cols-4 items-center gap-4">
                   <Label htmlFor="produced" className="text-right">
                       Üretilen Adet

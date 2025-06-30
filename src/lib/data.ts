@@ -47,7 +47,6 @@ export const machineList = [
 export type User = {
   id?: string;
   name: string;
-  username: string;
   email: string;
   avatar: string;
   fallback: string;
@@ -67,6 +66,7 @@ export type Machine = {
 export type Department = {
     id: string;
     name: string;
+    category: "9mm" | "5.56mm";
 };
 
 export type Malfunction = {
@@ -83,7 +83,7 @@ export type Malfunction = {
 export type WorkOrder = { 
     id: string; 
     id_custom: string;
-    machine: string; 
+    department: string; 
     description: string; 
     target: number; 
     produced: number; 

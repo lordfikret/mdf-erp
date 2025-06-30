@@ -4,7 +4,7 @@
 import * as React from "react"
 import { useRouter } from "next/navigation"
 import { MoreHorizontal, PlusCircle } from "lucide-react"
-import { useStore, type Machine } from "@/lib/store"
+import { useStore, type Machine, type Department } from "@/lib/store"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -40,14 +40,12 @@ import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
 
 
 export default function MachinesPage() {
   const router = useRouter();
   const { machines, departments, addMachine, deleteMachine, updateMachine } = useStore();
-
-  const departmentNames = React.useMemo(() => departments.map(d => d.name).sort(), [departments]);
   
   // Add Dialog State
   const [isAddDialogOpen, setAddDialogOpen] = React.useState(false);
@@ -106,27 +104,34 @@ export default function MachinesPage() {
   }
   
   const groupedMachines = React.useMemo(() => {
-    const groups: { [key: string]: Machine[] } = {};
-    
-    departmentNames.forEach(dep => {
-        groups[dep] = [];
+    const groups: { [key: string]: { [key: string]: Machine[] } } = {
+        "9mm": {},
+        "5.56mm": {},
+    };
+
+    departments.forEach(dep => {
+        if (!groups[dep.category]) groups[dep.category] = {};
+        if (!groups[dep.category][dep.name]) {
+            groups[dep.category][dep.name] = [];
+        }
     });
-    groups['Diğer'] = [];
-    
+
     machines.forEach(machine => {
-        const departmentKey = departmentNames.includes(machine.department) ? machine.department : 'Diğer';
-        groups[departmentKey].push(machine);
+        const machineDepartment = departments.find(d => d.name === machine.department);
+        if (machineDepartment) {
+            if (!groups[machineDepartment.category]) groups[machineDepartment.category] = {};
+            if (!groups[machineDepartment.category][machine.department]) {
+                groups[machineDepartment.category][machine.department] = [];
+            }
+            groups[machineDepartment.category][machine.department].push(machine);
+        }
     });
-
-    for (const key in groups) {
-        groups[key].sort((a, b) => a.name.localeCompare(b.name));
-    }
-
+    
     return groups;
-  }, [machines, departmentNames]);
+  }, [machines, departments]);
 
-  const allDepartmentKeys = React.useMemo(() => Object.keys(groupedMachines), [groupedMachines]);
-
+  const departments9mm = React.useMemo(() => departments.filter(d => d.category === '9mm').sort((a,b) => a.name.localeCompare(b.name)), [departments]);
+  const departments556mm = React.useMemo(() => departments.filter(d => d.category === '5.56mm').sort((a,b) => a.name.localeCompare(b.name)), [departments]);
 
   return (
     <>
@@ -135,7 +140,7 @@ export default function MachinesPage() {
           <div>
             <h1 className="text-3xl font-bold">Makineler</h1>
             <p className="text-muted-foreground">
-              Üretimdeki makineleri bölümlerine göre yönetin.
+              Üretimdeki makineleri kategorilerine ve bölümlerine göre yönetin.
             </p>
           </div>
           <Dialog open={isAddDialogOpen} onOpenChange={setAddDialogOpen}>
@@ -168,7 +173,14 @@ export default function MachinesPage() {
                           <SelectValue placeholder="Bölüm Seçin" />
                       </SelectTrigger>
                       <SelectContent>
-                          {departmentNames.map(dep => <SelectItem key={dep} value={dep}>{dep}</SelectItem>)}
+                          <SelectGroup>
+                              <SelectLabel>9mm</SelectLabel>
+                              {departments9mm.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
+                          </SelectGroup>
+                          <SelectGroup>
+                              <SelectLabel>5.56mm</SelectLabel>
+                              {departments556mm.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
+                          </SelectGroup>
                       </SelectContent>
                   </Select>
                 </div>
@@ -180,81 +192,92 @@ export default function MachinesPage() {
           </Dialog>
         </div>
 
-        <Accordion type="multiple" defaultValue={allDepartmentKeys} className="w-full space-y-4">
-          {Object.entries(groupedMachines).map(([department, machineList]) => (
-            machineList.length > 0 && (
-              <AccordionItem value={department} key={department} className="border-none">
-                  <Card>
-                      <AccordionTrigger className="px-6 py-4 text-lg font-semibold hover:no-underline">
-                        <div className="flex items-center gap-3">
-                          {department} <Badge variant="secondary">{machineList.length}</Badge>
-                        </div>
-                      </AccordionTrigger>
-                      <AccordionContent className="px-0 pb-0">
-                          <CardContent className="p-0">
-                          <Table>
-                              <TableHeader>
-                              <TableRow>
-                                  <TableHead className="pl-6">Makine Adı</TableHead>
-                                  <TableHead>Durum</TableHead>
-                                  <TableHead>Son Aktivite</TableHead>
-                                  <TableHead className="pr-6">
-                                  <span className="sr-only">Eylemler</span>
-                                  </TableHead>
-                              </TableRow>
-                              </TableHeader>
-                              <TableBody>
-                              {machineList.map((machine) => (
-                                  <TableRow key={machine.id}>
-                                  <TableCell className="font-medium pl-6">{machine.name}</TableCell>
-                                  <TableCell>
-                                      <Badge variant={machine.status === "Bakımda" ? "destructive" : "default"}>
-                                      {machine.status}
-                                      </Badge>
-                                  </TableCell>
-                                  <TableCell>{machine.activity}</TableCell>
-                                  <TableCell className="pr-6">
-                                      <AlertDialog>
-                                          <DropdownMenu>
-                                          <DropdownMenuTrigger asChild>
-                                              <Button aria-haspopup="true" size="icon" variant="ghost">
-                                              <MoreHorizontal className="h-4 w-4" />
-                                              <span className="sr-only">Menüyü aç</span>
-                                              </Button>
-                                          </DropdownMenuTrigger>
-                                          <DropdownMenuContent align="end">
-                                              <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
-                                              <DropdownMenuItem onSelect={() => handleOpenEditDialog(machine)}>Düzenle</DropdownMenuItem>
-                                              <DropdownMenuItem onSelect={handleReportMalfunction}>Arıza Bildir</DropdownMenuItem>
-                                              <AlertDialogTrigger asChild>
-                                                  <DropdownMenuItem className="text-destructive">Sil</DropdownMenuItem>
-                                              </AlertDialogTrigger>
-                                          </DropdownMenuContent>
-                                          </DropdownMenu>
-                                          <AlertDialogContent>
-                                              <AlertDialogHeader>
-                                                  <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
-                                                  <AlertDialogDescription>
-                                                  Bu eylem geri alınamaz. Bu, makineyi kalıcı olarak silecek.
-                                                  </AlertDialogDescription>
-                                              </AlertDialogHeader>
-                                              <AlertDialogFooter>
-                                                  <AlertDialogCancel>İptal</AlertDialogCancel>
-                                                  <AlertDialogAction onClick={() => machine.id && handleDelete(machine.id)}>Sil</AlertDialogAction>
-                                              </AlertDialogFooter>
-                                          </AlertDialogContent>
-                                      </AlertDialog>
-                                  </TableCell>
-                                  </TableRow>
-                              ))}
-                              </TableBody>
-                          </Table>
-                          </CardContent>
-                      </AccordionContent>
-                  </Card>
-              </AccordionItem>
-            )
-          ))}
+        <Accordion type="multiple" defaultValue={['9mm', '5.56mm']} className="w-full space-y-6">
+            {Object.entries(groupedMachines).map(([category, departmentList]) => (
+                <AccordionItem value={category} key={category} className="border-none">
+                    <AccordionTrigger className="text-2xl font-bold p-0 hover:no-underline">
+                        {category.toUpperCase()}
+                    </AccordionTrigger>
+                    <AccordionContent className="pt-4 space-y-4">
+                        <Accordion type="multiple" defaultValue={Object.keys(departmentList)} className="w-full space-y-4">
+                            {Object.entries(departmentList).map(([departmentName, machineList]) => (
+                                machineList.length > 0 && (
+                                <AccordionItem value={departmentName} key={departmentName} className="border-none">
+                                    <Card>
+                                        <AccordionTrigger className="px-6 py-4 text-lg font-semibold hover:no-underline">
+                                            <div className="flex items-center gap-3">
+                                            {departmentName} <Badge variant="secondary">{machineList.length}</Badge>
+                                            </div>
+                                        </AccordionTrigger>
+                                        <AccordionContent className="px-0 pb-0">
+                                            <CardContent className="p-0">
+                                            <Table>
+                                                <TableHeader>
+                                                <TableRow>
+                                                    <TableHead className="pl-6">Makine Adı</TableHead>
+                                                    <TableHead>Durum</TableHead>
+                                                    <TableHead>Son Aktivite</TableHead>
+                                                    <TableHead className="pr-6">
+                                                    <span className="sr-only">Eylemler</span>
+                                                    </TableHead>
+                                                </TableRow>
+                                                </TableHeader>
+                                                <TableBody>
+                                                {machineList.map((machine) => (
+                                                    <TableRow key={machine.id}>
+                                                    <TableCell className="font-medium pl-6">{machine.name}</TableCell>
+                                                    <TableCell>
+                                                        <Badge variant={machine.status === "Bakımda" ? "destructive" : "default"}>
+                                                        {machine.status}
+                                                        </Badge>
+                                                    </TableCell>
+                                                    <TableCell>{machine.activity}</TableCell>
+                                                    <TableCell className="pr-6">
+                                                        <AlertDialog>
+                                                            <DropdownMenu>
+                                                            <DropdownMenuTrigger asChild>
+                                                                <Button aria-haspopup="true" size="icon" variant="ghost">
+                                                                <MoreHorizontal className="h-4 w-4" />
+                                                                <span className="sr-only">Menüyü aç</span>
+                                                                </Button>
+                                                            </DropdownMenuTrigger>
+                                                            <DropdownMenuContent align="end">
+                                                                <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                                                                <DropdownMenuItem onSelect={() => handleOpenEditDialog(machine)}>Düzenle</DropdownMenuItem>
+                                                                <DropdownMenuItem onSelect={handleReportMalfunction}>Arıza Bildir</DropdownMenuItem>
+                                                                <AlertDialogTrigger asChild>
+                                                                    <DropdownMenuItem className="text-destructive">Sil</DropdownMenuItem>
+                                                                </AlertDialogTrigger>
+                                                            </DropdownMenuContent>
+                                                            </DropdownMenu>
+                                                            <AlertDialogContent>
+                                                                <AlertDialogHeader>
+                                                                    <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+                                                                    <AlertDialogDescription>
+                                                                    Bu eylem geri alınamaz. Bu, makineyi kalıcı olarak silecek.
+                                                                    </AlertDialogDescription>
+                                                                </AlertDialogHeader>
+                                                                <AlertDialogFooter>
+                                                                    <AlertDialogCancel>İptal</AlertDialogCancel>
+                                                                    <AlertDialogAction onClick={() => machine.id && handleDelete(machine.id)}>Sil</AlertDialogAction>
+                                                                </AlertDialogFooter>
+                                                            </AlertDialogContent>
+                                                        </AlertDialog>
+                                                    </TableCell>
+                                                    </TableRow>
+                                                ))}
+                                                </TableBody>
+                                            </Table>
+                                            </CardContent>
+                                        </AccordionContent>
+                                    </Card>
+                                </AccordionItem>
+                                )
+                            ))}
+                        </Accordion>
+                    </AccordionContent>
+                </AccordionItem>
+            ))}
         </Accordion>
       </div>
 
@@ -282,7 +305,14 @@ export default function MachinesPage() {
                             <SelectValue placeholder="Bölüm Seçin" />
                         </SelectTrigger>
                         <SelectContent>
-                            {departmentNames.map(dep => <SelectItem key={dep} value={dep}>{dep}</SelectItem>)}
+                           <SelectGroup>
+                              <SelectLabel>9mm</SelectLabel>
+                              {departments9mm.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
+                          </SelectGroup>
+                          <SelectGroup>
+                              <SelectLabel>5.56mm</SelectLabel>
+                              {departments556mm.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
+                          </SelectGroup>
                         </SelectContent>
                     </Select>
                 </div>

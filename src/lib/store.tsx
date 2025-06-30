@@ -3,13 +3,11 @@
 
 import * as React from 'react';
 import {
-  getAuth,
   onAuthStateChanged,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signOut,
   updatePassword as firebaseUpdatePassword,
-  type User as AuthUser,
 } from 'firebase/auth';
 import {
   type Malfunction as MalfunctionType,
@@ -31,6 +29,8 @@ import {
   addMessage,
 } from '@/lib/firebase/firestore';
 import { auth } from './firebase/config';
+import { doc, writeBatch } from 'firebase/firestore';
+import { db } from './firebase/config';
 
 // Re-export types for use in components
 export type Malfunction = MalfunctionType;
@@ -68,7 +68,7 @@ type StoreActions = {
   addMachine: (newMachineData: Omit<Machine, 'id' | 'activity' | 'status'>) => Promise<void>;
   updateMachine: (machineId: string, updates: Partial<Omit<Machine, 'id'>>) => Promise<void>;
   deleteMachine: (machineId: string) => Promise<void>;
-  addUser: (newUserData: Omit<User, 'id' | 'username' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => Promise<{ success: boolean; error?: string }>;
+  addUser: (newUserData: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => Promise<{ success: boolean; error?: string }>;
   updateUser: (uid: string, updatedData: { name: string; role: User['role'] }) => Promise<void>;
   updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string }>;
   updateUserMachineAuth: (userId: string, assignedMachines: string[]) => Promise<void>;
@@ -108,35 +108,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (authUser) {
         let userProfile = await getUserProfile(authUser.uid);
         
-        // If user is authenticated but has no profile in Firestore, create one.
         if (!userProfile) {
             const allUsersInDb = await getItems<User>('users');
             const isFirstUserEver = allUsersInDb.length === 0;
             const email = authUser.email!;
-            const username = email.split('@')[0];
-            const name = username.charAt(0).toUpperCase() + username.slice(1);
+            const nameParts = email.split('@')[0].split('.');
+            const name = nameParts.map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(' ');
             
             const newUserProfileData: Omit<User, 'id'> = {
                 name: name,
-                username: username,
                 email: email,
-                // First user becomes Admin, subsequent users with no profile default to Operatör.
                 role: isFirstUserEver ? 'Admin' : 'Operatör',
                 avatar: "https://placehold.co/40x40.png",
-                fallback: name.substring(0, 2).toUpperCase(),
+                fallback: name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
                 lastLogin: new Date().toISOString(),
                 assignedMachines: [],
             };
             
-            console.log(isFirstUserEver ? "First user detected. Creating as Admin." : "Authenticated user profile not found. Creating default 'Operatör' profile.");
             await createUserProfile(authUser.uid, newUserProfileData);
-            userProfile = await getUserProfile(authUser.uid); // Re-fetch the newly created profile.
+            userProfile = await getUserProfile(authUser.uid);
         }
         
         setCurrentUser(userProfile);
         setLoggedInUserEmail(authUser.email);
         
-        // Load all app data only when a user is logged in
         const [
           loadedMalfunctions,
           loadedWorkOrders,
@@ -279,25 +274,32 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const newEntry = await addItem<ProductionEntry>('productionEntries', newEntryData);
     setProductionEntries(prev => [newEntry, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
 
-    let orderToUpdateId = data.workOrderId;
-    if (!orderToUpdateId) {
-        const activeOrder = workOrders.find(o => o.machine === data.machine && (o.status === 'Devam Ediyor' || o.status === 'Bekliyor'));
-        if (activeOrder) orderToUpdateId = activeOrder.id;
-    }
+    let orderToUpdate: WorkOrder | undefined;
 
-    if (orderToUpdateId) {
-        const order = workOrders.find(o => o.id === orderToUpdateId);
-        if (order) {
-            const newProduced = order.produced + data.produced;
-            const newStatus = newProduced >= order.target ? 'Tamamlandı' : 'Devam Ediyor';
-            const updates = {
-                produced: Math.min(newProduced, order.target),
-                scrap: order.scrap + data.scrap,
-                status: newStatus as WorkOrder['status'],
-            };
-            await updateItem('workOrders', order.id, updates);
-            setWorkOrders(prev => prev.map(o => o.id === order.id ? { ...o, ...updates } as WorkOrder : o));
+    // Priority 1: Direct link from 'Adet Gir' on work order page
+    if (data.workOrderId) {
+        orderToUpdate = workOrders.find(o => o.id === data.workOrderId);
+    } else {
+    // Priority 2: Find an active work order for the machine's department
+        const machine = machines.find(m => m.name === data.machine);
+        if (machine) {
+            orderToUpdate = workOrders.find(o => 
+                o.department === machine.department && 
+                (o.status === 'Devam Ediyor' || o.status === 'Bekliyor')
+            );
         }
+    }
+    
+    if (orderToUpdate) {
+        const newProduced = orderToUpdate.produced + data.produced;
+        const newStatus = newProduced >= orderToUpdate.target ? 'Tamamlandı' : 'Devam Ediyor';
+        const updates = {
+            produced: newProduced,
+            scrap: orderToUpdate.scrap + data.scrap,
+            status: newStatus as WorkOrder['status'],
+        };
+        await updateItem('workOrders', orderToUpdate.id, updates);
+        setWorkOrders(prev => prev.map(o => o.id === orderToUpdate!.id ? { ...o, ...updates } as WorkOrder : o));
     }
   };
 
@@ -326,15 +328,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setMachines(prev => prev.filter(m => m.id !== machineId));
   };
 
-  const addUser = async (data: Omit<User, 'id' | 'username' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => {
+  const addUser = async (data: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => {
     const { email, password_DO_NOT_USE_IN_REAL_APP, name, role } = data;
     try {
         const emailTrimmed = email.trim();
         const userCredential = await createUserWithEmailAndPassword(auth, emailTrimmed, password_DO_NOT_USE_IN_REAL_APP);
-        const username = emailTrimmed.split('@')[0];
         const newUserProfile: Omit<User, 'id'> = {
             name,
-            username: username,
             email: emailTrimmed,
             role,
             avatar: "https://placehold.co/40x40.png",
@@ -367,7 +367,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
 
     if (updatedData.role === 'Admin' || updatedData.role === 'Yönetici') {
-        updates.assignedMachines = []; // Admins/Managers have access to all machines by default
+        updates.assignedMachines = [];
     }
     
     await updateItem('users', uid, updates);
@@ -411,14 +411,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   };
 
   const deleteDepartment = async (departmentId: string) => {
-    // Before deleting a department, update all machines in that department to a default 'Diğer' category.
     const departmentToDelete = departments.find(d => d.id === departmentId);
     if (departmentToDelete) {
         const machinesToUpdate = machines.filter(m => m.department === departmentToDelete.name);
         const batch = writeBatch(db);
         machinesToUpdate.forEach(machine => {
-            const machineRef = doc(db, 'machines', machine.id!);
-            batch.update(machineRef, { department: 'Diğer' });
+            if (machine.id) {
+                const machineRef = doc(db, 'machines', machine.id);
+                batch.update(machineRef, { department: 'Diğer' });
+            }
         });
         await batch.commit();
         setMachines(prev => prev.map(m => m.department === departmentToDelete.name ? { ...m, department: 'Diğer' } : m));

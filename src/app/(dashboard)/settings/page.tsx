@@ -95,6 +95,7 @@ export default function SettingsPage() {
   const [isDepartmentDialogOpen, setDepartmentDialogOpen] = React.useState(false);
   const [editingDepartment, setEditingDepartment] = React.useState<Department | null>(null);
   const [departmentName, setDepartmentName] = React.useState("");
+  const [departmentCategory, setDepartmentCategory] = React.useState<Department['category'] | "">("");
 
 
   const handleOpenAuthDialog = (user: User) => {
@@ -204,19 +205,20 @@ export default function SettingsPage() {
   const handleOpenDepartmentDialog = (department: Department | null) => {
     setEditingDepartment(department);
     setDepartmentName(department ? department.name : "");
+    setDepartmentCategory(department ? department.category : "");
     setDepartmentDialogOpen(true);
   };
   
   const handleSaveDepartment = async () => {
-    if (!departmentName) {
-      toast({ title: "Hata", description: "Bölüm adı boş olamaz.", variant: "destructive" });
+    if (!departmentName || !departmentCategory) {
+      toast({ title: "Hata", description: "Bölüm adı ve kategori boş olamaz.", variant: "destructive" });
       return;
     }
     if (editingDepartment) {
-      await updateDepartment(editingDepartment.id, { name: departmentName });
+      await updateDepartment(editingDepartment.id, { name: departmentName, category: departmentCategory as Department['category'] });
       toast({ title: "Başarılı", description: "Bölüm güncellendi." });
     } else {
-      await addDepartment({ name: departmentName });
+      await addDepartment({ name: departmentName, category: departmentCategory as Department['category'] });
       toast({ title: "Başarılı", description: "Yeni bölüm eklendi." });
     }
     setDepartmentDialogOpen(false);
@@ -242,11 +244,10 @@ export default function SettingsPage() {
         </div>
 
         <Tabs defaultValue="profile" className="w-full">
-          <TabsList className="grid w-full grid-cols-4">
+          <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="profile">Profil</TabsTrigger>
             <TabsTrigger value="users">Kullanıcılar</TabsTrigger>
             {isAdminOrManager && <TabsTrigger value="departments">Bölümler</TabsTrigger>}
-            <TabsTrigger value="general">Genel</TabsTrigger>
           </TabsList>
           <TabsContent value="profile">
             <Card>
@@ -370,6 +371,7 @@ export default function SettingsPage() {
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>Bölüm Adı</TableHead>
+                                    <TableHead>Kategori</TableHead>
                                     <TableHead className="text-right">Eylemler</TableHead>
                                 </TableRow>
                             </TableHeader>
@@ -377,6 +379,9 @@ export default function SettingsPage() {
                                 {departments.map((dep) => (
                                     <TableRow key={dep.id}>
                                         <TableCell className="font-medium">{dep.name}</TableCell>
+                                        <TableCell>
+                                            <Badge variant={dep.category === "9mm" ? "default" : "secondary"}>{dep.category}</Badge>
+                                        </TableCell>
                                         <TableCell className="text-right">
                                             <AlertDialog>
                                                 <DropdownMenu>
@@ -420,22 +425,6 @@ export default function SettingsPage() {
                     </CardFooter>
                 </Card>
              )}
-          </TabsContent>
-          <TabsContent value="general">
-            <Card>
-              <CardHeader>
-                <CardTitle>Genel Ayarlar</CardTitle>
-                <CardDescription>
-                  Uygulamanın genel ayarlarını buradan yapabilirsiniz.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <p>Genel ayarlar içeriği buraya gelecek.</p>
-              </CardContent>
-              <CardFooter>
-                <Button>Değişiklikleri Kaydet</Button>
-              </CardFooter>
-            </Card>
           </TabsContent>
         </Tabs>
       </div>
@@ -592,7 +581,19 @@ export default function SettingsPage() {
             <div className="grid gap-4 py-4">
                 <div className="space-y-2">
                     <Label htmlFor="department-name">Bölüm Adı</Label>
-                    <Input id="department-name" value={departmentName} onChange={(e) => setDepartmentName(e.target.value)} />
+                    <Input id="department-name" value={departmentName} onChange={(e) => setDepartmentName(e.target.value)} placeholder="örn: Kovan Pres"/>
+                </div>
+                 <div className="space-y-2">
+                    <Label htmlFor="department-category">Kategori</Label>
+                    <Select value={departmentCategory} onValueChange={(value) => setDepartmentCategory(value as Department['category'])}>
+                      <SelectTrigger id="department-category">
+                          <SelectValue placeholder="Kategori Seçin" />
+                      </SelectTrigger>
+                      <SelectContent>
+                          <SelectItem value="9mm">9mm</SelectItem>
+                          <SelectItem value="5.56mm">5.56mm</SelectItem>
+                      </SelectContent>
+                    </Select>
                 </div>
             </div>
             <DialogFooter>
