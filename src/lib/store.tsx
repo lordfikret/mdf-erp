@@ -291,10 +291,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       Object.values(messageListeners).forEach(unsub => unsub());
       setMessageListeners({});
     };
-  }, []);
+  }, [messageListeners]);
   
   // ACTIONS
-  const login = async (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => {
+  const login = React.useCallback(async (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => {
     try {
       await signInWithEmailAndPassword(auth, email.trim(), password_DO_NOT_USE_IN_REAL_APP);
       return { success: true };
@@ -306,13 +306,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
         return { success: false, error: message };
     }
-  };
+  }, []);
 
-  const logout = async () => {
+  const logout = React.useCallback(async () => {
     await signOut(auth);
-  };
+  }, []);
   
-  const addMalfunction = async (data: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
+  const addMalfunction = React.useCallback(async (data: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
     if (!currentUser) throw new Error("User not logged in");
     const newMalfunctionData = {
       ...data,
@@ -323,25 +323,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     const newMalfunction = await addItem<Malfunction>('malfunctions', newMalfunctionData);
     setMalfunctions(prev => [newMalfunction, ...prev].sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime()));
-  };
+  }, [currentUser]);
 
-  const updateMalfunction = async (id: string, updates: Partial<Omit<Malfunction, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => {
+  const updateMalfunction = React.useCallback(async (id: string, updates: Partial<Omit<Malfunction, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => {
     await updateItem('malfunctions', id, updates);
     setMalfunctions(prev => prev.map(m => m.id === id ? { ...m, ...updates } as Malfunction : m));
-  };
+  }, []);
 
-  const updateMalfunctionStatus = async (id: string, status: 'Açık' | 'Kapalı') => {
+  const updateMalfunctionStatus = React.useCallback(async (id: string, status: 'Açık' | 'Kapalı') => {
     const updates = { status, closeDate: status === 'Kapalı' ? new Date().toLocaleString('tr-TR') : null };
     await updateItem('malfunctions', id, updates);
     setMalfunctions(prev => prev.map(m => m.id === id ? { ...m, ...updates } : m));
-  };
+  }, []);
 
-  const deleteMalfunction = async (malfunctionId: string) => {
+  const deleteMalfunction = React.useCallback(async (malfunctionId: string) => {
       await deleteItem('malfunctions', malfunctionId);
       setMalfunctions(prev => prev.filter(m => m.id !== malfunctionId));
-  };
+  }, []);
   
-  const addWorkOrder = async (data: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status'>) => {
+  const addWorkOrder = React.useCallback(async (data: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status'>) => {
     const newOrderData = {
       ...data,
       produced: 0,
@@ -350,9 +350,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     const newOrder = await addItem<WorkOrder>('workOrders', newOrderData);
     setWorkOrders(prev => [newOrder, ...prev]);
-  };
+  }, []);
 
-  const updateWorkOrderStatus = async (orderId: string, status: WorkOrder['status']) => {
+  const updateWorkOrderStatus = React.useCallback(async (orderId: string, status: WorkOrder['status']) => {
       const order = workOrders.find(o => o.id === orderId);
       if (!order) return;
       
@@ -366,9 +366,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       
       await updateItem('workOrders', orderId, updates);
       setWorkOrders(prev => prev.map(o => o.id === orderId ? { ...o, ...updates } as WorkOrder : o));
-  };
+  }, [workOrders]);
   
- const addProductionEntry = async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'>) => {
+  const addProductionEntry = React.useCallback(async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'>) => {
     if (!currentUser) throw new Error("User not logged in");
     
     const finalEntryData = {
@@ -393,10 +393,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     if (activeWorkOrder && machine.outputTypes?.length > 0) {
         const primaryMetricName = machine.outputTypes[0];
-        const secondaryMetricName = machine.outputTypes.length > 1 ? machine.outputTypes[1] : null;
-
+        
         const producedToAdd = data.metrics[primaryMetricName] || 0;
-        const scrapToAdd = secondaryMetricName ? (data.metrics[secondaryMetricName] || 0) : 0;
+        const scrapToAdd = machine.outputTypes.slice(1).reduce((sum, type) => sum + (data.metrics[type] || 0), 0);
 
         const newProduced = activeWorkOrder.produced + producedToAdd;
         const newScrap = activeWorkOrder.scrap + scrapToAdd;
@@ -423,9 +422,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             )
         );
     }
-};
+  }, [currentUser, machines, workOrders]);
 
-  const updateProductionEntry = async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {
+  const updateProductionEntry = React.useCallback(async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {
       const entryToUpdate = productionEntries.find(e => e.id === entryId);
       if (!entryToUpdate) return;
   
@@ -490,9 +489,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const finalUpdatedWorkOrder = updatedWorkOrderInState;
           setWorkOrders(prev => prev.map(wo => wo.id === finalUpdatedWorkOrder.id ? finalUpdatedWorkOrder : wo));
       }
-  };
+  }, [productionEntries, machines, workOrders]);
 
-  const addMachine = async (data: Omit<Machine, 'id' | 'activity' | 'status'>) => {
+  const addMachine = React.useCallback(async (data: Omit<Machine, 'id' | 'activity' | 'status'>) => {
     const newMachineData = {
       name: data.name,
       department: data.department,
@@ -508,19 +507,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
 
     setMachines(prev => [machineToAdd, ...prev]);
-  };
+  }, []);
   
-  const updateMachine = async (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => {
+  const updateMachine = React.useCallback(async (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => {
     await updateItem('machines', machineId, updates);
     setMachines(prev => prev.map(m => m.id === machineId ? { ...m, ...updates } as Machine : m));
-  };
+  }, []);
 
-  const deleteMachine = async (machineId: string) => {
+  const deleteMachine = React.useCallback(async (machineId: string) => {
       await deleteItem('machines', machineId);
       setMachines(prev => prev.filter(m => m.id !== machineId));
-  };
+  }, []);
 
-  const addUser = async (data: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => {
+  const addUser = React.useCallback(async (data: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => {
     const { email, password_DO_NOT_USE_IN_REAL_APP, name, role } = data;
     try {
         const emailTrimmed = email.trim();
@@ -550,9 +549,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
         return { success: false, error: message };
     }
-  };
+  }, []);
   
-  const updateUser = async (uid: string, updatedData: { name: string; role: User['role'] }) => {
+  const updateUser = React.useCallback(async (uid: string, updatedData: { name: string; role: User['role'] }) => {
     const updates: Partial<User> = {
       ...updatedData,
       fallback: updatedData.name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
@@ -567,9 +566,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (currentUser?.id === uid) {
       setCurrentUser(prev => prev ? {...prev, ...updates} as User : null);
     }
-  };
+  }, [currentUser]);
   
-  const updatePassword = async (newPassword: string) => {
+  const updatePassword = React.useCallback(async (newPassword: string) => {
     const user = auth.currentUser;
     if (!user) return { success: false, error: "Önce giriş yapmalısınız." };
     try {
@@ -585,19 +584,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
         return { success: false, error: message };
     }
-  };
+  }, []);
 
-  const updateUserMachineAuth = async (userId: string, assignedMachines: string[]) => {
+  const updateUserMachineAuth = React.useCallback(async (userId: string, assignedMachines: string[]) => {
       await updateItem('users', userId, { assignedMachines });
       setUsers(prev => prev.map(u => u.id === userId ? { ...u, assignedMachines } : u));
-  };
+  }, []);
   
-  const addCategory = async (data: Omit<Category, 'id'>) => {
+  const addCategory = React.useCallback(async (data: Omit<Category, 'id'>) => {
     const newCategory = await addItem<Category>('categories', data);
     setCategories(prev => [...prev, newCategory].sort((a, b) => a.name.localeCompare(b.name)));
-  };
+  }, []);
 
-  const deleteCategory = async (category: CategoryType) => {
+  const deleteCategory = React.useCallback(async (category: CategoryType) => {
     const categoryId = category.id;
     const deptsInCat = departments.filter(d => d.category === category.name);
     const machinesInCat = machines.filter(m => deptsInCat.some(d => d.name === m.department));
@@ -622,19 +621,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setCategories(prev => prev.filter(c => c.id !== categoryId));
     
     return { success: true };
-  };
+  }, [departments, machines]);
 
-  const addDepartment = async (data: Omit<Department, 'id'>) => {
+  const addDepartment = React.useCallback(async (data: Omit<Department, 'id'>) => {
     const newDepartment = await addItem<Department>('departments', data);
     setDepartments(prev => [...prev, newDepartment].sort((a,b) => a.name.localeCompare(b.name)));
-  };
+  }, []);
 
-  const updateDepartment = async (departmentId: string, updates: Partial<Omit<Department, 'id' | 'name'>>) => {
+  const updateDepartment = React.useCallback(async (departmentId: string, updates: Partial<Omit<Department, 'id' | 'name'>>) => {
     await updateItem('departments', departmentId, updates);
     setDepartments(prev => prev.map(d => d.id === departmentId ? { ...d, ...updates } as Department : d).sort((a,b) => a.name.localeCompare(b.name)));
-  };
+  }, []);
 
-  const deleteDepartment = async (departmentId: string): Promise<{ success: boolean; error?: string }> => {
+  const deleteDepartment = React.useCallback(async (departmentId: string): Promise<{ success: boolean; error?: string }> => {
     const departmentToDelete = departments.find(d => d.id === departmentId);
     if (departmentToDelete) {
         const machinesInDept = machines.filter(m => m.department === departmentToDelete.name);
@@ -646,9 +645,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     await deleteItem('departments', departmentId);
     setDepartments(prev => prev.filter(d => d.id !== departmentId));
     return { success: true };
-  };
+  }, [departments, machines]);
   
-  const addAnnouncement = async (text: string) => {
+  const addAnnouncement = React.useCallback(async (text: string) => {
     if (!currentUser) throw new Error("User not logged in");
     const newAnnouncementData = {
         text,
@@ -660,14 +659,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const newAnnouncement = await addItem<Announcement>('announcements', newAnnouncementData);
     setAnnouncements(prev => [newAnnouncement, ...prev]);
     setUnreadAnnouncementsCount(calculateUnreadAnnouncements([newAnnouncement, ...announcements], currentUser));
-  };
+  }, [currentUser, announcements, calculateUnreadAnnouncements]);
 
-  const deleteAnnouncement = async (announcementId: string) => {
+  const deleteAnnouncement = React.useCallback(async (announcementId: string) => {
       await deleteItem('announcements', announcementId);
       const newAnnouncements = announcements.filter(a => a.id !== announcementId);
       setAnnouncements(newAnnouncements);
       setUnreadAnnouncementsCount(calculateUnreadAnnouncements(newAnnouncements, currentUser));
-  };
+  }, [announcements, currentUser, calculateUnreadAnnouncements]);
   
   const listenForMessages = React.useCallback((conversationId: string) => {
     if (messageListeners[conversationId]) {
@@ -698,7 +697,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
   }, [messageListeners]);
 
-  const sendMessage = async (receiverEmail: string, text: string) => {
+  const sendMessage = React.useCallback(async (receiverEmail: string, text: string) => {
     if (!currentUser) return;
     const conversationId = getConversationId(currentUser.email, receiverEmail);
     const newMessageData = {
@@ -707,7 +706,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         timestamp: new Date().toISOString(),
     };
     await addItem( `conversations/${conversationId}/messages`, newMessageData);
-  };
+  }, [currentUser]);
   
   const markAnnouncementsAsRead = React.useCallback(async () => {
     if (!currentUser || !currentUser.id) return;
