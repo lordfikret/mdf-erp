@@ -63,7 +63,7 @@ export default function LoginPage() {
       <Card className="mx-auto max-w-sm w-full bg-black/40 backdrop-blur-sm border-white/10 text-white">
         <CardHeader>
           <div className="flex justify-center mb-4">
-            <Image src="https://www.medefence.net/wp-content/uploads/2020/12/logo-medefence-light.png" alt="Medefence Logo" width={180} height={42} priority />
+            <Image src="https://placehold.co/180x42.png" data-ai-hint="logo" alt="Medefence Logo" width={180} height={42} priority />
           </div>
         </CardHeader>
         <CardContent>

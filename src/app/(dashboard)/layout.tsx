@@ -80,7 +80,8 @@ export default function DashboardLayout({
         <div className="flex flex-col h-full">
           <div className="p-4 flex items-center justify-center">
             <Image
-              src="https://www.medefence.net/wp-content/uploads/2020/12/logo-medefence-light.png"
+              src="https://placehold.co/150x35.png"
+              data-ai-hint="logo"
               alt="Medefence Logo"
               width={150}
               height={35}
