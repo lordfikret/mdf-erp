@@ -18,6 +18,7 @@ import {
   type Machine as MachineType,
   type Department as DepartmentType,
   type Category as CategoryType,
+  type Announcement as AnnouncementType,
 } from '@/lib/data';
 import {
   getItems,
@@ -41,6 +42,8 @@ export type Message = MessageType;
 export type Machine = MachineType;
 export type Department = DepartmentType;
 export type Category = CategoryType;
+export type Announcement = AnnouncementType;
+
 
 // Store context
 type StoreState = {
@@ -51,6 +54,7 @@ type StoreState = {
   users: User[];
   departments: Department[];
   categories: Category[];
+  announcements: Announcement[];
   messages: Record<string, Message[]>;
   currentUser: User | null;
   loggedInUserEmail: string | null;
@@ -79,6 +83,8 @@ type StoreActions = {
   addDepartment: (newDepartmentData: Omit<Department, 'id'>) => Promise<void>;
   updateDepartment: (departmentId: string, updates: Partial<Omit<Department, 'id'>>) => Promise<void>;
   deleteDepartment: (departmentId: string) => Promise<void>;
+  addAnnouncement: (text: string) => Promise<void>;
+  deleteAnnouncement: (announcementId: string) => Promise<void>;
   sendMessage: (receiverEmail: string, text: string) => Promise<void>;
   fetchMessages: (conversationId: string) => Promise<void>;
 };
@@ -101,6 +107,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [users, setUsers] = React.useState<User[]>([]);
   const [departments, setDepartments] = React.useState<Department[]>([]);
   const [categories, setCategories] = React.useState<Category[]>([]);
+  const [announcements, setAnnouncements] = React.useState<Announcement[]>([]);
   const [messages, setMessages] = React.useState<Record<string, Message[]>>({});
   const [currentUser, setCurrentUser] = React.useState<User | null>(null);
   const [loggedInUserEmail, setLoggedInUserEmail] = React.useState<string | null>(null);
@@ -145,6 +152,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           loadedUsers,
           loadedDepartments,
           loadedCategories,
+          loadedAnnouncements,
         ] = await Promise.all([
           getItems<Malfunction>('malfunctions'),
           getItems<WorkOrder>('workOrders'),
@@ -153,6 +161,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           getItems<User>('users'),
           getItems<Department>('departments'),
           getItems<Category>('categories'),
+          getItems<Announcement>('announcements'),
         ]);
 
         const sortedProductionEntries = loadedProductionEntries.sort((a, b) => {
@@ -166,6 +175,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setUsers(loadedUsers);
         setDepartments(loadedDepartments.sort((a, b) => a.name.localeCompare(b.name)));
         setCategories(loadedCategories.sort((a, b) => a.name.localeCompare(b.name)));
+        setAnnouncements(loadedAnnouncements.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()));
 
       } else {
         setCurrentUser(null);
@@ -178,6 +188,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setUsers([]);
         setDepartments([]);
         setCategories([]);
+        setAnnouncements([]);
       }
       setIsLoading(false);
     });
@@ -273,7 +284,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
  const addProductionEntry = async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'>) => {
     if (!currentUser) throw new Error("User not logged in");
 
-    const newEntryData: Omit<ProductionEntry, 'id' | 'workOrderId'> = {
+    let currentWorkOrders = [...workOrders];
+
+    const newEntryData: Omit<ProductionEntry, 'id'> = {
       machine: data.machine,
       produced: data.produced,
       scrap: data.scrap,
@@ -289,14 +302,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return;
     }
     
-    const activeWorkOrder = workOrders
+    const activeWorkOrder = currentWorkOrders
         .filter(o => o.department === machine.department && (o.status === 'Devam Ediyor' || o.status === 'Bekliyor'))
         .sort((a, b) => a.status === 'Devam Ediyor' ? -1 : 1)[0];
-
+    
     if (activeWorkOrder) {
-        const batch = writeBatch(db);
-
-        const workOrderRef = doc(db, "workOrders", activeWorkOrder.id);
         const newProduced = activeWorkOrder.produced + data.produced;
         const newScrap = activeWorkOrder.scrap + data.scrap;
         
@@ -313,19 +323,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             scrap: newScrap,
             status: newStatus,
         };
-        batch.update(workOrderRef, workOrderUpdates);
-        
-        const productionEntryRef = doc(collection(db, "productionEntries"));
+
         const finalEntryData = { ...newEntryData, workOrderId: activeWorkOrder.id };
-        batch.set(productionEntryRef, finalEntryData);
-
-        await batch.commit();
-
-        // --- Start of State Update ---
         const newEntryForState: ProductionEntry = {
             ...finalEntryData,
-            id: productionEntryRef.id,
+            id: 'temp-' + Date.now(), // temporary id for local state
         };
+        
         setProductionEntries(prev => [newEntryForState, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
         
         setWorkOrders(prevWorkOrders => {
@@ -336,7 +340,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               return order;
           });
         });
-        // --- End of State Update ---
+        
+        const batch = writeBatch(db);
+        const workOrderRef = doc(db, "workOrders", activeWorkOrder.id);
+        batch.update(workOrderRef, workOrderUpdates);
+        
+        const productionEntryRef = doc(collection(db, "productionEntries"));
+        batch.set(productionEntryRef, finalEntryData);
+
+        await batch.commit();
+
+        setProductionEntries(prev => prev.map(p => p.id === newEntryForState.id ? {...p, id: productionEntryRef.id} : p));
+
     } 
     else {
         const newEntry = await addItem<ProductionEntry>('productionEntries', newEntryData);
@@ -509,6 +524,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     await deleteItem('departments', departmentId);
     setDepartments(prev => prev.filter(d => d.id !== departmentId));
   };
+  
+  const addAnnouncement = async (text: string) => {
+    if (!currentUser) throw new Error("User not logged in");
+    const newAnnouncementData = {
+        text,
+        authorName: currentUser.name,
+        authorEmail: currentUser.email,
+        authorRole: currentUser.role,
+        timestamp: new Date().toISOString(),
+    };
+    const newAnnouncement = await addItem<Announcement>('announcements', newAnnouncementData);
+    setAnnouncements(prev => [newAnnouncement, ...prev]);
+  };
+
+  const deleteAnnouncement = async (announcementId: string) => {
+      await deleteItem('announcements', announcementId);
+      setAnnouncements(prev => prev.filter(a => a.id !== announcementId));
+  };
 
   const fetchMessages = async (conversationId: string) => {
     const loadedMessages = await getMessages(conversationId);
@@ -541,6 +574,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     users,
     departments,
     categories,
+    announcements,
     messages,
     currentUser,
     loggedInUserEmail,
@@ -566,11 +600,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addDepartment,
     updateDepartment,
     deleteDepartment,
+    addAnnouncement,
+    deleteAnnouncement,
     sendMessage,
     fetchMessages,
   };
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
-
-    

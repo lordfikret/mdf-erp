@@ -112,3 +112,12 @@ export type Message = {
   text: string;
   timestamp: string; // ISO 8601 format
 };
+
+export type Announcement = {
+  id: string;
+  text: string;
+  authorName: string;
+  authorEmail: string;
+  authorRole: User['role'];
+  timestamp: string;
+};

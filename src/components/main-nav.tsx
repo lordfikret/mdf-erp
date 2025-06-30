@@ -11,6 +11,7 @@ import {
   ClipboardList,
   Wrench,
   ClipboardPlus,
+  Megaphone,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -50,6 +51,11 @@ const links = [
     name: "Mesajlar",
     href: "/messages",
     icon: MessageSquare,
+  },
+  {
+    name: "Duyurular",
+    href: "/announcements",
+    icon: Megaphone,
   },
   {
     name: "Ayarlar",
