@@ -15,10 +15,11 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { AlertCircle, Loader2 } from "lucide-react"
+import { Skeleton } from "@/components/ui/skeleton"
 
 export default function LoginPage() {
   const router = useRouter()
-  const { login, loggedInUserEmail, isLoading } = useStore()
+  const { login, loggedInUserEmail, isLoading, logoUrl } = useStore()
   const [email, setEmail] = React.useState("")
   const [password, setPassword] = React.useState("")
   const [error, setError] = React.useState("")
@@ -63,7 +64,18 @@ export default function LoginPage() {
       <Card className="mx-auto max-w-sm w-full bg-black/40 backdrop-blur-sm border-white/10 text-white">
         <CardHeader>
           <div className="flex justify-center mb-4">
-            <Image src="https://placehold.co/180x42.png" data-ai-hint="logo" alt="Medefence Logo" width={180} height={42} priority />
+             {logoUrl ? (
+                <Image 
+                  src={logoUrl} 
+                  data-ai-hint="logo" 
+                  alt="Uygulama Logosu" 
+                  width={180} 
+                  height={42} 
+                  priority />
+              ) : (
+                <Skeleton className="w-[180px] h-[42px] bg-white/10" />
+              )
+            }
           </div>
         </CardHeader>
         <CardContent>

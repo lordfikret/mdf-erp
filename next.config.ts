@@ -18,7 +18,7 @@ const nextConfig: NextConfig = {
       },
       {
         protocol: 'https',
-        hostname: 'www.medefence.net',
+        hostname: 'firebasestorage.googleapis.com',
         port: '',
         pathname: '/**',
       },
