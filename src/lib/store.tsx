@@ -270,10 +270,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setWorkOrders(prev => prev.map(o => o.id === orderId ? { ...o, ...updates } as WorkOrder : o));
   };
   
-  const addProductionEntry = async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator' | 'workOrderId'>) => {
+ const addProductionEntry = async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator' | 'workOrderId'>) => {
     if (!currentUser) throw new Error("User not logged in");
 
-    // The data for the new production entry document
     const newEntryData: Omit<ProductionEntry, 'id'> = {
       machine: data.machine,
       produced: data.produced,
@@ -281,24 +280,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       timestamp: new Date().toLocaleString('tr-TR'),
       operator: currentUser.name,
     };
-    
-    // Find the associated machine to determine the department
-    const machine = machines.find(m => m.name === data.machine);
-    
-    // Find an active work order for this department.
-    // An active order is one that is 'Devam Ediyor' or 'Bekliyor'.
-    // We prioritize the one that is 'Devam Ediyor'.
-    const activeWorkOrder = machine 
-        ? workOrders
-            .filter(o => o.department === machine.department && (o.status === 'Devam Ediyor' || o.status === 'Bekliyor'))
-            .sort((a, b) => a.status === 'Devam Ediyor' ? -1 : 1)[0]
-        : undefined;
 
-    // --- If an active work order IS found, we perform an atomic batch write ---
+    const machine = machines.find(m => m.name === data.machine);
+    if (!machine) {
+        console.error("Machine not found for production entry:", data.machine);
+        // If machine not found, just add the entry without linking to a work order
+        const newEntry = await addItem<ProductionEntry>('productionEntries', newEntryData);
+        setProductionEntries(prev => [newEntry, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
+        return;
+    }
+    
+    // Find the single active work order for this department.
+    const activeWorkOrder = workOrders
+        .filter(o => o.department === machine.department && (o.status === 'Devam Ediyor' || o.status === 'Bekliyor'))
+        .sort((a, b) => a.status === 'Devam Ediyor' ? -1 : 1)[0];
+
+    // If an active work order is found, update it along with adding the production entry
     if (activeWorkOrder) {
         const batch = writeBatch(db);
 
-        // 1. Prepare work order updates
         const workOrderRef = doc(db, "workOrders", activeWorkOrder.id);
         const newProduced = activeWorkOrder.produced + data.produced;
         const newScrap = activeWorkOrder.scrap + data.scrap;
@@ -307,7 +307,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (newStatus === 'Bekliyor' && (data.produced > 0 || data.scrap > 0)) {
             newStatus = 'Devam Ediyor';
         }
-        if (newStatus !== 'Tamamlandı' && newProduced >= activeWorkOrder.target && activeWorkOrder.target > 0) {
+        if (newStatus !== 'Tamamlandı' && activeWorkOrder.target > 0 && newProduced >= activeWorkOrder.target) {
             newStatus = 'Tamamlandı';
         }
 
@@ -316,31 +316,39 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             scrap: newScrap,
             status: newStatus,
         };
-        
         batch.update(workOrderRef, workOrderUpdates);
         
-        // 2. Prepare the new production entry, linking it to the work order
         const productionEntryRef = doc(collection(db, "productionEntries"));
         batch.set(productionEntryRef, {
             ...newEntryData,
             workOrderId: activeWorkOrder.id,
         });
 
-        // 3. Commit the atomic write
         await batch.commit();
 
-        // 4. Update local state to reflect the changes immediately
+        // --- Start of State Update ---
+        // Create the new entry for local state
         const newEntryForState: ProductionEntry = {
             ...newEntryData,
             id: productionEntryRef.id,
             workOrderId: activeWorkOrder.id,
         };
-
         setProductionEntries(prev => [newEntryForState, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
-        setWorkOrders(prev => prev.map(o => o.id === activeWorkOrder.id ? { ...o, ...workOrderUpdates } as WorkOrder : o));
 
+        // Create a new work orders array for local state
+        setWorkOrders(prev => {
+          const newWorkOrdersState = prev.map(order => {
+              if (order.id === activeWorkOrder.id) {
+                  // Return a completely new object with the updated values
+                  return { ...order, ...workOrderUpdates };
+              }
+              return order;
+          });
+          return newWorkOrdersState;
+        });
+        // --- End of State Update ---
     } 
-    // --- If NO active work order is found, just add the production entry ---
+    // If NO active work order is found, just add the production entry
     else {
         const newEntry = await addItem<ProductionEntry>('productionEntries', newEntryData);
         setProductionEntries(prev => [newEntry, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
