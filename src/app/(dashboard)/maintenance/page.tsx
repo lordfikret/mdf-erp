@@ -48,32 +48,16 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
+import { parseTurkishDate } from "@/lib/utils"
 
 const calculateDuration = (openDateStr: string, closeDateStr: string | null): string => {
     if (!closeDateStr) return '—';
 
     try {
-        const parseDateTime = (dateTimeStr: string): Date => {
-            const parts = dateTimeStr.split(' ');
-            const datePart = parts[0];
-            const timePart = parts.length > 1 ? parts[1] : '00:00:00';
+        const openDate = parseTurkishDate(openDateStr);
+        const closeDate = parseTurkishDate(closeDateStr);
 
-            const [day, month, year] = datePart.split('.').map(s => parseInt(s, 10));
-            
-            const timeParts = timePart.split(':');
-            const hours = parseInt(timeParts[0], 10) || 0;
-            const minutes = parseInt(timeParts[1], 10) || 0;
-            const seconds = parseInt(timeParts[2], 10) || 0;
-            
-            if (isNaN(day) || isNaN(month) || isNaN(year)) {
-              throw new Error("Invalid date part");
-            }
-            
-            return new Date(year, month - 1, day, hours, minutes, seconds);
-        };
-
-        const openDate = parseDateTime(openDateStr);
-        const closeDate = parseDateTime(closeDateStr);
+        if (openDate.getTime() === 0 || closeDate.getTime() === 0) return 'Hata';
 
         let diff = closeDate.getTime() - openDate.getTime();
 
@@ -95,6 +79,7 @@ const calculateDuration = (openDateStr: string, closeDateStr: string | null): st
         
         return parts.join(' ');
     } catch (e) {
+        console.error("Error calculating duration:", e);
         return 'Hata';
     }
 };

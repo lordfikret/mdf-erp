@@ -71,6 +71,10 @@ export default function MachinesPage() {
   const [isAddDepartmentDialogOpen, setAddDepartmentDialogOpen] = React.useState(false);
   const [newDepartmentName, setNewDepartmentName] = React.useState("");
   const [newDepartmentCategory, setNewDepartmentCategoryForNewDept] = React.useState("");
+  
+  // Delete confirmation state
+  const [isDeleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
+  const [machineToDeleteId, setMachineToDeleteId] = React.useState<string | null>(null);
 
 
   const departmentsForNewMachine = React.useMemo(() => {
@@ -114,17 +118,26 @@ export default function MachinesPage() {
       alert("Lütfen tüm alanları doldurun.");
       return;
     }
+    // Name is disabled, so we only update the department.
     await updateMachine(editingMachine.id!, {
-      name: editedMachineName,
       department: editedMachineDepartment,
     });
     setEditMachineDialogOpen(false);
     setEditingMachine(null);
   };
 
-  const handleDelete = (machineId: string) => {
-    deleteMachine(machineId);
-  }
+  const handleOpenDeleteDialog = (machineId: string) => {
+    setMachineToDeleteId(machineId);
+    setDeleteDialogOpen(true);
+  };
+
+  const handleConfirmDelete = () => {
+    if (machineToDeleteId) {
+        deleteMachine(machineToDeleteId);
+    }
+    setDeleteDialogOpen(false);
+    setMachineToDeleteId(null);
+  };
   
   const handleReportMalfunction = () => {
     router.push('/maintenance');
@@ -405,36 +418,22 @@ export default function MachinesPage() {
                                               </TableCell>
                                               <TableCell>{machine.activity}</TableCell>
                                               <TableCell className="pr-6">
-                                                  <AlertDialog>
-                                                      <DropdownMenu>
-                                                      <DropdownMenuTrigger asChild>
-                                                          <Button aria-haspopup="true" size="icon" variant="ghost">
-                                                          <MoreHorizontal className="h-4 w-4" />
-                                                          <span className="sr-only">Menüyü aç</span>
-                                                          </Button>
-                                                      </DropdownMenuTrigger>
-                                                      <DropdownMenuContent align="end">
-                                                          <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
-                                                          <DropdownMenuItem onSelect={() => handleOpenEditDialog(machine)}>Düzenle</DropdownMenuItem>
-                                                          <DropdownMenuItem onSelect={handleReportMalfunction}>Arıza Bildir</DropdownMenuItem>
-                                                          <AlertDialogTrigger asChild>
-                                                              <DropdownMenuItem className="text-destructive">Sil</DropdownMenuItem>
-                                                          </AlertDialogTrigger>
-                                                      </DropdownMenuContent>
-                                                      </DropdownMenu>
-                                                      <AlertDialogContent>
-                                                          <AlertDialogHeader>
-                                                              <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
-                                                              <AlertDialogDescription>
-                                                              Bu eylem geri alınamaz. Bu, makineyi kalıcı olarak silecek.
-                                                              </AlertDialogDescription>
-                                                          </AlertDialogHeader>
-                                                          <AlertDialogFooter>
-                                                              <AlertDialogCancel>İptal</AlertDialogCancel>
-                                                              <AlertDialogAction onClick={() => machine.id && handleDelete(machine.id)}>Sil</AlertDialogAction>
-                                                          </AlertDialogFooter>
-                                                      </AlertDialogContent>
-                                                  </AlertDialog>
+                                                  <DropdownMenu>
+                                                    <DropdownMenuTrigger asChild>
+                                                      <Button aria-haspopup="true" size="icon" variant="ghost">
+                                                        <MoreHorizontal className="h-4 w-4" />
+                                                        <span className="sr-only">Menüyü aç</span>
+                                                      </Button>
+                                                    </DropdownMenuTrigger>
+                                                    <DropdownMenuContent align="end">
+                                                      <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                                                      <DropdownMenuItem onSelect={() => handleOpenEditDialog(machine)}>Düzenle</DropdownMenuItem>
+                                                      <DropdownMenuItem onSelect={handleReportMalfunction}>Arıza Bildir</DropdownMenuItem>
+                                                      <DropdownMenuItem onSelect={() => machine.id && handleOpenDeleteDialog(machine.id)} className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground">
+                                                        Sil
+                                                      </DropdownMenuItem>
+                                                    </DropdownMenuContent>
+                                                  </DropdownMenu>
                                               </TableCell>
                                               </TableRow>
                                           ))}
@@ -469,8 +468,11 @@ export default function MachinesPage() {
                     <Label htmlFor="edit-name" className="text-right">
                         Makine Adı
                     </Label>
-                    <Input id="edit-name" value={editedMachineName} onChange={(e) => setEditedMachineName(e.target.value)} className="col-span-3" />
+                    <Input id="edit-name" value={editedMachineName} className="col-span-3" disabled />
                 </div>
+                 <p className="text-xs text-muted-foreground text-center -mt-2 col-span-full px-4">
+                    Makine adı, ilişkili verilerin bütünlüğü için değiştirilemez.
+                </p>
                 <div className="grid grid-cols-4 items-center gap-4">
                     <Label htmlFor="edit-category" className="text-right">
                         Başlık
@@ -507,6 +509,21 @@ export default function MachinesPage() {
             </DialogFooter>
         </DialogContent>
       </Dialog>
+      
+      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+            <AlertDialogHeader>
+                <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+                <AlertDialogDescription>
+                Bu eylem geri alınamaz. Bu, makineyi kalıcı olarak silecek.
+                </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+                <AlertDialogCancel>İptal</AlertDialogCancel>
+                <AlertDialogAction onClick={handleConfirmDelete} className={buttonVariants({ variant: "destructive" })}>Sil</AlertDialogAction>
+            </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   )
 }

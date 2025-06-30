@@ -215,7 +215,7 @@ export default function SettingsPage() {
       return;
     }
     if (editingDepartment) {
-      await updateDepartment(editingDepartment.id, { name: departmentName, category: departmentCategory });
+      await updateDepartment(editingDepartment.id, { category: departmentCategory });
       toast({ title: "Başarılı", description: "Bölüm güncellendi." });
     } else {
       await addDepartment({ name: departmentName, category: departmentCategory });
@@ -600,7 +600,8 @@ export default function SettingsPage() {
             <div className="grid gap-4 py-4">
                 <div className="space-y-2">
                     <Label htmlFor="department-name">Bölüm Adı</Label>
-                    <Input id="department-name" value={departmentName} onChange={(e) => setDepartmentName(e.target.value)} placeholder="örn: Kovan Pres"/>
+                    <Input id="department-name" value={departmentName} onChange={(e) => setDepartmentName(e.target.value)} placeholder="örn: Kovan Pres" disabled={!!editingDepartment} />
+                    {editingDepartment && <p className="text-xs text-muted-foreground px-1">Bölüm adı, ilişkili iş emirlerinin bütünlüğü için değiştirilemez.</p>}
                 </div>
                  <div className="space-y-2">
                     <Label htmlFor="department-category">Kategori</Label>

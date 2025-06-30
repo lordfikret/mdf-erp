@@ -1,3 +1,4 @@
+
 "use client";
 
 import Link from "next/link";
@@ -53,9 +54,6 @@ export function UserNav() {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem asChild>
-            <Link href="/settings">Profil</Link>
-          </DropdownMenuItem>
           <DropdownMenuItem asChild>
             <Link href="/settings">Ayarlar</Link>
           </DropdownMenuItem>
