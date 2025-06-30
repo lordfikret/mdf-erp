@@ -76,6 +76,7 @@ type StoreActions = {
   updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string }>;
   updateUserMachineAuth: (userId: string, assignedMachines: string[]) => Promise<void>;
   addCategory: (newCategoryData: Omit<Category, 'id'>) => Promise<void>;
+  deleteCategory: (categoryId: string) => Promise<{ success: boolean; error?: string }>;
   addDepartment: (newDepartmentData: Omit<Department, 'id'>) => Promise<void>;
   updateDepartment: (departmentId: string, updates: Partial<Omit<Department, 'id'>>) => Promise<void>;
   deleteDepartment: (departmentId: string) => Promise<void>;
@@ -425,6 +426,37 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setCategories(prev => [...prev, newCategory].sort((a, b) => a.name.localeCompare(b.name)));
   };
 
+  const deleteCategory = async (categoryId: string) => {
+    const categoryToDelete = categories.find(c => c.id === categoryId);
+    if (!categoryToDelete) {
+        return { success: false, error: "Başlık bulunamadı." };
+    }
+
+    const deptsInCat = departments.filter(d => d.category === categoryToDelete.name);
+    const machinesInCat = machines.filter(m => deptsInCat.some(d => d.name === m.department));
+
+    if (machinesInCat.length > 0) {
+        return { success: false, error: "Bu başlık altında makineler bulunduğu için silinemez. Lütfen önce makineleri silin veya başka bölümlere taşıyın." };
+    }
+    
+    const batch = writeBatch(db);
+    
+    deptsInCat.forEach(dept => {
+        const deptRef = doc(db, 'departments', dept.id);
+        batch.delete(deptRef);
+    });
+
+    const catRef = doc(db, 'categories', categoryId);
+    batch.delete(catRef);
+
+    await batch.commit();
+
+    setDepartments(prev => prev.filter(d => d.category !== categoryToDelete.name));
+    setCategories(prev => prev.filter(c => c.id !== categoryId));
+    
+    return { success: true };
+  };
+
   const addDepartment = async (data: Omit<Department, 'id'>) => {
     const newDepartment = await addItem<Department>('departments', data);
     setDepartments(prev => [...prev, newDepartment].sort((a,b) => a.name.localeCompare(b.name)));
@@ -439,15 +471,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const departmentToDelete = departments.find(d => d.id === departmentId);
     if (departmentToDelete) {
         const machinesToUpdate = machines.filter(m => m.department === departmentToDelete.name);
-        const batch = writeBatch(db);
-        machinesToUpdate.forEach(machine => {
-            if (machine.id) {
-                const machineRef = doc(db, 'machines', machine.id);
-                batch.update(machineRef, { department: 'Diğer' });
-            }
-        });
-        await batch.commit();
-        setMachines(prev => prev.map(m => m.department === departmentToDelete.name ? { ...m, department: 'Diğer' } : m));
+        if (machinesToUpdate.length > 0) {
+            // This logic might need refinement depending on desired behavior.
+            // For now, we assume moving to a generic department is not the best.
+            // We should prevent deletion if machines exist.
+            alert("Bu bölüm silinemez çünkü içinde makineler var. Lütfen önce makineleri taşıyın veya silin.");
+            return;
+        }
     }
     
     await deleteItem('departments', departmentId);
@@ -506,6 +536,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updatePassword,
     updateUserMachineAuth,
     addCategory,
+    deleteCategory,
     addDepartment,
     updateDepartment,
     deleteDepartment,
