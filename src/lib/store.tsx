@@ -116,73 +116,87 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = React.useState(true);
 
   React.useEffect(() => {
-    // Listen for auth state changes
     const unsubscribe = onAuthStateChanged(auth, async (authUser) => {
-      setIsLoading(true);
-      if (authUser) {
-        let userProfile = await getUserProfile(authUser.uid);
-        
-        if (!userProfile) {
-            const allUsersInDb = await getItems<User>('users');
-            const isFirstUserEver = allUsersInDb.length === 0;
-            const email = authUser.email!;
-            const nameParts = email.split('@')[0].split('.');
-            const name = nameParts.map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(' ');
-            
-            const newUserProfileData: Omit<User, 'id'> = {
-                name: name,
-                email: email,
-                role: isFirstUserEver ? 'Admin' : 'Operatör',
-                avatar: "https://placehold.co/40x40.png",
-                fallback: name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
-                lastLogin: new Date().toISOString(),
-                assignedMachines: [],
-            };
-            
-            await createUserProfile(authUser.uid, newUserProfileData);
-            userProfile = await getUserProfile(authUser.uid);
+      try {
+        setIsLoading(true);
+        if (authUser) {
+          let userProfile = await getUserProfile(authUser.uid);
+          
+          if (!userProfile) {
+              const allUsersInDb = await getItems<User>('users');
+              const isFirstUserEver = allUsersInDb.length === 0;
+              const email = authUser.email!;
+              const nameParts = email.split('@')[0].split('.');
+              const name = nameParts.map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(' ');
+              
+              const newUserProfileData: Omit<User, 'id'> = {
+                  name: name,
+                  email: email,
+                  role: isFirstUserEver ? 'Admin' : 'Operatör',
+                  avatar: "https://placehold.co/40x40.png",
+                  fallback: name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
+                  lastLogin: new Date().toISOString(),
+                  assignedMachines: [],
+              };
+              
+              await createUserProfile(authUser.uid, newUserProfileData);
+              userProfile = await getUserProfile(authUser.uid);
+          }
+          
+          setCurrentUser(userProfile);
+          setLoggedInUserEmail(authUser.email);
+          
+          const [
+            loadedMalfunctions,
+            loadedWorkOrders,
+            loadedProductionEntries,
+            loadedMachines,
+            loadedUsers,
+            loadedDepartments,
+            loadedCategories,
+            loadedAnnouncements,
+          ] = await Promise.all([
+            getItems<Malfunction>('malfunctions'),
+            getItems<WorkOrder>('workOrders'),
+            getItems<ProductionEntry>('productionEntries'),
+            getItems<Machine>('machines'),
+            getItems<User>('users'),
+            getItems<Department>('departments'),
+            getItems<Category>('categories'),
+            getItems<Announcement>('announcements'),
+          ]);
+
+          const sortedProductionEntries = loadedProductionEntries.sort((a, b) => {
+              return b.timestamp.localeCompare(a.timestamp);
+          });
+
+          setMalfunctions(loadedMalfunctions.sort((a,b) => new Date(b.openDate).getTime() - new Date(a.openDate).getTime()));
+          setWorkOrders(loadedWorkOrders);
+          setProductionEntries(sortedProductionEntries);
+          setMachines(loadedMachines);
+          setUsers(loadedUsers);
+          setDepartments(loadedDepartments.sort((a, b) => a.name.localeCompare(b.name)));
+          setCategories(loadedCategories.sort((a, b) => a.name.localeCompare(b.name)));
+          setAnnouncements(loadedAnnouncements.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()));
+
+        } else {
+          setCurrentUser(null);
+          setLoggedInUserEmail(null);
+          // Clear data on logout
+          setMalfunctions([]);
+          setWorkOrders([]);
+          setProductionEntries([]);
+          setMachines([]);
+          setUsers([]);
+          setDepartments([]);
+          setCategories([]);
+          setAnnouncements([]);
         }
-        
-        setCurrentUser(userProfile);
-        setLoggedInUserEmail(authUser.email);
-        
-        const [
-          loadedMalfunctions,
-          loadedWorkOrders,
-          loadedProductionEntries,
-          loadedMachines,
-          loadedUsers,
-          loadedDepartments,
-          loadedCategories,
-          loadedAnnouncements,
-        ] = await Promise.all([
-          getItems<Malfunction>('malfunctions'),
-          getItems<WorkOrder>('workOrders'),
-          getItems<ProductionEntry>('productionEntries'),
-          getItems<Machine>('machines'),
-          getItems<User>('users'),
-          getItems<Department>('departments'),
-          getItems<Category>('categories'),
-          getItems<Announcement>('announcements'),
-        ]);
-
-        const sortedProductionEntries = loadedProductionEntries.sort((a, b) => {
-            return b.timestamp.localeCompare(a.timestamp);
-        });
-
-        setMalfunctions(loadedMalfunctions.sort((a,b) => new Date(b.openDate).getTime() - new Date(a.openDate).getTime()));
-        setWorkOrders(loadedWorkOrders);
-        setProductionEntries(sortedProductionEntries);
-        setMachines(loadedMachines);
-        setUsers(loadedUsers);
-        setDepartments(loadedDepartments.sort((a, b) => a.name.localeCompare(b.name)));
-        setCategories(loadedCategories.sort((a, b) => a.name.localeCompare(b.name)));
-        setAnnouncements(loadedAnnouncements.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()));
-
-      } else {
+      } catch (error) {
+        console.error("Critical error during initial data load:", error);
+        // Reset to a clean, logged-out state on any critical failure
         setCurrentUser(null);
         setLoggedInUserEmail(null);
-        // Clear data on logout
         setMalfunctions([]);
         setWorkOrders([]);
         setProductionEntries([]);
@@ -191,8 +205,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setDepartments([]);
         setCategories([]);
         setAnnouncements([]);
+      } finally {
+        setIsLoading(false);
       }
-      setIsLoading(false);
     });
 
     return () => unsubscribe();
@@ -286,76 +301,72 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
  const addProductionEntry = async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'>) => {
     if (!currentUser) throw new Error("User not logged in");
 
-    let currentWorkOrders = [...workOrders];
-
-    const newEntryData: Omit<ProductionEntry, 'id'> = {
-      machine: data.machine,
-      produced: data.produced,
-      scrap: data.scrap,
-      timestamp: new Date().toLocaleString('tr-TR'),
-      operator: currentUser.name,
-    };
-
-    const machine = machines.find(m => m.name === data.machine);
-    if (!machine) {
-        console.error("Machine not found for production entry:", data.machine);
-        const newEntry = await addItem<ProductionEntry>('productionEntries', newEntryData);
-        setProductionEntries(prev => [newEntry, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
-        return;
-    }
-    
-    const activeWorkOrder = currentWorkOrders
-        .filter(o => o.department === machine.department && (o.status === 'Devam Ediyor' || o.status === 'Bekliyor'))
-        .sort((a, b) => a.status === 'Devam Ediyor' ? -1 : 1)[0];
-    
-    if (activeWorkOrder) {
-        const newProduced = activeWorkOrder.produced + data.produced;
-        const newScrap = activeWorkOrder.scrap + data.scrap;
-        
-        let newStatus = activeWorkOrder.status;
-        if (newStatus === 'Bekliyor' && (data.produced > 0 || data.scrap > 0)) {
-            newStatus = 'Devam Ediyor';
-        }
-        if (newStatus !== 'Tamamlandı' && activeWorkOrder.target > 0 && newProduced >= activeWorkOrder.target) {
-            newStatus = 'Tamamlandı';
+    // Use a function form of setState to ensure we have the latest state
+    setWorkOrders(currentWorkOrders => {
+        const machine = machines.find(m => m.name === data.machine);
+        if (!machine) {
+            console.error("Machine not found for production entry:", data.machine);
+            // Add entry without work order link
+            const newEntryData: Omit<ProductionEntry, 'id'> = { ...data, timestamp: new Date().toLocaleString('tr-TR'), operator: currentUser.name };
+            addItem<ProductionEntry>('productionEntries', newEntryData).then(newEntry => {
+                setProductionEntries(prev => [newEntry, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
+            });
+            return currentWorkOrders; // Return original work orders
         }
 
-        const workOrderUpdates = {
-            produced: newProduced,
-            scrap: newScrap,
-            status: newStatus,
-        };
+        const activeWorkOrder = [...currentWorkOrders] // Create a mutable copy
+            .filter(o => o.department === machine.department && (o.status === 'Devam Ediyor' || o.status === 'Bekliyor'))
+            .sort((a, b) => a.status === 'Devam Ediyor' ? -1 : 1)[0];
 
-        const finalEntryData = { ...newEntryData, workOrderId: activeWorkOrder.id };
-        
-        // Update local state first for immediate UI feedback
-        const newWorkOrders = workOrders.map(order => 
-            order.id === activeWorkOrder.id ? { ...order, ...workOrderUpdates } : order
-        );
-        setWorkOrders(newWorkOrders);
-        currentWorkOrders = newWorkOrders; // Update for batch
-        
-        const batch = writeBatch(db);
-        const workOrderRef = doc(db, "workOrders", activeWorkOrder.id);
-        batch.update(workOrderRef, workOrderUpdates);
-        
-        const productionEntryRef = doc(collection(db, "productionEntries"));
-        batch.set(productionEntryRef, finalEntryData);
-        
-        const newEntryForState: ProductionEntry = {
-            ...finalEntryData,
-            id: productionEntryRef.id,
-        };
-        setProductionEntries(prev => [newEntryForState, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
+        if (activeWorkOrder) {
+            const newProduced = activeWorkOrder.produced + data.produced;
+            const newScrap = activeWorkOrder.scrap + data.scrap;
+            
+            let newStatus = activeWorkOrder.status;
+            if (newStatus === 'Bekliyor' && (data.produced > 0 || data.scrap > 0)) {
+                newStatus = 'Devam Ediyor';
+            }
+            if (newStatus !== 'Tamamlandı' && activeWorkOrder.target > 0 && newProduced >= activeWorkOrder.target) {
+                newStatus = 'Tamamlandı';
+            }
 
-        await batch.commit();
+            const workOrderUpdates = {
+                produced: newProduced,
+                scrap: newScrap,
+                status: newStatus,
+            };
 
-    } 
-    else {
-        const newEntry = await addItem<ProductionEntry>('productionEntries', { ...newEntryData });
-        setProductionEntries(prev => [newEntry, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
-    }
-  };
+            const finalEntryData = { ...data, timestamp: new Date().toLocaleString('tr-TR'), operator: currentUser.name, workOrderId: activeWorkOrder.id };
+
+            // Create a new array for the updated work orders for React state update
+            const newWorkOrdersState = currentWorkOrders.map(order => 
+                order.id === activeWorkOrder.id ? { ...order, ...workOrderUpdates } : order
+            );
+
+            // Perform DB operations
+            const batch = writeBatch(db);
+            const workOrderRef = doc(db, "workOrders", activeWorkOrder.id);
+            batch.update(workOrderRef, workOrderUpdates);
+            const productionEntryRef = doc(collection(db, "productionEntries"));
+            batch.set(productionEntryRef, finalEntryData);
+            batch.commit().then(() => {
+                // Update production entries state after successful commit
+                const newEntryForState: ProductionEntry = { ...finalEntryData, id: productionEntryRef.id };
+                setProductionEntries(prev => [newEntryForState, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
+            });
+
+            return newWorkOrdersState; // Return the new state for workOrders
+        } else {
+            // No active work order, just add the production entry
+            const newEntryData: Omit<ProductionEntry, 'id'> = { ...data, timestamp: new Date().toLocaleString('tr-TR'), operator: currentUser.name };
+            addItem<ProductionEntry>('productionEntries', newEntryData).then(newEntry => {
+                setProductionEntries(prev => [newEntry, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
+            });
+            return currentWorkOrders;
+        }
+    });
+};
+
 
   const updateProductionEntry = async (entryId: string, updatedData: { produced: number; scrap: number }) => {
       await updateItem('productionEntries', entryId, updatedData);
@@ -631,3 +642,5 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
+
+    
