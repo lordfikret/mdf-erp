@@ -83,11 +83,11 @@ export default function DashboardLayout({
       <Sidebar>
         <SidebarHeader className="flex items-center justify-center p-4 border-b h-[65px]">
           <Image
-            src="https://placehold.co/150x35.png"
+            src="https://placehold.co/180x42.png"
             data-ai-hint="logo"
             alt="Medefence Logo"
-            width={150}
-            height={35}
+            width={180}
+            height={42}
             priority
           />
         </SidebarHeader>
