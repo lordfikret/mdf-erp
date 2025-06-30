@@ -30,9 +30,8 @@ import {
   getMessages,
   addMessage,
 } from '@/lib/firebase/firestore';
-import { auth, db, storage } from './firebase/config';
+import { auth, db } from './firebase/config';
 import { collection, doc, writeBatch } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 
 // Re-export types for use in components
 export type Malfunction = MalfunctionType;
@@ -79,7 +78,6 @@ type StoreActions = {
   updateUser: (uid: string, updatedData: { name: string; role: User['role'] }) => Promise<void>;
   updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string }>;
   updateUserMachineAuth: (userId: string, assignedMachines: string[]) => Promise<void>;
-  updateUserProfilePicture: (file: File) => Promise<{ success: boolean; error?: string }>;
   addCategory: (newCategoryData: Omit<Category, 'id'>) => Promise<void>;
   deleteCategory: (category: CategoryType) => Promise<{ success: boolean; error?: string }>;
   addDepartment: (newDepartmentData: Omit<Department, 'id'>) => Promise<void>;
@@ -471,33 +469,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       await updateItem('users', userId, { assignedMachines });
       setUsers(prev => prev.map(u => u.id === userId ? { ...u, assignedMachines } : u));
   };
-
-  const updateUserProfilePicture = async (file: File) => {
-    if (!currentUser || !currentUser.id) {
-        return { success: false, error: "Kullanıcı bulunamadı." };
-    }
-    if (!file.type.startsWith('image/')) {
-        return { success: false, error: "Lütfen bir resim dosyası seçin." };
-    }
-
-    const storageRef = ref(storage, `profile-pictures/${currentUser.id}`);
-    
-    try {
-        await uploadBytes(storageRef, file);
-        const downloadURL = await getDownloadURL(storageRef);
-
-        await updateItem('users', currentUser.id, { avatar: downloadURL });
-        
-        const updatedUser = { ...currentUser, avatar: downloadURL };
-        setCurrentUser(updatedUser);
-        setUsers(prevUsers => prevUsers.map(u => u.id === currentUser.id ? updatedUser : u));
-
-        return { success: true };
-    } catch (error) {
-        console.error("Error uploading profile picture: ", error);
-        return { success: false, error: "Profil resmi yüklenirken bir hata oluştu." };
-    }
-  };
   
   const addCategory = async (data: Omit<Category, 'id'>) => {
     const newCategory = await addItem<Category>('categories', data);
@@ -628,7 +599,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateUser,
     updatePassword,
     updateUserMachineAuth,
-    updateUserProfilePicture,
     addCategory,
     deleteCategory,
     addDepartment,

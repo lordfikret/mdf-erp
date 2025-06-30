@@ -49,12 +49,12 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, Loader2 } from "lucide-react"
+import { MoreHorizontal } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { useToast } from "@/hooks/use-toast"
 
 export default function SettingsPage() {
-  const { users, addUser, updateUser, currentUser, updatePassword, updateUserMachineAuth, updateUserProfilePicture, machines, departments, categories, addDepartment, updateDepartment, deleteDepartment } = useStore();
+  const { users, addUser, updateUser, currentUser, updatePassword, updateUserMachineAuth, machines, departments, categories, addDepartment, updateDepartment, deleteDepartment } = useStore();
   const { toast } = useToast();
 
   const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))].sort(), [machines]);
@@ -64,8 +64,6 @@ export default function SettingsPage() {
   const [profileName, setProfileName] = React.useState(currentUser?.name || "");
   const [profilePassword, setProfilePassword] = React.useState("");
   const [profilePasswordConfirm, setProfilePasswordConfirm] = React.useState("");
-  const [isUploading, setIsUploading] = React.useState(false);
-  const fileInputRef = React.useRef<HTMLInputElement>(null);
   
   React.useEffect(() => {
       setProfileName(currentUser?.name || "");
@@ -204,31 +202,6 @@ export default function SettingsPage() {
     });
   };
 
-  const handleAvatarClick = () => {
-    fileInputRef.current?.click();
-  };
-
-  const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
-      const file = event.target.files?.[0];
-      if (file) {
-          setIsUploading(true);
-          const result = await updateUserProfilePicture(file);
-          if (!result.success) {
-              toast({
-                  title: "Hata",
-                  description: result.error,
-                  variant: "destructive",
-              });
-          } else {
-               toast({
-                  title: "Başarılı",
-                  description: "Profil resminiz güncellendi.",
-              });
-          }
-          setIsUploading(false);
-      }
-  };
-
   const handleOpenDepartmentDialog = (department: Department | null) => {
     setEditingDepartment(department);
     setDepartmentName(department ? department.name : "");
@@ -281,36 +254,19 @@ export default function SettingsPage() {
               <CardHeader>
                 <CardTitle>Profil</CardTitle>
                 <CardDescription>
-                  Profil resminizi, adınızı ve şifrenizi burada güncelleyebilirsiniz.
+                  Adınızı ve şifrenizi burada güncelleyebilirsiniz.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
                 
                 <div className="flex items-center gap-6">
-                    <div className="relative">
-                        <Avatar className="h-24 w-24 cursor-pointer" onClick={handleAvatarClick}>
-                            <AvatarImage src={currentUser.avatar} data-ai-hint="person" />
-                            <AvatarFallback>{currentUser.fallback}</AvatarFallback>
-                        </Avatar>
-                        {isUploading && (
-                            <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/60">
-                                <Loader2 className="h-8 w-8 animate-spin text-white" />
-                            </div>
-                        )}
-                        <input 
-                            type="file" 
-                            ref={fileInputRef} 
-                            onChange={handleFileChange}
-                            className="hidden" 
-                            accept="image/*"
-                            disabled={isUploading}
-                        />
-                    </div>
-                    <div>
-                        <Button onClick={handleAvatarClick} disabled={isUploading}>
-                            Resmi Değiştir...
-                        </Button>
-                        <p className="text-xs text-muted-foreground mt-2">PNG, JPG, GIF (Max 5MB)</p>
+                    <Avatar className="h-24 w-24">
+                        <AvatarImage src={currentUser.avatar} data-ai-hint="person" />
+                        <AvatarFallback>{currentUser.fallback}</AvatarFallback>
+                    </Avatar>
+                     <div>
+                        <p className="text-lg font-semibold">{currentUser.name}</p>
+                        <p className="text-sm text-muted-foreground">Profil resmi şu anda değiştirilememektedir.</p>
                     </div>
                 </div>
 
@@ -332,8 +288,8 @@ export default function SettingsPage() {
                 </div>
               </CardContent>
               <CardFooter>
-                <Button onClick={handleProfileUpdate} disabled={isUploading}>
-                  {isUploading ? 'Yükleniyor...' : 'Değişiklikleri Kaydet'}
+                <Button onClick={handleProfileUpdate}>
+                  Değişiklikleri Kaydet
                 </Button>
               </CardFooter>
             </Card>
