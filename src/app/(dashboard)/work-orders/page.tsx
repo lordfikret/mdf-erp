@@ -107,7 +107,6 @@ export default function WorkOrdersPage() {
                 machine: entryMachine,
                 produced: producedToAdd,
                 scrap: scrapToAdd,
-                workOrderId: selectedOrder.id,
             });
         }
         setEnterCountDialogOpen(false);
