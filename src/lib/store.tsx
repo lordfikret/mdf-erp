@@ -32,6 +32,7 @@ import {
 } from '@/lib/firebase/firestore';
 import { auth, db } from './firebase/config';
 import { collection, doc, getDoc, writeBatch, setDoc } from 'firebase/firestore';
+import { parseTurkishDate } from './utils';
 
 // Re-export types for use in components
 export type Malfunction = MalfunctionType;
@@ -70,7 +71,7 @@ type StoreActions = {
   addWorkOrder: (newOrderData: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status'>) => Promise<void>;
   updateWorkOrderStatus: (orderId: string, status: WorkOrder['status']) => Promise<void>;
   addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'>) => Promise<void>;
-  updateProductionEntry: (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator' | 'timestamp'>>) => Promise<void>;
+  updateProductionEntry: (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => Promise<void>;
   addMachine: (newMachineData: Omit<Machine, 'id' | 'activity' | 'status'>) => Promise<void>;
   updateMachine: (machineId: string, updates: Partial<Omit<Machine, 'id'>>) => Promise<void>;
   deleteMachine: (machineId: string) => Promise<void>;
@@ -133,7 +134,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                   role: isFirstUserEver ? 'Admin' : 'Operatör',
                   avatar: "https://placehold.co/40x40.png",
                   fallback: name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
-                  lastLogin: new Date().toISOString(),
+                  lastLogin: new Date().toLocaleString('tr-TR'),
                   assignedMachines: [],
               };
               
@@ -165,10 +166,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           ]);
 
           const sortedProductionEntries = loadedProductionEntries.sort((a, b) => {
-              return new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime();
+              return parseTurkishDate(b.timestamp).getTime() - parseTurkishDate(a.timestamp).getTime();
           });
 
-          setMalfunctions(loadedMalfunctions.sort((a,b) => new Date(b.openDate).getTime() - new Date(a.openDate).getTime()));
+          setMalfunctions(loadedMalfunctions.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime()));
           setWorkOrders(loadedWorkOrders);
           setProductionEntries(sortedProductionEntries);
           setMachines(loadedMachines);
@@ -313,7 +314,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     // Add the production entry
     const newEntry = await addItem<ProductionEntry>('productionEntries', finalEntryData);
-    setProductionEntries(prev => [newEntry, ...prev].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()));
+    setProductionEntries(prev => [newEntry, ...prev].sort((a, b) => parseTurkishDate(b.timestamp).getTime() - parseTurkishDate(a.timestamp).getTime()));
 
     // Find the machine to identify the department
     const machine = machines.find(m => m.name === data.machine);
@@ -364,48 +365,60 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const updateProductionEntry = async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {
       const entryToUpdate = productionEntries.find(e => e.id === entryId);
       if (!entryToUpdate) return;
-      
+  
+      // Calculate differences
       const producedDiff = (updatedData.produced ?? entryToUpdate.produced) - entryToUpdate.produced;
       const scrapDiff = (updatedData.scrap ?? entryToUpdate.scrap) - entryToUpdate.scrap;
-      
+  
       const batch = writeBatch(db);
       const entryRef = doc(db, "productionEntries", entryId);
-      batch.update(entryRef, updatedData);
-
-      if (entryToUpdate.workOrderId) {
-        const workOrderRef = doc(db, "workOrders", entryToUpdate.workOrderId);
-        const workOrderSnap = await getDoc(workOrderRef);
-        if (workOrderSnap.exists()) {
-            const workOrder = workOrderSnap.data() as WorkOrder;
-            const newProduced = (workOrder.produced || 0) + producedDiff;
-            const newScrap = (workOrder.scrap || 0) + scrapDiff;
-
-            let newStatus = workOrder.status;
-            if (workOrder.target > 0 && newProduced >= workOrder.target) {
-                newStatus = 'Tamamlandı';
-            } else if (workOrder.status === 'Tamamlandı' && newProduced < workOrder.target) {
-                newStatus = 'Devam Ediyor';
-            }
-
-            const workOrderUpdates = {
-                produced: newProduced,
-                scrap: newScrap,
-                status: newStatus
-            };
-            batch.update(workOrderRef, workOrderUpdates);
-
-            setWorkOrders(prev => {
-                const newWorkOrdersState = prev.map(wo => wo.id === entryToUpdate.workOrderId ? { ...wo, ...workOrderUpdates } as WorkOrder : wo);
-                return newWorkOrdersState;
-            });
-        }
+      batch.update(entryRef, updatedData as any);
+  
+      let updatedWorkOrderInState: WorkOrder | null = null;
+  
+      // Only update work order if there's a change in counts
+      if (producedDiff !== 0 || scrapDiff !== 0) {
+          const machine = machines.find(m => m.name === entryToUpdate.machine);
+          if (machine) {
+              const activeWorkOrder = [...workOrders]
+                  .filter(o => o.department === machine.department && (o.status === 'Devam Ediyor' || o.status === 'Bekliyor'))
+                  .sort((a, b) => a.status === 'Devam Ediyor' ? -1 : 1)[0];
+  
+              if (activeWorkOrder) {
+                  const workOrderRef = doc(db, "workOrders", activeWorkOrder.id);
+                  const newProduced = activeWorkOrder.produced + producedDiff;
+                  const newScrap = activeWorkOrder.scrap + scrapDiff;
+  
+                  let newStatus = activeWorkOrder.status;
+                  if (newStatus !== 'Tamamlandı' && activeWorkOrder.target > 0 && newProduced >= activeWorkOrder.target) {
+                      newStatus = 'Tamamlandı';
+                  } else if (newStatus === 'Tamamlandı' && newProduced < activeWorkOrder.target) {
+                      newStatus = 'Devam Ediyor';
+                  }
+  
+                  const workOrderUpdates = {
+                      produced: newProduced,
+                      scrap: newScrap,
+                      status: newStatus,
+                  };
+                  batch.update(workOrderRef, workOrderUpdates);
+                  updatedWorkOrderInState = { ...activeWorkOrder, ...workOrderUpdates };
+              }
+          }
       }
-
+  
       await batch.commit();
-      
-      setProductionEntries(prev => prev.map(entry => entry.id === entryId ? { ...entry, ...updatedData } : entry)
-        .sort((a,b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+  
+      // Update local state
+      setProductionEntries(prev => prev
+          .map(entry => entry.id === entryId ? { ...entry, ...updatedData } as ProductionEntry : entry)
+          .sort((a, b) => parseTurkishDate(b.timestamp).getTime() - parseTurkishDate(a.timestamp).getTime())
       );
+  
+      if (updatedWorkOrderInState) {
+          const finalUpdatedWorkOrder = updatedWorkOrderInState;
+          setWorkOrders(prev => prev.map(wo => wo.id === finalUpdatedWorkOrder.id ? finalUpdatedWorkOrder : wo));
+      }
   };
 
   const addMachine = async (data: Omit<Machine, 'id' | 'activity' | 'status'>) => {
@@ -446,7 +459,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             role,
             avatar: "https://placehold.co/40x40.png",
             fallback: name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
-            lastLogin: new Date().toISOString(),
+            lastLogin: new Date().toLocaleString('tr-TR'),
             assignedMachines: [],
         };
         await createUserProfile(userCredential.user.uid, newUserProfile);
