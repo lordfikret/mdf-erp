@@ -19,10 +19,6 @@ import {
   type Department as DepartmentType,
   type Category as CategoryType,
   type Announcement as AnnouncementType,
-  type RolePermission as RolePermissionType,
-  type PermissionSet as PermissionSetType,
-  type PermissionKey as PermissionKeyType,
-  ALL_PERMISSIONS,
 } from '@/lib/data';
 import {
   getItems,
@@ -47,46 +43,6 @@ export type Machine = MachineType;
 export type Department = DepartmentType;
 export type Category = CategoryType;
 export type Announcement = AnnouncementType;
-export type RolePermission = RolePermissionType;
-export type PermissionSet = PermissionSetType;
-export type PermissionKey = PermissionKeyType;
-
-
-const ROLES: User['role'][] = ['Admin', 'Yönetici', 'Usta', 'Operatör'];
-
-const DEFAULT_PERMISSIONS: Record<User['role'], PermissionSet> = {
-    Admin: Object.keys(ALL_PERMISSIONS).reduce((acc, key) => ({ ...acc, [key]: true }), {}),
-    Yönetici: {
-        ...Object.keys(ALL_PERMISSIONS).reduce((acc, key) => ({ ...acc, [key]: true }), {}),
-        manage_permissions: false, // Yöneticiler yetki yönetemez
-    },
-    Usta: {
-        view_dashboard: true,
-        view_machines: true,
-        view_work_orders: true,
-        view_uretim_girisi: true,
-        view_maintenance: true,
-        view_reports: true,
-        view_messages: true,
-        view_announcements: true,
-        view_settings: true,
-        view_permissions: true,
-        manage_machines: true,
-        manage_work_orders: true,
-        manage_maintenance: true,
-    },
-    Operatör: {
-        view_dashboard: true,
-        view_machines: true,
-        view_work_orders: true,
-        view_uretim_girisi: true,
-        view_maintenance: true,
-        view_messages: true,
-        view_announcements: true,
-        view_settings: true,
-        view_permissions: true,
-    },
-};
 
 // Store context
 type StoreState = {
@@ -99,9 +55,7 @@ type StoreState = {
   categories: Category[];
   announcements: Announcement[];
   messages: Record<string, Message[]>;
-  rolePermissions: RolePermission[];
   currentUser: User | null;
-  currentUserPermissions: PermissionSet | null;
   loggedInUserEmail: string | null;
   isLoading: boolean;
 };
@@ -116,7 +70,7 @@ type StoreActions = {
   addWorkOrder: (newOrderData: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status'>) => Promise<void>;
   updateWorkOrderStatus: (orderId: string, status: WorkOrder['status']) => Promise<void>;
   addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'>) => Promise<void>;
-  updateProductionEntry: (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => Promise<void>;
+  updateProductionEntry: (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator' | 'timestamp'>>) => Promise<void>;
   addMachine: (newMachineData: Omit<Machine, 'id' | 'activity' | 'status'>) => Promise<void>;
   updateMachine: (machineId: string, updates: Partial<Omit<Machine, 'id'>>) => Promise<void>;
   deleteMachine: (machineId: string) => Promise<void>;
@@ -133,7 +87,6 @@ type StoreActions = {
   deleteAnnouncement: (announcementId: string) => Promise<void>;
   sendMessage: (receiverEmail: string, text: string) => Promise<void>;
   fetchMessages: (conversationId: string) => Promise<void>;
-  updateRolePermissions: (role: User['role'], permissions: PermissionSet) => Promise<void>;
 };
 
 const StoreContext = React.createContext<(StoreState & StoreActions) | null>(null);
@@ -156,9 +109,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [categories, setCategories] = React.useState<Category[]>([]);
   const [announcements, setAnnouncements] = React.useState<Announcement[]>([]);
   const [messages, setMessages] = React.useState<Record<string, Message[]>>({});
-  const [rolePermissions, setRolePermissions] = React.useState<RolePermission[]>([]);
   const [currentUser, setCurrentUser] = React.useState<User | null>(null);
-  const [currentUserPermissions, setCurrentUserPermissions] = React.useState<PermissionSet | null>(null);
   const [loggedInUserEmail, setLoggedInUserEmail] = React.useState<string | null>(null);
   const [isLoading, setIsLoading] = React.useState(true);
 
@@ -202,7 +153,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             loadedDepartments,
             loadedCategories,
             loadedAnnouncements,
-            loadedPermissions,
           ] = await Promise.all([
             getItems<Malfunction>('malfunctions'),
             getItems<WorkOrder>('workOrders'),
@@ -212,28 +162,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             getItems<Department>('departments'),
             getItems<Category>('categories'),
             getItems<Announcement>('announcements'),
-            getItems<RolePermission>('rolePermissions'),
           ]);
 
-          if (loadedPermissions.length === 0 && loadedUsers.length > 0) {
-            console.log("Initializing default role permissions...");
-            const batch = writeBatch(db);
-            const defaultPermissionsToSave = ROLES.map(role => {
-                const docRef = doc(db, 'rolePermissions', role);
-                const permissions = DEFAULT_PERMISSIONS[role];
-                const newPermDoc = { id: role, permissions };
-                batch.set(docRef, newPermDoc);
-                return newPermDoc;
-            });
-            await batch.commit();
-            setRolePermissions(defaultPermissionsToSave);
-          } else {
-            setRolePermissions(loadedPermissions);
-          }
-
-
           const sortedProductionEntries = loadedProductionEntries.sort((a, b) => {
-              return b.timestamp.localeCompare(a.timestamp);
+              return new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime();
           });
 
           setMalfunctions(loadedMalfunctions.sort((a,b) => new Date(b.openDate).getTime() - new Date(a.openDate).getTime()));
@@ -257,7 +189,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           setDepartments([]);
           setCategories([]);
           setAnnouncements([]);
-          setRolePermissions([]);
         }
       } catch (error) {
         console.error("Critical error during initial data load:", error);
@@ -272,7 +203,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setDepartments([]);
         setCategories([]);
         setAnnouncements([]);
-        setRolePermissions([]);
       } finally {
         setIsLoading(false);
       }
@@ -291,16 +221,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         status: malfunctioningMachineNames.has(m.name) ? "Bakımda" : "Aktif",
     })));
   }, [malfunctions]);
-
-  // Set current user's permissions when user or roles change
-  React.useEffect(() => {
-      if (currentUser && rolePermissions.length > 0) {
-          const permissions = rolePermissions.find(p => p.id === currentUser.role);
-          setCurrentUserPermissions(permissions ? permissions.permissions : null);
-      } else {
-          setCurrentUserPermissions(null);
-      }
-  }, [currentUser, rolePermissions]);
 
   const getConversationId = (email1: string, email2:string) => {
     return [email1, email2].sort().join('--');
@@ -384,82 +304,60 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
  const addProductionEntry = async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'>) => {
     if (!currentUser) throw new Error("User not logged in");
     
-    // This function will now find the relevant work order and update it atomically.
-    setWorkOrders(currentWorkOrders => {
-        // Find the machine to identify the department
-        const machine = machines.find(m => m.name === data.machine);
-        if (!machine) {
-            console.error("Machine not found for production entry:", data.machine);
-            return currentWorkOrders; // Return original state if machine not found
-        }
+    // Create the final production entry object with timestamp, operator, and optional workOrderId
+    const finalEntryData = {
+        ...data,
+        timestamp: new Date().toLocaleString('tr-TR'),
+        operator: currentUser.name,
+    };
+
+    // Add the production entry
+    const newEntry = await addItem<ProductionEntry>('productionEntries', finalEntryData);
+    setProductionEntries(prev => [newEntry, ...prev].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()));
+
+    // Find the machine to identify the department
+    const machine = machines.find(m => m.name === data.machine);
+    if (!machine) {
+        console.error("Machine not found for production entry:", data.machine);
+        return;
+    }
+    
+    // Find the active work order for the machine's department
+    const activeWorkOrder = [...workOrders]
+        .filter(o => o.department === machine.department && (o.status === 'Devam Ediyor' || o.status === 'Bekliyor'))
+        .sort((a, b) => a.status === 'Devam Ediyor' ? -1 : 1) // Prioritize 'Devam Ediyor'
+        [0];
+
+    // If a relevant work order is found, update it
+    if (activeWorkOrder) {
+        const newProduced = activeWorkOrder.produced + data.produced;
+        const newScrap = activeWorkOrder.scrap + data.scrap;
         
-        // Find the active work order for the machine's department
-        const activeWorkOrder = [...currentWorkOrders]
-            .filter(o => o.department === machine.department && (o.status === 'Devam Ediyor' || o.status === 'Bekliyor'))
-            .sort((a, b) => a.status === 'Devam Ediyor' ? -1 : 1) // Prioritize 'Devam Ediyor'
-            [0];
-
-        // Create the final production entry object with timestamp, operator, and optional workOrderId
-        const finalEntryData = {
-            ...data,
-            timestamp: new Date().toLocaleString('tr-TR'),
-            operator: currentUser.name,
-            workOrderId: activeWorkOrder?.id,
-        };
-
-        // If a relevant work order is found, update it
-        if (activeWorkOrder) {
-            const newProduced = activeWorkOrder.produced + data.produced;
-            const newScrap = activeWorkOrder.scrap + data.scrap;
-            
-            let newStatus = activeWorkOrder.status;
-            // If order was pending, start it
-            if (newStatus === 'Bekliyor' && (data.produced > 0 || data.scrap > 0)) {
-                newStatus = 'Devam Ediyor';
-            }
-            // If target is met, complete it
-            if (newStatus !== 'Tamamlandı' && activeWorkOrder.target > 0 && newProduced >= activeWorkOrder.target) {
-                newStatus = 'Tamamlandı';
-            }
-
-            const workOrderUpdates = {
-                produced: newProduced,
-                scrap: newScrap,
-                status: newStatus,
-            };
-
-            // Use a batch write for atomicity
-            const batch = writeBatch(db);
-
-            // 1. Update the work order
-            const workOrderRef = doc(db, "workOrders", activeWorkOrder.id);
-            batch.update(workOrderRef, workOrderUpdates);
-            
-            // 2. Create the new production entry
-            const newEntryRef = doc(collection(db, "productionEntries"));
-            batch.set(newEntryRef, finalEntryData);
-            
-            // Commit the batch
-            batch.commit().then(() => {
-                // Update local state after successful commit
-                const newEntryForState: ProductionEntry = { ...finalEntryData, id: newEntryRef.id };
-                setProductionEntries(prev => [newEntryForState, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
-            });
-
-            // Return the optimistic new state for work orders
-            return currentWorkOrders.map(order => 
-                order.id === activeWorkOrder.id ? { ...order, ...workOrderUpdates } : order
-            );
-
-        } else {
-            // If no work order, just add the production entry
-            addItem<ProductionEntry>('productionEntries', finalEntryData).then(newEntry => {
-                setProductionEntries(prev => [newEntry, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
-            });
-            // No change to work orders state
-            return currentWorkOrders;
+        let newStatus = activeWorkOrder.status;
+        // If order was pending, start it
+        if (newStatus === 'Bekliyor' && (data.produced > 0 || data.scrap > 0)) {
+            newStatus = 'Devam Ediyor';
         }
-    });
+        // If target is met, complete it
+        if (newStatus !== 'Tamamlandı' && activeWorkOrder.target > 0 && newProduced >= activeWorkOrder.target) {
+            newStatus = 'Tamamlandı';
+        }
+
+        const workOrderUpdates = {
+            produced: newProduced,
+            scrap: newScrap,
+            status: newStatus,
+        };
+        
+        await updateItem('workOrders', activeWorkOrder.id, workOrderUpdates);
+
+        // Update local state after successful commit
+        setWorkOrders(currentWorkOrders => 
+            currentWorkOrders.map(order => 
+                order.id === activeWorkOrder.id ? { ...order, ...workOrderUpdates } : order
+            )
+        );
+    }
 };
 
 
@@ -506,7 +404,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       await batch.commit();
       
       setProductionEntries(prev => prev.map(entry => entry.id === entryId ? { ...entry, ...updatedData } : entry)
-        .sort((a,b) => b.timestamp.localeCompare(a.timestamp))
+        .sort((a,b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
       );
   };
 
@@ -706,12 +604,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
-  const updateRolePermissions = async (role: User['role'], permissions: PermissionSet) => {
-    const docRef = doc(db, "rolePermissions", role);
-    await setDoc(docRef, { id: role, permissions });
-    setRolePermissions(prev => prev.map(p => p.id === role ? { ...p, permissions } : p));
-  };
-
   const value = {
     malfunctions,
     workOrders,
@@ -722,9 +614,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     categories,
     announcements,
     messages,
-    rolePermissions,
     currentUser,
-    currentUserPermissions,
     loggedInUserEmail,
     isLoading,
     login,
@@ -753,7 +643,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     deleteAnnouncement,
     sendMessage,
     fetchMessages,
-    updateRolePermissions,
   };
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

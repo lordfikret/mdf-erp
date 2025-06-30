@@ -122,38 +122,3 @@ export type Announcement = {
   authorRole: User['role'];
   timestamp: string;
 };
-
-
-// --- PERMISSIONS ---
-export const ALL_PERMISSIONS = {
-  // Page Views
-  'view_dashboard': 'Gösterge Panelini Görüntüle',
-  'view_machines': 'Makineler Sayfasını Görüntüle',
-  'view_work_orders': 'İş Emirleri Sayfasını Görüntüle',
-  'view_uretim_girisi': 'Üretim Girişi Sayfasını Görüntüle',
-  'view_maintenance': 'Arıza Yönetimi Sayfasını Görüntüle',
-  'view_reports': 'Raporlar Sayfasını Görüntüle',
-  'view_messages': 'Mesajlar Sayfasını Görüntüle',
-  'view_announcements': 'Duyurular Sayfasını Görüntüle',
-  'view_settings': 'Ayarlar Sayfasını Görüntüle',
-  'view_permissions': 'Yetkiler Sayfasını Görüntüle',
-  // Actions
-  'manage_machines': 'Makineleri / Bölümleri Yönet (Ekle/Sil/Düzenle)',
-  'manage_work_orders': 'İş Emirlerini Yönet (Oluştur/Kapat)',
-  'manage_maintenance': 'Arıza Kayıtlarını Kapat/Düzenle/Sil',
-  'manage_announcements': 'Duyuruları Yönet (Yayınla/Sil)',
-  'manage_users': 'Kullanıcıları Yönet (Ekle/Düzenle/Yetkilendir)',
-  'manage_permissions': 'Rol Yetkilerini Yönet',
-} as const;
-
-export type PermissionKey = keyof typeof ALL_PERMISSIONS;
-
-export type PermissionSet = {
-  [key in PermissionKey]?: boolean;
-};
-
-export type RolePermission = {
-  id: User['role']; // Role name is the ID
-  permissions: PermissionSet;
-};
-
