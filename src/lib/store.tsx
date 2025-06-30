@@ -17,6 +17,7 @@ import {
   type Message as MessageType,
   type Machine as MachineType,
   type Department as DepartmentType,
+  type Category as CategoryType,
 } from '@/lib/data';
 import {
   getItems,
@@ -40,6 +41,7 @@ export type User = UserType;
 export type Message = MessageType;
 export type Machine = MachineType;
 export type Department = DepartmentType;
+export type Category = CategoryType;
 
 // Store context
 type StoreState = {
@@ -49,6 +51,7 @@ type StoreState = {
   machines: Machine[];
   users: User[];
   departments: Department[];
+  categories: Category[];
   messages: Record<string, Message[]>;
   currentUser: User | null;
   loggedInUserEmail: string | null;
@@ -72,6 +75,7 @@ type StoreActions = {
   updateUser: (uid: string, updatedData: { name: string; role: User['role'] }) => Promise<void>;
   updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string }>;
   updateUserMachineAuth: (userId: string, assignedMachines: string[]) => Promise<void>;
+  addCategory: (newCategoryData: Omit<Category, 'id'>) => Promise<void>;
   addDepartment: (newDepartmentData: Omit<Department, 'id'>) => Promise<void>;
   updateDepartment: (departmentId: string, updates: Partial<Omit<Department, 'id'>>) => Promise<void>;
   deleteDepartment: (departmentId: string) => Promise<void>;
@@ -96,6 +100,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [machines, setMachines] = React.useState<Machine[]>([]);
   const [users, setUsers] = React.useState<User[]>([]);
   const [departments, setDepartments] = React.useState<Department[]>([]);
+  const [categories, setCategories] = React.useState<Category[]>([]);
   const [messages, setMessages] = React.useState<Record<string, Message[]>>({});
   const [currentUser, setCurrentUser] = React.useState<User | null>(null);
   const [loggedInUserEmail, setLoggedInUserEmail] = React.useState<string | null>(null);
@@ -139,6 +144,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           loadedMachines,
           loadedUsers,
           loadedDepartments,
+          loadedCategories,
         ] = await Promise.all([
           getItems<Malfunction>('malfunctions'),
           getItems<WorkOrder>('workOrders'),
@@ -146,6 +152,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           getItems<Machine>('machines'),
           getItems<User>('users'),
           getItems<Department>('departments'),
+          getItems<Category>('categories'),
         ]);
 
         const sortedProductionEntries = loadedProductionEntries.sort((a, b) => {
@@ -158,6 +165,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setMachines(loadedMachines);
         setUsers(loadedUsers);
         setDepartments(loadedDepartments.sort((a, b) => a.name.localeCompare(b.name)));
+        setCategories(loadedCategories.sort((a, b) => a.name.localeCompare(b.name)));
 
       } else {
         setCurrentUser(null);
@@ -169,6 +177,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setMachines([]);
         setUsers([]);
         setDepartments([]);
+        setCategories([]);
       }
       setIsLoading(false);
     });
@@ -400,6 +409,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setUsers(prev => prev.map(u => u.id === userId ? { ...u, assignedMachines } : u));
   };
   
+  const addCategory = async (data: Omit<Category, 'id'>) => {
+    const newCategory = await addItem<Category>('categories', data);
+    setCategories(prev => [...prev, newCategory].sort((a, b) => a.name.localeCompare(b.name)));
+  };
+
   const addDepartment = async (data: Omit<Department, 'id'>) => {
     const newDepartment = await addItem<Department>('departments', data);
     setDepartments(prev => [...prev, newDepartment].sort((a,b) => a.name.localeCompare(b.name)));
@@ -459,6 +473,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     machines,
     users,
     departments,
+    categories,
     messages,
     currentUser,
     loggedInUserEmail,
@@ -479,6 +494,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateUser,
     updatePassword,
     updateUserMachineAuth,
+    addCategory,
     addDepartment,
     updateDepartment,
     deleteDepartment,

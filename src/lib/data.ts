@@ -66,7 +66,12 @@ export type Machine = {
 export type Department = {
     id: string;
     name: string;
-    category: "9mm" | "5.56mm";
+    category: string;
+};
+
+export type Category = {
+    id: string;
+    name: string;
 };
 
 export type Malfunction = {

@@ -54,7 +54,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { useToast } from "@/hooks/use-toast"
 
 export default function SettingsPage() {
-  const { users, addUser, updateUser, currentUser, updatePassword, updateUserMachineAuth, machines, departments, addDepartment, updateDepartment, deleteDepartment } = useStore();
+  const { users, addUser, updateUser, currentUser, updatePassword, updateUserMachineAuth, machines, departments, categories, addDepartment, updateDepartment, deleteDepartment } = useStore();
   const { toast } = useToast();
 
   const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))].sort(), [machines]);
@@ -95,7 +95,7 @@ export default function SettingsPage() {
   const [isDepartmentDialogOpen, setDepartmentDialogOpen] = React.useState(false);
   const [editingDepartment, setEditingDepartment] = React.useState<Department | null>(null);
   const [departmentName, setDepartmentName] = React.useState("");
-  const [departmentCategory, setDepartmentCategory] = React.useState<Department['category'] | "">("");
+  const [departmentCategory, setDepartmentCategory] = React.useState("");
 
 
   const handleOpenAuthDialog = (user: User) => {
@@ -215,10 +215,10 @@ export default function SettingsPage() {
       return;
     }
     if (editingDepartment) {
-      await updateDepartment(editingDepartment.id, { name: departmentName, category: departmentCategory as Department['category'] });
+      await updateDepartment(editingDepartment.id, { name: departmentName, category: departmentCategory });
       toast({ title: "Başarılı", description: "Bölüm güncellendi." });
     } else {
-      await addDepartment({ name: departmentName, category: departmentCategory as Department['category'] });
+      await addDepartment({ name: departmentName, category: departmentCategory });
       toast({ title: "Başarılı", description: "Yeni bölüm eklendi." });
     }
     setDepartmentDialogOpen(false);
@@ -585,13 +585,12 @@ export default function SettingsPage() {
                 </div>
                  <div className="space-y-2">
                     <Label htmlFor="department-category">Kategori</Label>
-                    <Select value={departmentCategory} onValueChange={(value) => setDepartmentCategory(value as Department['category'])}>
+                    <Select value={departmentCategory} onValueChange={(value) => setDepartmentCategory(value)}>
                       <SelectTrigger id="department-category">
                           <SelectValue placeholder="Kategori Seçin" />
                       </SelectTrigger>
                       <SelectContent>
-                          <SelectItem value="9mm">9mm</SelectItem>
-                          <SelectItem value="5.56mm">5.56mm</SelectItem>
+                          {categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
                       </SelectContent>
                     </Select>
                 </div>

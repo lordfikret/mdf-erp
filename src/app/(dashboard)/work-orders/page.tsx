@@ -50,7 +50,7 @@ import { cn } from "@/lib/utils"
 import { Textarea } from "@/components/ui/textarea"
 
 export default function WorkOrdersPage() {
-    const { workOrders, addWorkOrder, addProductionEntry, updateWorkOrderStatus, currentUser, machines, departments } = useStore();
+    const { workOrders, addWorkOrder, addProductionEntry, updateWorkOrderStatus, currentUser, machines, departments, categories } = useStore();
     const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);
     const [isEnterCountDialogOpen, setEnterCountDialogOpen] = React.useState(false);
     
@@ -62,7 +62,7 @@ export default function WorkOrdersPage() {
 
     // State for new work order form
     const [newOrderId, setNewOrderId] = React.useState("");
-    const [newOrderCategory, setNewOrderCategory] = React.useState<"9mm" | "5.56mm" | "">("");
+    const [newOrderCategory, setNewOrderCategory] = React.useState("");
     const [newOrderDepartment, setNewOrderDepartment] = React.useState("");
     const [newOrderTarget, setNewOrderTarget] = React.useState("");
     const [newOrderDescription, setNewOrderDescription] = React.useState("");
@@ -265,13 +265,12 @@ export default function WorkOrdersPage() {
               <Label htmlFor="category-create" className="text-right">
                 Kategori
               </Label>
-              <Select value={newOrderCategory} onValueChange={(value) => setNewOrderCategory(value as "9mm" | "5.56mm")}>
+              <Select value={newOrderCategory} onValueChange={(value) => setNewOrderCategory(value)}>
                   <SelectTrigger id="category-create" className="col-span-3">
                       <SelectValue placeholder="Kategori Seçin" />
                   </SelectTrigger>
                   <SelectContent>
-                      <SelectItem value="9mm">9mm</SelectItem>
-                      <SelectItem value="5.56mm">5.56mm</SelectItem>
+                      {categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
                   </SelectContent>
               </Select>
             </div>
