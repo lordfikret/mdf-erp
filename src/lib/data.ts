@@ -62,6 +62,7 @@ export type Machine = {
   department: string;
   status: 'Aktif' | 'Bakımda';
   activity: string;
+  outputTypes: string[];
 };
 
 export type Department = {
@@ -100,8 +101,7 @@ export type WorkOrder = {
 export type ProductionEntry = {
     id: string;
     machine: string;
-    produced: number;
-    scrap: number;
+    metrics: Record<string, number>;
     operator: string;
     timestamp: string;
     workOrderId?: string;

@@ -57,8 +57,7 @@ export default function WorkOrdersPage() {
     // State for count entry
     const [selectedOrder, setSelectedOrder] = React.useState<WorkOrder | null>(null);
     const [entryMachine, setEntryMachine] = React.useState("");
-    const [producedCount, setProducedCount] = React.useState("");
-    const [scrapCount, setScrapCount] = React.useState("");
+    const [metricValues, setMetricValues] = React.useState<Record<string, string>>({});
 
     // State for new work order form
     const [newOrderId, setNewOrderId] = React.useState("");
@@ -76,9 +75,19 @@ export default function WorkOrdersPage() {
             .sort((a, b) => a.name.localeCompare(b.name));
     }, [selectedOrder, machines]);
 
+    const selectedMachineOutputTypes = React.useMemo(() => {
+        if (!entryMachine) return [];
+        return machines.find(m => m.name === entryMachine)?.outputTypes || [];
+    }, [entryMachine, machines]);
+
     React.useEffect(() => {
         setNewOrderDepartment(""); // Reset department when category changes
     }, [newOrderCategory]);
+
+    React.useEffect(() => {
+        setMetricValues({});
+    }, [entryMachine]);
+
 
     const departmentsForSelectedCategory = React.useMemo(() => {
         if (!newOrderCategory) return [];
@@ -87,8 +96,7 @@ export default function WorkOrdersPage() {
 
     const handleEnterCountClick = (order: WorkOrder) => {
         setSelectedOrder(order);
-        setProducedCount("");
-        setScrapCount("");
+        setMetricValues({});
         setEntryMachine("");
         setEnterCountDialogOpen(true);
     };
@@ -99,16 +107,21 @@ export default function WorkOrdersPage() {
             return;
         };
 
-        const producedToAdd = parseInt(producedCount, 10) || 0;
-        const scrapToAdd = parseInt(scrapCount, 10) || 0;
-
-        if (producedToAdd > 0 || scrapToAdd > 0) {
-            await addProductionEntry({
-                machine: entryMachine,
-                produced: producedToAdd,
-                scrap: scrapToAdd,
-            });
+        const metrics: Record<string, number> = {};
+        for (const key in metricValues) {
+            metrics[key] = parseInt(metricValues[key], 10) || 0;
         }
+
+        if (Object.keys(metrics).length === 0 || Object.values(metrics).every(v => v === 0)) {
+            alert("Lütfen en az bir değer girin.");
+            return;
+        }
+
+        await addProductionEntry({
+            machine: entryMachine,
+            metrics: metrics
+        });
+        
         setEnterCountDialogOpen(false);
     };
 
@@ -316,9 +329,9 @@ export default function WorkOrdersPage() {
       <Dialog open={isEnterCountDialogOpen} onOpenChange={setEnterCountDialogOpen}>
         <DialogContent className="sm:max-w-[425px]">
             <DialogHeader>
-                <DialogTitle>Üretim Adedi Gir</DialogTitle>
+                <DialogTitle>Üretim Verisi Gir</DialogTitle>
                 <DialogDescription>
-                    {selectedOrder?.department} bölümü için üretilen adedi girin. 
+                    {selectedOrder?.department} bölümü için üretilen verileri girin. 
                     Mevcut: {selectedOrder?.produced.toLocaleString()} / {selectedOrder?.target.toLocaleString()}
                 </DialogDescription>
             </DialogHeader>
@@ -338,21 +351,24 @@ export default function WorkOrdersPage() {
                       </SelectContent>
                   </Select>
                 </div>
-                <div className="grid grid-cols-4 items-center gap-4">
-                  <Label htmlFor="produced" className="text-right">
-                      Üretilen Adet
-                  </Label>
-                  <Input id="produced" type="number" value={producedCount} onChange={(e) => setProducedCount(e.target.value)} placeholder="örn: 150" className="col-span-3" />
-                </div>
-                <div className="grid grid-cols-4 items-center gap-4">
-                  <Label htmlFor="scrap" className="text-right">
-                      Hurda Adedi
-                  </Label>
-                  <Input id="scrap" type="number" value={scrapCount} onChange={(e) => setScrapCount(e.target.value)} placeholder="örn: 5" className="col-span-3" />
-                </div>
+                {selectedMachineOutputTypes.map(outputType => (
+                    <div key={outputType} className="grid grid-cols-4 items-center gap-4">
+                        <Label htmlFor={`wo-metric-${outputType}`} className="text-right">
+                            {outputType}
+                        </Label>
+                        <Input
+                            id={`wo-metric-${outputType}`}
+                            type="number"
+                            value={metricValues[outputType] || ""}
+                            onChange={(e) => setMetricValues(prev => ({...prev, [outputType]: e.target.value}))}
+                            placeholder="0"
+                            className="col-span-3"
+                        />
+                    </div>
+                ))}
             </div>
             <DialogFooter>
-                <Button type="submit" onClick={handleSaveCount}>Kaydet</Button>
+                <Button type="submit" onClick={handleSaveCount} disabled={!entryMachine}>Kaydet</Button>
             </DialogFooter>
         </DialogContent>
       </Dialog>

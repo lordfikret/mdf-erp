@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -27,16 +28,22 @@ const initialChartData = monthNames.map(name => ({ name, total: 0 }));
 
 export default function DashboardPage() {
   const { machines, malfunctions, productionEntries } = useStore();
+  const machinesByName = React.useMemo(() => new Map(machines.map(m => [m.name, m])), [machines]);
 
-  const totalProduction = React.useMemo(() =>
-    productionEntries.reduce((acc, entry) => acc + entry.produced, 0),
-    [productionEntries]
-  );
-
-  const totalScrap = React.useMemo(() =>
-    productionEntries.reduce((acc, entry) => acc + entry.scrap, 0),
-    [productionEntries]
-  );
+  const { totalProduction, totalScrap } = React.useMemo(() => {
+    return productionEntries.reduce((acc, entry) => {
+        const machine = machinesByName.get(entry.machine);
+        const outputTypes = machine?.outputTypes || [];
+        
+        const primaryMetricName = outputTypes[0] || "Üretilen Adet";
+        const secondaryMetricName = outputTypes[1] || "Hurda Adedi";
+        
+        acc.totalProduction += entry.metrics[primaryMetricName] || 0;
+        acc.totalScrap += entry.metrics[secondaryMetricName] || 0;
+        
+        return acc;
+    }, { totalProduction: 0, totalScrap: 0 });
+  }, [productionEntries, machinesByName]);
 
   const efficiencyRate = React.useMemo(() => {
     const total = totalProduction + totalScrap;
@@ -54,7 +61,9 @@ export default function DashboardPage() {
         if (dateParts.length === 3) {
             const month = parseInt(dateParts[1], 10) - 1;
             if (month >= 0 && month < 12) {
-            monthlyData[month].total += entry.produced;
+              const machine = machinesByName.get(entry.machine);
+              const primaryMetricName = machine?.outputTypes?.[0] || "Üretilen Adet";
+              monthlyData[month].total += entry.metrics[primaryMetricName] || 0;
             }
         }
       } catch (e) {
@@ -63,7 +72,7 @@ export default function DashboardPage() {
     });
 
     return monthlyData;
-  }, [productionEntries]);
+  }, [productionEntries, machinesByName]);
 
 
   const totalMachines = machines.length;
@@ -83,7 +92,7 @@ export default function DashboardPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">
-              Toplam Üretim
+              Toplam Birincil Üretim
             </CardTitle>
             <PiggyBank className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
@@ -114,7 +123,7 @@ export default function DashboardPage() {
           <CardContent>
             <div className="text-2xl font-bold">{efficiencyRate.toFixed(1)}%</div>
             <p className="text-xs text-muted-foreground">
-             (Üretim / (Üretim + Hurda))
+             (Birincil / (Birincil + İkincil))
             </p>
           </CardContent>
         </Card>
@@ -153,7 +162,7 @@ export default function DashboardPage() {
                   axisLine={false}
                   tickFormatter={(value) => `${value.toLocaleString('tr-TR')}`}
                 />
-                <Bar dataKey="total" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="total" name="Birincil Üretim" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </CardContent>
@@ -170,7 +179,7 @@ export default function DashboardPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Makine</TableHead>
-                  <TableHead className="text-right">Adet</TableHead>
+                  <TableHead className="text-right">Veri</TableHead>
                   <TableHead className="text-right">Tarih</TableHead>
                 </TableRow>
               </TableHeader>
@@ -183,7 +192,13 @@ export default function DashboardPage() {
                         Operatör: {entry.operator}
                         </div>
                     </TableCell>
-                    <TableCell className="text-right">{entry.produced.toLocaleString('tr-TR')}</TableCell>
+                    <TableCell className="text-right text-xs">
+                      {Object.entries(entry.metrics).map(([key, value]) => (
+                          <div key={key}>
+                            <span className="text-muted-foreground">{key}:</span> {value.toLocaleString('tr-TR')}
+                          </div>
+                      ))}
+                    </TableCell>
                     <TableCell className="text-right">{entry.timestamp.split(' ')[0]}</TableCell>
                     </TableRow>
                 ))}

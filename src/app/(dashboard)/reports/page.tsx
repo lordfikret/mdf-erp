@@ -7,7 +7,7 @@ import { tr } from "date-fns/locale"
 import { Calendar as CalendarIcon, Download } from "lucide-react"
 import { DateRange } from "react-day-picker"
 import * as XLSX from "xlsx"
-import { useStore } from "@/lib/store"
+import { useStore, type Machine } from "@/lib/store"
 import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis, Tooltip, Legend } from "recharts"
 
 import { cn } from "@/lib/utils"
@@ -53,8 +53,17 @@ const parseDate = (timestamp: string): Date | null => {
   }
 };
 
+type ReportDataItem = {
+  name: string;
+  primary: number;
+  secondary: number;
+  efficiency: string;
+  machineRef: Machine;
+};
+
 export default function ReportsPage() {
   const { productionEntries, machines, departments, categories } = useStore();
+  const machinesByName = React.useMemo(() => new Map(machines.map(m => [m.name, m])), [machines]);
   
   const [date, setDate] = React.useState<DateRange | undefined>(undefined);
   const [isPopoverOpen, setPopoverOpen] = React.useState(false);
@@ -123,54 +132,64 @@ export default function ReportsPage() {
         ? dateFilteredEntries.filter(entry => relevantMachineNames!.has(entry.machine))
         : dateFilteredEntries;
 
-    const aggregation: { [key: string]: { name: string; produced: number; scrap: number } } = {};
+    const aggregation: { [key: string]: { name: string; primary: number; secondary: number, machineRef: Machine } } = {};
+    
     finalFilteredEntries.forEach(entry => {
+        const machine = machinesByName.get(entry.machine);
+        if (!machine) return;
+
         if (!aggregation[entry.machine]) {
-            aggregation[entry.machine] = { name: entry.machine, produced: 0, scrap: 0 };
+            aggregation[entry.machine] = { name: entry.machine, primary: 0, secondary: 0, machineRef: machine };
         }
-        aggregation[entry.machine].produced += entry.produced;
-        aggregation[entry.machine].scrap += entry.scrap;
+        
+        const primaryMetricName = machine.outputTypes?.[0];
+        const secondaryMetricName = machine.outputTypes?.[1];
+
+        if (primaryMetricName) {
+          aggregation[entry.machine].primary += entry.metrics[primaryMetricName] || 0;
+        }
+        if (secondaryMetricName) {
+          aggregation[entry.machine].secondary += entry.metrics[secondaryMetricName] || 0;
+        }
     });
 
     return Object.values(aggregation).map(item => {
-        const total = item.produced + item.scrap;
-        const efficiency = total > 0 ? ((item.produced / total) * 100) : 0;
+        const total = item.primary + item.secondary;
+        const efficiency = total > 0 ? ((item.primary / total) * 100) : 0;
         return {
-            name: item.name,
-            produced: item.produced,
-            scrap: item.scrap,
+            ...item,
             efficiency: efficiency.toFixed(1) + '%',
         };
-    }).sort((a, b) => b.produced - a.produced);
-  }, [productionEntries, date, selectedCategory, selectedDepartment, machines, departments]);
+    }).sort((a, b) => b.primary - a.primary);
+  }, [productionEntries, date, selectedCategory, selectedDepartment, machines, departments, machinesByName]);
 
   const totals = React.useMemo(() => {
     return reportData.reduce((acc, item) => {
-        acc.produced += item.produced;
-        acc.scrap += item.scrap;
+        acc.primary += item.primary;
+        acc.secondary += item.secondary;
         return acc;
-    }, { produced: 0, scrap: 0 });
+    }, { primary: 0, secondary: 0 });
   }, [reportData]);
 
   const overallEfficiency = React.useMemo(() => {
-    const total = totals.produced + totals.scrap;
+    const total = totals.primary + totals.secondary;
     if (total === 0) return "0.0%";
-    return ((totals.produced / total) * 100).toFixed(1) + '%';
+    return ((totals.primary / total) * 100).toFixed(1) + '%';
   }, [totals]);
 
   
   const handleExport = () => {
     const dataToExport = reportData.map(item => ({
       "Makine": item.name,
-      "Üretilen Adet": item.produced,
-      "Fire Adedi": item.scrap,
+      [item.machineRef.outputTypes?.[0] || 'Birincil Çıktı']: item.primary,
+      [item.machineRef.outputTypes?.[1] || 'İkincil Çıktı']: item.secondary,
       "Verimlilik": item.efficiency,
     }));
     
     dataToExport.push({
         "Makine": "TOPLAM",
-        "Üretilen Adet": totals.produced,
-        "Fire Adedi": totals.scrap,
+        [item.machineRef.outputTypes?.[0] || 'Birincil Çıktı']: totals.primary,
+        [item.machineRef.outputTypes?.[1] || 'İkincil Çıktı']: totals.secondary,
         "Verimlilik": overallEfficiency,
     });
 
@@ -180,8 +199,8 @@ export default function ReportsPage() {
     
     worksheet["!cols"] = [
       { wch: 25 },
-      { wch: 15 },
-      { wch: 15 },
+      { wch: 20 },
+      { wch: 20 },
       { wch: 15 },
     ];
     
@@ -193,6 +212,9 @@ export default function ReportsPage() {
     if(selectedCategory !== 'all') return selectedCategory;
     return "Genel Üretim Raporu";
   }
+
+  const primaryMetricLabel = "Birincil Çıktı";
+  const secondaryMetricLabel = "İkincil Çıktı";
 
   return (
     <div className="flex flex-col gap-8">
@@ -282,12 +304,12 @@ export default function ReportsPage() {
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-3">
             <div className="rounded-lg border p-4">
-                <p className="text-sm font-medium text-muted-foreground">Toplam Üretim</p>
-                <p className="text-3xl font-bold">{totals.produced.toLocaleString('tr-TR')}</p>
+                <p className="text-sm font-medium text-muted-foreground">Toplam {primaryMetricLabel}</p>
+                <p className="text-3xl font-bold">{totals.primary.toLocaleString('tr-TR')}</p>
             </div>
             <div className="rounded-lg border p-4">
-                <p className="text-sm font-medium text-muted-foreground">Toplam Fire</p>
-                <p className="text-3xl font-bold">{totals.scrap.toLocaleString('tr-TR')}</p>
+                <p className="text-sm font-medium text-muted-foreground">Toplam {secondaryMetricLabel}</p>
+                <p className="text-3xl font-bold">{totals.secondary.toLocaleString('tr-TR')}</p>
             </div>
             <div className="rounded-lg border p-4">
                 <p className="text-sm font-medium text-muted-foreground">Genel Verimlilik</p>
@@ -300,7 +322,7 @@ export default function ReportsPage() {
         <Card>
           <CardHeader>
             <CardTitle>Makine Bazlı Üretim Grafiği</CardTitle>
-            <CardDescription>Seçilen filtrelere göre makinelerin üretim ve fire adetleri.</CardDescription>
+            <CardDescription>Seçilen filtrelere göre makinelerin üretim verileri.</CardDescription>
           </CardHeader>
           <CardContent className="pl-2">
             <ResponsiveContainer width="100%" height={400}>
@@ -326,6 +348,10 @@ export default function ReportsPage() {
                     cursor={{fill: 'hsl(var(--muted))'}}
                     content={({ active, payload }) => {
                         if (active && payload && payload.length) {
+                            const data = payload[0].payload as ReportDataItem;
+                            const primaryLabel = data.machineRef.outputTypes?.[0] || primaryMetricLabel;
+                            const secondaryLabel = data.machineRef.outputTypes?.[1] || secondaryMetricLabel;
+
                             return (
                                 <div className="rounded-lg border bg-background p-2 shadow-sm">
                                 <div className="grid grid-cols-2 gap-2">
@@ -334,7 +360,7 @@ export default function ReportsPage() {
                                         Makine
                                     </span>
                                     <span className="font-bold text-muted-foreground">
-                                        {payload[0].payload.name}
+                                        {data.name}
                                     </span>
                                     </div>
                                     <div className="flex flex-col">
@@ -342,25 +368,25 @@ export default function ReportsPage() {
                                         Verimlilik
                                     </span>
                                     <span className="font-bold text-primary">
-                                        {payload[0].payload.efficiency}
+                                        {data.efficiency}
                                     </span>
                                     </div>
                                 </div>
                                 <div className="grid grid-cols-2 gap-2 mt-2">
                                      <div className="flex flex-col">
                                     <span className="text-[0.70rem] uppercase text-muted-foreground">
-                                        Üretim
+                                        {primaryLabel}
                                     </span>
                                     <span className="font-bold" style={{color: 'hsl(var(--primary))'}}>
-                                        {payload[0].value?.toLocaleString('tr-TR')}
+                                        {data.primary?.toLocaleString('tr-TR')}
                                     </span>
                                     </div>
                                     <div className="flex flex-col">
                                     <span className="text-[0.70rem] uppercase text-muted-foreground">
-                                        Fire
+                                        {secondaryLabel}
                                     </span>
                                     <span className="font-bold" style={{color: 'hsl(var(--destructive))'}}>
-                                        {payload[1].value?.toLocaleString('tr-TR')}
+                                        {data.secondary?.toLocaleString('tr-TR')}
                                     </span>
                                     </div>
                                 </div>
@@ -371,8 +397,8 @@ export default function ReportsPage() {
                     }}
                  />
                 <Legend />
-                <Bar dataKey="produced" name="Üretim" stackId="a" fill="hsl(var(--primary))" radius={[0, 4, 4, 0]} />
-                <Bar dataKey="scrap" name="Fire" stackId="a" fill="hsl(var(--destructive))" radius={[0, 4, 4, 0]}/>
+                <Bar dataKey="primary" name={primaryMetricLabel} stackId="a" fill="hsl(var(--primary))" radius={[0, 4, 4, 0]} />
+                <Bar dataKey="secondary" name={secondaryMetricLabel} stackId="a" fill="hsl(var(--destructive))" radius={[0, 4, 4, 0]}/>
               </BarChart>
             </ResponsiveContainer>
           </CardContent>
@@ -390,8 +416,8 @@ export default function ReportsPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Makine</TableHead>
-                  <TableHead className="text-right">Üretilen Adet</TableHead>
-                  <TableHead className="text-right">Fire Adedi</TableHead>
+                  <TableHead className="text-right">{primaryMetricLabel}</TableHead>
+                  <TableHead className="text-right">{secondaryMetricLabel}</TableHead>
                   <TableHead className="text-right">Verimlilik</TableHead>
                 </TableRow>
               </TableHeader>
@@ -399,8 +425,8 @@ export default function ReportsPage() {
                 {reportData.map((item) => (
                   <TableRow key={item.name}>
                     <TableCell className="font-medium">{item.name}</TableCell>
-                    <TableCell className="text-right">{item.produced.toLocaleString('tr-TR')}</TableCell>
-                    <TableCell className="text-right">{item.scrap.toLocaleString('tr-TR')}</TableCell>
+                    <TableCell className="text-right">{item.primary.toLocaleString('tr-TR')}</TableCell>
+                    <TableCell className="text-right">{item.secondary.toLocaleString('tr-TR')}</TableCell>
                     <TableCell className="text-right text-primary font-semibold">{item.efficiency}</TableCell>
                   </TableRow>
                 ))}

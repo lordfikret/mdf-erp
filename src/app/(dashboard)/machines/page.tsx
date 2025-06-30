@@ -42,6 +42,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useToast } from "@/hooks/use-toast"
+import { Textarea } from "@/components/ui/textarea"
 
 
 export default function MachinesPage() {
@@ -56,6 +57,7 @@ export default function MachinesPage() {
   const [newMachineName, setNewMachineName] = React.useState("");
   const [newMachineCategory, setNewMachineCategory] = React.useState("");
   const [newMachineDepartment, setNewMachineDepartment] = React.useState("");
+  const [newMachineOutputTypes, setNewMachineOutputTypes] = React.useState("Üretilen Adet, Hurda Adedi");
 
   // Edit Machine Dialog State
   const [isEditMachineDialogOpen, setEditMachineDialogOpen] = React.useState(false);
@@ -63,6 +65,7 @@ export default function MachinesPage() {
   const [editedMachineName, setEditedMachineName] = React.useState("");
   const [editedMachineCategory, setEditedMachineCategory] = React.useState("");
   const [editedMachineDepartment, setEditedMachineDepartment] = React.useState("");
+  const [editedMachineOutputTypes, setEditedMachineOutputTypes] = React.useState("");
 
   // New Dialogs State for Category and Department
   const [isAddCategoryDialogOpen, setAddCategoryDialogOpen] = React.useState(false);
@@ -88,19 +91,27 @@ export default function MachinesPage() {
   }, [departments, editedMachineCategory]);
   
   const handleSaveNewMachine = async () => {
-    if (!newMachineName || !newMachineDepartment) {
+    if (!newMachineName || !newMachineDepartment || !newMachineOutputTypes) {
         alert("Lütfen tüm alanları doldurun.");
         return;
     }
+    const outputTypes = newMachineOutputTypes.split(',').map(s => s.trim()).filter(Boolean);
+    if (outputTypes.length === 0) {
+      alert("Lütfen en az bir çıktı türü girin.");
+      return;
+    }
+
     const newMachine: Omit<Machine, 'id' | 'activity' | 'status'> = {
         name: newMachineName,
         department: newMachineDepartment,
+        outputTypes: outputTypes,
     };
     await addMachine(newMachine);
     setAddMachineDialogOpen(false);
     setNewMachineName("");
     setNewMachineCategory("");
     setNewMachineDepartment("");
+    setNewMachineOutputTypes("Üretilen Adet, Hurda Adedi");
   };
 
   const handleOpenEditDialog = (machine: Machine) => {
@@ -110,17 +121,23 @@ export default function MachinesPage() {
     setEditedMachineName(machine.name);
     setEditedMachineCategory(machineDept?.category || "");
     setEditedMachineDepartment(machine.department);
+    setEditedMachineOutputTypes(machine.outputTypes?.join(', ') || "");
     setEditMachineDialogOpen(true);
   };
 
   const handleUpdateMachine = async () => {
-    if (!editingMachine || !editedMachineName || !editedMachineDepartment) {
+    if (!editingMachine || !editedMachineName || !editedMachineDepartment || !editedMachineOutputTypes) {
       alert("Lütfen tüm alanları doldurun.");
       return;
     }
-    // Name is disabled, so we only update the department.
+    const outputTypes = editedMachineOutputTypes.split(',').map(s => s.trim()).filter(Boolean);
+     if (outputTypes.length === 0) {
+      alert("Lütfen en az bir çıktı türü girin.");
+      return;
+    }
     await updateMachine(editingMachine.id!, {
       department: editedMachineDepartment,
+      outputTypes: outputTypes
     });
     setEditMachineDialogOpen(false);
     setEditingMachine(null);
@@ -291,7 +308,7 @@ export default function MachinesPage() {
                     Yeni Makine Ekle
                 </Button>
                 </DialogTrigger>
-                <DialogContent className="sm:max-w-[425px]">
+                <DialogContent className="sm:max-w-[525px]">
                 <DialogHeader>
                     <DialogTitle>Yeni Makine Ekle</DialogTitle>
                     <DialogDescription>
@@ -322,17 +339,26 @@ export default function MachinesPage() {
                         </Select>
                     </div>
                     <div className="grid grid-cols-4 items-center gap-4">
-                    <Label htmlFor="department" className="text-right">
-                        Bölüm
-                    </Label>
-                    <Select value={newMachineDepartment} onValueChange={setNewMachineDepartment} disabled={!newMachineCategory}>
-                        <SelectTrigger className="col-span-3">
-                            <SelectValue placeholder={newMachineCategory ? "Bölüm Seçin" : "Önce başlık seçin"} />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {departmentsForNewMachine.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
-                        </SelectContent>
-                    </Select>
+                      <Label htmlFor="department" className="text-right">
+                          Bölüm
+                      </Label>
+                      <Select value={newMachineDepartment} onValueChange={setNewMachineDepartment} disabled={!newMachineCategory}>
+                          <SelectTrigger className="col-span-3">
+                              <SelectValue placeholder={newMachineCategory ? "Bölüm Seçin" : "Önce başlık seçin"} />
+                          </SelectTrigger>
+                          <SelectContent>
+                              {departmentsForNewMachine.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
+                          </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="grid grid-cols-4 items-start gap-4">
+                      <Label htmlFor="output-types" className="text-right pt-2">
+                        Çıktı Türleri
+                      </Label>
+                      <div className="col-span-3 space-y-1.5">
+                        <Textarea id="output-types" value={newMachineOutputTypes} onChange={(e) => setNewMachineOutputTypes(e.target.value)} placeholder="örn: Üretilen Adet, Hurda Adedi" />
+                        <p className="text-xs text-muted-foreground">Makinenin ürettiği farklı sonuçları virgülle ayırarak girin.</p>
+                      </div>
                     </div>
                 </div>
                 <DialogFooter>
@@ -456,7 +482,7 @@ export default function MachinesPage() {
       </div>
 
       <Dialog open={isEditMachineDialogOpen} onOpenChange={setEditMachineDialogOpen}>
-        <DialogContent className="sm:max-w-[425px]">
+        <DialogContent className="sm:max-w-[525px]">
             <DialogHeader>
                 <DialogTitle>Makineyi Düzenle</DialogTitle>
                 <DialogDescription>
@@ -501,6 +527,15 @@ export default function MachinesPage() {
                             {departmentsForEditedMachine.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
                         </SelectContent>
                     </Select>
+                </div>
+                <div className="grid grid-cols-4 items-start gap-4">
+                    <Label htmlFor="edit-output-types" className="text-right pt-2">
+                      Çıktı Türleri
+                    </Label>
+                    <div className="col-span-3 space-y-1.5">
+                      <Textarea id="edit-output-types" value={editedMachineOutputTypes} onChange={(e) => setEditedMachineOutputTypes(e.target.value)} placeholder="örn: Üretilen Adet, Hurda Adedi" />
+                      <p className="text-xs text-muted-foreground">Makinenin ürettiği farklı sonuçları virgülle ayırarak girin.</p>
+                    </div>
                 </div>
             </div>
             <DialogFooter>

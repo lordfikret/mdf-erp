@@ -49,72 +49,92 @@ export default function UretimGirisiPage() {
     } = useStore();
     const { toast } = useToast();
     const [selectedMachine, setSelectedMachine] = React.useState("");
-    const [producedCount, setProducedCount] = React.useState("");
-    const [scrapCount, setScrapCount] = React.useState("");
+    const [metricValues, setMetricValues] = React.useState<Record<string, string>>({});
     
     // Edit state
     const [isEditDialogOpen, setEditDialogOpen] = React.useState(false);
     const [selectedEntry, setSelectedEntry] = React.useState<ProductionEntry | null>(null);
-    const [editProduced, setEditProduced] = React.useState("");
-    const [editScrap, setEditScrap] = React.useState("");
+    const [editMetricValues, setEditMetricValues] = React.useState<Record<string, string>>({});
     const [editTimestamp, setEditTimestamp] = React.useState("");
 
     const canManage = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
-    const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))], [machines]);
-
-    const getAvailableMachines = () => {
-        if (!currentUser) return [];
-        if (canManage) {
-            return machineNameList;
-        }
-        return currentUser.assignedMachines || [];
-    }
     
-    const availableMachines = getAvailableMachines();
+    const availableMachines = React.useMemo(() => {
+        if (!currentUser) return [];
+        const machineList = machines.sort((a,b) => a.name.localeCompare(b.name));
+        if (canManage) {
+            return machineList;
+        }
+        return machineList.filter(m => currentUser.assignedMachines?.includes(m.name));
+    }, [currentUser, machines, canManage]);
+    
+    const selectedMachineOutputTypes = React.useMemo(() => {
+        return machines.find(m => m.name === selectedMachine)?.outputTypes || [];
+    }, [machines, selectedMachine]);
+
+    React.useEffect(() => {
+        setMetricValues({});
+    }, [selectedMachine]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        if (!selectedMachine || !producedCount) {
+        if (!selectedMachine) {
             toast({
                 title: "Hata",
-                description: "Lütfen makine seçin ve üretilen adedi girin.",
+                description: "Lütfen bir makine seçin.",
+                variant: "destructive",
+            });
+            return;
+        }
+        
+        const metrics: Record<string, number> = {};
+        for (const key in metricValues) {
+            metrics[key] = parseInt(metricValues[key], 10) || 0;
+        }
+
+        if (Object.keys(metrics).length === 0 || Object.values(metrics).every(v => v === 0)) {
+            toast({
+                title: "Hata",
+                description: "Lütfen en az bir üretim değeri girin.",
                 variant: "destructive",
             });
             return;
         }
 
-        await addProductionEntry({
-            machine: selectedMachine,
-            produced: parseInt(producedCount, 10) || 0,
-            scrap: parseInt(scrapCount, 10) || 0,
-        });
+        await addProductionEntry({ machine: selectedMachine, metrics });
 
         // Reset form
         setSelectedMachine("");
-        setProducedCount("");
-        setScrapCount("");
+        setMetricValues({});
         
         toast({
             title: "Başarılı",
-            description: "Üretim adedi başarıyla kaydedildi.",
+            description: "Üretim verisi başarıyla kaydedildi.",
         });
     }
     
     const handleEditClick = (entry: ProductionEntry) => {
         setSelectedEntry(entry);
-        setEditProduced(String(entry.produced));
-        setEditScrap(String(entry.scrap));
+        const metricsAsString: Record<string, string> = {};
+        for (const key in entry.metrics) {
+            metricsAsString[key] = String(entry.metrics[key]);
+        }
+        setEditMetricValues(metricsAsString);
         setEditTimestamp(entry.timestamp);
         setEditDialogOpen(true);
     };
     
     const handleSaveChanges = async () => {
         if (!selectedEntry || !selectedEntry.id) return;
+        
+        const metrics: Record<string, number> = {};
+        for (const key in editMetricValues) {
+            metrics[key] = parseInt(editMetricValues[key], 10) || 0;
+        }
 
         await updateProductionEntry(selectedEntry.id, {
-            produced: parseInt(editProduced, 10) || 0, 
-            scrap: parseInt(editScrap, 10) || 0,
+            metrics,
             timestamp: editTimestamp,
         });
         
@@ -136,7 +156,7 @@ export default function UretimGirisiPage() {
         <div>
           <h1 className="text-3xl font-bold">Üretim Adedi Girişi</h1>
           <p className="text-muted-foreground">
-            Yetkili olduğunuz makineler için üretim ve hurda adetlerini girin.
+            Yetkili olduğunuz makineler için üretim verilerini girin.
           </p>
         </div>
         
@@ -158,37 +178,34 @@ export default function UretimGirisiPage() {
                               </SelectTrigger>
                               <SelectContent>
                                   {availableMachines.map((machine) => (
-                                      <SelectItem key={machine} value={machine}>
-                                          {machine}
+                                      <SelectItem key={machine.id} value={machine.name}>
+                                          {machine.name}
                                       </SelectItem>
                                   ))}
                               </SelectContent>
                           </Select>
                       </div>
-                       <div className="space-y-2">
-                          <Label htmlFor="produced-count">Üretilen Adet</Label>
-                          <Input 
-                              id="produced-count" 
-                              type="number" 
-                              value={producedCount} 
-                              onChange={e => setProducedCount(e.target.value)}
-                              placeholder="örn: 1500" 
-                              required
-                          />
-                      </div>
-                       <div className="space-y-2">
-                          <Label htmlFor="scrap-count">Hurda Adedi</Label>
-                          <Input 
-                              id="scrap-count" 
-                              type="number" 
-                              value={scrapCount} 
-                              onChange={e => setScrapCount(e.target.value)}
-                              placeholder="örn: 25"
-                          />
-                      </div>
+                      {selectedMachineOutputTypes.length > 0 ? (
+                        selectedMachineOutputTypes.map(outputType => (
+                            <div key={outputType} className="space-y-2">
+                                <Label htmlFor={`metric-${outputType}`}>{outputType}</Label>
+                                <Input 
+                                    id={`metric-${outputType}`}
+                                    type="number"
+                                    value={metricValues[outputType] || ""}
+                                    onChange={e => setMetricValues(prev => ({ ...prev, [outputType]: e.target.value }))}
+                                    placeholder="0"
+                                />
+                            </div>
+                        ))
+                      ) : selectedMachine ? (
+                        <p className="text-sm text-muted-foreground p-2 text-center">
+                            Bu makine için tanımlı çıktı türü bulunamadı. Lütfen ayarlardan ekleyin.
+                        </p>
+                      ) : null}
                   </CardContent>
                   <CardFooter>
-                      <Button type="submit">Kaydet</Button>
+                      <Button type="submit" disabled={!selectedMachine || selectedMachineOutputTypes.length === 0}>Kaydet</Button>
                   </CardFooter>
               </form>
           </Card>
@@ -206,8 +223,7 @@ export default function UretimGirisiPage() {
                           <TableRow>
                           <TableHead>Makine</TableHead>
                           <TableHead>Operatör</TableHead>
-                          <TableHead className="text-right">Üretim</TableHead>
-                          <TableHead className="text-right">Hurda</TableHead>
+                          <TableHead>Veriler</TableHead>
                           <TableHead>Zaman</TableHead>
                           {canManage && <TableHead className="text-right">Eylemler</TableHead>}
                           </TableRow>
@@ -217,8 +233,13 @@ export default function UretimGirisiPage() {
                               <TableRow key={entry.id}>
                                   <TableCell className="font-medium">{entry.machine}</TableCell>
                                   <TableCell>{entry.operator}</TableCell>
-                                  <TableCell className="text-right">{entry.produced.toLocaleString('tr-TR')}</TableCell>
-                                  <TableCell className="text-right">{entry.scrap.toLocaleString('tr-TR')}</TableCell>
+                                  <TableCell className="text-sm">
+                                      {Object.entries(entry.metrics).map(([key, value]) => (
+                                          <div key={key}>
+                                            <span className="text-muted-foreground">{key}:</span> {value.toLocaleString('tr-TR')}
+                                          </div>
+                                      ))}
+                                  </TableCell>
                                   <TableCell className="text-muted-foreground text-xs">{entry.timestamp}</TableCell>
                                   {canManage && (
                                       <TableCell className="text-right">
@@ -241,34 +262,24 @@ export default function UretimGirisiPage() {
               <DialogHeader>
                   <DialogTitle>Girişi Düzenle</DialogTitle>
                   <DialogDescription>
-                      {selectedEntry?.machine} için üretim ve hurda adetlerini güncelleyin.
+                      {selectedEntry?.machine} için üretim verilerini güncelleyin.
                   </DialogDescription>
               </DialogHeader>
               <div className="grid gap-4 py-4">
-                  <div className="grid grid-cols-4 items-center gap-4">
-                      <Label htmlFor="edit-produced" className="text-right">
-                          Üretilen Adet
-                      </Label>
-                      <Input 
-                          id="edit-produced" 
-                          type="number" 
-                          value={editProduced}
-                          onChange={(e) => setEditProduced(e.target.value)}
-                          className="col-span-3"
-                      />
-                  </div>
-                  <div className="grid grid-cols-4 items-center gap-4">
-                      <Label htmlFor="edit-scrap" className="text-right">
-                          Hurda Adedi
-                      </Label>
-                      <Input 
-                          id="edit-scrap" 
-                          type="number"
-                          value={editScrap}
-                          onChange={(e) => setEditScrap(e.target.value)}
-                          className="col-span-3"
-                      />
-                  </div>
+                  {selectedEntry && machines.find(m => m.name === selectedEntry.machine)?.outputTypes.map(outputType => (
+                      <div key={outputType} className="grid grid-cols-4 items-center gap-4">
+                          <Label htmlFor={`edit-metric-${outputType}`} className="text-right">
+                              {outputType}
+                          </Label>
+                          <Input 
+                              id={`edit-metric-${outputType}`}
+                              type="number"
+                              value={editMetricValues[outputType] || ""}
+                              onChange={e => setEditMetricValues(prev => ({...prev, [outputType]: e.target.value}))}
+                              className="col-span-3"
+                          />
+                      </div>
+                  ))}
                   {canManage && (
                     <div className="grid grid-cols-4 items-center gap-4">
                         <Label htmlFor="edit-timestamp" className="text-right">
