@@ -225,8 +225,12 @@ export default function SettingsPage() {
   };
 
   const handleDeleteDepartment = async (departmentId: string) => {
-    await deleteDepartment(departmentId);
-    toast({ title: "Başarılı", description: "Bölüm silindi." });
+    const result = await deleteDepartment(departmentId);
+    if (result.success) {
+        toast({ title: "Başarılı", description: "Bölüm silindi." });
+    } else {
+        toast({ title: "Hata", description: result.error, variant: "destructive" });
+    }
   };
 
   if (!currentUser) {
@@ -419,7 +423,7 @@ export default function SettingsPage() {
                                                     <AlertDialogHeader>
                                                         <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
                                                         <AlertDialogDescription>
-                                                        Bu eylem geri alınamaz. Bu bölümü kalıcı olarak silecektir. Bu bölüme ait makineler "Diğer" bölümüne taşınacaktır.
+                                                        Bu eylem geri alınamaz. "{dep.name}" bölümünü kalıcı olarak silecektir. Bu işlem yalnızca bölüme atanmış makine yoksa gerçekleştirilebilir.
                                                         </AlertDialogDescription>
                                                     </AlertDialogHeader>
                                                     <AlertDialogFooter>

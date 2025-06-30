@@ -47,6 +47,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { useToast } from "@/hooks/use-toast"
 
 const calculateDuration = (openDateStr: string, closeDateStr: string | null): string => {
     if (!closeDateStr) return '—';
@@ -100,14 +101,21 @@ const calculateDuration = (openDateStr: string, closeDateStr: string | null): st
 
 
 export default function MaintenancePage() {
-    const { malfunctions, addMalfunction, updateMalfunctionStatus, deleteMalfunction, machines, currentUser } = useStore();
-    const [isDialogOpen, setDialogOpen] = React.useState(false);
+    const { malfunctions, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, machines, currentUser } = useStore();
+    const { toast } = useToast();
+    const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);
+    const [isEditDialogOpen, setEditDialogOpen] = React.useState(false);
     const [selectedMachine, setSelectedMachine] = React.useState("all");
 
     // State for new malfunction form
     const [newMalfunctionMachine, setNewMalfunctionMachine] = React.useState("");
     const [newMalfunctionPriority, setNewMalfunctionPriority] = React.useState<Malfunction['priority'] | "">("");
     const [newMalfunctionDescription, setNewMalfunctionDescription] = React.useState("");
+
+    // State for edit malfunction form
+    const [editingMalfunction, setEditingMalfunction] = React.useState<Malfunction | null>(null);
+    const [editMalfunctionPriority, setEditMalfunctionPriority] = React.useState<Malfunction['priority'] | "">("");
+    const [editMalfunctionDescription, setEditMalfunctionDescription] = React.useState("");
     
     const isAdmin = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
 
@@ -121,7 +129,7 @@ export default function MaintenancePage() {
 
     const handleCreateMalfunction = async () => {
         if (!newMalfunctionMachine || !newMalfunctionPriority || !newMalfunctionDescription) {
-            alert("Lütfen tüm alanları doldurun.");
+            toast({ title: "Hata", description: "Lütfen tüm alanları doldurun.", variant: "destructive" });
             return;
         }
 
@@ -131,18 +139,40 @@ export default function MaintenancePage() {
             priority: newMalfunctionPriority as Malfunction['priority'],
         });
 
-        setDialogOpen(false);
+        setCreateDialogOpen(false);
         // Reset form
         setNewMalfunctionMachine("");
         setNewMalfunctionPriority("");
         setNewMalfunctionDescription("");
+        toast({ title: "Başarılı", description: "Arıza kaydı oluşturuldu." });
+    };
+
+    const handleOpenEditDialog = (malfunction: Malfunction) => {
+        setEditingMalfunction(malfunction);
+        setEditMalfunctionPriority(malfunction.priority);
+        setEditMalfunctionDescription(malfunction.description);
+        setEditDialogOpen(true);
+    };
+
+    const handleUpdateMalfunction = async () => {
+        if (!editingMalfunction || !editMalfunctionPriority || !editMalfunctionDescription) {
+            toast({ title: "Hata", description: "Lütfen tüm alanları doldurun.", variant: "destructive" });
+            return;
+        }
+        await updateMalfunction(editingMalfunction.id, {
+            priority: editMalfunctionPriority as Malfunction['priority'],
+            description: editMalfunctionDescription,
+        });
+        setEditDialogOpen(false);
+        setEditingMalfunction(null);
+        toast({ title: "Başarılı", description: "Arıza kaydı güncellendi." });
     };
 
     const filteredMalfunctions = selectedMachine === 'all'
         ? malfunctions
         : malfunctions.filter((m) => m.machine === selectedMachine);
     
-    const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))], [machines]);
+    const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))].sort(), [machines]);
 
   return (
     <>
@@ -154,7 +184,7 @@ export default function MaintenancePage() {
               Makinelerdeki arızaları bildirin ve takip edin.
             </p>
           </div>
-          <Button onClick={() => setDialogOpen(true)}>
+          <Button onClick={() => setCreateDialogOpen(true)}>
             <PlusCircle className="h-4 w-4 mr-2" />
             Yeni Arıza Bildirimi
           </Button>
@@ -230,7 +260,7 @@ export default function MaintenancePage() {
                             <DropdownMenuContent align="end">
                               <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
                               <DropdownMenuItem onSelect={() => handleCloseMalfunction(malfunction.id)} disabled={malfunction.status === 'Kapalı'}>Arızayı Kapat</DropdownMenuItem>
-                              <DropdownMenuItem onSelect={() => alert('Bu özellik yakında eklenecektir.')}>Düzenle</DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => handleOpenEditDialog(malfunction)} disabled={malfunction.status === 'Kapalı'}>Düzenle</DropdownMenuItem>
                               {isAdmin && (
                                 <AlertDialogTrigger asChild>
                                   <DropdownMenuItem className="text-destructive">Sil</DropdownMenuItem>
@@ -260,7 +290,7 @@ export default function MaintenancePage() {
         </Card>
       </div>
 
-       <Dialog open={isDialogOpen} onOpenChange={setDialogOpen}>
+       <Dialog open={isCreateDialogOpen} onOpenChange={setCreateDialogOpen}>
         <DialogContent className="sm:max-w-[525px]">
           <DialogHeader>
             <DialogTitle>Yeni Arıza Bildirimi</DialogTitle>
@@ -310,6 +340,44 @@ export default function MaintenancePage() {
           </div>
           <DialogFooter>
             <Button type="submit" onClick={handleCreateMalfunction}>Bildirimi Oluştur</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      
+      <Dialog open={isEditDialogOpen} onOpenChange={setEditDialogOpen}>
+        <DialogContent className="sm:max-w-[525px]">
+          <DialogHeader>
+            <DialogTitle>Arıza Kaydını Düzenle</DialogTitle>
+            <DialogDescription>
+              {editingMalfunction?.machine} makinesindeki arızanın detaylarını güncelleyin.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="edit-priority" className="text-right">
+                Öncelik
+              </Label>
+              <Select value={editMalfunctionPriority} onValueChange={(value) => setEditMalfunctionPriority(value as Malfunction['priority'])}>
+                  <SelectTrigger className="col-span-3">
+                      <SelectValue placeholder="Öncelik Seviyesi Seçin" />
+                  </SelectTrigger>
+                  <SelectContent>
+                      <SelectItem value="Düşük">Düşük</SelectItem>
+                      <SelectItem value="Orta">Orta</SelectItem>
+                      <SelectItem value="Yüksek">Yüksek</SelectItem>
+                  </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-4 items-start gap-4">
+              <Label htmlFor="edit-description" className="text-right pt-2">
+                Açıklama
+              </Label>
+              <Textarea id="edit-description" value={editMalfunctionDescription} onChange={(e) => setEditMalfunctionDescription(e.target.value)} placeholder="Arıza ile ilgili detayları buraya yazın..." className="col-span-3" rows={4} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditDialogOpen(false)}>İptal</Button>
+            <Button type="submit" onClick={handleUpdateMalfunction}>Değişiklikleri Kaydet</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

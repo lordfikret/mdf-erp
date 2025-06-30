@@ -31,7 +31,7 @@ import {
   addMessage,
 } from '@/lib/firebase/firestore';
 import { auth, db } from './firebase/config';
-import { collection, doc, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDoc, writeBatch } from 'firebase/firestore';
 
 // Re-export types for use in components
 export type Malfunction = MalfunctionType;
@@ -65,6 +65,7 @@ type StoreActions = {
   login: (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
   addMalfunction: (newMalfunctionData: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => Promise<void>;
+  updateMalfunction: (id: string, updates: Partial<Omit<Malfunction, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => Promise<void>;
   updateMalfunctionStatus: (id: string, status: 'Açık' | 'Kapalı') => Promise<void>;
   deleteMalfunction: (malfunctionId: string) => Promise<void>;
   addWorkOrder: (newOrderData: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status'>) => Promise<void>;
@@ -82,7 +83,7 @@ type StoreActions = {
   deleteCategory: (category: CategoryType) => Promise<{ success: boolean; error?: string }>;
   addDepartment: (newDepartmentData: Omit<Department, 'id'>) => Promise<void>;
   updateDepartment: (departmentId: string, updates: Partial<Omit<Department, 'id'>>) => Promise<void>;
-  deleteDepartment: (departmentId: string) => Promise<void>;
+  deleteDepartment: (departmentId: string) => Promise<{ success: boolean; error?: string }>;
   addAnnouncement: (text: string) => Promise<void>;
   deleteAnnouncement: (announcementId: string) => Promise<void>;
   sendMessage: (receiverEmail: string, text: string) => Promise<void>;
@@ -258,6 +259,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setMalfunctions(prev => [newMalfunction, ...prev]);
   };
 
+  const updateMalfunction = async (id: string, updates: Partial<Omit<Malfunction, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => {
+    await updateItem('malfunctions', id, updates);
+    setMalfunctions(prev => prev.map(m => m.id === id ? { ...m, ...updates } as Malfunction : m));
+  };
+
   const updateMalfunctionStatus = async (id: string, status: 'Açık' | 'Kapalı') => {
     const updates = { status, closeDate: status === 'Kapalı' ? new Date().toLocaleString('tr-TR') : null };
     await updateItem('malfunctions', id, updates);
@@ -299,22 +305,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
  const addProductionEntry = async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'>) => {
     if (!currentUser) throw new Error("User not logged in");
 
-    // Use a function form of setState to ensure we have the latest state
     setWorkOrders(currentWorkOrders => {
         const machine = machines.find(m => m.name === data.machine);
         if (!machine) {
             console.error("Machine not found for production entry:", data.machine);
-            // Add entry without work order link
             const newEntryData: Omit<ProductionEntry, 'id'> = { ...data, timestamp: new Date().toLocaleString('tr-TR'), operator: currentUser.name };
             addItem<ProductionEntry>('productionEntries', newEntryData).then(newEntry => {
                 setProductionEntries(prev => [newEntry, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
             });
-            return currentWorkOrders; // Return original work orders
+            return currentWorkOrders; 
         }
 
-        const activeWorkOrder = [...currentWorkOrders] // Create a mutable copy
+        const activeWorkOrder = [...currentWorkOrders] 
             .filter(o => o.department === machine.department && (o.status === 'Devam Ediyor' || o.status === 'Bekliyor'))
             .sort((a, b) => a.status === 'Devam Ediyor' ? -1 : 1)[0];
+            
+        const finalEntryData = { ...data, timestamp: new Date().toLocaleString('tr-TR'), operator: currentUser.name, workOrderId: activeWorkOrder?.id };
+        const newEntryRef = doc(collection(db, "productionEntries"));
 
         if (activeWorkOrder) {
             const newProduced = activeWorkOrder.produced + data.produced;
@@ -334,30 +341,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 status: newStatus,
             };
 
-            const finalEntryData = { ...data, timestamp: new Date().toLocaleString('tr-TR'), operator: currentUser.name, workOrderId: activeWorkOrder.id };
-
-            // Create a new array for the updated work orders for React state update
             const newWorkOrdersState = currentWorkOrders.map(order => 
                 order.id === activeWorkOrder.id ? { ...order, ...workOrderUpdates } : order
             );
-
-            // Perform DB operations
+            
             const batch = writeBatch(db);
             const workOrderRef = doc(db, "workOrders", activeWorkOrder.id);
             batch.update(workOrderRef, workOrderUpdates);
-            const productionEntryRef = doc(collection(db, "productionEntries"));
-            batch.set(productionEntryRef, finalEntryData);
+            batch.set(newEntryRef, finalEntryData);
             batch.commit().then(() => {
-                // Update production entries state after successful commit
-                const newEntryForState: ProductionEntry = { ...finalEntryData, id: productionEntryRef.id };
+                const newEntryForState: ProductionEntry = { ...finalEntryData, id: newEntryRef.id };
                 setProductionEntries(prev => [newEntryForState, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
             });
 
-            return newWorkOrdersState; // Return the new state for workOrders
+            return newWorkOrdersState;
         } else {
-            // No active work order, just add the production entry
-            const newEntryData: Omit<ProductionEntry, 'id'> = { ...data, timestamp: new Date().toLocaleString('tr-TR'), operator: currentUser.name };
-            addItem<ProductionEntry>('productionEntries', newEntryData).then(newEntry => {
+            addItem<ProductionEntry>('productionEntries', finalEntryData).then(newEntry => {
                 setProductionEntries(prev => [newEntry, ...prev].sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
             });
             return currentWorkOrders;
@@ -367,7 +366,46 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
 
   const updateProductionEntry = async (entryId: string, updatedData: { produced: number; scrap: number }) => {
-      await updateItem('productionEntries', entryId, updatedData);
+      const entryToUpdate = productionEntries.find(e => e.id === entryId);
+      if (!entryToUpdate) return;
+      
+      const producedDiff = updatedData.produced - entryToUpdate.produced;
+      const scrapDiff = updatedData.scrap - entryToUpdate.scrap;
+      
+      const batch = writeBatch(db);
+      const entryRef = doc(db, "productionEntries", entryId);
+      batch.update(entryRef, updatedData);
+
+      if (entryToUpdate.workOrderId) {
+        const workOrderRef = doc(db, "workOrders", entryToUpdate.workOrderId);
+        const workOrderSnap = await getDoc(workOrderRef);
+        if (workOrderSnap.exists()) {
+            const workOrder = workOrderSnap.data() as WorkOrder;
+            const newProduced = (workOrder.produced || 0) + producedDiff;
+            const newScrap = (workOrder.scrap || 0) + scrapDiff;
+
+            let newStatus = workOrder.status;
+            if (workOrder.target > 0 && newProduced >= workOrder.target) {
+                newStatus = 'Tamamlandı';
+            } else if (workOrder.status === 'Tamamlandı' && newProduced < workOrder.target) {
+                newStatus = 'Devam Ediyor';
+            }
+
+            const workOrderUpdates = {
+                produced: newProduced,
+                scrap: newScrap,
+                status: newStatus
+            };
+            batch.update(workOrderRef, workOrderUpdates);
+
+            // Update local state for work orders
+            setWorkOrders(prev => prev.map(wo => wo.id === entryToUpdate.workOrderId ? { ...wo, ...workOrderUpdates } as WorkOrder : wo));
+        }
+      }
+
+      await batch.commit();
+      
+      // Update local state for production entries
       setProductionEntries(prev => prev.map(entry => entry.id === entryId ? { ...entry, ...updatedData } : entry));
   };
 
@@ -512,21 +550,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setDepartments(prev => prev.map(d => d.id === departmentId ? { ...d, ...updates } as Department : d).sort((a,b) => a.name.localeCompare(b.name)));
   };
 
-  const deleteDepartment = async (departmentId: string) => {
+  const deleteDepartment = async (departmentId: string): Promise<{ success: boolean; error?: string }> => {
     const departmentToDelete = departments.find(d => d.id === departmentId);
     if (departmentToDelete) {
-        const machinesToUpdate = machines.filter(m => m.department === departmentToDelete.name);
-        if (machinesToUpdate.length > 0) {
-            // This logic might need refinement depending on desired behavior.
-            // For now, we assume moving to a generic department is not the best.
-            // We should prevent deletion if machines exist.
-            alert("Bu bölüm silinemez çünkü içinde makineler var. Lütfen önce makineleri taşıyın veya silin.");
-            return;
+        const machinesInDept = machines.filter(m => m.department === departmentToDelete.name);
+        if (machinesInDept.length > 0) {
+            return { success: false, error: "Bu bölüm silinemez çünkü içinde atanmış makineler var." };
         }
     }
     
     await deleteItem('departments', departmentId);
     setDepartments(prev => prev.filter(d => d.id !== departmentId));
+    return { success: true };
   };
   
   const addAnnouncement = async (text: string) => {
@@ -586,6 +621,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     login,
     logout,
     addMalfunction,
+    updateMalfunction,
     updateMalfunctionStatus,
     deleteMalfunction,
     addWorkOrder,
