@@ -61,7 +61,8 @@ export default function UretimGirisiPage() {
     
     const availableMachines = React.useMemo(() => {
         if (!currentUser) return [];
-        const machineList = machines.sort((a,b) => a.name.localeCompare(b.name));
+        // Create a copy before sorting to avoid mutating the original state array
+        const machineList = [...machines].sort((a,b) => a.name.localeCompare(b.name));
         if (canManage) {
             return machineList;
         }
