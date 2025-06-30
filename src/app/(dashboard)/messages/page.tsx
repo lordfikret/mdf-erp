@@ -21,7 +21,16 @@ const getConversationId = (email1: string, email2: string) => {
 
 export default function MessagesPage() {
     const { currentUser, users, messages, sendMessage, listenForMessages, cleanupListener, markConversationAsRead } = useStore();
-    const otherUsers = React.useMemo(() => users.filter(u => u.email !== currentUser?.email), [users, currentUser]);
+    
+    const otherUsers = React.useMemo(() => {
+        if (!currentUser) return [];
+        // Filter out the current user and then remove any potential duplicates from the list.
+        // This prevents the "duplicate key" error and ensures the UI is clean.
+        // We use a Map keyed by the user's unique ID (or email as a fallback) to ensure uniqueness.
+        const filteredUsers = users.filter(u => u.email !== currentUser?.email);
+        const uniqueUsers = Array.from(new Map(filteredUsers.map(user => [user.id || user.email, user])).values());
+        return uniqueUsers;
+    }, [users, currentUser]);
     
     const [selectedUser, setSelectedUser] = React.useState<User | null>(null);
     const [newMessage, setNewMessage] = React.useState("");
@@ -133,7 +142,7 @@ export default function MessagesPage() {
                 }
 
                 return (
-                  <div key={user.email} onClick={() => setSelectedUser(user)} className={`flex items-center gap-3 p-4 cursor-pointer ${selectedUser?.email === user.email ? 'bg-muted' : 'hover:bg-muted/50'}`}>
+                  <div key={user.id || user.email} onClick={() => setSelectedUser(user)} className={`flex items-center gap-3 p-4 cursor-pointer ${selectedUser?.email === user.email ? 'bg-muted' : 'hover:bg-muted/50'}`}>
                       <Avatar>
                         <AvatarImage data-ai-hint="person" src={user.avatar} />
                         <AvatarFallback>{user.fallback}</AvatarFallback>
