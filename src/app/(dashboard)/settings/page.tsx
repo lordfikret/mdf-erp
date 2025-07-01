@@ -52,6 +52,7 @@ import { Badge } from "@/components/ui/badge"
 import { MoreHorizontal } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { useToast } from "@/hooks/use-toast"
+import { cn } from "@/lib/utils"
 
 export default function SettingsPage() {
   const { users, addUser, updateUser, currentUser, updatePassword, updateUserMachineAuth, machines, departments, categories, addDepartment, updateDepartment, deleteDepartment } = useStore();
@@ -249,7 +250,7 @@ export default function SettingsPage() {
         </div>
 
         <Tabs defaultValue="profile" className="w-full">
-          <TabsList className="grid w-full grid-cols-3">
+          <TabsList className={cn("grid w-full", isAdminOrManager ? "grid-cols-3" : "grid-cols-2")}>
             <TabsTrigger value="profile">Profil</TabsTrigger>
             <TabsTrigger value="users">Kullanıcılar</TabsTrigger>
             {isAdminOrManager && <TabsTrigger value="departments">Bölümler</TabsTrigger>}

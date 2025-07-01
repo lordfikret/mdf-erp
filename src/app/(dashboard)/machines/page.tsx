@@ -47,7 +47,7 @@ import { Textarea } from "@/components/ui/textarea"
 
 export default function MachinesPage() {
   const router = useRouter();
-  const { machines, departments, addMachine, deleteMachine, updateMachine, categories, addCategory, addDepartment, currentUser, deleteCategory } = useStore();
+  const { machines, departments, addMachine, deleteMachine, updateMachine, categories, addCategory, addDepartment, currentUser, deleteCategory } from useStore();
   const { toast } = useToast();
 
   const isAdminOrManager = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
@@ -92,12 +92,12 @@ export default function MachinesPage() {
   
   const handleSaveNewMachine = async () => {
     if (!newMachineName || !newMachineDepartment || !newMachineOutputTypes) {
-        alert("Lütfen tüm alanları doldurun.");
+        toast({ title: "Hata", description: "Lütfen tüm alanları doldurun.", variant: "destructive" });
         return;
     }
     const outputTypes = newMachineOutputTypes.split(',').map(s => s.trim()).filter(Boolean);
     if (outputTypes.length === 0) {
-      alert("Lütfen en az bir çıktı türü girin.");
+      toast({ title: "Hata", description: "Lütfen en az bir çıktı türü girin.", variant: "destructive" });
       return;
     }
 
@@ -127,12 +127,12 @@ export default function MachinesPage() {
 
   const handleUpdateMachine = async () => {
     if (!editingMachine || !editedMachineName || !editedMachineDepartment || !editedMachineOutputTypes) {
-      alert("Lütfen tüm alanları doldurun.");
+      toast({ title: "Hata", description: "Lütfen tüm alanları doldurun.", variant: "destructive" });
       return;
     }
     const outputTypes = editedMachineOutputTypes.split(',').map(s => s.trim()).filter(Boolean);
      if (outputTypes.length === 0) {
-      alert("Lütfen en az bir çıktı türü girin.");
+      toast({ title: "Hata", description: "Lütfen en az bir çıktı türü girin.", variant: "destructive" });
       return;
     }
     await updateMachine(editingMachine.id!, {
@@ -162,7 +162,7 @@ export default function MachinesPage() {
 
   const handleSaveNewCategory = async () => {
     if (!newCategoryName) {
-        alert("Lütfen başlık adını girin.");
+        toast({ title: "Hata", description: "Lütfen başlık adını girin.", variant: "destructive" });
         return;
     }
     await addCategory({ name: newCategoryName });
@@ -172,7 +172,7 @@ export default function MachinesPage() {
 
   const handleSaveNewDepartment = async () => {
     if (!newDepartmentName || !newDepartmentCategory) {
-        alert("Lütfen tüm alanları doldurun.");
+        toast({ title: "Hata", description: "Lütfen tüm alanları doldurun.", variant: "destructive" });
         return;
     }
     await addDepartment({ name: newDepartmentName, category: newDepartmentCategory });
@@ -238,134 +238,138 @@ export default function MachinesPage() {
             </p>
           </div>
           <div className="flex gap-2">
-            <Dialog open={isAddCategoryDialogOpen} onOpenChange={setAddCategoryDialogOpen}>
-                <DialogTrigger asChild>
-                    <Button variant="outline">Yeni Başlık Ekle</Button>
-                </DialogTrigger>
-                <DialogContent className="sm:max-w-[425px]">
-                <DialogHeader>
-                    <DialogTitle>Yeni Başlık (Kategori) Ekle</DialogTitle>
-                    <DialogDescription>
-                    Yeni bir ana kategori başlığı ekleyin (örn: 9mm, 5.56mm).
-                    </DialogDescription>
-                </DialogHeader>
-                <div className="grid gap-4 py-4">
-                    <div className="grid grid-cols-4 items-center gap-4">
-                    <Label htmlFor="category-name" className="text-right">
-                        Başlık Adı
-                    </Label>
-                    <Input id="category-name" value={newCategoryName} onChange={(e) => setNewCategoryName(e.target.value)} placeholder="örn: 7.62mm" className="col-span-3" />
+            {isAdminOrManager && (
+              <>
+                <Dialog open={isAddCategoryDialogOpen} onOpenChange={setAddCategoryDialogOpen}>
+                    <DialogTrigger asChild>
+                        <Button variant="outline">Yeni Başlık Ekle</Button>
+                    </DialogTrigger>
+                    <DialogContent className="sm:max-w-[425px]">
+                    <DialogHeader>
+                        <DialogTitle>Yeni Başlık (Kategori) Ekle</DialogTitle>
+                        <DialogDescription>
+                        Yeni bir ana kategori başlığı ekleyin (örn: 9mm, 5.56mm).
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="grid gap-4 py-4">
+                        <div className="grid grid-cols-4 items-center gap-4">
+                        <Label htmlFor="category-name" className="text-right">
+                            Başlık Adı
+                        </Label>
+                        <Input id="category-name" value={newCategoryName} onChange={(e) => setNewCategoryName(e.target.value)} placeholder="örn: 7.62mm" className="col-span-3" />
+                        </div>
                     </div>
-                </div>
-                <DialogFooter>
-                    <Button type="submit" onClick={handleSaveNewCategory}>Kaydet</Button>
-                </DialogFooter>
-                </DialogContent>
-            </Dialog>
+                    <DialogFooter>
+                        <Button type="submit" onClick={handleSaveNewCategory}>Kaydet</Button>
+                    </DialogFooter>
+                    </DialogContent>
+                </Dialog>
 
-            <Dialog open={isAddDepartmentDialogOpen} onOpenChange={setAddDepartmentDialogOpen}>
-                <DialogTrigger asChild>
-                    <Button variant="outline">Yeni Bölüm Ekle</Button>
-                </DialogTrigger>
-                <DialogContent className="sm:max-w-[425px]">
-                <DialogHeader>
-                    <DialogTitle>Yeni Bölüm Ekle</DialogTitle>
-                    <DialogDescription>
-                    Mevcut bir başlığın altına yeni bir bölüm ekleyin.
-                    </DialogDescription>
-                </DialogHeader>
-                <div className="grid gap-4 py-4">
-                    <div className="grid grid-cols-4 items-center gap-4">
-                        <Label htmlFor="department-category" className="text-right">
+                <Dialog open={isAddDepartmentDialogOpen} onOpenChange={setAddDepartmentDialogOpen}>
+                    <DialogTrigger asChild>
+                        <Button variant="outline">Yeni Bölüm Ekle</Button>
+                    </DialogTrigger>
+                    <DialogContent className="sm:max-w-[425px]">
+                    <DialogHeader>
+                        <DialogTitle>Yeni Bölüm Ekle</DialogTitle>
+                        <DialogDescription>
+                        Mevcut bir başlığın altına yeni bir bölüm ekleyin.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="grid gap-4 py-4">
+                        <div className="grid grid-cols-4 items-center gap-4">
+                            <Label htmlFor="department-category" className="text-right">
+                                Başlık
+                            </Label>
+                            <Select value={newDepartmentCategory} onValueChange={setNewDepartmentCategoryForNewDept}>
+                                <SelectTrigger className="col-span-3">
+                                    <SelectValue placeholder="Başlık Seçin" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        <div className="grid grid-cols-4 items-center gap-4">
+                        <Label htmlFor="department-name" className="text-right">
+                            Bölüm Adı
+                        </Label>
+                        <Input id="department-name" value={newDepartmentName} onChange={(e) => setNewDepartmentName(e.target.value)} placeholder="örn: Kovan Pres" className="col-span-3" />
+                        </div>
+                    </div>
+                    <DialogFooter>
+                        <Button type="submit" onClick={handleSaveNewDepartment}>Kaydet</Button>
+                    </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+
+                <Dialog open={isAddMachineDialogOpen} onOpenChange={setAddMachineDialogOpen}>
+                    <DialogTrigger asChild>
+                    <Button onClick={() => setAddMachineDialogOpen(true)}>
+                        <PlusCircle className="h-4 w-4 mr-2" />
+                        Yeni Makine Ekle
+                    </Button>
+                    </DialogTrigger>
+                    <DialogContent className="sm:max-w-[525px]">
+                    <DialogHeader>
+                        <DialogTitle>Yeni Makine Ekle</DialogTitle>
+                        <DialogDescription>
+                        Yeni makine bilgilerini buraya girin. Kaydet'e tıkladığınızda makine listeye eklenecektir.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="grid gap-4 py-4">
+                        <div className="grid grid-cols-4 items-center gap-4">
+                        <Label htmlFor="name" className="text-right">
+                            Makine Adı
+                        </Label>
+                        <Input id="name" value={newMachineName} onChange={(e) => setNewMachineName(e.target.value)} placeholder="örn: CUP 9MM" className="col-span-3" />
+                        </div>
+                        <div className="grid grid-cols-4 items-center gap-4">
+                            <Label htmlFor="category" className="text-right">
                             Başlık
-                        </Label>
-                        <Select value={newDepartmentCategory} onValueChange={setNewDepartmentCategoryForNewDept}>
-                            <SelectTrigger className="col-span-3">
-                                <SelectValue placeholder="Başlık Seçin" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
-                            </SelectContent>
-                        </Select>
+                            </Label>
+                            <Select value={newMachineCategory} onValueChange={(value) => {
+                            setNewMachineCategory(value);
+                            setNewMachineDepartment("");
+                            }}>
+                                <SelectTrigger className="col-span-3">
+                                    <SelectValue placeholder="Başlık Seçin" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        <div className="grid grid-cols-4 items-center gap-4">
+                          <Label htmlFor="department" className="text-right">
+                              Bölüm
+                          </Label>
+                          <Select value={newMachineDepartment} onValueChange={setNewMachineDepartment} disabled={!newMachineCategory}>
+                              <SelectTrigger className="col-span-3">
+                                  <SelectValue placeholder={newMachineCategory ? "Bölüm Seçin" : "Önce başlık seçin"} />
+                              </SelectTrigger>
+                              <SelectContent>
+                                  {departmentsForNewMachine.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
+                              </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="grid grid-cols-4 items-start gap-4">
+                          <Label htmlFor="output-types" className="text-right pt-2">
+                            Çıktı Türleri
+                          </Label>
+                          <div className="col-span-3 space-y-1.5">
+                            <Textarea id="output-types" value={newMachineOutputTypes} onChange={(e) => setNewMachineOutputTypes(e.target.value)} placeholder="örn: Üretilen Adet, Hurda Adedi" />
+                            <p className="text-xs text-muted-foreground">Makinenin ürettiği farklı sonuçları virgülle ayırarak girin.</p>
+                          </div>
+                        </div>
                     </div>
-                    <div className="grid grid-cols-4 items-center gap-4">
-                    <Label htmlFor="department-name" className="text-right">
-                        Bölüm Adı
-                    </Label>
-                    <Input id="department-name" value={newDepartmentName} onChange={(e) => setNewDepartmentName(e.target.value)} placeholder="örn: Kovan Pres" className="col-span-3" />
-                    </div>
-                </div>
-                <DialogFooter>
-                    <Button type="submit" onClick={handleSaveNewDepartment}>Kaydet</Button>
-                </DialogFooter>
-                </DialogContent>
-            </Dialog>
-
-            <Dialog open={isAddMachineDialogOpen} onOpenChange={setAddMachineDialogOpen}>
-                <DialogTrigger asChild>
-                <Button onClick={() => setAddMachineDialogOpen(true)}>
-                    <PlusCircle className="h-4 w-4 mr-2" />
-                    Yeni Makine Ekle
-                </Button>
-                </DialogTrigger>
-                <DialogContent className="sm:max-w-[525px]">
-                <DialogHeader>
-                    <DialogTitle>Yeni Makine Ekle</DialogTitle>
-                    <DialogDescription>
-                    Yeni makine bilgilerini buraya girin. Kaydet'e tıkladığınızda makine listeye eklenecektir.
-                    </DialogDescription>
-                </DialogHeader>
-                <div className="grid gap-4 py-4">
-                    <div className="grid grid-cols-4 items-center gap-4">
-                    <Label htmlFor="name" className="text-right">
-                        Makine Adı
-                    </Label>
-                    <Input id="name" value={newMachineName} onChange={(e) => setNewMachineName(e.target.value)} placeholder="örn: CUP 9MM" className="col-span-3" />
-                    </div>
-                    <div className="grid grid-cols-4 items-center gap-4">
-                        <Label htmlFor="category" className="text-right">
-                        Başlık
-                        </Label>
-                        <Select value={newMachineCategory} onValueChange={(value) => {
-                        setNewMachineCategory(value);
-                        setNewMachineDepartment("");
-                        }}>
-                            <SelectTrigger className="col-span-3">
-                                <SelectValue placeholder="Başlık Seçin" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
-                            </SelectContent>
-                        </Select>
-                    </div>
-                    <div className="grid grid-cols-4 items-center gap-4">
-                      <Label htmlFor="department" className="text-right">
-                          Bölüm
-                      </Label>
-                      <Select value={newMachineDepartment} onValueChange={setNewMachineDepartment} disabled={!newMachineCategory}>
-                          <SelectTrigger className="col-span-3">
-                              <SelectValue placeholder={newMachineCategory ? "Bölüm Seçin" : "Önce başlık seçin"} />
-                          </SelectTrigger>
-                          <SelectContent>
-                              {departmentsForNewMachine.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
-                          </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="grid grid-cols-4 items-start gap-4">
-                      <Label htmlFor="output-types" className="text-right pt-2">
-                        Çıktı Türleri
-                      </Label>
-                      <div className="col-span-3 space-y-1.5">
-                        <Textarea id="output-types" value={newMachineOutputTypes} onChange={(e) => setNewMachineOutputTypes(e.target.value)} placeholder="örn: Üretilen Adet, Hurda Adedi" />
-                        <p className="text-xs text-muted-foreground">Makinenin ürettiği farklı sonuçları virgülle ayırarak girin.</p>
-                      </div>
-                    </div>
-                </div>
-                <DialogFooter>
-                    <Button type="submit" onClick={handleSaveNewMachine}>Kaydet</Button>
-                </DialogFooter>
-                </DialogContent>
-            </Dialog>
+                    <DialogFooter>
+                        <Button type="submit" onClick={handleSaveNewMachine}>Kaydet</Button>
+                    </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+              </>
+            )}
           </div>
         </div>
 
@@ -453,11 +457,15 @@ export default function MachinesPage() {
                                                     </DropdownMenuTrigger>
                                                     <DropdownMenuContent align="end">
                                                       <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
-                                                      <DropdownMenuItem onSelect={() => handleOpenEditDialog(machine)}>Düzenle</DropdownMenuItem>
                                                       <DropdownMenuItem onSelect={handleReportMalfunction}>Arıza Bildir</DropdownMenuItem>
-                                                      <DropdownMenuItem onSelect={() => machine.id && handleOpenDeleteDialog(machine.id)} className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground">
-                                                        Sil
-                                                      </DropdownMenuItem>
+                                                      {isAdminOrManager && (
+                                                        <>
+                                                          <DropdownMenuItem onSelect={() => handleOpenEditDialog(machine)}>Düzenle</DropdownMenuItem>
+                                                          <DropdownMenuItem onSelect={() => machine.id && handleOpenDeleteDialog(machine.id)} className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground">
+                                                            Sil
+                                                          </DropdownMenuItem>
+                                                        </>
+                                                      )}
                                                     </DropdownMenuContent>
                                                   </DropdownMenu>
                                               </TableCell>
