@@ -43,12 +43,25 @@ import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
 
+const isSameDay = (dateString: string | null, otherDate: Date) => {
+    if (!dateString) return false;
+    try {
+        const d1 = new Date(dateString);
+        return d1.getFullYear() === otherDate.getFullYear() &&
+               d1.getMonth() === otherDate.getMonth() &&
+               d1.getDate() === otherDate.getDate();
+    } catch (e) {
+        return false;
+    }
+};
+
 export default function SevkiyatPage() {
     const { shipments, addShipment, reviewShipment, currentUser } = useStore()
     const { toast } = useToast()
 
     // Operator form state
     const [productName, setProductName] = React.useState("")
+    const [lotNumber, setLotNumber] = React.useState("")
     const [quantity, setQuantity] = React.useState("")
 
     // QC Dialog state
@@ -62,15 +75,17 @@ export default function SevkiyatPage() {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
-        if (!productName || !quantity) {
+        if (!productName || !quantity || !lotNumber) {
             toast({ title: "Hata", description: "Lütfen tüm alanları doldurun.", variant: "destructive" })
             return
         }
         await addShipment({
             productName,
+            lotNumber,
             quantity: parseFloat(quantity),
         })
         setProductName("")
+        setLotNumber("")
         setQuantity("")
         toast({ title: "Başarılı", description: "Sevkiyat kaydı oluşturuldu ve onaya gönderildi." })
     }
@@ -78,7 +93,7 @@ export default function SevkiyatPage() {
     const handleOpenReviewDialog = (shipment: Shipment, decision: 'Onaylandı' | 'Reddedildi') => {
         setSelectedShipment(shipment)
         setReviewDecision(decision)
-        setQcNotes("")
+        setQcNotes(shipment.qcNotes || "") // Pre-fill notes if they exist
         setReviewDialogOpen(true)
     }
 
@@ -111,10 +126,10 @@ export default function SevkiyatPage() {
                             <CardHeader>
                                 <CardTitle>Yeni Sevkiyat Kaydı</CardTitle>
                                 <CardDescription>
-                                    Ürün adı ve miktarını girerek kaydı onaya gönderin.
+                                    Ürün adı, lot numarası ve miktarını girerek kaydı onaya gönderin.
                                 </CardDescription>
                             </CardHeader>
-                            <CardContent className="grid md:grid-cols-2 gap-4">
+                            <CardContent className="grid md:grid-cols-3 gap-4">
                                 <div className="space-y-2">
                                     <Label htmlFor="productName">Ürün Adı</Label>
                                     <Input
@@ -122,6 +137,15 @@ export default function SevkiyatPage() {
                                         value={productName}
                                         onChange={(e) => setProductName(e.target.value)}
                                         placeholder="Örn: 9mm Cup"
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="lotNumber">Lot Numarası</Label>
+                                    <Input
+                                        id="lotNumber"
+                                        value={lotNumber}
+                                        onChange={(e) => setLotNumber(e.target.value)}
+                                        placeholder="Örn: LOT-2024-07"
                                     />
                                 </div>
                                 <div className="space-y-2">
@@ -154,19 +178,24 @@ export default function SevkiyatPage() {
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>Ürün Adı</TableHead>
+                                    <TableHead>Lot No.</TableHead>
                                     <TableHead>Miktar (kg)</TableHead>
                                     <TableHead>Operatör</TableHead>
                                     <TableHead>Gönderim Tarihi</TableHead>
                                     <TableHead>Durum</TableHead>
                                     <TableHead>Kalite Kontrolcü</TableHead>
+                                    <TableHead>Onay Tarihi</TableHead>
                                     <TableHead>K.K. Notu</TableHead>
                                     {canReview && <TableHead className="text-right">Eylemler</TableHead>}
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {shipments.map((shipment) => (
+                                {shipments.map((shipment) => {
+                                    const canEditReview = shipment.status !== 'Onay Bekliyor' && isSameDay(shipment.qcTimestamp, new Date());
+                                    return (
                                     <TableRow key={shipment.id}>
                                         <TableCell className="font-medium">{shipment.productName}</TableCell>
+                                        <TableCell>{shipment.lotNumber}</TableCell>
                                         <TableCell>{shipment.quantity.toLocaleString('tr-TR')}</TableCell>
                                         <TableCell>{shipment.operatorName}</TableCell>
                                         <TableCell>{new Date(shipment.submissionTimestamp).toLocaleString('tr-TR')}</TableCell>
@@ -183,10 +212,11 @@ export default function SevkiyatPage() {
                                             </Badge>
                                         </TableCell>
                                         <TableCell>{shipment.qcTechnicianName || '—'}</TableCell>
+                                        <TableCell>{shipment.qcTimestamp ? new Date(shipment.qcTimestamp).toLocaleString('tr-TR') : '—'}</TableCell>
                                         <TableCell className="max-w-[200px] truncate" title={shipment.qcNotes || ''}>{shipment.qcNotes || '—'}</TableCell>
                                         {canReview && (
                                             <TableCell className="text-right">
-                                                {shipment.status === 'Onay Bekliyor' && (
+                                                {(shipment.status === 'Onay Bekliyor' || canEditReview) && (
                                                     <DropdownMenu>
                                                         <DropdownMenuTrigger asChild>
                                                             <Button aria-haspopup="true" size="icon" variant="ghost">
@@ -208,7 +238,7 @@ export default function SevkiyatPage() {
                                             </TableCell>
                                         )}
                                     </TableRow>
-                                ))}
+                                )})}
                             </TableBody>
                         </Table>
                     </CardContent>
@@ -221,6 +251,7 @@ export default function SevkiyatPage() {
                         <DialogTitle>Sevkiyat Onay Formu ({reviewDecision})</DialogTitle>
                         <DialogDescription>
                             <b>Ürün:</b> {selectedShipment?.productName} <br />
+                            <b>Lot No:</b> {selectedShipment?.lotNumber} <br />
                             <b>Miktar:</b> {selectedShipment?.quantity} kg <br />
                             <b>Operatör:</b> {selectedShipment?.operatorName}
                         </DialogDescription>

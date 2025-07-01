@@ -128,6 +128,7 @@ export type Announcement = {
 export type Shipment = {
   id: string;
   productName: string;
+  lotNumber: string;
   quantity: number;
   operatorName: string;
   operatorEmail: string;

@@ -306,84 +306,38 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => unsubscribe();
   }, [calculateUnreadAnnouncements]);
 
-  React.useEffect(() => {
-    setState(prevState => ({
-        ...prevState,
-        unreadMessagesCount: calculateUnreadMessages(prevState.messages, prevState.currentUser, prevState.users)
-    }));
-  }, [state.messages, state.currentUser, state.users, calculateUnreadMessages]);
-
-  // General cleanup for all message listeners on unmount/logout
-  React.useEffect(() => {
-    return () => {
-      Object.values(messageListenersRef.current).forEach(unsub => unsub());
-      messageListenersRef.current = {};
+  const actions = React.useMemo(() => {
+    const login = async (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => {
+      try {
+        await signInWithEmailAndPassword(auth, email.trim(), password_DO_NOT_USE_IN_REAL_APP);
+        return { success: true };
+      } catch (error: any) {
+          console.error("Firebase login error:", error.code);
+          let message = "Giriş sırasında bir hata oluştu.";
+          if (error.code === 'auth/invalid-credential' || error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {
+              message = "Geçersiz e-posta veya şifre.";
+          }
+          return { success: false, error: message };
+      }
     };
-  }, []);
   
-  // ACTIONS
-  const login = React.useCallback(async (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => {
-    try {
-      await signInWithEmailAndPassword(auth, email.trim(), password_DO_NOT_USE_IN_REAL_APP);
-      return { success: true };
-    } catch (error: any) {
-        console.error("Firebase login error:", error.code);
-        let message = "Giriş sırasında bir hata oluştu.";
-        if (error.code === 'auth/invalid-credential' || error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {
-            message = "Geçersiz e-posta veya şifre.";
-        }
-        return { success: false, error: message };
-    }
-  }, []);
-
-  const logout = React.useCallback(async () => {
-    await signOut(auth);
-  }, []);
-  
-  const addMalfunction = React.useCallback(async (data: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
-    if (!state.currentUser) throw new Error("User not logged in");
-    const newMalfunctionData = {
-      ...data,
-      openDate: new Date().toLocaleString('tr-TR'),
-      reporter: state.currentUser.name,
-      status: 'Açık' as 'Açık',
-      closeDate: null,
+    const logout = async () => {
+      await signOut(auth);
     };
-    const newMalfunction = await addItem<Malfunction>('malfunctions', newMalfunctionData);
-    setState(prev => {
-      const updatedMalfunctions = [newMalfunction, ...prev.malfunctions].sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
-      const updatedMachines = recalculateMachineStatuses(prev.machines, updatedMalfunctions);
-      return {
-        ...prev,
-        malfunctions: updatedMalfunctions,
-        machines: updatedMachines,
+    
+    const addMalfunction = async (data: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
+      const currentUser = state.currentUser;
+      if (!currentUser) throw new Error("User not logged in");
+      const newMalfunctionData = {
+        ...data,
+        openDate: new Date().toLocaleString('tr-TR'),
+        reporter: currentUser.name,
+        status: 'Açık' as 'Açık',
+        closeDate: null,
       };
-    });
-  }, [state.currentUser]);
-
-  const updateMalfunction = React.useCallback(async (id: string, updates: Partial<Omit<Malfunction, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => {
-    await updateItem('malfunctions', id, updates);
-    setState(prev => ({ ...prev, malfunctions: prev.malfunctions.map(m => m.id === id ? { ...m, ...updates } as Malfunction : m) }));
-  }, []);
-
-  const updateMalfunctionStatus = React.useCallback(async (id: string, status: 'Açık' | 'Kapalı') => {
-    const updates = { status, closeDate: status === 'Kapalı' ? new Date().toLocaleString('tr-TR') : null };
-    await updateItem('malfunctions', id, updates);
-    setState(prev => {
-        const updatedMalfunctions = prev.malfunctions.map(m => m.id === id ? { ...m, ...updates } : m);
-        const updatedMachines = recalculateMachineStatuses(prev.machines, updatedMalfunctions);
-        return {
-            ...prev,
-            malfunctions: updatedMalfunctions,
-            machines: updatedMachines,
-        };
-    });
-  }, []);
-
-  const deleteMalfunction = React.useCallback(async (malfunctionId: string) => {
-      await deleteItem('malfunctions', malfunctionId);
+      const newMalfunction = await addItem<Malfunction>('malfunctions', newMalfunctionData);
       setState(prev => {
-        const updatedMalfunctions = prev.malfunctions.filter(m => m.id !== malfunctionId);
+        const updatedMalfunctions = [newMalfunction, ...prev.malfunctions].sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
         const updatedMachines = recalculateMachineStatuses(prev.machines, updatedMalfunctions);
         return {
           ...prev,
@@ -391,491 +345,547 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           machines: updatedMachines,
         };
       });
-  }, []);
-  
-  const addWorkOrder = React.useCallback(async (data: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status'>) => {
-    const newOrderData = {
-      ...data,
-      produced: 0,
-      scrap: 0,
-      status: 'Bekliyor' as 'Bekliyor',
     };
-    const newOrder = await addItem<WorkOrder>('workOrders', newOrderData);
-    setState(prev => ({ ...prev, workOrders: [newOrder, ...prev.workOrders] }));
-  }, []);
-
-  const updateWorkOrderStatus = React.useCallback(async (orderId: string, status: WorkOrder['status']) => {
-      const order = state.workOrders.find(o => o.id === orderId);
-      if (!order) return;
-      
-      const updates: Partial<WorkOrder> = { status };
-      if (status === 'Tamamlandı' && order.produced < order.target) {
-        updates.produced = order.target;
-      }
-      if (status === 'Devam Ediyor' && order.produced >= order.target) {
-        updates.produced = order.target > 0 ? order.target - 1 : 0;
-      }
-      
-      await updateItem('workOrders', orderId, updates);
-      setState(prev => ({ ...prev, workOrders: prev.workOrders.map(o => o.id === orderId ? { ...o, ...updates } as WorkOrder : o) }));
-  }, [state.workOrders]);
   
-  const addProductionEntry = React.useCallback(async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'>) => {
-    if (!state.currentUser) throw new Error("User not logged in");
-    
-    const finalEntryData = {
-        ...data,
-        timestamp: new Date().toLocaleString('tr-TR'),
-        operator: state.currentUser.name,
+    const updateMalfunction = async (id: string, updates: Partial<Omit<Malfunction, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => {
+      await updateItem('malfunctions', id, updates);
+      setState(prev => ({ ...prev, malfunctions: prev.malfunctions.map(m => m.id === id ? { ...m, ...updates } as Malfunction : m) }));
     };
-
-    const newEntry = await addItem<ProductionEntry>('productionEntries', finalEntryData);
-    setState(prev => ({ ...prev, productionEntries: [newEntry, ...prev.productionEntries].sort((a, b) => parseTurkishDate(b.timestamp).getTime() - parseTurkishDate(a.timestamp).getTime()) }));
-
-    const machine = state.machines.find(m => m.name === data.machine);
-    if (!machine) {
-        console.error("Machine not found for production entry:", data.machine);
-        return;
-    }
-    
-    const activeWorkOrder = [...state.workOrders]
-        .filter(o => o.department === machine.department && (o.status === 'Devam Ediyor' || o.status === 'Bekliyor'))
-        .sort((a, b) => a.status === 'Devam Ediyor' ? -1 : 1)
-        [0];
-
-    if (activeWorkOrder && machine.outputTypes?.length > 0) {
-        const primaryMetricName = machine.outputTypes[0];
-        
-        const producedToAdd = data.metrics[primaryMetricName] || 0;
-        const scrapToAdd = machine.outputTypes.slice(1).reduce((sum, type) => sum + (data.metrics[type] || 0), 0);
-
-        const newProduced = activeWorkOrder.produced + producedToAdd;
-        const newScrap = activeWorkOrder.scrap + scrapToAdd;
-        
-        let newStatus = activeWorkOrder.status;
-        if (newStatus === 'Bekliyor' && (producedToAdd > 0 || scrapToAdd > 0)) {
-            newStatus = 'Devam Ediyor';
-        }
-        if (newStatus !== 'Tamamlandı' && activeWorkOrder.target > 0 && newProduced >= activeWorkOrder.target) {
-            newStatus = 'Tamamlandı';
-        }
-
-        const workOrderUpdates = {
-            produced: newProduced,
-            scrap: newScrap,
-            status: newStatus,
-        };
-        
-        await updateItem('workOrders', activeWorkOrder.id, workOrderUpdates);
-
-        setState(prev => ({
+  
+    const updateMalfunctionStatus = async (id: string, status: 'Açık' | 'Kapalı') => {
+      const updates = { status, closeDate: status === 'Kapalı' ? new Date().toLocaleString('tr-TR') : null };
+      await updateItem('malfunctions', id, updates);
+      setState(prev => {
+          const updatedMalfunctions = prev.malfunctions.map(m => m.id === id ? { ...m, ...updates } : m);
+          const updatedMachines = recalculateMachineStatuses(prev.machines, updatedMalfunctions);
+          return {
+              ...prev,
+              malfunctions: updatedMalfunctions,
+              machines: updatedMachines,
+          };
+      });
+    };
+  
+    const deleteMalfunction = async (malfunctionId: string) => {
+        await deleteItem('malfunctions', malfunctionId);
+        setState(prev => {
+          const updatedMalfunctions = prev.malfunctions.filter(m => m.id !== malfunctionId);
+          const updatedMachines = recalculateMachineStatuses(prev.machines, updatedMalfunctions);
+          return {
             ...prev,
-            workOrders: prev.workOrders.map(order => 
-                order.id === activeWorkOrder.id ? { ...order, ...workOrderUpdates } : order
-            )
-        }));
-    }
-  }, [state.currentUser, state.machines, state.workOrders]);
-
-  const updateProductionEntry = React.useCallback(async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {
-      const entryToUpdate = state.productionEntries.find(e => e.id === entryId);
-      if (!entryToUpdate) return;
+            malfunctions: updatedMalfunctions,
+            machines: updatedMachines,
+          };
+        });
+    };
+    
+    const addWorkOrder = async (data: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status'>) => {
+      const newOrderData = {
+        ...data,
+        produced: 0,
+        scrap: 0,
+        status: 'Bekliyor' as 'Bekliyor',
+      };
+      const newOrder = await addItem<WorkOrder>('workOrders', newOrderData);
+      setState(prev => ({ ...prev, workOrders: [newOrder, ...prev.workOrders] }));
+    };
   
-      const machine = state.machines.find(m => m.name === entryToUpdate.machine);
-      if (!machine || !machine.outputTypes || machine.outputTypes.length === 0) {
-          console.error("Cannot update entry, machine or its outputTypes not found.");
+    const updateWorkOrderStatus = async (orderId: string, status: WorkOrder['status']) => {
+        const order = state.workOrders.find(o => o.id === orderId);
+        if (!order) return;
+        
+        const updates: Partial<WorkOrder> = { status };
+        if (status === 'Tamamlandı' && order.produced < order.target) {
+          updates.produced = order.target;
+        }
+        if (status === 'Devam Ediyor' && order.produced >= order.target) {
+          updates.produced = order.target > 0 ? order.target - 1 : 0;
+        }
+        
+        await updateItem('workOrders', orderId, updates);
+        setState(prev => ({ ...prev, workOrders: prev.workOrders.map(o => o.id === orderId ? { ...o, ...updates } as WorkOrder : o) }));
+    };
+    
+    const addProductionEntry = async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'>) => {
+      const currentUser = state.currentUser;
+      if (!currentUser) throw new Error("User not logged in");
+      
+      const finalEntryData = {
+          ...data,
+          timestamp: new Date().toLocaleString('tr-TR'),
+          operator: currentUser.name,
+      };
+  
+      const newEntry = await addItem<ProductionEntry>('productionEntries', finalEntryData);
+      setState(prev => ({ ...prev, productionEntries: [newEntry, ...prev.productionEntries].sort((a, b) => parseTurkishDate(b.timestamp).getTime() - parseTurkishDate(a.timestamp).getTime()) }));
+  
+      const machine = state.machines.find(m => m.name === data.machine);
+      if (!machine) {
+          console.error("Machine not found for production entry:", data.machine);
           return;
       }
       
-      const primaryMetricName = machine.outputTypes[0];
-      const oldPrimaryMetric = entryToUpdate.metrics[primaryMetricName] || 0;
-      const newPrimaryMetric = updatedData.metrics?.[primaryMetricName] ?? oldPrimaryMetric;
-      const primaryDiff = newPrimaryMetric - oldPrimaryMetric;
-
-      const otherMetricsDiff = machine.outputTypes.slice(1).reduce((acc, metricName) => {
-          const oldMetric = entryToUpdate.metrics[metricName] || 0;
-          const newMetric = updatedData.metrics?.[metricName] ?? oldMetric;
-          return acc + (newMetric - oldMetric);
-      }, 0);
-
-      const batch = writeBatch(db);
-      const entryRef = doc(db, "productionEntries", entryId);
-      batch.update(entryRef, updatedData as any);
+      const activeWorkOrder = [...state.workOrders]
+          .filter(o => o.department === machine.department && (o.status === 'Devam Ediyor' || o.status === 'Bekliyor'))
+          .sort((a, b) => a.status === 'Devam Ediyor' ? -1 : 1)
+          [0];
   
-      let updatedWorkOrderInState: WorkOrder | null = null;
+      if (activeWorkOrder && machine.outputTypes?.length > 0) {
+          const primaryMetricName = machine.outputTypes[0];
+          
+          const producedToAdd = data.metrics[primaryMetricName] || 0;
+          const scrapToAdd = machine.outputTypes.slice(1).reduce((sum, type) => sum + (data.metrics[type] || 0), 0);
   
-      if (primaryDiff !== 0 || otherMetricsDiff !== 0) {
-          const activeWorkOrder = [...state.workOrders]
-              .filter(o => o.department === machine.department && o.status !== 'Tamamlandı')
-              .sort((a, b) => a.status === 'Devam Ediyor' ? -1 : 1)[0];
-  
-          if (activeWorkOrder) {
-              const workOrderRef = doc(db, "workOrders", activeWorkOrder.id);
-              const newProduced = activeWorkOrder.produced + primaryDiff;
-              const newScrap = activeWorkOrder.scrap + otherMetricsDiff;
-  
-              let newStatus = activeWorkOrder.status;
-              if (newStatus !== 'Tamamlandı' && activeWorkOrder.target > 0 && newProduced >= activeWorkOrder.target) {
-                  newStatus = 'Tamamlandı';
-              } else if (newStatus === 'Tamamlandı' && newProduced < activeWorkOrder.target) {
-                  newStatus = 'Devam Ediyor';
-              }
-  
-              const workOrderUpdates = {
-                  produced: newProduced,
-                  scrap: newScrap,
-                  status: newStatus,
-              };
-              batch.update(workOrderRef, workOrderUpdates);
-              updatedWorkOrderInState = { ...activeWorkOrder, ...workOrderUpdates };
+          const newProduced = activeWorkOrder.produced + producedToAdd;
+          const newScrap = activeWorkOrder.scrap + scrapToAdd;
+          
+          let newStatus = activeWorkOrder.status;
+          if (newStatus === 'Bekliyor' && (producedToAdd > 0 || scrapToAdd > 0)) {
+              newStatus = 'Devam Ediyor';
           }
+          if (newStatus !== 'Tamamlandı' && activeWorkOrder.target > 0 && newProduced >= activeWorkOrder.target) {
+              newStatus = 'Tamamlandı';
+          }
+  
+          const workOrderUpdates = {
+              produced: newProduced,
+              scrap: newScrap,
+              status: newStatus,
+          };
+          
+          await updateItem('workOrders', activeWorkOrder.id, workOrderUpdates);
+  
+          setState(prev => ({
+              ...prev,
+              workOrders: prev.workOrders.map(order => 
+                  order.id === activeWorkOrder.id ? { ...order, ...workOrderUpdates } : order
+              )
+          }));
       }
+    };
+  
+    const updateProductionEntry = async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {
+        const entryToUpdate = state.productionEntries.find(e => e.id === entryId);
+        if (!entryToUpdate) return;
+    
+        const machine = state.machines.find(m => m.name === entryToUpdate.machine);
+        if (!machine || !machine.outputTypes || machine.outputTypes.length === 0) {
+            console.error("Cannot update entry, machine or its outputTypes not found.");
+            return;
+        }
+        
+        const primaryMetricName = machine.outputTypes[0];
+        const oldPrimaryMetric = entryToUpdate.metrics[primaryMetricName] || 0;
+        const newPrimaryMetric = updatedData.metrics?.[primaryMetricName] ?? oldPrimaryMetric;
+        const primaryDiff = newPrimaryMetric - oldPrimaryMetric;
+  
+        const otherMetricsDiff = machine.outputTypes.slice(1).reduce((acc, metricName) => {
+            const oldMetric = entryToUpdate.metrics[metricName] || 0;
+            const newMetric = updatedData.metrics?.[metricName] ?? oldMetric;
+            return acc + (newMetric - oldMetric);
+        }, 0);
+  
+        const batch = writeBatch(db);
+        const entryRef = doc(db, "productionEntries", entryId);
+        batch.update(entryRef, updatedData as any);
+    
+        let updatedWorkOrderInState: WorkOrder | null = null;
+    
+        if (primaryDiff !== 0 || otherMetricsDiff !== 0) {
+            const activeWorkOrder = [...state.workOrders]
+                .filter(o => o.department === machine.department && o.status !== 'Tamamlandı')
+                .sort((a, b) => a.status === 'Devam Ediyor' ? -1 : 1)[0];
+    
+            if (activeWorkOrder) {
+                const workOrderRef = doc(db, "workOrders", activeWorkOrder.id);
+                const newProduced = activeWorkOrder.produced + primaryDiff;
+                const newScrap = activeWorkOrder.scrap + otherMetricsDiff;
+    
+                let newStatus = activeWorkOrder.status;
+                if (newStatus !== 'Tamamlandı' && activeWorkOrder.target > 0 && newProduced >= activeWorkOrder.target) {
+                    newStatus = 'Tamamlandı';
+                } else if (newStatus === 'Tamamlandı' && newProduced < activeWorkOrder.target) {
+                    newStatus = 'Devam Ediyor';
+                }
+    
+                const workOrderUpdates = {
+                    produced: newProduced,
+                    scrap: newScrap,
+                    status: newStatus,
+                };
+                batch.update(workOrderRef, workOrderUpdates);
+                updatedWorkOrderInState = { ...activeWorkOrder, ...workOrderUpdates };
+            }
+        }
+    
+        await batch.commit();
+        
+        const finalUpdatedWorkOrder = updatedWorkOrderInState;
+        setState(prev => ({
+          ...prev,
+          productionEntries: prev.productionEntries
+            .map(entry => entry.id === entryId ? { ...entry, ...updatedData } as ProductionEntry : entry)
+            .sort((a, b) => parseTurkishDate(b.timestamp).getTime() - parseTurkishDate(a.timestamp).getTime()),
+          ...(finalUpdatedWorkOrder && {
+            workOrders: prev.workOrders.map(wo => wo.id === finalUpdatedWorkOrder!.id ? finalUpdatedWorkOrder : wo)
+          })
+        }));
+    };
+  
+    const addMachine = async (data: Omit<Machine, 'id' | 'activity' | 'status'>) => {
+      const newMachineData = {
+        name: data.name,
+        department: data.department,
+        outputTypes: data.outputTypes,
+        status: 'Aktif' as const,
+        activity: 'Şimdi eklendi',
+      };
+      const newMachineFromDb = await addItem<Machine>('machines', newMachineData);
+      
+      const machineToAdd: Machine = {
+        id: newMachineFromDb.id,
+        ...newMachineData,
+      };
+  
+      setState(prev => ({ ...prev, machines: [machineToAdd, ...prev.machines]}));
+    };
+    
+    const updateMachine = async (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => {
+      await updateItem('machines', machineId, updates);
+      setState(prev => ({ ...prev, machines: prev.machines.map(m => m.id === machineId ? { ...m, ...updates } as Machine : m) }));
+    };
+  
+    const deleteMachine = async (machineId: string) => {
+        await deleteItem('machines', machineId);
+        setState(prev => ({ ...prev, machines: prev.machines.filter(m => m.id !== machineId) }));
+    };
+  
+    const addUser = async (data: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => {
+      const { email, password_DO_NOT_USE_IN_REAL_APP, name, role } = data;
+      try {
+          const emailTrimmed = email.trim();
+          const userCredential = await createUserWithEmailAndPassword(auth, emailTrimmed, password_DO_NOT_USE_IN_REAL_APP);
+          const newUserProfile: Omit<User, 'id'> = {
+              name,
+              email: emailTrimmed,
+              role,
+              avatar: "https://placehold.co/40x40.png",
+              fallback: name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
+              lastLogin: new Date().toLocaleString('tr-TR'),
+              assignedMachines: [],
+          };
+          await createUserProfile(userCredential.user.uid, newUserProfile);
+          
+          const userToAdd: User = { id: userCredential.user.uid, ...newUserProfile };
+          setState(prev => ({ ...prev, users: [...prev.users, userToAdd]}));
+          
+          return { success: true };
+      } catch (error: any) {
+          console.error("Firebase user creation error:", error.code);
+          let message = "Kullanıcı oluşturulurken bir hata oluştu.";
+          if (error.code === 'auth/email-already-in-use') {
+              message = "Bu e-posta adresi zaten kullanımda.";
+          } else if (error.code === 'auth/weak-password') {
+              message = "Şifre en az 6 karakter olmalıdır.";
+          } else if (error.code === 'auth/invalid-email') {
+              message = "Geçersiz e-posta adresi.";
+          }
+          return { success: false, error: message };
+      }
+    };
+    
+    const updateUser = async (uid: string, updatedData: { name: string; role: User['role'] }) => {
+      const updates: Partial<User> = {
+        ...updatedData,
+        fallback: updatedData.name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
+      };
+  
+      if (updatedData.role === 'Admin' || updatedData.role === 'Yönetici') {
+          updates.assignedMachines = [];
+      }
+      
+      await updateItem('users', uid, updates);
+      setState(prev => ({
+          ...prev,
+          users: prev.users.map(u => u.id === uid ? { ...u, ...updates } as User : u),
+          ...(prev.currentUser?.id === uid && { currentUser: { ...prev.currentUser, ...updates} as User })
+      }));
+    };
+    
+    const updatePassword = async (newPassword: string) => {
+      const user = auth.currentUser;
+      if (!user) return { success: false, error: "Önce giriş yapmalısınız." };
+      try {
+          await firebaseUpdatePassword(user, newPassword);
+          return { success: true };
+      } catch (error: any) {
+          console.error("Firebase password update error:", error.code);
+          let message = "Şifre güncellenirken bir hata oluştu.";
+          if (error.code === 'auth/weak-password') {
+              message = "Şifre en az 6 karakter olmalıdır.";
+          } else if (error.code === 'auth/requires-recent-login') {
+              message = "Bu hassas bir işlemdir. Lütfen tekrar giriş yapıp deneyin.";
+          }
+          return { success: false, error: message };
+      }
+    };
+  
+    const updateUserMachineAuth = async (userId: string, assignedMachines: string[]) => {
+        await updateItem('users', userId, { assignedMachines });
+        setState(prev => ({ ...prev, users: prev.users.map(u => u.id === userId ? { ...u, assignedMachines } : u) }));
+    };
+    
+    const addCategory = async (data: Omit<Category, 'id'>) => {
+      const newCategory = await addItem<Category>('categories', data);
+      setState(prev => ({ ...prev, categories: [...prev.categories, newCategory].sort((a, b) => a.name.localeCompare(b.name)) }));
+    };
+  
+    const deleteCategory = async (category: CategoryType) => {
+      const categoryId = category.id;
+      const deptsInCat = state.departments.filter(d => d.category === category.name);
+      const machinesInCat = state.machines.filter(m => deptsInCat.some(d => d.name === m.department));
+  
+      if (machinesInCat.length > 0) {
+          return { success: false, error: "Bu başlık altında makineler bulunduğu için silinemez. Lütfen önce makineleri silin veya başka bölümlere taşıyın." };
+      }
+      
+      const batch = writeBatch(db);
+      
+      deptsInCat.forEach(dept => {
+          const deptRef = doc(db, 'departments', dept.id);
+          batch.delete(deptRef);
+      });
+  
+      const catRef = doc(db, 'categories', categoryId);
+      batch.delete(catRef);
   
       await batch.commit();
-      
-      const finalUpdatedWorkOrder = updatedWorkOrderInState;
+  
       setState(prev => ({
-        ...prev,
-        productionEntries: prev.productionEntries
-          .map(entry => entry.id === entryId ? { ...entry, ...updatedData } as ProductionEntry : entry)
-          .sort((a, b) => parseTurkishDate(b.timestamp).getTime() - parseTurkishDate(a.timestamp).getTime()),
-        ...(finalUpdatedWorkOrder && {
-          workOrders: prev.workOrders.map(wo => wo.id === finalUpdatedWorkOrder!.id ? finalUpdatedWorkOrder : wo)
-        })
+          ...prev,
+          departments: prev.departments.filter(d => d.category !== category.name),
+          categories: prev.categories.filter(c => c.id !== categoryId)
       }));
-  }, [state.productionEntries, state.machines, state.workOrders]);
-
-  const addMachine = React.useCallback(async (data: Omit<Machine, 'id' | 'activity' | 'status'>) => {
-    const newMachineData = {
-      name: data.name,
-      department: data.department,
-      outputTypes: data.outputTypes,
-      status: 'Aktif' as const,
-      activity: 'Şimdi eklendi',
+      
+      return { success: true };
     };
-    const newMachineFromDb = await addItem<Machine>('machines', newMachineData);
-    
-    const machineToAdd: Machine = {
-      id: newMachineFromDb.id,
-      ...newMachineData,
+  
+    const addDepartment = async (data: Omit<Department, 'id'>) => {
+      const newDepartment = await addItem<Department>('departments', data);
+      setState(prev => ({ ...prev, departments: [...prev.departments, newDepartment].sort((a,b) => a.name.localeCompare(b.name)) }));
     };
-
-    setState(prev => ({ ...prev, machines: [machineToAdd, ...prev.machines]}));
-  }, []);
   
-  const updateMachine = React.useCallback(async (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => {
-    await updateItem('machines', machineId, updates);
-    setState(prev => ({ ...prev, machines: prev.machines.map(m => m.id === machineId ? { ...m, ...updates } as Machine : m) }));
-  }, []);
-
-  const deleteMachine = React.useCallback(async (machineId: string) => {
-      await deleteItem('machines', machineId);
-      setState(prev => ({ ...prev, machines: prev.machines.filter(m => m.id !== machineId) }));
-  }, []);
-
-  const addUser = React.useCallback(async (data: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => {
-    const { email, password_DO_NOT_USE_IN_REAL_APP, name, role } = data;
-    try {
-        const emailTrimmed = email.trim();
-        const userCredential = await createUserWithEmailAndPassword(auth, emailTrimmed, password_DO_NOT_USE_IN_REAL_APP);
-        const newUserProfile: Omit<User, 'id'> = {
-            name,
-            email: emailTrimmed,
-            role,
-            avatar: "https://placehold.co/40x40.png",
-            fallback: name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
-            lastLogin: new Date().toLocaleString('tr-TR'),
-            assignedMachines: [],
-        };
-        await createUserProfile(userCredential.user.uid, newUserProfile);
-        
-        const userToAdd: User = { id: userCredential.user.uid, ...newUserProfile };
-        setState(prev => ({ ...prev, users: [...prev.users, userToAdd]}));
-        
-        return { success: true };
-    } catch (error: any) {
-        console.error("Firebase user creation error:", error.code);
-        let message = "Kullanıcı oluşturulurken bir hata oluştu.";
-        if (error.code === 'auth/email-already-in-use') {
-            message = "Bu e-posta adresi zaten kullanımda.";
-        } else if (error.code === 'auth/weak-password') {
-            message = "Şifre en az 6 karakter olmalıdır.";
-        } else if (error.code === 'auth/invalid-email') {
-            message = "Geçersiz e-posta adresi.";
-        }
-        return { success: false, error: message };
-    }
-  }, []);
-  
-  const updateUser = React.useCallback(async (uid: string, updatedData: { name: string; role: User['role'] }) => {
-    const updates: Partial<User> = {
-      ...updatedData,
-      fallback: updatedData.name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
+    const updateDepartment = async (departmentId: string, updates: Partial<Omit<Department, 'id' | 'name'>>) => {
+      await updateItem('departments', departmentId, updates);
+      setState(prev => ({ ...prev, departments: prev.departments.map(d => d.id === departmentId ? { ...d, ...updates } as Department : d).sort((a,b) => a.name.localeCompare(b.name)) }));
     };
-
-    if (updatedData.role === 'Admin' || updatedData.role === 'Yönetici') {
-        updates.assignedMachines = [];
-    }
-    
-    await updateItem('users', uid, updates);
-    setState(prev => ({
-        ...prev,
-        users: prev.users.map(u => u.id === uid ? { ...u, ...updates } as User : u),
-        ...(prev.currentUser?.id === uid && { currentUser: { ...prev.currentUser, ...updates} as User })
-    }));
-  }, []);
   
-  const updatePassword = React.useCallback(async (newPassword: string) => {
-    const user = auth.currentUser;
-    if (!user) return { success: false, error: "Önce giriş yapmalısınız." };
-    try {
-        await firebaseUpdatePassword(user, newPassword);
-        return { success: true };
-    } catch (error: any) {
-        console.error("Firebase password update error:", error.code);
-        let message = "Şifre güncellenirken bir hata oluştu.";
-        if (error.code === 'auth/weak-password') {
-            message = "Şifre en az 6 karakter olmalıdır.";
-        } else if (error.code === 'auth/requires-recent-login') {
-            message = "Bu hassas bir işlemdir. Lütfen tekrar giriş yapıp deneyin.";
-        }
-        return { success: false, error: message };
-    }
-  }, []);
-
-  const updateUserMachineAuth = React.useCallback(async (userId: string, assignedMachines: string[]) => {
-      await updateItem('users', userId, { assignedMachines });
-      setState(prev => ({ ...prev, users: prev.users.map(u => u.id === userId ? { ...u, assignedMachines } : u) }));
-  }, []);
-  
-  const addCategory = React.useCallback(async (data: Omit<Category, 'id'>) => {
-    const newCategory = await addItem<Category>('categories', data);
-    setState(prev => ({ ...prev, categories: [...prev.categories, newCategory].sort((a, b) => a.name.localeCompare(b.name)) }));
-  }, []);
-
-  const deleteCategory = React.useCallback(async (category: CategoryType) => {
-    const categoryId = category.id;
-    const deptsInCat = state.departments.filter(d => d.category === category.name);
-    const machinesInCat = state.machines.filter(m => deptsInCat.some(d => d.name === m.department));
-
-    if (machinesInCat.length > 0) {
-        return { success: false, error: "Bu başlık altında makineler bulunduğu için silinemez. Lütfen önce makineleri silin veya başka bölümlere taşıyın." };
-    }
-    
-    const batch = writeBatch(db);
-    
-    deptsInCat.forEach(dept => {
-        const deptRef = doc(db, 'departments', dept.id);
-        batch.delete(deptRef);
-    });
-
-    const catRef = doc(db, 'categories', categoryId);
-    batch.delete(catRef);
-
-    await batch.commit();
-
-    setState(prev => ({
-        ...prev,
-        departments: prev.departments.filter(d => d.category !== category.name),
-        categories: prev.categories.filter(c => c.id !== categoryId)
-    }));
-    
-    return { success: true };
-  }, [state.departments, state.machines]);
-
-  const addDepartment = React.useCallback(async (data: Omit<Department, 'id'>) => {
-    const newDepartment = await addItem<Department>('departments', data);
-    setState(prev => ({ ...prev, departments: [...prev.departments, newDepartment].sort((a,b) => a.name.localeCompare(b.name)) }));
-  }, []);
-
-  const updateDepartment = React.useCallback(async (departmentId: string, updates: Partial<Omit<Department, 'id' | 'name'>>) => {
-    await updateItem('departments', departmentId, updates);
-    setState(prev => ({ ...prev, departments: prev.departments.map(d => d.id === departmentId ? { ...d, ...updates } as Department : d).sort((a,b) => a.name.localeCompare(b.name)) }));
-  }, []);
-
-  const deleteDepartment = React.useCallback(async (departmentId: string): Promise<{ success: boolean; error?: string }> => {
-    const departmentToDelete = state.departments.find(d => d.id === departmentId);
-    if (departmentToDelete) {
-        const machinesInDept = state.machines.filter(m => m.department === departmentToDelete.name);
-        if (machinesInDept.length > 0) {
-            return { success: false, error: "Bu bölüm silinemez çünkü içinde atanmış makineler var." };
-        }
-    }
-    
-    await deleteItem('departments', departmentId);
-    setState(prev => ({ ...prev, departments: prev.departments.filter(d => d.id !== departmentId) }));
-    return { success: true };
-  }, [state.departments, state.machines]);
-  
-  const addAnnouncement = React.useCallback(async (text: string) => {
-    if (!state.currentUser) throw new Error("User not logged in");
-    const newAnnouncementData = {
-        text,
-        authorName: state.currentUser.name,
-        authorEmail: state.currentUser.email,
-        authorRole: state.currentUser.role,
-        timestamp: new Date().toISOString(),
-    };
-    const newAnnouncement = await addItem<Announcement>('announcements', newAnnouncementData);
-    setState(prev => {
-      const newAnnouncements = [newAnnouncement, ...prev.announcements];
-      return {
-        ...prev,
-        announcements: newAnnouncements,
-        unreadAnnouncementsCount: calculateUnreadAnnouncements(newAnnouncements, prev.currentUser)
+    const deleteDepartment = async (departmentId: string): Promise<{ success: boolean; error?: string }> => {
+      const departmentToDelete = state.departments.find(d => d.id === departmentId);
+      if (departmentToDelete) {
+          const machinesInDept = state.machines.filter(m => m.department === departmentToDelete.name);
+          if (machinesInDept.length > 0) {
+              return { success: false, error: "Bu bölüm silinemez çünkü içinde atanmış makineler var." };
+          }
       }
-    });
-  }, [state.currentUser, calculateUnreadAnnouncements]);
-
-  const deleteAnnouncement = React.useCallback(async (announcementId: string) => {
-      await deleteItem('announcements', announcementId);
+      
+      await deleteItem('departments', departmentId);
+      setState(prev => ({ ...prev, departments: prev.departments.filter(d => d.id !== departmentId) }));
+      return { success: true };
+    };
+    
+    const addAnnouncement = async (text: string) => {
+      const currentUser = state.currentUser;
+      if (!currentUser) throw new Error("User not logged in");
+      const newAnnouncementData = {
+          text,
+          authorName: currentUser.name,
+          authorEmail: currentUser.email,
+          authorRole: currentUser.role,
+          timestamp: new Date().toISOString(),
+      };
+      const newAnnouncement = await addItem<Announcement>('announcements', newAnnouncementData);
       setState(prev => {
-        const newAnnouncements = prev.announcements.filter(a => a.id !== announcementId);
+        const newAnnouncements = [newAnnouncement, ...prev.announcements];
         return {
           ...prev,
           announcements: newAnnouncements,
           unreadAnnouncementsCount: calculateUnreadAnnouncements(newAnnouncements, prev.currentUser)
         }
       });
-  }, [state.currentUser, calculateUnreadAnnouncements]);
+    };
   
-  const listenForMessages = React.useCallback((conversationId: string) => {
-    if (messageListenersRef.current[conversationId]) {
-      return;
-    }
-    const messagesRef = collection(db, `conversations/${conversationId}/messages`);
-    const q = query(messagesRef, orderBy("timestamp", "asc"));
+    const deleteAnnouncement = async (announcementId: string) => {
+        await deleteItem('announcements', announcementId);
+        setState(prev => {
+          const newAnnouncements = prev.announcements.filter(a => a.id !== announcementId);
+          return {
+            ...prev,
+            announcements: newAnnouncements,
+            unreadAnnouncementsCount: calculateUnreadAnnouncements(newAnnouncements, prev.currentUser)
+          }
+        });
+    };
     
-    const unsubscribe = onSnapshot(q, (querySnapshot) => {
-      const loadedMessages = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Message));
+    const listenForMessages = (conversationId: string) => {
+      if (messageListenersRef.current[conversationId]) {
+        return;
+      }
+      const messagesRef = collection(db, `conversations/${conversationId}/messages`);
+      const q = query(messagesRef, orderBy("timestamp", "asc"));
+      
+      const unsubscribe = onSnapshot(q, (querySnapshot) => {
+        const loadedMessages = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Message));
+        setState(prev => ({
+          ...prev,
+          messages: { ...prev.messages, [conversationId]: loadedMessages }
+        }));
+      }, (error) => {
+        console.error(`Error listening to conversation ${conversationId}:`, error);
+      });
+      
+      messageListenersRef.current[conversationId] = unsubscribe;
+    };
+    
+    const cleanupListener = (conversationId: string) => {
+        if (messageListenersRef.current[conversationId]) {
+          messageListenersRef.current[conversationId](); // Unsubscribe
+          delete messageListenersRef.current[conversationId];
+        }
+    };
+  
+    const sendMessage = async (receiverEmail: string, text: string) => {
+      const currentUser = state.currentUser;
+      if (!currentUser) return;
+      const conversationId = getConversationId(currentUser.email, receiverEmail);
+      const newMessageData = {
+          senderEmail: currentUser.email,
+          text,
+          timestamp: new Date().toISOString(),
+      };
+      // The listener will automatically update the UI
+      await addItem( `conversations/${conversationId}/messages`, newMessageData);
+    };
+    
+    const markAnnouncementsAsRead = async () => {
+      const currentUser = state.currentUser;
+      if (!currentUser || !currentUser.id) return;
+      const newTimestamp = new Date().toISOString();
+      await updateItem('users', currentUser.id, { lastReadAnnouncementsTimestamp: newTimestamp });
       setState(prev => ({
         ...prev,
-        messages: { ...prev.messages, [conversationId]: loadedMessages }
+        currentUser: prev.currentUser ? { ...prev.currentUser, lastReadAnnouncementsTimestamp: newTimestamp } : null,
+        unreadAnnouncementsCount: 0
       }));
-    }, (error) => {
-      console.error(`Error listening to conversation ${conversationId}:`, error);
-    });
-    
-    messageListenersRef.current[conversationId] = unsubscribe;
-  }, []);
-  
-  const cleanupListener = React.useCallback((conversationId: string) => {
-      if (messageListenersRef.current[conversationId]) {
-        messageListenersRef.current[conversationId](); // Unsubscribe
-        delete messageListenersRef.current[conversationId];
-      }
-  }, []);
-
-  const sendMessage = React.useCallback(async (receiverEmail: string, text: string) => {
-    if (!state.currentUser) return;
-    const conversationId = getConversationId(state.currentUser.email, receiverEmail);
-    const newMessageData = {
-        senderEmail: state.currentUser.email,
-        text,
-        timestamp: new Date().toISOString(),
     };
-    // The listener will automatically update the UI
-    await addItem( `conversations/${conversationId}/messages`, newMessageData);
-  }, [state.currentUser]);
   
-  const markAnnouncementsAsRead = React.useCallback(async () => {
-    if (!state.currentUser || !state.currentUser.id) return;
-    const newTimestamp = new Date().toISOString();
-    await updateItem('users', state.currentUser.id, { lastReadAnnouncementsTimestamp: newTimestamp });
-    setState(prev => ({
-      ...prev,
-      currentUser: prev.currentUser ? { ...prev.currentUser, lastReadAnnouncementsTimestamp: newTimestamp } : null,
-      unreadAnnouncementsCount: 0
-    }));
-  }, [state.currentUser]);
-
-  const markConversationAsRead = React.useCallback(async (conversationId: string) => {
-    if (!state.currentUser || !state.currentUser.id) return;
-
-    const newTimestamp = new Date().toISOString();
-    
-    const updatedLastReadMessages = {
-      ...(state.currentUser.lastReadMessages || {}),
-      [conversationId]: newTimestamp,
-    };
-    
-    await updateItem('users', state.currentUser.id, { lastReadMessages: updatedLastReadMessages });
-    setState(prev => ({
-      ...prev,
-      currentUser: prev.currentUser ? { ...prev.currentUser, lastReadMessages: updatedLastReadMessages } : null,
-    }));
-  }, [state.currentUser]);
+    const markConversationAsRead = async (conversationId: string) => {
+      const currentUser = state.currentUser;
+      if (!currentUser || !currentUser.id) return;
   
-  const addShipment = React.useCallback(async (data: Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes'>) => {
-    if (!state.currentUser) throw new Error("User not logged in");
-    const newShipmentData = {
-      ...data,
-      operatorName: state.currentUser.name,
-      operatorEmail: state.currentUser.email,
-      submissionTimestamp: new Date().toISOString(),
-      status: 'Onay Bekliyor' as const,
-      qcTechnicianName: null,
-      qcTechnicianEmail: null,
-      qcTimestamp: null,
-      qcNotes: null,
-    };
-    const newShipment = await addItem<Shipment>('shipments', newShipmentData);
-    setState(prev => ({
-        ...prev,
-        shipments: [newShipment, ...prev.shipments].sort((a,b) => new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime())
-    }));
-  }, [state.currentUser]);
-  
-  const reviewShipment = React.useCallback(async (shipmentId: string, decision: 'Onaylandı' | 'Reddedildi', notes: string) => {
-      if (!state.currentUser) throw new Error("User not logged in");
-      const updates = {
-          status: decision,
-          qcNotes: notes,
-          qcTechnicianName: state.currentUser.name,
-          qcTechnicianEmail: state.currentUser.email,
-          qcTimestamp: new Date().toISOString(),
+      const newTimestamp = new Date().toISOString();
+      
+      const updatedLastReadMessages = {
+        ...(currentUser.lastReadMessages || {}),
+        [conversationId]: newTimestamp,
       };
-      await updateItem('shipments', shipmentId, updates);
+      
+      await updateItem('users', currentUser.id, { lastReadMessages: updatedLastReadMessages });
+      setState(prev => ({
+        ...prev,
+        currentUser: prev.currentUser ? { ...prev.currentUser, lastReadMessages: updatedLastReadMessages } : null,
+      }));
+    };
+    
+    const addShipment = async (data: Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes'>) => {
+      const currentUser = state.currentUser;
+      if (!currentUser) throw new Error("User not logged in");
+      const newShipmentData = {
+        ...data,
+        operatorName: currentUser.name,
+        operatorEmail: currentUser.email,
+        submissionTimestamp: new Date().toISOString(),
+        status: 'Onay Bekliyor' as const,
+        qcTechnicianName: null,
+        qcTechnicianEmail: null,
+        qcTimestamp: null,
+        qcNotes: null,
+      };
+      const newShipment = await addItem<Shipment>('shipments', newShipmentData);
       setState(prev => ({
           ...prev,
-          shipments: prev.shipments.map(s => s.id === shipmentId ? { ...s, ...updates } as Shipment : s)
+          shipments: [newShipment, ...prev.shipments].sort((a,b) => new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime())
       }));
-  }, [state.currentUser]);
+    };
+    
+    const reviewShipment = async (shipmentId: string, decision: 'Onaylandı' | 'Reddedildi', notes: string) => {
+        const currentUser = state.currentUser;
+        if (!currentUser) throw new Error("User not logged in");
+        const updates = {
+            status: decision,
+            qcNotes: notes,
+            qcTechnicianName: currentUser.name,
+            qcTechnicianEmail: currentUser.email,
+            qcTimestamp: new Date().toISOString(),
+        };
+        await updateItem('shipments', shipmentId, updates);
+        setState(prev => ({
+            ...prev,
+            shipments: prev.shipments.map(s => s.id === shipmentId ? { ...s, ...updates } as Shipment : s)
+        }));
+    };
+
+    return {
+      login,
+      logout,
+      addMalfunction,
+      updateMalfunction,
+      updateMalfunctionStatus,
+      deleteMalfunction,
+      addWorkOrder,
+      updateWorkOrderStatus,
+      addProductionEntry,
+      updateProductionEntry,
+      addMachine,
+      updateMachine,
+      deleteMachine,
+      addUser,
+      updateUser,
+      updatePassword,
+      updateUserMachineAuth,
+      addCategory,
+      deleteCategory,
+      addDepartment,
+      updateDepartment,
+      deleteDepartment,
+      addAnnouncement,
+      deleteAnnouncement,
+      sendMessage,
+      listenForMessages,
+      cleanupListener,
+      markAnnouncementsAsRead,
+      markConversationAsRead,
+      addShipment,
+      reviewShipment,
+    };
+  }, [state, calculateUnreadAnnouncements]);
 
 
-  const actions = {
-    login,
-    logout,
-    addMalfunction,
-    updateMalfunction,
-    updateMalfunctionStatus,
-    deleteMalfunction,
-    addWorkOrder,
-    updateWorkOrderStatus,
-    addProductionEntry,
-    updateProductionEntry,
-    addMachine,
-    updateMachine,
-    deleteMachine,
-    addUser,
-    updateUser,
-    updatePassword,
-    updateUserMachineAuth,
-    addCategory,
-    deleteCategory,
-    addDepartment,
-    updateDepartment,
-    deleteDepartment,
-    addAnnouncement,
-    deleteAnnouncement,
-    sendMessage,
-    listenForMessages,
-    cleanupListener,
-    markAnnouncementsAsRead,
-    markConversationAsRead,
-    addShipment,
-    reviewShipment,
-  };
+  // Effect to recalculate unread messages whenever relevant state changes.
+  React.useEffect(() => {
+    setState(prevState => ({
+        ...prevState,
+        unreadMessagesCount: calculateUnreadMessages(prevState.messages, prevState.currentUser, prevState.users)
+    }));
+  }, [state.messages, state.currentUser, state.users, calculateUnreadMessages]);
+
+  // Effect to manage message listeners on login/logout
+  React.useEffect(() => {
+    return () => {
+      Object.values(messageListenersRef.current).forEach(unsub => unsub());
+      messageListenersRef.current = {};
+    };
+  }, [state.loggedInUserEmail]);
 
   const contextValue = React.useMemo(() => ({
       ...state,
