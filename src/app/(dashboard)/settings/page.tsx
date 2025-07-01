@@ -523,6 +523,7 @@ export default function SettingsPage() {
                   <SelectItem value="Yönetici">Yönetici</SelectItem>
                   <SelectItem value="Usta">Usta</SelectItem>
                   <SelectItem value="Operatör">Operatör</SelectItem>
+                  <SelectItem value="Kalite Kontrol Teknisyeni">Kalite Kontrol Teknisyeni</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -582,6 +583,7 @@ export default function SettingsPage() {
                   <SelectItem value="Yönetici">Yönetici</SelectItem>
                   <SelectItem value="Usta">Usta</SelectItem>
                   <SelectItem value="Operatör">Operatör</SelectItem>
+                  <SelectItem value="Kalite Kontrol Teknisyeni">Kalite Kontrol Teknisyeni</SelectItem>
                 </SelectContent>
               </Select>
             </div>

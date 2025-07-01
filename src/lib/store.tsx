@@ -19,6 +19,7 @@ import {
   type Department as DepartmentType,
   type Category as CategoryType,
   type Announcement as AnnouncementType,
+  type Shipment as ShipmentType,
 } from '@/lib/data';
 import {
   getItems,
@@ -42,6 +43,8 @@ export type Machine = MachineType;
 export type Department = DepartmentType;
 export type Category = CategoryType;
 export type Announcement = AnnouncementType;
+export type Shipment = ShipmentType;
+
 
 // Store context
 type StoreState = {
@@ -53,6 +56,7 @@ type StoreState = {
   departments: Department[];
   categories: Category[];
   announcements: Announcement[];
+  shipments: Shipment[];
   messages: Record<string, Message[]>;
   currentUser: User | null;
   loggedInUserEmail: string | null;
@@ -91,6 +95,8 @@ type StoreActions = {
   cleanupListener: (conversationId: string) => void;
   markAnnouncementsAsRead: () => void;
   markConversationAsRead: (conversationId: string) => void;
+  addShipment: (newShipmentData: Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes'>) => Promise<void>;
+  reviewShipment: (shipmentId: string, decision: 'Onaylandı' | 'Reddedildi', notes: string) => Promise<void>;
 };
 
 const StoreContext = React.createContext<(StoreState & StoreActions) | null>(null);
@@ -127,6 +133,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     departments: [],
     categories: [],
     announcements: [],
+    shipments: [],
     messages: {},
     currentUser: null,
     loggedInUserEmail: null,
@@ -198,6 +205,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             loadedDepartments,
             loadedCategories,
             loadedAnnouncements,
+            loadedShipments,
           ] = await Promise.all([
             getItems<Malfunction>('malfunctions'),
             getItems<WorkOrder>('workOrders'),
@@ -207,6 +215,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             getItems<Department>('departments'),
             getItems<Category>('categories'),
             getItems<Announcement>('announcements'),
+            getItems<Shipment>('shipments'),
           ]);
 
           const migratedProductionEntries: ProductionEntry[] = rawProductionEntries.map((entry: any) => {
@@ -230,6 +239,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           });
 
           const sortedAnnouncements = loadedAnnouncements.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+          const sortedShipments = loadedShipments.sort((a, b) => new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime());
+
           
           const finalMachines = recalculateMachineStatuses(loadedMachines, loadedMalfunctions);
 
@@ -245,6 +256,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             departments: loadedDepartments.sort((a, b) => a.name.localeCompare(b.name)),
             categories: loadedCategories.sort((a, b) => a.name.localeCompare(b.name)),
             announcements: sortedAnnouncements,
+            shipments: sortedShipments,
             unreadAnnouncementsCount: calculateUnreadAnnouncements(sortedAnnouncements, userProfile),
           }));
 
@@ -261,6 +273,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             departments: [],
             categories: [],
             announcements: [],
+            shipments: [],
             unreadAnnouncementsCount: 0,
             unreadMessagesCount: 0,
             messages: {}
@@ -280,6 +293,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             departments: [],
             categories: [],
             announcements: [],
+            shipments: [],
             unreadAnnouncementsCount: 0,
             unreadMessagesCount: 0,
             messages: {}
@@ -345,7 +359,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         machines: updatedMachines,
       };
     });
-  }, [state.currentUser, state.machines]);
+  }, [state.currentUser]);
 
   const updateMalfunction = React.useCallback(async (id: string, updates: Partial<Omit<Malfunction, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => {
     await updateItem('malfunctions', id, updates);
@@ -364,7 +378,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             machines: updatedMachines,
         };
     });
-  }, [state.machines]);
+  }, []);
 
   const deleteMalfunction = React.useCallback(async (malfunctionId: string) => {
       await deleteItem('malfunctions', malfunctionId);
@@ -377,7 +391,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           machines: updatedMachines,
         };
       });
-  }, [state.machines]);
+  }, []);
   
   const addWorkOrder = React.useCallback(async (data: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status'>) => {
     const newOrderData = {
@@ -791,8 +805,45 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       currentUser: prev.currentUser ? { ...prev.currentUser, lastReadMessages: updatedLastReadMessages } : null,
     }));
   }, [state.currentUser]);
+  
+  const addShipment = React.useCallback(async (data: Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes'>) => {
+    if (!state.currentUser) throw new Error("User not logged in");
+    const newShipmentData = {
+      ...data,
+      operatorName: state.currentUser.name,
+      operatorEmail: state.currentUser.email,
+      submissionTimestamp: new Date().toISOString(),
+      status: 'Onay Bekliyor' as const,
+      qcTechnicianName: null,
+      qcTechnicianEmail: null,
+      qcTimestamp: null,
+      qcNotes: null,
+    };
+    const newShipment = await addItem<Shipment>('shipments', newShipmentData);
+    setState(prev => ({
+        ...prev,
+        shipments: [newShipment, ...prev.shipments].sort((a,b) => new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime())
+    }));
+  }, [state.currentUser]);
+  
+  const reviewShipment = React.useCallback(async (shipmentId: string, decision: 'Onaylandı' | 'Reddedildi', notes: string) => {
+      if (!state.currentUser) throw new Error("User not logged in");
+      const updates = {
+          status: decision,
+          qcNotes: notes,
+          qcTechnicianName: state.currentUser.name,
+          qcTechnicianEmail: state.currentUser.email,
+          qcTimestamp: new Date().toISOString(),
+      };
+      await updateItem('shipments', shipmentId, updates);
+      setState(prev => ({
+          ...prev,
+          shipments: prev.shipments.map(s => s.id === shipmentId ? { ...s, ...updates } as Shipment : s)
+      }));
+  }, [state.currentUser]);
 
-  const actions = React.useMemo(() => ({
+
+  const actions = {
     login,
     logout,
     addMalfunction,
@@ -822,14 +873,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     cleanupListener,
     markAnnouncementsAsRead,
     markConversationAsRead,
-  }), [
-    login, logout, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, 
-    addWorkOrder, updateWorkOrderStatus, addProductionEntry, updateProductionEntry, addMachine, 
-    updateMachine, deleteMachine, addUser, updateUser, updatePassword, updateUserMachineAuth, 
-    addCategory, deleteCategory, addDepartment, updateDepartment, deleteDepartment, 
-    addAnnouncement, deleteAnnouncement, sendMessage, listenForMessages, cleanupListener, 
-    markAnnouncementsAsRead, markConversationAsRead
-  ]);
+    addShipment,
+    reviewShipment,
+  };
 
   const contextValue = React.useMemo(() => ({
       ...state,

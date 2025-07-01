@@ -51,7 +51,7 @@ export type User = {
   email: string;
   avatar: string;
   fallback: string;
-  role: "Admin" | "Yönetici" | "Operatör" | "Usta";
+  role: "Admin" | "Yönetici" | "Operatör" | "Usta" | "Kalite Kontrol Teknisyeni";
   lastLogin: string;
   assignedMachines: string[];
   lastReadAnnouncementsTimestamp?: string;
@@ -123,4 +123,18 @@ export type Announcement = {
   authorEmail: string;
   authorRole: User['role'];
   timestamp: string;
+};
+
+export type Shipment = {
+  id: string;
+  productName: string;
+  quantity: number;
+  operatorName: string;
+  operatorEmail: string;
+  submissionTimestamp: string;
+  status: 'Onay Bekliyor' | 'Onaylandı' | 'Reddedildi';
+  qcTechnicianName: string | null;
+  qcTechnicianEmail: string | null;
+  qcTimestamp: string | null;
+  qcNotes: string | null;
 };

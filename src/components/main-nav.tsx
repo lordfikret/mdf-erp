@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from "react";
@@ -14,6 +15,7 @@ import {
   Wrench,
   ClipboardPlus,
   Megaphone,
+  Truck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton } from "@/components/ui/sidebar";
@@ -39,6 +41,11 @@ const allLinks = [
     name: "Üretim Girişi",
     href: "/uretim-girisi",
     icon: ClipboardPlus,
+  },
+   {
+    name: "Cup-Örs Sevkiyat",
+    href: "/cup-ors-sevkiyat",
+    icon: Truck,
   },
   {
     name: "Arıza Yönetimi",
