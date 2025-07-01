@@ -47,10 +47,10 @@ import { Textarea } from "@/components/ui/textarea"
 
 export default function MachinesPage() {
   const router = useRouter();
-  const { machines, departments, addMachine, deleteMachine, updateMachine, categories, addCategory, addDepartment, currentUser, deleteCategory } from useStore();
+  const store = useStore();
   const { toast } = useToast();
 
-  const isAdminOrManager = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
+  const isAdminOrManager = store.currentUser?.role === 'Admin' || store.currentUser?.role === 'Yönetici';
   
   // Add Machine Dialog State
   const [isAddMachineDialogOpen, setAddMachineDialogOpen] = React.useState(false);
@@ -82,13 +82,13 @@ export default function MachinesPage() {
 
   const departmentsForNewMachine = React.useMemo(() => {
     if (!newMachineCategory) return [];
-    return departments.filter(d => d.category === newMachineCategory).sort((a,b) => a.name.localeCompare(b.name));
-  }, [departments, newMachineCategory]);
+    return store.departments.filter(d => d.category === newMachineCategory).sort((a,b) => a.name.localeCompare(b.name));
+  }, [store.departments, newMachineCategory]);
   
   const departmentsForEditedMachine = React.useMemo(() => {
     if (!editedMachineCategory) return [];
-    return departments.filter(d => d.category === editedMachineCategory).sort((a,b) => a.name.localeCompare(b.name));
-  }, [departments, editedMachineCategory]);
+    return store.departments.filter(d => d.category === editedMachineCategory).sort((a,b) => a.name.localeCompare(b.name));
+  }, [store.departments, editedMachineCategory]);
   
   const handleSaveNewMachine = async () => {
     if (!newMachineName || !newMachineDepartment || !newMachineOutputTypes) {
@@ -106,7 +106,7 @@ export default function MachinesPage() {
         department: newMachineDepartment,
         outputTypes: outputTypes,
     };
-    await addMachine(newMachine);
+    await store.addMachine(newMachine);
     setAddMachineDialogOpen(false);
     setNewMachineName("");
     setNewMachineCategory("");
@@ -116,7 +116,7 @@ export default function MachinesPage() {
 
   const handleOpenEditDialog = (machine: Machine) => {
     if (!machine.id) return;
-    const machineDept = departments.find(d => d.name === machine.department);
+    const machineDept = store.departments.find(d => d.name === machine.department);
     setEditingMachine(machine);
     setEditedMachineName(machine.name);
     setEditedMachineCategory(machineDept?.category || "");
@@ -135,7 +135,7 @@ export default function MachinesPage() {
       toast({ title: "Hata", description: "Lütfen en az bir çıktı türü girin.", variant: "destructive" });
       return;
     }
-    await updateMachine(editingMachine.id!, {
+    await store.updateMachine(editingMachine.id!, {
       department: editedMachineDepartment,
       outputTypes: outputTypes
     });
@@ -150,7 +150,7 @@ export default function MachinesPage() {
 
   const handleConfirmDelete = () => {
     if (machineToDeleteId) {
-        deleteMachine(machineToDeleteId);
+        store.deleteMachine(machineToDeleteId);
     }
     setDeleteDialogOpen(false);
     setMachineToDeleteId(null);
@@ -165,7 +165,7 @@ export default function MachinesPage() {
         toast({ title: "Hata", description: "Lütfen başlık adını girin.", variant: "destructive" });
         return;
     }
-    await addCategory({ name: newCategoryName });
+    await store.addCategory({ name: newCategoryName });
     setAddCategoryDialogOpen(false);
     setNewCategoryName("");
   };
@@ -175,14 +175,14 @@ export default function MachinesPage() {
         toast({ title: "Hata", description: "Lütfen tüm alanları doldurun.", variant: "destructive" });
         return;
     }
-    await addDepartment({ name: newDepartmentName, category: newDepartmentCategory });
+    await store.addDepartment({ name: newDepartmentName, category: newDepartmentCategory });
     setAddDepartmentDialogOpen(false);
     setNewDepartmentName("");
     setNewDepartmentCategoryForNewDept("");
   };
 
   const handleDeleteCategory = async (category: Category) => {
-    const result = await deleteCategory(category.id);
+    const result = await store.deleteCategory(category.id);
     if (result.success) {
         toast({
             title: "Başarılı",
@@ -200,11 +200,11 @@ export default function MachinesPage() {
   const groupedMachines = React.useMemo(() => {
     const groups: { [key: string]: { [key: string]: Machine[] } } = {};
     
-    categories.forEach(cat => {
+    store.categories.forEach(cat => {
         groups[cat.name] = {};
     });
 
-    departments.forEach(dep => {
+    store.departments.forEach(dep => {
         if (groups[dep.category]) {
             if (!groups[dep.category][dep.name]) {
                 groups[dep.category][dep.name] = [];
@@ -212,8 +212,8 @@ export default function MachinesPage() {
         }
     });
 
-    machines.forEach(machine => {
-        const machineDepartment = departments.find(d => d.name === machine.department);
+    store.machines.forEach(machine => {
+        const machineDepartment = store.departments.find(d => d.name === machine.department);
         if (machineDepartment && groups[machineDepartment.category]) {
             if (!groups[machineDepartment.category][machine.department]) {
                 groups[machineDepartment.category][machine.department] = [];
@@ -223,9 +223,9 @@ export default function MachinesPage() {
     });
     
     return groups;
-  }, [machines, departments, categories]);
+  }, [store.machines, store.departments, store.categories]);
 
-  if (!currentUser) return null;
+  if (!store.currentUser) return null;
 
   return (
     <>
@@ -286,7 +286,7 @@ export default function MachinesPage() {
                                     <SelectValue placeholder="Başlık Seçin" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
+                                    {store.categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
                                 </SelectContent>
                             </Select>
                         </div>
@@ -336,7 +336,7 @@ export default function MachinesPage() {
                                     <SelectValue placeholder="Başlık Seçin" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
+                                    {store.categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
                                 </SelectContent>
                             </Select>
                         </div>
@@ -373,8 +373,8 @@ export default function MachinesPage() {
           </div>
         </div>
 
-        <Accordion type="multiple" defaultValue={categories.map(c => c.name)} className="w-full space-y-6">
-            {categories.map((category) => {
+        <Accordion type="multiple" defaultValue={store.categories.map(c => c.name)} className="w-full space-y-6">
+            {store.categories.map((category) => {
               const departmentList = groupedMachines[category.name] || {};
               const hasDepartments = Object.keys(departmentList).length > 0;
               
@@ -519,7 +519,7 @@ export default function MachinesPage() {
                             <SelectValue placeholder="Başlık Seçin" />
                         </SelectTrigger>
                         <SelectContent>
-                            {categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
+                            {store.categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
                         </SelectContent>
                     </Select>
                 </div>
