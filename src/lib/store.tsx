@@ -107,6 +107,16 @@ const getConversationId = (email1: string, email2:string) => {
     return [email1, email2].sort().join('--');
 };
 
+const recalculateMachineStatuses = (machines: Machine[], malfunctions: Malfunction[]): Machine[] => {
+    const malfunctioningMachineNames = new Set(
+        malfunctions.filter(m => m.status === 'Açık').map(m => m.machine)
+    );
+    return machines.map(m => ({
+        ...m,
+        status: malfunctioningMachineNames.has(m.name) ? "Bakımda" : "Aktif",
+    }));
+};
+
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = React.useState<StoreState>({
     malfunctions: [],
@@ -221,13 +231,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
           const sortedAnnouncements = loadedAnnouncements.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
           
-          const malfunctioningMachineNames = new Set(
-            loadedMalfunctions.filter(m => m.status === 'Açık').map(m => m.machine)
-          );
-          const finalMachines = loadedMachines.map(m => ({
-              ...m,
-              status: malfunctioningMachineNames.has(m.name) ? "Bakımda" : "Aktif",
-          }));
+          const finalMachines = recalculateMachineStatuses(loadedMachines, loadedMalfunctions);
 
           setState(prevState => ({
             ...prevState,
@@ -295,26 +299,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }));
   }, [state.messages, state.currentUser, state.users, calculateUnreadMessages]);
 
-  React.useEffect(() => {
-    const malfunctioningMachineNames = new Set(
-        state.malfunctions.filter(m => m.status === 'Açık').map(m => m.machine)
-    );
-    const machinesHaveChanged = state.machines.some(m => {
-        const isMalfunctioning = malfunctioningMachineNames.has(m.name);
-        return (isMalfunctioning && m.status !== 'Bakımda') || (!isMalfunctioning && m.status !== 'Aktif');
-    });
-
-    if (machinesHaveChanged) {
-        setState(prevState => ({
-          ...prevState,
-          machines: prevState.machines.map(m => ({
-            ...m,
-            status: malfunctioningMachineNames.has(m.name) ? "Bakımda" : "Aktif",
-          }))
-        }));
-    }
-  }, [state.malfunctions, state.machines]);
-
   // General cleanup for all message listeners on unmount/logout
   React.useEffect(() => {
     return () => {
@@ -352,11 +336,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       closeDate: null,
     };
     const newMalfunction = await addItem<Malfunction>('malfunctions', newMalfunctionData);
-    setState(prev => ({
-      ...prev,
-      malfunctions: [newMalfunction, ...prev.malfunctions].sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime())
-    }));
-  }, [state.currentUser]);
+    setState(prev => {
+      const updatedMalfunctions = [newMalfunction, ...prev.malfunctions].sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
+      const updatedMachines = recalculateMachineStatuses(prev.machines, updatedMalfunctions);
+      return {
+        ...prev,
+        malfunctions: updatedMalfunctions,
+        machines: updatedMachines,
+      };
+    });
+  }, [state.currentUser, state.machines]);
 
   const updateMalfunction = React.useCallback(async (id: string, updates: Partial<Omit<Malfunction, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => {
     await updateItem('malfunctions', id, updates);
@@ -366,13 +355,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const updateMalfunctionStatus = React.useCallback(async (id: string, status: 'Açık' | 'Kapalı') => {
     const updates = { status, closeDate: status === 'Kapalı' ? new Date().toLocaleString('tr-TR') : null };
     await updateItem('malfunctions', id, updates);
-    setState(prev => ({ ...prev, malfunctions: prev.malfunctions.map(m => m.id === id ? { ...m, ...updates } : m) }));
-  }, []);
+    setState(prev => {
+        const updatedMalfunctions = prev.malfunctions.map(m => m.id === id ? { ...m, ...updates } : m);
+        const updatedMachines = recalculateMachineStatuses(prev.machines, updatedMalfunctions);
+        return {
+            ...prev,
+            malfunctions: updatedMalfunctions,
+            machines: updatedMachines,
+        };
+    });
+  }, [state.machines]);
 
   const deleteMalfunction = React.useCallback(async (malfunctionId: string) => {
       await deleteItem('malfunctions', malfunctionId);
-      setState(prev => ({ ...prev, malfunctions: prev.malfunctions.filter(m => m.id !== malfunctionId)}));
-  }, []);
+      setState(prev => {
+        const updatedMalfunctions = prev.malfunctions.filter(m => m.id !== malfunctionId);
+        const updatedMachines = recalculateMachineStatuses(prev.machines, updatedMalfunctions);
+        return {
+          ...prev,
+          malfunctions: updatedMalfunctions,
+          machines: updatedMachines,
+        };
+      });
+  }, [state.machines]);
   
   const addWorkOrder = React.useCallback(async (data: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status'>) => {
     const newOrderData = {
