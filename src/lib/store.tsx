@@ -222,15 +222,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             if (entry.metrics) {
               return entry as ProductionEntry;
             }
-            // Old data format, migrate it
+            // Old data format, migrate it cleanly
+            const { produced, scrap, ...rest } = entry;
             return {
-              ...entry,
+              ...rest,
               metrics: {
-                "Üretilen Adet": entry.produced || 0,
-                "Hurda Adedi": entry.scrap || 0,
+                "Üretilen Adet": produced || 0,
+                "Hurda Adedi": scrap || 0,
               },
-              produced: undefined,
-              scrap: undefined,
             };
           });
 
