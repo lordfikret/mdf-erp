@@ -48,9 +48,11 @@ import {
 import { Progress } from "@/components/ui/progress"
 import { cn } from "@/lib/utils"
 import { Textarea } from "@/components/ui/textarea"
+import { useToast } from "@/hooks/use-toast"
 
 export default function WorkOrdersPage() {
     const { workOrders, addWorkOrder, addProductionEntry, updateWorkOrderStatus, currentUser, machines, departments, categories } = useStore();
+    const { toast } = useToast();
     const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);
     const [isEnterCountDialogOpen, setEnterCountDialogOpen] = React.useState(false);
     
@@ -103,7 +105,7 @@ export default function WorkOrdersPage() {
 
     const handleSaveCount = async () => {
         if (!selectedOrder || !entryMachine) {
-            alert("Lütfen makine seçimi yapınız.")
+            toast({ title: "Hata", description: "Lütfen makine seçimi yapınız.", variant: "destructive" });
             return;
         };
 
@@ -113,7 +115,7 @@ export default function WorkOrdersPage() {
         }
 
         if (Object.keys(metrics).length === 0 || Object.values(metrics).every(v => v === 0)) {
-            alert("Lütfen en az bir değer girin.");
+            toast({ title: "Hata", description: "Lütfen en az bir değer girin.", variant: "destructive" });
             return;
         }
 
@@ -122,12 +124,13 @@ export default function WorkOrdersPage() {
             metrics: metrics
         });
         
+        toast({ title: "Başarılı", description: "Üretim verisi başarıyla kaydedildi." });
         setEnterCountDialogOpen(false);
     };
 
     const handleCreateWorkOrder = async () => {
         if (!newOrderId || !newOrderDepartment || !newOrderTarget || !newOrderDescription) {
-            alert("Lütfen tüm alanları doldurun.");
+            toast({ title: "Hata", description: "Lütfen tüm alanları doldurun.", variant: "destructive" });
             return;
         }
 
@@ -138,6 +141,7 @@ export default function WorkOrdersPage() {
             target: parseInt(newOrderTarget, 10),
         });
         
+        toast({ title: "Başarılı", description: "Yeni iş emri başarıyla oluşturuldu." });
         setCreateDialogOpen(false);
         setNewOrderId("");
         setNewOrderCategory("");
