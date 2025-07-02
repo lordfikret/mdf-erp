@@ -1,7 +1,8 @@
 
 import { db } from './config';
 import { collection, getDocs, addDoc, updateDoc, deleteDoc, doc, query, where, writeBatch, setDoc, getDoc } from 'firebase/firestore';
-import type { User, Malfunction, ProductionEntry, WorkOrder, Message } from '@/lib/data';
+import type { User, Malfunction, ProductionEntry, WorkOrder, Message, Role } from '@/lib/data';
+import { allPermissions, permissionGroups } from '../permissions';
 
 // Generic function to get all items from a collection
 export async function getItems<T extends {id: string}>(collectionName: string): Promise<T[]> {
@@ -98,3 +99,113 @@ export async function addMessage(conversationId: string, message: Omit<Message, 
         throw error;
     }
 }
+
+// Function to set up default roles if they don't exist
+export async function setupDefaultRolesIfNeeded() {
+  const rolesRef = collection(db, 'roles');
+  const snapshot = await getDocs(rolesRef);
+
+  if (snapshot.empty) {
+    console.log("No roles found, creating default roles...");
+    const batch = writeBatch(db);
+
+    const defaultRoles: Role[] = [
+      {
+        id: 'Admin',
+        permissions: allPermissions.reduce((acc, p) => ({ ...acc, [p.id]: true }), {})
+      },
+      {
+        id: 'Yönetici',
+        permissions: {
+          view_dashboard: true,
+          view_machines: true,
+          manage_hierarchy: true,
+          manage_machines: true,
+          view_work_orders: true,
+          manage_work_orders: true,
+          enter_work_order_production: true,
+          view_production_entries: true,
+          enter_direct_production: true,
+          view_shipments: true,
+          create_shipments: true,
+          review_shipments: true,
+          view_maintenance: true,
+          manage_malfunctions: true,
+          view_downtime: true,
+          manage_downtime: true,
+          view_reports: true,
+          export_reports: true,
+          view_messages: true,
+          send_messages: true,
+          view_announcements: true,
+          manage_announcements: true,
+          view_permissions: true,
+          manage_users: true,
+          view_settings: true,
+        }
+      },
+      {
+        id: 'Usta',
+        permissions: {
+          view_dashboard: true,
+          view_machines: true,
+          view_work_orders: true,
+          manage_work_orders: true,
+          enter_work_order_production: true,
+          view_production_entries: true,
+          enter_direct_production: true,
+          view_maintenance: true,
+          manage_malfunctions: true,
+          view_downtime: true,
+          manage_downtime: true,
+          view_reports: true,
+          view_messages: true,
+          send_messages: true,
+          view_announcements: true,
+          view_settings: true,
+        }
+      },
+      {
+        id: 'Operatör',
+        permissions: {
+          view_dashboard: true,
+          view_machines: true,
+          view_work_orders: true,
+          enter_work_order_production: true,
+          view_production_entries: true,
+          enter_direct_production: true,
+          view_maintenance: true,
+          manage_malfunctions: true,
+          view_downtime: true,
+          manage_downtime: true,
+          view_messages: true,
+          send_messages: true,
+          view_announcements: true,
+          view_settings: true,
+        }
+      },
+      {
+        id: 'Kalite Kontrol Teknisyeni',
+        permissions: {
+          view_dashboard: true,
+          view_shipments: true,
+          review_shipments: true,
+          view_messages: true,
+          send_messages: true,
+          view_announcements: true,
+          view_settings: true,
+        }
+      }
+    ];
+
+    defaultRoles.forEach(role => {
+      const docRef = doc(db, 'roles', role.id);
+      batch.set(docRef, role);
+    });
+
+    await batch.commit();
+    console.log("Default roles created successfully.");
+  }
+}
+
+    

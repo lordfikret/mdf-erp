@@ -2,7 +2,7 @@
 "use client"
 
 import * as React from "react"
-import { useStore, type User } from "@/lib/store"
+import { useStore, type User, type Role } from "@/lib/store"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -45,13 +45,94 @@ import { Badge } from "@/components/ui/badge"
 import { MoreHorizontal } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { useToast } from "@/hooks/use-toast"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { allPermissions, permissionGroups, type Permission } from "@/lib/permissions"
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
+
+function RolePermissionsCard({ role, onSave, canEdit }: { role: Role, onSave: (roleId: string, permissions: Role['permissions']) => void, canEdit: boolean }) {
+  const [permissions, setPermissions] = React.useState<Role['permissions']>(role.permissions);
+
+  React.useEffect(() => {
+    setPermissions(role.permissions);
+  }, [role]);
+
+  const handlePermissionChange = (permission: Permission, checked: boolean) => {
+    setPermissions(prev => ({
+      ...prev,
+      [permission]: checked
+    }));
+  };
+
+  const handleSave = () => {
+    onSave(role.id, permissions);
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{role.id}</CardTitle>
+        <CardDescription>Bu rolün uygulama içindeki yetkilerini düzenleyin.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Accordion type="multiple" defaultValue={Object.keys(permissionGroups)} className="w-full space-y-4">
+          {Object.entries(permissionGroups).map(([groupKey, group]) => (
+            <AccordionItem value={groupKey} key={groupKey}>
+              <AccordionTrigger className="text-base font-semibold">{group.label}</AccordionTrigger>
+              <AccordionContent className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4">
+                {group.permissions.map(permission => (
+                  <div key={permission.id} className="flex items-center space-x-2">
+                    <Checkbox
+                      id={`${role.id}-${permission.id}`}
+                      checked={!!permissions[permission.id]}
+                      onCheckedChange={(checked) => handlePermissionChange(permission.id, !!checked)}
+                      disabled={!canEdit || role.id === 'Admin'}
+                    />
+                    <label
+                      htmlFor={`${role.id}-${permission.id}`}
+                      className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+                    >
+                      {permission.label}
+                    </label>
+                  </div>
+                ))}
+              </AccordionContent>
+            </AccordionItem>
+          ))}
+        </Accordion>
+      </CardContent>
+      {canEdit && role.id !== 'Admin' && (
+        <CardFooter>
+          <Button onClick={handleSave}>Değişiklikleri Kaydet</Button>
+        </CardFooter>
+      )}
+      {role.id === 'Admin' && (
+         <CardFooter>
+            <p className="text-sm text-muted-foreground">Admin rolünün tüm yetkileri vardır ve değiştirilemez.</p>
+        </CardFooter>
+      )}
+    </Card>
+  )
+}
+
 
 export default function PermissionsPage() {
-  const { users, addUser, updateUser, currentUser, updateUserMachineAuth, machines } = useStore();
+  const { 
+    users, 
+    roles,
+    addUser, 
+    updateUser, 
+    currentUser, 
+    updateUserMachineAuth, 
+    machines,
+    updateRolePermissions,
+    hasPermission,
+  } = useStore();
   const { toast } = useToast();
 
   const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))].sort(), [machines]);
-  const isAdminOrManager = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
+  
+  const canManageUsers = hasPermission('manage_users');
+  const canManageRoles = hasPermission('manage_roles');
 
   // Auth Dialog State
   const [isAuthDialogOpen, setAuthDialogOpen] = React.useState(false);
@@ -66,14 +147,14 @@ export default function PermissionsPage() {
   const [isNewUserDialogOpen, setNewUserDialogOpen] = React.useState(false);
   const [newUserName, setNewUserName] = React.useState("");
   const [newUserEmail, setNewUserEmail] = React.useState("");
-  const [newUserRole, setNewUserRole] = React.useState<User['role'] | "">("");
+  const [newUserRole, setNewUserRole] = React.useState<string>("");
   const [newUserPassword, setNewUserPassword] = React.useState("");
 
   // Edit User Dialog State
   const [isEditDialogOpen, setEditDialogOpen] = React.useState(false);
   const [editingUser, setEditingUser] = React.useState<User | null>(null);
   const [editedName, setEditedName] = React.useState("");
-  const [editedRole, setEditedRole] = React.useState<User['role'] | "">("");
+  const [editedRole, setEditedRole] = React.useState<string>("");
 
 
   const handleOpenAuthDialog = (user: User) => {
@@ -113,7 +194,7 @@ export default function PermissionsPage() {
     const result = await addUser({
       name: newUserName,
       email: newUserEmail,
-      role: newUserRole as User['role'],
+      role: newUserRole,
       password_DO_NOT_USE_IN_REAL_APP: newUserPassword,
     });
 
@@ -140,12 +221,20 @@ export default function PermissionsPage() {
     if (!editingUser || !editedName || !editedRole || !editingUser.id) return;
     await updateUser(editingUser.id, {
       name: editedName,
-      role: editedRole as User['role'],
+      role: editedRole,
     });
     setEditDialogOpen(false);
     setEditingUser(null);
     toast({ title: "Başarılı", description: "Kullanıcı bilgileri güncellendi." });
   };
+
+  const handleSaveRole = async (roleId: string, permissions: Role['permissions']) => {
+    await updateRolePermissions(roleId, permissions);
+    toast({
+      title: "Başarılı",
+      description: `"${roleId}" rolünün yetkileri güncellendi.`
+    });
+  }
 
   if (!currentUser) {
       return <div>Yükleniyor...</div>;
@@ -155,87 +244,102 @@ export default function PermissionsPage() {
     <>
       <div className="flex flex-col gap-8">
         <div>
-          <h1 className="text-3xl font-bold">Kullanıcı Yetkileri</h1>
+          <h1 className="text-3xl font-bold">Yetki Yönetimi</h1>
           <p className="text-muted-foreground">
-            Kullanıcıları yönetin, rollerini ve makine erişim yetkilerini düzenleyin.
+            Kullanıcıları yönetin, rollerini ve rollerin uygulama içi yetkilerini düzenleyin.
           </p>
         </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Kullanıcı Listesi</CardTitle>
-            <CardDescription>
-              Tüm sistem kullanıcıları ve rolleri. Yalnızca yöneticiler düzenleme yapabilir.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-              <Table>
-                  <TableHeader>
-                      <TableRow>
-                      <TableHead>Kullanıcı</TableHead>
-                      <TableHead>Rol</TableHead>
-                      <TableHead>Yetkili Makineler</TableHead>
-                      <TableHead>Son Giriş</TableHead>
-                      <TableHead className="text-right">Eylemler</TableHead>
-                      </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {users.map((user) => (
-                      <TableRow key={user.id}>
-                          <TableCell>
-                              <div className="flex items-center gap-3">
-                                  <Avatar>
-                                      <AvatarImage src={user.avatar} data-ai-hint="person" />
-                                      <AvatarFallback>{user.fallback}</AvatarFallback>
-                                  </Avatar>
-                                  <div>
-                                      <p className="font-medium">{user.name}</p>
-                                      <p className="text-sm text-muted-foreground">{user.email}</p>
+        <Tabs defaultValue="users">
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="users">Kullanıcılar</TabsTrigger>
+            <TabsTrigger value="roles">Roller ve Yetkiler</TabsTrigger>
+          </TabsList>
+          <TabsContent value="users">
+            <Card>
+              <CardHeader>
+                <CardTitle>Kullanıcı Listesi</CardTitle>
+                <CardDescription>
+                  Tüm sistem kullanıcıları ve rolleri.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                  <Table>
+                      <TableHeader>
+                          <TableRow>
+                          <TableHead>Kullanıcı</TableHead>
+                          <TableHead>Rol</TableHead>
+                          <TableHead>Yetkili Makineler</TableHead>
+                          <TableHead>Son Giriş</TableHead>
+                          {canManageUsers && <TableHead className="text-right">Eylemler</TableHead>}
+                          </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {users.map((user) => (
+                          <TableRow key={user.id}>
+                              <TableCell>
+                                  <div className="flex items-center gap-3">
+                                      <Avatar>
+                                          <AvatarImage src={user.avatar} data-ai-hint="person" />
+                                          <AvatarFallback>{user.fallback}</AvatarFallback>
+                                      </Avatar>
+                                      <div>
+                                          <p className="font-medium">{user.name}</p>
+                                          <p className="text-sm text-muted-foreground">{user.email}</p>
+                                      </div>
                                   </div>
-                              </div>
-                          </TableCell>
-                          <TableCell>
-                            <Badge variant={user.role === 'Operatör' ? 'secondary' : 'default'}>{user.role}</Badge>
-                          </TableCell>
-                            <TableCell>
-                            <Badge
-                              variant="outline"
-                              className="cursor-pointer transition-colors hover:bg-muted"
-                              onClick={() => handleOpenViewAuthDialog(user)}
-                            >
-                              {user.role === 'Admin' || user.role === 'Yönetici' ? 'Tümü' : `${user.assignedMachines?.length || 0} Makine`}
-                            </Badge>
-                          </TableCell>
-                          <TableCell>{user.lastLogin}</TableCell>
-                            <TableCell className="text-right">
-                            {isAdminOrManager && currentUser.id !== user.id && (
-                                <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button variant="ghost" size="icon">
-                                        <MoreHorizontal className="h-4 w-4" />
-                                    </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                    <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
-                                    <DropdownMenuItem onSelect={() => handleOpenEditDialog(user)}>
-                                        Düzenle
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem onSelect={() => handleOpenAuthDialog(user)}>
-                                        Yetki Ver
-                                    </DropdownMenuItem>
-                                </DropdownMenuContent>
-                                </DropdownMenu>
-                            )}
-                          </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-              </Table>
-          </CardContent>
-          <CardFooter>
-              {isAdminOrManager && <Button onClick={() => setNewUserDialogOpen(true)}>Yeni Kullanıcı Ekle</Button>}
-          </CardFooter>
-        </Card>
+                              </TableCell>
+                              <TableCell>
+                                <Badge variant={user.role === 'Operatör' ? 'secondary' : 'default'}>{user.role}</Badge>
+                              </TableCell>
+                                <TableCell>
+                                <Badge
+                                  variant="outline"
+                                  className="cursor-pointer transition-colors hover:bg-muted"
+                                  onClick={() => handleOpenViewAuthDialog(user)}
+                                >
+                                  {user.role === 'Admin' ? 'Tümü' : `${user.assignedMachines?.length || 0} Makine`}
+                                </Badge>
+                              </TableCell>
+                              <TableCell>{user.lastLogin}</TableCell>
+                                <TableCell className="text-right">
+                                {canManageUsers && currentUser.id !== user.id && (
+                                    <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button variant="ghost" size="icon">
+                                            <MoreHorizontal className="h-4 w-4" />
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end">
+                                        <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                                        <DropdownMenuItem onSelect={() => handleOpenEditDialog(user)}>
+                                            Düzenle
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem onSelect={() => handleOpenAuthDialog(user)}>
+                                            Makine Yetkisi Ver
+                                        </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                    </DropdownMenu>
+                                )}
+                              </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                  </Table>
+              </CardContent>
+              <CardFooter>
+                  {canManageUsers && <Button onClick={() => setNewUserDialogOpen(true)}>Yeni Kullanıcı Ekle</Button>}
+              </CardFooter>
+            </Card>
+          </TabsContent>
+          <TabsContent value="roles">
+            <div className="space-y-6">
+                {roles.map(role => (
+                    <RolePermissionsCard key={role.id} role={role} onSave={handleSaveRole} canEdit={canManageRoles} />
+                ))}
+            </div>
+          </TabsContent>
+        </Tabs>
       </div>
 
        <Dialog open={isAuthDialogOpen} onOpenChange={setAuthDialogOpen}>
@@ -303,16 +407,12 @@ export default function PermissionsPage() {
               <Label htmlFor="new-role" className="text-right">
                 Rol
               </Label>
-              <Select value={newUserRole} onValueChange={(value) => setNewUserRole(value as User['role'])}>
+              <Select value={newUserRole} onValueChange={(value) => setNewUserRole(value)}>
                 <SelectTrigger className="col-span-3">
                   <SelectValue placeholder="Rol Seçin" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Admin">Admin</SelectItem>
-                  <SelectItem value="Yönetici">Yönetici</SelectItem>
-                  <SelectItem value="Usta">Usta</SelectItem>
-                  <SelectItem value="Operatör">Operatör</SelectItem>
-                  <SelectItem value="Kalite Kontrol Teknisyeni">Kalite Kontrol Teknisyeni</SelectItem>
+                  {roles.map(r => <SelectItem key={r.id} value={r.id}>{r.id}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
@@ -362,17 +462,14 @@ export default function PermissionsPage() {
               </Label>
               <Select
                 value={editedRole}
-                onValueChange={(value) => setEditedRole(value as User['role'])}
+                onValueChange={(value) => setEditedRole(value)}
+                disabled={editingUser?.role === 'Admin'}
               >
                 <SelectTrigger className="col-span-3">
                   <SelectValue placeholder="Rol Seçin" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Admin">Admin</SelectItem>
-                  <SelectItem value="Yönetici">Yönetici</SelectItem>
-                  <SelectItem value="Usta">Usta</SelectItem>
-                  <SelectItem value="Operatör">Operatör</SelectItem>
-                  <SelectItem value="Kalite Kontrol Teknisyeni">Kalite Kontrol Teknisyeni</SelectItem>
+                   {roles.map(r => <SelectItem key={r.id} value={r.id} disabled={r.id === 'Admin'}>{r.id}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
@@ -394,8 +491,8 @@ export default function PermissionsPage() {
             </DialogHeader>
             <ScrollArea className="h-72 w-full rounded-md border">
                 <div className="p-4 space-y-3">
-                    {viewingUser?.role === 'Admin' || viewingUser?.role === 'Yönetici' ? (
-                        <p className="text-sm text-muted-foreground">Yöneticiler tüm makinelere yetkilidir.</p>
+                    {viewingUser?.role === 'Admin' ? (
+                        <p className="text-sm text-muted-foreground">Admin rolü tüm makinelere yetkilidir.</p>
                     ) : viewingUser?.assignedMachines && viewingUser.assignedMachines.length > 0 ? (
                         viewingUser.assignedMachines.sort().map(machine => (
                             <div key={machine} className="text-sm font-medium">{machine}</div>
@@ -415,3 +512,5 @@ export default function PermissionsPage() {
     </>
   )
 }
+
+    

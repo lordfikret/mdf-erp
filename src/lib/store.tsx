@@ -22,6 +22,7 @@ import {
   type Announcement as AnnouncementType,
   type Shipment as ShipmentType,
   type Downtime as DowntimeType,
+  type Role as RoleType,
 } from '@/lib/data';
 import {
   getItems,
@@ -30,10 +31,13 @@ import {
   deleteItem,
   getUserProfile,
   createUserProfile,
+  setupDefaultRolesIfNeeded,
 } from '@/lib/firebase/firestore';
 import { auth, db } from './firebase/config';
 import { collection, doc, writeBatch, query, orderBy, onSnapshot } from 'firebase/firestore';
 import { parseTurkishDate } from './utils';
+import { type Permission } from './permissions';
+
 
 // Re-export types for use in components
 export type Malfunction = MalfunctionType;
@@ -48,6 +52,7 @@ export type Category = CategoryType;
 export type Announcement = AnnouncementType;
 export type Shipment = ShipmentType;
 export type Downtime = DowntimeType;
+export type Role = RoleType;
 
 
 // Store context
@@ -58,6 +63,7 @@ type StoreState = {
   productionEntries: ProductionEntry[];
   machines: Machine[];
   users: User[];
+  roles: Role[];
   departments: Department[];
   hats: Hat[];
   categories: Category[];
@@ -74,6 +80,7 @@ type StoreState = {
 type StoreActions = {
   login: (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
+  hasPermission: (permission: Permission) => boolean;
   addMalfunction: (newMalfunctionData: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => Promise<void>;
   updateMalfunction: (id: string, updates: Partial<Omit<Malfunction, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => Promise<void>;
   updateMalfunctionStatus: (id: string, status: 'Açık' | 'Kapalı') => Promise<void>;
@@ -92,6 +99,7 @@ type StoreActions = {
   updateUser: (uid: string, updatedData: { name: string; role: User['role'] }) => Promise<void>;
   updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string }>;
   updateUserMachineAuth: (userId: string, assignedMachines: string[]) => Promise<void>;
+  updateRolePermissions: (roleId: string, permissions: Role['permissions']) => Promise<void>;
   addCategory: (newCategoryData: Omit<Category, 'id'>) => Promise<void>;
   deleteCategory: (category: CategoryType) => Promise<{ success: boolean; error?: string }>;
   addHat: (newHatData: Omit<Hat, 'id'>) => Promise<void>;
@@ -143,6 +151,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     productionEntries: [],
     machines: [],
     users: [],
+    roles: [],
     departments: [],
     hats: [],
     categories: [],
@@ -187,6 +196,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       try {
         setState(prevState => ({ ...prevState, isLoading: true }));
         if (authUser) {
+          
+          await setupDefaultRolesIfNeeded();
           let userProfile = await getUserProfile(authUser.uid);
           
           if (!userProfile) {
@@ -217,6 +228,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             rawProductionEntries,
             loadedMachines,
             loadedUsers,
+            loadedRoles,
             loadedDepartments,
             loadedHats,
             loadedCategories,
@@ -229,6 +241,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             getItems<any>('productionEntries'), // Load as 'any' for migration
             getItems<Machine>('machines'),
             getItems<User>('users'),
+            getItems<Role>('roles'),
             getItems<Department>('departments'),
             getItems<Hat>('hats'),
             getItems<Category>('categories'),
@@ -270,6 +283,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             productionEntries: sortedProductionEntries,
             machines: finalMachines,
             users: loadedUsers,
+            roles: loadedRoles,
             departments: loadedDepartments.sort((a, b) => a.name.localeCompare(b.name)),
             hats: loadedHats.sort((a, b) => a.name.localeCompare(b.name)),
             categories: loadedCategories.sort((a, b) => a.name.localeCompare(b.name)),
@@ -289,6 +303,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             productionEntries: [],
             machines: [],
             users: [],
+            roles: [],
             departments: [],
             hats: [],
             categories: [],
@@ -311,6 +326,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             productionEntries: [],
             machines: [],
             users: [],
+            roles: [],
             departments: [],
             hats: [],
             categories: [],
@@ -345,6 +361,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
     const logout = async () => {
       await signOut(auth);
+    };
+
+    const hasPermission = (permission: Permission) => {
+      const { currentUser, roles } = state;
+      if (!currentUser) return false;
+      if (currentUser.role === 'Admin') return true;
+
+      const userRole = roles.find(r => r.id === currentUser.role);
+      if (!userRole) return false;
+
+      return userRole.permissions[permission] === true;
     };
     
     const addMalfunction = async (data: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
@@ -656,7 +683,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         fallback: updatedData.name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
       };
   
-      if (updatedData.role === 'Admin' || updatedData.role === 'Yönetici') {
+      if (updatedData.role === 'Admin') {
           updates.assignedMachines = [];
       }
       
@@ -689,6 +716,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const updateUserMachineAuth = async (userId: string, assignedMachines: string[]) => {
         await updateItem('users', userId, { assignedMachines });
         setState(prev => ({ ...prev, users: prev.users.map(u => u.id === userId ? { ...u, assignedMachines } : u) }));
+    };
+
+    const updateRolePermissions = async (roleId: string, permissions: Role['permissions']) => {
+      if (roleId === 'Admin') return; // Should not be possible from UI, but good to have a guard.
+      await updateItem('roles', roleId, { permissions });
+      setState(prev => ({
+        ...prev,
+        roles: prev.roles.map(r => r.id === roleId ? { ...r, permissions } : r)
+      }));
     };
     
     const addCategory = async (data: Omit<Category, 'id'>) => {
@@ -900,6 +936,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return {
       login,
       logout,
+      hasPermission,
       addMalfunction,
       updateMalfunction,
       updateMalfunctionStatus,
@@ -918,6 +955,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       updateUser,
       updatePassword,
       updateUserMachineAuth,
+      updateRolePermissions,
       addCategory,
       deleteCategory,
       addHat,
@@ -962,3 +1000,5 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
+    

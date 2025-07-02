@@ -22,89 +22,115 @@ import {
 import { cn } from "@/lib/utils";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton } from "@/components/ui/sidebar";
 import { Badge } from "@/components/ui/badge";
+import { type Permission } from "@/lib/permissions";
 
-const allLinks = [
+type NavLink = {
+  name: string;
+  href: string;
+  icon: React.ElementType;
+  permission: Permission;
+  badge?: 'messages' | 'announcements';
+};
+
+const allLinks: NavLink[] = [
   {
     name: "Gösterge Paneli",
     href: "/dashboard",
     icon: LayoutDashboard,
+    permission: 'view_dashboard',
   },
   {
     name: "Makineler",
     href: "/machines",
     icon: Cog,
+    permission: 'view_machines',
   },
   {
     name: "İş Emirleri",
     href: "/work-orders",
     icon: ClipboardList,
+    permission: 'view_work_orders',
   },
   {
     name: "Üretim Girişi",
     href: "/uretim-girisi",
     icon: ClipboardPlus,
+    permission: 'view_production_entries',
   },
    {
     name: "Cup-Örs Sevkiyat",
     href: "/cup-ors-sevkiyat",
     icon: Truck,
+    permission: 'view_shipments',
   },
   {
     name: "Arıza Yönetimi",
     href: "/maintenance",
     icon: Wrench,
+    permission: 'view_maintenance',
   },
   {
     name: "Duruş Bakım",
     href: "/durus-bakim",
     icon: Tool,
+    permission: 'view_downtime',
   },
   {
     name: "Raporlar",
     href: "/reports",
     icon: BarChart3,
+    permission: 'view_reports',
   },
   {
     name: "Mesajlar",
     href: "/messages",
     icon: MessageSquare,
+    permission: 'view_messages',
+    badge: 'messages',
   },
   {
     name: "Duyurular",
     href: "/announcements",
     icon: Megaphone,
+    permission: 'view_announcements',
+    badge: 'announcements',
   },
   {
     name: "Yetkiler",
     href: "/permissions",
     icon: UserCog,
+    permission: 'view_permissions',
   },
   {
     name: "Ayarlar",
     href: "/settings",
     icon: Settings,
+    permission: 'view_settings',
   },
 ];
 
 export function MainNav({ className }: { className?: string }) {
   const pathname = usePathname();
-  const { unreadMessagesCount, unreadAnnouncementsCount } = useStore();
+  const { unreadMessagesCount, unreadAnnouncementsCount, hasPermission } = useStore();
 
   return (
     <SidebarMenu className={cn("w-full", className)}>
       {allLinks.map((link) => {
-        const isActive = pathname.startsWith(link.href) && (link.href !== "/dashboard" || pathname === "/dashboard");
-        const isMessages = link.name === "Mesajlar";
-        const isAnnouncements = link.name === "Duyurular";
-        const messageBadge = isMessages && unreadMessagesCount > 0;
-        const announcementBadge = isAnnouncements && unreadAnnouncementsCount > 0;
-        
-        const Icon = link.icon;
-        
-        if (!Icon) {
+        if (!hasPermission(link.permission)) {
           return null;
         }
 
+        const isActive = pathname.startsWith(link.href) && (link.href !== "/dashboard" || pathname === "/dashboard");
+        
+        let badgeCount: number = 0;
+        if (link.badge === 'messages') {
+          badgeCount = unreadMessagesCount;
+        } else if (link.badge === 'announcements') {
+          badgeCount = unreadAnnouncementsCount;
+        }
+
+        const Icon = link.icon;
+        
         return (
           <SidebarMenuItem key={link.name}>
             <SidebarMenuButton asChild isActive={isActive}>
@@ -113,14 +139,9 @@ export function MainNav({ className }: { className?: string }) {
                   <Icon />
                   <span>{link.name}</span>
                 </div>
-                {messageBadge && (
+                {badgeCount > 0 && (
                   <Badge className="h-5 w-5 p-0 flex items-center justify-center rounded-full">
-                    {unreadMessagesCount}
-                  </Badge>
-                )}
-                {announcementBadge && (
-                   <Badge className="h-5 w-5 p-0 flex items-center justify-center rounded-full">
-                    {unreadAnnouncementsCount}
+                    {badgeCount}
                   </Badge>
                 )}
               </Link>
@@ -131,3 +152,5 @@ export function MainNav({ className }: { className?: string }) {
     </SidebarMenu>
   );
 }
+
+    
