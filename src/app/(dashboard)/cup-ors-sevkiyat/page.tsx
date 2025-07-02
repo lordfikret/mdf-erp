@@ -87,7 +87,7 @@ export default function SevkiyatPage() {
     const [reviewDecision, setReviewDecision] = React.useState<'Onaylandı' | 'Reddedildi' | null>(null)
     
     // Print state
-    const printComponentRef = React.useRef(null);
+    const printComponentRef = React.useRef<HTMLDivElement>(null);
     const [shipmentToPrint, setShipmentToPrint] = React.useState<Shipment | null>(null);
 
     const handlePrint = useReactToPrint({
@@ -97,7 +97,12 @@ export default function SevkiyatPage() {
 
     React.useEffect(() => {
         if (shipmentToPrint) {
-            handlePrint();
+            // A small timeout helps ensure the component is fully mounted and the ref is attached
+            // before `react-to-print` tries to find its DOM node, preventing a race condition.
+            const timer = setTimeout(() => {
+                handlePrint();
+            }, 100);
+            return () => clearTimeout(timer);
         }
     }, [shipmentToPrint, handlePrint]);
 
@@ -329,7 +334,7 @@ export default function SevkiyatPage() {
                 </DialogContent>
             </Dialog>
 
-            <div style={{ display: "none" }}>
+            <div className="absolute -left-full top-0">
               {shipmentToPrint && <PrintTicket ref={printComponentRef} shipment={shipmentToPrint} />}
             </div>
         </>
