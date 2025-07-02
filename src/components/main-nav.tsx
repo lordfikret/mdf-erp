@@ -1,4 +1,3 @@
-
 "use client";
 
 import * as React from "react";
@@ -92,13 +91,14 @@ export function MainNav({ className }: { className?: string }) {
         const isAnnouncements = link.name === "Duyurular";
         const messageBadge = isMessages && unreadMessagesCount > 0;
         const announcementBadge = isAnnouncements && unreadAnnouncementsCount > 0;
+        const Icon = link.icon;
 
         return (
           <SidebarMenuItem key={link.name}>
             <SidebarMenuButton asChild isActive={isActive}>
               <Link href={link.href} className="flex items-center justify-between w-full">
                 <div className="flex items-center gap-2">
-                  <link.icon />
+                  <Icon />
                   <span>{link.name}</span>
                 </div>
                 {messageBadge && (
