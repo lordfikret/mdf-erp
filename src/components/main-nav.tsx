@@ -91,7 +91,15 @@ export function MainNav({ className }: { className?: string }) {
         const isAnnouncements = link.name === "Duyurular";
         const messageBadge = isMessages && unreadMessagesCount > 0;
         const announcementBadge = isAnnouncements && unreadAnnouncementsCount > 0;
+        
+        // This is the fix: assign the component to a capitalized variable.
         const Icon = link.icon;
+        
+        // Defensive check: If for any reason the icon component is not available,
+        // skip rendering this menu item to prevent the app from crashing.
+        if (!Icon) {
+          return null;
+        }
 
         return (
           <SidebarMenuItem key={link.name}>
