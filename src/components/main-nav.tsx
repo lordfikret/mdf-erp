@@ -1,4 +1,3 @@
-
 "use client";
 
 import * as React from "react";
@@ -131,6 +130,14 @@ export function MainNav({ className }: { className?: string }) {
 
         const Icon = link.icon;
         
+        // This is a defensive check to prevent the app from crashing if an icon
+        // is somehow undefined. This can happen due to build/bundling issues.
+        if (!Icon) {
+          // Log an error for debugging, but don't crash the app.
+          console.error(`Icon for navigation link "${link.name}" is missing or undefined.`);
+          return null;
+        }
+
         return (
           <SidebarMenuItem key={link.name}>
             <SidebarMenuButton asChild isActive={isActive}>
@@ -152,5 +159,3 @@ export function MainNav({ className }: { className?: string }) {
     </SidebarMenu>
   );
 }
-
-    
