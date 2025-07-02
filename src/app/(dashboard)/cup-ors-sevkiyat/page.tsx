@@ -57,9 +57,9 @@ const isSameDay = (dateString: string | null, otherDate: Date) => {
 };
 
 const PrintTicket = React.forwardRef(({ shipment }: { shipment: Shipment }, ref: React.Ref<HTMLDivElement>) => {
-    // Yazdırma düzenini buradan özelleştirebilirsiniz.
-    // Ana `div` etiketi etiketin genel boyutunu ve dolgusunu kontrol eder.
-    // Örneğin `w-[350px]` sınıfını etiketinizin genişliğine göre değiştirebilirsiniz.
+    // You can customize the print layout here.
+    // The main `div` controls the overall size and padding of the ticket.
+    // For example, change `w-[350px]` to match your label width.
     return (
         <div ref={ref} className="p-4 border border-black w-[350px] font-sans text-black bg-white space-y-3">
              <h2 className="text-center font-bold text-xl mb-2 tracking-wider">SEVKİYAT ETİKETİ</h2>
@@ -80,7 +80,7 @@ const PrintTicket = React.forwardRef(({ shipment }: { shipment: Shipment }, ref:
                 <span>{new Date(shipment.submissionTimestamp).toLocaleDateString('tr-TR')}</span>
              </div>
              <div className="pt-2">
-                {/* Bu yer tutucuyu, bir barkod/QR kod kütüphanesi eklediğinizde gerçek bileşenle değiştirebilirsiniz. */}
+                {/* Replace this placeholder with a real barcode/QR code component when you add one. */}
                 <img 
                   src={`https://placehold.co/318x60.png`} 
                   data-ai-hint="barcode"
@@ -109,25 +109,35 @@ export default function SevkiyatPage() {
     const [qcNotes, setQcNotes] = React.useState("")
     const [reviewDecision, setReviewDecision] = React.useState<'Onaylandı' | 'Reddedildi' | null>(null)
     
-    // Print state
-    const printComponentRef = React.useRef<HTMLDivElement>(null);
+    // Print state - Refactored for robust printing
+    const [isPrinting, setIsPrinting] = React.useState(false);
     const [shipmentToPrint, setShipmentToPrint] = React.useState<Shipment | null>(null);
+    const printComponentRef = React.useRef<HTMLDivElement | null>(null);
 
     const handlePrint = useReactToPrint({
       content: () => printComponentRef.current,
-      onAfterPrint: () => setShipmentToPrint(null),
+      onAfterPrint: () => {
+        setIsPrinting(false);
+        setShipmentToPrint(null);
+      },
+      onPrintError: () => {
+        setIsPrinting(false);
+        setShipmentToPrint(null);
+        toast({ title: "Hata", description: "Yazdırma işlemi başarısız oldu.", variant: "destructive" });
+      }
     });
 
-    React.useEffect(() => {
-        if (shipmentToPrint) {
-            // A small timeout helps ensure the component is fully mounted and the ref is attached
-            // before `react-to-print` tries to find its DOM node, preventing a race condition.
-            const timer = setTimeout(() => {
-                handlePrint();
-            }, 100);
-            return () => clearTimeout(timer);
+    const printRef = React.useCallback((node: HTMLDivElement | null) => {
+        printComponentRef.current = node;
+        if (isPrinting && node) {
+            handlePrint();
         }
-    }, [shipmentToPrint, handlePrint]);
+    }, [isPrinting, handlePrint]);
+
+    const handleTriggerPrint = (shipment: Shipment) => {
+        setShipmentToPrint(shipment);
+        setIsPrinting(true);
+    };
 
     const canSubmit = currentUser?.role === 'Operatör' || currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici'
     const canReview = currentUser?.role === 'Kalite Kontrol Teknisyeni' || currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici'
@@ -294,7 +304,7 @@ export default function SevkiyatPage() {
                                         <TableCell className="max-w-[200px] truncate" title={shipment.qcNotes || ''}>{shipment.qcNotes || '—'}</TableCell>
                                         <TableCell className="text-right">
                                           <div className="flex items-center justify-end gap-2">
-                                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setShipmentToPrint(shipment)}>
+                                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleTriggerPrint(shipment)}>
                                                 <Printer className="h-4 w-4" />
                                                 <span className="sr-only">Yazdır</span>
                                             </Button>
@@ -358,7 +368,7 @@ export default function SevkiyatPage() {
             </Dialog>
 
             <div className="absolute -left-full top-0">
-              {shipmentToPrint && <PrintTicket ref={printComponentRef} shipment={shipmentToPrint} />}
+              {shipmentToPrint && <PrintTicket ref={printRef} shipment={shipmentToPrint} />}
             </div>
         </>
     )
