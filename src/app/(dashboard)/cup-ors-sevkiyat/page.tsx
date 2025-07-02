@@ -1,9 +1,7 @@
-
 "use client"
 
 import * as React from "react"
 import { useStore, type Shipment } from "@/lib/store"
-import { useReactToPrint } from 'react-to-print';
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -56,25 +54,29 @@ const isSameDay = (dateString: string | null, otherDate: Date) => {
     }
 };
 
-const PrintTicket = React.forwardRef(({ shipment }: { shipment: Shipment }, ref: React.Ref<HTMLDivElement>) => {
+const PrintTicket = ({ shipment }: { shipment: Shipment }) => {
+    // This component is styled to look good on a 100x70mm label.
+    // The actual size is controlled by @page rule in globals.css.
     return (
-        <div ref={ref} className="p-4 border border-black w-[350px] font-sans text-black bg-white space-y-3">
-             <h2 className="text-center font-bold text-xl mb-2 tracking-wider">SEVKİYAT ETİKETİ</h2>
-             <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-sm">
-                <span className="font-bold">Ürün Adı:</span>
-                <span>{shipment.productName}</span>
+        <div className="p-4 w-full h-full font-sans text-black bg-white flex flex-col justify-between">
+             <div>
+                <h2 className="text-center font-bold text-xl mb-4 tracking-wider">SEVKİYAT ETİKETİ</h2>
+                <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-sm">
+                    <span className="font-bold">Ürün Adı:</span>
+                    <span>{shipment.productName}</span>
 
-                <span className="font-bold">Lot No:</span>
-                <span>{shipment.lotNumber}</span>
-                
-                <span className="font-bold">Miktar:</span>
-                <span>{shipment.quantity.toLocaleString('tr-TR')} kg</span>
+                    <span className="font-bold">Lot No:</span>
+                    <span>{shipment.lotNumber}</span>
+                    
+                    <span className="font-bold">Miktar:</span>
+                    <span>{shipment.quantity.toLocaleString('tr-TR')} kg</span>
 
-                <span className="font-bold">Operatör:</span>
-                <span>{shipment.operatorName}</span>
+                    <span className="font-bold">Operatör:</span>
+                    <span>{shipment.operatorName}</span>
 
-                <span className="font-bold">Tarih:</span>
-                <span>{new Date(shipment.submissionTimestamp).toLocaleDateString('tr-TR')}</span>
+                    <span className="font-bold">Tarih:</span>
+                    <span>{new Date(shipment.submissionTimestamp).toLocaleDateString('tr-TR')}</span>
+                </div>
              </div>
              <div className="pt-2">
                 <img 
@@ -86,7 +88,7 @@ const PrintTicket = React.forwardRef(({ shipment }: { shipment: Shipment }, ref:
              </div>
         </div>
     );
-});
+};
 PrintTicket.displayName = "PrintTicket";
 
 
@@ -105,33 +107,25 @@ export default function SevkiyatPage() {
     const [qcNotes, setQcNotes] = React.useState("")
     const [reviewDecision, setReviewDecision] = React.useState<'Onaylandı' | 'Reddedildi' | null>(null)
     
-    // **REFACTORED PRINTING LOGIC**
+    // NEW SIMPLIFIED PRINTING LOGIC using native window.print
     const [shipmentToPrint, setShipmentToPrint] = React.useState<Shipment | null>(null);
-    const printComponentRef = React.useRef<HTMLDivElement>(null);
-
-    const handlePrint = useReactToPrint({
-      content: () => printComponentRef.current,
-      onAfterPrint: () => {
-        // Reset the state after printing is done
-        setShipmentToPrint(null);
-      },
-      onPrintError: () => {
-        setShipmentToPrint(null);
-        toast({ title: "Hata", description: "Yazdırma işlemi başarısız oldu.", variant: "destructive" });
-      }
-    });
-
-    // This effect triggers the print dialog AFTER the component has rendered
-    React.useEffect(() => {
-      if (shipmentToPrint) {
-        handlePrint();
-      }
-    }, [shipmentToPrint, handlePrint]);
 
     const handleTriggerPrint = (shipment: Shipment) => {
-        // Simply set the shipment to be printed. The useEffect will handle the rest.
         setShipmentToPrint(shipment);
     };
+
+    React.useEffect(() => {
+        if (shipmentToPrint) {
+            // Use a timeout to ensure the component has time to render before printing.
+            const timer = setTimeout(() => {
+                window.print();
+                // Reset the state after the print dialog is opened.
+                setShipmentToPrint(null);
+            }, 100); // A small delay is enough.
+
+            return () => clearTimeout(timer);
+        }
+    }, [shipmentToPrint]);
 
     const canSubmit = currentUser?.role === 'Operatör' || currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici'
     const canReview = currentUser?.role === 'Kalite Kontrol Teknisyeni' || currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici'
@@ -182,187 +176,191 @@ export default function SevkiyatPage() {
 
     return (
         <>
-            <div className="flex flex-col gap-8">
-                <div className="flex items-center justify-between">
-                    <div>
-                        <h1 className="text-3xl font-bold">Cup-Örs Sevkiyat</h1>
-                        <p className="text-muted-foreground">
-                            Ürünleri tartıp kalite kontrol onayı için sevkiyat kaydı oluşturun.
-                        </p>
+            {/* The main page content will be hidden by CSS during printing */}
+            <div className="non-printable">
+                <div className="flex flex-col gap-8">
+                    <div className="flex items-center justify-between">
+                        <div>
+                            <h1 className="text-3xl font-bold">Cup-Örs Sevkiyat</h1>
+                            <p className="text-muted-foreground">
+                                Ürünleri tartıp kalite kontrol onayı için sevkiyat kaydı oluşturun.
+                            </p>
+                        </div>
                     </div>
+
+                    {canSubmit && (
+                        <Card>
+                            <form onSubmit={handleSubmit}>
+                                <CardHeader>
+                                    <CardTitle>Yeni Sevkiyat Kaydı</CardTitle>
+                                    <CardDescription>
+                                        Ürün adı, lot numarası ve miktarını girerek kaydı onaya gönderin.
+                                    </CardDescription>
+                                </CardHeader>
+                                <CardContent className="grid md:grid-cols-3 gap-4">
+                                    <div className="space-y-2">
+                                        <Label htmlFor="productName">Ürün Adı</Label>
+                                        <Input
+                                            id="productName"
+                                            value={productName}
+                                            onChange={(e) => setProductName(e.target.value)}
+                                            placeholder="Örn: 9mm Cup"
+                                        />
+                                    </div>
+                                    <div className="space-y-2">
+                                        <Label htmlFor="lotNumber">Lot Numarası</Label>
+                                        <Input
+                                            id="lotNumber"
+                                            value={lotNumber}
+                                            onChange={(e) => setLotNumber(e.target.value)}
+                                            placeholder="Örn: LOT-2024-07"
+                                        />
+                                    </div>
+                                    <div className="space-y-2">
+                                        <Label htmlFor="quantity">Miktar (kg)</Label>
+                                        <Input
+                                            id="quantity"
+                                            type="number"
+                                            value={quantity}
+                                            onChange={(e) => setQuantity(e.target.value)}
+                                            placeholder="Örn: 150.5"
+                                        />
+                                    </div>
+                                </CardContent>
+                                <CardFooter>
+                                    <Button type="submit">Onaya Gönder</Button>
+                                </CardFooter>
+                            </form>
+                        </Card>
+                    )}
+
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Sevkiyat Geçmişi</CardTitle>
+                            <CardDescription>
+                                Tüm sevkiyat kayıtları ve onay durumları.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>Ürün Adı</TableHead>
+                                        <TableHead>Lot No.</TableHead>
+                                        <TableHead>Miktar (kg)</TableHead>
+                                        <TableHead>Operatör</TableHead>
+                                        <TableHead>Durum</TableHead>
+                                        <TableHead>K.K. Onaycısı</TableHead>
+                                        <TableHead>Kapsül Fab. Onaycısı</TableHead>
+                                        <TableHead>Notlar</TableHead>
+                                        <TableHead className="text-right">Eylemler</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {shipments.map((shipment) => {
+                                        const canEditReview = shipment.status !== 'Onay Bekliyor' && isSameDay(shipment.qcTimestamp, new Date());
+                                        const showActions = canReview && (shipment.status === 'Onay Bekliyor' || shipment.status === 'Kapsül Fabrikası Onayı Bekliyor' || canEditReview);
+                                        
+                                        return (
+                                        <TableRow key={shipment.id}>
+                                            <TableCell className="font-medium">{shipment.productName}</TableCell>
+                                            <TableCell>{shipment.lotNumber}</TableCell>
+                                            <TableCell>{shipment.quantity.toLocaleString('tr-TR')}</TableCell>
+                                            <TableCell>
+                                            <div>{shipment.operatorName}</div>
+                                            <div className="text-xs text-muted-foreground">{new Date(shipment.submissionTimestamp).toLocaleString('tr-TR')}</div>
+                                            </TableCell>
+                                            <TableCell>
+                                                <Badge variant={
+                                                    shipment.status === "Onaylandı" ? "default" :
+                                                    shipment.status === "Reddedildi" ? "destructive" :
+                                                    "secondary"
+                                                } className={cn({
+                                                    "bg-green-600 hover:bg-green-700 text-white": shipment.status === "Onaylandı",
+                                                    "bg-yellow-500 hover:bg-yellow-600 text-white": shipment.status === "Onay Bekliyor",
+                                                    "bg-blue-500 hover:bg-blue-600 text-white": shipment.status === "Kapsül Fabrikası Onayı Bekliyor",
+                                                })}>
+                                                    {shipment.status}
+                                                </Badge>
+                                            </TableCell>
+                                            <TableCell>
+                                            {shipment.qcTechnicianName || '—'}
+                                            {shipment.qcTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.qcTimestamp).toLocaleString('tr-TR')}</div>}
+                                            </TableCell>
+                                            <TableCell>
+                                                {shipment.capsuleFactoryApproverName || '—'}
+                                                {shipment.capsuleFactoryApprovalTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.capsuleFactoryApprovalTimestamp).toLocaleString('tr-TR')}</div>}
+                                            </TableCell>
+                                            <TableCell className="max-w-[200px] truncate" title={shipment.qcNotes || ''}>{shipment.qcNotes || '—'}</TableCell>
+                                            <TableCell className="text-right">
+                                            <div className="flex items-center justify-end gap-2">
+                                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleTriggerPrint(shipment)}>
+                                                    <Printer className="h-4 w-4" />
+                                                    <span className="sr-only">Yazdır</span>
+                                                </Button>
+                                                {showActions && (
+                                                    <DropdownMenu>
+                                                        <DropdownMenuTrigger asChild>
+                                                            <Button aria-haspopup="true" size="icon" variant="ghost" className="h-8 w-8">
+                                                                <MoreHorizontal className="h-4 w-4" />
+                                                                <span className="sr-only">Menüyü aç</span>
+                                                            </Button>
+                                                        </DropdownMenuTrigger>
+                                                        <DropdownMenuContent align="end">
+                                                            <DropdownMenuLabel>İşlemler</DropdownMenuLabel>
+                                                            <DropdownMenuItem onSelect={() => handleOpenReviewDialog(shipment, 'Onaylandı')}>
+                                                                Onayla
+                                                            </DropdownMenuItem>
+                                                            <DropdownMenuItem onSelect={() => handleOpenReviewDialog(shipment, 'Reddedildi')} className="text-destructive">
+                                                                Reddet
+                                                            </DropdownMenuItem>
+                                                        </DropdownMenuContent>
+                                                    </DropdownMenu>
+                                                )}
+                                            </div>
+                                            </TableCell>
+                                        </TableRow>
+                                    )})}
+                                </TableBody>
+                            </Table>
+                        </CardContent>
+                    </Card>
                 </div>
 
-                {canSubmit && (
-                    <Card>
-                        <form onSubmit={handleSubmit}>
-                            <CardHeader>
-                                <CardTitle>Yeni Sevkiyat Kaydı</CardTitle>
-                                <CardDescription>
-                                    Ürün adı, lot numarası ve miktarını girerek kaydı onaya gönderin.
-                                </CardDescription>
-                            </CardHeader>
-                            <CardContent className="grid md:grid-cols-3 gap-4">
-                                <div className="space-y-2">
-                                    <Label htmlFor="productName">Ürün Adı</Label>
-                                    <Input
-                                        id="productName"
-                                        value={productName}
-                                        onChange={(e) => setProductName(e.target.value)}
-                                        placeholder="Örn: 9mm Cup"
-                                    />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label htmlFor="lotNumber">Lot Numarası</Label>
-                                    <Input
-                                        id="lotNumber"
-                                        value={lotNumber}
-                                        onChange={(e) => setLotNumber(e.target.value)}
-                                        placeholder="Örn: LOT-2024-07"
-                                    />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label htmlFor="quantity">Miktar (kg)</Label>
-                                    <Input
-                                        id="quantity"
-                                        type="number"
-                                        value={quantity}
-                                        onChange={(e) => setQuantity(e.target.value)}
-                                        placeholder="Örn: 150.5"
-                                    />
-                                </div>
-                            </CardContent>
-                            <CardFooter>
-                                <Button type="submit">Onaya Gönder</Button>
-                            </CardFooter>
-                        </form>
-                    </Card>
-                )}
-
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Sevkiyat Geçmişi</CardTitle>
-                        <CardDescription>
-                            Tüm sevkiyat kayıtları ve onay durumları.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Ürün Adı</TableHead>
-                                    <TableHead>Lot No.</TableHead>
-                                    <TableHead>Miktar (kg)</TableHead>
-                                    <TableHead>Operatör</TableHead>
-                                    <TableHead>Durum</TableHead>
-                                    <TableHead>K.K. Onaycısı</TableHead>
-                                    <TableHead>Kapsül Fab. Onaycısı</TableHead>
-                                    <TableHead>Notlar</TableHead>
-                                    <TableHead className="text-right">Eylemler</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {shipments.map((shipment) => {
-                                    const canEditReview = shipment.status !== 'Onay Bekliyor' && isSameDay(shipment.qcTimestamp, new Date());
-                                    const showActions = canReview && (shipment.status === 'Onay Bekliyor' || shipment.status === 'Kapsül Fabrikası Onayı Bekliyor' || canEditReview);
-                                    
-                                    return (
-                                    <TableRow key={shipment.id}>
-                                        <TableCell className="font-medium">{shipment.productName}</TableCell>
-                                        <TableCell>{shipment.lotNumber}</TableCell>
-                                        <TableCell>{shipment.quantity.toLocaleString('tr-TR')}</TableCell>
-                                        <TableCell>
-                                          <div>{shipment.operatorName}</div>
-                                          <div className="text-xs text-muted-foreground">{new Date(shipment.submissionTimestamp).toLocaleString('tr-TR')}</div>
-                                        </TableCell>
-                                        <TableCell>
-                                            <Badge variant={
-                                                shipment.status === "Onaylandı" ? "default" :
-                                                shipment.status === "Reddedildi" ? "destructive" :
-                                                "secondary"
-                                            } className={cn({
-                                                "bg-green-600 hover:bg-green-700 text-white": shipment.status === "Onaylandı",
-                                                "bg-yellow-500 hover:bg-yellow-600 text-white": shipment.status === "Onay Bekliyor",
-                                                "bg-blue-500 hover:bg-blue-600 text-white": shipment.status === "Kapsül Fabrikası Onayı Bekliyor",
-                                            })}>
-                                                {shipment.status}
-                                            </Badge>
-                                        </TableCell>
-                                        <TableCell>
-                                          {shipment.qcTechnicianName || '—'}
-                                          {shipment.qcTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.qcTimestamp).toLocaleString('tr-TR')}</div>}
-                                        </TableCell>
-                                        <TableCell>
-                                            {shipment.capsuleFactoryApproverName || '—'}
-                                            {shipment.capsuleFactoryApprovalTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.capsuleFactoryApprovalTimestamp).toLocaleString('tr-TR')}</div>}
-                                        </TableCell>
-                                        <TableCell className="max-w-[200px] truncate" title={shipment.qcNotes || ''}>{shipment.qcNotes || '—'}</TableCell>
-                                        <TableCell className="text-right">
-                                          <div className="flex items-center justify-end gap-2">
-                                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleTriggerPrint(shipment)}>
-                                                <Printer className="h-4 w-4" />
-                                                <span className="sr-only">Yazdır</span>
-                                            </Button>
-                                            {showActions && (
-                                                <DropdownMenu>
-                                                    <DropdownMenuTrigger asChild>
-                                                        <Button aria-haspopup="true" size="icon" variant="ghost" className="h-8 w-8">
-                                                            <MoreHorizontal className="h-4 w-4" />
-                                                            <span className="sr-only">Menüyü aç</span>
-                                                        </Button>
-                                                    </DropdownMenuTrigger>
-                                                    <DropdownMenuContent align="end">
-                                                        <DropdownMenuLabel>İşlemler</DropdownMenuLabel>
-                                                        <DropdownMenuItem onSelect={() => handleOpenReviewDialog(shipment, 'Onaylandı')}>
-                                                            Onayla
-                                                        </DropdownMenuItem>
-                                                        <DropdownMenuItem onSelect={() => handleOpenReviewDialog(shipment, 'Reddedildi')} className="text-destructive">
-                                                            Reddet
-                                                        </DropdownMenuItem>
-                                                    </DropdownMenuContent>
-                                                </DropdownMenu>
-                                            )}
-                                          </div>
-                                        </TableCell>
-                                    </TableRow>
-                                )})}
-                            </TableBody>
-                        </Table>
-                    </CardContent>
-                </Card>
+                <Dialog open={isReviewDialogOpen} onOpenChange={setReviewDialogOpen}>
+                    <DialogContent>
+                        <DialogHeader>
+                            <DialogTitle>{getDialogTitle()}</DialogTitle>
+                            <DialogDescription>
+                                <b>Ürün:</b> {selectedShipment?.productName} <br />
+                                <b>Lot No:</b> {selectedShipment?.lotNumber} <br />
+                                <b>Miktar:</b> {selectedShipment?.quantity} kg <br />
+                                <b>Operatör:</b> {selectedShipment?.operatorName}
+                            </DialogDescription>
+                        </DialogHeader>
+                        <div className="py-4">
+                            <Label htmlFor="qcNotes">
+                                Açıklamalar {reviewDecision === 'Reddedildi' && <span className="text-red-500">* (Zorunlu)</span>}
+                            </Label>
+                            <Textarea
+                                id="qcNotes"
+                                value={qcNotes}
+                                onChange={(e) => setQcNotes(e.target.value)}
+                                placeholder={reviewDecision === 'Reddedildi' ? 'Reddetme nedenini buraya yazın...' : 'İsteğe bağlı notlar...'}
+                                rows={4}
+                            />
+                        </div>
+                        <DialogFooter>
+                            <Button variant="outline" onClick={() => setReviewDialogOpen(false)}>İptal</Button>
+                            <Button onClick={handleConfirmReview}>Kaydet</Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
             </div>
 
-            <Dialog open={isReviewDialogOpen} onOpenChange={setReviewDialogOpen}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>{getDialogTitle()}</DialogTitle>
-                        <DialogDescription>
-                            <b>Ürün:</b> {selectedShipment?.productName} <br />
-                            <b>Lot No:</b> {selectedShipment?.lotNumber} <br />
-                            <b>Miktar:</b> {selectedShipment?.quantity} kg <br />
-                            <b>Operatör:</b> {selectedShipment?.operatorName}
-                        </DialogDescription>
-                    </DialogHeader>
-                    <div className="py-4">
-                        <Label htmlFor="qcNotes">
-                            Açıklamalar {reviewDecision === 'Reddedildi' && <span className="text-red-500">* (Zorunlu)</span>}
-                        </Label>
-                        <Textarea
-                            id="qcNotes"
-                            value={qcNotes}
-                            onChange={(e) => setQcNotes(e.target.value)}
-                            placeholder={reviewDecision === 'Reddedildi' ? 'Reddetme nedenini buraya yazın...' : 'İsteğe bağlı notlar...'}
-                            rows={4}
-                        />
-                    </div>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setReviewDialogOpen(false)}>İptal</Button>
-                        <Button onClick={handleConfirmReview}>Kaydet</Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-
-            <div className="absolute -left-full top-0">
-              {shipmentToPrint && <PrintTicket ref={printComponentRef} shipment={shipmentToPrint} />}
+            {/* This section is only for printing */}
+            <div className="printable-area">
+              {shipmentToPrint && <PrintTicket shipment={shipmentToPrint} />}
             </div>
         </>
     )
