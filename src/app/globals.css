@@ -113,6 +113,6 @@ body {
   }
   @page {
     size: 100mm 70mm;
-    margin: 5mm;
+    margin: 0;
   }
 }

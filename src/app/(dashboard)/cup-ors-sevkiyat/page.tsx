@@ -56,10 +56,18 @@ const isSameDay = (dateString: string | null, otherDate: Date) => {
 
 const PrintTicket = ({ shipment }: { shipment: Shipment }) => {
     // This component is styled to look good on a 100x70mm label.
-    // The actual size is controlled by @page rule in globals.css.
+    // The size is controlled by the @page rule in globals.css.
     return (
-        <div className="p-4 w-full h-full font-sans text-black bg-white">
-            <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-sm">
+        <div 
+          className="font-sans text-black bg-white flex flex-col justify-center" 
+          style={{
+            width: '100mm',
+            height: '70mm',
+            padding: '5mm',
+            boxSizing: 'border-box'
+          }}
+        >
+            <div className="grid grid-cols-2 gap-x-2 gap-y-1" style={{ fontSize: '10pt' }}>
                 <span className="font-bold">Ürün Adı:</span>
                 <span>{shipment.productName}</span>
 
