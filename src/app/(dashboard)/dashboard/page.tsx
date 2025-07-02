@@ -2,224 +2,161 @@
 "use client"
 
 import * as React from "react"
-import { Cog, BarChart3, FileText, PiggyBank } from "lucide-react"
-import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis } from "recharts"
-import { useStore } from "@/lib/store"
-
+import { useStore, type Machine, type Malfunction, type Downtime } from "@/lib/store"
 import {
   Card,
-  CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
+import { Badge } from "@/components/ui/badge"
+import { cn } from "@/lib/utils"
 
-const monthNames = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
+type MachineStatus = 'Aktif' | 'Arızalı' | 'Planlı Duruş';
 
-const initialChartData = monthNames.map(name => ({ name, total: 0 }));
+const getMachineStatus = (
+    machineName: string, 
+    openMalfunctions: Map<string, Malfunction[]>, 
+    openDowntimes: Map<string, Downtime[]>
+): MachineStatus => {
+    if (openMalfunctions.has(machineName)) {
+        return 'Arızalı';
+    }
+    if (openDowntimes.has(machineName)) {
+        return 'Planlı Duruş';
+    }
+    return 'Aktif';
+};
+
+const statusConfig: Record<MachineStatus, { color: string; textColor: string; label: string }> = {
+    'Aktif': { color: 'bg-green-500', textColor: 'text-white', label: 'Aktif' },
+    'Arızalı': { color: 'bg-red-600', textColor: 'text-white', label: 'Arızalı' },
+    'Planlı Duruş': { color: 'bg-orange-500', textColor: 'text-white', label: 'Planlı Duruş' },
+};
+
 
 export default function DashboardPage() {
-  const { machines, malfunctions, productionEntries } = useStore();
-  const machinesByName = React.useMemo(() => new Map(machines.map(m => [m.name, m])), [machines]);
+  const { machines, malfunctions, downtimes, departments, hats, categories } = useStore();
 
-  const { totalPrimary, totalOthers } = React.useMemo(() => {
-    return productionEntries.reduce((acc, entry) => {
-        const machine = machinesByName.get(entry.machine);
-        if (!machine || !machine.outputTypes || machine.outputTypes.length === 0) return acc;
-        
-        const primaryMetricName = machine.outputTypes[0];
-        acc.totalPrimary += entry.metrics[primaryMetricName] || 0;
-
-        machine.outputTypes.slice(1).forEach(metricName => {
-            acc.totalOthers += entry.metrics[metricName] || 0;
-        });
-        
-        return acc;
-    }, { totalPrimary: 0, totalOthers: 0 });
-  }, [productionEntries, machinesByName]);
-
-  const efficiencyRate = React.useMemo(() => {
-    const primaryMachineOutputType = machines.length > 0 && machines[0].outputTypes ? machines[0].outputTypes[0] : "";
-    
-    // Heuristic to decide calculation model. We assume if the first machine's primary output is "üretim", it's a subtractive model for the whole dashboard. This is a simplification.
-    // A more robust solution would be to calculate efficiency per machine type and then average, but for a general dashboard card, this is a reasonable approach.
-    if (primaryMachineOutputType.toLowerCase().includes('üretim')) {
-        // Subtractive model
-        const netProduction = totalPrimary - totalOthers;
-        if (totalPrimary === 0) return 0;
-        return (netProduction / totalPrimary) * 100;
-    } else {
-        // Component model
-        const total = totalPrimary + totalOthers;
-        if (total === 0) return 0;
-        return (totalPrimary / total) * 100;
-    }
-  }, [totalPrimary, totalOthers, machines]);
-
-
-  const chartData = React.useMemo(() => {
-    const monthlyData = [...initialChartData].map(item => ({...item}));
-
-    productionEntries.forEach(entry => {
-      try {
-        const dateParts = entry.timestamp.split(' ')[0].split('.');
-        if (dateParts.length === 3) {
-            const month = parseInt(dateParts[1], 10) - 1;
-            if (month >= 0 && month < 12) {
-              const machine = machinesByName.get(entry.machine);
-              const primaryMetricName = machine?.outputTypes?.[0] || "Üretilen Adet";
-              monthlyData[month].total += entry.metrics[primaryMetricName] || 0;
-            }
+  const openMalfunctionsByMachine = React.useMemo(() => {
+    const map = new Map<string, Malfunction[]>();
+    malfunctions.filter(m => m.status === 'Açık').forEach(m => {
+        if (!map.has(m.machine)) {
+            map.set(m.machine, []);
         }
-      } catch (e) {
-        console.error("Error parsing date for chart:", entry.timestamp);
-      }
+        map.get(m.machine)!.push(m);
+    });
+    return map;
+  }, [malfunctions]);
+
+  const openDowntimesByMachine = React.useMemo(() => {
+    const map = new Map<string, Downtime[]>();
+    downtimes.filter(d => d.status === 'Açık').forEach(d => {
+        if (!map.has(d.machine)) {
+            map.set(d.machine, []);
+        }
+        map.get(d.machine)!.push(d);
+    });
+    return map;
+  }, [downtimes]);
+
+  const groupedMachines = React.useMemo(() => {
+    const groups: { [key: string]: { [key: string]: { [key: string]: Machine[] } } } = {};
+    
+    categories.forEach(cat => {
+        groups[cat.name] = {};
     });
 
-    return monthlyData;
-  }, [productionEntries, machinesByName]);
+    hats.forEach(hat => {
+        if (groups[hat.category]) {
+            if (!groups[hat.category][hat.name]) {
+                groups[hat.category][hat.name] = {};
+            }
+        }
+    });
 
+    departments.forEach(dep => {
+        const hat = hats.find(h => h.name === dep.hat);
+        if (hat && groups[hat.category]?.[hat.name]) {
+             if (!groups[hat.category][hat.name][dep.name]) {
+                groups[hat.category][hat.name][dep.name] = [];
+            }
+        }
+    });
 
-  const totalMachines = machines.length;
-  const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
-  const malfunctioningMachineNames = new Set(openMalfunctions.map(m => m.machine));
-  const activeMachinesCount = totalMachines - malfunctioningMachineNames.size;
-  
-  const recentEntries = productionEntries.slice(0, 4);
+    machines.forEach(machine => {
+        const machineDepartment = departments.find(d => d.name === machine.department);
+        if (machineDepartment) {
+            const machineHat = hats.find(h => h.name === machineDepartment.hat);
+            if (machineHat && groups[machineHat.category]?.[machineHat.name]?.[machine.department]) {
+                groups[machineHat.category][machineHat.name][machine.department].push(machine);
+            }
+        }
+    });
+    
+    return groups;
+  }, [machines, departments, hats, categories]);
 
   return (
     <div className="flex flex-col gap-8">
        <div>
-        <h1 className="text-3xl font-bold">Gösterge Paneli</h1>
-        <p className="text-muted-foreground">Üretim verilerinize genel bir bakış.</p>
+        <h1 className="text-3xl font-bold">Makine Durum Paneli</h1>
+        <p className="text-muted-foreground">Tüm makinelerin anlık durumunu izleyin.</p>
       </div>
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">
-              Toplam Birincil Üretim
-            </CardTitle>
-            <PiggyBank className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{totalPrimary.toLocaleString('tr-TR')} Adet</div>
-            <p className="text-xs text-muted-foreground">
-              Tüm zamanlar
-            </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Aktif Makineler</CardTitle>
-            <Cog className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{activeMachinesCount} / {totalMachines}</div>
-            <p className="text-xs text-muted-foreground">
-              {malfunctioningMachineNames.size} makinede açık arıza var
-            </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Genel Verimlilik Oranı</CardTitle>
-            <BarChart3 className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{efficiencyRate.toFixed(1)}%</div>
-            <p className="text-xs text-muted-foreground">
-             (Net Sağlam / Toplam)
-            </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Açık Arıza Kayıtları</CardTitle>
-            <FileText className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{openMalfunctions.length}</div>
-            <p className="text-xs text-muted-foreground">
-              Müdahale bekleyen kayıtlar
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-      <div className="grid gap-4 lg:grid-cols-7">
-        <Card className="lg:col-span-4">
-          <CardHeader>
-            <CardTitle>Aylık Üretim Grafiği</CardTitle>
-          </CardHeader>
-          <CardContent className="pl-2">
-            <ResponsiveContainer width="100%" height={350}>
-              <BarChart data={chartData}>
-                <XAxis
-                  dataKey="name"
-                  stroke="hsl(var(--muted-foreground))"
-                  fontSize={12}
-                  tickLine={false}
-                  axisLine={false}
-                />
-                <YAxis
-                  stroke="hsl(var(--muted-foreground))"
-                  fontSize={12}
-                  tickLine={false}
-                  axisLine={false}
-                  tickFormatter={(value) => `${value.toLocaleString('tr-TR')}`}
-                />
-                <Bar dataKey="total" name="Birincil Üretim" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-        <Card className="lg:col-span-3">
-          <CardHeader>
-            <CardTitle>Son Veri Girişleri</CardTitle>
-            <CardDescription>
-              Sisteme girilmiş en son {recentEntries.length} kayıt.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Makine</TableHead>
-                  <TableHead className="text-right">Veri</TableHead>
-                  <TableHead className="text-right">Tarih</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {recentEntries.map((entry) => (
-                    <TableRow key={entry.id}>
-                    <TableCell>
-                        <div className="font-medium">{entry.machine}</div>
-                        <div className="text-sm text-muted-foreground">
-                        Operatör: {entry.operator}
-                        </div>
-                    </TableCell>
-                    <TableCell className="text-right text-xs">
-                      {Object.entries(entry.metrics).map(([key, value]) => (
-                          <div key={key}>
-                            <span className="text-muted-foreground">{key}:</span> {value.toLocaleString('tr-TR')}
-                          </div>
-                      ))}
-                    </TableCell>
-                    <TableCell className="text-right">{entry.timestamp.split(' ')[0]}</TableCell>
-                    </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-      </div>
+      
+       <Accordion type="multiple" defaultValue={categories.map(c => c.name)} className="w-full space-y-6">
+            {Object.entries(groupedMachines).map(([categoryName, hatList]) => (
+                <AccordionItem value={categoryName} key={categoryName} className="border-none bg-card rounded-lg shadow-sm">
+                    <AccordionTrigger className="text-2xl font-bold p-4 hover:no-underline flex-grow text-left">
+                        {categoryName.toUpperCase()}
+                    </AccordionTrigger>
+                     <AccordionContent className="pt-0 pb-4 px-4 space-y-4">
+                      {Object.keys(hatList).length > 0 ? (
+                        <Accordion type="multiple" defaultValue={Object.keys(hatList)} className="w-full space-y-4">
+                            {Object.entries(hatList).map(([hatName, departmentList]) => (
+                                <AccordionItem value={hatName} key={hatName} className="border rounded-md bg-muted/20">
+                                    <AccordionTrigger className="px-6 py-4 text-xl font-semibold hover:no-underline flex-grow">
+                                        {hatName}
+                                    </AccordionTrigger>
+                                    <AccordionContent className="px-4 pb-4 space-y-4 border-t bg-card">
+                                        {Object.keys(departmentList).length > 0 ? (
+                                            Object.entries(departmentList).map(([departmentName, machineList]) => (
+                                               <div key={departmentName}>
+                                                   <h4 className="text-lg font-semibold my-4">{departmentName}</h4>
+                                                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+                                                       {machineList.map(machine => {
+                                                           const status = getMachineStatus(machine.name, openMalfunctionsByMachine, openDowntimesByMachine);
+                                                           const config = statusConfig[status];
+                                                           return (
+                                                                <Card key={machine.id} className="flex flex-col">
+                                                                    <CardHeader className="flex-row items-center justify-between p-3">
+                                                                        <CardTitle className="text-base font-medium">{machine.name}</CardTitle>
+                                                                        <Badge className={cn("text-xs", config.color, config.textColor)}>{config.label}</Badge>
+                                                                    </CardHeader>
+                                                                </Card>
+                                                           )
+                                                       })}
+                                                   </div>
+                                               </div>
+                                            ))
+                                        ) : (
+                                            <div className="px-2 py-4 text-sm text-center text-muted-foreground">
+                                                Bu hatta henüz bölüm eklenmedi.
+                                            </div>
+                                        )}
+                                    </AccordionContent>
+                                </AccordionItem>
+                            ))}
+                        </Accordion>
+                         ) : (
+                            <div className="px-2 py-4 text-sm text-center text-muted-foreground">
+                                Bu kategoriye henüz hat eklenmedi.
+                            </div>
+                         )}
+                  </AccordionContent>
+                </AccordionItem>
+            ))}
+        </Accordion>
     </div>
   )
 }

@@ -21,6 +21,7 @@ import {
   type Category as CategoryType,
   type Announcement as AnnouncementType,
   type Shipment as ShipmentType,
+  type Downtime as DowntimeType,
 } from '@/lib/data';
 import {
   getItems,
@@ -46,11 +47,13 @@ export type Hat = HatType;
 export type Category = CategoryType;
 export type Announcement = AnnouncementType;
 export type Shipment = ShipmentType;
+export type Downtime = DowntimeType;
 
 
 // Store context
 type StoreState = {
   malfunctions: Malfunction[];
+  downtimes: Downtime[];
   workOrders: WorkOrder[];
   productionEntries: ProductionEntry[];
   machines: Machine[];
@@ -75,6 +78,9 @@ type StoreActions = {
   updateMalfunction: (id: string, updates: Partial<Omit<Malfunction, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => Promise<void>;
   updateMalfunctionStatus: (id: string, status: 'Açık' | 'Kapalı') => Promise<void>;
   deleteMalfunction: (malfunctionId: string) => Promise<void>;
+  addDowntime: (newDowntimeData: Omit<Downtime, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => Promise<void>;
+  updateDowntimeStatus: (id: string, status: 'Açık' | 'Kapalı') => Promise<void>;
+  deleteDowntime: (downtimeId: string) => Promise<void>;
   addWorkOrder: (newOrderData: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status'>) => Promise<void>;
   updateWorkOrderStatus: (orderId: string, status: WorkOrder['status']) => Promise<void>;
   addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'>) => Promise<void>;
@@ -132,6 +138,7 @@ const recalculateMachineStatuses = (machines: Machine[], malfunctions: Malfuncti
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = React.useState<StoreState>({
     malfunctions: [],
+    downtimes: [],
     workOrders: [],
     productionEntries: [],
     machines: [],
@@ -205,6 +212,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           
           const [
             loadedMalfunctions,
+            loadedDowntimes,
             loadedWorkOrders,
             rawProductionEntries,
             loadedMachines,
@@ -216,6 +224,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             loadedShipments,
           ] = await Promise.all([
             getItems<Malfunction>('malfunctions'),
+            getItems<Downtime>('downtimes'),
             getItems<WorkOrder>('workOrders'),
             getItems<any>('productionEntries'), // Load as 'any' for migration
             getItems<Machine>('machines'),
@@ -248,7 +257,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
           const sortedAnnouncements = loadedAnnouncements.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
           const sortedShipments = loadedShipments.sort((a, b) => new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime());
-
           
           const finalMachines = recalculateMachineStatuses(loadedMachines, loadedMalfunctions);
 
@@ -257,6 +265,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             currentUser: userProfile,
             loggedInUserEmail: authUser.email,
             malfunctions: loadedMalfunctions.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime()),
+            downtimes: loadedDowntimes.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime()),
             workOrders: loadedWorkOrders,
             productionEntries: sortedProductionEntries,
             machines: finalMachines,
@@ -275,6 +284,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             currentUser: null,
             loggedInUserEmail: null,
             malfunctions: [],
+            downtimes: [],
             workOrders: [],
             productionEntries: [],
             machines: [],
@@ -296,6 +306,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             currentUser: null,
             loggedInUserEmail: null,
             malfunctions: [],
+            downtimes: [],
             workOrders: [],
             productionEntries: [],
             machines: [],
@@ -388,6 +399,40 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             machines: updatedMachines,
           };
         });
+    };
+
+    const addDowntime = async (data: Omit<Downtime, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
+      const currentUser = state.currentUser;
+      if (!currentUser) throw new Error("User not logged in");
+      const newDowntimeData = {
+        ...data,
+        openDate: new Date().toLocaleString('tr-TR'),
+        reporter: currentUser.name,
+        status: 'Açık' as 'Açık',
+        closeDate: null,
+      };
+      const newDowntime = await addItem<Downtime>('downtimes', newDowntimeData);
+      setState(prev => ({
+        ...prev,
+        downtimes: [newDowntime, ...prev.downtimes].sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime()),
+      }));
+    };
+
+    const updateDowntimeStatus = async (id: string, status: 'Açık' | 'Kapalı') => {
+      const updates = { status, closeDate: status === 'Kapalı' ? new Date().toLocaleString('tr-TR') : null };
+      await updateItem('downtimes', id, updates);
+      setState(prev => ({
+          ...prev,
+          downtimes: prev.downtimes.map(d => d.id === id ? { ...d, ...updates } : d),
+      }));
+    };
+  
+    const deleteDowntime = async (downtimeId: string) => {
+        await deleteItem('downtimes', downtimeId);
+        setState(prev => ({
+          ...prev,
+          downtimes: prev.downtimes.filter(d => d.id !== downtimeId),
+        }));
     };
     
     const addWorkOrder = async (data: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status'>) => {
@@ -859,6 +904,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       updateMalfunction,
       updateMalfunctionStatus,
       deleteMalfunction,
+      addDowntime,
+      updateDowntimeStatus,
+      deleteDowntime,
       addWorkOrder,
       updateWorkOrderStatus,
       addProductionEntry,

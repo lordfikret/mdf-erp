@@ -95,6 +95,16 @@ export type Malfunction = {
     closeDate: string | null;
 };
 
+export type Downtime = {
+    id: string;
+    machine: string;
+    description: string;
+    reporter: string;
+    status: "Açık" | "Kapalı";
+    openDate: string;
+    closeDate: string | null;
+};
+
 export type WorkOrder = { 
     id: string; 
     id_custom: string;

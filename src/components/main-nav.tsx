@@ -16,6 +16,7 @@ import {
   ClipboardPlus,
   Megaphone,
   Truck,
+  Tool,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton } from "@/components/ui/sidebar";
@@ -51,6 +52,11 @@ const allLinks = [
     name: "Arıza Yönetimi",
     href: "/maintenance",
     icon: Wrench,
+  },
+  {
+    name: "Duruş Bakım",
+    href: "/durus-bakim",
+    icon: Tool,
   },
   {
     name: "Raporlar",
