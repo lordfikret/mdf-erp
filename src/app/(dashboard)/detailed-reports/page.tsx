@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -49,9 +50,16 @@ export default function DetailedReportsPage() {
   const [columnVisibility, setColumnVisibility] = React.useState<Record<string, boolean>>({
       id: false,
       department: true,
-      metrics: false,
   });
   const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 15 });
+
+  const allMetricKeys = React.useMemo(() => {
+    const keys = new Set<string>();
+    machines.forEach(machine => {
+        machine.outputTypes?.forEach(key => keys.add(key));
+    });
+    return Array.from(keys);
+  }, [machines]);
 
   // Memoize data processing
   const data = React.useMemo((): DetailedReportRow[] => {
@@ -113,8 +121,17 @@ export default function DetailedReportsPage() {
     if (sorting.length > 0) {
       const sortConfig = sorting[0];
       sorted.sort((a, b) => {
-        let valA = (a as any)[sortConfig.id];
-        let valB = (b as any)[sortConfig.id];
+        let valA: any;
+        let valB: any;
+
+        const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency'];
+        if (baseFields.includes(sortConfig.id)) {
+            valA = (a as any)[sortConfig.id];
+            valB = (b as any)[sortConfig.id];
+        } else {
+            valA = a.metrics[sortConfig.id] || 0;
+            valB = b.metrics[sortConfig.id] || 0;
+        }
 
         // Handle date sorting for timestamp
         if (sortConfig.id === 'timestamp') {
@@ -158,14 +175,26 @@ export default function DetailedReportsPage() {
       return sort.desc ? <ChevronDown className="ml-2 h-4 w-4" /> : <ChevronUp className="ml-2 h-4 w-4" />;
   }
 
-  const columns = [
-    { id: 'timestamp', header: 'Tarih' },
-    { id: 'machine', header: 'Makine' },
-    { id: 'department', header: 'Bölüm' },
-    { id: 'operator', header: 'Operatör' },
-    { id: 'netProduction', header: 'Net Sağlam' },
-    { id: 'efficiency', header: 'Verimlilik (%)' },
-  ];
+  const columns = React.useMemo(() => {
+    const baseColumns = [
+      { id: 'timestamp', header: 'Tarih' },
+      { id: 'machine', header: 'Makine' },
+      { id: 'department', header: 'Bölüm' },
+      { id: 'operator', header: 'Operatör' },
+    ];
+
+    const metricColumns = allMetricKeys.map(key => ({
+        id: key,
+        header: key,
+    }));
+
+    const calculatedColumns = [
+      { id: 'netProduction', header: 'Net Sağlam' },
+      { id: 'efficiency', header: 'Verimlilik (%)' },
+    ];
+
+    return [...baseColumns, ...metricColumns, ...calculatedColumns];
+  }, [allMetricKeys]);
 
   return (
     <div className="flex flex-col gap-8">
@@ -243,7 +272,16 @@ export default function DetailedReportsPage() {
                         <TableRow key={row.id}>
                             {columns.map(column => {
                                 if (columnVisibility[column.id] === false) return null;
-                                let cellContent: any = (row as any)[column.id];
+                                
+                                let cellContent: any;
+                                const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency'];
+                                if (baseFields.includes(column.id)) {
+                                    cellContent = (row as any)[column.id];
+                                } else {
+                                    // Assumes it's a metric column
+                                    cellContent = row.metrics[column.id] || 0;
+                                }
+
                                 if (column.id === 'efficiency') {
                                     cellContent = `${cellContent.toFixed(1)}%`;
                                 } else if (typeof cellContent === 'number') {
