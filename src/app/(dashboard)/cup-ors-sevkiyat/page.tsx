@@ -3,6 +3,7 @@
 
 import * as React from "react"
 import { useStore, type Shipment } from "@/lib/store"
+import { useReactToPrint } from 'react-to-print';
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -21,7 +22,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal } from "lucide-react"
+import { MoreHorizontal, Printer } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -55,6 +56,21 @@ const isSameDay = (dateString: string | null, otherDate: Date) => {
     }
 };
 
+const PrintTicket = React.forwardRef(({ shipment }: { shipment: Shipment }, ref: React.Ref<HTMLDivElement>) => {
+    return (
+        <div ref={ref} className="p-4 border border-black w-[350px] font-sans text-black bg-white">
+             <h2 className="text-center font-bold text-lg mb-4">SEVKİYAT ETİKETİ</h2>
+             <p><span className="font-bold">Ürün Adı:</span> {shipment.productName}</p>
+             <p><span className="font-bold">Lot No:</span> {shipment.lotNumber}</p>
+             <p><span className="font-bold">Miktar:</span> {shipment.quantity.toLocaleString('tr-TR')} kg</p>
+             <p><span className="font-bold">Operatör:</span> {shipment.operatorName}</p>
+             <p><span className="font-bold">Tarih:</span> {new Date(shipment.submissionTimestamp).toLocaleDateString('tr-TR')}</p>
+        </div>
+    );
+});
+PrintTicket.displayName = "PrintTicket";
+
+
 export default function SevkiyatPage() {
     const { shipments, addShipment, reviewShipment, currentUser } = useStore()
     const { toast } = useToast()
@@ -69,6 +85,21 @@ export default function SevkiyatPage() {
     const [selectedShipment, setSelectedShipment] = React.useState<Shipment | null>(null)
     const [qcNotes, setQcNotes] = React.useState("")
     const [reviewDecision, setReviewDecision] = React.useState<'Onaylandı' | 'Reddedildi' | null>(null)
+    
+    // Print state
+    const printComponentRef = React.useRef(null);
+    const [shipmentToPrint, setShipmentToPrint] = React.useState<Shipment | null>(null);
+
+    const handlePrint = useReactToPrint({
+      content: () => printComponentRef.current,
+      onAfterPrint: () => setShipmentToPrint(null),
+    });
+
+    React.useEffect(() => {
+        if (shipmentToPrint) {
+            handlePrint();
+        }
+    }, [shipmentToPrint, handlePrint]);
 
     const canSubmit = currentUser?.role === 'Operatör' || currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici'
     const canReview = currentUser?.role === 'Kalite Kontrol Teknisyeni' || currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici'
@@ -106,6 +137,15 @@ export default function SevkiyatPage() {
         await reviewShipment(selectedShipment.id, reviewDecision, qcNotes)
         setReviewDialogOpen(false)
         toast({ title: "Başarılı", description: "Kayıt başarıyla güncellendi." })
+    }
+
+    const getDialogTitle = () => {
+      if (!selectedShipment) return "";
+      const base = `Onay Formu (${reviewDecision})`;
+      if (selectedShipment.status === 'Kapsül Fabrikası Onayı Bekliyor') {
+        return `Kapsül Fabrikası ${base}`;
+      }
+      return `Sevkiyat ${base}`;
     }
 
     return (
@@ -181,62 +221,76 @@ export default function SevkiyatPage() {
                                     <TableHead>Lot No.</TableHead>
                                     <TableHead>Miktar (kg)</TableHead>
                                     <TableHead>Operatör</TableHead>
-                                    <TableHead>Gönderim Tarihi</TableHead>
                                     <TableHead>Durum</TableHead>
-                                    <TableHead>Kalite Kontrolcü</TableHead>
-                                    <TableHead>Onay Tarihi</TableHead>
-                                    <TableHead>K.K. Notu</TableHead>
-                                    {canReview && <TableHead className="text-right">Eylemler</TableHead>}
+                                    <TableHead>K.K. Onaycısı</TableHead>
+                                    <TableHead>Kapsül Fab. Onaycısı</TableHead>
+                                    <TableHead>Notlar</TableHead>
+                                    <TableHead className="text-right">Eylemler</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {shipments.map((shipment) => {
                                     const canEditReview = shipment.status !== 'Onay Bekliyor' && isSameDay(shipment.qcTimestamp, new Date());
+                                    const showActions = canReview && (shipment.status === 'Onay Bekliyor' || shipment.status === 'Kapsül Fabrikası Onayı Bekliyor' || canEditReview);
+                                    
                                     return (
                                     <TableRow key={shipment.id}>
                                         <TableCell className="font-medium">{shipment.productName}</TableCell>
                                         <TableCell>{shipment.lotNumber}</TableCell>
                                         <TableCell>{shipment.quantity.toLocaleString('tr-TR')}</TableCell>
-                                        <TableCell>{shipment.operatorName}</TableCell>
-                                        <TableCell>{new Date(shipment.submissionTimestamp).toLocaleString('tr-TR')}</TableCell>
+                                        <TableCell>
+                                          <div>{shipment.operatorName}</div>
+                                          <div className="text-xs text-muted-foreground">{new Date(shipment.submissionTimestamp).toLocaleString('tr-TR')}</div>
+                                        </TableCell>
                                         <TableCell>
                                             <Badge variant={
                                                 shipment.status === "Onaylandı" ? "default" :
                                                 shipment.status === "Reddedildi" ? "destructive" :
                                                 "secondary"
                                             } className={cn({
-                                                "bg-green-600 hover:bg-green-700": shipment.status === "Onaylandı",
-                                                "bg-yellow-500 hover:bg-yellow-600": shipment.status === "Onay Bekliyor",
+                                                "bg-green-600 hover:bg-green-700 text-white": shipment.status === "Onaylandı",
+                                                "bg-yellow-500 hover:bg-yellow-600 text-white": shipment.status === "Onay Bekliyor",
+                                                "bg-blue-500 hover:bg-blue-600 text-white": shipment.status === "Kapsül Fabrikası Onayı Bekliyor",
                                             })}>
                                                 {shipment.status}
                                             </Badge>
                                         </TableCell>
-                                        <TableCell>{shipment.qcTechnicianName || '—'}</TableCell>
-                                        <TableCell>{shipment.qcTimestamp ? new Date(shipment.qcTimestamp).toLocaleString('tr-TR') : '—'}</TableCell>
+                                        <TableCell>
+                                          {shipment.qcTechnicianName || '—'}
+                                          {shipment.qcTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.qcTimestamp).toLocaleString('tr-TR')}</div>}
+                                        </TableCell>
+                                        <TableCell>
+                                            {shipment.capsuleFactoryApproverName || '—'}
+                                            {shipment.capsuleFactoryApprovalTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.capsuleFactoryApprovalTimestamp).toLocaleString('tr-TR')}</div>}
+                                        </TableCell>
                                         <TableCell className="max-w-[200px] truncate" title={shipment.qcNotes || ''}>{shipment.qcNotes || '—'}</TableCell>
-                                        {canReview && (
-                                            <TableCell className="text-right">
-                                                {(shipment.status === 'Onay Bekliyor' || canEditReview) && (
-                                                    <DropdownMenu>
-                                                        <DropdownMenuTrigger asChild>
-                                                            <Button aria-haspopup="true" size="icon" variant="ghost">
-                                                                <MoreHorizontal className="h-4 w-4" />
-                                                                <span className="sr-only">Menüyü aç</span>
-                                                            </Button>
-                                                        </DropdownMenuTrigger>
-                                                        <DropdownMenuContent align="end">
-                                                            <DropdownMenuLabel>İşlemler</DropdownMenuLabel>
-                                                            <DropdownMenuItem onSelect={() => handleOpenReviewDialog(shipment, 'Onaylandı')}>
-                                                                Onayla
-                                                            </DropdownMenuItem>
-                                                            <DropdownMenuItem onSelect={() => handleOpenReviewDialog(shipment, 'Reddedildi')} className="text-destructive">
-                                                                Reddet
-                                                            </DropdownMenuItem>
-                                                        </DropdownMenuContent>
-                                                    </DropdownMenu>
-                                                )}
-                                            </TableCell>
-                                        )}
+                                        <TableCell className="text-right">
+                                          <div className="flex items-center justify-end gap-2">
+                                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setShipmentToPrint(shipment)}>
+                                                <Printer className="h-4 w-4" />
+                                                <span className="sr-only">Yazdır</span>
+                                            </Button>
+                                            {showActions && (
+                                                <DropdownMenu>
+                                                    <DropdownMenuTrigger asChild>
+                                                        <Button aria-haspopup="true" size="icon" variant="ghost" className="h-8 w-8">
+                                                            <MoreHorizontal className="h-4 w-4" />
+                                                            <span className="sr-only">Menüyü aç</span>
+                                                        </Button>
+                                                    </DropdownMenuTrigger>
+                                                    <DropdownMenuContent align="end">
+                                                        <DropdownMenuLabel>İşlemler</DropdownMenuLabel>
+                                                        <DropdownMenuItem onSelect={() => handleOpenReviewDialog(shipment, 'Onaylandı')}>
+                                                            Onayla
+                                                        </DropdownMenuItem>
+                                                        <DropdownMenuItem onSelect={() => handleOpenReviewDialog(shipment, 'Reddedildi')} className="text-destructive">
+                                                            Reddet
+                                                        </DropdownMenuItem>
+                                                    </DropdownMenuContent>
+                                                </DropdownMenu>
+                                            )}
+                                          </div>
+                                        </TableCell>
                                     </TableRow>
                                 )})}
                             </TableBody>
@@ -248,7 +302,7 @@ export default function SevkiyatPage() {
             <Dialog open={isReviewDialogOpen} onOpenChange={setReviewDialogOpen}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Sevkiyat Onay Formu ({reviewDecision})</DialogTitle>
+                        <DialogTitle>{getDialogTitle()}</DialogTitle>
                         <DialogDescription>
                             <b>Ürün:</b> {selectedShipment?.productName} <br />
                             <b>Lot No:</b> {selectedShipment?.lotNumber} <br />
@@ -274,6 +328,10 @@ export default function SevkiyatPage() {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            <div style={{ display: "none" }}>
+              {shipmentToPrint && <PrintTicket ref={printComponentRef} shipment={shipmentToPrint} />}
+            </div>
         </>
     )
 }

@@ -115,7 +115,7 @@ type StoreActions = {
   cleanupListener: (conversationId: string) => void;
   markAnnouncementsAsRead: () => void;
   markConversationAsRead: (conversationId: string) => void;
-  addShipment: (newShipmentData: Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes'>) => Promise<void>;
+  addShipment: (newShipmentData: Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes' | 'capsuleFactoryApproverName' | 'capsuleFactoryApproverEmail' | 'capsuleFactoryApprovalTimestamp'>) => Promise<void>;
   reviewShipment: (shipmentId: string, decision: 'Onaylandı' | 'Reddedildi', notes: string) => Promise<void>;
 };
 
@@ -895,7 +895,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
     };
     
-    const addShipment = async (data: Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes'>) => {
+    const addShipment = async (data: Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes' | 'capsuleFactoryApproverName' | 'capsuleFactoryApproverEmail' | 'capsuleFactoryApprovalTimestamp'>) => {
       const currentUser = state.currentUser;
       if (!currentUser) throw new Error("User not logged in");
       const newShipmentData = {
@@ -908,6 +908,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         qcTechnicianEmail: null,
         qcTimestamp: null,
         qcNotes: null,
+        capsuleFactoryApproverName: null,
+        capsuleFactoryApproverEmail: null,
+        capsuleFactoryApprovalTimestamp: null,
       };
       const newShipment = await addItem<Shipment>('shipments', newShipmentData);
       setState(prev => ({
@@ -919,13 +922,37 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const reviewShipment = async (shipmentId: string, decision: 'Onaylandı' | 'Reddedildi', notes: string) => {
         const currentUser = state.currentUser;
         if (!currentUser) throw new Error("User not logged in");
-        const updates = {
-            status: decision,
-            qcNotes: notes,
-            qcTechnicianName: currentUser.name,
-            qcTechnicianEmail: currentUser.email,
-            qcTimestamp: new Date().toISOString(),
-        };
+        const shipment = state.shipments.find(s => s.id === shipmentId);
+        if (!shipment) return;
+
+        let updates: Partial<Shipment> = {};
+
+        if (shipment.status === 'Onay Bekliyor') {
+            updates = {
+                qcNotes: notes,
+                qcTechnicianName: currentUser.name,
+                qcTechnicianEmail: currentUser.email,
+                qcTimestamp: new Date().toISOString(),
+                status: decision === 'Onaylandı' ? 'Kapsül Fabrikası Onayı Bekliyor' : 'Reddedildi'
+            };
+        } else if (shipment.status === 'Kapsül Fabrikası Onayı Bekliyor') {
+            if (decision === 'Reddedildi') {
+                updates = {
+                    status: 'Reddedildi',
+                    qcNotes: notes, // Overwrite notes with the new rejection reason
+                };
+            } else { // 'Onaylandı'
+                updates = {
+                    status: 'Onaylandı',
+                    capsuleFactoryApproverName: currentUser.name,
+                    capsuleFactoryApproverEmail: currentUser.email,
+                    capsuleFactoryApprovalTimestamp: new Date().toISOString(),
+                };
+            }
+        } else {
+            return;
+        }
+
         await updateItem('shipments', shipmentId, updates);
         setState(prev => ({
             ...prev,
