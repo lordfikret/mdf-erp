@@ -58,34 +58,23 @@ const PrintTicket = ({ shipment }: { shipment: Shipment }) => {
     // This component is styled to look good on a 100x70mm label.
     // The actual size is controlled by @page rule in globals.css.
     return (
-        <div className="p-4 w-full h-full font-sans text-black bg-white flex flex-col justify-between">
-             <div>
-                <h2 className="text-center font-bold text-xl mb-4 tracking-wider">SEVKİYAT ETİKETİ</h2>
-                <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-sm">
-                    <span className="font-bold">Ürün Adı:</span>
-                    <span>{shipment.productName}</span>
+        <div className="p-4 w-full h-full font-sans text-black bg-white">
+            <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-sm">
+                <span className="font-bold">Ürün Adı:</span>
+                <span>{shipment.productName}</span>
 
-                    <span className="font-bold">Lot No:</span>
-                    <span>{shipment.lotNumber}</span>
-                    
-                    <span className="font-bold">Miktar:</span>
-                    <span>{shipment.quantity.toLocaleString('tr-TR')} kg</span>
+                <span className="font-bold">Lot No:</span>
+                <span>{shipment.lotNumber}</span>
+                
+                <span className="font-bold">Miktar:</span>
+                <span>{shipment.quantity.toLocaleString('tr-TR')} kg</span>
 
-                    <span className="font-bold">Operatör:</span>
-                    <span>{shipment.operatorName}</span>
+                <span className="font-bold">Operatör:</span>
+                <span>{shipment.operatorName}</span>
 
-                    <span className="font-bold">Tarih:</span>
-                    <span>{new Date(shipment.submissionTimestamp).toLocaleDateString('tr-TR')}</span>
-                </div>
-             </div>
-             <div className="pt-2">
-                <img 
-                  src={`https://placehold.co/318x60.png`} 
-                  data-ai-hint="barcode"
-                  alt="Barkod Alanı"
-                  className="w-full"
-                />
-             </div>
+                <span className="font-bold">Tarih:</span>
+                <span>{new Date(shipment.submissionTimestamp).toLocaleDateString('tr-TR')}</span>
+            </div>
         </div>
     );
 };
