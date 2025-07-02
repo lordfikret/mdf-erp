@@ -64,11 +64,11 @@ export default function LoginPage() {
         <CardHeader>
           <div className="flex justify-center mb-4">
              <Image 
-              src="https://placehold.co/180x42.png" 
+              src="https://images.crunchbase.com/image/upload/c_pad,h_256,w_256,f_auto,q_auto:eco,dpr_1/54a422821e1b446994fa413bb11a79ac" 
               data-ai-hint="logo" 
-              alt="Uygulama Logosu" 
-              width={180} 
-              height={42} 
+              alt="Medefence Logo" 
+              width={64} 
+              height={64} 
               priority />
           </div>
         </CardHeader>
