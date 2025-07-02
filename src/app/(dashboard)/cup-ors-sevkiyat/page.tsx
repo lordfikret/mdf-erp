@@ -57,14 +57,37 @@ const isSameDay = (dateString: string | null, otherDate: Date) => {
 };
 
 const PrintTicket = React.forwardRef(({ shipment }: { shipment: Shipment }, ref: React.Ref<HTMLDivElement>) => {
+    // Yazdırma düzenini buradan özelleştirebilirsiniz.
+    // Ana `div` etiketi etiketin genel boyutunu ve dolgusunu kontrol eder.
+    // Örneğin `w-[350px]` sınıfını etiketinizin genişliğine göre değiştirebilirsiniz.
     return (
-        <div ref={ref} className="p-4 border border-black w-[350px] font-sans text-black bg-white">
-             <h2 className="text-center font-bold text-lg mb-4">SEVKİYAT ETİKETİ</h2>
-             <p><span className="font-bold">Ürün Adı:</span> {shipment.productName}</p>
-             <p><span className="font-bold">Lot No:</span> {shipment.lotNumber}</p>
-             <p><span className="font-bold">Miktar:</span> {shipment.quantity.toLocaleString('tr-TR')} kg</p>
-             <p><span className="font-bold">Operatör:</span> {shipment.operatorName}</p>
-             <p><span className="font-bold">Tarih:</span> {new Date(shipment.submissionTimestamp).toLocaleDateString('tr-TR')}</p>
+        <div ref={ref} className="p-4 border border-black w-[350px] font-sans text-black bg-white space-y-3">
+             <h2 className="text-center font-bold text-xl mb-2 tracking-wider">SEVKİYAT ETİKETİ</h2>
+             <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-sm">
+                <span className="font-bold">Ürün Adı:</span>
+                <span>{shipment.productName}</span>
+
+                <span className="font-bold">Lot No:</span>
+                <span>{shipment.lotNumber}</span>
+                
+                <span className="font-bold">Miktar:</span>
+                <span>{shipment.quantity.toLocaleString('tr-TR')} kg</span>
+
+                <span className="font-bold">Operatör:</span>
+                <span>{shipment.operatorName}</span>
+
+                <span className="font-bold">Tarih:</span>
+                <span>{new Date(shipment.submissionTimestamp).toLocaleDateString('tr-TR')}</span>
+             </div>
+             <div className="pt-2">
+                {/* Bu yer tutucuyu, bir barkod/QR kod kütüphanesi eklediğinizde gerçek bileşenle değiştirebilirsiniz. */}
+                <img 
+                  src={`https://placehold.co/318x60.png`} 
+                  data-ai-hint="barcode"
+                  alt="Barkod Alanı"
+                  className="w-full"
+                />
+             </div>
         </div>
     );
 });
