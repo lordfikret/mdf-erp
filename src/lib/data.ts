@@ -26,6 +26,7 @@ export type Machine = {
   status: 'Aktif' | 'Bakımda';
   activity: string;
   outputTypes: string[];
+  hourlyCapacity?: number;
 };
 
 export type Department = {

@@ -17,6 +17,7 @@ import {
   Truck,
   Hammer,
   UserCog,
+  FileSpreadsheet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton } from "@/components/ui/sidebar";
@@ -80,6 +81,12 @@ const allLinks: NavLink[] = [
     icon: BarChart3,
     permission: 'view_reports',
   },
+   {
+    name: "Detaylı Raporlar",
+    href: "/detailed-reports",
+    icon: FileSpreadsheet,
+    permission: 'view_detailed_reports',
+  },
   {
     name: "Mesajlar",
     href: "/messages",
@@ -130,10 +137,7 @@ export function MainNav({ className }: { className?: string }) {
 
         const Icon = link.icon;
         
-        // This is a defensive check to prevent the app from crashing if an icon
-        // is somehow undefined. This can happen due to build/bundling issues.
         if (!Icon) {
-          // Log an error for debugging, but don't crash the app.
           return null;
         }
 

@@ -620,6 +620,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         name: data.name,
         department: data.department,
         outputTypes: data.outputTypes,
+        hourlyCapacity: data.hourlyCapacity,
         status: 'Aktif' as const,
         activity: 'Şimdi eklendi',
       };
@@ -1027,5 +1028,3 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
-
-    

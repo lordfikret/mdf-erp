@@ -135,6 +135,7 @@ export async function setupDefaultRolesIfNeeded() {
           manage_downtime: true,
           view_reports: true,
           export_reports: true,
+          view_detailed_reports: true,
           view_messages: true,
           send_messages: true,
           view_announcements: true,
@@ -159,6 +160,7 @@ export async function setupDefaultRolesIfNeeded() {
           view_downtime: true,
           manage_downtime: true,
           view_reports: true,
+          view_detailed_reports: true,
           view_messages: true,
           send_messages: true,
           view_announcements: true,
@@ -207,5 +209,3 @@ export async function setupDefaultRolesIfNeeded() {
     console.log("Default roles created successfully.");
   }
 }
-
-    

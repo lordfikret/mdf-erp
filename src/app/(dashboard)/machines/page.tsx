@@ -59,6 +59,7 @@ export default function MachinesPage() {
   const [newMachineHat, setNewMachineHat] = React.useState("");
   const [newMachineDepartment, setNewMachineDepartment] = React.useState("");
   const [newMachineOutputTypes, setNewMachineOutputTypes] = React.useState("Üretilen Adet, Hurda Adedi");
+  const [newMachineHourlyCapacity, setNewMachineHourlyCapacity] = React.useState("");
 
   // Edit Machine Dialog State
   const [isEditMachineDialogOpen, setEditMachineDialogOpen] = React.useState(false);
@@ -68,6 +69,7 @@ export default function MachinesPage() {
   const [editedMachineHat, setEditedMachineHat] = React.useState("");
   const [editedMachineDepartment, setEditedMachineDepartment] = React.useState("");
   const [editedMachineOutputTypes, setEditedMachineOutputTypes] = React.useState("");
+  const [editedMachineHourlyCapacity, setEditedMachineHourlyCapacity] = React.useState("");
 
   // New Dialogs State for Category, Hat, Department
   const [isAddCategoryDialogOpen, setAddCategoryDialogOpen] = React.useState(false);
@@ -113,7 +115,7 @@ export default function MachinesPage() {
   
   const handleSaveNewMachine = async () => {
     if (!newMachineName || !newMachineDepartment || !newMachineOutputTypes) {
-        toast({ title: "Hata", description: "Lütfen tüm alanları doldurun.", variant: "destructive" });
+        toast({ title: "Hata", description: "Lütfen tüm zorunlu alanları doldurun.", variant: "destructive" });
         return;
     }
     const outputTypes = newMachineOutputTypes.split(',').map(s => s.trim()).filter(Boolean);
@@ -126,6 +128,7 @@ export default function MachinesPage() {
         name: newMachineName,
         department: newMachineDepartment,
         outputTypes: outputTypes,
+        hourlyCapacity: newMachineHourlyCapacity ? parseInt(newMachineHourlyCapacity, 10) : undefined,
     };
     await store.addMachine(newMachine);
     setAddMachineDialogOpen(false);
@@ -134,6 +137,7 @@ export default function MachinesPage() {
     setNewMachineHat("");
     setNewMachineDepartment("");
     setNewMachineOutputTypes("Üretilen Adet, Hurda Adedi");
+    setNewMachineHourlyCapacity("");
   };
 
   const handleOpenEditDialog = (machine: Machine) => {
@@ -146,12 +150,13 @@ export default function MachinesPage() {
     setEditedMachineHat(machineDept?.hat || "");
     setEditedMachineDepartment(machine.department);
     setEditedMachineOutputTypes(machine.outputTypes?.join(', ') || "");
+    setEditedMachineHourlyCapacity(String(machine.hourlyCapacity || ""));
     setEditMachineDialogOpen(true);
   };
 
   const handleUpdateMachine = async () => {
     if (!editingMachine || !editedMachineName || !editedMachineDepartment || !editedMachineOutputTypes) {
-      toast({ title: "Hata", description: "Lütfen tüm alanları doldurun.", variant: "destructive" });
+      toast({ title: "Hata", description: "Lütfen tüm zorunlu alanları doldurun.", variant: "destructive" });
       return;
     }
     const outputTypes = editedMachineOutputTypes.split(',').map(s => s.trim()).filter(Boolean);
@@ -161,7 +166,8 @@ export default function MachinesPage() {
     }
     await store.updateMachine(editingMachine.id!, {
       department: editedMachineDepartment,
-      outputTypes: outputTypes
+      outputTypes: outputTypes,
+      hourlyCapacity: editedMachineHourlyCapacity ? parseInt(editedMachineHourlyCapacity, 10) : undefined,
     });
     setEditMachineDialogOpen(false);
     setEditingMachine(null);
@@ -510,6 +516,12 @@ export default function MachinesPage() {
                             <p className="text-xs text-muted-foreground">Makinenin ürettiği farklı sonuçları virgülle ayırarak girin.</p>
                           </div>
                         </div>
+                        <div className="grid grid-cols-4 items-center gap-4">
+                          <Label htmlFor="capacity" className="text-right">
+                              Saatlik Kapasite
+                          </Label>
+                          <Input id="capacity" type="number" value={newMachineHourlyCapacity} onChange={(e) => setNewMachineHourlyCapacity(e.target.value)} placeholder="örn: 1000" className="col-span-3" />
+                        </div>
                     </div>
                     <DialogFooter>
                         <Button type="submit" onClick={handleSaveNewMachine}>Kaydet</Button>
@@ -795,6 +807,12 @@ export default function MachinesPage() {
                       <p className="text-xs text-muted-foreground">Makinenin ürettiği farklı sonuçları virgülle ayırarak girin.</p>
                     </div>
                 </div>
+                 <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="edit-capacity" className="text-right">
+                        Saatlik Kapasite
+                    </Label>
+                    <Input id="edit-capacity" type="number" value={editedMachineHourlyCapacity} onChange={(e) => setEditedMachineHourlyCapacity(e.target.value)} placeholder="örn: 1000" className="col-span-3" />
+                </div>
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setEditMachineDialogOpen(false)}>İptal</Button>
@@ -820,5 +838,3 @@ export default function MachinesPage() {
     </>
   )
 }
-
-    
