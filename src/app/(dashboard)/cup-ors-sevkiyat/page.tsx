@@ -57,9 +57,6 @@ const isSameDay = (dateString: string | null, otherDate: Date) => {
 };
 
 const PrintTicket = React.forwardRef(({ shipment }: { shipment: Shipment }, ref: React.Ref<HTMLDivElement>) => {
-    // You can customize the print layout here.
-    // The main `div` controls the overall size and padding of the ticket.
-    // For example, change `w-[350px]` to match your label width.
     return (
         <div ref={ref} className="p-4 border border-black w-[350px] font-sans text-black bg-white space-y-3">
              <h2 className="text-center font-bold text-xl mb-2 tracking-wider">SEVKİYAT ETİKETİ</h2>
@@ -80,7 +77,6 @@ const PrintTicket = React.forwardRef(({ shipment }: { shipment: Shipment }, ref:
                 <span>{new Date(shipment.submissionTimestamp).toLocaleDateString('tr-TR')}</span>
              </div>
              <div className="pt-2">
-                {/* Replace this placeholder with a real barcode/QR code component when you add one. */}
                 <img 
                   src={`https://placehold.co/318x60.png`} 
                   data-ai-hint="barcode"
@@ -109,34 +105,32 @@ export default function SevkiyatPage() {
     const [qcNotes, setQcNotes] = React.useState("")
     const [reviewDecision, setReviewDecision] = React.useState<'Onaylandı' | 'Reddedildi' | null>(null)
     
-    // Print state - Refactored for robust printing
-    const [isPrinting, setIsPrinting] = React.useState(false);
+    // **REFACTORED PRINTING LOGIC**
     const [shipmentToPrint, setShipmentToPrint] = React.useState<Shipment | null>(null);
-    const printComponentRef = React.useRef<HTMLDivElement | null>(null);
+    const printComponentRef = React.useRef<HTMLDivElement>(null);
 
     const handlePrint = useReactToPrint({
       content: () => printComponentRef.current,
       onAfterPrint: () => {
-        setIsPrinting(false);
+        // Reset the state after printing is done
         setShipmentToPrint(null);
       },
       onPrintError: () => {
-        setIsPrinting(false);
         setShipmentToPrint(null);
         toast({ title: "Hata", description: "Yazdırma işlemi başarısız oldu.", variant: "destructive" });
       }
     });
 
-    const printRef = React.useCallback((node: HTMLDivElement | null) => {
-        printComponentRef.current = node;
-        if (isPrinting && node) {
-            handlePrint();
-        }
-    }, [isPrinting, handlePrint]);
+    // This effect triggers the print dialog AFTER the component has rendered
+    React.useEffect(() => {
+      if (shipmentToPrint) {
+        handlePrint();
+      }
+    }, [shipmentToPrint, handlePrint]);
 
     const handleTriggerPrint = (shipment: Shipment) => {
+        // Simply set the shipment to be printed. The useEffect will handle the rest.
         setShipmentToPrint(shipment);
-        setIsPrinting(true);
     };
 
     const canSubmit = currentUser?.role === 'Operatör' || currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici'
@@ -368,7 +362,7 @@ export default function SevkiyatPage() {
             </Dialog>
 
             <div className="absolute -left-full top-0">
-              {shipmentToPrint && <PrintTicket ref={printRef} shipment={shipmentToPrint} />}
+              {shipmentToPrint && <PrintTicket ref={printComponentRef} shipment={shipmentToPrint} />}
             </div>
         </>
     )
