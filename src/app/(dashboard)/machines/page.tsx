@@ -248,6 +248,22 @@ export default function MachinesPage() {
             });
         }
     };
+    
+    const handleDeleteDepartment = async (department: Department) => {
+        const result = await store.deleteDepartment(department.id);
+        if (result.success) {
+            toast({
+                title: "Başarılı",
+                description: `"${department.name}" bölümü silindi.`,
+            });
+        } else {
+            toast({
+                title: "Hata",
+                description: result.error,
+                variant: "destructive",
+            });
+        }
+    };
   
   const groupedMachines = React.useMemo(() => {
     const groups: { [key: string]: { [key: string]: { [key: string]: Machine[] } } } = {};
@@ -588,65 +604,103 @@ export default function MachinesPage() {
                                     </div>
                                     <AccordionContent className="px-4 pb-4 space-y-4 border-t bg-card">
                                         {Object.keys(departmentList).length > 0 ? (
-                                             <Accordion type="multiple" defaultValue={Object.keys(departmentList)} className="w-full space-y-4">
-                                                {Object.entries(departmentList).map(([departmentName, machineList]) => (
-                                                    machineList.length > 0 && (
-                                                    <AccordionItem value={departmentName} key={departmentName} className="border rounded-md">
-                                                        <AccordionTrigger className="px-6 py-4 text-lg font-semibold hover:no-underline">
-                                                            <div className="flex items-center gap-3">
-                                                            {departmentName} <Badge variant="secondary">{machineList.length}</Badge>
+                                            <Accordion type="multiple" defaultValue={Object.keys(departmentList)} className="w-full space-y-4">
+                                                {Object.entries(departmentList).map(([departmentName, machineList]) => {
+                                                    const department = store.departments.find(d => d.name === departmentName);
+                                                    return (
+                                                        <AccordionItem value={departmentName} key={departmentName} className="border rounded-md">
+                                                             <div className="flex items-center">
+                                                                <AccordionTrigger className="px-6 py-4 text-lg font-semibold hover:no-underline flex-grow">
+                                                                    <div className="flex items-center gap-3">
+                                                                    {departmentName} <Badge variant="secondary">{machineList.length}</Badge>
+                                                                    </div>
+                                                                </AccordionTrigger>
+                                                                {isAdminOrManager && department && (
+                                                                    <div className="pr-4">
+                                                                        <AlertDialog>
+                                                                            <AlertDialogTrigger asChild>
+                                                                                <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive h-8 w-8">
+                                                                                    <Trash2 className="h-4 w-4" />
+                                                                                    <span className="sr-only">{departmentName} Bölümünü Sil</span>
+                                                                                </Button>
+                                                                            </AlertDialogTrigger>
+                                                                            <AlertDialogContent>
+                                                                                <AlertDialogHeader>
+                                                                                    <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+                                                                                    <AlertDialogDescription>
+                                                                                        Bu eylem geri alınamaz. "{departmentName}" bölümünü kalıcı olarak silecektir. Bu işlem yalnızca bölüme atanmış makine yoksa gerçekleştirilebilir.
+                                                                                    </AlertDialogDescription>
+                                                                                </AlertDialogHeader>
+                                                                                <AlertDialogFooter>
+                                                                                    <AlertDialogCancel>İptal</AlertDialogCancel>
+                                                                                    <AlertDialogAction
+                                                                                        className={buttonVariants({ variant: "destructive" })}
+                                                                                        onClick={() => handleDeleteDepartment(department)}
+                                                                                    >
+                                                                                        Sil
+                                                                                    </AlertDialogAction>
+                                                                                </AlertDialogFooter>
+                                                                            </AlertDialogContent>
+                                                                        </AlertDialog>
+                                                                    </div>
+                                                                )}
                                                             </div>
-                                                        </AccordionTrigger>
-                                                        <AccordionContent className="px-0 pb-0 border-t">
-                                                            <Table>
-                                                                <TableHeader>
-                                                                <TableRow>
-                                                                    <TableHead className="pl-6">Makine Adı</TableHead>
-                                                                    <TableHead>Durum</TableHead>
-                                                                    <TableHead>Son Aktivite</TableHead>
-                                                                    <TableHead className="pr-6 text-right">Eylemler</TableHead>
-                                                                </TableRow>
-                                                                </TableHeader>
-                                                                <TableBody>
-                                                                {machineList.map((machine) => (
-                                                                    <TableRow key={machine.id}>
-                                                                    <TableCell className="font-medium pl-6">{machine.name}</TableCell>
-                                                                    <TableCell>
-                                                                        <Badge variant={machine.status === "Bakımda" ? "destructive" : "default"}>
-                                                                        {machine.status}
-                                                                        </Badge>
-                                                                    </TableCell>
-                                                                    <TableCell>{machine.activity}</TableCell>
-                                                                    <TableCell className="text-right pr-6">
-                                                                        <DropdownMenu>
-                                                                            <DropdownMenuTrigger asChild>
-                                                                            <Button aria-haspopup="true" size="icon" variant="ghost">
-                                                                                <MoreHorizontal className="h-4 w-4" />
-                                                                                <span className="sr-only">Menüyü aç</span>
-                                                                            </Button>
-                                                                            </DropdownMenuTrigger>
-                                                                            <DropdownMenuContent align="end">
-                                                                            <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
-                                                                            <DropdownMenuItem onSelect={handleReportMalfunction}>Arıza Bildir</DropdownMenuItem>
-                                                                            {isAdminOrManager && (
-                                                                                <>
-                                                                                <DropdownMenuItem onSelect={() => handleOpenEditDialog(machine)}>Düzenle</DropdownMenuItem>
-                                                                                <DropdownMenuItem onSelect={() => machine.id && handleOpenDeleteDialog(machine.id)} className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground">
-                                                                                    Sil
-                                                                                </DropdownMenuItem>
-                                                                                </>
-                                                                            )}
-                                                                            </DropdownMenuContent>
-                                                                        </DropdownMenu>
-                                                                    </TableCell>
+                                                            <AccordionContent className="px-0 pb-0 border-t">
+                                                            {machineList.length > 0 ? (
+                                                                <Table>
+                                                                    <TableHeader>
+                                                                    <TableRow>
+                                                                        <TableHead className="pl-6">Makine Adı</TableHead>
+                                                                        <TableHead>Durum</TableHead>
+                                                                        <TableHead>Son Aktivite</TableHead>
+                                                                        <TableHead className="pr-6 text-right">Eylemler</TableHead>
                                                                     </TableRow>
-                                                                ))}
-                                                                </TableBody>
-                                                            </Table>
-                                                        </AccordionContent>
-                                                    </AccordionItem>
+                                                                    </TableHeader>
+                                                                    <TableBody>
+                                                                    {machineList.map((machine) => (
+                                                                        <TableRow key={machine.id}>
+                                                                        <TableCell className="font-medium pl-6">{machine.name}</TableCell>
+                                                                        <TableCell>
+                                                                            <Badge variant={machine.status === "Bakımda" ? "destructive" : "default"}>
+                                                                            {machine.status}
+                                                                            </Badge>
+                                                                        </TableCell>
+                                                                        <TableCell>{machine.activity}</TableCell>
+                                                                        <TableCell className="text-right pr-6">
+                                                                            <DropdownMenu>
+                                                                                <DropdownMenuTrigger asChild>
+                                                                                <Button aria-haspopup="true" size="icon" variant="ghost">
+                                                                                    <MoreHorizontal className="h-4 w-4" />
+                                                                                    <span className="sr-only">Menüyü aç</span>
+                                                                                </Button>
+                                                                                </DropdownMenuTrigger>
+                                                                                <DropdownMenuContent align="end">
+                                                                                <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                                                                                <DropdownMenuItem onSelect={handleReportMalfunction}>Arıza Bildir</DropdownMenuItem>
+                                                                                {isAdminOrManager && (
+                                                                                    <>
+                                                                                    <DropdownMenuItem onSelect={() => handleOpenEditDialog(machine)}>Düzenle</DropdownMenuItem>
+                                                                                    <DropdownMenuItem onSelect={() => machine.id && handleOpenDeleteDialog(machine.id)} className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground">
+                                                                                        Sil
+                                                                                    </DropdownMenuItem>
+                                                                                    </>
+                                                                                )}
+                                                                                </DropdownMenuContent>
+                                                                            </DropdownMenu>
+                                                                        </TableCell>
+                                                                        </TableRow>
+                                                                    ))}
+                                                                    </TableBody>
+                                                                </Table>
+                                                                ) : (
+                                                                    <div className="px-6 py-4 text-sm text-center text-muted-foreground">
+                                                                        Bu bölümde henüz makine eklenmedi.
+                                                                    </div>
+                                                                )}
+                                                            </AccordionContent>
+                                                        </AccordionItem>
                                                     )
-                                                ))}
+                                                })}
                                             </Accordion>
                                         ) : (
                                              <div className="px-2 py-4 text-sm text-center text-muted-foreground">
@@ -766,3 +820,5 @@ export default function MachinesPage() {
     </>
   )
 }
+
+    
