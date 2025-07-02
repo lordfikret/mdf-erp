@@ -19,7 +19,7 @@ const ReportRowSchema = z.object({
   metrics: z.record(z.number()), // e.g., { "Üretilen Adet": 1000, "Hurda Adedi": 45 }
 });
 
-export const ProductionAnalysisInputSchema = z.object({
+const ProductionAnalysisInputSchema = z.object({
   reportData: z.array(ReportRowSchema).describe('The production report data to be analyzed.'),
   dateRange: z.object({
     from: z.string().describe("The start date of the report period in 'd MMM, yyyy' format."),
@@ -28,7 +28,7 @@ export const ProductionAnalysisInputSchema = z.object({
 });
 export type ProductionAnalysisInput = z.infer<typeof ProductionAnalysisInputSchema>;
 
-export const ProductionAnalysisOutputSchema = z.object({
+const ProductionAnalysisOutputSchema = z.object({
   summary: z.string().describe("A brief, two-sentence summary of the overall performance during the period. Mention the key trend."),
   positiveObservations: z.array(z.string()).describe("A list of 2-3 positive observations or highlights. Focus on high efficiency, low scrap, or top performers."),
   areasForImprovement: z.array(z.string()).describe("A list of 2-3 key areas for improvement. Focus on low efficiency, high scrap rates, or underperforming machines/departments."),
