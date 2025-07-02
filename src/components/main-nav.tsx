@@ -15,7 +15,7 @@ import {
   ClipboardPlus,
   Megaphone,
   Truck,
-  Tool,
+  Hammer,
   UserCog,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -71,7 +71,7 @@ const allLinks: NavLink[] = [
   {
     name: "Duruş Bakım",
     href: "/durus-bakim",
-    icon: Tool,
+    icon: Hammer,
     permission: 'view_downtime',
   },
   {
@@ -134,7 +134,6 @@ export function MainNav({ className }: { className?: string }) {
         // is somehow undefined. This can happen due to build/bundling issues.
         if (!Icon) {
           // Log an error for debugging, but don't crash the app.
-          console.error(`Icon for navigation link "${link.name}" is missing or undefined.`);
           return null;
         }
 
