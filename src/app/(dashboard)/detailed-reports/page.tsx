@@ -3,6 +3,11 @@
 
 import * as React from "react"
 import { useStore, type ProductionEntry, type Machine } from "@/lib/store"
+import { format } from "date-fns"
+import { tr } from "date-fns/locale"
+import { DateRange } from "react-day-picker"
+import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
+
 import {
   Card,
   CardContent,
@@ -26,8 +31,10 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { ArrowUpDown, ChevronDown, ChevronUp } from "lucide-react"
-import { parseTurkishDate } from "@/lib/utils"
+import { ArrowUpDown, ChevronDown, ChevronUp, Calendar as CalendarIcon } from "lucide-react"
+import { parseTurkishDate, cn } from "@/lib/utils"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Calendar } from "@/components/ui/calendar"
 
 // Define the shape of our report data
 type DetailedReportRow = {
@@ -41,10 +48,17 @@ type DetailedReportRow = {
   efficiency: number; // percentage
 };
 
+const CHART_COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#AF19FF', '#FF1955'];
+
 export default function DetailedReportsPage() {
   const { productionEntries, machines } = useStore();
+  const machinesByName = React.useMemo(() => new Map(machines.map(m => [m.name, m])), [machines]);
 
   // State for interactivity
+  const [date, setDate] = React.useState<DateRange | undefined>({
+    from: new Date(new Date().setDate(new Date().getDate() - 6)),
+    to: new Date(),
+  });
   const [sorting, setSorting] = React.useState<{ id: string, desc: boolean }[]>([]);
   const [columnFilters, setColumnFilters] = React.useState<{ id: string, value: any }[]>([]);
   const [columnVisibility, setColumnVisibility] = React.useState<Record<string, boolean>>({
@@ -61,11 +75,24 @@ export default function DetailedReportsPage() {
     return Array.from(keys);
   }, [machines]);
 
+  const dateFilteredEntries = React.useMemo(() => {
+    return productionEntries.filter(entry => {
+        if (!date?.from) return false;
+        const entryDate = parseTurkishDate(entry.timestamp);
+        if (!entryDate) return false;
+        
+        const from = new Date(date.from);
+        from.setHours(0, 0, 0, 0);
+
+        const to = date.to ? new Date(date.to) : new Date(date.from);
+        to.setHours(23, 59, 59, 999);
+        return entryDate >= from && entryDate <= to;
+    });
+  }, [productionEntries, date]);
+
   // Memoize data processing
   const data = React.useMemo((): DetailedReportRow[] => {
-    const machinesByName = new Map(machines.map(m => [m.name, m]));
-    
-    return productionEntries.map(entry => {
+    return dateFilteredEntries.map(entry => {
       const machine = machinesByName.get(entry.machine);
       if (!machine || !machine.outputTypes || machine.outputTypes.length === 0) {
         return {
@@ -100,7 +127,36 @@ export default function DetailedReportsPage() {
         efficiency: efficiency,
       };
     });
-  }, [productionEntries, machines]);
+  }, [dateFilteredEntries, machinesByName]);
+  
+  const productionByDepartment = React.useMemo(() => {
+    const aggregation = new Map<string, number>();
+    data.forEach(row => {
+        aggregation.set(row.department, (aggregation.get(row.department) || 0) + row.netProduction);
+    });
+    return Array.from(aggregation, ([name, value]) => ({ name, value }))
+      .filter(item => item.value > 0)
+      .sort((a,b) => b.value - a.value);
+  }, [data]);
+
+  const netVsScrap = React.useMemo(() => {
+      let totalNet = 0;
+      let totalScrap = 0;
+      data.forEach(row => {
+          const machine = machinesByName.get(row.machine);
+          if (!machine || !machine.outputTypes || machine.outputTypes.length < 1) return;
+          
+          const primaryValue = row.metrics[machine.outputTypes[0]] || 0;
+          const scrapValue = machine.outputTypes.slice(1).reduce((sum, type) => sum + (row.metrics[type] || 0), 0);
+          
+          totalNet += primaryValue - scrapValue;
+          totalScrap += scrapValue;
+      });
+      return [
+        { name: 'Net Sağlam', value: totalNet },
+        { name: 'Hurda', value: totalScrap }
+      ].filter(item => item.value > 0);
+  }, [data, machinesByName]);
 
   // Memoize filtering
   const filteredData = React.useMemo(() => {
@@ -198,11 +254,88 @@ export default function DetailedReportsPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <div>
-        <h1 className="text-3xl font-bold">Detaylı Raporlar</h1>
-        <p className="text-muted-foreground">
-          Üretim verilerini interaktif bir tablo üzerinde analiz edin, filtreleyin ve gruplayın.
-        </p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold">Detaylı Raporlar</h1>
+          <p className="text-muted-foreground">
+            Üretim verilerini interaktif bir tablo üzerinde analiz edin, filtreleyin ve gruplayın.
+          </p>
+        </div>
+        <Popover>
+          <PopoverTrigger asChild>
+          <Button
+              id="date"
+              variant={"outline"}
+              className={cn(
+              "w-[300px] justify-start text-left font-normal",
+              !date && "text-muted-foreground"
+              )}
+          >
+              <CalendarIcon className="mr-2 h-4 w-4" />
+              {date?.from ? (
+              date.to ? (
+                  <>
+                    {format(date.from, "d MMM, yyyy", { locale: tr })} -{" "}
+                    {format(date.to, "d MMM, yyyy", { locale: tr })}
+                  </>
+              ) : (
+                  format(date.from, "d MMM, yyyy", { locale: tr })
+              )
+              ) : (
+              <span>Tarih aralığı seçin</span>
+              )}
+          </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-auto p-0" align="end">
+          <Calendar
+              initialFocus
+              mode="range"
+              defaultMonth={date?.from}
+              selected={date}
+              onSelect={setDate}
+              numberOfMonths={2}
+              locale={tr}
+          />
+          </PopoverContent>
+        </Popover>
+      </div>
+
+      <div className="grid gap-8 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Departmana Göre Net Üretim</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={300}>
+              <PieChart>
+                <Pie data={productionByDepartment} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={100} label>
+                  {productionByDepartment.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
+                <Legend />
+              </PieChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Net Sağlam vs Hurda Oranı</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={300}>
+              <PieChart>
+                <Pie data={netVsScrap} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={100} label>
+                  <Cell key="cell-net" fill="#00C49F" />
+                  <Cell key="cell-scrap" fill="#FF8042" />
+                </Pie>
+                <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
+                <Legend />
+              </PieChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
       </div>
 
       <Card>
@@ -329,4 +462,5 @@ export default function DetailedReportsPage() {
       </Card>
     </div>
   )
-}
+
+    
