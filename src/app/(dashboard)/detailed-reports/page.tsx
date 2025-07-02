@@ -2,11 +2,14 @@
 "use client"
 
 import * as React from "react"
-import { useStore, type ProductionEntry, type Machine } from "@/lib/store"
+import { useStore } from "@/lib/store"
 import { format } from "date-fns"
 import { tr } from "date-fns/locale"
 import { DateRange } from "react-day-picker"
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
+import { useToast } from "@/hooks/use-toast"
+import { analyzeProduction, type ProductionAnalysisOutput } from "@/ai/flows/analyze-production-flow"
+
 
 import {
   Card,
@@ -31,10 +34,11 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { ArrowUpDown, ChevronDown, ChevronUp, Calendar as CalendarIcon } from "lucide-react"
+import { ArrowUpDown, ChevronDown, ChevronUp, Calendar as CalendarIcon, BrainCircuit, Loader2 } from "lucide-react"
 import { parseTurkishDate, cn } from "@/lib/utils"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Calendar } from "@/components/ui/calendar"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 
 // Define the shape of our report data
 type DetailedReportRow = {
@@ -52,6 +56,7 @@ const CHART_COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#AF19FF', '#F
 
 export default function DetailedReportsPage() {
   const { productionEntries, machines } = useStore();
+  const { toast } = useToast();
   const machinesByName = React.useMemo(() => new Map(machines.map(m => [m.name, m])), [machines]);
 
   // State for interactivity
@@ -66,6 +71,11 @@ export default function DetailedReportsPage() {
       department: true,
   });
   const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 15 });
+
+  // State for AI Analysis
+  const [isAnalysisDialogOpen, setAnalysisDialogOpen] = React.useState(false);
+  const [analysisResult, setAnalysisResult] = React.useState<ProductionAnalysisOutput | null>(null);
+  const [isAnalyzing, setIsAnalyzing] = React.useState(false);
 
   const allMetricKeys = React.useMemo(() => {
     const keys = new Set<string>();
@@ -252,214 +262,316 @@ export default function DetailedReportsPage() {
     return [...baseColumns, ...metricColumns, ...calculatedColumns];
   }, [allMetricKeys]);
 
+  const handleAnalyzeProduction = async () => {
+    if (data.length === 0) {
+        toast({
+            title: "Analiz için veri yok",
+            description: "Lütfen geçerli verilerin olduğu bir tarih aralığı seçin.",
+            variant: "destructive",
+        });
+        return;
+    }
+    setIsAnalyzing(true);
+    setAnalysisResult(null);
+    setAnalysisDialogOpen(true);
+
+    try {
+        const result = await analyzeProduction({
+            reportData: data.map(row => ({
+                machine: row.machine,
+                department: row.department,
+                operator: row.operator,
+                netProduction: row.netProduction,
+                efficiency: `${row.efficiency.toFixed(1)}%`,
+                metrics: row.metrics,
+            })),
+            dateRange: {
+                from: date?.from ? format(date.from, "d MMM, yyyy", { locale: tr }) : "Bilinmiyor",
+                to: date?.to ? format(date.to, "d MMM, yyyy", { locale: tr }) : "Bilinmiyor",
+            },
+        });
+        setAnalysisResult(result);
+    } catch (error) {
+        console.error("AI analysis failed:", error);
+        toast({
+            title: "Analiz Başarısız",
+            description: "Yapay zeka analizi sırasında bir hata oluştu.",
+            variant: "destructive",
+        });
+        setAnalysisDialogOpen(false);
+    } finally {
+        setIsAnalyzing(false);
+    }
+  };
+
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">Detaylı Raporlar</h1>
-          <p className="text-muted-foreground">
-            Üretim verilerini interaktif bir tablo üzerinde analiz edin, filtreleyin ve gruplayın.
-          </p>
+    <>
+      <div className="flex flex-col gap-8">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold">Detaylı Raporlar</h1>
+            <p className="text-muted-foreground">
+              Üretim verilerini interaktif bir tablo üzerinde analiz edin, filtreleyin ve gruplayın.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Popover>
+              <PopoverTrigger asChild>
+              <Button
+                  id="date"
+                  variant={"outline"}
+                  className={cn(
+                  "w-[300px] justify-start text-left font-normal",
+                  !date && "text-muted-foreground"
+                  )}
+              >
+                  <CalendarIcon className="mr-2 h-4 w-4" />
+                  {date?.from ? (
+                  date.to ? (
+                      <>
+                        {format(date.from, "d MMM, yyyy", { locale: tr })} -{" "}
+                        {format(date.to, "d MMM, yyyy", { locale: tr })}
+                      </>
+                  ) : (
+                      format(date.from, "d MMM, yyyy", { locale: tr })
+                  )
+                  ) : (
+                  <span>Tarih aralığı seçin</span>
+                  )}
+              </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="end">
+              <Calendar
+                  initialFocus
+                  mode="range"
+                  defaultMonth={date?.from}
+                  selected={date}
+                  onSelect={setDate}
+                  numberOfMonths={2}
+                  locale={tr}
+              />
+              </PopoverContent>
+            </Popover>
+            <Button onClick={handleAnalyzeProduction} disabled={isAnalyzing || data.length === 0}>
+                {isAnalyzing ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                    <BrainCircuit className="mr-2 h-4 w-4" />
+                )}
+                Yapay Zeka ile Analiz Et
+            </Button>
+          </div>
         </div>
-        <Popover>
-          <PopoverTrigger asChild>
-          <Button
-              id="date"
-              variant={"outline"}
-              className={cn(
-              "w-[300px] justify-start text-left font-normal",
-              !date && "text-muted-foreground"
-              )}
-          >
-              <CalendarIcon className="mr-2 h-4 w-4" />
-              {date?.from ? (
-              date.to ? (
-                  <>
-                    {format(date.from, "d MMM, yyyy", { locale: tr })} -{" "}
-                    {format(date.to, "d MMM, yyyy", { locale: tr })}
-                  </>
-              ) : (
-                  format(date.from, "d MMM, yyyy", { locale: tr })
-              )
-              ) : (
-              <span>Tarih aralığı seçin</span>
-              )}
-          </Button>
-          </PopoverTrigger>
-          <PopoverContent className="w-auto p-0" align="end">
-          <Calendar
-              initialFocus
-              mode="range"
-              defaultMonth={date?.from}
-              selected={date}
-              onSelect={setDate}
-              numberOfMonths={2}
-              locale={tr}
-          />
-          </PopoverContent>
-        </Popover>
-      </div>
 
-      <div className="grid gap-8 md:grid-cols-2">
+        <div className="grid gap-8 md:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle>Departmana Göre Net Üretim</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ResponsiveContainer width="100%" height={300}>
+                <PieChart>
+                  <Pie data={productionByDepartment} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={100} label>
+                    {productionByDepartment.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
+                  <Legend />
+                </PieChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>Net Sağlam vs Hurda Oranı</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ResponsiveContainer width="100%" height={300}>
+                <PieChart>
+                  <Pie data={netVsScrap} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={100} label>
+                    <Cell key="cell-net" fill="#00C49F" />
+                    <Cell key="cell-scrap" fill="#FF8042" />
+                  </Pie>
+                  <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
+                  <Legend />
+                </PieChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+        </div>
+
         <Card>
           <CardHeader>
-            <CardTitle>Departmana Göre Net Üretim</CardTitle>
+            <CardTitle>Üretim Analiz Tablosu</CardTitle>
+            <CardDescription>
+              Aşağıdaki tablo, tüm üretim girişlerini birleştirerek detaylı analiz imkanı sunar. Sütun başlıklarına tıklayarak sıralama yapabilir, arama kutusunu kullanarak filtreleyebilirsiniz.
+            </CardDescription>
           </CardHeader>
           <CardContent>
-            <ResponsiveContainer width="100%" height={300}>
-              <PieChart>
-                <Pie data={productionByDepartment} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={100} label>
-                  {productionByDepartment.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
-                <Legend />
-              </PieChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Net Sağlam vs Hurda Oranı</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ResponsiveContainer width="100%" height={300}>
-              <PieChart>
-                <Pie data={netVsScrap} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={100} label>
-                  <Cell key="cell-net" fill="#00C49F" />
-                  <Cell key="cell-scrap" fill="#FF8042" />
-                </Pie>
-                <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
-                <Legend />
-              </PieChart>
-            </ResponsiveContainer>
+              <div className="flex items-center py-4">
+                  <Input
+                      placeholder="Makine, bölüm veya operatör ara..."
+                      value={(columnFilters.find(f => f.id === 'global')?.value) || ''}
+                      onChange={(event) => setColumnFilters([{ id: 'global', value: event.target.value }])}
+                      className="max-w-sm"
+                  />
+                  <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                          <Button variant="outline" className="ml-auto">
+                          Sütunlar <ChevronDown className="ml-2 h-4 w-4" />
+                          </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                          {columns.map((column) => (
+                              <DropdownMenuCheckboxItem
+                                  key={column.id}
+                                  className="capitalize"
+                                  checked={columnVisibility[column.id] ?? true}
+                                  onCheckedChange={(value) =>
+                                      setColumnVisibility((prev) => ({
+                                          ...prev,
+                                          [column.id]: !!value,
+                                      }))
+                                  }
+                              >
+                                  {column.header}
+                              </DropdownMenuCheckboxItem>
+                          ))}
+                      </DropdownMenuContent>
+                  </DropdownMenu>
+              </div>
+            <div className="rounded-md border">
+              <Table>
+                  <TableHeader>
+                      <TableRow>
+                      {columns.map(column => {
+                          if (columnVisibility[column.id] === false) return null;
+                          return (
+                              <TableHead key={column.id}>
+                                  <Button
+                                      variant="ghost"
+                                      onClick={() => handleSort(column.id)}
+                                      className="px-2"
+                                  >
+                                      {column.header}
+                                      {getSortIcon(column.id)}
+                                  </Button>
+                              </TableHead>
+                          )
+                      })}
+                      </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                      {paginatedData.length ? (
+                          paginatedData.map((row) => (
+                          <TableRow key={row.id}>
+                              {columns.map(column => {
+                                  if (columnVisibility[column.id] === false) return null;
+                                  
+                                  let cellContent: any;
+                                  const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency'];
+                                  if (baseFields.includes(column.id)) {
+                                      cellContent = (row as any)[column.id];
+                                  } else {
+                                      // Assumes it's a metric column
+                                      cellContent = row.metrics[column.id] || 0;
+                                  }
+
+                                  if (column.id === 'efficiency') {
+                                      cellContent = `${cellContent.toFixed(1)}%`;
+                                  } else if (typeof cellContent === 'number') {
+                                      cellContent = cellContent.toLocaleString('tr-TR');
+                                  }
+
+                                  return <TableCell key={column.id} className="py-3 px-4">{cellContent}</TableCell>
+                              })}
+                          </TableRow>
+                          ))
+                      ) : (
+                          <TableRow>
+                          <TableCell colSpan={columns.length} className="h-24 text-center">
+                              Sonuç bulunamadı.
+                          </TableCell>
+                          </TableRow>
+                      )}
+                  </TableBody>
+              </Table>
+            </div>
+            <div className="flex items-center justify-end space-x-2 py-4">
+                  <div className="flex-1 text-sm text-muted-foreground">
+                      Toplam {sortedData.length} kayıttan {Math.min(pagination.pageIndex * pagination.pageSize + 1, sortedData.length)}-{Math.min((pagination.pageIndex + 1) * pagination.pageSize, sortedData.length)} arası gösteriliyor.
+                  </div>
+                  <div className="space-x-2">
+                  <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setPagination(p => ({ ...p, pageIndex: p.pageIndex - 1 }))}
+                      disabled={pagination.pageIndex === 0}
+                  >
+                      Önceki
+                  </Button>
+                  <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setPagination(p => ({ ...p, pageIndex: p.pageIndex + 1 }))}
+                      disabled={pagination.pageIndex >= pageCount - 1}
+                  >
+                      Sonraki
+                  </Button>
+                  </div>
+              </div>
           </CardContent>
         </Card>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Üretim Analiz Tablosu</CardTitle>
-          <CardDescription>
-            Aşağıdaki tablo, tüm üretim girişlerini birleştirerek detaylı analiz imkanı sunar. Sütun başlıklarına tıklayarak sıralama yapabilir, arama kutusunu kullanarak filtreleyebilirsiniz.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-            <div className="flex items-center py-4">
-                <Input
-                    placeholder="Makine, bölüm veya operatör ara..."
-                    value={(columnFilters.find(f => f.id === 'global')?.value) || ''}
-                    onChange={(event) => setColumnFilters([{ id: 'global', value: event.target.value }])}
-                    className="max-w-sm"
-                />
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <Button variant="outline" className="ml-auto">
-                        Sütunlar <ChevronDown className="ml-2 h-4 w-4" />
-                        </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                        {columns.map((column) => (
-                            <DropdownMenuCheckboxItem
-                                key={column.id}
-                                className="capitalize"
-                                checked={columnVisibility[column.id] ?? true}
-                                onCheckedChange={(value) =>
-                                    setColumnVisibility((prev) => ({
-                                        ...prev,
-                                        [column.id]: !!value,
-                                    }))
-                                }
-                            >
-                                {column.header}
-                            </DropdownMenuCheckboxItem>
+      <Dialog open={isAnalysisDialogOpen} onOpenChange={setAnalysisDialogOpen}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+                <BrainCircuit /> Yapay Zeka Üretim Analizi
+            </DialogTitle>
+            <DialogDescription>
+              Yapay zeka, seçilen tarih aralığındaki üretim verilerini analiz etti.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4 space-y-6 max-h-[60vh] overflow-y-auto pr-4">
+            {isAnalyzing && (
+              <div className="flex flex-col items-center justify-center gap-4 p-8">
+                <Loader2 className="h-10 w-10 animate-spin text-primary" />
+                <p className="text-muted-foreground">Analiz ediliyor, lütfen bekleyin...</p>
+              </div>
+            )}
+            {analysisResult && (
+              <div className="space-y-4">
+                <div>
+                    <h3 className="font-semibold mb-2 text-lg">Genel Özet</h3>
+                    <p className="text-sm text-muted-foreground bg-muted/50 p-4 rounded-md whitespace-pre-wrap">{analysisResult.summary}</p>
+                </div>
+                 <div>
+                    <h3 className="font-semibold mb-2 text-lg text-green-600">Olumlu Gözlemler</h3>
+                    <ul className="space-y-2 list-disc list-inside">
+                        {analysisResult.positiveObservations.map((action, index) => (
+                            <li key={index} className="text-sm text-muted-foreground">{action}</li>
                         ))}
-                    </DropdownMenuContent>
-                </DropdownMenu>
-            </div>
-           <div className="rounded-md border">
-            <Table>
-                <TableHeader>
-                    <TableRow>
-                    {columns.map(column => {
-                        if (columnVisibility[column.id] === false) return null;
-                        return (
-                            <TableHead key={column.id}>
-                                <Button
-                                    variant="ghost"
-                                    onClick={() => handleSort(column.id)}
-                                    className="px-2"
-                                >
-                                    {column.header}
-                                    {getSortIcon(column.id)}
-                                </Button>
-                            </TableHead>
-                        )
-                    })}
-                    </TableRow>
-                </TableHeader>
-                <TableBody>
-                    {paginatedData.length ? (
-                        paginatedData.map((row) => (
-                        <TableRow key={row.id}>
-                            {columns.map(column => {
-                                if (columnVisibility[column.id] === false) return null;
-                                
-                                let cellContent: any;
-                                const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency'];
-                                if (baseFields.includes(column.id)) {
-                                    cellContent = (row as any)[column.id];
-                                } else {
-                                    // Assumes it's a metric column
-                                    cellContent = row.metrics[column.id] || 0;
-                                }
-
-                                if (column.id === 'efficiency') {
-                                    cellContent = `${cellContent.toFixed(1)}%`;
-                                } else if (typeof cellContent === 'number') {
-                                    cellContent = cellContent.toLocaleString('tr-TR');
-                                }
-
-                                return <TableCell key={column.id} className="py-3 px-4">{cellContent}</TableCell>
-                            })}
-                        </TableRow>
-                        ))
-                    ) : (
-                        <TableRow>
-                        <TableCell colSpan={columns.length} className="h-24 text-center">
-                            Sonuç bulunamadı.
-                        </TableCell>
-                        </TableRow>
-                    )}
-                </TableBody>
-            </Table>
-           </div>
-           <div className="flex items-center justify-end space-x-2 py-4">
-                <div className="flex-1 text-sm text-muted-foreground">
-                    Toplam {sortedData.length} kayıttan {Math.min(pagination.pageIndex * pagination.pageSize + 1, sortedData.length)}-{Math.min((pagination.pageIndex + 1) * pagination.pageSize, sortedData.length)} arası gösteriliyor.
+                    </ul>
                 </div>
-                <div className="space-x-2">
-                <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setPagination(p => ({ ...p, pageIndex: p.pageIndex - 1 }))}
-                    disabled={pagination.pageIndex === 0}
-                >
-                    Önceki
-                </Button>
-                <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setPagination(p => ({ ...p, pageIndex: p.pageIndex + 1 }))}
-                    disabled={pagination.pageIndex >= pageCount - 1}
-                >
-                    Sonraki
-                </Button>
+                <div>
+                    <h3 className="font-semibold mb-2 text-lg text-destructive">Geliştirilecek Alanlar</h3>
+                    <ul className="space-y-2 list-disc list-inside">
+                        {analysisResult.areasForImprovement.map((action, index) => (
+                            <li key={index} className="text-sm text-muted-foreground">{action}</li>
+                        ))}
+                    </ul>
                 </div>
-            </div>
-        </CardContent>
-      </Card>
-    </div>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAnalysisDialogOpen(false)}>Kapat</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
