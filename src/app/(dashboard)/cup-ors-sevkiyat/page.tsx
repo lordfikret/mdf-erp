@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -54,12 +55,28 @@ const isSameDay = (dateString: string | null, otherDate: Date) => {
     }
 };
 
-const PrintTicket = ({ shipment }: { shipment: Shipment }) => {
-    // This component is styled to look good on a 100x70mm label.
-    // The size is controlled by the @page rule in globals.css.
+type PrintType = 'operator' | 'qc' | 'factory';
+
+const PrintTicket = ({ shipment, printType }: { shipment: Shipment, printType: PrintType }) => {
+    let approvalStatus: { text: string; color: string } | null = null;
+
+    if (printType === 'qc') {
+        if (shipment.status === 'Kapsül Fabrikası Onayı Bekliyor' || shipment.status === 'Onaylandı') {
+            approvalStatus = { text: 'APPROVED', color: 'border-green-600 text-green-600' };
+        } else if (shipment.status === 'Reddedildi') {
+            approvalStatus = { text: 'REJECTED', color: 'border-red-600 text-red-600' };
+        }
+    } else if (printType === 'factory') {
+        if (shipment.status === 'Onaylandı') {
+            approvalStatus = { text: 'KAPSÜL FABRİKASI APPROVED', color: 'border-green-600 text-green-600' };
+        } else if (shipment.status === 'Reddedildi') {
+            approvalStatus = { text: 'KAPSÜL FABRİKASI REJECTED', color: 'border-red-600 text-red-600' };
+        }
+    }
+
     return (
         <div 
-          className="font-sans text-black bg-white flex flex-col justify-center" 
+          className="font-sans text-black bg-white flex flex-col justify-between" 
           style={{
             width: '100mm',
             height: '70mm',
@@ -67,22 +84,34 @@ const PrintTicket = ({ shipment }: { shipment: Shipment }) => {
             boxSizing: 'border-box'
           }}
         >
-            <div className="grid grid-cols-2 gap-x-2 gap-y-1" style={{ fontSize: '10pt' }}>
-                <span className="font-bold">Ürün Adı:</span>
-                <span>{shipment.productName}</span>
+            <div>
+                <div className="grid grid-cols-2 gap-x-2 gap-y-1" style={{ fontSize: '10pt' }}>
+                    <span className="font-bold">Ürün Adı:</span>
+                    <span>{shipment.productName}</span>
 
-                <span className="font-bold">Lot No:</span>
-                <span>{shipment.lotNumber}</span>
-                
-                <span className="font-bold">Miktar:</span>
-                <span>{shipment.quantity.toLocaleString('tr-TR')} kg</span>
+                    <span className="font-bold">Lot No:</span>
+                    <span>{shipment.lotNumber}</span>
+                    
+                    <span className="font-bold">Miktar:</span>
+                    <span>{shipment.quantity.toLocaleString('tr-TR')} kg</span>
 
-                <span className="font-bold">Operatör:</span>
-                <span>{shipment.operatorName}</span>
+                    <span className="font-bold">Operatör:</span>
+                    <span>{shipment.operatorName}</span>
 
-                <span className="font-bold">Tarih:</span>
-                <span>{new Date(shipment.submissionTimestamp).toLocaleDateString('tr-TR')}</span>
+                    <span className="font-bold">Tarih:</span>
+                    <span>{new Date(shipment.submissionTimestamp).toLocaleDateString('tr-TR')}</span>
+                </div>
             </div>
+            {approvalStatus && (
+                <div className="flex justify-end">
+                    <div 
+                        className={`border-2 font-bold p-2 ${approvalStatus.color}`} 
+                        style={{ fontSize: '12pt' }}
+                    >
+                        {approvalStatus.text}
+                    </div>
+                </div>
+            )}
         </div>
     );
 };
@@ -104,21 +133,19 @@ export default function SevkiyatPage() {
     const [qcNotes, setQcNotes] = React.useState("")
     const [reviewDecision, setReviewDecision] = React.useState<'Onaylandı' | 'Reddedildi' | null>(null)
     
-    // NEW SIMPLIFIED PRINTING LOGIC using native window.print
-    const [shipmentToPrint, setShipmentToPrint] = React.useState<Shipment | null>(null);
+    // State for printing logic
+    const [shipmentToPrint, setShipmentToPrint] = React.useState<{ shipment: Shipment; type: PrintType } | null>(null);
 
-    const handleTriggerPrint = (shipment: Shipment) => {
-        setShipmentToPrint(shipment);
+    const handleTriggerPrint = (shipment: Shipment, type: PrintType) => {
+        setShipmentToPrint({ shipment, type });
     };
 
     React.useEffect(() => {
         if (shipmentToPrint) {
-            // Use a timeout to ensure the component has time to render before printing.
             const timer = setTimeout(() => {
                 window.print();
-                // Reset the state after the print dialog is opened.
                 setShipmentToPrint(null);
-            }, 100); // A small delay is enough.
+            }, 100); 
 
             return () => clearTimeout(timer);
         }
@@ -262,8 +289,16 @@ export default function SevkiyatPage() {
                                         <TableCell>{shipment.lotNumber}</TableCell>
                                         <TableCell>{shipment.quantity.toLocaleString('tr-TR')}</TableCell>
                                         <TableCell>
-                                        <div>{shipment.operatorName}</div>
-                                        <div className="text-xs text-muted-foreground">{new Date(shipment.submissionTimestamp).toLocaleString('tr-TR')}</div>
+                                            <div className="flex items-center justify-between">
+                                                <div>
+                                                    <div>{shipment.operatorName}</div>
+                                                    <div className="text-xs text-muted-foreground">{new Date(shipment.submissionTimestamp).toLocaleString('tr-TR')}</div>
+                                                </div>
+                                                <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleTriggerPrint(shipment, 'operator')}>
+                                                    <Printer className="h-4 w-4" />
+                                                    <span className="sr-only">Operatör Etiketi Yazdır</span>
+                                                </Button>
+                                            </div>
                                         </TableCell>
                                         <TableCell>
                                             <Badge variant={
@@ -279,20 +314,36 @@ export default function SevkiyatPage() {
                                             </Badge>
                                         </TableCell>
                                         <TableCell>
-                                        {shipment.qcTechnicianName || '—'}
-                                        {shipment.qcTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.qcTimestamp).toLocaleString('tr-TR')}</div>}
+                                        {shipment.qcTechnicianName ? (
+                                            <div className="flex items-center justify-between">
+                                                <div>
+                                                    {shipment.qcTechnicianName}
+                                                    {shipment.qcTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.qcTimestamp).toLocaleString('tr-TR')}</div>}
+                                                </div>
+                                                <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleTriggerPrint(shipment, 'qc')}>
+                                                    <Printer className="h-4 w-4" />
+                                                    <span className="sr-only">Kalite Kontrol Etiketi Yazdır</span>
+                                                </Button>
+                                            </div>
+                                        ) : '—'}
                                         </TableCell>
                                         <TableCell>
-                                            {shipment.capsuleFactoryApproverName || '—'}
-                                            {shipment.capsuleFactoryApprovalTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.capsuleFactoryApprovalTimestamp).toLocaleString('tr-TR')}</div>}
+                                            {shipment.capsuleFactoryApproverName ? (
+                                                <div className="flex items-center justify-between">
+                                                    <div>
+                                                        {shipment.capsuleFactoryApproverName}
+                                                        {shipment.capsuleFactoryApprovalTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.capsuleFactoryApprovalTimestamp).toLocaleString('tr-TR')}</div>}
+                                                    </div>
+                                                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleTriggerPrint(shipment, 'factory')}>
+                                                        <Printer className="h-4 w-4" />
+                                                        <span className="sr-only">Kapsül Fabrikası Etiketi Yazdır</span>
+                                                    </Button>
+                                                </div>
+                                            ) : '—'}
                                         </TableCell>
                                         <TableCell className="max-w-[200px] truncate" title={shipment.qcNotes || ''}>{shipment.qcNotes || '—'}</TableCell>
                                         <TableCell className="text-right">
                                         <div className="flex items-center justify-end gap-2">
-                                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleTriggerPrint(shipment)}>
-                                                <Printer className="h-4 w-4" />
-                                                <span className="sr-only">Yazdır</span>
-                                            </Button>
                                             {showActions && (
                                                 <DropdownMenu>
                                                     <DropdownMenuTrigger asChild>
@@ -354,7 +405,7 @@ export default function SevkiyatPage() {
 
             {/* This section is only for printing */}
             <div className="printable-area">
-              {shipmentToPrint && <PrintTicket shipment={shipmentToPrint} />}
+              {shipmentToPrint && <PrintTicket shipment={shipmentToPrint.shipment} printType={shipmentToPrint.type} />}
             </div>
         </>
     )
