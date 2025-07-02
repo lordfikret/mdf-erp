@@ -17,6 +17,7 @@ import {
   Megaphone,
   Truck,
   Tool,
+  UserCog,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton } from "@/components/ui/sidebar";
@@ -72,6 +73,11 @@ const allLinks = [
     name: "Duyurular",
     href: "/announcements",
     icon: Megaphone,
+  },
+  {
+    name: "Yetkiler",
+    href: "/permissions",
+    icon: UserCog,
   },
   {
     name: "Ayarlar",

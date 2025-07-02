@@ -1,11 +1,417 @@
 
+"use client"
+
+import * as React from "react"
+import { useStore, type User } from "@/lib/store"
+import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogClose
+} from "@/components/ui/dialog"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Badge } from "@/components/ui/badge"
+import { MoreHorizontal } from "lucide-react"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { useToast } from "@/hooks/use-toast"
+
 export default function PermissionsPage() {
+  const { users, addUser, updateUser, currentUser, updateUserMachineAuth, machines } = useStore();
+  const { toast } = useToast();
+
+  const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))].sort(), [machines]);
+  const isAdminOrManager = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
+
+  // Auth Dialog State
+  const [isAuthDialogOpen, setAuthDialogOpen] = React.useState(false);
+  const [selectedUserForAuth, setSelectedUserForAuth] = React.useState<User | null>(null);
+  const [tempAssignedMachines, setTempAssignedMachines] = React.useState<string[]>([]);
+
+  // State for viewing assigned machines
+  const [isViewAuthDialogOpen, setViewAuthDialogOpen] = React.useState(false);
+  const [viewingUser, setViewingUser] = React.useState<User | null>(null);
+  
+  // New User Dialog State
+  const [isNewUserDialogOpen, setNewUserDialogOpen] = React.useState(false);
+  const [newUserName, setNewUserName] = React.useState("");
+  const [newUserEmail, setNewUserEmail] = React.useState("");
+  const [newUserRole, setNewUserRole] = React.useState<User['role'] | "">("");
+  const [newUserPassword, setNewUserPassword] = React.useState("");
+
+  // Edit User Dialog State
+  const [isEditDialogOpen, setEditDialogOpen] = React.useState(false);
+  const [editingUser, setEditingUser] = React.useState<User | null>(null);
+  const [editedName, setEditedName] = React.useState("");
+  const [editedRole, setEditedRole] = React.useState<User['role'] | "">("");
+
+
+  const handleOpenAuthDialog = (user: User) => {
+    setSelectedUserForAuth(user);
+    setTempAssignedMachines(user.assignedMachines || []);
+    setAuthDialogOpen(true);
+  }
+
+  const handleOpenViewAuthDialog = (user: User) => {
+    setViewingUser(user);
+    setViewAuthDialogOpen(true);
+  };
+
+  const handleMachineCheckboxChange = (machineName: string, checked: boolean | 'indeterminate') => {
+      setTempAssignedMachines(prev => 
+        checked ? [...prev, machineName] : prev.filter(m => m !== machineName)
+      );
+  }
+
+  const handleSaveMachineAuth = async () => {
+    if (!selectedUserForAuth || !selectedUserForAuth.id) return;
+    await updateUserMachineAuth(selectedUserForAuth.id, tempAssignedMachines);
+    setAuthDialogOpen(false);
+    setSelectedUserForAuth(null);
+    setTempAssignedMachines([]);
+    toast({
+        title: "Başarılı",
+        description: "Kullanıcı yetkileri güncellendi.",
+    });
+  }
+
+  const handleAddNewUser = async () => {
+    if (!newUserName || !newUserEmail || !newUserRole || !newUserPassword) {
+      toast({ title: "Hata", description: "Lütfen tüm alanları doldurun.", variant: "destructive" });
+      return;
+    }
+    const result = await addUser({
+      name: newUserName,
+      email: newUserEmail,
+      role: newUserRole as User['role'],
+      password_DO_NOT_USE_IN_REAL_APP: newUserPassword,
+    });
+
+    if (result.success) {
+        setNewUserDialogOpen(false);
+        setNewUserName("");
+        setNewUserEmail("");
+        setNewUserRole("");
+        setNewUserPassword("");
+        toast({ title: "Başarılı", description: "Yeni kullanıcı eklendi." });
+    } else {
+        toast({ title: "Hata", description: result.error, variant: "destructive" });
+    }
+  };
+
+  const handleOpenEditDialog = (user: User) => {
+    setEditingUser(user);
+    setEditedName(user.name);
+    setEditedRole(user.role);
+    setEditDialogOpen(true);
+  };
+
+  const handleUpdateUser = async () => {
+    if (!editingUser || !editedName || !editedRole || !editingUser.id) return;
+    await updateUser(editingUser.id, {
+      name: editedName,
+      role: editedRole as User['role'],
+    });
+    setEditDialogOpen(false);
+    setEditingUser(null);
+    toast({ title: "Başarılı", description: "Kullanıcı bilgileri güncellendi." });
+  };
+
+  if (!currentUser) {
+      return <div>Yükleniyor...</div>;
+  }
+
   return (
-    <div>
-      <h1 className="text-3xl font-bold">Yetkiler</h1>
-      <p className="text-muted-foreground">
-        Bu sayfa şu anda devre dışıdır.
-      </p>
-    </div>
+    <>
+      <div className="flex flex-col gap-8">
+        <div>
+          <h1 className="text-3xl font-bold">Kullanıcı Yetkileri</h1>
+          <p className="text-muted-foreground">
+            Kullanıcıları yönetin, rollerini ve makine erişim yetkilerini düzenleyin.
+          </p>
+        </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Kullanıcı Listesi</CardTitle>
+            <CardDescription>
+              Tüm sistem kullanıcıları ve rolleri. Yalnızca yöneticiler düzenleme yapabilir.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+              <Table>
+                  <TableHeader>
+                      <TableRow>
+                      <TableHead>Kullanıcı</TableHead>
+                      <TableHead>Rol</TableHead>
+                      <TableHead>Yetkili Makineler</TableHead>
+                      <TableHead>Son Giriş</TableHead>
+                      <TableHead className="text-right">Eylemler</TableHead>
+                      </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {users.map((user) => (
+                      <TableRow key={user.id}>
+                          <TableCell>
+                              <div className="flex items-center gap-3">
+                                  <Avatar>
+                                      <AvatarImage src={user.avatar} data-ai-hint="person" />
+                                      <AvatarFallback>{user.fallback}</AvatarFallback>
+                                  </Avatar>
+                                  <div>
+                                      <p className="font-medium">{user.name}</p>
+                                      <p className="text-sm text-muted-foreground">{user.email}</p>
+                                  </div>
+                              </div>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={user.role === 'Operatör' ? 'secondary' : 'default'}>{user.role}</Badge>
+                          </TableCell>
+                            <TableCell>
+                            <Badge
+                              variant="outline"
+                              className="cursor-pointer transition-colors hover:bg-muted"
+                              onClick={() => handleOpenViewAuthDialog(user)}
+                            >
+                              {user.role === 'Admin' || user.role === 'Yönetici' ? 'Tümü' : `${user.assignedMachines?.length || 0} Makine`}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>{user.lastLogin}</TableCell>
+                            <TableCell className="text-right">
+                            {isAdminOrManager && currentUser.id !== user.id && (
+                                <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button variant="ghost" size="icon">
+                                        <MoreHorizontal className="h-4 w-4" />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                    <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                                    <DropdownMenuItem onSelect={() => handleOpenEditDialog(user)}>
+                                        Düzenle
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem onSelect={() => handleOpenAuthDialog(user)}>
+                                        Yetki Ver
+                                    </DropdownMenuItem>
+                                </DropdownMenuContent>
+                                </DropdownMenu>
+                            )}
+                          </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+              </Table>
+          </CardContent>
+          <CardFooter>
+              {isAdminOrManager && <Button onClick={() => setNewUserDialogOpen(true)}>Yeni Kullanıcı Ekle</Button>}
+          </CardFooter>
+        </Card>
+      </div>
+
+       <Dialog open={isAuthDialogOpen} onOpenChange={setAuthDialogOpen}>
+          <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                  <DialogTitle>Makine Yetki Tanımlama</DialogTitle>
+                  <DialogDescription>
+                      <span className="font-semibold">{selectedUserForAuth?.name}</span> adlı kullanıcı için makine erişim yetkilerini düzenleyin.
+                  </DialogDescription>
+              </DialogHeader>
+              <ScrollArea className="h-72 w-full rounded-md border">
+                <div className="p-4 space-y-2">
+                    {machineNameList.map(machine => (
+                        <div key={machine} className="flex items-center space-x-2">
+                            <Checkbox 
+                                id={`auth-${machine}`}
+                                checked={tempAssignedMachines.includes(machine)}
+                                onCheckedChange={(checked) => handleMachineCheckboxChange(machine, checked)}
+                            />
+                            <label
+                                htmlFor={`auth-${machine}`}
+                                className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+                            >
+                                {machine}
+                            </label>
+                        </div>
+                    ))}
+                </div>
+              </ScrollArea>
+              <DialogFooter>
+                  <Button variant="outline" onClick={() => setAuthDialogOpen(false)}>İptal</Button>
+                  <Button onClick={handleSaveMachineAuth}>Kaydet</Button>
+              </DialogFooter>
+          </DialogContent>
+      </Dialog>
+
+      <Dialog open={isNewUserDialogOpen} onOpenChange={setNewUserDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Yeni Kullanıcı Ekle</DialogTitle>
+            <DialogDescription>
+              Yeni kullanıcı bilgilerini girin ve rolünü atayın.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="new-name" className="text-right">
+                Ad Soyad
+              </Label>
+              <Input id="new-name" value={newUserName} onChange={(e) => setNewUserName(e.target.value)} className="col-span-3" placeholder="örn: Zeynep Güneş" />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="new-email" className="text-right">
+                E-posta
+              </Label>
+              <Input id="new-email" type="email" value={newUserEmail} onChange={(e) => setNewUserEmail(e.target.value)} className="col-span-3" placeholder="örn: zeynep.gunes@sirket.com" />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="new-password" className="text-right">
+                Şifre
+              </Label>
+              <Input id="new-password" type="password" value={newUserPassword} onChange={(e) => setNewUserPassword(e.target.value)} className="col-span-3" placeholder="Yeni kullanıcı için şifre" />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="new-role" className="text-right">
+                Rol
+              </Label>
+              <Select value={newUserRole} onValueChange={(value) => setNewUserRole(value as User['role'])}>
+                <SelectTrigger className="col-span-3">
+                  <SelectValue placeholder="Rol Seçin" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Admin">Admin</SelectItem>
+                  <SelectItem value="Yönetici">Yönetici</SelectItem>
+                  <SelectItem value="Usta">Usta</SelectItem>
+                  <SelectItem value="Operatör">Operatör</SelectItem>
+                  <SelectItem value="Kalite Kontrol Teknisyeni">Kalite Kontrol Teknisyeni</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setNewUserDialogOpen(false)}>İptal</Button>
+            <Button onClick={handleAddNewUser}>Kaydet</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      
+      <Dialog open={isEditDialogOpen} onOpenChange={setEditDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Kullanıcıyı Düzenle</DialogTitle>
+            <DialogDescription>
+              Kullanıcı bilgilerini güncelleyin. E-posta adresi değiştirilemez.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="edit-name" className="text-right">
+                Ad Soyad
+              </Label>
+              <Input
+                id="edit-name"
+                value={editedName}
+                onChange={(e) => setEditedName(e.target.value)}
+                className="col-span-3"
+              />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="edit-email" className="text-right">
+                E-posta
+              </Label>
+              <Input
+                id="edit-email"
+                type="email"
+                value={editingUser?.email || ""}
+                className="col-span-3"
+                disabled
+              />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="edit-role" className="text-right">
+                Rol
+              </Label>
+              <Select
+                value={editedRole}
+                onValueChange={(value) => setEditedRole(value as User['role'])}
+              >
+                <SelectTrigger className="col-span-3">
+                  <SelectValue placeholder="Rol Seçin" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Admin">Admin</SelectItem>
+                  <SelectItem value="Yönetici">Yönetici</SelectItem>
+                  <SelectItem value="Usta">Usta</SelectItem>
+                  <SelectItem value="Operatör">Operatör</SelectItem>
+                  <SelectItem value="Kalite Kontrol Teknisyeni">Kalite Kontrol Teknisyeni</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditDialogOpen(false)}>İptal</Button>
+            <Button onClick={handleUpdateUser}>Değişiklikleri Kaydet</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      
+      <Dialog open={isViewAuthDialogOpen} onOpenChange={setViewAuthDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+                <DialogTitle>{viewingUser?.name} - Yetkili Makineler</DialogTitle>
+                <DialogDescription>
+                    Bu kullanıcının veri girişi yapabileceği makinelerin listesi.
+                </DialogDescription>
+            </DialogHeader>
+            <ScrollArea className="h-72 w-full rounded-md border">
+                <div className="p-4 space-y-3">
+                    {viewingUser?.role === 'Admin' || viewingUser?.role === 'Yönetici' ? (
+                        <p className="text-sm text-muted-foreground">Yöneticiler tüm makinelere yetkilidir.</p>
+                    ) : viewingUser?.assignedMachines && viewingUser.assignedMachines.length > 0 ? (
+                        viewingUser.assignedMachines.sort().map(machine => (
+                            <div key={machine} className="text-sm font-medium">{machine}</div>
+                        ))
+                    ) : (
+                        <p className="text-sm text-muted-foreground">Bu kullanıcıya atanmış makine bulunmuyor.</p>
+                    )}
+                </div>
+            </ScrollArea>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button variant="outline">Kapat</Button>
+              </DialogClose>
+            </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
