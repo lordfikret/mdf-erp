@@ -128,5 +128,3 @@ export function MainNav({ className }: { className?: string }) {
     </SidebarMenu>
   );
 }
-
-    
