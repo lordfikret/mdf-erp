@@ -20,7 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, PlusCircle } from "lucide-react"
+import { BrainCircuit, Loader2, MoreHorizontal, PlusCircle } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -49,6 +49,7 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
 import { parseTurkishDate } from "@/lib/utils"
+import { analyzeMalfunction, type MalfunctionAnalysisOutput } from "@/ai/flows/analyze-malfunction-flow"
 
 const calculateDuration = (openDateStr: string, closeDateStr: string | null): string => {
     if (!closeDateStr) return '—';
@@ -102,6 +103,11 @@ export default function MaintenancePage() {
     const [editMalfunctionPriority, setEditMalfunctionPriority] = React.useState<Malfunction['priority'] | "">("");
     const [editMalfunctionDescription, setEditMalfunctionDescription] = React.useState("");
     
+    // State for AI Analysis
+    const [isAnalysisDialogOpen, setAnalysisDialogOpen] = React.useState(false);
+    const [analysisResult, setAnalysisResult] = React.useState<MalfunctionAnalysisOutput | null>(null);
+    const [isAnalyzing, setIsAnalyzing] = React.useState(false);
+
     const isAdmin = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
 
     const handleCloseMalfunction = (id: string) => {
@@ -152,6 +158,42 @@ export default function MaintenancePage() {
         setEditingMalfunction(null);
         toast({ title: "Başarılı", description: "Arıza kaydı güncellendi." });
     };
+
+    const handleAnalyzeMalfunction = async (malfunction: Malfunction) => {
+        setIsAnalyzing(true);
+        setAnalysisResult(null);
+        setAnalysisDialogOpen(true);
+
+        const historicalMalfunctions = malfunctions.filter(
+            (m) => m.machine === malfunction.machine && m.id !== malfunction.id
+        );
+
+        try {
+            const result = await analyzeMalfunction({
+                machineName: malfunction.machine,
+                currentDescription: malfunction.description,
+                historicalMalfunctions: historicalMalfunctions.map(m => ({
+                    description: m.description,
+                    priority: m.priority,
+                    status: m.status,
+                    openDate: m.openDate,
+                    closeDate: m.closeDate,
+                })),
+            });
+            setAnalysisResult(result);
+        } catch (error) {
+            console.error("AI analysis failed:", error);
+            toast({
+                title: "Analiz Başarısız",
+                description: "Yapay zeka analizi sırasında bir hata oluştu.",
+                variant: "destructive",
+            });
+            setAnalysisDialogOpen(false);
+        } finally {
+            setIsAnalyzing(false);
+        }
+    };
+
 
     const filteredMalfunctions = selectedMachine === 'all'
         ? malfunctions
@@ -244,6 +286,10 @@ export default function MaintenancePage() {
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                               <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                              <DropdownMenuItem onSelect={() => handleAnalyzeMalfunction(malfunction)} disabled={malfunction.status === 'Kapalı'}>
+                                <BrainCircuit className="mr-2 h-4 w-4" />
+                                Yapay Zeka ile Analiz Et
+                              </DropdownMenuItem>
                               <DropdownMenuItem onSelect={() => handleCloseMalfunction(malfunction.id)} disabled={malfunction.status === 'Kapalı'}>Arızayı Kapat</DropdownMenuItem>
                               <DropdownMenuItem onSelect={() => handleOpenEditDialog(malfunction)} disabled={malfunction.status === 'Kapalı'}>Düzenle</DropdownMenuItem>
                               {isAdmin && (
@@ -363,6 +409,60 @@ export default function MaintenancePage() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditDialogOpen(false)}>İptal</Button>
             <Button type="submit" onClick={handleUpdateMalfunction}>Değişiklikleri Kaydet</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isAnalysisDialogOpen} onOpenChange={setAnalysisDialogOpen}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+                <BrainCircuit /> Yapay Zeka Arıza Analizi
+            </DialogTitle>
+            <DialogDescription>
+              Yapay zeka, bu arızayı geçmiş verilerle karşılaştırarak analiz etti.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4 space-y-6 max-h-[60vh] overflow-y-auto pr-4">
+            {isAnalyzing && (
+              <div className="flex flex-col items-center justify-center gap-4 p-8">
+                <Loader2 className="h-10 w-10 animate-spin text-primary" />
+                <p className="text-muted-foreground">Analiz ediliyor, lütfen bekleyin...</p>
+              </div>
+            )}
+            {analysisResult && (
+              <div className="space-y-4">
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-lg">{analysisResult.summary}</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-sm text-muted-foreground">
+                        {analysisResult.isRecurring 
+                            ? `Bu sorun daha önce ${analysisResult.recurringCount} kez tekrar etmiş.`
+                            : "Bu sorunla ilk kez karşılaşılıyor."
+                        }
+                    </p>
+                  </CardContent>
+                </Card>
+
+                <div>
+                    <h3 className="font-semibold mb-2">Detaylı Analiz</h3>
+                    <p className="text-sm text-muted-foreground bg-muted/50 p-4 rounded-md whitespace-pre-wrap">{analysisResult.analysis}</p>
+                </div>
+                 <div>
+                    <h3 className="font-semibold mb-2">Önerilen Eylemler</h3>
+                    <ul className="space-y-2 list-decimal list-inside">
+                        {analysisResult.suggestedActions.map((action, index) => (
+                            <li key={index} className="text-sm text-muted-foreground">{action}</li>
+                        ))}
+                    </ul>
+                </div>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAnalysisDialogOpen(false)}>Kapat</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
