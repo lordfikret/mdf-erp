@@ -4,7 +4,7 @@
 import * as React from "react"
 import { useRouter } from "next/navigation"
 import { MoreHorizontal, PlusCircle, Trash2 } from "lucide-react"
-import { useStore, type Machine, type Department, type Category } from "@/lib/store"
+import { useStore, type Machine, type Department, type Category, type Hat } from "@/lib/store"
 
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
@@ -56,6 +56,7 @@ export default function MachinesPage() {
   const [isAddMachineDialogOpen, setAddMachineDialogOpen] = React.useState(false);
   const [newMachineName, setNewMachineName] = React.useState("");
   const [newMachineCategory, setNewMachineCategory] = React.useState("");
+  const [newMachineHat, setNewMachineHat] = React.useState("");
   const [newMachineDepartment, setNewMachineDepartment] = React.useState("");
   const [newMachineOutputTypes, setNewMachineOutputTypes] = React.useState("Üretilen Adet, Hurda Adedi");
 
@@ -64,31 +65,51 @@ export default function MachinesPage() {
   const [editingMachine, setEditingMachine] = React.useState<Machine | null>(null);
   const [editedMachineName, setEditedMachineName] = React.useState("");
   const [editedMachineCategory, setEditedMachineCategory] = React.useState("");
+  const [editedMachineHat, setEditedMachineHat] = React.useState("");
   const [editedMachineDepartment, setEditedMachineDepartment] = React.useState("");
   const [editedMachineOutputTypes, setEditedMachineOutputTypes] = React.useState("");
 
-  // New Dialogs State for Category and Department
+  // New Dialogs State for Category, Hat, Department
   const [isAddCategoryDialogOpen, setAddCategoryDialogOpen] = React.useState(false);
   const [newCategoryName, setNewCategoryName] = React.useState("");
+
+  const [isAddHatDialogOpen, setAddHatDialogOpen] = React.useState(false);
+  const [newHatName, setNewHatName] = React.useState("");
+  const [newHatCategory, setNewHatCategoryForNewHat] = React.useState("");
   
   const [isAddDepartmentDialogOpen, setAddDepartmentDialogOpen] = React.useState(false);
   const [newDepartmentName, setNewDepartmentName] = React.useState("");
-  const [newDepartmentCategory, setNewDepartmentCategoryForNewDept] = React.useState("");
+  const [newDepartmentCategoryForNewDept, setNewDepartmentCategoryForNewDept] = React.useState("");
+  const [newDepartmentHat, setNewDepartmentHatForNewDept] = React.useState("");
   
   // Delete confirmation state
   const [isDeleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
   const [machineToDeleteId, setMachineToDeleteId] = React.useState<string | null>(null);
 
+  const hatsForNewMachine = React.useMemo(() => {
+    if (!newMachineCategory) return [];
+    return store.hats.filter(h => h.category === newMachineCategory).sort((a,b) => a.name.localeCompare(b.name));
+  }, [store.hats, newMachineCategory]);
 
   const departmentsForNewMachine = React.useMemo(() => {
-    if (!newMachineCategory) return [];
-    return store.departments.filter(d => d.category === newMachineCategory).sort((a,b) => a.name.localeCompare(b.name));
-  }, [store.departments, newMachineCategory]);
+    if (!newMachineHat) return [];
+    return store.departments.filter(d => d.hat === newMachineHat).sort((a,b) => a.name.localeCompare(b.name));
+  }, [store.departments, newMachineHat]);
+  
+  const hatsForEditedMachine = React.useMemo(() => {
+    if (!editedMachineCategory) return [];
+    return store.hats.filter(h => h.category === editedMachineCategory).sort((a,b) => a.name.localeCompare(b.name));
+  }, [store.hats, editedMachineCategory]);
   
   const departmentsForEditedMachine = React.useMemo(() => {
-    if (!editedMachineCategory) return [];
-    return store.departments.filter(d => d.category === editedMachineCategory).sort((a,b) => a.name.localeCompare(b.name));
-  }, [store.departments, editedMachineCategory]);
+    if (!editedMachineHat) return [];
+    return store.departments.filter(d => d.hat === editedMachineHat).sort((a,b) => a.name.localeCompare(b.name));
+  }, [store.departments, editedMachineHat]);
+
+  const hatsForNewDepartment = React.useMemo(() => {
+    if (!newDepartmentCategoryForNewDept) return [];
+    return store.hats.filter(h => h.category === newDepartmentCategoryForNewDept).sort((a,b) => a.name.localeCompare(b.name));
+  }, [store.hats, newDepartmentCategoryForNewDept]);
   
   const handleSaveNewMachine = async () => {
     if (!newMachineName || !newMachineDepartment || !newMachineOutputTypes) {
@@ -110,6 +131,7 @@ export default function MachinesPage() {
     setAddMachineDialogOpen(false);
     setNewMachineName("");
     setNewMachineCategory("");
+    setNewMachineHat("");
     setNewMachineDepartment("");
     setNewMachineOutputTypes("Üretilen Adet, Hurda Adedi");
   };
@@ -117,9 +139,11 @@ export default function MachinesPage() {
   const handleOpenEditDialog = (machine: Machine) => {
     if (!machine.id) return;
     const machineDept = store.departments.find(d => d.name === machine.department);
+    const machineHat = machineDept ? store.hats.find(h => h.name === machineDept.hat) : null;
     setEditingMachine(machine);
     setEditedMachineName(machine.name);
-    setEditedMachineCategory(machineDept?.category || "");
+    setEditedMachineCategory(machineHat?.category || "");
+    setEditedMachineHat(machineDept?.hat || "");
     setEditedMachineDepartment(machine.department);
     setEditedMachineOutputTypes(machine.outputTypes?.join(', ') || "");
     setEditMachineDialogOpen(true);
@@ -170,19 +194,31 @@ export default function MachinesPage() {
     setNewCategoryName("");
   };
 
-  const handleSaveNewDepartment = async () => {
-    if (!newDepartmentName || !newDepartmentCategory) {
+  const handleSaveNewHat = async () => {
+    if (!newHatName || !newHatCategory) {
         toast({ title: "Hata", description: "Lütfen tüm alanları doldurun.", variant: "destructive" });
         return;
     }
-    await store.addDepartment({ name: newDepartmentName, category: newDepartmentCategory });
+    await store.addHat({ name: newHatName, category: newHatCategory });
+    setAddHatDialogOpen(false);
+    setNewHatName("");
+    setNewHatCategoryForNewHat("");
+  };
+
+  const handleSaveNewDepartment = async () => {
+    if (!newDepartmentName || !newDepartmentHat) {
+        toast({ title: "Hata", description: "Lütfen tüm alanları doldurun.", variant: "destructive" });
+        return;
+    }
+    await store.addDepartment({ name: newDepartmentName, hat: newDepartmentHat });
     setAddDepartmentDialogOpen(false);
     setNewDepartmentName("");
     setNewDepartmentCategoryForNewDept("");
+    setNewDepartmentHatForNewDept("");
   };
 
   const handleDeleteCategory = async (category: Category) => {
-    const result = await store.deleteCategory(category.id);
+    const result = await store.deleteCategory(category);
     if (result.success) {
         toast({
             title: "Başarılı",
@@ -196,34 +232,59 @@ export default function MachinesPage() {
         });
     }
   };
+
+    const handleDeleteHat = async (hat: Hat) => {
+        const result = await store.deleteHat(hat.id);
+        if (result.success) {
+            toast({
+                title: "Başarılı",
+                description: `"${hat.name}" hattı silindi.`,
+            });
+        } else {
+            toast({
+                title: "Hata",
+                description: result.error,
+                variant: "destructive",
+            });
+        }
+    };
   
   const groupedMachines = React.useMemo(() => {
-    const groups: { [key: string]: { [key: string]: Machine[] } } = {};
+    const groups: { [key: string]: { [key: string]: { [key: string]: Machine[] } } } = {};
     
     store.categories.forEach(cat => {
         groups[cat.name] = {};
     });
 
+    store.hats.forEach(hat => {
+        if (groups[hat.category]) {
+            if (!groups[hat.category][hat.name]) {
+                groups[hat.category][hat.name] = {};
+            }
+        }
+    });
+
     store.departments.forEach(dep => {
-        if (groups[dep.category]) {
-            if (!groups[dep.category][dep.name]) {
-                groups[dep.category][dep.name] = [];
+        const hat = store.hats.find(h => h.name === dep.hat);
+        if (hat && groups[hat.category]?.[hat.name]) {
+             if (!groups[hat.category][hat.name][dep.name]) {
+                groups[hat.category][hat.name][dep.name] = [];
             }
         }
     });
 
     store.machines.forEach(machine => {
         const machineDepartment = store.departments.find(d => d.name === machine.department);
-        if (machineDepartment && groups[machineDepartment.category]) {
-            if (!groups[machineDepartment.category][machine.department]) {
-                groups[machineDepartment.category][machine.department] = [];
+        if (machineDepartment) {
+            const machineHat = store.hats.find(h => h.name === machineDepartment.hat);
+            if (machineHat && groups[machineHat.category]?.[machineHat.name]?.[machine.department]) {
+                groups[machineHat.category][machineHat.name][machine.department].push(machine);
             }
-            groups[machineDepartment.category][machine.department].push(machine);
         }
     });
     
     return groups;
-  }, [store.machines, store.departments, store.categories]);
+  }, [store.machines, store.departments, store.hats, store.categories]);
 
   if (!store.currentUser) return null;
 
@@ -234,7 +295,7 @@ export default function MachinesPage() {
           <div>
             <h1 className="text-3xl font-bold">Makineler</h1>
             <p className="text-muted-foreground">
-              Üretimdeki makineleri kategorilerine ve bölümlerine göre yönetin.
+              Üretimdeki makineleri hiyerarşik olarak yönetin.
             </p>
           </div>
           <div className="flex gap-2">
@@ -242,25 +303,63 @@ export default function MachinesPage() {
               <>
                 <Dialog open={isAddCategoryDialogOpen} onOpenChange={setAddCategoryDialogOpen}>
                     <DialogTrigger asChild>
-                        <Button variant="outline">Yeni Başlık Ekle</Button>
+                        <Button variant="outline">Yeni Kategori Ekle</Button>
                     </DialogTrigger>
                     <DialogContent className="sm:max-w-[425px]">
                     <DialogHeader>
-                        <DialogTitle>Yeni Başlık (Kategori) Ekle</DialogTitle>
+                        <DialogTitle>Yeni Kategori Ekle</DialogTitle>
                         <DialogDescription>
-                        Yeni bir ana kategori başlığı ekleyin (örn: 9mm, 5.56mm).
+                        Yeni bir ana kategori ekleyin (örn: 9mm, 5.56mm).
                         </DialogDescription>
                     </DialogHeader>
                     <div className="grid gap-4 py-4">
                         <div className="grid grid-cols-4 items-center gap-4">
                         <Label htmlFor="category-name" className="text-right">
-                            Başlık Adı
+                            Kategori Adı
                         </Label>
                         <Input id="category-name" value={newCategoryName} onChange={(e) => setNewCategoryName(e.target.value)} placeholder="örn: 7.62mm" className="col-span-3" />
                         </div>
                     </div>
                     <DialogFooter>
                         <Button type="submit" onClick={handleSaveNewCategory}>Kaydet</Button>
+                    </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+
+                <Dialog open={isAddHatDialogOpen} onOpenChange={setAddHatDialogOpen}>
+                    <DialogTrigger asChild>
+                        <Button variant="outline">Yeni Hat Ekle</Button>
+                    </DialogTrigger>
+                    <DialogContent className="sm:max-w-[425px]">
+                    <DialogHeader>
+                        <DialogTitle>Yeni Hat Ekle</DialogTitle>
+                        <DialogDescription>
+                        Mevcut bir kategorinin altına yeni bir üretim hattı ekleyin.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="grid gap-4 py-4">
+                        <div className="grid grid-cols-4 items-center gap-4">
+                            <Label htmlFor="hat-category" className="text-right">
+                                Kategori
+                            </Label>
+                            <Select value={newHatCategory} onValueChange={setNewHatCategoryForNewHat}>
+                                <SelectTrigger className="col-span-3">
+                                    <SelectValue placeholder="Kategori Seçin" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {store.categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        <div className="grid grid-cols-4 items-center gap-4">
+                        <Label htmlFor="hat-name" className="text-right">
+                            Hat Adı
+                        </Label>
+                        <Input id="hat-name" value={newHatName} onChange={(e) => setNewHatName(e.target.value)} placeholder="örn: Kovan Hattı" className="col-span-3" />
+                        </div>
+                    </div>
+                    <DialogFooter>
+                        <Button type="submit" onClick={handleSaveNewHat}>Kaydet</Button>
                     </DialogFooter>
                     </DialogContent>
                 </Dialog>
@@ -273,20 +372,36 @@ export default function MachinesPage() {
                     <DialogHeader>
                         <DialogTitle>Yeni Bölüm Ekle</DialogTitle>
                         <DialogDescription>
-                        Mevcut bir başlığın altına yeni bir bölüm ekleyin.
+                        Mevcut bir hattın altına yeni bir bölüm ekleyin.
                         </DialogDescription>
                     </DialogHeader>
                     <div className="grid gap-4 py-4">
                         <div className="grid grid-cols-4 items-center gap-4">
-                            <Label htmlFor="department-category" className="text-right">
-                                Başlık
+                            <Label htmlFor="dept-category" className="text-right">
+                                Kategori
                             </Label>
-                            <Select value={newDepartmentCategory} onValueChange={setNewDepartmentCategoryForNewDept}>
+                            <Select value={newDepartmentCategoryForNewDept} onValueChange={(v) => {
+                                setNewDepartmentCategoryForNewDept(v);
+                                setNewDepartmentHatForNewDept("");
+                            }}>
                                 <SelectTrigger className="col-span-3">
-                                    <SelectValue placeholder="Başlık Seçin" />
+                                    <SelectValue placeholder="Kategori Seçin" />
                                 </SelectTrigger>
                                 <SelectContent>
                                     {store.categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                         <div className="grid grid-cols-4 items-center gap-4">
+                            <Label htmlFor="dept-hat" className="text-right">
+                                Hat
+                            </Label>
+                            <Select value={newDepartmentHat} onValueChange={setNewDepartmentHatForNewDept} disabled={!newDepartmentCategoryForNewDept}>
+                                <SelectTrigger className="col-span-3">
+                                    <SelectValue placeholder={newDepartmentCategoryForNewDept ? "Hat Seçin" : "Önce Kategori Seçin"} />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {hatsForNewDepartment.map(hat => <SelectItem key={hat.id} value={hat.name}>{hat.name}</SelectItem>)}
                                 </SelectContent>
                             </Select>
                         </div>
@@ -326,17 +441,34 @@ export default function MachinesPage() {
                         </div>
                         <div className="grid grid-cols-4 items-center gap-4">
                             <Label htmlFor="category" className="text-right">
-                            Başlık
+                            Kategori
                             </Label>
                             <Select value={newMachineCategory} onValueChange={(value) => {
-                            setNewMachineCategory(value);
-                            setNewMachineDepartment("");
+                                setNewMachineCategory(value);
+                                setNewMachineHat("");
+                                setNewMachineDepartment("");
                             }}>
                                 <SelectTrigger className="col-span-3">
-                                    <SelectValue placeholder="Başlık Seçin" />
+                                    <SelectValue placeholder="Kategori Seçin" />
                                 </SelectTrigger>
                                 <SelectContent>
                                     {store.categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                         <div className="grid grid-cols-4 items-center gap-4">
+                            <Label htmlFor="hat" className="text-right">
+                                Hat
+                            </Label>
+                            <Select value={newMachineHat} onValueChange={(value) => {
+                                setNewMachineHat(value);
+                                setNewMachineDepartment("");
+                            }} disabled={!newMachineCategory}>
+                                <SelectTrigger className="col-span-3">
+                                    <SelectValue placeholder={newMachineCategory ? "Hat Seçin" : "Önce Kategori Seçin"} />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {hatsForNewMachine.map(hat => <SelectItem key={hat.id} value={hat.name}>{hat.name}</SelectItem>)}
                                 </SelectContent>
                             </Select>
                         </div>
@@ -344,9 +476,9 @@ export default function MachinesPage() {
                           <Label htmlFor="department" className="text-right">
                               Bölüm
                           </Label>
-                          <Select value={newMachineDepartment} onValueChange={setNewMachineDepartment} disabled={!newMachineCategory}>
+                          <Select value={newMachineDepartment} onValueChange={setNewMachineDepartment} disabled={!newMachineHat}>
                               <SelectTrigger className="col-span-3">
-                                  <SelectValue placeholder={newMachineCategory ? "Bölüm Seçin" : "Önce başlık seçin"} />
+                                  <SelectValue placeholder={newMachineHat ? "Bölüm Seçin" : "Önce Hat Seçin"} />
                               </SelectTrigger>
                               <SelectContent>
                                   {departmentsForNewMachine.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
@@ -374,37 +506,36 @@ export default function MachinesPage() {
         </div>
 
         <Accordion type="multiple" defaultValue={store.categories.map(c => c.name)} className="w-full space-y-6">
-            {store.categories.map((category) => {
-              const departmentList = groupedMachines[category.name] || {};
-              const hasDepartments = Object.keys(departmentList).length > 0;
-              
-              return (
-              <AccordionItem value={category.name} key={category.id} className="border-none bg-card rounded-lg shadow-sm">
-                  <div className="flex items-center gap-2">
-                      <AccordionTrigger className="text-2xl font-bold p-4 hover:no-underline flex-grow text-left">
-                          {category.name.toUpperCase()}
-                      </AccordionTrigger>
-                      {isAdminOrManager && (
+            {Object.entries(groupedMachines).map(([categoryName, hatList]) => (
+                <AccordionItem value={categoryName} key={categoryName} className="border-none bg-card rounded-lg shadow-sm">
+                    <div className="flex items-center gap-2">
+                        <AccordionTrigger className="text-2xl font-bold p-4 hover:no-underline flex-grow text-left">
+                            {categoryName.toUpperCase()}
+                        </AccordionTrigger>
+                         {isAdminOrManager && (
                           <div className="pr-4">
                               <AlertDialog>
                                   <AlertDialogTrigger asChild>
                                       <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive h-8 w-8">
                                           <Trash2 className="h-4 w-4" />
-                                          <span className="sr-only">{category.name} Başlığını Sil</span>
+                                          <span className="sr-only">{categoryName} Kategorisini Sil</span>
                                       </Button>
                                   </AlertDialogTrigger>
                                   <AlertDialogContent>
                                       <AlertDialogHeader>
                                           <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
                                           <AlertDialogDescription>
-                                            Bu eylem geri alınamaz. "{category.name}" başlığını kalıcı olarak silecektir. Bu başlığa ait tüm boş bölümler de silinecektir. Eğer başlık altında herhangi bir makine varsa, silme işlemi başarısız olacaktır.
+                                            Bu eylem geri alınamaz. "{categoryName}" kategorisini kalıcı olarak silecektir. Bu kategoriye ait tüm boş hatlar ve bölümler de silinecektir. Eğer altında herhangi bir makine varsa, silme işlemi başarısız olacaktır.
                                           </AlertDialogDescription>
                                       </AlertDialogHeader>
                                       <AlertDialogFooter>
                                           <AlertDialogCancel>İptal</AlertDialogCancel>
                                           <AlertDialogAction
                                               className={buttonVariants({ variant: "destructive" })}
-                                              onClick={() => handleDeleteCategory(category)}
+                                              onClick={() => {
+                                                  const category = store.categories.find(c => c.name === categoryName);
+                                                  if(category) handleDeleteCategory(category);
+                                              }}
                                           >
                                               Sil
                                           </AlertDialogAction>
@@ -413,79 +544,127 @@ export default function MachinesPage() {
                               </AlertDialog>
                           </div>
                       )}
-                  </div>
-                  <AccordionContent className="pt-0 pb-4 px-4 space-y-4">
-                    {hasDepartments ? (
-                      <Accordion type="multiple" defaultValue={Object.keys(departmentList)} className="w-full space-y-4">
-                          {Object.entries(departmentList).map(([departmentName, machineList]) => (
-                              machineList.length > 0 && (
-                              <AccordionItem value={departmentName} key={departmentName} className="border rounded-md">
-                                  <AccordionTrigger className="px-6 py-4 text-lg font-semibold hover:no-underline">
-                                      <div className="flex items-center gap-3">
-                                      {departmentName} <Badge variant="secondary">{machineList.length}</Badge>
-                                      </div>
-                                  </AccordionTrigger>
-                                  <AccordionContent className="px-0 pb-0 border-t">
-                                      <Table>
-                                          <TableHeader>
-                                          <TableRow>
-                                              <TableHead className="pl-6">Makine Adı</TableHead>
-                                              <TableHead>Durum</TableHead>
-                                              <TableHead>Son Aktivite</TableHead>
-                                              <TableHead className="pr-6">
-                                              <span className="sr-only">Eylemler</span>
-                                              </TableHead>
-                                          </TableRow>
-                                          </TableHeader>
-                                          <TableBody>
-                                          {machineList.map((machine) => (
-                                              <TableRow key={machine.id}>
-                                              <TableCell className="font-medium pl-6">{machine.name}</TableCell>
-                                              <TableCell>
-                                                  <Badge variant={machine.status === "Bakımda" ? "destructive" : "default"}>
-                                                  {machine.status}
-                                                  </Badge>
-                                              </TableCell>
-                                              <TableCell>{machine.activity}</TableCell>
-                                              <TableCell className="pr-6">
-                                                  <DropdownMenu>
-                                                    <DropdownMenuTrigger asChild>
-                                                      <Button aria-haspopup="true" size="icon" variant="ghost">
-                                                        <MoreHorizontal className="h-4 w-4" />
-                                                        <span className="sr-only">Menüyü aç</span>
-                                                      </Button>
-                                                    </DropdownMenuTrigger>
-                                                    <DropdownMenuContent align="end">
-                                                      <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
-                                                      <DropdownMenuItem onSelect={handleReportMalfunction}>Arıza Bildir</DropdownMenuItem>
-                                                      {isAdminOrManager && (
-                                                        <>
-                                                          <DropdownMenuItem onSelect={() => handleOpenEditDialog(machine)}>Düzenle</DropdownMenuItem>
-                                                          <DropdownMenuItem onSelect={() => machine.id && handleOpenDeleteDialog(machine.id)} className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground">
-                                                            Sil
-                                                          </DropdownMenuItem>
-                                                        </>
-                                                      )}
-                                                    </DropdownMenuContent>
-                                                  </DropdownMenu>
-                                              </TableCell>
-                                              </TableRow>
-                                          ))}
-                                          </TableBody>
-                                      </Table>
-                                  </AccordionContent>
-                              </AccordionItem>
-                              )
-                          ))}
-                      </Accordion>
+                    </div>
+                     <AccordionContent className="pt-0 pb-4 px-4 space-y-4">
+                      {Object.keys(hatList).length > 0 ? (
+                        <Accordion type="multiple" defaultValue={Object.keys(hatList)} className="w-full space-y-4">
+                            {Object.entries(hatList).map(([hatName, departmentList]) => {
+                                const hat = store.hats.find(h => h.name === hatName);
+                                return (
+                                <AccordionItem value={hatName} key={hatName} className="border rounded-md bg-muted/20">
+                                    <div className="flex items-center">
+                                        <AccordionTrigger className="px-6 py-4 text-xl font-semibold hover:no-underline flex-grow">
+                                            {hatName}
+                                        </AccordionTrigger>
+                                        {isAdminOrManager && hat && (
+                                            <div className="pr-4">
+                                                <AlertDialog>
+                                                    <AlertDialogTrigger asChild>
+                                                        <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive h-8 w-8">
+                                                            <Trash2 className="h-4 w-4" />
+                                                            <span className="sr-only">{hatName} Hattını Sil</span>
+                                                        </Button>
+                                                    </AlertDialogTrigger>
+                                                    <AlertDialogContent>
+                                                        <AlertDialogHeader>
+                                                            <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+                                                            <AlertDialogDescription>
+                                                                Bu eylem geri alınamaz. "{hatName}" hattını kalıcı olarak silecektir. Bu hatta ait tüm boş bölümler de silinecektir. Eğer hat altında herhangi bir makine varsa, silme işlemi başarısız olacaktır.
+                                                            </AlertDialogDescription>
+                                                        </AlertDialogHeader>
+                                                        <AlertDialogFooter>
+                                                            <AlertDialogCancel>İptal</AlertDialogCancel>
+                                                            <AlertDialogAction
+                                                                className={buttonVariants({ variant: "destructive" })}
+                                                                onClick={() => handleDeleteHat(hat)}
+                                                            >
+                                                                Sil
+                                                            </AlertDialogAction>
+                                                        </AlertDialogFooter>
+                                                    </AlertDialogContent>
+                                                </AlertDialog>
+                                            </div>
+                                        )}
+                                    </div>
+                                    <AccordionContent className="px-4 pb-4 space-y-4 border-t bg-card">
+                                        {Object.keys(departmentList).length > 0 ? (
+                                             <Accordion type="multiple" defaultValue={Object.keys(departmentList)} className="w-full space-y-4">
+                                                {Object.entries(departmentList).map(([departmentName, machineList]) => (
+                                                    machineList.length > 0 && (
+                                                    <AccordionItem value={departmentName} key={departmentName} className="border rounded-md">
+                                                        <AccordionTrigger className="px-6 py-4 text-lg font-semibold hover:no-underline">
+                                                            <div className="flex items-center gap-3">
+                                                            {departmentName} <Badge variant="secondary">{machineList.length}</Badge>
+                                                            </div>
+                                                        </AccordionTrigger>
+                                                        <AccordionContent className="px-0 pb-0 border-t">
+                                                            <Table>
+                                                                <TableHeader>
+                                                                <TableRow>
+                                                                    <TableHead className="pl-6">Makine Adı</TableHead>
+                                                                    <TableHead>Durum</TableHead>
+                                                                    <TableHead>Son Aktivite</TableHead>
+                                                                    <TableHead className="pr-6 text-right">Eylemler</TableHead>
+                                                                </TableRow>
+                                                                </TableHeader>
+                                                                <TableBody>
+                                                                {machineList.map((machine) => (
+                                                                    <TableRow key={machine.id}>
+                                                                    <TableCell className="font-medium pl-6">{machine.name}</TableCell>
+                                                                    <TableCell>
+                                                                        <Badge variant={machine.status === "Bakımda" ? "destructive" : "default"}>
+                                                                        {machine.status}
+                                                                        </Badge>
+                                                                    </TableCell>
+                                                                    <TableCell>{machine.activity}</TableCell>
+                                                                    <TableCell className="text-right pr-6">
+                                                                        <DropdownMenu>
+                                                                            <DropdownMenuTrigger asChild>
+                                                                            <Button aria-haspopup="true" size="icon" variant="ghost">
+                                                                                <MoreHorizontal className="h-4 w-4" />
+                                                                                <span className="sr-only">Menüyü aç</span>
+                                                                            </Button>
+                                                                            </DropdownMenuTrigger>
+                                                                            <DropdownMenuContent align="end">
+                                                                            <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                                                                            <DropdownMenuItem onSelect={handleReportMalfunction}>Arıza Bildir</DropdownMenuItem>
+                                                                            {isAdminOrManager && (
+                                                                                <>
+                                                                                <DropdownMenuItem onSelect={() => handleOpenEditDialog(machine)}>Düzenle</DropdownMenuItem>
+                                                                                <DropdownMenuItem onSelect={() => machine.id && handleOpenDeleteDialog(machine.id)} className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground">
+                                                                                    Sil
+                                                                                </DropdownMenuItem>
+                                                                                </>
+                                                                            )}
+                                                                            </DropdownMenuContent>
+                                                                        </DropdownMenu>
+                                                                    </TableCell>
+                                                                    </TableRow>
+                                                                ))}
+                                                                </TableBody>
+                                                            </Table>
+                                                        </AccordionContent>
+                                                    </AccordionItem>
+                                                    )
+                                                ))}
+                                            </Accordion>
+                                        ) : (
+                                             <div className="px-2 py-4 text-sm text-center text-muted-foreground">
+                                                Bu hatta henüz bölüm eklenmedi.
+                                            </div>
+                                        )}
+                                    </AccordionContent>
+                                </AccordionItem>
+                            )})}
+                        </Accordion>
                       ) : (
-                        <div className="px-2 text-sm text-muted-foreground">
-                          Bu başlığa henüz bölüm eklenmedi.
+                         <div className="px-2 py-4 text-sm text-center text-muted-foreground">
+                            Bu kategoriye henüz hat eklenmedi.
                         </div>
                       )}
                   </AccordionContent>
-              </AccordionItem>
-            )})}
+                </AccordionItem>
+            ))}
         </Accordion>
       </div>
 
@@ -509,14 +688,15 @@ export default function MachinesPage() {
                 </p>
                 <div className="grid grid-cols-4 items-center gap-4">
                     <Label htmlFor="edit-category" className="text-right">
-                        Başlık
+                        Kategori
                     </Label>
                     <Select value={editedMachineCategory} onValueChange={(value) => {
                         setEditedMachineCategory(value);
+                        setEditedMachineHat("");
                         setEditedMachineDepartment("");
                     }}>
                         <SelectTrigger className="col-span-3">
-                            <SelectValue placeholder="Başlık Seçin" />
+                            <SelectValue placeholder="Kategori Seçin" />
                         </SelectTrigger>
                         <SelectContent>
                             {store.categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
@@ -524,12 +704,28 @@ export default function MachinesPage() {
                     </Select>
                 </div>
                 <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="edit-hat" className="text-right">
+                        Hat
+                    </Label>
+                    <Select value={editedMachineHat} onValueChange={(value) => {
+                        setEditedMachineHat(value);
+                        setEditedMachineDepartment("");
+                    }} disabled={!editedMachineCategory}>
+                        <SelectTrigger className="col-span-3">
+                            <SelectValue placeholder={editedMachineCategory ? "Hat Seçin" : "Önce Kategori Seçin"} />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {hatsForEditedMachine.map(hat => <SelectItem key={hat.id} value={hat.name}>{hat.name}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                </div>
+                <div className="grid grid-cols-4 items-center gap-4">
                     <Label htmlFor="edit-department" className="text-right">
                         Bölüm
                     </Label>
-                    <Select value={editedMachineDepartment} onValueChange={setEditedMachineDepartment} disabled={!editedMachineCategory}>
+                    <Select value={editedMachineDepartment} onValueChange={setEditedMachineDepartment} disabled={!editedMachineHat}>
                         <SelectTrigger className="col-span-3">
-                            <SelectValue placeholder={editedMachineCategory ? "Bölüm Seçin" : "Önce başlık seçin"} />
+                            <SelectValue placeholder={editedMachineHat ? "Bölüm Seçin" : "Önce Hat Seçin"} />
                         </SelectTrigger>
                         <SelectContent>
                             {departmentsForEditedMachine.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}

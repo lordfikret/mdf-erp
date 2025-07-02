@@ -17,6 +17,7 @@ import {
   type Message as MessageType,
   type Machine as MachineType,
   type Department as DepartmentType,
+  type Hat as HatType,
   type Category as CategoryType,
   type Announcement as AnnouncementType,
   type Shipment as ShipmentType,
@@ -41,6 +42,7 @@ export type User = UserType;
 export type Message = MessageType;
 export type Machine = MachineType;
 export type Department = DepartmentType;
+export type Hat = HatType;
 export type Category = CategoryType;
 export type Announcement = AnnouncementType;
 export type Shipment = ShipmentType;
@@ -54,6 +56,7 @@ type StoreState = {
   machines: Machine[];
   users: User[];
   departments: Department[];
+  hats: Hat[];
   categories: Category[];
   announcements: Announcement[];
   shipments: Shipment[];
@@ -85,6 +88,9 @@ type StoreActions = {
   updateUserMachineAuth: (userId: string, assignedMachines: string[]) => Promise<void>;
   addCategory: (newCategoryData: Omit<Category, 'id'>) => Promise<void>;
   deleteCategory: (category: CategoryType) => Promise<{ success: boolean; error?: string }>;
+  addHat: (newHatData: Omit<Hat, 'id'>) => Promise<void>;
+  updateHat: (hatId: string, updates: Partial<Omit<Hat, 'id' | 'name'>>) => Promise<void>;
+  deleteHat: (hatId: string) => Promise<{ success: boolean; error?: string }>;
   addDepartment: (newDepartmentData: Omit<Department, 'id'>) => Promise<void>;
   updateDepartment: (departmentId: string, updates: Partial<Omit<Department, 'id' | 'name'>>) => Promise<void>;
   deleteDepartment: (departmentId: string) => Promise<{ success: boolean; error?: string }>;
@@ -131,6 +137,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     machines: [],
     users: [],
     departments: [],
+    hats: [],
     categories: [],
     announcements: [],
     shipments: [],
@@ -203,6 +210,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             loadedMachines,
             loadedUsers,
             loadedDepartments,
+            loadedHats,
             loadedCategories,
             loadedAnnouncements,
             loadedShipments,
@@ -213,6 +221,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             getItems<Machine>('machines'),
             getItems<User>('users'),
             getItems<Department>('departments'),
+            getItems<Hat>('hats'),
             getItems<Category>('categories'),
             getItems<Announcement>('announcements'),
             getItems<Shipment>('shipments'),
@@ -253,6 +262,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             machines: finalMachines,
             users: loadedUsers,
             departments: loadedDepartments.sort((a, b) => a.name.localeCompare(b.name)),
+            hats: loadedHats.sort((a, b) => a.name.localeCompare(b.name)),
             categories: loadedCategories.sort((a, b) => a.name.localeCompare(b.name)),
             announcements: sortedAnnouncements,
             shipments: sortedShipments,
@@ -270,6 +280,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             machines: [],
             users: [],
             departments: [],
+            hats: [],
             categories: [],
             announcements: [],
             shipments: [],
@@ -290,6 +301,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             machines: [],
             users: [],
             departments: [],
+            hats: [],
             categories: [],
             announcements: [],
             shipments: [],
@@ -640,32 +652,38 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   
     const deleteCategory = async (category: CategoryType) => {
-      const categoryId = category.id;
-      const deptsInCat = state.departments.filter(d => d.category === category.name);
-      const machinesInCat = state.machines.filter(m => deptsInCat.some(d => d.name === m.department));
-  
-      if (machinesInCat.length > 0) {
-          return { success: false, error: "Bu başlık altında makineler bulunduğu için silinemez. Lütfen önce makineleri silin veya başka bölümlere taşıyın." };
+      const linesInCat = state.hats.filter(h => h.category === category.name);
+      if (linesInCat.length > 0) {
+        return { success: false, error: "Bu başlık altında hatlar bulunduğu için silinemez. Lütfen önce bu başlığa ait tüm hatları silin." };
       }
-      
-      const batch = writeBatch(db);
-      
-      deptsInCat.forEach(dept => {
-          const deptRef = doc(db, 'departments', dept.id);
-          batch.delete(deptRef);
-      });
-  
-      const catRef = doc(db, 'categories', categoryId);
-      batch.delete(catRef);
-  
-      await batch.commit();
-  
+      await deleteItem('categories', category.id);
       setState(prev => ({
-          ...prev,
-          departments: prev.departments.filter(d => d.category !== category.name),
-          categories: prev.categories.filter(c => c.id !== categoryId)
+        ...prev,
+        categories: prev.categories.filter(c => c.id !== category.id),
       }));
-      
+      return { success: true };
+    };
+
+    const addHat = async (data: Omit<Hat, 'id'>) => {
+      const newHat = await addItem<Hat>('hats', data);
+      setState(prev => ({ ...prev, hats: [...prev.hats, newHat].sort((a,b) => a.name.localeCompare(b.name)) }));
+    };
+
+    const updateHat = async (hatId: string, updates: Partial<Omit<Hat, 'id' | 'name'>>) => {
+      await updateItem('hats', hatId, updates);
+      setState(prev => ({ ...prev, hats: prev.hats.map(h => h.id === hatId ? { ...h, ...updates } as Hat : h).sort((a,b) => a.name.localeCompare(b.name)) }));
+    };
+  
+    const deleteHat = async (hatId: string): Promise<{ success: boolean; error?: string }> => {
+      const hatToDelete = state.hats.find(h => h.id === hatId);
+      if (hatToDelete) {
+          const deptsInHat = state.departments.filter(d => d.hat === hatToDelete.name);
+          if (deptsInHat.length > 0) {
+              return { success: false, error: "Bu hat silinemez çünkü içinde atanmış bölümler var." };
+          }
+      }
+      await deleteItem('hats', hatId);
+      setState(prev => ({ ...prev, hats: prev.hats.filter(h => h.id !== hatId) }));
       return { success: true };
     };
   
@@ -854,6 +872,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       updateUserMachineAuth,
       addCategory,
       deleteCategory,
+      addHat,
+      updateHat,
+      deleteHat,
       addDepartment,
       updateDepartment,
       deleteDepartment,

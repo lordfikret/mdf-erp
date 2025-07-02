@@ -70,6 +70,12 @@ export type Machine = {
 export type Department = {
     id: string;
     name: string;
+    hat: string;
+};
+
+export type Hat = {
+    id: string;
+    name: string;
     category: string;
 };
 

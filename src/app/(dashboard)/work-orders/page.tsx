@@ -51,7 +51,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
 
 export default function WorkOrdersPage() {
-    const { workOrders, addWorkOrder, addProductionEntry, updateWorkOrderStatus, currentUser, machines, departments, categories } = useStore();
+    const { workOrders, addWorkOrder, addProductionEntry, updateWorkOrderStatus, currentUser, machines, departments, hats, categories } = useStore();
     const { toast } = useToast();
     const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);
     const [isEnterCountDialogOpen, setEnterCountDialogOpen] = React.useState(false);
@@ -64,6 +64,7 @@ export default function WorkOrdersPage() {
     // State for new work order form
     const [newOrderId, setNewOrderId] = React.useState("");
     const [newOrderCategory, setNewOrderCategory] = React.useState("");
+    const [newOrderHat, setNewOrderHat] = React.useState("");
     const [newOrderDepartment, setNewOrderDepartment] = React.useState("");
     const [newOrderTarget, setNewOrderTarget] = React.useState("");
     const [newOrderDescription, setNewOrderDescription] = React.useState("");
@@ -83,18 +84,27 @@ export default function WorkOrdersPage() {
     }, [entryMachine, machines]);
 
     React.useEffect(() => {
-        setNewOrderDepartment(""); // Reset department when category changes
+        setNewOrderHat("");
+        setNewOrderDepartment("");
     }, [newOrderCategory]);
+
+     React.useEffect(() => {
+        setNewOrderDepartment("");
+    }, [newOrderHat]);
 
     React.useEffect(() => {
         setMetricValues({});
     }, [entryMachine]);
 
-
-    const departmentsForSelectedCategory = React.useMemo(() => {
+    const hatsForSelectedCategory = React.useMemo(() => {
         if (!newOrderCategory) return [];
-        return departments.filter(d => d.category === newOrderCategory).sort((a,b) => a.name.localeCompare(b.name));
-    }, [departments, newOrderCategory]);
+        return hats.filter(h => h.category === newOrderCategory).sort((a,b) => a.name.localeCompare(b.name));
+    }, [hats, newOrderCategory]);
+
+    const departmentsForSelectedHat = React.useMemo(() => {
+        if (!newOrderHat) return [];
+        return departments.filter(d => d.hat === newOrderHat).sort((a,b) => a.name.localeCompare(b.name));
+    }, [departments, newOrderHat]);
 
     const handleEnterCountClick = (order: WorkOrder) => {
         setSelectedOrder(order);
@@ -145,6 +155,7 @@ export default function WorkOrdersPage() {
         setCreateDialogOpen(false);
         setNewOrderId("");
         setNewOrderCategory("");
+        setNewOrderHat("");
         setNewOrderDepartment("");
         setNewOrderTarget("");
         setNewOrderDescription("");
@@ -267,7 +278,7 @@ export default function WorkOrdersPage() {
           <DialogHeader>
             <DialogTitle>Yeni İş Emri Oluştur</DialogTitle>
             <DialogDescription>
-              Yeni iş emri için kategori ve bölüm seçip hedef adedi girin.
+              Yeni iş emri için kategori, hat ve bölüm seçip hedef adedi girin.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
@@ -291,15 +302,28 @@ export default function WorkOrdersPage() {
               </Select>
             </div>
              <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="hat-create" className="text-right">
+                Hat
+              </Label>
+              <Select value={newOrderHat} onValueChange={setNewOrderHat} disabled={!newOrderCategory}>
+                  <SelectTrigger id="hat-create" className="col-span-3">
+                      <SelectValue placeholder={newOrderCategory ? "Hat Seçin" : "Önce Kategori Seçin"} />
+                  </SelectTrigger>
+                  <SelectContent>
+                      {hatsForSelectedCategory.map(h => <SelectItem key={h.id} value={h.name}>{h.name}</SelectItem>)}
+                  </SelectContent>
+              </Select>
+            </div>
+             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="department-create" className="text-right">
                 Bölüm
               </Label>
-              <Select value={newOrderDepartment} onValueChange={setNewOrderDepartment} disabled={!newOrderCategory}>
+              <Select value={newOrderDepartment} onValueChange={setNewOrderDepartment} disabled={!newOrderHat}>
                   <SelectTrigger id="department-create" className="col-span-3">
-                      <SelectValue placeholder={newOrderCategory ? "Bölüm Seçin" : "Önce Kategori Seçin"} />
+                      <SelectValue placeholder={newOrderHat ? "Bölüm Seçin" : "Önce Hat Seçin"} />
                   </SelectTrigger>
                   <SelectContent>
-                      {departmentsForSelectedCategory.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
+                      {departmentsForSelectedHat.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
                   </SelectContent>
               </Select>
             </div>

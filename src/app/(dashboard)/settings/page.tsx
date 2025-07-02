@@ -2,7 +2,7 @@
 "use client"
 
 import * as React from "react"
-import { useStore, type User, type Department } from "@/lib/store"
+import { useStore, type User, type Department, type Hat, type Category } from "@/lib/store"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -55,7 +55,7 @@ import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
 
 export default function SettingsPage() {
-  const { users, addUser, updateUser, currentUser, updatePassword, updateUserMachineAuth, machines, departments, categories, addDepartment, updateDepartment, deleteDepartment } = useStore();
+  const { users, addUser, updateUser, currentUser, updatePassword, updateUserMachineAuth, machines, departments, hats, categories, addDepartment, updateDepartment, deleteDepartment, addHat, updateHat, deleteHat } = useStore();
   const { toast } = useToast();
 
   const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))].sort(), [machines]);
@@ -92,12 +92,23 @@ export default function SettingsPage() {
   const [editedName, setEditedName] = React.useState("");
   const [editedRole, setEditedRole] = React.useState<User['role'] | "">("");
 
+  // Hat state
+  const [isHatDialogOpen, setHatDialogOpen] = React.useState(false);
+  const [editingHat, setEditingHat] = React.useState<Hat | null>(null);
+  const [hatName, setHatName] = React.useState("");
+  const [hatCategory, setHatCategory] = React.useState("");
+
   // Department state
   const [isDepartmentDialogOpen, setDepartmentDialogOpen] = React.useState(false);
   const [editingDepartment, setEditingDepartment] = React.useState<Department | null>(null);
   const [departmentName, setDepartmentName] = React.useState("");
   const [departmentCategory, setDepartmentCategory] = React.useState("");
-
+  const [departmentHat, setDepartmentHat] = React.useState("");
+  
+  const hatsForSelectedCategory = React.useMemo(() => {
+    if (!departmentCategory) return [];
+    return hats.filter(h => h.category === departmentCategory).sort((a,b) => a.name.localeCompare(b.name));
+  }, [hats, departmentCategory]);
 
   const handleOpenAuthDialog = (user: User) => {
     setSelectedUserForAuth(user);
@@ -203,23 +214,56 @@ export default function SettingsPage() {
     });
   };
 
+  const handleOpenHatDialog = (hat: Hat | null) => {
+    setEditingHat(hat);
+    setHatName(hat ? hat.name : "");
+    setHatCategory(hat ? hat.category : "");
+    setHatDialogOpen(true);
+  };
+
+  const handleSaveHat = async () => {
+    if (!hatName || !hatCategory) {
+      toast({ title: "Hata", description: "Hat adı ve kategori boş olamaz.", variant: "destructive" });
+      return;
+    }
+    if (editingHat) {
+      await updateHat(editingHat.id, { category: hatCategory });
+      toast({ title: "Başarılı", description: "Hat güncellendi." });
+    } else {
+      await addHat({ name: hatName, category: hatCategory });
+      toast({ title: "Başarılı", description: "Yeni hat eklendi." });
+    }
+    setHatDialogOpen(false);
+  };
+
+  const handleDeleteHat = async (hatId: string) => {
+    const result = await deleteHat(hatId);
+    if (result.success) {
+        toast({ title: "Başarılı", description: "Hat silindi." });
+    } else {
+        toast({ title: "Hata", description: result.error, variant: "destructive" });
+    }
+  };
+
   const handleOpenDepartmentDialog = (department: Department | null) => {
     setEditingDepartment(department);
     setDepartmentName(department ? department.name : "");
-    setDepartmentCategory(department ? department.category : "");
+    const relatedHat = department ? hats.find(h => h.name === department.hat) : null;
+    setDepartmentCategory(relatedHat ? relatedHat.category : "");
+    setDepartmentHat(department ? department.hat : "");
     setDepartmentDialogOpen(true);
   };
   
   const handleSaveDepartment = async () => {
-    if (!departmentName || !departmentCategory) {
-      toast({ title: "Hata", description: "Bölüm adı ve kategori boş olamaz.", variant: "destructive" });
+    if (!departmentName || !departmentHat) {
+      toast({ title: "Hata", description: "Bölüm adı ve hat boş olamaz.", variant: "destructive" });
       return;
     }
     if (editingDepartment) {
-      await updateDepartment(editingDepartment.id, { category: departmentCategory });
+      await updateDepartment(editingDepartment.id, { hat: departmentHat });
       toast({ title: "Başarılı", description: "Bölüm güncellendi." });
     } else {
-      await addDepartment({ name: departmentName, category: departmentCategory });
+      await addDepartment({ name: departmentName, hat: departmentHat });
       toast({ title: "Başarılı", description: "Yeni bölüm eklendi." });
     }
     setDepartmentDialogOpen(false);
@@ -250,9 +294,10 @@ export default function SettingsPage() {
         </div>
 
         <Tabs defaultValue="profile" className="w-full">
-          <TabsList className={cn("grid w-full", isAdminOrManager ? "grid-cols-3" : "grid-cols-2")}>
+          <TabsList className={cn("grid w-full", isAdminOrManager ? "grid-cols-4" : "grid-cols-2")}>
             <TabsTrigger value="profile">Profil</TabsTrigger>
             <TabsTrigger value="users">Kullanıcılar</TabsTrigger>
+            {isAdminOrManager && <TabsTrigger value="hatlar">Hatlar</TabsTrigger>}
             {isAdminOrManager && <TabsTrigger value="departments">Bölümler</TabsTrigger>}
           </TabsList>
           <TabsContent value="profile">
@@ -377,6 +422,75 @@ export default function SettingsPage() {
               </CardFooter>
             </Card>
           </TabsContent>
+          <TabsContent value="hatlar">
+             {isAdminOrManager && (
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Hat Yönetimi</CardTitle>
+                        <CardDescription>
+                            Üretim hatlarını ekleyin, düzenleyin veya silin.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>Hat Adı</TableHead>
+                                    <TableHead>Kategori</TableHead>
+                                    <TableHead className="text-right">Eylemler</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {hats.map((h) => (
+                                    <TableRow key={h.id}>
+                                        <TableCell className="font-medium">{h.name}</TableCell>
+                                        <TableCell>
+                                            <Badge>{h.category}</Badge>
+                                        </TableCell>
+                                        <TableCell className="text-right">
+                                            <AlertDialog>
+                                                <DropdownMenu>
+                                                    <DropdownMenuTrigger asChild>
+                                                        <Button variant="ghost" size="icon">
+                                                            <MoreHorizontal className="h-4 w-4" />
+                                                        </Button>
+                                                    </DropdownMenuTrigger>
+                                                    <DropdownMenuContent align="end">
+                                                        <DropdownMenuItem onSelect={() => handleOpenHatDialog(h)}>
+                                                            Düzenle
+                                                        </DropdownMenuItem>
+                                                        <AlertDialogTrigger asChild>
+                                                            <DropdownMenuItem className="text-destructive">
+                                                                Sil
+                                                            </DropdownMenuItem>
+                                                        </AlertDialogTrigger>
+                                                    </DropdownMenuContent>
+                                                </DropdownMenu>
+                                                <AlertDialogContent>
+                                                    <AlertDialogHeader>
+                                                        <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+                                                        <AlertDialogDescription>
+                                                          Bu eylem geri alınamaz. "{h.name}" hattını kalıcı olarak silecektir. Bu işlem yalnızca hatta atanmış bölüm yoksa gerçekleştirilebilir.
+                                                        </AlertDialogDescription>
+                                                    </AlertDialogHeader>
+                                                    <AlertDialogFooter>
+                                                        <AlertDialogCancel>İptal</AlertDialogCancel>
+                                                        <AlertDialogAction onClick={() => handleDeleteHat(h.id)}>Sil</AlertDialogAction>
+                                                    </AlertDialogFooter>
+                                                </AlertDialogContent>
+                                            </AlertDialog>
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    </CardContent>
+                    <CardFooter>
+                        <Button onClick={() => handleOpenHatDialog(null)}>Yeni Hat Ekle</Button>
+                    </CardFooter>
+                </Card>
+             )}
+          </TabsContent>
           <TabsContent value="departments">
              {isAdminOrManager && (
                 <Card>
@@ -391,7 +505,7 @@ export default function SettingsPage() {
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>Bölüm Adı</TableHead>
-                                    <TableHead>Kategori</TableHead>
+                                    <TableHead>Hat</TableHead>
                                     <TableHead className="text-right">Eylemler</TableHead>
                                 </TableRow>
                             </TableHeader>
@@ -400,7 +514,7 @@ export default function SettingsPage() {
                                     <TableRow key={dep.id}>
                                         <TableCell className="font-medium">{dep.name}</TableCell>
                                         <TableCell>
-                                            <Badge variant={dep.category === "9mm" ? "default" : "secondary"}>{dep.category}</Badge>
+                                            <Badge variant="secondary">{dep.hat}</Badge>
                                         </TableCell>
                                         <TableCell className="text-right">
                                             <AlertDialog>
@@ -595,6 +709,36 @@ export default function SettingsPage() {
         </DialogContent>
       </Dialog>
       
+       <Dialog open={isHatDialogOpen} onOpenChange={setHatDialogOpen}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+                <DialogTitle>{editingHat ? 'Hattı Düzenle' : 'Yeni Hat Ekle'}</DialogTitle>
+            </DialogHeader>
+            <div className="grid gap-4 py-4">
+                <div className="space-y-2">
+                    <Label htmlFor="hat-name">Hat Adı</Label>
+                    <Input id="hat-name" value={hatName} onChange={(e) => setHatName(e.target.value)} placeholder="örn: Kovan Hattı" disabled={!!editingHat} />
+                    {editingHat && <p className="text-xs text-muted-foreground px-1">Hat adı, ilişkili verilerin bütünlüğü için değiştirilemez.</p>}
+                </div>
+                 <div className="space-y-2">
+                    <Label htmlFor="hat-category">Kategori</Label>
+                    <Select value={hatCategory} onValueChange={(value) => setHatCategory(value)}>
+                      <SelectTrigger id="hat-category">
+                          <SelectValue placeholder="Kategori Seçin" />
+                      </SelectTrigger>
+                      <SelectContent>
+                          {categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                </div>
+            </div>
+            <DialogFooter>
+                <Button variant="outline" onClick={() => setHatDialogOpen(false)}>İptal</Button>
+                <Button onClick={handleSaveHat}>Kaydet</Button>
+            </DialogFooter>
+          </DialogContent>
+      </Dialog>
+      
       <Dialog open={isDepartmentDialogOpen} onOpenChange={setDepartmentDialogOpen}>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
@@ -604,16 +748,30 @@ export default function SettingsPage() {
                 <div className="space-y-2">
                     <Label htmlFor="department-name">Bölüm Adı</Label>
                     <Input id="department-name" value={departmentName} onChange={(e) => setDepartmentName(e.target.value)} placeholder="örn: Kovan Pres" disabled={!!editingDepartment} />
-                    {editingDepartment && <p className="text-xs text-muted-foreground px-1">Bölüm adı, ilişkili iş emirlerinin bütünlüğü için değiştirilemez.</p>}
+                    {editingDepartment && <p className="text-xs text-muted-foreground px-1">Bölüm adı, ilişkili verilerin bütünlüğü için değiştirilemez.</p>}
                 </div>
                  <div className="space-y-2">
-                    <Label htmlFor="department-category">Kategori</Label>
-                    <Select value={departmentCategory} onValueChange={(value) => setDepartmentCategory(value)}>
-                      <SelectTrigger id="department-category">
+                    <Label htmlFor="department-category-select">Kategori</Label>
+                    <Select value={departmentCategory} onValueChange={(value) => {
+                      setDepartmentCategory(value);
+                      setDepartmentHat("");
+                    }}>
+                      <SelectTrigger id="department-category-select">
                           <SelectValue placeholder="Kategori Seçin" />
                       </SelectTrigger>
                       <SelectContent>
                           {categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                </div>
+                <div className="space-y-2">
+                    <Label htmlFor="department-hat-select">Hat</Label>
+                    <Select value={departmentHat} onValueChange={(value) => setDepartmentHat(value)} disabled={!departmentCategory}>
+                      <SelectTrigger id="department-hat-select">
+                          <SelectValue placeholder={departmentCategory ? "Hat Seçin" : "Önce Kategori Seçin"} />
+                      </SelectTrigger>
+                      <SelectContent>
+                          {hatsForSelectedCategory.map(h => <SelectItem key={h.id} value={h.name}>{h.name}</SelectItem>)}
                       </SelectContent>
                     </Select>
                 </div>

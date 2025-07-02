@@ -62,12 +62,13 @@ type ReportDataItem = {
 };
 
 export default function ReportsPage() {
-  const { productionEntries, machines, departments, categories } = useStore();
+  const { productionEntries, machines, departments, hats, categories } = useStore();
   const machinesByName = React.useMemo(() => new Map(machines.map(m => [m.name, m])), [machines]);
   
   const [date, setDate] = React.useState<DateRange | undefined>(undefined);
   const [isPopoverOpen, setPopoverOpen] = React.useState(false);
   const [selectedCategory, setSelectedCategory] = React.useState<string>("all");
+  const [selectedHat, setSelectedHat] = React.useState<string>("all");
   const [selectedDepartment, setSelectedDepartment] = React.useState<string>("all");
 
   React.useEffect(() => {
@@ -78,8 +79,13 @@ export default function ReportsPage() {
   }, []);
   
   React.useEffect(() => {
+    setSelectedHat("all");
     setSelectedDepartment("all");
   }, [selectedCategory]);
+
+  React.useEffect(() => {
+    setSelectedDepartment("all");
+  }, [selectedHat]);
 
   const handleDateSelect = (selectedDate: DateRange | undefined) => {
     setDate(selectedDate);
@@ -87,11 +93,19 @@ export default function ReportsPage() {
       setPopoverOpen(false);
     }
   }
+  
+  const hatsForSelectedCategory = React.useMemo(() => {
+    if (selectedCategory === "all") return hats;
+    return hats.filter(h => h.category === selectedCategory);
+  }, [hats, selectedCategory]);
 
-  const departmentsForSelectedCategory = React.useMemo(() => {
-    if (selectedCategory === "all") return departments;
-    return departments.filter(d => d.category === selectedCategory);
-  }, [departments, selectedCategory]);
+  const departmentsForSelectedHat = React.useMemo(() => {
+    if (selectedHat === "all") {
+      const hatNamesInCategory = new Set(hatsForSelectedCategory.map(h => h.name));
+      return departments.filter(d => hatNamesInCategory.has(d.hat));
+    }
+    return departments.filter(d => d.hat === selectedHat);
+  }, [departments, selectedHat, hatsForSelectedCategory]);
 
   const reportData: ReportDataItem[] = React.useMemo(() => {
     const dateFilteredEntries = productionEntries.filter(entry => {
@@ -108,24 +122,22 @@ export default function ReportsPage() {
     });
 
     let relevantMachineNames: Set<string> | null = null;
+    
+    let filteredDepts = departments;
+    if (selectedCategory !== 'all') {
+        const hatNames = new Set(hats.filter(h => h.category === selectedCategory).map(h => h.name));
+        filteredDepts = departments.filter(d => hatNames.has(d.hat));
+    }
+    if (selectedHat !== 'all') {
+        filteredDepts = filteredDepts.filter(d => d.hat === selectedHat);
+    }
+    if (selectedDepartment !== 'all') {
+        filteredDepts = filteredDepts.filter(d => d.name === selectedDepartment);
+    }
 
-    if (selectedCategory !== "all") {
-        const deptsInCategory = departments.filter(d => d.category === selectedCategory);
-        const deptNamesInCategory = new Set(deptsInCategory.map(d => d.name));
-        
-        relevantMachineNames = new Set(machines
-            .filter(m => deptNamesInCategory.has(m.department))
-            .map(m => m.name));
-            
-        if (selectedDepartment !== "all") {
-            relevantMachineNames = new Set(machines
-                .filter(m => m.department === selectedDepartment)
-                .map(m => m.name));
-        }
-    } else if (selectedDepartment !== "all") {
-        relevantMachineNames = new Set(machines
-            .filter(m => m.department === selectedDepartment)
-            .map(m => m.name));
+    if (selectedCategory !== 'all' || selectedHat !== 'all' || selectedDepartment !== 'all') {
+        const deptNames = new Set(filteredDepts.map(d => d.name));
+        relevantMachineNames = new Set(machines.filter(m => deptNames.has(m.department)).map(m => m.name));
     }
 
     const finalFilteredEntries = relevantMachineNames
@@ -161,14 +173,11 @@ export default function ReportsPage() {
         let netProduction: number;
         let efficiency: number;
 
-        // Smart calculation logic
         if (primaryMetricName.toLowerCase().includes('üretim') || primaryMetricName.toLowerCase().includes('üretilen')) {
-            // Subtractive Model: Net = Gross - Deductions
             netProduction = primaryValue - otherValues;
             const total = primaryValue;
             efficiency = total > 0 ? (netProduction / total) * 100 : 0;
         } else {
-            // Component Model: Net = Primary Component, Total = Sum of Components
             netProduction = primaryValue;
             const total = primaryValue + otherValues;
             efficiency = total > 0 ? (netProduction / total) * 100 : 0;
@@ -180,7 +189,7 @@ export default function ReportsPage() {
             efficiency: efficiency.toFixed(1) + '%',
         };
     }).sort((a, b) => b.netProduction - a.netProduction);
-  }, [productionEntries, date, selectedCategory, selectedDepartment, machines, departments, machinesByName]);
+  }, [productionEntries, date, selectedCategory, selectedHat, selectedDepartment, machines, departments, hats, machinesByName]);
 
   const totals = React.useMemo(() => {
     return reportData.reduce((acc, item) => {
@@ -203,7 +212,6 @@ export default function ReportsPage() {
     const totalNet = totals.netProduction;
     if (totalGross === 0 && (totals.primary + totals.others) === 0) return "0.0%";
 
-    // Use a blended approach for overall efficiency
     const totalPopulation = totals.primary + totals.others;
     if (totalPopulation === 0) return "0.0%";
 
@@ -222,8 +230,6 @@ export default function ReportsPage() {
       return row;
     });
     
-    // Custom footer totals can be added here if needed.
-
     const worksheet = XLSX.utils.json_to_sheet(dataToExport);
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, "Üretim Raporu");
@@ -237,12 +243,10 @@ export default function ReportsPage() {
 
   const getCardTitle = () => {
     if(selectedDepartment !== 'all') return selectedDepartment;
+    if(selectedHat !== 'all') return selectedHat;
     if(selectedCategory !== 'all') return selectedCategory;
     return "Genel Üretim Raporu";
   }
-
-  const primaryMetricLabel = "Birincil Çıktı";
-  const secondaryMetricLabel = "İkincil Çıktı";
 
   return (
     <div className="flex flex-col gap-8">
@@ -267,14 +271,26 @@ export default function ReportsPage() {
                 </Select>
             </div>
             <div>
+                <Label>Hat</Label>
+                <Select value={selectedHat} onValueChange={setSelectedHat}>
+                    <SelectTrigger className="w-[180px]">
+                        <SelectValue placeholder="Hat Seç" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="all">Tüm Hatlar</SelectItem>
+                        {hatsForSelectedCategory.map(hat => <SelectItem key={hat.id} value={hat.name}>{hat.name}</SelectItem>)}
+                    </SelectContent>
+                </Select>
+            </div>
+            <div>
                 <Label>Bölüm</Label>
-                <Select value={selectedDepartment} onValueChange={setSelectedDepartment} disabled={selectedCategory === "all"}>
+                <Select value={selectedDepartment} onValueChange={setSelectedDepartment}>
                     <SelectTrigger className="w-[180px]">
                         <SelectValue placeholder="Bölüm Seç" />
                     </SelectTrigger>
                     <SelectContent>
                         <SelectItem value="all">Tüm Bölümler</SelectItem>
-                        {departmentsForSelectedCategory.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
+                        {departmentsForSelectedHat.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
                     </SelectContent>
                 </Select>
             </div>
