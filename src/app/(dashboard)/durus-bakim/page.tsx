@@ -85,7 +85,7 @@ const calculateDuration = (openDateStr: string, closeDateStr: string | null): st
 };
 
 
-export default function DuruusBakimPage() {
+export default function DurusBakimPage() {
     const { downtimes, addDowntime, updateDowntimeStatus, deleteDowntime, machines, currentUser } = useStore();
     const { toast } = useToast();
     const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);
