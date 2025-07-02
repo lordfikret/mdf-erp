@@ -38,12 +38,22 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { MoreHorizontal } from "lucide-react"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
 
 export default function UretimGirisiPage() {
     const { 
         productionEntries, 
         addProductionEntry, 
-        updateProductionEntry, 
+        updateProductionEntry,
+        deleteProductionEntry, 
         currentUser,
         machines
     } = useStore();
@@ -125,6 +135,14 @@ export default function UretimGirisiPage() {
         setEditTimestamp(entry.timestamp);
         setEditDialogOpen(true);
     };
+
+    const handleDeleteClick = async (entryId: string) => {
+        await deleteProductionEntry(entryId);
+        toast({
+            title: "Silindi",
+            description: "Üretim girişi başarıyla silindi.",
+        });
+    }
     
     const handleSaveChanges = async () => {
         if (!selectedEntry || !selectedEntry.id) return;
@@ -244,9 +262,44 @@ export default function UretimGirisiPage() {
                                   <TableCell className="text-muted-foreground text-xs">{entry.timestamp}</TableCell>
                                   {canManage && (
                                       <TableCell className="text-right">
-                                          <Button variant="outline" size="sm" onClick={() => handleEditClick(entry)}>
-                                              Düzenle
-                                          </Button>
+                                          <AlertDialog>
+                                            <DropdownMenu>
+                                                <DropdownMenuTrigger asChild>
+                                                    <Button variant="ghost" size="icon" className="h-8 w-8">
+                                                        <MoreHorizontal className="h-4 w-4" />
+                                                        <span className="sr-only">Menüyü aç</span>
+                                                    </Button>
+                                                </DropdownMenuTrigger>
+                                                <DropdownMenuContent align="end">
+                                                    <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                                                    <DropdownMenuItem onSelect={() => handleEditClick(entry)}>
+                                                        Düzenle
+                                                    </DropdownMenuItem>
+                                                    <AlertDialogTrigger asChild>
+                                                        <DropdownMenuItem className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground">
+                                                            Sil
+                                                        </DropdownMenuItem>
+                                                    </AlertDialogTrigger>
+                                                </DropdownMenuContent>
+                                            </DropdownMenu>
+                                            <AlertDialogContent>
+                                                <AlertDialogHeader>
+                                                    <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+                                                    <AlertDialogDescription>
+                                                        Bu eylem geri alınamaz. Bu, üretim girişini kalıcı olarak silecektir. Bu işlem, ilişkili iş emrinin ilerlemesini de güncelleyecektir.
+                                                    </AlertDialogDescription>
+                                                </AlertDialogHeader>
+                                                <AlertDialogFooter>
+                                                    <AlertDialogCancel>İptal</AlertDialogCancel>
+                                                    <AlertDialogAction
+                                                        onClick={() => handleDeleteClick(entry.id)}
+                                                        className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                                    >
+                                                        Sil
+                                                    </AlertDialogAction>
+                                                </AlertDialogFooter>
+                                            </AlertDialogContent>
+                                          </AlertDialog>
                                       </TableCell>
                                   )}
                               </TableRow>

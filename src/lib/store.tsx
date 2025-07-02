@@ -92,6 +92,7 @@ type StoreActions = {
   updateWorkOrderStatus: (orderId: string, status: WorkOrder['status']) => Promise<void>;
   addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'>) => Promise<void>;
   updateProductionEntry: (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => Promise<void>;
+  deleteProductionEntry: (entryId: string) => Promise<void>;
   addMachine: (newMachineData: Omit<Machine, 'id' | 'activity' | 'status'>) => Promise<void>;
   updateMachine: (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => Promise<void>;
   deleteMachine: (machineId: string) => Promise<void>;
@@ -614,6 +615,68 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           })
         }));
     };
+
+    const deleteProductionEntry = async (entryId: string) => {
+      const entryToDelete = state.productionEntries.find(e => e.id === entryId);
+      if (!entryToDelete) {
+          console.error("Entry to delete not found in state:", entryId);
+          return;
+      }
+  
+      const machine = state.machines.find(m => m.name === entryToDelete.machine);
+      if (!machine || !machine.outputTypes || machine.outputTypes.length === 0) {
+          await deleteItem('productionEntries', entryId);
+          setState(prev => ({
+              ...prev,
+              productionEntries: prev.productionEntries.filter(e => e.id !== entryId),
+          }));
+          console.warn("Machine info not found for entry, work order not updated.", entryToDelete);
+          return;
+      }
+  
+      const primaryMetricName = machine.outputTypes[0];
+      const producedToSubtract = entryToDelete.metrics[primaryMetricName] || 0;
+      const scrapToSubtract = machine.outputTypes.slice(1).reduce((sum, type) => sum + (entryToDelete.metrics[type] || 0), 0);
+  
+      const batch = writeBatch(db);
+      const entryRef = doc(db, "productionEntries", entryId);
+      batch.delete(entryRef);
+  
+      let updatedWorkOrderInState: WorkOrder | null = null;
+      
+      const activeWorkOrder = [...state.workOrders]
+          .filter(o => o.department === machine.department)[0];
+  
+      if (activeWorkOrder && (producedToSubtract > 0 || scrapToSubtract > 0)) {
+          const workOrderRef = doc(db, "workOrders", activeWorkOrder.id);
+          const newProduced = Math.max(0, activeWorkOrder.produced - producedToSubtract);
+          const newScrap = Math.max(0, activeWorkOrder.scrap - scrapToSubtract);
+  
+          let newStatus = activeWorkOrder.status;
+          if (newStatus === 'Tamamlandı' && newProduced < activeWorkOrder.target) {
+              newStatus = 'Devam Ediyor';
+          }
+  
+          const workOrderUpdates = {
+              produced: newProduced,
+              scrap: newScrap,
+              status: newStatus,
+          };
+          batch.update(workOrderRef, workOrderUpdates);
+          updatedWorkOrderInState = { ...activeWorkOrder, ...workOrderUpdates };
+      }
+  
+      await batch.commit();
+  
+      const finalUpdatedWorkOrder = updatedWorkOrderInState;
+      setState(prev => ({
+        ...prev,
+        productionEntries: prev.productionEntries.filter(e => e.id !== entryId),
+        ...(finalUpdatedWorkOrder && {
+          workOrders: prev.workOrders.map(wo => wo.id === finalUpdatedWorkOrder!.id ? finalUpdatedWorkOrder : wo)
+        })
+      }));
+    };
   
     const addMachine = async (data: Omit<Machine, 'id' | 'activity' | 'status'>) => {
       const newMachineData = {
@@ -976,6 +1039,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       updateWorkOrderStatus,
       addProductionEntry,
       updateProductionEntry,
+      deleteProductionEntry,
       addMachine,
       updateMachine,
       deleteMachine,
