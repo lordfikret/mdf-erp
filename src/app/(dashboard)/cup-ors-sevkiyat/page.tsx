@@ -2,6 +2,7 @@
 "use client"
 
 import * as React from "react"
+import ReactDOM from "react-dom"
 import { useStore, type Shipment } from "@/lib/store"
 import { Button } from "@/components/ui/button"
 import {
@@ -79,14 +80,14 @@ const PrintTicket = ({ shipment, printType }: { shipment: Shipment, printType: P
         <div 
           className="font-sans text-black bg-white flex flex-col justify-between" 
           style={{
-            width: '10mm',
-            height: '7mm',
-            padding: '0.5mm',
+            width: '100mm',
+            height: '70mm',
+            padding: '5mm',
             boxSizing: 'border-box'
           }}
         >
             <div>
-                <div className="grid grid-cols-2 gap-x-1 gap-y-0" style={{ fontSize: '3pt' }}>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1" style={{ fontSize: '11pt' }}>
                     <span className="font-bold">Ürün Adı:</span>
                     <span>{shipment.productName}</span>
 
@@ -106,8 +107,8 @@ const PrintTicket = ({ shipment, printType }: { shipment: Shipment, printType: P
             {approvalStatus && (
                 <div className="flex justify-end">
                     <div 
-                        className={`border font-bold p-0.5 ${approvalStatus.color}`} 
-                        style={{ fontSize: '3pt' }}
+                        className={`border-2 font-bold p-1 ${approvalStatus.color}`} 
+                        style={{ fontSize: '11pt' }}
                     >
                         {approvalStatus.text}
                     </div>
@@ -143,6 +144,7 @@ export default function SevkiyatPage() {
 
     React.useEffect(() => {
         if (shipmentToPrint) {
+            // Delay printing slightly to allow the portal to render and CSS to apply.
             const timer = setTimeout(() => {
                 window.print();
                 setShipmentToPrint(null);
@@ -405,10 +407,13 @@ export default function SevkiyatPage() {
                 </DialogContent>
             </Dialog>
 
-            {/* This section is only for printing */}
-            <div className="printable-area">
-              {shipmentToPrint && <PrintTicket shipment={shipmentToPrint.shipment} printType={shipmentToPrint.type} />}
-            </div>
+            {/* This section is rendered into a portal for printing */}
+            {shipmentToPrint && ReactDOM.createPortal(
+                <div className="printable-area">
+                    <PrintTicket shipment={shipmentToPrint.shipment} printType={shipmentToPrint.type} />
+                </div>,
+                document.body
+            )}
         </>
     )
 }
