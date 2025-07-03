@@ -94,16 +94,22 @@ body {
 }
 
 @media print {
-  /* Hide the main application layout, leaving only the body */
-  body > div#__next {
-    display: none;
-  }
-  
-  /* The printable-area is portaled to the body, so we make it visible */
-  .printable-area {
-    display: block;
+  body * {
+    visibility: hidden;
   }
 
+  .printable-area,
+  .printable-area * {
+    visibility: visible;
+  }
+
+  .printable-area {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+  }
+  
   /* <-- YAZDIRMA BOYUTU (GERÇEK BASKI): Buradan yazıcıya gönderilecek gerçek kağıt/etiket boyutunu ayarlayabilirsiniz. */
   @page {
     size: 100mm 70mm;
