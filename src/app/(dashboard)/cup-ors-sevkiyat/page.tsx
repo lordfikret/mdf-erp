@@ -119,7 +119,7 @@ PrintTicket.displayName = "PrintTicket";
 
 
 export default function SevkiyatPage() {
-    const { shipments, addShipment, reviewShipment, currentUser } = useStore()
+    const { shipments, addShipment, reviewShipment, currentUser, hasPermission } = useStore()
     const { toast } = useToast()
 
     // Operator form state
@@ -197,8 +197,6 @@ export default function SevkiyatPage() {
       }
       return `Sevkiyat ${base}`;
     }
-    
-    const { hasPermission } = useStore();
 
 
     return (
