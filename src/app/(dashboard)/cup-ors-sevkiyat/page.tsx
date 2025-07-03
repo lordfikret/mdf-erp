@@ -79,14 +79,14 @@ const PrintTicket = ({ shipment, printType }: { shipment: Shipment, printType: P
         <div 
           className="font-sans text-black bg-white flex flex-col justify-between" 
           style={{
-            width: '100mm',
-            height: '70mm',
-            padding: '5mm',
+            width: '10mm',
+            height: '7mm',
+            padding: '0.5mm',
             boxSizing: 'border-box'
           }}
         >
             <div>
-                <div className="grid grid-cols-2 gap-x-2 gap-y-1" style={{ fontSize: '10pt' }}>
+                <div className="grid grid-cols-2 gap-x-1 gap-y-0" style={{ fontSize: '3pt' }}>
                     <span className="font-bold">Ürün Adı:</span>
                     <span>{shipment.productName}</span>
 
@@ -106,8 +106,8 @@ const PrintTicket = ({ shipment, printType }: { shipment: Shipment, printType: P
             {approvalStatus && (
                 <div className="flex justify-end">
                     <div 
-                        className={`border-2 font-bold p-2 ${approvalStatus.color}`} 
-                        style={{ fontSize: '12pt' }}
+                        className={`border font-bold p-0.5 ${approvalStatus.color}`} 
+                        style={{ fontSize: '3pt' }}
                     >
                         {approvalStatus.text}
                     </div>
