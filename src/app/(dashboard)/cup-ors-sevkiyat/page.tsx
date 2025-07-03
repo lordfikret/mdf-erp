@@ -151,8 +151,8 @@ export default function SevkiyatPage() {
         }
     }, [shipmentToPrint]);
 
-    const canSubmit = currentUser?.role === 'Operatör' || currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici'
-    const canReview = currentUser?.role === 'Kalite Kontrol Teknisyeni' || currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici'
+    const canSubmit = hasPermission('create_shipments');
+    const canReview = hasPermission('review_shipments');
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
@@ -197,6 +197,9 @@ export default function SevkiyatPage() {
       }
       return `Sevkiyat ${base}`;
     }
+    
+    const { hasPermission } = useStore();
+
 
     return (
         <>
