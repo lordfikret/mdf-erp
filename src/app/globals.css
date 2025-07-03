@@ -110,6 +110,7 @@ body {
     left: 0;
     top: 0;
   }
+  /* <-- YAZDIRMA BOYUTU (GERÇEK BASKI): Buradan yazıcıya gönderilecek gerçek kağıt/etiket boyutunu ayarlayabilirsiniz. */
   @page {
     size: 100mm 70mm;
     margin: 0;

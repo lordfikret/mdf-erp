@@ -75,6 +75,7 @@ const PrintTicket = ({ shipment, printType }: { shipment: Shipment, printType: P
     }
 
     return (
+        // <-- YAZDIRMA BOYUTU (EKRAN GÖRÜNÜMÜ): Buradan etiketin ekrandaki önizleme boyutunu ayarlayabilirsiniz.
         <div 
           className="font-sans text-black bg-white flex flex-col justify-between" 
           style={{
