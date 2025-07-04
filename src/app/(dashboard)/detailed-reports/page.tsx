@@ -114,39 +114,33 @@ export default function DetailedReportsPage() {
     return departments.filter(d => d.hat === selectedHat);
   }, [departments, selectedHat, hatsForSelectedCategory]);
 
-
+  const filteredMachines = React.useMemo(() => {
+    if (selectedDepartment !== 'all') {
+        return machines.filter(m => m.department === selectedDepartment);
+    }
+    const deptsForHat = departmentsForSelectedHat.map(d => d.name);
+    if (selectedHat !== 'all' || selectedCategory !== 'all') {
+      return machines.filter(m => deptsForHat.includes(m.department));
+    }
+    return machines;
+  }, [machines, departmentsForSelectedHat, selectedCategory, selectedHat, selectedDepartment]);
+  
   const allMetricKeys = React.useMemo(() => {
     const keys = new Set<string>();
-    machines.forEach(machine => {
+    filteredMachines.forEach(machine => {
         machine.metricDefinitions?.forEach(def => keys.add(def.name));
     });
     return Array.from(keys);
-  }, [machines]);
+  }, [filteredMachines]);
   
   const hierarchyFilteredEntries = React.useMemo(() => {
-    let filtered = productionEntries;
-    let relevantMachineNames: Set<string> | null = null;
-    
-    let departmentsToFilter = departments;
-    if (selectedCategory !== 'all') {
-        const hatNames = new Set(hats.filter(h => h.category === selectedCategory).map(h => h.name));
-        departmentsToFilter = departments.filter(d => hatNames.has(d.hat));
+    const relevantMachineNames = new Set(filteredMachines.map(m => m.name));
+    // If filters result in all machines being selected, no need to filter entries by name.
+    if (relevantMachineNames.size === machines.length) {
+        return productionEntries;
     }
-    if (selectedHat !== 'all') {
-        departmentsToFilter = departmentsToFilter.filter(d => d.hat === selectedHat);
-    }
-    if (selectedDepartment !== 'all') {
-        departmentsToFilter = departmentsToFilter.filter(d => d.name === selectedDepartment);
-    }
-
-    if (selectedCategory !== 'all' || selectedHat !== 'all' || selectedDepartment !== 'all') {
-        const deptNames = new Set(departmentsToFilter.map(d => d.name));
-        relevantMachineNames = new Set(machines.filter(m => deptNames.has(m.department)).map(m => m.name));
-        filtered = filtered.filter(entry => relevantMachineNames!.has(entry.machine));
-    }
-    
-    return filtered;
-  }, [productionEntries, machines, departments, hats, selectedCategory, selectedHat, selectedDepartment]);
+    return productionEntries.filter(entry => relevantMachineNames.has(entry.machine));
+  }, [productionEntries, filteredMachines, machines.length]);
 
   const dateFilteredEntries = React.useMemo(() => {
     return hierarchyFilteredEntries.filter(entry => {
@@ -763,5 +757,7 @@ export default function DetailedReportsPage() {
     </>
   )
 }
+
+    
 
     
