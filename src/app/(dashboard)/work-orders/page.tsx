@@ -309,7 +309,7 @@ export default function WorkOrdersPage() {
               <Label htmlFor="work-order-id" className="text-right">
                 İş Emri No
               </Label>
-              <Input id="work-order-id" value={newOrderId} onChange={e => setNewOrderId(e.target.value)} placeholder="örn: IE-005" className="col-span-3" />
+              <Input id="work-order-id" value={newOrderId} onChange={e => setNewOrderId(e.target.value)} placeholder="örn: 250001" className="col-span-3" />
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="category-create" className="text-right">

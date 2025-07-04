@@ -391,13 +391,13 @@ export default function PermissionsPage() {
               <Label htmlFor="new-name" className="text-right">
                 Ad Soyad
               </Label>
-              <Input id="new-name" value={newUserName} onChange={(e) => setNewUserName(e.target.value)} className="col-span-3" placeholder="örn: Zeynep Güneş" />
+              <Input id="new-name" value={newUserName} onChange={(e) => setNewUserName(e.target.value)} className="col-span-3" placeholder="örn: Ali Veli" />
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="new-email" className="text-right">
                 E-posta
               </Label>
-              <Input id="new-email" type="email" value={newUserEmail} onChange={(e) => setNewUserEmail(e.target.value)} className="col-span-3" placeholder="örn: zeynep.gunes@sirket.com" />
+              <Input id="new-email" type="email" value={newUserEmail} onChange={(e) => setNewUserEmail(e.target.value)} className="col-span-3" placeholder="örn: ali.veli@medefence.net" />
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="new-password" className="text-right">
