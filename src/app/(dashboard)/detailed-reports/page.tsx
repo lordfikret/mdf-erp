@@ -47,6 +47,8 @@ type DetailedReportRow = {
   department: string;
   operator: string;
   timestamp: string;
+  shift: 'X' | 'Y' | 'Z';
+  lotNumber: string;
   metrics: Record<string, number>;
   netProduction: number;
   efficiency: number; // percentage
@@ -69,6 +71,8 @@ export default function DetailedReportsPage() {
   const [columnVisibility, setColumnVisibility] = React.useState<Record<string, boolean>>({
       id: false,
       department: true,
+      shift: true,
+      lotNumber: true,
   });
   const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 15 });
 
@@ -111,6 +115,8 @@ export default function DetailedReportsPage() {
           department: "Bilinmiyor",
           operator: entry.operator,
           timestamp: entry.timestamp,
+          shift: entry.shift,
+          lotNumber: entry.lotNumber,
           metrics: entry.metrics,
           netProduction: 0,
           efficiency: 0,
@@ -132,6 +138,8 @@ export default function DetailedReportsPage() {
         department: machine.department,
         operator: entry.operator,
         timestamp: entry.timestamp,
+        shift: entry.shift,
+        lotNumber: entry.lotNumber,
         metrics: entry.metrics,
         netProduction: netProduction,
         efficiency: efficiency,
@@ -177,7 +185,9 @@ export default function DetailedReportsPage() {
     return data.filter(row => {
         return row.machine.toLowerCase().includes(globalFilter) ||
                row.department.toLowerCase().includes(globalFilter) ||
-               row.operator.toLowerCase().includes(globalFilter);
+               row.operator.toLowerCase().includes(globalFilter) ||
+               row.lotNumber.toLowerCase().includes(globalFilter) ||
+               row.shift.toLowerCase().includes(globalFilter);
     });
   }, [data, columnFilters]);
 
@@ -190,7 +200,7 @@ export default function DetailedReportsPage() {
         let valA: any;
         let valB: any;
 
-        const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency'];
+        const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency', 'shift', 'lotNumber'];
         if (baseFields.includes(sortConfig.id)) {
             valA = (a as any)[sortConfig.id];
             valB = (b as any)[sortConfig.id];
@@ -247,6 +257,8 @@ export default function DetailedReportsPage() {
       { id: 'machine', header: 'Makine' },
       { id: 'department', header: 'Bölüm' },
       { id: 'operator', header: 'Operatör' },
+      { id: 'shift', header: 'Vardiya' },
+      { id: 'lotNumber', header: 'Lot No' },
     ];
 
     const metricColumns = allMetricKeys.map(key => ({
@@ -281,6 +293,8 @@ export default function DetailedReportsPage() {
                 machine: row.machine,
                 department: row.department,
                 operator: row.operator,
+                shift: row.shift,
+                lotNumber: row.lotNumber,
                 netProduction: row.netProduction,
                 efficiency: `${row.efficiency.toFixed(1)}%`,
                 metrics: row.metrics,
@@ -470,7 +484,7 @@ export default function DetailedReportsPage() {
                                   if (columnVisibility[column.id] === false) return null;
                                   
                                   let cellContent: any;
-                                  const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency'];
+                                  const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency', 'shift', 'lotNumber'];
                                   if (baseFields.includes(column.id)) {
                                       cellContent = (row as any)[column.id];
                                   } else {
