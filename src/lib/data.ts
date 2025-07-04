@@ -85,6 +85,8 @@ export type ProductionEntry = {
     operator: string;
     timestamp: string;
     workOrderId?: string;
+    shift: 'X' | 'Y' | 'Z';
+    lotNumber: string;
 };
 
 export type Message = {

@@ -60,12 +60,16 @@ export default function UretimGirisiPage() {
     const { toast } = useToast();
     const [selectedMachine, setSelectedMachine] = React.useState("");
     const [metricValues, setMetricValues] = React.useState<Record<string, string>>({});
+    const [selectedShift, setSelectedShift] = React.useState<'X' | 'Y' | 'Z' | ''>('');
+    const [lotNumber, setLotNumber] = React.useState("");
     
     // Edit state
     const [isEditDialogOpen, setEditDialogOpen] = React.useState(false);
     const [selectedEntry, setSelectedEntry] = React.useState<ProductionEntry | null>(null);
     const [editMetricValues, setEditMetricValues] = React.useState<Record<string, string>>({});
     const [editTimestamp, setEditTimestamp] = React.useState("");
+    const [editShift, setEditShift] = React.useState<'X' | 'Y' | 'Z' | ''>('');
+    const [editLotNumber, setEditLotNumber] = React.useState('');
 
     const canManage = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
     
@@ -85,15 +89,17 @@ export default function UretimGirisiPage() {
 
     React.useEffect(() => {
         setMetricValues({});
+        setSelectedShift('');
+        setLotNumber('');
     }, [selectedMachine]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        if (!selectedMachine) {
+        if (!selectedMachine || !selectedShift || !lotNumber) {
             toast({
                 title: "Hata",
-                description: "Lütfen bir makine seçin.",
+                description: "Lütfen makine, vardiya ve lot numarasını eksiksiz girin.",
                 variant: "destructive",
             });
             return;
@@ -113,11 +119,18 @@ export default function UretimGirisiPage() {
             return;
         }
 
-        await addProductionEntry({ machine: selectedMachine, metrics });
+        await addProductionEntry({ 
+            machine: selectedMachine, 
+            metrics, 
+            shift: selectedShift, 
+            lotNumber 
+        });
 
         // Reset form
         setSelectedMachine("");
         setMetricValues({});
+        setSelectedShift('');
+        setLotNumber('');
         
         toast({
             title: "Başarılı",
@@ -133,6 +146,8 @@ export default function UretimGirisiPage() {
         }
         setEditMetricValues(metricsAsString);
         setEditTimestamp(entry.timestamp);
+        setEditShift(entry.shift);
+        setEditLotNumber(entry.lotNumber);
         setEditDialogOpen(true);
     };
 
@@ -155,6 +170,8 @@ export default function UretimGirisiPage() {
         await updateProductionEntry(selectedEntry.id, {
             metrics,
             timestamp: editTimestamp,
+            shift: editShift as 'X' | 'Y' | 'Z',
+            lotNumber: editLotNumber,
         });
         
         setEditDialogOpen(false);
@@ -204,6 +221,31 @@ export default function UretimGirisiPage() {
                               </SelectContent>
                           </Select>
                       </div>
+
+                      <div className="space-y-2">
+                          <Label htmlFor="shift-select">Vardiya</Label>
+                          <Select value={selectedShift} onValueChange={(v) => setSelectedShift(v as 'X' | 'Y' | 'Z' | '')}>
+                              <SelectTrigger id="shift-select">
+                                  <SelectValue placeholder="Vardiya Seçin" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                  <SelectItem value="X">X (Gündüz)</SelectItem>
+                                  <SelectItem value="Y">Y (Akşam)</SelectItem>
+                                  <SelectItem value="Z">Z (Gece)</SelectItem>
+                              </SelectContent>
+                          </Select>
+                      </div>
+
+                      <div className="space-y-2">
+                          <Label htmlFor="lot-number">Lot Numarası</Label>
+                          <Input
+                              id="lot-number"
+                              value={lotNumber}
+                              onChange={(e) => setLotNumber(e.target.value)}
+                              placeholder="Örn: 1X150704"
+                          />
+                      </div>
+
                       {selectedMachineOutputTypes.length > 0 ? (
                         selectedMachineOutputTypes.map(outputType => (
                             <div key={outputType} className="space-y-2">
@@ -241,6 +283,8 @@ export default function UretimGirisiPage() {
                       <TableHeader>
                           <TableRow>
                           <TableHead>Makine</TableHead>
+                          <TableHead>Lot No.</TableHead>
+                          <TableHead>Vardiya</TableHead>
                           <TableHead>Operatör</TableHead>
                           <TableHead>Veriler</TableHead>
                           <TableHead>Zaman</TableHead>
@@ -251,6 +295,8 @@ export default function UretimGirisiPage() {
                           {productionEntries.slice(0, 10).map((entry) => (
                               <TableRow key={entry.id}>
                                   <TableCell className="font-medium">{entry.machine}</TableCell>
+                                  <TableCell>{entry.lotNumber}</TableCell>
+                                  <TableCell>{entry.shift}</TableCell>
                                   <TableCell>{entry.operator}</TableCell>
                                   <TableCell className="text-sm">
                                       {Object.entries(entry.metrics).map(([key, value]) => (
@@ -334,6 +380,32 @@ export default function UretimGirisiPage() {
                           />
                       </div>
                   ))}
+                  <div className="grid grid-cols-4 items-center gap-4">
+                      <Label htmlFor="edit-shift" className="text-right">
+                          Vardiya
+                      </Label>
+                      <Select value={editShift} onValueChange={(v) => setEditShift(v as 'X' | 'Y' | 'Z' | '')}>
+                          <SelectTrigger id="edit-shift" className="col-span-3">
+                              <SelectValue placeholder="Vardiya Seçin" />
+                          </SelectTrigger>
+                          <SelectContent>
+                              <SelectItem value="X">X (Gündüz)</SelectItem>
+                              <SelectItem value="Y">Y (Akşam)</SelectItem>
+                              <SelectItem value="Z">Z (Gece)</SelectItem>
+                          </SelectContent>
+                      </Select>
+                  </div>
+                  <div className="grid grid-cols-4 items-center gap-4">
+                      <Label htmlFor="edit-lot-number" className="text-right">
+                          Lot Numarası
+                      </Label>
+                      <Input
+                          id="edit-lot-number"
+                          value={editLotNumber}
+                          onChange={(e) => setEditLotNumber(e.target.value)}
+                          className="col-span-3"
+                      />
+                  </div>
                   {canManage && (
                     <div className="grid grid-cols-4 items-center gap-4">
                         <Label htmlFor="edit-timestamp" className="text-right">
