@@ -46,7 +46,7 @@ import { MoreHorizontal } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { useToast } from "@/hooks/use-toast"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { allPermissions, permissionGroups, type Permission } from "@/lib/permissions"
+import { type Permission, permissionGroups } from "@/lib/permissions"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 
 function RolePermissionsCard({ role, onSave, canEdit }: { role: Role, onSave: (roleId: string, permissions: Role['permissions']) => void, canEdit: boolean }) {
@@ -239,6 +239,8 @@ export default function PermissionsPage() {
   if (!currentUser) {
       return <div>Yükleniyor...</div>;
   }
+  
+  const sortedRoles = [...roles].sort((a, b) => a.id.localeCompare(b.id));
 
   return (
     <>
@@ -334,7 +336,7 @@ export default function PermissionsPage() {
           </TabsContent>
           <TabsContent value="roles">
             <div className="space-y-6">
-                {roles.map(role => (
+                {sortedRoles.map(role => (
                     <RolePermissionsCard key={role.id} role={role} onSave={handleSaveRole} canEdit={canManageRoles} />
                 ))}
             </div>
@@ -412,7 +414,7 @@ export default function PermissionsPage() {
                   <SelectValue placeholder="Rol Seçin" />
                 </SelectTrigger>
                 <SelectContent>
-                  {roles.map(r => <SelectItem key={r.id} value={r.id}>{r.id}</SelectItem>)}
+                  {sortedRoles.map(r => <SelectItem key={r.id} value={r.id}>{r.id}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
@@ -469,7 +471,7 @@ export default function PermissionsPage() {
                   <SelectValue placeholder="Rol Seçin" />
                 </SelectTrigger>
                 <SelectContent>
-                   {roles.map(r => <SelectItem key={r.id} value={r.id} disabled={r.id === 'Admin'}>{r.id}</SelectItem>)}
+                   {sortedRoles.map(r => <SelectItem key={r.id} value={r.id} disabled={r.id === 'Admin'}>{r.id}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>

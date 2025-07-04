@@ -3,8 +3,8 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
-import { MoreHorizontal, PlusCircle, Trash2 } from "lucide-react"
-import { useStore, type Machine, type Department, type Category, type Hat } from "@/lib/store"
+import { MoreHorizontal, PlusCircle, Trash2, GripVertical, X } from "lucide-react"
+import { useStore, type Machine, type Department, type Category, type Hat, type MetricDefinition } from "@/lib/store"
 
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
@@ -43,6 +43,74 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useToast } from "@/hooks/use-toast"
 import { Textarea } from "@/components/ui/textarea"
+import { ScrollArea } from "@/components/ui/scroll-area"
+
+
+const MetricDefinitionsEditor = ({ definitions, setDefinitions }: { definitions: MetricDefinition[], setDefinitions: React.Dispatch<React.SetStateAction<MetricDefinition[]>> }) => {
+    
+    const handleAddDefinition = () => {
+        setDefinitions([...definitions, { name: '', type: 'number', role: 'info' }]);
+    };
+
+    const handleRemoveDefinition = (index: number) => {
+        setDefinitions(definitions.filter((_, i) => i !== index));
+    };
+
+    const handleDefinitionChange = <K extends keyof MetricDefinition>(index: number, field: K, value: MetricDefinition[K]) => {
+        const newDefinitions = [...definitions];
+        newDefinitions[index][field] = value;
+        setDefinitions(newDefinitions);
+    };
+
+    return (
+        <div className="space-y-4">
+            <Label>Metrik Tanımları</Label>
+            <div className="p-4 border rounded-md space-y-3 bg-muted/50 max-h-60 overflow-y-auto">
+                {definitions.length === 0 && (
+                     <p className="text-sm text-center text-muted-foreground py-4">Henüz metrik tanımlanmadı.</p>
+                )}
+                {definitions.map((def, index) => (
+                    <div key={index} className="flex items-center gap-2 p-2 border rounded-md bg-background">
+                       <GripVertical className="h-5 w-5 text-muted-foreground cursor-grab" />
+                       <Input 
+                           value={def.name} 
+                           onChange={(e) => handleDefinitionChange(index, 'name', e.target.value)} 
+                           placeholder="Metrik Adı (örn: Üretilen Adet)"
+                           className="flex-grow"
+                        />
+                        <Select value={def.type} onValueChange={(v) => handleDefinitionChange(index, 'type', v as MetricDefinition['type'])}>
+                            <SelectTrigger className="w-[120px]">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="number">Sayı</SelectItem>
+                                <SelectItem value="text">Metin</SelectItem>
+                                <SelectItem value="textarea">Açıklama</SelectItem>
+                            </SelectContent>
+                        </Select>
+                        <Select value={def.role} onValueChange={(v) => handleDefinitionChange(index, 'role', v as MetricDefinition['role'])}>
+                            <SelectTrigger className="w-[150px]">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="primary">Birincil Üretim</SelectItem>
+                                <SelectItem value="scrap">Hurda</SelectItem>
+                                <SelectItem value="info">Bilgi</SelectItem>
+                            </SelectContent>
+                        </Select>
+                        <Button variant="ghost" size="icon" onClick={() => handleRemoveDefinition(index)}>
+                            <X className="h-4 w-4" />
+                        </Button>
+                    </div>
+                ))}
+            </div>
+            <Button type="button" variant="outline" size="sm" onClick={handleAddDefinition}>Metrik Ekle</Button>
+             <p className="text-xs text-muted-foreground">
+                Makineye özel veri giriş alanlarını tanımlayın. `Birincil Üretim` rolü ana üretim adedini, `Hurda` rolü fireleri temsil eder.
+             </p>
+        </div>
+    );
+};
 
 
 export default function MachinesPage() {
@@ -58,7 +126,7 @@ export default function MachinesPage() {
   const [newMachineCategory, setNewMachineCategory] = React.useState("");
   const [newMachineHat, setNewMachineHat] = React.useState("");
   const [newMachineDepartment, setNewMachineDepartment] = React.useState("");
-  const [newMachineOutputTypes, setNewMachineOutputTypes] = React.useState("Üretilen Adet, Hurda Adedi");
+  const [newMachineMetricDefs, setNewMachineMetricDefs] = React.useState<MetricDefinition[]>([]);
   const [newMachineHourlyCapacity, setNewMachineHourlyCapacity] = React.useState("");
 
   // Edit Machine Dialog State
@@ -68,7 +136,7 @@ export default function MachinesPage() {
   const [editedMachineCategory, setEditedMachineCategory] = React.useState("");
   const [editedMachineHat, setEditedMachineHat] = React.useState("");
   const [editedMachineDepartment, setEditedMachineDepartment] = React.useState("");
-  const [editedMachineOutputTypes, setEditedMachineOutputTypes] = React.useState("");
+  const [editedMachineMetricDefs, setEditedMachineMetricDefs] = React.useState<MetricDefinition[]>([]);
   const [editedMachineHourlyCapacity, setEditedMachineHourlyCapacity] = React.useState("");
 
   // New Dialogs State for Category, Hat, Department
@@ -114,20 +182,19 @@ export default function MachinesPage() {
   }, [store.hats, newDepartmentCategoryForNewDept]);
   
   const handleSaveNewMachine = async () => {
-    if (!newMachineName || !newMachineDepartment || !newMachineOutputTypes) {
-        toast({ title: "Hata", description: "Lütfen tüm zorunlu alanları doldurun.", variant: "destructive" });
+    if (!newMachineName || !newMachineDepartment || newMachineMetricDefs.length === 0) {
+        toast({ title: "Hata", description: "Lütfen makine adı, bölüm ve en az bir metrik tanımı girin.", variant: "destructive" });
         return;
     }
-    const outputTypes = newMachineOutputTypes.split(',').map(s => s.trim()).filter(Boolean);
-    if (outputTypes.length === 0) {
-      toast({ title: "Hata", description: "Lütfen en az bir çıktı türü girin.", variant: "destructive" });
-      return;
+    if (newMachineMetricDefs.some(def => !def.name)) {
+        toast({ title: "Hata", description: "Lütfen tüm metrik tanımlarına bir ad verin.", variant: "destructive" });
+        return;
     }
 
-    const newMachine: Omit<Machine, 'id' | 'activity' | 'status'> = {
+    const newMachine: Omit<Machine, 'id' | 'activity' | 'status' | 'outputTypes'> = {
         name: newMachineName,
         department: newMachineDepartment,
-        outputTypes: outputTypes,
+        metricDefinitions: newMachineMetricDefs,
         hourlyCapacity: newMachineHourlyCapacity ? parseInt(newMachineHourlyCapacity, 10) : undefined,
     };
     await store.addMachine(newMachine);
@@ -136,7 +203,7 @@ export default function MachinesPage() {
     setNewMachineCategory("");
     setNewMachineHat("");
     setNewMachineDepartment("");
-    setNewMachineOutputTypes("Üretilen Adet, Hurda Adedi");
+    setNewMachineMetricDefs([]);
     setNewMachineHourlyCapacity("");
   };
 
@@ -149,24 +216,23 @@ export default function MachinesPage() {
     setEditedMachineCategory(machineHat?.category || "");
     setEditedMachineHat(machineDept?.hat || "");
     setEditedMachineDepartment(machine.department);
-    setEditedMachineOutputTypes(machine.outputTypes?.join(', ') || "");
+    setEditedMachineMetricDefs(machine.metricDefinitions || []);
     setEditedMachineHourlyCapacity(String(machine.hourlyCapacity || ""));
     setEditMachineDialogOpen(true);
   };
 
   const handleUpdateMachine = async () => {
-    if (!editingMachine || !editedMachineName || !editedMachineDepartment || !editedMachineOutputTypes) {
-      toast({ title: "Hata", description: "Lütfen tüm zorunlu alanları doldurun.", variant: "destructive" });
+    if (!editingMachine || !editedMachineName || !editedMachineDepartment || editedMachineMetricDefs.length === 0) {
+      toast({ title: "Hata", description: "Lütfen tüm zorunlu alanları doldurun ve en az bir metrik tanımı olduğundan emin olun.", variant: "destructive" });
       return;
     }
-    const outputTypes = editedMachineOutputTypes.split(',').map(s => s.trim()).filter(Boolean);
-     if (outputTypes.length === 0) {
-      toast({ title: "Hata", description: "Lütfen en az bir çıktı türü girin.", variant: "destructive" });
+     if (editedMachineMetricDefs.some(def => !def.name)) {
+      toast({ title: "Hata", description: "Lütfen tüm metrik tanımlarına bir ad verin.", variant: "destructive" });
       return;
     }
     await store.updateMachine(editingMachine.id!, {
       department: editedMachineDepartment,
-      outputTypes: outputTypes,
+      metricDefinitions: editedMachineMetricDefs,
       hourlyCapacity: editedMachineHourlyCapacity ? parseInt(editedMachineHourlyCapacity, 10) : undefined,
     });
     setEditMachineDialogOpen(false);
@@ -309,6 +375,8 @@ export default function MachinesPage() {
   }, [store.machines, store.departments, store.hats, store.categories]);
 
   if (!store.currentUser) return null;
+  
+  const sortedCategories = [...store.categories].sort((a,b) => a.name.localeCompare(b.name));
 
   return (
     <>
@@ -447,7 +515,7 @@ export default function MachinesPage() {
                         Yeni Makine Ekle
                     </Button>
                     </DialogTrigger>
-                    <DialogContent className="sm:max-w-[525px]">
+                    <DialogContent className="sm:max-w-xl">
                     <DialogHeader>
                         <DialogTitle>Yeni Makine Ekle</DialogTitle>
                         <DialogDescription>
@@ -507,21 +575,13 @@ export default function MachinesPage() {
                               </SelectContent>
                           </Select>
                         </div>
-                        <div className="grid grid-cols-4 items-start gap-4">
-                          <Label htmlFor="output-types" className="text-right pt-2">
-                            Çıktı Türleri
-                          </Label>
-                          <div className="col-span-3 space-y-1.5">
-                            <Textarea id="output-types" value={newMachineOutputTypes} onChange={(e) => setNewMachineOutputTypes(e.target.value)} placeholder="örn: Üretilen Adet, Hurda Adedi" />
-                            <p className="text-xs text-muted-foreground">Makinenin ürettiği farklı sonuçları virgülle ayırarak girin.</p>
-                          </div>
-                        </div>
                         <div className="grid grid-cols-4 items-center gap-4">
                           <Label htmlFor="capacity" className="text-right">
                               Saatlik Kapasite
                           </Label>
                           <Input id="capacity" type="number" value={newMachineHourlyCapacity} onChange={(e) => setNewMachineHourlyCapacity(e.target.value)} placeholder="örn: 1000" className="col-span-3" />
                         </div>
+                        <MetricDefinitionsEditor definitions={newMachineMetricDefs} setDefinitions={setNewMachineMetricDefs} />
                     </div>
                     <DialogFooter>
                         <Button type="submit" onClick={handleSaveNewMachine}>Kaydet</Button>
@@ -534,7 +594,7 @@ export default function MachinesPage() {
         </div>
 
         <Accordion type="multiple" defaultValue={store.categories.map(c => c.name)} className="w-full space-y-6">
-            {Object.entries(groupedMachines).map(([categoryName, hatList]) => (
+            {Object.entries(groupedMachines).sort(([a], [b]) => a.localeCompare(b)).map(([categoryName, hatList]) => (
                 <AccordionItem value={categoryName} key={categoryName} className="border-none bg-card rounded-lg shadow-sm">
                     <div className="flex items-center gap-2">
                         <AccordionTrigger className="text-2xl font-bold p-4 hover:no-underline flex-grow text-left">
@@ -576,7 +636,7 @@ export default function MachinesPage() {
                      <AccordionContent className="pt-0 pb-4 px-4 space-y-4">
                       {Object.keys(hatList).length > 0 ? (
                         <Accordion type="multiple" defaultValue={Object.keys(hatList)} className="w-full space-y-4">
-                            {Object.entries(hatList).map(([hatName, departmentList]) => {
+                            {Object.entries(hatList).sort(([a], [b]) => a.localeCompare(b)).map(([hatName, departmentList]) => {
                                 const hat = store.hats.find(h => h.name === hatName);
                                 return (
                                 <AccordionItem value={hatName} key={hatName} className="border rounded-md bg-muted/20">
@@ -617,7 +677,7 @@ export default function MachinesPage() {
                                     <AccordionContent className="px-4 pb-4 space-y-4 border-t bg-card">
                                         {Object.keys(departmentList).length > 0 ? (
                                             <Accordion type="multiple" defaultValue={Object.keys(departmentList)} className="w-full space-y-4">
-                                                {Object.entries(departmentList).map(([departmentName, machineList]) => {
+                                                {Object.entries(departmentList).sort(([a], [b]) => a.localeCompare(b)).map(([departmentName, machineList]) => {
                                                     const department = store.departments.find(d => d.name === departmentName);
                                                     return (
                                                         <AccordionItem value={departmentName} key={departmentName} className="border rounded-md">
@@ -735,7 +795,7 @@ export default function MachinesPage() {
       </div>
 
       <Dialog open={isEditMachineDialogOpen} onOpenChange={setEditMachineDialogOpen}>
-        <DialogContent className="sm:max-w-[525px]">
+        <DialogContent className="sm:max-w-xl">
             <DialogHeader>
                 <DialogTitle>Makineyi Düzenle</DialogTitle>
                 <DialogDescription>
@@ -798,21 +858,13 @@ export default function MachinesPage() {
                         </SelectContent>
                     </Select>
                 </div>
-                <div className="grid grid-cols-4 items-start gap-4">
-                    <Label htmlFor="edit-output-types" className="text-right pt-2">
-                      Çıktı Türleri
-                    </Label>
-                    <div className="col-span-3 space-y-1.5">
-                      <Textarea id="edit-output-types" value={editedMachineOutputTypes} onChange={(e) => setEditedMachineOutputTypes(e.target.value)} placeholder="örn: Üretilen Adet, Hurda Adedi" />
-                      <p className="text-xs text-muted-foreground">Makinenin ürettiği farklı sonuçları virgülle ayırarak girin.</p>
-                    </div>
-                </div>
                  <div className="grid grid-cols-4 items-center gap-4">
                     <Label htmlFor="edit-capacity" className="text-right">
                         Saatlik Kapasite
                     </Label>
                     <Input id="edit-capacity" type="number" value={editedMachineHourlyCapacity} onChange={(e) => setEditedMachineHourlyCapacity(e.target.value)} placeholder="örn: 1000" className="col-span-3" />
                 </div>
+                <MetricDefinitionsEditor definitions={editedMachineMetricDefs} setDefinitions={setEditedMachineMetricDefs} />
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setEditMachineDialogOpen(false)}>İptal</Button>

@@ -2,13 +2,14 @@
 "use client"
 
 import * as React from "react"
-import { useStore, type WorkOrder } from "@/lib/store"
+import { useStore, type WorkOrder, type Machine } from "@/lib/store"
 import { format } from "date-fns"
 import { tr } from "date-fns/locale"
 import { DateRange } from "react-day-picker"
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
+import { Bar, BarChart, PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend, XAxis, YAxis, CartesianGrid } from 'recharts';
 import { useToast } from "@/hooks/use-toast"
 import { analyzeProduction, type ProductionAnalysisOutput } from "@/ai/flows/analyze-production-flow"
+import * as XLSX from "xlsx"
 
 
 import {
@@ -34,7 +35,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { ArrowUpDown, ChevronDown, ChevronUp, Calendar as CalendarIcon, BrainCircuit, Loader2 } from "lucide-react"
+import { ArrowUpDown, ChevronDown, ChevronUp, Calendar as CalendarIcon, BrainCircuit, Loader2, Download } from "lucide-react"
 import { parseTurkishDate, cn } from "@/lib/utils"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Calendar } from "@/components/ui/calendar"
@@ -51,7 +52,7 @@ type DetailedReportRow = {
   lotNumber: string;
   workOrderId?: string;
   workOrderCustomId?: string;
-  metrics: Record<string, number>;
+  metrics: Record<string, string | number>;
   netProduction: number;
   efficiency: number; // percentage
 };
@@ -87,7 +88,7 @@ export default function DetailedReportsPage() {
   const allMetricKeys = React.useMemo(() => {
     const keys = new Set<string>();
     machines.forEach(machine => {
-        machine.outputTypes?.forEach(key => keys.add(key));
+        machine.metricDefinitions?.forEach(def => keys.add(def.name));
     });
     return Array.from(keys);
   }, [machines]);
@@ -113,7 +114,7 @@ export default function DetailedReportsPage() {
       const machine = machinesByName.get(entry.machine);
       const workOrder = workOrders.find(wo => wo.id === entry.workOrderId);
 
-      if (!machine || !machine.outputTypes || machine.outputTypes.length === 0) {
+      if (!machine || !machine.metricDefinitions || machine.metricDefinitions.length === 0) {
         return {
           id: entry.id,
           machine: entry.machine,
@@ -129,12 +130,13 @@ export default function DetailedReportsPage() {
           efficiency: 0,
         };
       }
-
-      const primaryMetricName = machine.outputTypes[0];
-      const primaryValue = entry.metrics[primaryMetricName] || 0;
-      const scrapValue = machine.outputTypes
-          .slice(1)
-          .reduce((sum, type) => sum + (entry.metrics[type] || 0), 0);
+      
+      const primaryMetric = machine.metricDefinitions.find(def => def.role === 'primary');
+      const primaryValue = primaryMetric ? Number(entry.metrics[primaryMetric.name]) || 0 : 0;
+      
+      const scrapValue = machine.metricDefinitions
+          .filter(def => def.role === 'scrap')
+          .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
       
       const netProduction = primaryValue - scrapValue;
       const efficiency = primaryValue > 0 ? (netProduction / primaryValue) * 100 : 0;
@@ -166,15 +168,47 @@ export default function DetailedReportsPage() {
       .sort((a,b) => b.value - a.value);
   }, [data]);
 
+  const productionByShift = React.useMemo(() => {
+    const aggregation = { X: 0, Y: 0, Z: 0 };
+    data.forEach(row => {
+      aggregation[row.shift] = (aggregation[row.shift] || 0) + row.netProduction;
+    });
+    return Object.entries(aggregation).map(([name, value]) => ({ name: `${name} Vardiyası`, value }));
+  }, [data]);
+
+  const efficiencyByMachine = React.useMemo(() => {
+      const aggregation = new Map<string, { totalEfficiency: number, count: number }>();
+      data.forEach(row => {
+          if (!aggregation.has(row.machine)) {
+              aggregation.set(row.machine, { totalEfficiency: 0, count: 0 });
+          }
+          const current = aggregation.get(row.machine)!;
+          current.totalEfficiency += row.efficiency;
+          current.count += 1;
+      });
+
+      return Array.from(aggregation, ([name, { totalEfficiency, count }]) => ({
+          name,
+          value: count > 0 ? totalEfficiency / count : 0,
+      }))
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 10);
+  }, [data]);
+
   const netVsScrap = React.useMemo(() => {
       let totalNet = 0;
       let totalScrap = 0;
       data.forEach(row => {
           const machine = machinesByName.get(row.machine);
-          if (!machine || !machine.outputTypes || machine.outputTypes.length < 1) return;
+          if (!machine || !machine.metricDefinitions) return;
           
-          const primaryValue = row.metrics[machine.outputTypes[0]] || 0;
-          const scrapValue = machine.outputTypes.slice(1).reduce((sum, type) => sum + (row.metrics[type] || 0), 0);
+          const primaryValue = machine.metricDefinitions
+              .filter(def => def.role === 'primary')
+              .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
+          
+          const scrapValue = machine.metricDefinitions
+              .filter(def => def.role === 'scrap')
+              .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
           
           totalNet += primaryValue - scrapValue;
           totalScrap += scrapValue;
@@ -329,6 +363,40 @@ export default function DetailedReportsPage() {
         setIsAnalyzing(false);
     }
   };
+  
+    const handleExport = () => {
+        if (sortedData.length === 0) {
+            toast({ title: "Veri Yok", description: "Dışa aktarılacak veri bulunamadı." });
+            return;
+        }
+        const dataToExport = sortedData.map(row => {
+            const flattenedRow: Record<string, any> = {
+                'Tarih': row.timestamp,
+                'Makine': row.machine,
+                'Bölüm': row.department,
+                'Operatör': row.operator,
+                'Vardiya': row.shift,
+                'Lot No': row.lotNumber,
+                'İş Emri': row.workOrderCustomId || '—',
+                ...row.metrics,
+                'Net Sağlam': row.netProduction,
+                'Verimlilik (%)': row.efficiency.toFixed(1),
+            };
+            return flattenedRow;
+        });
+    
+        const worksheet = XLSX.utils.json_to_sheet(dataToExport);
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, "Detaylı Üretim Raporu");
+        
+        // Auto-size columns
+        const colWidths = Object.keys(dataToExport[0]).map(key => ({
+            wch: Math.max(key.length, ...dataToExport.map(row => String(row[key]).length)) + 2
+        }));
+        worksheet["!cols"] = colWidths;
+    
+        XLSX.writeFile(workbook, `DetayliRapor_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
+    };
 
   return (
     <>
@@ -378,6 +446,10 @@ export default function DetailedReportsPage() {
               />
               </PopoverContent>
             </Popover>
+             <Button onClick={handleExport} variant="outline">
+                <Download className="mr-2 h-4 w-4" />
+                Excel'e Aktar
+            </Button>
             <Button onClick={handleAnalyzeProduction} disabled={isAnalyzing || data.length === 0}>
                 {isAnalyzing ? (
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -389,15 +461,15 @@ export default function DetailedReportsPage() {
           </div>
         </div>
 
-        <div className="grid gap-8 md:grid-cols-2">
+        <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-4">
           <Card>
             <CardHeader>
               <CardTitle>Departmana Göre Net Üretim</CardTitle>
             </CardHeader>
             <CardContent>
-              <ResponsiveContainer width="100%" height={300}>
+              <ResponsiveContainer width="100%" height={250}>
                 <PieChart>
-                  <Pie data={productionByDepartment} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={100} label>
+                  <Pie data={productionByDepartment} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
                     {productionByDepartment.map((entry, index) => (
                       <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
                     ))}
@@ -413,15 +485,47 @@ export default function DetailedReportsPage() {
               <CardTitle>Net Sağlam vs Hurda Oranı</CardTitle>
             </CardHeader>
             <CardContent>
-              <ResponsiveContainer width="100%" height={300}>
+              <ResponsiveContainer width="100%" height={250}>
                 <PieChart>
-                  <Pie data={netVsScrap} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={100} label>
+                  <Pie data={netVsScrap} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
                     <Cell key="cell-net" fill="#00C49F" />
                     <Cell key="cell-scrap" fill="#FF8042" />
                   </Pie>
                   <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
                   <Legend />
                 </PieChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+           <Card>
+            <CardHeader>
+              <CardTitle>Vardiyaya Göre Üretim</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ResponsiveContainer width="100%" height={250}>
+                <BarChart data={productionByShift}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis dataKey="name" fontSize={12} tickLine={false} axisLine={false} />
+                  <YAxis fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `${value/1000}k`} />
+                  <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
+                  <Bar dataKey="value" fill="#8884d8" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+           <Card>
+            <CardHeader>
+              <CardTitle>Makine Verimliliği (Top 10)</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ResponsiveContainer width="100%" height={250}>
+                <BarChart data={efficiencyByMachine} layout="vertical">
+                   <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis type="number" domain={[0, 100]} fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `${value}%`} />
+                  <YAxis type="category" dataKey="name" fontSize={12} tickLine={false} axisLine={false} width={80} />
+                  <Tooltip formatter={(value: number) => `${value.toFixed(1)}%`} />
+                  <Bar dataKey="value" fill="#82ca9d" radius={[0, 4, 4, 0]} />
+                </BarChart>
               </ResponsiveContainer>
             </CardContent>
           </Card>
@@ -501,11 +605,11 @@ export default function DetailedReportsPage() {
                                       cellContent = (row as any)[column.id];
                                   } else {
                                       // Assumes it's a metric column
-                                      cellContent = row.metrics[column.id] || 0;
+                                      cellContent = row.metrics[column.id] ?? '';
                                   }
 
                                   if (column.id === 'efficiency') {
-                                      cellContent = `${cellContent.toFixed(1)}%`;
+                                      cellContent = `${Number(cellContent).toFixed(1)}%`;
                                   } else if (typeof cellContent === 'number') {
                                       cellContent = cellContent.toLocaleString('tr-TR');
                                   }

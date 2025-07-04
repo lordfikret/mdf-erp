@@ -19,14 +19,21 @@ export type User = {
   lastReadMessages?: Record<string, string>; // conversationId -> ISO timestamp
 };
 
+export type MetricDefinition = {
+  name: string;
+  type: 'number' | 'text' | 'textarea';
+  role: 'primary' | 'scrap' | 'info';
+};
+
 export type Machine = {
   id?: string;
   name: string;
   department: string;
   status: 'Aktif' | 'Bakımda';
   activity: string;
-  outputTypes: string[];
+  metricDefinitions: MetricDefinition[];
   hourlyCapacity?: number;
+  outputTypes?: string[]; // Kept for backward compatibility during migration
 };
 
 export type Department = {
@@ -81,7 +88,7 @@ export type WorkOrder = {
 export type ProductionEntry = {
     id: string;
     machine: string;
-    metrics: Record<string, number>;
+    metrics: Record<string, string | number>;
     operator: string;
     timestamp: string;
     workOrderId?: string;

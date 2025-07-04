@@ -20,7 +20,7 @@ const ReportRowSchema = z.object({
   workOrderCustomId: z.string().optional(),
   netProduction: z.number(),
   efficiency: z.string(), // e.g., "95.5%"
-  metrics: z.record(z.number()), // e.g., { "Üretilen Adet": 1000, "Hurda Adedi": 45 }
+  metrics: z.record(z.union([z.string(), z.number()])).describe('A record of all metrics for the row. Keys are metric names, values can be numbers or strings.'),
 });
 
 const ProductionAnalysisInputSchema = z.object({

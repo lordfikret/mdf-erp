@@ -23,6 +23,7 @@ import {
   type Shipment as ShipmentType,
   type Downtime as DowntimeType,
   type Role as RoleType,
+  type MetricDefinition,
 } from '@/lib/data';
 import {
   getItems,
@@ -34,7 +35,7 @@ import {
   setupDefaultRolesIfNeeded,
 } from '@/lib/firebase/firestore';
 import { auth, db } from './firebase/config';
-import { collection, doc, writeBatch, query, orderBy, onSnapshot } from 'firebase/firestore';
+import { collection, doc, writeBatch, query, orderBy, onSnapshot, updateDoc } from 'firebase/firestore';
 import { parseTurkishDate } from './utils';
 import { type Permission } from './permissions';
 
@@ -93,8 +94,8 @@ type StoreActions = {
   addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'>) => Promise<void>;
   updateProductionEntry: (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => Promise<void>;
   deleteProductionEntry: (entryId: string) => Promise<void>;
-  addMachine: (newMachineData: Omit<Machine, 'id' | 'activity' | 'status'>) => Promise<void>;
-  updateMachine: (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => Promise<void>;
+  addMachine: (newMachineData: Omit<Machine, 'id' | 'activity' | 'status' | 'outputTypes'>) => Promise<void>;
+  updateMachine: (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name' | 'outputTypes'>>) => Promise<void>;
   deleteMachine: (machineId: string) => Promise<void>;
   addUser: (newUserData: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => Promise<{ success: boolean; error?: string }>;
   updateUser: (uid: string, updatedData: { name: string; role: User['role'] }) => Promise<void>;
@@ -199,6 +200,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (authUser) {
           
           await setupDefaultRolesIfNeeded();
+          
+          const newLoginTime = new Date().toLocaleString('tr-TR');
+          await updateDoc(doc(db, "users", authUser.uid), { lastLogin: newLoginTime });
+
           let userProfile = await getUserProfile(authUser.uid);
           
           if (!userProfile) {
@@ -214,19 +219,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                   role: isFirstUserEver ? 'Admin' : 'Operatör',
                   avatar: "https://placehold.co/40x40.png",
                   fallback: name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
-                  lastLogin: new Date().toLocaleString('tr-TR'),
+                  lastLogin: newLoginTime,
                   assignedMachines: [],
               };
               
               await createUserProfile(authUser.uid, newUserProfileData);
               userProfile = await getUserProfile(authUser.uid);
+          } else {
+             userProfile.lastLogin = newLoginTime;
           }
           
           const [
             loadedMalfunctions,
             loadedDowntimes,
             loadedWorkOrders,
-            rawProductionEntries,
+            loadedProductionEntries,
             loadedMachines,
             loadedUsers,
             loadedRoles,
@@ -239,7 +246,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             getItems<Malfunction>('malfunctions'),
             getItems<Downtime>('downtimes'),
             getItems<WorkOrder>('workOrders'),
-            getItems<any>('productionEntries'), // Load as 'any' for migration
+            getItems<ProductionEntry>('productionEntries'),
             getItems<Machine>('machines'),
             getItems<User>('users'),
             getItems<Role>('roles'),
@@ -250,29 +257,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             getItems<Shipment>('shipments'),
           ]);
 
-          const migratedProductionEntries: ProductionEntry[] = rawProductionEntries.map((entry: any) => {
-            if (entry.metrics) {
-              return entry as ProductionEntry;
-            }
-            // Old data format, migrate it cleanly
-            const { produced, scrap, ...rest } = entry;
-            return {
-              ...rest,
-              metrics: {
-                "Üretilen Adet": produced || 0,
-                "Hurda Adedi": scrap || 0,
-              },
-            };
+          const migratedMachines: Machine[] = loadedMachines.map(machine => {
+              if (machine.outputTypes && (!machine.metricDefinitions || machine.metricDefinitions.length === 0)) {
+                  const newMetricDefinitions: MetricDefinition[] = machine.outputTypes.map((type, index) => ({
+                      name: type,
+                      type: 'number',
+                      role: index === 0 ? 'primary' : 'scrap'
+                  }));
+                  delete machine.outputTypes;
+                  return { ...machine, metricDefinitions: newMetricDefinitions };
+              }
+              return machine;
           });
 
-          const sortedProductionEntries = migratedProductionEntries.sort((a, b) => {
+          const sortedProductionEntries = loadedProductionEntries.sort((a, b) => {
               return parseTurkishDate(b.timestamp).getTime() - parseTurkishDate(a.timestamp).getTime();
           });
 
           const sortedAnnouncements = loadedAnnouncements.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
           const sortedShipments = loadedShipments.sort((a, b) => new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime());
           
-          const finalMachines = recalculateMachineStatuses(loadedMachines, loadedMalfunctions);
+          const finalMachines = recalculateMachineStatuses(migratedMachines, loadedMalfunctions);
 
           setState(prevState => ({
             ...prevState,
@@ -489,6 +494,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         await updateItem('workOrders', orderId, updates);
         setState(prev => ({ ...prev, workOrders: prev.workOrders.map(o => o.id === orderId ? { ...o, ...updates } as WorkOrder : o) }));
     };
+
+    const processProductionData = (
+      machine: Machine,
+      metrics: Record<string, string | number>
+    ) => {
+      let producedToAdd = 0;
+      let scrapToAdd = 0;
+
+      for (const def of machine.metricDefinitions) {
+        const value = Number(metrics[def.name]) || 0;
+        if (def.role === 'primary') {
+          producedToAdd += value;
+        } else if (def.role === 'scrap') {
+          scrapToAdd += value;
+        }
+      }
+      return { producedToAdd, scrapToAdd };
+    };
     
     const addProductionEntry = async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'>) => {
       const currentUser = state.currentUser;
@@ -504,45 +527,36 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setState(prev => ({ ...prev, productionEntries: [newEntry, ...prev.productionEntries].sort((a, b) => parseTurkishDate(b.timestamp).getTime() - parseTurkishDate(a.timestamp).getTime()) }));
   
       const machine = state.machines.find(m => m.name === data.machine);
-      if (!machine) {
-          console.error("Machine not found for production entry:", data.machine);
-          return;
-      }
-      
-      if (data.workOrderId && machine.outputTypes?.length > 0) {
-        const workOrderToUpdate = state.workOrders.find(o => o.id === data.workOrderId);
-  
-        if (workOrderToUpdate) {
-            const primaryMetricName = machine.outputTypes[0];
-            
-            const producedToAdd = data.metrics[primaryMetricName] || 0;
-            const scrapToAdd = machine.outputTypes.slice(1).reduce((sum, type) => sum + (data.metrics[type] || 0), 0);
-  
-            const newProduced = workOrderToUpdate.produced + producedToAdd;
-            const newScrap = workOrderToUpdate.scrap + scrapToAdd;
-            
-            let newStatus = workOrderToUpdate.status;
-            if (newStatus === 'Bekliyor' && (producedToAdd > 0 || scrapToAdd > 0)) {
-                newStatus = 'Devam Ediyor';
-            }
-            if (newStatus !== 'Tamamlandı' && workOrderToUpdate.target > 0 && newProduced >= workOrderToUpdate.target) {
-                newStatus = 'Tamamlandı';
-            }
-  
-            const workOrderUpdates = {
-                produced: newProduced,
-                scrap: newScrap,
-                status: newStatus,
-            };
-            
-            await updateItem('workOrders', workOrderToUpdate.id, workOrderUpdates);
-  
-            setState(prev => ({
-                ...prev,
-                workOrders: prev.workOrders.map(order => 
-                    order.id === workOrderToUpdate.id ? { ...order, ...workOrderUpdates } : order
-                )
-            }));
+      if (!machine || !data.workOrderId) return;
+        
+      const workOrderToUpdate = state.workOrders.find(o => o.id === data.workOrderId);
+      if (workOrderToUpdate) {
+        const { producedToAdd, scrapToAdd } = processProductionData(machine, data.metrics);
+
+        if (producedToAdd > 0 || scrapToAdd > 0) {
+          const newProduced = workOrderToUpdate.produced + producedToAdd;
+          const newScrap = workOrderToUpdate.scrap + scrapToAdd;
+          
+          let newStatus = workOrderToUpdate.status;
+          if (newStatus === 'Bekliyor') newStatus = 'Devam Ediyor';
+          if (newStatus !== 'Tamamlandı' && workOrderToUpdate.target > 0 && newProduced >= workOrderToUpdate.target) {
+              newStatus = 'Tamamlandı';
+          }
+
+          const workOrderUpdates = {
+              produced: newProduced,
+              scrap: newScrap,
+              status: newStatus,
+          };
+          
+          await updateItem('workOrders', workOrderToUpdate.id, workOrderUpdates);
+
+          setState(prev => ({
+              ...prev,
+              workOrders: prev.workOrders.map(order => 
+                  order.id === workOrderToUpdate.id ? { ...order, ...workOrderUpdates } : order
+              )
+          }));
         }
       }
     };
@@ -552,21 +566,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (!entryToUpdate) return;
     
         const machine = state.machines.find(m => m.name === entryToUpdate.machine);
-        if (!machine || !machine.outputTypes || machine.outputTypes.length === 0) {
-            console.error("Cannot update entry, machine or its outputTypes not found.");
-            return;
+        if (!machine) {
+          console.error("Cannot update entry, machine not found.");
+          return;
         }
         
-        const primaryMetricName = machine.outputTypes[0];
-        const oldPrimaryMetric = entryToUpdate.metrics[primaryMetricName] || 0;
-        const newPrimaryMetric = updatedData.metrics?.[primaryMetricName] ?? oldPrimaryMetric;
-        const primaryDiff = newPrimaryMetric - oldPrimaryMetric;
-  
-        const otherMetricsDiff = machine.outputTypes.slice(1).reduce((acc, metricName) => {
-            const oldMetric = entryToUpdate.metrics[metricName] || 0;
-            const newMetric = updatedData.metrics?.[metricName] ?? oldMetric;
-            return acc + (newMetric - oldMetric);
-        }, 0);
+        const { producedToAdd: oldProduced, scrapToAdd: oldScrap } = processProductionData(machine, entryToUpdate.metrics);
+        const { producedToAdd: newProduced, scrapToAdd: newScrap } = processProductionData(machine, updatedData.metrics || {});
+        
+        const producedDiff = newProduced - oldProduced;
+        const scrapDiff = newScrap - oldScrap;
   
         const batch = writeBatch(db);
         const entryRef = doc(db, "productionEntries", entryId);
@@ -574,24 +583,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     
         let updatedWorkOrderInState: WorkOrder | null = null;
     
-        if ((primaryDiff !== 0 || otherMetricsDiff !== 0) && entryToUpdate.workOrderId) {
+        if ((producedDiff !== 0 || scrapDiff !== 0) && entryToUpdate.workOrderId) {
             const workOrderToUpdate = state.workOrders.find(o => o.id === entryToUpdate.workOrderId);
 
             if (workOrderToUpdate) {
                 const workOrderRef = doc(db, "workOrders", workOrderToUpdate.id);
-                const newProduced = workOrderToUpdate.produced + primaryDiff;
-                const newScrap = workOrderToUpdate.scrap + otherMetricsDiff;
+                const finalProduced = workOrderToUpdate.produced + producedDiff;
+                const finalScrap = workOrderToUpdate.scrap + scrapDiff;
     
                 let newStatus = workOrderToUpdate.status;
-                if (newStatus !== 'Tamamlandı' && workOrderToUpdate.target > 0 && newProduced >= workOrderToUpdate.target) {
+                if (newStatus !== 'Tamamlandı' && workOrderToUpdate.target > 0 && finalProduced >= workOrderToUpdate.target) {
                     newStatus = 'Tamamlandı';
-                } else if (newStatus === 'Tamamlandı' && newProduced < workOrderToUpdate.target) {
+                } else if (newStatus === 'Tamamlandı' && finalProduced < workOrderToUpdate.target) {
                     newStatus = 'Devam Ediyor';
                 }
     
                 const workOrderUpdates = {
-                    produced: newProduced,
-                    scrap: newScrap,
+                    produced: finalProduced,
+                    scrap: finalScrap,
                     status: newStatus,
                 };
                 batch.update(workOrderRef, workOrderUpdates);
@@ -615,25 +624,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     const deleteProductionEntry = async (entryId: string) => {
       const entryToDelete = state.productionEntries.find(e => e.id === entryId);
-      if (!entryToDelete) {
-          console.error("Entry to delete not found in state:", entryId);
-          return;
-      }
+      if (!entryToDelete) return;
   
       const machine = state.machines.find(m => m.name === entryToDelete.machine);
-      if (!machine || !machine.outputTypes || machine.outputTypes.length === 0) {
+      if (!machine) {
           await deleteItem('productionEntries', entryId);
           setState(prev => ({
               ...prev,
               productionEntries: prev.productionEntries.filter(e => e.id !== entryId),
           }));
-          console.warn("Machine info not found for entry, work order not updated.", entryToDelete);
           return;
       }
-  
-      const primaryMetricName = machine.outputTypes[0];
-      const producedToSubtract = entryToDelete.metrics[primaryMetricName] || 0;
-      const scrapToSubtract = machine.outputTypes.slice(1).reduce((sum, type) => sum + (entryToDelete.metrics[type] || 0), 0);
+
+      const { producedToAdd: producedToSubtract, scrapToAdd: scrapToSubtract } = processProductionData(machine, entryToDelete.metrics);
   
       const batch = writeBatch(db);
       const entryRef = doc(db, "productionEntries", entryId);
@@ -676,11 +679,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
     };
   
-    const addMachine = async (data: Omit<Machine, 'id' | 'activity' | 'status'>) => {
+    const addMachine = async (data: Omit<Machine, 'id' | 'activity' | 'status' | 'outputTypes'>) => {
       const newMachineData = {
         name: data.name,
         department: data.department,
-        outputTypes: data.outputTypes,
+        metricDefinitions: data.metricDefinitions,
         hourlyCapacity: data.hourlyCapacity,
         status: 'Aktif' as const,
         activity: 'Şimdi eklendi',
@@ -696,8 +699,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     
     const updateMachine = async (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => {
-      await updateItem('machines', machineId, updates);
-      setState(prev => ({ ...prev, machines: prev.machines.map(m => m.id === machineId ? { ...m, ...updates } as Machine : m) }));
+      const finalUpdates = { ...updates };
+      delete finalUpdates.outputTypes; // Ensure old property is not saved
+
+      await updateItem('machines', machineId, finalUpdates);
+      setState(prev => ({ ...prev, machines: prev.machines.map(m => m.id === machineId ? { ...m, ...finalUpdates } as Machine : m) }));
     };
   
     const deleteMachine = async (machineId: string) => {
