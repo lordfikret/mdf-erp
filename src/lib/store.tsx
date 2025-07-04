@@ -97,6 +97,7 @@ type StoreActions = {
   addMachine: (newMachineData: Omit<Machine, 'id' | 'activity' | 'status' | 'outputTypes'>) => Promise<void>;
   updateMachine: (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name' | 'outputTypes'>>) => Promise<void>;
   deleteMachine: (machineId: string) => Promise<void>;
+  copyMachine: (originalMachineId: string, newMachineName: string) => Promise<{ success: boolean; error?: string }>;
   addUser: (newUserData: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => Promise<{ success: boolean; error?: string }>;
   updateUser: (uid: string, updatedData: { name: string; role: User['role'] }) => Promise<void>;
   updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string }>;
@@ -710,6 +711,40 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         await deleteItem('machines', machineId);
         setState(prev => ({ ...prev, machines: prev.machines.filter(m => m.id !== machineId) }));
     };
+
+    const copyMachine = async (originalMachineId: string, newMachineName: string): Promise<{ success: boolean; error?: string }> => {
+        if (state.machines.some(m => m.name.toLowerCase() === newMachineName.toLowerCase())) {
+            return { success: false, error: "Bu makine adı zaten mevcut." };
+        }
+
+        const originalMachine = state.machines.find(m => m.id === originalMachineId);
+        if (!originalMachine) {
+            return { success: false, error: "Kopyalanacak orijinal makine bulunamadı." };
+        }
+
+        const newMachineData: Omit<Machine, 'id'> = {
+            name: newMachineName,
+            department: originalMachine.department,
+            metricDefinitions: originalMachine.metricDefinitions || [],
+            hourlyCapacity: originalMachine.hourlyCapacity,
+            status: 'Aktif',
+            activity: 'Şimdi kopyalandı',
+        };
+
+        try {
+            const newMachineWithId = await addItem<Machine>('machines', newMachineData);
+            
+            setState(prev => ({
+                ...prev,
+                machines: [newMachineWithId, ...prev.machines]
+            }));
+            
+            return { success: true };
+        } catch (error: any) {
+            console.error("Error copying machine:", error);
+            return { success: false, error: "Makine kopyalanırken bir hata oluştu." };
+        }
+    };
   
     const addUser = async (data: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => {
       const { email, password_DO_NOT_USE_IN_REAL_APP, name, role } = data;
@@ -1047,6 +1082,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       addMachine,
       updateMachine,
       deleteMachine,
+      copyMachine,
       addUser,
       updateUser,
       updatePassword,

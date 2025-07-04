@@ -139,6 +139,11 @@ export default function MachinesPage() {
   const [editedMachineMetricDefs, setEditedMachineMetricDefs] = React.useState<MetricDefinition[]>([]);
   const [editedMachineHourlyCapacity, setEditedMachineHourlyCapacity] = React.useState("");
 
+  // Copy Machine Dialog State
+  const [isCopyDialogOpen, setCopyDialogOpen] = React.useState(false);
+  const [machineToCopy, setMachineToCopy] = React.useState<Machine | null>(null);
+  const [newCopiedMachineName, setNewCopiedMachineName] = React.useState("");
+
   // New Dialogs State for Category, Hat, Department
   const [isAddCategoryDialogOpen, setAddCategoryDialogOpen] = React.useState(false);
   const [newCategoryName, setNewCategoryName] = React.useState("");
@@ -334,6 +339,34 @@ export default function MachinesPage() {
                 description: result.error,
                 variant: "destructive",
             });
+        }
+    };
+
+    const handleOpenCopyDialog = (machine: Machine) => {
+        setMachineToCopy(machine);
+        setNewCopiedMachineName(`${machine.name} - Kopya`);
+        setCopyDialogOpen(true);
+    };
+
+    const handleConfirmCopy = async () => {
+        if (!machineToCopy || !newCopiedMachineName.trim()) {
+            toast({ title: "Hata", description: "Lütfen yeni makine için bir ad girin.", variant: "destructive" });
+            return;
+        }
+        if (newCopiedMachineName.trim().toLowerCase() === machineToCopy.name.toLowerCase()) {
+            toast({ title: "Hata", description: "Yeni makine adı orijinalinden farklı olmalıdır.", variant: "destructive" });
+            return;
+        }
+
+        const result = await store.copyMachine(machineToCopy.id!, newCopiedMachineName.trim());
+        
+        if (result.success) {
+            toast({ title: "Başarılı", description: `"${machineToCopy.name}" makinesi "${newCopiedMachineName.trim()}" olarak kopyalandı.` });
+            setCopyDialogOpen(false);
+            setMachineToCopy(null);
+            setNewCopiedMachineName("");
+        } else {
+            toast({ title: "Hata", description: result.error, variant: "destructive" });
         }
     };
   
@@ -752,6 +785,7 @@ export default function MachinesPage() {
                                                                                 {isAdminOrManager && (
                                                                                     <>
                                                                                     <DropdownMenuItem onSelect={() => handleOpenEditDialog(machine)}>Düzenle</DropdownMenuItem>
+                                                                                    <DropdownMenuItem onSelect={() => handleOpenCopyDialog(machine)}>Kopyala</DropdownMenuItem>
                                                                                     <DropdownMenuItem onSelect={() => machine.id && handleOpenDeleteDialog(machine.id)} className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground">
                                                                                         Sil
                                                                                     </DropdownMenuItem>
@@ -887,6 +921,41 @@ export default function MachinesPage() {
             </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <Dialog open={isCopyDialogOpen} onOpenChange={setCopyDialogOpen}>
+        <DialogContent>
+            <DialogHeader>
+                <DialogTitle>Makineyi Kopyala</DialogTitle>
+                <DialogDescription>
+                    "{machineToCopy?.name}" makinesinin bir kopyasını oluşturuyorsunuz. Yeni makine için benzersiz bir ad girin.
+                </DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-4 py-4">
+                <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="copy-name" className="text-right">
+                        Yeni Makine Adı
+                    </Label>
+                    <Input
+                        id="copy-name"
+                        value={newCopiedMachineName}
+                        onChange={(e) => setNewCopiedMachineName(e.target.value)}
+                        className="col-span-3"
+                    />
+                </div>
+                <div className="grid grid-cols-4 items-center gap-4">
+                    <Label className="text-right">Kopyalanan Bölüm</Label>
+                    <Input value={machineToCopy?.department} disabled className="col-span-3" />
+                </div>
+                 <p className="text-xs text-muted-foreground col-span-full text-center">
+                    Tüm metrik tanımları ve saatlik kapasite bilgisi de kopyalanacaktır.
+                </p>
+            </div>
+            <DialogFooter>
+                <Button variant="outline" onClick={() => setCopyDialogOpen(false)}>İptal</Button>
+                <Button onClick={handleConfirmCopy}>Kopyayı Oluştur</Button>
+            </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }
