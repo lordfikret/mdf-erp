@@ -4,7 +4,7 @@ import { Toaster } from "@/components/ui/toaster"
 import { StoreProvider } from '@/lib/store';
 
 export const metadata: Metadata = {
-  title: 'Üretim Takip',
+  title: 'Medef Defence ERP',
   description: 'Üretim adetleri girebileceğimiz bir ERP sistemi',
   icons: {
     icon: '/favicon.ico',
