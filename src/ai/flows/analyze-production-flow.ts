@@ -17,6 +17,7 @@ const ReportRowSchema = z.object({
   operator: z.string(),
   shift: z.string(),
   lotNumber: z.string(),
+  workOrderCustomId: z.string().optional(),
   netProduction: z.number(),
   efficiency: z.string(), // e.g., "95.5%"
   metrics: z.record(z.number()), // e.g., { "Üretilen Adet": 1000, "Hurda Adedi": 45 }
@@ -57,6 +58,7 @@ Analiz edilecek üretim verileri:
   - Operatör: {{this.operator}}
   - Vardiya: {{this.shift}}
   - Lot No: {{this.lotNumber}}
+  {{#if this.workOrderCustomId}}- İş Emri No: {{this.workOrderCustomId}}{{/if}}
   - Net Sağlam: {{this.netProduction}}
   - Verimlilik: {{this.efficiency}}
   - Metrikler:
@@ -69,8 +71,8 @@ Analiz edilecek üretim verileri:
 
 Görevin, bu verilere dayanarak aşağıdaki Türkçe çıktı formatını doldurmaktır:
 1.  **Özet:** Rapor dönemindeki genel performansı 1-2 cümleyle özetle. En dikkat çekici trendi veya sonucu vurgula.
-2.  **Olumlu Gözlemler:** En iyi performans gösteren 2-3 noktayı (yüksek verimlilik, düşük hurda oranı, en iyi makineler/departmanlar/vardiyalar/lotlar) madde madde belirt.
-3.  **Geliştirilecek Alanlar:** En çok dikkat gerektiren 2-3 konuyu (düşük verimlilik, yüksek hurda oranları, düşük performanslı makineler/vardiyalar/lotlar) madde madde belirt. Önerilerini somut verilere dayandır.
+2.  **Olumlu Gözlemler:** En iyi performans gösteren 2-3 noktayı (yüksek verimlilik, düşük hurda oranı, en iyi makineler/departmanlar/vardiyalar/iş emirleri/lotlar) madde madde belirt.
+3.  **Geliştirilecek Alanlar:** En çok dikkat gerektiren 2-3 konuyu (düşük verimlilik, yüksek hurda oranları, düşük performanslı makineler/vardiyalar/iş emirleri/lotlar) madde madde belirt. Önerilerini somut verilere dayandır.
 
 Lütfen analizini profesyonel, kısa ve net bir dille yap. Çıktıyı, belirtilen JSON formatında ver.`,
 });

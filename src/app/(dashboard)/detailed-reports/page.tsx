@@ -2,7 +2,7 @@
 "use client"
 
 import * as React from "react"
-import { useStore } from "@/lib/store"
+import { useStore, type WorkOrder } from "@/lib/store"
 import { format } from "date-fns"
 import { tr } from "date-fns/locale"
 import { DateRange } from "react-day-picker"
@@ -49,6 +49,8 @@ type DetailedReportRow = {
   timestamp: string;
   shift: 'X' | 'Y' | 'Z';
   lotNumber: string;
+  workOrderId?: string;
+  workOrderCustomId?: string;
   metrics: Record<string, number>;
   netProduction: number;
   efficiency: number; // percentage
@@ -57,7 +59,7 @@ type DetailedReportRow = {
 const CHART_COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#AF19FF', '#FF1955'];
 
 export default function DetailedReportsPage() {
-  const { productionEntries, machines } = useStore();
+  const { productionEntries, machines, workOrders } = useStore();
   const { toast } = useToast();
   const machinesByName = React.useMemo(() => new Map(machines.map(m => [m.name, m])), [machines]);
 
@@ -73,6 +75,7 @@ export default function DetailedReportsPage() {
       department: true,
       shift: true,
       lotNumber: true,
+      workOrderCustomId: true,
   });
   const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 15 });
 
@@ -108,6 +111,8 @@ export default function DetailedReportsPage() {
   const data = React.useMemo((): DetailedReportRow[] => {
     return dateFilteredEntries.map(entry => {
       const machine = machinesByName.get(entry.machine);
+      const workOrder = workOrders.find(wo => wo.id === entry.workOrderId);
+
       if (!machine || !machine.outputTypes || machine.outputTypes.length === 0) {
         return {
           id: entry.id,
@@ -117,6 +122,8 @@ export default function DetailedReportsPage() {
           timestamp: entry.timestamp,
           shift: entry.shift,
           lotNumber: entry.lotNumber,
+          workOrderId: entry.workOrderId,
+          workOrderCustomId: workOrder?.id_custom,
           metrics: entry.metrics,
           netProduction: 0,
           efficiency: 0,
@@ -140,12 +147,14 @@ export default function DetailedReportsPage() {
         timestamp: entry.timestamp,
         shift: entry.shift,
         lotNumber: entry.lotNumber,
+        workOrderId: entry.workOrderId,
+        workOrderCustomId: workOrder?.id_custom,
         metrics: entry.metrics,
         netProduction: netProduction,
         efficiency: efficiency,
       };
     });
-  }, [dateFilteredEntries, machinesByName]);
+  }, [dateFilteredEntries, machinesByName, workOrders]);
   
   const productionByDepartment = React.useMemo(() => {
     const aggregation = new Map<string, number>();
@@ -187,7 +196,8 @@ export default function DetailedReportsPage() {
                row.department.toLowerCase().includes(globalFilter) ||
                row.operator.toLowerCase().includes(globalFilter) ||
                row.lotNumber.toLowerCase().includes(globalFilter) ||
-               row.shift.toLowerCase().includes(globalFilter);
+               row.shift.toLowerCase().includes(globalFilter) ||
+               (row.workOrderCustomId && row.workOrderCustomId.toLowerCase().includes(globalFilter));
     });
   }, [data, columnFilters]);
 
@@ -200,7 +210,7 @@ export default function DetailedReportsPage() {
         let valA: any;
         let valB: any;
 
-        const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency', 'shift', 'lotNumber'];
+        const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency', 'shift', 'lotNumber', 'workOrderCustomId'];
         if (baseFields.includes(sortConfig.id)) {
             valA = (a as any)[sortConfig.id];
             valB = (b as any)[sortConfig.id];
@@ -259,6 +269,7 @@ export default function DetailedReportsPage() {
       { id: 'operator', header: 'Operatör' },
       { id: 'shift', header: 'Vardiya' },
       { id: 'lotNumber', header: 'Lot No' },
+      { id: 'workOrderCustomId', header: 'İş Emri' },
     ];
 
     const metricColumns = allMetricKeys.map(key => ({
@@ -295,6 +306,7 @@ export default function DetailedReportsPage() {
                 operator: row.operator,
                 shift: row.shift,
                 lotNumber: row.lotNumber,
+                workOrderCustomId: row.workOrderCustomId,
                 netProduction: row.netProduction,
                 efficiency: `${row.efficiency.toFixed(1)}%`,
                 metrics: row.metrics,
@@ -484,7 +496,7 @@ export default function DetailedReportsPage() {
                                   if (columnVisibility[column.id] === false) return null;
                                   
                                   let cellContent: any;
-                                  const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency', 'shift', 'lotNumber'];
+                                  const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency', 'shift', 'lotNumber', 'workOrderCustomId'];
                                   if (baseFields.includes(column.id)) {
                                       cellContent = (row as any)[column.id];
                                   } else {
@@ -498,7 +510,7 @@ export default function DetailedReportsPage() {
                                       cellContent = cellContent.toLocaleString('tr-TR');
                                   }
 
-                                  return <TableCell key={column.id} className="py-3 px-4">{cellContent}</TableCell>
+                                  return <TableCell key={column.id} className="py-3 px-4">{cellContent || '—'}</TableCell>
                               })}
                           </TableRow>
                           ))
@@ -546,7 +558,9 @@ export default function DetailedReportsPage() {
                 <BrainCircuit /> Yapay Zeka Üretim Analizi
             </DialogTitle>
             <DialogDescription>
-              Yapay zeka, seçilen tarih aralığındaki üretim verilerini analiz etti.
+              {isAnalyzing
+                ? "Yapay zeka, seçilen tarih aralığındaki üretim verilerini analiz ediyor. Bu işlem, veri miktarına bağlı olarak birkaç saniye sürebilir."
+                : "Yapay zeka, seçilen tarih aralığındaki üretim verilerini analiz etti."}
             </DialogDescription>
           </DialogHeader>
           <div className="py-4 space-y-6 max-h-[60vh] overflow-y-auto pr-4">
