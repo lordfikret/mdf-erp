@@ -48,8 +48,6 @@ type DetailedReportRow = {
   department: string;
   operator: string;
   timestamp: string;
-  shift: 'X' | 'Y' | 'Z';
-  lotNumber: string;
   workOrderId?: string;
   workOrderCustomId?: string;
   metrics: Record<string, string | number>;
@@ -74,9 +72,6 @@ export default function DetailedReportsPage() {
   const [columnVisibility, setColumnVisibility] = React.useState<Record<string, boolean>>({
       id: false,
       department: true,
-      shift: true,
-      lotNumber: true,
-      workOrderCustomId: true,
   });
   const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 15 });
 
@@ -121,8 +116,6 @@ export default function DetailedReportsPage() {
           department: "Bilinmiyor",
           operator: entry.operator,
           timestamp: entry.timestamp,
-          shift: entry.shift,
-          lotNumber: entry.lotNumber,
           workOrderId: entry.workOrderId,
           workOrderCustomId: workOrder?.id_custom,
           metrics: entry.metrics,
@@ -147,8 +140,6 @@ export default function DetailedReportsPage() {
         department: machine.department,
         operator: entry.operator,
         timestamp: entry.timestamp,
-        shift: entry.shift,
-        lotNumber: entry.lotNumber,
         workOrderId: entry.workOrderId,
         workOrderCustomId: workOrder?.id_custom,
         metrics: entry.metrics,
@@ -166,14 +157,6 @@ export default function DetailedReportsPage() {
     return Array.from(aggregation, ([name, value]) => ({ name, value }))
       .filter(item => item.value > 0)
       .sort((a,b) => b.value - a.value);
-  }, [data]);
-
-  const productionByShift = React.useMemo(() => {
-    const aggregation = { X: 0, Y: 0, Z: 0 };
-    data.forEach(row => {
-      aggregation[row.shift] = (aggregation[row.shift] || 0) + row.netProduction;
-    });
-    return Object.entries(aggregation).map(([name, value]) => ({ name: `${name} Vardiyası`, value }));
   }, [data]);
 
   const efficiencyByMachine = React.useMemo(() => {
@@ -229,8 +212,6 @@ export default function DetailedReportsPage() {
         return row.machine.toLowerCase().includes(globalFilter) ||
                row.department.toLowerCase().includes(globalFilter) ||
                row.operator.toLowerCase().includes(globalFilter) ||
-               row.lotNumber.toLowerCase().includes(globalFilter) ||
-               row.shift.toLowerCase().includes(globalFilter) ||
                (row.workOrderCustomId && row.workOrderCustomId.toLowerCase().includes(globalFilter));
     });
   }, [data, columnFilters]);
@@ -244,7 +225,7 @@ export default function DetailedReportsPage() {
         let valA: any;
         let valB: any;
 
-        const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency', 'shift', 'lotNumber', 'workOrderCustomId'];
+        const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency', 'workOrderCustomId'];
         if (baseFields.includes(sortConfig.id)) {
             valA = (a as any)[sortConfig.id];
             valB = (b as any)[sortConfig.id];
@@ -301,8 +282,6 @@ export default function DetailedReportsPage() {
       { id: 'machine', header: 'Makine' },
       { id: 'department', header: 'Bölüm' },
       { id: 'operator', header: 'Operatör' },
-      { id: 'shift', header: 'Vardiya' },
-      { id: 'lotNumber', header: 'Lot No' },
       { id: 'workOrderCustomId', header: 'İş Emri' },
     ];
 
@@ -338,8 +317,6 @@ export default function DetailedReportsPage() {
                 machine: row.machine,
                 department: row.department,
                 operator: row.operator,
-                shift: row.shift,
-                lotNumber: row.lotNumber,
                 workOrderCustomId: row.workOrderCustomId,
                 netProduction: row.netProduction,
                 efficiency: `${row.efficiency.toFixed(1)}%`,
@@ -375,8 +352,6 @@ export default function DetailedReportsPage() {
                 'Makine': row.machine,
                 'Bölüm': row.department,
                 'Operatör': row.operator,
-                'Vardiya': row.shift,
-                'Lot No': row.lotNumber,
                 'İş Emri': row.workOrderCustomId || '—',
                 ...row.metrics,
                 'Net Sağlam': row.netProduction,
@@ -461,7 +436,7 @@ export default function DetailedReportsPage() {
           </div>
         </div>
 
-        <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
           <Card>
             <CardHeader>
               <CardTitle>Departmana Göre Net Üretim</CardTitle>
@@ -494,22 +469,6 @@ export default function DetailedReportsPage() {
                   <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
                   <Legend />
                 </PieChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>
-           <Card>
-            <CardHeader>
-              <CardTitle>Vardiyaya Göre Üretim</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ResponsiveContainer width="100%" height={250}>
-                <BarChart data={productionByShift}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="name" fontSize={12} tickLine={false} axisLine={false} />
-                  <YAxis fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `${value/1000}k`} />
-                  <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
-                  <Bar dataKey="value" fill="#8884d8" radius={[4, 4, 0, 0]} />
-                </BarChart>
               </ResponsiveContainer>
             </CardContent>
           </Card>
@@ -600,7 +559,7 @@ export default function DetailedReportsPage() {
                                   if (columnVisibility[column.id] === false) return null;
                                   
                                   let cellContent: any;
-                                  const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency', 'shift', 'lotNumber', 'workOrderCustomId'];
+                                  const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency', 'workOrderCustomId'];
                                   if (baseFields.includes(column.id)) {
                                       cellContent = (row as any)[column.id];
                                   } else {

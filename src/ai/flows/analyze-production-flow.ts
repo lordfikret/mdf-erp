@@ -15,8 +15,6 @@ const ReportRowSchema = z.object({
   machine: z.string(),
   department: z.string(),
   operator: z.string(),
-  shift: z.string(),
-  lotNumber: z.string(),
   workOrderCustomId: z.string().optional(),
   netProduction: z.number(),
   efficiency: z.string(), // e.g., "95.5%"
@@ -56,12 +54,10 @@ Analiz edilecek üretim verileri:
 - Makine: {{this.machine}}
   - Bölüm: {{this.department}}
   - Operatör: {{this.operator}}
-  - Vardiya: {{this.shift}}
-  - Lot No: {{this.lotNumber}}
   {{#if this.workOrderCustomId}}- İş Emri No: {{this.workOrderCustomId}}{{/if}}
   - Net Sağlam: {{this.netProduction}}
   - Verimlilik: {{this.efficiency}}
-  - Metrikler:
+  - Diğer Metrikler:
 {{#each this.metrics}}
     - {{@key}}: {{this}}
 {{/each}}
