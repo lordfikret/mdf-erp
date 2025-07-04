@@ -944,7 +944,7 @@ export default function MachinesPage() {
                 </div>
                 <div className="grid grid-cols-4 items-center gap-4">
                     <Label className="text-right">Kopyalanan Bölüm</Label>
-                    <Input value={machineToCopy?.department} disabled className="col-span-3" />
+                    <Input value={machineToCopy?.department || ''} disabled className="col-span-3" />
                 </div>
                  <p className="text-xs text-muted-foreground col-span-full text-center">
                     Tüm metrik tanımları ve saatlik kapasite bilgisi de kopyalanacaktır.
@@ -959,3 +959,5 @@ export default function MachinesPage() {
     </>
   )
 }
+
+    
