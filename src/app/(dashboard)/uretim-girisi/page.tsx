@@ -2,7 +2,7 @@
 "use client"
 
 import * as React from "react"
-import { useStore, type ProductionEntry } from "@/lib/store"
+import { useStore, type ProductionEntry, type WorkOrder } from "@/lib/store"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -55,10 +55,12 @@ export default function UretimGirisiPage() {
         updateProductionEntry,
         deleteProductionEntry, 
         currentUser,
-        machines
+        machines,
+        workOrders
     } = useStore();
     const { toast } = useToast();
     const [selectedMachine, setSelectedMachine] = React.useState("");
+    const [selectedWorkOrder, setSelectedWorkOrder] = React.useState("");
     const [metricValues, setMetricValues] = React.useState<Record<string, string>>({});
     const [selectedShift, setSelectedShift] = React.useState<'X' | 'Y' | 'Z' | ''>('');
     const [lotNumber, setLotNumber] = React.useState("");
@@ -70,6 +72,7 @@ export default function UretimGirisiPage() {
     const [editTimestamp, setEditTimestamp] = React.useState("");
     const [editShift, setEditShift] = React.useState<'X' | 'Y' | 'Z' | ''>('');
     const [editLotNumber, setEditLotNumber] = React.useState('');
+    const [editWorkOrder, setEditWorkOrder] = React.useState<WorkOrder | null>(null);
 
     const canManage = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
     
@@ -86,20 +89,30 @@ export default function UretimGirisiPage() {
     const selectedMachineOutputTypes = React.useMemo(() => {
         return machines.find(m => m.name === selectedMachine)?.outputTypes || [];
     }, [machines, selectedMachine]);
+    
+    const activeWorkOrdersForMachine = React.useMemo(() => {
+        if (!selectedMachine) return [];
+        const machine = machines.find(m => m.name === selectedMachine);
+        if (!machine) return [];
+        return workOrders.filter(wo => 
+            wo.department === machine.department && (wo.status === 'Devam Ediyor' || wo.status === 'Bekliyor')
+        );
+    }, [selectedMachine, machines, workOrders]);
 
     React.useEffect(() => {
         setMetricValues({});
         setSelectedShift('');
         setLotNumber('');
+        setSelectedWorkOrder('');
     }, [selectedMachine]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        if (!selectedMachine || !selectedShift || !lotNumber) {
+        if (!selectedMachine || !selectedShift || !lotNumber || !selectedWorkOrder) {
             toast({
                 title: "Hata",
-                description: "Lütfen makine, vardiya ve lot numarasını eksiksiz girin.",
+                description: "Lütfen makine, iş emri, vardiya ve lot numarasını eksiksiz girin.",
                 variant: "destructive",
             });
             return;
@@ -123,11 +136,13 @@ export default function UretimGirisiPage() {
             machine: selectedMachine, 
             metrics, 
             shift: selectedShift, 
-            lotNumber 
+            lotNumber,
+            workOrderId: selectedWorkOrder,
         });
 
         // Reset form
         setSelectedMachine("");
+        setSelectedWorkOrder("");
         setMetricValues({});
         setSelectedShift('');
         setLotNumber('');
@@ -148,6 +163,7 @@ export default function UretimGirisiPage() {
         setEditTimestamp(entry.timestamp);
         setEditShift(entry.shift);
         setEditLotNumber(entry.lotNumber);
+        setEditWorkOrder(workOrders.find(wo => wo.id === entry.workOrderId) || null);
         setEditDialogOpen(true);
     };
 
@@ -223,6 +239,26 @@ export default function UretimGirisiPage() {
                       </div>
 
                       <div className="space-y-2">
+                          <Label htmlFor="work-order-select">İş Emri</Label>
+                          <Select 
+                              value={selectedWorkOrder} 
+                              onValueChange={setSelectedWorkOrder} 
+                              disabled={!selectedMachine || activeWorkOrdersForMachine.length === 0}
+                          >
+                              <SelectTrigger id="work-order-select">
+                                  <SelectValue placeholder={!selectedMachine ? "Önce Makine Seçin" : activeWorkOrdersForMachine.length === 0 ? "Aktif İş Emri Yok" : "İş Emri Seçin"} />
+                              </SelectTrigger>
+                              <SelectContent>
+                                  {activeWorkOrdersForMachine.map((order) => (
+                                      <SelectItem key={order.id} value={order.id}>
+                                          {order.id_custom} - {order.description} ({order.produced.toLocaleString()}/{order.target.toLocaleString()})
+                                      </SelectItem>
+                                  ))}
+                              </SelectContent>
+                          </Select>
+                      </div>
+
+                      <div className="space-y-2">
                           <Label htmlFor="shift-select">Vardiya</Label>
                           <Select value={selectedShift} onValueChange={(v) => setSelectedShift(v as 'X' | 'Y' | 'Z' | '')}>
                               <SelectTrigger id="shift-select">
@@ -283,6 +319,7 @@ export default function UretimGirisiPage() {
                       <TableHeader>
                           <TableRow>
                           <TableHead>Makine</TableHead>
+                          <TableHead>İş Emri</TableHead>
                           <TableHead>Lot No.</TableHead>
                           <TableHead>Vardiya</TableHead>
                           <TableHead>Operatör</TableHead>
@@ -292,9 +329,12 @@ export default function UretimGirisiPage() {
                           </TableRow>
                       </TableHeader>
                       <TableBody>
-                          {productionEntries.slice(0, 10).map((entry) => (
+                          {productionEntries.slice(0, 10).map((entry) => {
+                              const workOrder = workOrders.find(wo => wo.id === entry.workOrderId);
+                              return (
                               <TableRow key={entry.id}>
                                   <TableCell className="font-medium">{entry.machine}</TableCell>
+                                  <TableCell>{workOrder?.id_custom || '—'}</TableCell>
                                   <TableCell>{entry.lotNumber}</TableCell>
                                   <TableCell>{entry.shift}</TableCell>
                                   <TableCell>{entry.operator}</TableCell>
@@ -349,7 +389,7 @@ export default function UretimGirisiPage() {
                                       </TableCell>
                                   )}
                               </TableRow>
-                          ))}
+                          )})}
                       </TableBody>
                   </Table>
               </CardContent>
@@ -366,6 +406,17 @@ export default function UretimGirisiPage() {
                   </DialogDescription>
               </DialogHeader>
               <div className="grid gap-4 py-4">
+                  <div className="grid grid-cols-4 items-center gap-4">
+                        <Label htmlFor="edit-work-order" className="text-right">
+                            İş Emri
+                        </Label>
+                        <Input
+                            id="edit-work-order"
+                            value={editWorkOrder ? `${editWorkOrder.id_custom} - ${editWorkOrder.description}` : "İlişkili değil"}
+                            className="col-span-3"
+                            disabled
+                        />
+                    </div>
                   {selectedEntry && machines.find(m => m.name === selectedEntry.machine)?.outputTypes.map(outputType => (
                       <div key={outputType} className="grid grid-cols-4 items-center gap-4">
                           <Label htmlFor={`edit-metric-${outputType}`} className="text-right">

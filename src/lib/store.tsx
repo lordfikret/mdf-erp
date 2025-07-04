@@ -509,42 +509,41 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           return;
       }
       
-      const activeWorkOrder = [...state.workOrders]
-          .filter(o => o.department === machine.department && (o.status === 'Devam Ediyor' || o.status === 'Bekliyor'))
-          .sort((a, b) => a.status === 'Devam Ediyor' ? -1 : 1)
-          [0];
+      if (data.workOrderId && machine.outputTypes?.length > 0) {
+        const workOrderToUpdate = state.workOrders.find(o => o.id === data.workOrderId);
   
-      if (activeWorkOrder && machine.outputTypes?.length > 0) {
-          const primaryMetricName = machine.outputTypes[0];
-          
-          const producedToAdd = data.metrics[primaryMetricName] || 0;
-          const scrapToAdd = machine.outputTypes.slice(1).reduce((sum, type) => sum + (data.metrics[type] || 0), 0);
+        if (workOrderToUpdate) {
+            const primaryMetricName = machine.outputTypes[0];
+            
+            const producedToAdd = data.metrics[primaryMetricName] || 0;
+            const scrapToAdd = machine.outputTypes.slice(1).reduce((sum, type) => sum + (data.metrics[type] || 0), 0);
   
-          const newProduced = activeWorkOrder.produced + producedToAdd;
-          const newScrap = activeWorkOrder.scrap + scrapToAdd;
-          
-          let newStatus = activeWorkOrder.status;
-          if (newStatus === 'Bekliyor' && (producedToAdd > 0 || scrapToAdd > 0)) {
-              newStatus = 'Devam Ediyor';
-          }
-          if (newStatus !== 'Tamamlandı' && activeWorkOrder.target > 0 && newProduced >= activeWorkOrder.target) {
-              newStatus = 'Tamamlandı';
-          }
+            const newProduced = workOrderToUpdate.produced + producedToAdd;
+            const newScrap = workOrderToUpdate.scrap + scrapToAdd;
+            
+            let newStatus = workOrderToUpdate.status;
+            if (newStatus === 'Bekliyor' && (producedToAdd > 0 || scrapToAdd > 0)) {
+                newStatus = 'Devam Ediyor';
+            }
+            if (newStatus !== 'Tamamlandı' && workOrderToUpdate.target > 0 && newProduced >= workOrderToUpdate.target) {
+                newStatus = 'Tamamlandı';
+            }
   
-          const workOrderUpdates = {
-              produced: newProduced,
-              scrap: newScrap,
-              status: newStatus,
-          };
-          
-          await updateItem('workOrders', activeWorkOrder.id, workOrderUpdates);
+            const workOrderUpdates = {
+                produced: newProduced,
+                scrap: newScrap,
+                status: newStatus,
+            };
+            
+            await updateItem('workOrders', workOrderToUpdate.id, workOrderUpdates);
   
-          setState(prev => ({
-              ...prev,
-              workOrders: prev.workOrders.map(order => 
-                  order.id === activeWorkOrder.id ? { ...order, ...workOrderUpdates } : order
-              )
-          }));
+            setState(prev => ({
+                ...prev,
+                workOrders: prev.workOrders.map(order => 
+                    order.id === workOrderToUpdate.id ? { ...order, ...workOrderUpdates } : order
+                )
+            }));
+        }
       }
     };
   
@@ -575,20 +574,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     
         let updatedWorkOrderInState: WorkOrder | null = null;
     
-        if (primaryDiff !== 0 || otherMetricsDiff !== 0) {
-            const activeWorkOrder = [...state.workOrders]
-                .filter(o => o.department === machine.department && o.status !== 'Tamamlandı')
-                .sort((a, b) => a.status === 'Devam Ediyor' ? -1 : 1)[0];
+        if ((primaryDiff !== 0 || otherMetricsDiff !== 0) && entryToUpdate.workOrderId) {
+            const workOrderToUpdate = state.workOrders.find(o => o.id === entryToUpdate.workOrderId);
+
+            if (workOrderToUpdate) {
+                const workOrderRef = doc(db, "workOrders", workOrderToUpdate.id);
+                const newProduced = workOrderToUpdate.produced + primaryDiff;
+                const newScrap = workOrderToUpdate.scrap + otherMetricsDiff;
     
-            if (activeWorkOrder) {
-                const workOrderRef = doc(db, "workOrders", activeWorkOrder.id);
-                const newProduced = activeWorkOrder.produced + primaryDiff;
-                const newScrap = activeWorkOrder.scrap + otherMetricsDiff;
-    
-                let newStatus = activeWorkOrder.status;
-                if (newStatus !== 'Tamamlandı' && activeWorkOrder.target > 0 && newProduced >= activeWorkOrder.target) {
+                let newStatus = workOrderToUpdate.status;
+                if (newStatus !== 'Tamamlandı' && workOrderToUpdate.target > 0 && newProduced >= workOrderToUpdate.target) {
                     newStatus = 'Tamamlandı';
-                } else if (newStatus === 'Tamamlandı' && newProduced < activeWorkOrder.target) {
+                } else if (newStatus === 'Tamamlandı' && newProduced < workOrderToUpdate.target) {
                     newStatus = 'Devam Ediyor';
                 }
     
@@ -598,7 +595,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     status: newStatus,
                 };
                 batch.update(workOrderRef, workOrderUpdates);
-                updatedWorkOrderInState = { ...activeWorkOrder, ...workOrderUpdates };
+                updatedWorkOrderInState = { ...workOrderToUpdate, ...workOrderUpdates };
             }
         }
     
@@ -644,26 +641,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
       let updatedWorkOrderInState: WorkOrder | null = null;
       
-      const activeWorkOrder = [...state.workOrders]
-          .filter(o => o.department === machine.department)[0];
-  
-      if (activeWorkOrder && (producedToSubtract > 0 || scrapToSubtract > 0)) {
-          const workOrderRef = doc(db, "workOrders", activeWorkOrder.id);
-          const newProduced = Math.max(0, activeWorkOrder.produced - producedToSubtract);
-          const newScrap = Math.max(0, activeWorkOrder.scrap - scrapToSubtract);
-  
-          let newStatus = activeWorkOrder.status;
-          if (newStatus === 'Tamamlandı' && newProduced < activeWorkOrder.target) {
-              newStatus = 'Devam Ediyor';
-          }
-  
-          const workOrderUpdates = {
-              produced: newProduced,
-              scrap: newScrap,
-              status: newStatus,
-          };
-          batch.update(workOrderRef, workOrderUpdates);
-          updatedWorkOrderInState = { ...activeWorkOrder, ...workOrderUpdates };
+      if (entryToDelete.workOrderId && (producedToSubtract > 0 || scrapToSubtract > 0)) {
+        const workOrderToUpdate = state.workOrders.find(o => o.id === entryToDelete.workOrderId);
+
+        if (workOrderToUpdate) {
+            const workOrderRef = doc(db, "workOrders", workOrderToUpdate.id);
+            const newProduced = Math.max(0, workOrderToUpdate.produced - producedToSubtract);
+            const newScrap = Math.max(0, workOrderToUpdate.scrap - scrapToSubtract);
+    
+            let newStatus = workOrderToUpdate.status;
+            if (newStatus === 'Tamamlandı' && newProduced < workOrderToUpdate.target) {
+                newStatus = 'Devam Ediyor';
+            }
+    
+            const workOrderUpdates = {
+                produced: newProduced,
+                scrap: newScrap,
+                status: newStatus,
+            };
+            batch.update(workOrderRef, workOrderUpdates);
+            updatedWorkOrderInState = { ...workOrderToUpdate, ...workOrderUpdates };
+        }
       }
   
       await batch.commit();
