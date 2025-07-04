@@ -114,36 +114,36 @@ export default function DetailedReportsPage() {
     return departments.filter(d => d.hat === selectedHat);
   }, [departments, selectedHat, hatsForSelectedCategory]);
 
-  const filteredMachines = React.useMemo(() => {
+  // This large memo combines all filtering and processing.
+  // It returns the final rows for the table and the dynamic metric keys for the columns.
+  const { reportRows: data, metricKeys: allMetricKeys } = React.useMemo(() => {
+    // 1. Filter machines based on hierarchy selection
+    let machinesToDisplay: Machine[] = [];
     if (selectedDepartment !== 'all') {
-        return machines.filter(m => m.department === selectedDepartment);
+      machinesToDisplay = machines.filter(m => m.department === selectedDepartment);
+    } else if (selectedHat !== 'all') {
+      const deptsInHat = departments.filter(d => d.hat === selectedHat).map(d => d.name);
+      machinesToDisplay = machines.filter(m => deptsInHat.includes(m.department));
+    } else if (selectedCategory !== 'all') {
+      const hatsInCat = hats.filter(h => h.category === selectedCategory).map(h => h.name);
+      const deptsInCat = departments.filter(d => hatsInCat.includes(d.hat)).map(d => d.name);
+      machinesToDisplay = machines.filter(m => deptsInCat.includes(m.department));
+    } else {
+      machinesToDisplay = [...machines];
     }
-    const deptsForHat = departmentsForSelectedHat.map(d => d.name);
-    if (selectedHat !== 'all' || selectedCategory !== 'all') {
-      return machines.filter(m => deptsForHat.includes(m.department));
-    }
-    return machines;
-  }, [machines, departmentsForSelectedHat, selectedCategory, selectedHat, selectedDepartment]);
-  
-  const allMetricKeys = React.useMemo(() => {
-    const keys = new Set<string>();
-    filteredMachines.forEach(machine => {
-        machine.metricDefinitions?.forEach(def => keys.add(def.name));
-    });
-    return Array.from(keys);
-  }, [filteredMachines]);
-  
-  const hierarchyFilteredEntries = React.useMemo(() => {
-    const relevantMachineNames = new Set(filteredMachines.map(m => m.name));
-    // If filters result in all machines being selected, no need to filter entries by name.
-    if (relevantMachineNames.size === machines.length) {
-        return productionEntries;
-    }
-    return productionEntries.filter(entry => relevantMachineNames.has(entry.machine));
-  }, [productionEntries, filteredMachines, machines.length]);
+    const machineNamesToDisplay = new Set(machinesToDisplay.map(m => m.name));
 
-  const dateFilteredEntries = React.useMemo(() => {
-    return hierarchyFilteredEntries.filter(entry => {
+    // 2. Get the relevant metric keys from these machines
+    const metricKeys = new Set<string>();
+    machinesToDisplay.forEach(machine => {
+        machine.metricDefinitions?.forEach(def => metricKeys.add(def.name));
+    });
+
+    // 3. Filter production entries based on date and machine
+    const entriesToProcess = productionEntries.filter(entry => {
+        if (!machineNamesToDisplay.has(entry.machine)) {
+            return false;
+        }
         if (!date?.from) return false;
         const entryDate = parseTurkishDate(entry.timestamp);
         if (!entryDate) return false;
@@ -155,54 +155,39 @@ export default function DetailedReportsPage() {
         to.setHours(23, 59, 59, 999);
         return entryDate >= from && entryDate <= to;
     });
-  }, [hierarchyFilteredEntries, date]);
 
-  // Memoize data processing
-  const data = React.useMemo((): DetailedReportRow[] => {
-    return dateFilteredEntries.map(entry => {
+    // 4. Process the filtered entries into report rows
+    const reportRows: DetailedReportRow[] = entriesToProcess.map(entry => {
       const machine = machinesByName.get(entry.machine);
       const workOrder = workOrders.find(wo => wo.id === entry.workOrderId);
 
       if (!machine || !machine.metricDefinitions || machine.metricDefinitions.length === 0) {
         return {
-          id: entry.id,
-          machine: entry.machine,
-          department: "Bilinmiyor",
-          operator: entry.operator,
-          timestamp: entry.timestamp,
-          workOrderId: entry.workOrderId,
-          workOrderCustomId: workOrder?.id_custom,
-          metrics: entry.metrics,
-          netProduction: 0,
-          efficiency: 0,
+          id: entry.id, machine: entry.machine, department: "Bilinmiyor", operator: entry.operator,
+          timestamp: entry.timestamp, workOrderId: entry.workOrderId, workOrderCustomId: workOrder?.id_custom,
+          metrics: entry.metrics, netProduction: 0, efficiency: 0,
         };
       }
       
       const primaryMetric = machine.metricDefinitions.find(def => def.role === 'primary');
       const primaryValue = primaryMetric ? Number(entry.metrics[primaryMetric.name]) || 0 : 0;
-      
-      const scrapValue = machine.metricDefinitions
-          .filter(def => def.role === 'scrap')
-          .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
-      
+      const scrapValue = machine.metricDefinitions.filter(def => def.role === 'scrap').reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
       const netProduction = primaryValue - scrapValue;
       const efficiency = primaryValue > 0 ? (netProduction / primaryValue) * 100 : 0;
       
       return {
-        id: entry.id,
-        machine: entry.machine,
-        department: machine.department,
-        operator: entry.operator,
-        timestamp: entry.timestamp,
-        workOrderId: entry.workOrderId,
-        workOrderCustomId: workOrder?.id_custom,
-        metrics: entry.metrics,
-        netProduction: netProduction,
-        efficiency: efficiency,
+        id: entry.id, machine: entry.machine, department: machine.department, operator: entry.operator,
+        timestamp: entry.timestamp, workOrderId: entry.workOrderId, workOrderCustomId: workOrder?.id_custom,
+        metrics: entry.metrics, netProduction: netProduction, efficiency: efficiency,
       };
     });
-  }, [dateFilteredEntries, machinesByName, workOrders]);
-  
+
+    return {
+      reportRows,
+      metricKeys: Array.from(metricKeys)
+    };
+  }, [productionEntries, machines, departments, hats, workOrders, machinesByName, date, selectedCategory, selectedHat, selectedDepartment]);
+
   const productionByDepartment = React.useMemo(() => {
     const aggregation = new Map<string, number>();
     data.forEach(row => {
@@ -757,7 +742,3 @@ export default function DetailedReportsPage() {
     </>
   )
 }
-
-    
-
-    
