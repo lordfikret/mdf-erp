@@ -22,12 +22,13 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, Printer } from "lucide-react"
+import { MoreHorizontal, Printer, Trash2 } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
@@ -38,6 +39,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -86,20 +88,24 @@ const PrintTicket = ({ shipment, printType }: { shipment: Shipment, printType: P
             boxSizing: 'border-box'
           }}
         >
-            <div>
-                <div className="grid grid-cols-2 gap-x-4 gap-y-1" style={{ fontSize: '11pt' }}>
+            <div className="space-y-2" style={{ fontSize: '11pt' }}>
+                <div className="flex justify-between border-b border-black/80 pb-1">
                     <span className="font-bold">Ürün Adı:</span>
                     <span>{shipment.productName}</span>
-
+                </div>
+                 <div className="flex justify-between border-b border-black/80 pb-1">
                     <span className="font-bold">Lot No:</span>
                     <span>{shipment.lotNumber}</span>
-                    
+                </div>
+                 <div className="flex justify-between border-b border-black/80 pb-1">
                     <span className="font-bold">Miktar:</span>
                     <span>{shipment.quantity.toLocaleString('tr-TR')} kg</span>
-
+                </div>
+                 <div className="flex justify-between border-b border-black/80 pb-1">
                     <span className="font-bold">Operatör:</span>
                     <span>{shipment.operatorName}</span>
-
+                </div>
+                 <div className="flex justify-between">
                     <span className="font-bold">Tarih:</span>
                     <span>{new Date(shipment.submissionTimestamp).toLocaleDateString('tr-TR')}</span>
                 </div>
@@ -121,7 +127,7 @@ PrintTicket.displayName = "PrintTicket";
 
 
 export default function SevkiyatPage() {
-    const { shipments, addShipment, reviewShipment, currentUser, hasPermission } = useStore()
+    const { shipments, addShipment, reviewShipment, deleteShipment, currentUser, hasPermission } = useStore()
     const { toast } = useToast()
 
     // Operator form state
@@ -156,6 +162,7 @@ export default function SevkiyatPage() {
 
     const canSubmit = hasPermission('create_shipments');
     const canReview = hasPermission('review_shipments');
+    const isAdminOrManager = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
@@ -191,6 +198,14 @@ export default function SevkiyatPage() {
         setReviewDialogOpen(false)
         toast({ title: "Başarılı", description: "Kayıt başarıyla güncellendi." })
     }
+    
+    const handleDeleteShipment = async (shipmentId: string) => {
+        await deleteShipment(shipmentId);
+        toast({
+            title: "Başarılı",
+            description: "Sevkiyat kaydı başarıyla silindi.",
+        });
+    };
 
     const getDialogTitle = () => {
       if (!selectedShipment) return "";
@@ -285,7 +300,7 @@ export default function SevkiyatPage() {
                             <TableBody>
                                 {shipments.map((shipment) => {
                                     const canEditReview = shipment.status !== 'Onay Bekliyor' && isSameDay(shipment.qcTimestamp, new Date());
-                                    const showActions = canReview && (shipment.status === 'Onay Bekliyor' || shipment.status === 'Kapsül Fabrikası Onayı Bekliyor' || canEditReview);
+                                    const showReviewActions = canReview && (shipment.status === 'Onay Bekliyor' || shipment.status === 'Kapsül Fabrikası Onayı Bekliyor' || canEditReview);
                                     
                                     return (
                                     <TableRow key={shipment.id}>
@@ -348,24 +363,57 @@ export default function SevkiyatPage() {
                                         <TableCell className="max-w-[200px] truncate" title={shipment.qcNotes || ''}>{shipment.qcNotes || '—'}</TableCell>
                                         <TableCell className="text-right">
                                         <div className="flex items-center justify-end gap-2">
-                                            {showActions && (
-                                                <DropdownMenu>
-                                                    <DropdownMenuTrigger asChild>
-                                                        <Button aria-haspopup="true" size="icon" variant="ghost" className="h-8 w-8">
-                                                            <MoreHorizontal className="h-4 w-4" />
-                                                            <span className="sr-only">Menüyü aç</span>
-                                                        </Button>
-                                                    </DropdownMenuTrigger>
-                                                    <DropdownMenuContent align="end">
-                                                        <DropdownMenuLabel>İşlemler</DropdownMenuLabel>
-                                                        <DropdownMenuItem onSelect={() => handleOpenReviewDialog(shipment, 'Onaylandı')}>
-                                                            Onayla
-                                                        </DropdownMenuItem>
-                                                        <DropdownMenuItem onSelect={() => handleOpenReviewDialog(shipment, 'Reddedildi')} className="text-destructive">
-                                                            Reddet
-                                                        </DropdownMenuItem>
-                                                    </DropdownMenuContent>
-                                                </DropdownMenu>
+                                            {(showReviewActions || isAdminOrManager) && (
+                                                <AlertDialog>
+                                                    <DropdownMenu>
+                                                        <DropdownMenuTrigger asChild>
+                                                            <Button aria-haspopup="true" size="icon" variant="ghost" className="h-8 w-8">
+                                                                <MoreHorizontal className="h-4 w-4" />
+                                                                <span className="sr-only">Menüyü aç</span>
+                                                            </Button>
+                                                        </DropdownMenuTrigger>
+                                                        <DropdownMenuContent align="end">
+                                                            <DropdownMenuLabel>İşlemler</DropdownMenuLabel>
+                                                            {showReviewActions && (
+                                                                <>
+                                                                    <DropdownMenuItem onSelect={() => handleOpenReviewDialog(shipment, 'Onaylandı')}>
+                                                                        Onayla
+                                                                    </DropdownMenuItem>
+                                                                    <DropdownMenuItem onSelect={() => handleOpenReviewDialog(shipment, 'Reddedildi')} className="text-destructive">
+                                                                        Reddet
+                                                                    </DropdownMenuItem>
+                                                                </>
+                                                            )}
+                                                            {isAdminOrManager && (
+                                                                <>
+                                                                    {showReviewActions && <DropdownMenuSeparator />}
+                                                                    <AlertDialogTrigger asChild>
+                                                                        <DropdownMenuItem className="text-destructive">
+                                                                            <Trash2 className="mr-2 h-4 w-4" /> Sil
+                                                                        </DropdownMenuItem>
+                                                                    </AlertDialogTrigger>
+                                                                </>
+                                                            )}
+                                                        </DropdownMenuContent>
+                                                    </DropdownMenu>
+                                                     <AlertDialogContent>
+                                                        <AlertDialogHeader>
+                                                            <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+                                                            <AlertDialogDescription>
+                                                                Bu eylem geri alınamaz. Bu sevkiyat kaydını kalıcı olarak silecektir.
+                                                            </AlertDialogDescription>
+                                                        </AlertDialogHeader>
+                                                        <AlertDialogFooter>
+                                                            <AlertDialogCancel>İptal</AlertDialogCancel>
+                                                            <AlertDialogAction
+                                                                onClick={() => handleDeleteShipment(shipment.id)}
+                                                                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                                            >
+                                                                Sil
+                                                            </AlertDialogAction>
+                                                        </AlertDialogFooter>
+                                                    </AlertDialogContent>
+                                                </AlertDialog>
                                             )}
                                         </div>
                                         </TableCell>

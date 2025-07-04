@@ -120,6 +120,7 @@ type StoreActions = {
   markConversationAsRead: (conversationId: string) => void;
   addShipment: (newShipmentData: Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes' | 'capsuleFactoryApproverName' | 'capsuleFactoryApproverEmail' | 'capsuleFactoryApprovalTimestamp'>) => Promise<void>;
   reviewShipment: (shipmentId: string, decision: 'Onaylandı' | 'Reddedildi', notes: string) => Promise<void>;
+  deleteShipment: (shipmentId: string) => Promise<void>;
 };
 
 const StoreContext = React.createContext<(StoreState & StoreActions) | null>(null);
@@ -1063,6 +1064,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }));
     };
 
+    const deleteShipment = async (shipmentId: string) => {
+        await deleteItem('shipments', shipmentId);
+        setState(prev => ({
+            ...prev,
+            shipments: prev.shipments.filter(s => s.id !== shipmentId),
+        }));
+    };
+
     return {
       login,
       logout,
@@ -1105,6 +1114,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       markConversationAsRead,
       addShipment,
       reviewShipment,
+      deleteShipment,
     };
   }, [state, calculateUnreadAnnouncements]);
 
