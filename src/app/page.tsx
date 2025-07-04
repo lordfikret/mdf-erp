@@ -67,8 +67,8 @@ export default function LoginPage() {
               src="https://images.crunchbase.com/image/upload/c_pad,h_512,w_512,f_auto,q_auto:eco,dpr_1/54a422821e1b446994fa413bb11a79ac" 
               data-ai-hint="logo" 
               alt="Medefence Logo" 
-              width={288} 
-              height={288} 
+              width={100} 
+              height={100} 
               priority />
           </div>
         </CardHeader>
