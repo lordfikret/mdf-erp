@@ -1,4 +1,3 @@
-
 "use client"
 
 import * as React from "react"
@@ -49,24 +48,20 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { type Permission, permissionGroups } from "@/lib/permissions"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 
-function RolePermissionsCard({ role, onSave, canEdit }: { role: Role, onSave: (roleId: string, permissions: Role['permissions']) => void, canEdit: boolean }) {
-  const [permissions, setPermissions] = React.useState<Role['permissions']>(role.permissions);
-
-  React.useEffect(() => {
-    setPermissions(role.permissions);
-  }, [role]);
-
-  const handlePermissionChange = (permission: Permission, checked: boolean) => {
-    setPermissions(prev => ({
-      ...prev,
-      [permission]: checked
-    }));
-  };
-
-  const handleSave = () => {
-    onSave(role.id, permissions);
-  };
-
+// This is now a "dumb" component that receives all its data and handlers as props.
+function RolePermissionsCard({
+  role,
+  permissions,
+  onPermissionChange,
+  onSave,
+  canEdit
+}: {
+  role: Role;
+  permissions: Role['permissions'];
+  onPermissionChange: (permission: Permission, checked: boolean) => void;
+  onSave: () => void;
+  canEdit: boolean;
+}) {
   return (
     <Card>
       <CardHeader>
@@ -84,7 +79,7 @@ function RolePermissionsCard({ role, onSave, canEdit }: { role: Role, onSave: (r
                     <Checkbox
                       id={`${role.id}-${permission.id}`}
                       checked={!!permissions[permission.id]}
-                      onCheckedChange={(checked) => handlePermissionChange(permission.id, !!checked)}
+                      onCheckedChange={(checked) => onPermissionChange(permission.id, !!checked)}
                       disabled={!canEdit || role.id === 'Admin'}
                     />
                     <label
@@ -102,7 +97,7 @@ function RolePermissionsCard({ role, onSave, canEdit }: { role: Role, onSave: (r
       </CardContent>
       {canEdit && role.id !== 'Admin' && (
         <CardFooter>
-          <Button onClick={handleSave}>Değişiklikleri Kaydet</Button>
+          <Button onClick={onSave}>Değişiklikleri Kaydet</Button>
         </CardFooter>
       )}
       {role.id === 'Admin' && (
@@ -156,6 +151,39 @@ export default function PermissionsPage() {
   const [editedName, setEditedName] = React.useState("");
   const [editedRole, setEditedRole] = React.useState<string>("");
 
+  // Centralized state for all roles' permissions
+  const [modifiedPermissions, setModifiedPermissions] = React.useState<Record<string, Role['permissions']>>({});
+
+  // Initialize and sync state when roles from store change
+  React.useEffect(() => {
+    if (roles.length > 0) {
+      const perms = roles.reduce((acc, role) => {
+        acc[role.id] = role.permissions;
+        return acc;
+      }, {} as Record<string, Role['permissions']>);
+      setModifiedPermissions(perms);
+    }
+  }, [roles]);
+
+  const handlePermissionChange = (roleId: string, permissionId: Permission, checked: boolean) => {
+    setModifiedPermissions(prev => ({
+      ...prev,
+      [roleId]: {
+        ...(prev[roleId] || {}),
+        [permissionId]: checked,
+      }
+    }));
+  };
+  
+  const handleSaveRole = async (roleId: string) => {
+    if (!modifiedPermissions[roleId]) return;
+    
+    await updateRolePermissions(roleId, modifiedPermissions[roleId]);
+    toast({
+      title: "Başarılı",
+      description: `"${roleId}" rolünün yetkileri güncellendi.`
+    });
+  };
 
   const handleOpenAuthDialog = (user: User) => {
     setSelectedUserForAuth(user);
@@ -227,14 +255,6 @@ export default function PermissionsPage() {
     setEditingUser(null);
     toast({ title: "Başarılı", description: "Kullanıcı bilgileri güncellendi." });
   };
-
-  const handleSaveRole = async (roleId: string, permissions: Role['permissions']) => {
-    await updateRolePermissions(roleId, permissions);
-    toast({
-      title: "Başarılı",
-      description: `"${roleId}" rolünün yetkileri güncellendi.`
-    });
-  }
 
   if (!currentUser) {
       return <div>Yükleniyor...</div>;
@@ -337,7 +357,16 @@ export default function PermissionsPage() {
           <TabsContent value="roles">
             <div className="space-y-6">
                 {sortedRoles.map(role => (
-                    <RolePermissionsCard key={role.id} role={role} onSave={handleSaveRole} canEdit={canManageRoles} />
+                  modifiedPermissions[role.id] && (
+                    <RolePermissionsCard 
+                      key={role.id} 
+                      role={role}
+                      permissions={modifiedPermissions[role.id]}
+                      onPermissionChange={(permission, checked) => handlePermissionChange(role.id, permission, checked)}
+                      onSave={() => handleSaveRole(role.id)}
+                      canEdit={canManageRoles}
+                    />
+                  )
                 ))}
             </div>
           </TabsContent>
@@ -514,5 +543,3 @@ export default function PermissionsPage() {
     </>
   )
 }
-
-    
