@@ -91,6 +91,7 @@ type StoreActions = {
   deleteDowntime: (downtimeId: string) => Promise<void>;
   addWorkOrder: (newOrderData: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status'>) => Promise<void>;
   updateWorkOrderStatus: (orderId: string, status: WorkOrder['status']) => Promise<void>;
+  deleteWorkOrder: (orderId: string) => Promise<{ success: boolean; error?: string }>;
   addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'>) => Promise<void>;
   updateProductionEntry: (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => Promise<void>;
   deleteProductionEntry: (entryId: string) => Promise<void>;
@@ -495,6 +496,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         
         await updateItem('workOrders', orderId, updates);
         setState(prev => ({ ...prev, workOrders: prev.workOrders.map(o => o.id === orderId ? { ...o, ...updates } as WorkOrder : o) }));
+    };
+
+    const deleteWorkOrder = async (orderId: string): Promise<{ success: boolean; error?: string }> => {
+        const hasEntries = state.productionEntries.some(entry => entry.workOrderId === orderId);
+        if (hasEntries) {
+            return { success: false, error: "Bu iş emrine ait üretim verileri bulunduğu için silinemez." };
+        }
+
+        try {
+            await deleteItem('workOrders', orderId);
+            setState(prev => ({
+                ...prev,
+                workOrders: prev.workOrders.filter(wo => wo.id !== orderId),
+            }));
+            return { success: true };
+        } catch (error: any) {
+            console.error("Error deleting work order:", error);
+            return { success: false, error: "İş emri silinirken bir hata oluştu." };
+        }
     };
 
     const processProductionData = (
@@ -1085,6 +1105,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       deleteDowntime,
       addWorkOrder,
       updateWorkOrderStatus,
+      deleteWorkOrder,
       addProductionEntry,
       updateProductionEntry,
       deleteProductionEntry,

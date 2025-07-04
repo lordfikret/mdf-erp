@@ -20,12 +20,13 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, PlusCircle } from "lucide-react"
+import { MoreHorizontal, PlusCircle, Trash2 } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
@@ -36,6 +37,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import {
@@ -63,7 +65,7 @@ const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefin
 }
 
 export default function WorkOrdersPage() {
-    const { workOrders, addWorkOrder, addProductionEntry, updateWorkOrderStatus, currentUser, machines, departments, hats, categories } = useStore();
+    const { workOrders, addWorkOrder, addProductionEntry, updateWorkOrderStatus, deleteWorkOrder, currentUser, machines, departments, hats, categories } = useStore();
     const { toast } = useToast();
     const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);
     const [isEnterCountDialogOpen, setEnterCountDialogOpen] = React.useState(false);
@@ -191,6 +193,22 @@ export default function WorkOrdersPage() {
     const handleReopenOrder = async (orderId: string) => {
         await updateWorkOrderStatus(orderId, 'Devam Ediyor');
     };
+    
+    const handleDeleteOrder = async (orderId: string) => {
+        const result = await deleteWorkOrder(orderId);
+        if (result.success) {
+            toast({
+                title: "Başarılı",
+                description: "İş emri başarıyla silindi.",
+            });
+        } else {
+            toast({
+                title: "Hata",
+                description: result.error,
+                variant: "destructive",
+            });
+        }
+    };
 
     if (!currentUser) return null;
 
@@ -261,31 +279,58 @@ export default function WorkOrdersPage() {
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button aria-haspopup="true" size="icon" variant="ghost">
-                            <MoreHorizontal className="h-4 w-4" />
-                            <span className="sr-only">Menüyü aç</span>
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
-                          <DropdownMenuItem onSelect={() => handleEnterCountClick(order)} disabled={order.status === 'Tamamlandı'}>Adet Gir</DropdownMenuItem>
-                          {canManage && (
-                            <>
-                              {order.status !== 'Tamamlandı' ? (
-                                <DropdownMenuItem onSelect={() => handleCloseOrder(order.id)}>
-                                  İş Emrini Kapat
-                                </DropdownMenuItem>
-                              ) : (
-                                <DropdownMenuItem onSelect={() => handleReopenOrder(order.id)}>
-                                  İş Emrini Geri Aç
-                                </DropdownMenuItem>
-                              )}
-                            </>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                      <AlertDialog>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button aria-haspopup="true" size="icon" variant="ghost">
+                              <MoreHorizontal className="h-4 w-4" />
+                              <span className="sr-only">Menüyü aç</span>
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                            <DropdownMenuItem onSelect={() => handleEnterCountClick(order)} disabled={order.status === 'Tamamlandı'}>Adet Gir</DropdownMenuItem>
+                            {canManage && (
+                              <>
+                                {order.status !== 'Tamamlandı' ? (
+                                  <DropdownMenuItem onSelect={() => handleCloseOrder(order.id)}>
+                                    İş Emrini Kapat
+                                  </DropdownMenuItem>
+                                ) : (
+                                  <DropdownMenuItem onSelect={() => handleReopenOrder(order.id)}>
+                                    İş Emrini Geri Aç
+                                  </DropdownMenuItem>
+                                )}
+                                <DropdownMenuSeparator />
+                                <AlertDialogTrigger asChild>
+                                    <DropdownMenuItem className="text-destructive focus:text-destructive-foreground">
+                                      <Trash2 className="mr-2 h-4 w-4" />
+                                      Sil
+                                    </DropdownMenuItem>
+                                </AlertDialogTrigger>
+                              </>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                         <AlertDialogContent>
+                            <AlertDialogHeader>
+                                <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                    Bu eylem geri alınamaz. Bu iş emrini kalıcı olarak silecektir. <br/><br/>
+                                    <strong className="text-destructive">Not:</strong> Yalnızca hiç üretim verisi girilmemiş iş emirleri silinebilir.
+                                </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                                <AlertDialogCancel>İptal</AlertDialogCancel>
+                                <AlertDialogAction
+                                    onClick={() => handleDeleteOrder(order.id)}
+                                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                >
+                                    Sil
+                                </AlertDialogAction>
+                            </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
                     </TableCell>
                   </TableRow>
                 )})}
