@@ -5,3 +5,9 @@ runConfig:
   # Increase this value if you'd like to automatically spin up
   # more instances in response to increased traffic.
   maxInstances: 1
+
+# IMPORTANT: Replace "example.com" with your actual domain name(s).
+# You can add multiple domains by adding more items to the list.
+# - another-domain.net
+customDomains:
+  - example.com
