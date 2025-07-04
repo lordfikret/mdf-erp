@@ -64,11 +64,11 @@ export default function LoginPage() {
         <CardHeader>
           <div className="flex justify-center mb-4">
              <Image 
-              src="https://images.crunchbase.com/image/upload/c_pad,h_256,w_256,f_auto,q_auto:eco,dpr_1/54a422821e1b446994fa413bb11a79ac" 
+              src="https://images.crunchbase.com/image/upload/c_pad,h_512,w_512,f_auto,q_auto:eco,dpr_1/54a422821e1b446994fa413bb11a79ac" 
               data-ai-hint="logo" 
               alt="Medefence Logo" 
-              width={96} 
-              height={96} 
+              width={288} 
+              height={288} 
               priority />
           </div>
         </CardHeader>
@@ -86,7 +86,7 @@ export default function LoginPage() {
               <Input
                 id="email"
                 type="email"
-                placeholder="ornek@sirket.com"
+                placeholder="ali.veli@medefence.net"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
