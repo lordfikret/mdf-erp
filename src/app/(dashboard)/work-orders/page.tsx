@@ -60,6 +60,9 @@ export default function WorkOrdersPage() {
     const [selectedOrder, setSelectedOrder] = React.useState<WorkOrder | null>(null);
     const [entryMachine, setEntryMachine] = React.useState("");
     const [metricValues, setMetricValues] = React.useState<Record<string, string>>({});
+    const [entryShift, setEntryShift] = React.useState<'X' | 'Y' | 'Z' | ''>('');
+    const [entryLotNumber, setEntryLotNumber] = React.useState('');
+
 
     // State for new work order form
     const [newOrderId, setNewOrderId] = React.useState("");
@@ -110,12 +113,14 @@ export default function WorkOrdersPage() {
         setSelectedOrder(order);
         setMetricValues({});
         setEntryMachine("");
+        setEntryShift('');
+        setEntryLotNumber('');
         setEnterCountDialogOpen(true);
     };
 
     const handleSaveCount = async () => {
-        if (!selectedOrder || !entryMachine) {
-            toast({ title: "Hata", description: "Lütfen makine seçimi yapınız.", variant: "destructive" });
+        if (!selectedOrder || !entryMachine || !entryShift || !entryLotNumber) {
+            toast({ title: "Hata", description: "Lütfen makine, vardiya ve lot numarası seçimi yapınız.", variant: "destructive" });
             return;
         };
 
@@ -131,7 +136,10 @@ export default function WorkOrdersPage() {
 
         await addProductionEntry({
             machine: entryMachine,
-            metrics: metrics
+            metrics: metrics,
+            shift: entryShift,
+            lotNumber: entryLotNumber,
+            workOrderId: selectedOrder.id
         });
         
         toast({ title: "Başarılı", description: "Üretim verisi başarıyla kaydedildi." });
@@ -378,6 +386,33 @@ export default function WorkOrdersPage() {
                           ))}
                       </SelectContent>
                   </Select>
+                </div>
+                <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="wo-shift-select" className="text-right">
+                        Vardiya
+                    </Label>
+                    <Select value={entryShift} onValueChange={(v) => setEntryShift(v as 'X' | 'Y' | 'Z' | '')}>
+                        <SelectTrigger id="wo-shift-select" className="col-span-3">
+                            <SelectValue placeholder="Vardiya Seçin" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="X">X (Gündüz)</SelectItem>
+                            <SelectItem value="Y">Y (Akşam)</SelectItem>
+                            <SelectItem value="Z">Z (Gece)</SelectItem>
+                        </SelectContent>
+                    </Select>
+                </div>
+                <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="wo-lot-number" className="text-right">
+                        Lot Numarası
+                    </Label>
+                    <Input
+                        id="wo-lot-number"
+                        value={entryLotNumber}
+                        onChange={(e) => setEntryLotNumber(e.target.value)}
+                        placeholder="Örn: 1X150704"
+                        className="col-span-3"
+                    />
                 </div>
                 {selectedMachineOutputTypes.map(outputType => (
                     <div key={outputType} className="grid grid-cols-4 items-center gap-4">
