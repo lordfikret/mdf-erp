@@ -40,6 +40,15 @@ import { parseTurkishDate, cn } from "@/lib/utils"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Calendar } from "@/components/ui/calendar"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Label } from "@/components/ui/label"
+
 
 // Define the shape of our report data
 type DetailedReportRow = {
@@ -58,7 +67,7 @@ type DetailedReportRow = {
 const CHART_COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#AF19FF', '#FF1955'];
 
 export default function DetailedReportsPage() {
-  const { productionEntries, machines, workOrders } = useStore();
+  const { productionEntries, machines, workOrders, departments, hats, categories } = useStore();
   const { toast } = useToast();
   const machinesByName = React.useMemo(() => new Map(machines.map(m => [m.name, m])), [machines]);
 
@@ -67,6 +76,9 @@ export default function DetailedReportsPage() {
     from: new Date(new Date().setDate(new Date().getDate() - 6)),
     to: new Date(),
   });
+  const [selectedCategory, setSelectedCategory] = React.useState<string>("all");
+  const [selectedHat, setSelectedHat] = React.useState<string>("all");
+  const [selectedDepartment, setSelectedDepartment] = React.useState<string>("all");
   const [sorting, setSorting] = React.useState<{ id: string, desc: boolean }[]>([]);
   const [columnFilters, setColumnFilters] = React.useState<{ id: string, value: any }[]>([]);
   const [columnVisibility, setColumnVisibility] = React.useState<Record<string, boolean>>({
@@ -79,6 +91,29 @@ export default function DetailedReportsPage() {
   const [isAnalysisDialogOpen, setAnalysisDialogOpen] = React.useState(false);
   const [analysisResult, setAnalysisResult] = React.useState<ProductionAnalysisOutput | null>(null);
   const [isAnalyzing, setIsAnalyzing] = React.useState(false);
+  
+  React.useEffect(() => {
+    setSelectedHat("all");
+    setSelectedDepartment("all");
+  }, [selectedCategory]);
+
+  React.useEffect(() => {
+    setSelectedDepartment("all");
+  }, [selectedHat]);
+
+  const hatsForSelectedCategory = React.useMemo(() => {
+    if (selectedCategory === "all") return hats;
+    return hats.filter(h => h.category === selectedCategory);
+  }, [hats, selectedCategory]);
+
+  const departmentsForSelectedHat = React.useMemo(() => {
+    if (selectedHat === "all") {
+      const hatNamesInCategory = new Set(hatsForSelectedCategory.map(h => h.name));
+      return departments.filter(d => hatNamesInCategory.has(d.hat));
+    }
+    return departments.filter(d => d.hat === selectedHat);
+  }, [departments, selectedHat, hatsForSelectedCategory]);
+
 
   const allMetricKeys = React.useMemo(() => {
     const keys = new Set<string>();
@@ -87,9 +122,34 @@ export default function DetailedReportsPage() {
     });
     return Array.from(keys);
   }, [machines]);
+  
+  const hierarchyFilteredEntries = React.useMemo(() => {
+    let filtered = productionEntries;
+    let relevantMachineNames: Set<string> | null = null;
+    
+    let departmentsToFilter = departments;
+    if (selectedCategory !== 'all') {
+        const hatNames = new Set(hats.filter(h => h.category === selectedCategory).map(h => h.name));
+        departmentsToFilter = departments.filter(d => hatNames.has(d.hat));
+    }
+    if (selectedHat !== 'all') {
+        departmentsToFilter = departmentsToFilter.filter(d => d.hat === selectedHat);
+    }
+    if (selectedDepartment !== 'all') {
+        departmentsToFilter = departmentsToFilter.filter(d => d.name === selectedDepartment);
+    }
+
+    if (selectedCategory !== 'all' || selectedHat !== 'all' || selectedDepartment !== 'all') {
+        const deptNames = new Set(departmentsToFilter.map(d => d.name));
+        relevantMachineNames = new Set(machines.filter(m => deptNames.has(m.department)).map(m => m.name));
+        filtered = filtered.filter(entry => relevantMachineNames!.has(entry.machine));
+    }
+    
+    return filtered;
+  }, [productionEntries, machines, departments, hats, selectedCategory, selectedHat, selectedDepartment]);
 
   const dateFilteredEntries = React.useMemo(() => {
-    return productionEntries.filter(entry => {
+    return hierarchyFilteredEntries.filter(entry => {
         if (!date?.from) return false;
         const entryDate = parseTurkishDate(entry.timestamp);
         if (!entryDate) return false;
@@ -101,7 +161,7 @@ export default function DetailedReportsPage() {
         to.setHours(23, 59, 59, 999);
         return entryDate >= from && entryDate <= to;
     });
-  }, [productionEntries, date]);
+  }, [hierarchyFilteredEntries, date]);
 
   // Memoize data processing
   const data = React.useMemo((): DetailedReportRow[] => {
@@ -376,64 +436,101 @@ export default function DetailedReportsPage() {
   return (
     <>
       <div className="flex flex-col gap-8">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-bold">Detaylı Raporlar</h1>
-            <p className="text-muted-foreground">
-              Üretim verilerini interaktif bir tablo üzerinde analiz edin, filtreleyin ve gruplayın.
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Popover>
-              <PopoverTrigger asChild>
-              <Button
-                  id="date"
-                  variant={"outline"}
-                  className={cn(
-                  "w-[300px] justify-start text-left font-normal",
-                  !date && "text-muted-foreground"
-                  )}
-              >
-                  <CalendarIcon className="mr-2 h-4 w-4" />
-                  {date?.from ? (
-                  date.to ? (
-                      <>
-                        {format(date.from, "d MMM, yyyy", { locale: tr })} -{" "}
-                        {format(date.to, "d MMM, yyyy", { locale: tr })}
-                      </>
-                  ) : (
-                      format(date.from, "d MMM, yyyy", { locale: tr })
-                  )
-                  ) : (
-                  <span>Tarih aralığı seçin</span>
-                  )}
-              </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="end">
-              <Calendar
-                  initialFocus
-                  mode="range"
-                  defaultMonth={date?.from}
-                  selected={date}
-                  onSelect={setDate}
-                  numberOfMonths={2}
-                  locale={tr}
-              />
-              </PopoverContent>
-            </Popover>
-             <Button onClick={handleExport} variant="outline">
-                <Download className="mr-2 h-4 w-4" />
-                Excel'e Aktar
-            </Button>
-            <Button onClick={handleAnalyzeProduction} disabled={isAnalyzing || data.length === 0}>
-                {isAnalyzing ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                ) : (
-                    <BrainCircuit className="mr-2 h-4 w-4" />
-                )}
-                Yapay Zeka ile Analiz Et
-            </Button>
-          </div>
+        <div className="flex flex-col gap-4">
+            <div>
+                <h1 className="text-3xl font-bold">Detaylı Raporlar</h1>
+                <p className="text-muted-foreground">
+                Üretim verilerini interaktif bir tablo üzerinde analiz edin, filtreleyin ve gruplayın.
+                </p>
+            </div>
+            <div className="flex flex-wrap items-end gap-2">
+                <div className="space-y-1">
+                    <Label>Kategori</Label>
+                    <Select value={selectedCategory} onValueChange={setSelectedCategory}>
+                        <SelectTrigger className="w-[180px]">
+                            <SelectValue placeholder="Kategori Seç" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">Tüm Kategoriler</SelectItem>
+                            {categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                </div>
+                <div className="space-y-1">
+                    <Label>Hat</Label>
+                    <Select value={selectedHat} onValueChange={setSelectedHat}>
+                        <SelectTrigger className="w-[180px]">
+                            <SelectValue placeholder="Hat Seç" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">Tüm Hatlar</SelectItem>
+                            {hatsForSelectedCategory.map(hat => <SelectItem key={hat.id} value={hat.name}>{hat.name}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                </div>
+                <div className="space-y-1">
+                    <Label>Bölüm</Label>
+                    <Select value={selectedDepartment} onValueChange={setSelectedDepartment}>
+                        <SelectTrigger className="w-[180px]">
+                            <SelectValue placeholder="Bölüm Seç" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">Tüm Bölümler</SelectItem>
+                            {departmentsForSelectedHat.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                </div>
+                <div className="flex-grow" />
+                <Popover>
+                <PopoverTrigger asChild>
+                <Button
+                    id="date"
+                    variant={"outline"}
+                    className={cn(
+                    "w-[300px] justify-start text-left font-normal",
+                    !date && "text-muted-foreground"
+                    )}
+                >
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {date?.from ? (
+                    date.to ? (
+                        <>
+                            {format(date.from, "d MMM, yyyy", { locale: tr })} -{" "}
+                            {format(date.to, "d MMM, yyyy", { locale: tr })}
+                        </>
+                    ) : (
+                        format(date.from, "d MMM, yyyy", { locale: tr })
+                    )
+                    ) : (
+                    <span>Tarih aralığı seçin</span>
+                    )}
+                </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="end">
+                <Calendar
+                    initialFocus
+                    mode="range"
+                    defaultMonth={date?.from}
+                    selected={date}
+                    onSelect={setDate}
+                    numberOfMonths={2}
+                    locale={tr}
+                />
+                </PopoverContent>
+                </Popover>
+                <Button onClick={handleExport} variant="outline">
+                    <Download className="mr-2 h-4 w-4" />
+                    Excel'e Aktar
+                </Button>
+                <Button onClick={handleAnalyzeProduction} disabled={isAnalyzing || data.length === 0}>
+                    {isAnalyzing ? (
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                        <BrainCircuit className="mr-2 h-4 w-4" />
+                    )}
+                    Yapay Zeka ile Analiz Et
+                </Button>
+            </div>
         </div>
 
         <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
@@ -666,3 +763,5 @@ export default function DetailedReportsPage() {
     </>
   )
 }
+
+    
