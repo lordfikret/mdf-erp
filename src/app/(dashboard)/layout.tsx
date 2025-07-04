@@ -1,4 +1,3 @@
-
 "use client";
 
 import * as React from "react";
@@ -87,8 +86,8 @@ export default function DashboardLayout({
             src="https://images.crunchbase.com/image/upload/c_pad,h_256,w_256,f_auto,q_auto:eco,dpr_1/54a422821e1b446994fa413bb11a79ac"
             data-ai-hint="logo"
             alt="Medefence Logo"
-            width={42}
-            height={42}
+            width={52}
+            height={52}
             priority
           />
         </SidebarHeader>
@@ -113,5 +112,3 @@ export default function DashboardLayout({
     </SidebarProvider>
   );
 }
-
-    
