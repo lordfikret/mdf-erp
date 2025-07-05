@@ -69,7 +69,8 @@ export default function UretimGirisiPage() {
         deleteProductionEntry, 
         currentUser,
         machines,
-        workOrders
+        workOrders,
+        fetchRecentProductionEntries
     } = useStore();
     const { toast } = useToast();
     const [selectedMachine, setSelectedMachine] = React.useState("");
@@ -85,6 +86,15 @@ export default function UretimGirisiPage() {
 
     const canManage = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
     
+    // Fetch recent entries on mount
+    const fetchRecentEntriesRef = React.useRef(fetchRecentProductionEntries);
+    React.useEffect(() => {
+        fetchRecentEntriesRef.current = fetchRecentProductionEntries;
+    });
+    React.useEffect(() => {
+        fetchRecentEntriesRef.current();
+    }, []);
+
     const availableMachines = React.useMemo(() => {
         if (!currentUser) return [];
         // Create a copy before sorting to avoid mutating the original state array
@@ -313,7 +323,7 @@ export default function UretimGirisiPage() {
                           </TableRow>
                       </TableHeader>
                       <TableBody>
-                          {productionEntries.slice(0, 10).map((entry) => {
+                          {productionEntries.map((entry) => {
                               const workOrder = workOrders.find(wo => wo.id === entry.workOrderId);
                               return (
                               <TableRow key={entry.id}>

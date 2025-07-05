@@ -90,7 +90,11 @@ export type ProductionEntry = {
     machine: string;
     metrics: Record<string, string | number>;
     operator: string;
-    timestamp: string;
+    timestamp: string; // The display timestamp
+    queryTimestamp: string; // ISO string for querying
+    department: string;
+    hat: string;
+    category: string;
     workOrderId?: string;
 };
 

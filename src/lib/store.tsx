@@ -35,9 +35,10 @@ import {
   setupDefaultRolesIfNeeded,
 } from '@/lib/firebase/firestore';
 import { auth, db } from './firebase/config';
-import { collection, doc, writeBatch, query, orderBy, onSnapshot, updateDoc } from 'firebase/firestore';
+import { collection, doc, writeBatch, query, orderBy, onSnapshot, updateDoc, getDocs, where, limit } from 'firebase/firestore';
 import { parseTurkishDate } from './utils';
 import { type Permission } from './permissions';
+import { type DateRange } from 'react-day-picker';
 
 
 // Re-export types for use in components
@@ -74,6 +75,7 @@ type StoreState = {
   currentUser: User | null;
   loggedInUserEmail: string | null;
   isLoading: boolean;
+  isFetchingProductionEntries: boolean;
   unreadAnnouncementsCount: number;
   unreadMessagesCount: number;
 };
@@ -82,6 +84,13 @@ type StoreActions = {
   login: (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
   hasPermission: (permission: Permission) => boolean;
+  fetchAndSetProductionEntries: (filters: {
+    date: DateRange | undefined;
+    selectedCategory: string;
+    selectedHat: string;
+    selectedDepartment: string;
+  }) => Promise<void>;
+  fetchRecentProductionEntries: () => Promise<void>;
   addMalfunction: (newMalfunctionData: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => Promise<void>;
   updateMalfunction: (id: string, updates: Partial<Omit<Malfunction, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => Promise<void>;
   updateMalfunctionStatus: (id: string, status: 'Açık' | 'Kapalı') => Promise<void>;
@@ -92,7 +101,7 @@ type StoreActions = {
   addWorkOrder: (newOrderData: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status'>) => Promise<void>;
   updateWorkOrderStatus: (orderId: string, status: WorkOrder['status']) => Promise<void>;
   deleteWorkOrder: (orderId: string) => Promise<{ success: boolean; error?: string }>;
-  addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'>) => Promise<void>;
+  addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => Promise<void>;
   updateProductionEntry: (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => Promise<void>;
   deleteProductionEntry: (entryId: string) => Promise<void>;
   addMachine: (newMachineData: Omit<Machine, 'id' | 'activity' | 'status' | 'outputTypes'>) => Promise<void>;
@@ -166,6 +175,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     currentUser: null,
     loggedInUserEmail: null,
     isLoading: true,
+    isFetchingProductionEntries: false,
     unreadAnnouncementsCount: 0,
     unreadMessagesCount: 0,
   });
@@ -236,7 +246,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             loadedMalfunctions,
             loadedDowntimes,
             loadedWorkOrders,
-            loadedProductionEntries,
             loadedMachines,
             loadedUsers,
             loadedRoles,
@@ -249,7 +258,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             getItems<Malfunction>('malfunctions'),
             getItems<Downtime>('downtimes'),
             getItems<WorkOrder>('workOrders'),
-            getItems<ProductionEntry>('productionEntries'),
             getItems<Machine>('machines'),
             getItems<User>('users'),
             getItems<Role>('roles'),
@@ -273,10 +281,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               return machine;
           });
 
-          const sortedProductionEntries = loadedProductionEntries.sort((a, b) => {
-              return parseTurkishDate(b.timestamp).getTime() - parseTurkishDate(a.timestamp).getTime();
-          });
-
           const sortedAnnouncements = loadedAnnouncements.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
           const sortedShipments = loadedShipments.sort((a, b) => new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime());
           
@@ -289,7 +293,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             malfunctions: loadedMalfunctions.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime()),
             downtimes: loadedDowntimes.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime()),
             workOrders: loadedWorkOrders,
-            productionEntries: sortedProductionEntries,
+            productionEntries: [], // Production entries are now loaded on demand
             machines: finalMachines,
             users: loadedUsers,
             roles: loadedRoles,
@@ -381,6 +385,65 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!userRole) return false;
 
       return userRole.permissions[permission] === true;
+    };
+
+    const fetchAndSetProductionEntries = async (filters: {
+      date: DateRange | undefined;
+      selectedCategory: string;
+      selectedHat: string;
+      selectedDepartment: string;
+    }) => {
+        setState(prev => ({ ...prev, isFetchingProductionEntries: true }));
+        try {
+            const { date, selectedCategory, selectedHat, selectedDepartment } = filters;
+            if (!date?.from) {
+                setState(prev => ({ ...prev, productionEntries: [], isFetchingProductionEntries: false }));
+                return;
+            }
+
+            const from = new Date(date.from);
+            from.setHours(0, 0, 0, 0);
+            const to = date.to ? new Date(date.to) : new Date(date.from);
+            to.setHours(23, 59, 59, 999);
+
+            let q = query(collection(db, 'productionEntries'));
+
+            q = query(q, where('queryTimestamp', '>=', from.toISOString()), where('queryTimestamp', '<=', to.toISOString()));
+
+            if (selectedDepartment !== 'all') {
+                q = query(q, where('department', '==', selectedDepartment));
+            } else if (selectedHat !== 'all') {
+                q = query(q, where('hat', '==', selectedHat));
+            } else if (selectedCategory !== 'all') {
+                q = query(q, where('category', '==', selectedCategory));
+            }
+
+            const querySnapshot = await getDocs(q);
+            const entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
+            
+            setState(prev => ({
+                ...prev,
+                productionEntries: entries.sort((a,b) => b.queryTimestamp.localeCompare(a.queryTimestamp)),
+                isFetchingProductionEntries: false
+            }));
+
+        } catch (error) {
+            console.error("Error fetching filtered production entries:", error);
+            setState(prev => ({ ...prev, productionEntries: [], isFetchingProductionEntries: false }));
+        }
+    };
+    
+    const fetchRecentProductionEntries = async () => {
+        setState(prev => ({ ...prev, isFetchingProductionEntries: true }));
+        try {
+            const q = query(collection(db, 'productionEntries'), orderBy('queryTimestamp', 'desc'), limit(10));
+            const querySnapshot = await getDocs(q);
+            const entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
+            setState(prev => ({ ...prev, productionEntries: entries, isFetchingProductionEntries: false }));
+        } catch (error) {
+            console.error("Error fetching recent production entries:", error);
+            setState(prev => ({ ...prev, productionEntries: [], isFetchingProductionEntries: false }));
+        }
     };
     
     const addMalfunction = async (data: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
@@ -499,8 +562,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
 
     const deleteWorkOrder = async (orderId: string): Promise<{ success: boolean; error?: string }> => {
-        const hasEntries = state.productionEntries.some(entry => entry.workOrderId === orderId);
-        if (hasEntries) {
+        const q = query(collection(db, 'productionEntries'), where('workOrderId', '==', orderId), limit(1));
+        const snapshot = await getDocs(q);
+        if (!snapshot.empty) {
             return { success: false, error: "Bu iş emrine ait üretim verileri bulunduğu için silinemez." };
         }
 
@@ -535,57 +599,80 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return { producedToAdd, scrapToAdd };
     };
     
-    const addProductionEntry = async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'operator'>) => {
-      const currentUser = state.currentUser;
-      if (!currentUser) throw new Error("User not logged in");
-      
-      const finalEntryData = {
-          ...data,
-          timestamp: new Date().toLocaleString('tr-TR'),
-          operator: currentUser.name,
-      };
-  
-      const newEntry = await addItem<ProductionEntry>('productionEntries', finalEntryData);
-      setState(prev => ({ ...prev, productionEntries: [newEntry, ...prev.productionEntries].sort((a, b) => parseTurkishDate(b.timestamp).getTime() - parseTurkishDate(a.timestamp).getTime()) }));
-  
-      const machine = state.machines.find(m => m.name === data.machine);
-      if (!machine || !data.workOrderId) return;
+    const addProductionEntry = async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => {
+        const currentUser = state.currentUser;
+        if (!currentUser) throw new Error("User not logged in");
         
-      const workOrderToUpdate = state.workOrders.find(o => o.id === data.workOrderId);
-      if (workOrderToUpdate) {
-        const { producedToAdd, scrapToAdd } = processProductionData(machine, data.metrics);
+        const machine = state.machines.find(m => m.name === data.machine);
+        if (!machine) { console.error("Machine not found"); return; }
+        const department = state.departments.find(d => d.name === machine.department);
+        if (!department) { console.error("Department not found"); return; }
+        const hat = state.hats.find(h => h.name === department.hat);
+        if (!hat) { console.error("Hat not found"); return; }
 
-        if (producedToAdd > 0 || scrapToAdd > 0) {
-          const newProduced = workOrderToUpdate.produced + producedToAdd;
-          const newScrap = workOrderToUpdate.scrap + scrapToAdd;
-          
-          let newStatus = workOrderToUpdate.status;
-          if (newStatus === 'Bekliyor') newStatus = 'Devam Ediyor';
-          if (newStatus !== 'Tamamlandı' && workOrderToUpdate.target > 0 && newProduced >= workOrderToUpdate.target) {
-              newStatus = 'Tamamlandı';
-          }
+        const now = new Date();
+        const finalEntryData: Omit<ProductionEntry, 'id'> = {
+            ...data,
+            timestamp: now.toLocaleString('tr-TR'),
+            queryTimestamp: now.toISOString(),
+            operator: currentUser.name,
+            department: department.name,
+            hat: hat.name,
+            category: hat.category,
+        };
 
-          const workOrderUpdates = {
-              produced: newProduced,
-              scrap: newScrap,
-              status: newStatus,
-          };
-          
-          await updateItem('workOrders', workOrderToUpdate.id, workOrderUpdates);
+        const newEntry = await addItem<ProductionEntry>('productionEntries', finalEntryData);
+        
+        // Optimistically update the recent entries list
+        setState(prev => ({
+            ...prev,
+            productionEntries: [newEntry, ...prev.productionEntries].slice(0, 10).sort((a,b) => b.queryTimestamp.localeCompare(a.queryTimestamp))
+        }));
 
-          setState(prev => ({
-              ...prev,
-              workOrders: prev.workOrders.map(order => 
-                  order.id === workOrderToUpdate.id ? { ...order, ...workOrderUpdates } : order
-              )
-          }));
+        const workOrderToUpdate = state.workOrders.find(o => o.id === data.workOrderId);
+        if (workOrderToUpdate) {
+            const { producedToAdd, scrapToAdd } = processProductionData(machine, data.metrics);
+
+            if (producedToAdd > 0 || scrapToAdd > 0) {
+            const newProduced = workOrderToUpdate.produced + producedToAdd;
+            const newScrap = workOrderToUpdate.scrap + scrapToAdd;
+            
+            let newStatus = workOrderToUpdate.status;
+            if (newStatus === 'Bekliyor') newStatus = 'Devam Ediyor';
+            if (newStatus !== 'Tamamlandı' && workOrderToUpdate.target > 0 && newProduced >= workOrderToUpdate.target) {
+                newStatus = 'Tamamlandı';
+            }
+
+            const workOrderUpdates = {
+                produced: newProduced,
+                scrap: newScrap,
+                status: newStatus,
+            };
+            
+            await updateItem('workOrders', workOrderToUpdate.id, workOrderUpdates);
+
+            setState(prev => ({
+                ...prev,
+                workOrders: prev.workOrders.map(order => 
+                    order.id === workOrderToUpdate.id ? { ...order, ...workOrderUpdates } : order
+                )
+            }));
+            }
         }
-      }
     };
   
     const updateProductionEntry = async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {
         const entryToUpdate = state.productionEntries.find(e => e.id === entryId);
-        if (!entryToUpdate) return;
+        if (!entryToUpdate) {
+          // If not in local state, fetch it to ensure we have the original
+          const docSnap = await getDoc(doc(db, "productionEntries", entryId));
+          if (!docSnap.exists()) return;
+          const fetchedEntry = { id: docSnap.id, ...docSnap.data() } as ProductionEntry;
+
+          await updateItem('productionEntries', entryId, updatedData);
+          await fetchRecentProductionEntries(); // Re-fetch to get the latest state
+          return;
+        }
     
         const machine = state.machines.find(m => m.name === entryToUpdate.machine);
         if (!machine) {
@@ -599,9 +686,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const producedDiff = newProduced - oldProduced;
         const scrapDiff = newScrap - oldScrap;
   
+        // Handle timestamp update
+        const finalUpdates: Partial<ProductionEntry> = { ...updatedData };
+        if(updatedData.timestamp && updatedData.timestamp !== entryToUpdate.timestamp) {
+            finalUpdates.queryTimestamp = parseTurkishDate(updatedData.timestamp).toISOString();
+        }
+
         const batch = writeBatch(db);
         const entryRef = doc(db, "productionEntries", entryId);
-        batch.update(entryRef, updatedData as any);
+        batch.update(entryRef, finalUpdates as any);
     
         let updatedWorkOrderInState: WorkOrder | null = null;
     
@@ -631,17 +724,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
     
         await batch.commit();
+        await fetchRecentProductionEntries();
         
         const finalUpdatedWorkOrder = updatedWorkOrderInState;
-        setState(prev => ({
-          ...prev,
-          productionEntries: prev.productionEntries
-            .map(entry => entry.id === entryId ? { ...entry, ...updatedData } as ProductionEntry : entry)
-            .sort((a, b) => parseTurkishDate(b.timestamp).getTime() - parseTurkishDate(a.timestamp).getTime()),
-          ...(finalUpdatedWorkOrder && {
+        if(finalUpdatedWorkOrder) {
+          setState(prev => ({
+            ...prev,
             workOrders: prev.workOrders.map(wo => wo.id === finalUpdatedWorkOrder!.id ? finalUpdatedWorkOrder : wo)
-          })
-        }));
+          }));
+        }
     };
 
     const deleteProductionEntry = async (entryId: string) => {
@@ -690,15 +781,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
   
       await batch.commit();
-  
+      
       const finalUpdatedWorkOrder = updatedWorkOrderInState;
-      setState(prev => ({
-        ...prev,
-        productionEntries: prev.productionEntries.filter(e => e.id !== entryId),
-        ...(finalUpdatedWorkOrder && {
+      await fetchRecentProductionEntries(); // Re-fetch after delete
+      if(finalUpdatedWorkOrder) {
+        setState(prev => ({
+          ...prev,
           workOrders: prev.workOrders.map(wo => wo.id === finalUpdatedWorkOrder!.id ? finalUpdatedWorkOrder : wo)
-        })
-      }));
+        }));
+      }
     };
   
     const addMachine = async (data: Omit<Machine, 'id' | 'activity' | 'status' | 'outputTypes'>) => {
@@ -1096,6 +1187,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       login,
       logout,
       hasPermission,
+      fetchAndSetProductionEntries,
+      fetchRecentProductionEntries,
       addMalfunction,
       updateMalfunction,
       updateMalfunctionStatus,

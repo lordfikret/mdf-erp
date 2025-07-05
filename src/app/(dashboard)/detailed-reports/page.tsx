@@ -48,6 +48,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
+import { Skeleton } from "@/components/ui/skeleton"
 
 
 // Define the shape of our report data
@@ -67,7 +68,16 @@ type DetailedReportRow = {
 const CHART_COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#AF19FF', '#FF1955'];
 
 export default function DetailedReportsPage() {
-  const { productionEntries, machines, workOrders, departments, hats, categories } = useStore();
+  const { 
+    productionEntries, 
+    machines, 
+    workOrders, 
+    departments, 
+    hats, 
+    categories,
+    fetchAndSetProductionEntries,
+    isFetchingProductionEntries
+  } = useStore();
   const { toast } = useToast();
   const machinesByName = React.useMemo(() => new Map(machines.map(m => [m.name, m])), [machines]);
 
@@ -101,6 +111,18 @@ export default function DetailedReportsPage() {
     setSelectedDepartment("all");
   }, [selectedHat]);
 
+  const fetchProductionEntriesRef = React.useRef(fetchAndSetProductionEntries);
+  React.useEffect(() => {
+    fetchProductionEntriesRef.current = fetchAndSetProductionEntries;
+  });
+
+  React.useEffect(() => {
+    if (date?.from && date?.to) {
+      fetchProductionEntriesRef.current({ date, selectedCategory, selectedHat, selectedDepartment });
+    }
+  }, [date, selectedCategory, selectedHat, selectedDepartment]);
+
+
   const hatsForSelectedCategory = React.useMemo(() => {
     if (selectedCategory === "all") return hats;
     return hats.filter(h => h.category === selectedCategory);
@@ -114,56 +136,17 @@ export default function DetailedReportsPage() {
     return departments.filter(d => d.hat === selectedHat);
   }, [departments, selectedHat, hatsForSelectedCategory]);
 
-  // This large memo combines all filtering and processing.
-  // It returns the final rows for the table and the dynamic metric keys for the columns.
   const { reportRows: data, metricKeys: allMetricKeys } = React.useMemo(() => {
-    // 1. Filter machines based on hierarchy selection
-    let machinesToDisplay: Machine[] = [];
-    if (selectedDepartment !== 'all') {
-      machinesToDisplay = machines.filter(m => m.department === selectedDepartment);
-    } else if (selectedHat !== 'all') {
-      const deptsInHat = departments.filter(d => d.hat === selectedHat).map(d => d.name);
-      machinesToDisplay = machines.filter(m => deptsInHat.includes(m.department));
-    } else if (selectedCategory !== 'all') {
-      const hatsInCat = hats.filter(h => h.category === selectedCategory).map(h => h.name);
-      const deptsInCat = departments.filter(d => hatsInCat.includes(d.hat)).map(d => d.name);
-      machinesToDisplay = machines.filter(m => deptsInCat.includes(m.department));
-    } else {
-      machinesToDisplay = [...machines];
-    }
-    const machineNamesToDisplay = new Set(machinesToDisplay.map(m => m.name));
-
-    // 2. Get the relevant metric keys from these machines
-    const metricKeys = new Set<string>();
-    machinesToDisplay.forEach(machine => {
-        machine.metricDefinitions?.forEach(def => metricKeys.add(def.name));
-    });
-
-    // 3. Filter production entries based on date and machine
-    const entriesToProcess = productionEntries.filter(entry => {
-        if (!machineNamesToDisplay.has(entry.machine)) {
-            return false;
-        }
-        if (!date?.from) return false;
-        const entryDate = parseTurkishDate(entry.timestamp);
-        if (!entryDate) return false;
-        
-        const from = new Date(date.from);
-        from.setHours(0, 0, 0, 0);
-
-        const to = date.to ? new Date(date.to) : new Date(date.from);
-        to.setHours(23, 59, 59, 999);
-        return entryDate >= from && entryDate <= to;
-    });
-
-    // 4. Process the filtered entries into report rows
-    const reportRows: DetailedReportRow[] = entriesToProcess.map(entry => {
+    const workOrderMap = new Map(workOrders.map(wo => [wo.id, wo]));
+    
+    // Process the already filtered entries from the store
+    const reportRows: DetailedReportRow[] = productionEntries.map(entry => {
       const machine = machinesByName.get(entry.machine);
-      const workOrder = workOrders.find(wo => wo.id === entry.workOrderId);
+      const workOrder = entry.workOrderId ? workOrderMap.get(entry.workOrderId) : undefined;
 
       if (!machine || !machine.metricDefinitions || machine.metricDefinitions.length === 0) {
         return {
-          id: entry.id, machine: entry.machine, department: "Bilinmiyor", operator: entry.operator,
+          id: entry.id, machine: entry.machine, department: entry.department, operator: entry.operator,
           timestamp: entry.timestamp, workOrderId: entry.workOrderId, workOrderCustomId: workOrder?.id_custom,
           metrics: entry.metrics, netProduction: 0, efficiency: 0,
         };
@@ -176,17 +159,24 @@ export default function DetailedReportsPage() {
       const efficiency = primaryValue > 0 ? (netProduction / primaryValue) * 100 : 0;
       
       return {
-        id: entry.id, machine: entry.machine, department: machine.department, operator: entry.operator,
+        id: entry.id, machine: entry.machine, department: entry.department, operator: entry.operator,
         timestamp: entry.timestamp, workOrderId: entry.workOrderId, workOrderCustomId: workOrder?.id_custom,
         metrics: entry.metrics, netProduction: netProduction, efficiency: efficiency,
       };
+    });
+    
+    // Dynamically get metric keys from the filtered data
+    const metricKeys = new Set<string>();
+    productionEntries.forEach(entry => {
+        const machine = machinesByName.get(entry.machine);
+        machine?.metricDefinitions?.forEach(def => metricKeys.add(def.name));
     });
 
     return {
       reportRows,
       metricKeys: Array.from(metricKeys)
     };
-  }, [productionEntries, machines, departments, hats, workOrders, machinesByName, date, selectedCategory, selectedHat, selectedDepartment]);
+  }, [productionEntries, machinesByName, workOrders]);
 
   const productionByDepartment = React.useMemo(() => {
     const aggregation = new Map<string, number>();
@@ -497,11 +487,11 @@ export default function DetailedReportsPage() {
                 />
                 </PopoverContent>
                 </Popover>
-                <Button onClick={handleExport} variant="outline">
+                <Button onClick={handleExport} variant="outline" disabled={isFetchingProductionEntries || sortedData.length === 0}>
                     <Download className="mr-2 h-4 w-4" />
                     Excel'e Aktar
                 </Button>
-                <Button onClick={handleAnalyzeProduction} disabled={isAnalyzing || data.length === 0}>
+                <Button onClick={handleAnalyzeProduction} disabled={isAnalyzing || isFetchingProductionEntries || data.length === 0}>
                     {isAnalyzing ? (
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     ) : (
@@ -512,59 +502,76 @@ export default function DetailedReportsPage() {
             </div>
         </div>
 
-        <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
-          <Card>
-            <CardHeader>
-              <CardTitle>Departmana Göre Net Üretim</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ResponsiveContainer width="100%" height={250}>
-                <PieChart>
-                  <Pie data={productionByDepartment} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
-                    {productionByDepartment.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Net Sağlam vs Hurda Oranı</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ResponsiveContainer width="100%" height={250}>
-                <PieChart>
-                  <Pie data={netVsScrap} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
-                    <Cell key="cell-net" fill="#00C49F" />
-                    <Cell key="cell-scrap" fill="#FF8042" />
-                  </Pie>
-                  <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>
-           <Card>
-            <CardHeader>
-              <CardTitle>Makine Verimliliği (Top 10)</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ResponsiveContainer width="100%" height={250}>
-                <BarChart data={efficiencyByMachine} layout="vertical">
-                   <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis type="number" domain={[0, 100]} fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `${value}%`} />
-                  <YAxis type="category" dataKey="name" fontSize={12} tickLine={false} axisLine={false} width={80} />
-                  <Tooltip formatter={(value: number) => `${value.toFixed(1)}%`} />
-                  <Bar dataKey="value" fill="#82ca9d" radius={[0, 4, 4, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>
-        </div>
+        {isFetchingProductionEntries ? (
+          <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
+              <Card>
+                  <CardHeader><Skeleton className="h-6 w-3/4" /></CardHeader>
+                  <CardContent><Skeleton className="h-[250px] w-full" /></CardContent>
+              </Card>
+               <Card>
+                  <CardHeader><Skeleton className="h-6 w-3/4" /></CardHeader>
+                  <CardContent><Skeleton className="h-[250px] w-full" /></CardContent>
+              </Card>
+               <Card>
+                  <CardHeader><Skeleton className="h-6 w-3/4" /></CardHeader>
+                  <CardContent><Skeleton className="h-[250px] w-full" /></CardContent>
+              </Card>
+          </div>
+        ) : (
+          <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
+            <Card>
+              <CardHeader>
+                <CardTitle>Departmana Göre Net Üretim</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={250}>
+                  <PieChart>
+                    <Pie data={productionByDepartment} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
+                      {productionByDepartment.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
+                    <Legend />
+                  </PieChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>Net Sağlam vs Hurda Oranı</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={250}>
+                  <PieChart>
+                    <Pie data={netVsScrap} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
+                      <Cell key="cell-net" fill="#00C49F" />
+                      <Cell key="cell-scrap" fill="#FF8042" />
+                    </Pie>
+                    <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
+                    <Legend />
+                  </PieChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+             <Card>
+              <CardHeader>
+                <CardTitle>Makine Verimliliği (Top 10)</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={250}>
+                  <BarChart data={efficiencyByMachine} layout="vertical">
+                     <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis type="number" domain={[0, 100]} fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `${value}%`} />
+                    <YAxis type="category" dataKey="name" fontSize={12} tickLine={false} axisLine={false} width={80} />
+                    <Tooltip formatter={(value: number) => `${value.toFixed(1)}%`} />
+                    <Bar dataKey="value" fill="#82ca9d" radius={[0, 4, 4, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          </div>
+        )}
 
         <Card>
           <CardHeader>
@@ -628,7 +635,16 @@ export default function DetailedReportsPage() {
                       </TableRow>
                   </TableHeader>
                   <TableBody>
-                      {paginatedData.length ? (
+                      {isFetchingProductionEntries ? (
+                          <TableRow>
+                            <TableCell colSpan={columns.length} className="h-24 text-center">
+                                <div className="flex justify-center items-center gap-2">
+                                  <Loader2 className="h-5 w-5 animate-spin" />
+                                  Veriler yükleniyor...
+                                </div>
+                            </TableCell>
+                          </TableRow>
+                      ) : paginatedData.length ? (
                           paginatedData.map((row) => (
                           <TableRow key={row.id}>
                               {columns.map(column => {
@@ -698,7 +714,7 @@ export default function DetailedReportsPage() {
             </DialogTitle>
             <DialogDescription>
               {isAnalyzing
-                ? "Yapay zeka, seçilen tarih aralığındaki üretim verilerini analiz ediyor. Bu işlem, veri miktarına bağlı olarak birkaç saniye sürebilir."
+                ? "Yapay zeka, seçilen tarih aralığındaki üretim verilerini analiz ediyor. Bu işlem, veri miktasına bağlı olarak birkaç saniye sürebilir."
                 : "Yapay zeka, seçilen tarih aralığındaki üretim verilerini analiz etti."}
             </DialogDescription>
           </DialogHeader>
