@@ -406,22 +406,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             const to = date.to ? new Date(date.to) : new Date(date.from);
             to.setHours(23, 59, 59, 999);
 
-            let q = query(collection(db, 'productionEntries'));
-
-            q = query(q, where('queryTimestamp', '>=', from.toISOString()), where('queryTimestamp', '<=', to.toISOString()));
-
-            if (selectedDepartment !== 'all') {
-                q = query(q, where('department', '==', selectedDepartment));
-            } else if (selectedHat !== 'all') {
-                q = query(q, where('hat', '==', selectedHat));
-            } else if (selectedCategory !== 'all') {
-                q = query(q, where('category', '==', selectedCategory));
-            }
-
-            q = query(q, orderBy('queryTimestamp', 'desc'));
+            const q = query(
+              collection(db, 'productionEntries'),
+              where('queryTimestamp', '>=', from.toISOString()),
+              where('queryTimestamp', '<=', to.toISOString())
+            );
 
             const querySnapshot = await getDocs(q);
-            const entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
+            let entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
+            
+            // Apply other filters on the client side
+            if (selectedDepartment !== 'all') {
+                entries = entries.filter(e => e.department === selectedDepartment);
+            } else if (selectedHat !== 'all') {
+                entries = entries.filter(e => e.hat === selectedHat);
+            } else if (selectedCategory !== 'all') {
+                entries = entries.filter(e => e.category === selectedCategory);
+            }
+
+            // Sort on the client side
+            entries.sort((a, b) => b.queryTimestamp.localeCompare(a.queryTimestamp));
             
             setState(prev => ({
                 ...prev,
@@ -430,14 +434,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }));
 
         } catch (error: any) {
-             if (error.code === 'failed-precondition') {
-                console.error(
-                    "Firestore Error: Missing Index. This is expected when running new queries. Please create the required composite index in your Firebase console. The link is usually provided in the error message in your browser's console.", 
-                    error
-                );
-            } else {
-                console.error("Error fetching filtered production entries:", error);
-            }
+            console.error("Error fetching production entries:", error);
             setState(prev => ({ ...prev, productionEntries: [], isFetchingProductionEntries: false }));
         }
     };
