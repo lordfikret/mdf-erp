@@ -418,17 +418,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 q = query(q, where('category', '==', selectedCategory));
             }
 
+            q = query(q, orderBy('queryTimestamp', 'desc'));
+
             const querySnapshot = await getDocs(q);
             const entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
             
             setState(prev => ({
                 ...prev,
-                productionEntries: entries.sort((a,b) => b.queryTimestamp.localeCompare(a.queryTimestamp)),
+                productionEntries: entries,
                 isFetchingProductionEntries: false
             }));
 
-        } catch (error) {
-            console.error("Error fetching filtered production entries:", error);
+        } catch (error: any) {
+             if (error.code === 'failed-precondition') {
+                console.error(
+                    "Firestore Error: Missing Index. This is expected when running new queries. Please create the required composite index in your Firebase console. The link is usually provided in the error message in your browser's console.", 
+                    error
+                );
+            } else {
+                console.error("Error fetching filtered production entries:", error);
+            }
             setState(prev => ({ ...prev, productionEntries: [], isFetchingProductionEntries: false }));
         }
     };
