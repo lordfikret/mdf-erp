@@ -4,7 +4,7 @@
 import * as React from "react"
 import { format } from "date-fns"
 import { tr } from "date-fns/locale"
-import { Calendar as CalendarIcon, Download, Loader2 } from "lucide-react"
+import { Calendar as CalendarIcon, Download, Loader2, Search } from "lucide-react"
 import { DateRange } from "react-day-picker"
 import * as XLSX from "xlsx"
 import { useStore, type Machine } from "@/lib/store"
@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useToast } from "@/hooks/use-toast"
 
 type ReportDataItem = {
   name: string; // Machine name
@@ -55,6 +56,7 @@ export default function ReportsPage() {
     fetchAndSetProductionEntries,
     isFetchingProductionEntries
   } = useStore();
+  const { toast } = useToast();
 
   const machinesByName = React.useMemo(() => new Map(machines.map(m => [m.name, m])), [machines]);
   
@@ -65,13 +67,6 @@ export default function ReportsPage() {
   const [selectedDepartment, setSelectedDepartment] = React.useState<string>("all");
 
   React.useEffect(() => {
-    const to = new Date();
-    const from = new Date();
-    from.setDate(to.getDate() - 6);
-    setDate({ from, to });
-  }, []);
-  
-  React.useEffect(() => {
     setSelectedHat("all");
     setSelectedDepartment("all");
   }, [selectedCategory]);
@@ -80,17 +75,17 @@ export default function ReportsPage() {
     setSelectedDepartment("all");
   }, [selectedHat]);
 
-  const fetchProductionEntriesRef = React.useRef(fetchAndSetProductionEntries);
-  React.useEffect(() => {
-    fetchProductionEntriesRef.current = fetchAndSetProductionEntries;
-  });
-
-  React.useEffect(() => {
+  const handleFetchData = () => {
     if (date?.from && date?.to) {
-      fetchProductionEntriesRef.current({ date, selectedCategory, selectedHat, selectedDepartment });
+      fetchAndSetProductionEntries({ date, selectedCategory, selectedHat, selectedDepartment });
+    } else {
+        toast({
+            title: "Tarih Gerekli",
+            description: "Lütfen rapor oluşturmak için bir tarih aralığı seçin.",
+            variant: "destructive",
+        });
     }
-  }, [date, selectedCategory, selectedHat, selectedDepartment]);
-
+  };
 
   const handleDateSelect = (selectedDate: DateRange | undefined) => {
     setDate(selectedDate);
@@ -299,6 +294,14 @@ export default function ReportsPage() {
                 </PopoverContent>
             </Popover>
             </div>
+          <Button onClick={handleFetchData} disabled={isFetchingProductionEntries}>
+            {isFetchingProductionEntries ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+                <Search className="mr-2 h-4 w-4" />
+            )}
+            Verileri Getir
+          </Button>
           <Button onClick={handleExport} disabled={isFetchingProductionEntries || reportData.length === 0}>
             <Download className="mr-2 h-4 w-4" />
             Dışa Aktar

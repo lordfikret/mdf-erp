@@ -35,7 +35,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { ArrowUpDown, ChevronDown, ChevronUp, Calendar as CalendarIcon, BrainCircuit, Loader2, Download } from "lucide-react"
+import { ArrowUpDown, ChevronDown, ChevronUp, Calendar as CalendarIcon, BrainCircuit, Loader2, Download, Search } from "lucide-react"
 import { parseTurkishDate, cn } from "@/lib/utils"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Calendar } from "@/components/ui/calendar"
@@ -111,16 +111,17 @@ export default function DetailedReportsPage() {
     setSelectedDepartment("all");
   }, [selectedHat]);
 
-  const fetchProductionEntriesRef = React.useRef(fetchAndSetProductionEntries);
-  React.useEffect(() => {
-    fetchProductionEntriesRef.current = fetchAndSetProductionEntries;
-  });
-
-  React.useEffect(() => {
+  const handleFetchData = () => {
     if (date?.from && date?.to) {
-      fetchProductionEntriesRef.current({ date, selectedCategory, selectedHat, selectedDepartment });
+      fetchAndSetProductionEntries({ date, selectedCategory, selectedHat, selectedDepartment });
+    } else {
+        toast({
+            title: "Tarih Gerekli",
+            description: "Lütfen rapor oluşturmak için bir tarih aralığı seçin.",
+            variant: "destructive",
+        });
     }
-  }, [date, selectedCategory, selectedHat, selectedDepartment]);
+  };
 
 
   const hatsForSelectedCategory = React.useMemo(() => {
@@ -487,6 +488,14 @@ export default function DetailedReportsPage() {
                 />
                 </PopoverContent>
                 </Popover>
+                 <Button onClick={handleFetchData} disabled={isFetchingProductionEntries}>
+                  {isFetchingProductionEntries ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Search className="mr-2 h-4 w-4" />
+                  )}
+                  Verileri Getir
+                </Button>
                 <Button onClick={handleExport} variant="outline" disabled={isFetchingProductionEntries || sortedData.length === 0}>
                     <Download className="mr-2 h-4 w-4" />
                     Excel'e Aktar
