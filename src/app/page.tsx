@@ -65,7 +65,7 @@ export default function LoginPage() {
       <div className="w-full max-w-sm">
         <div className="mb-6 flex justify-center">
             <Image 
-                src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTAZNsjlW6wTPsGzjmbP_JC2v9uNC5RYtoxuQ&s" 
+                src="https://images.crunchbase.com/image/upload/c_pad,h_256,w_256,f_auto,q_auto:eco,dpr_1/54a422821e1b446994fa413bb11a79ac" 
                 data-ai-hint="logo" 
                 alt="Medefence Logo" 
                 width={120} 
