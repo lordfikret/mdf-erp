@@ -24,7 +24,6 @@ export type Permission =
   | 'view_downtime'
   | 'manage_downtime'
   // Reports
-  | 'view_reports'
   | 'export_reports'
   | 'view_detailed_reports'
   // Communication
@@ -61,7 +60,6 @@ export const allPermissions: PermissionInfo[] = [
   { id: 'manage_malfunctions', label: 'Arızaları Yönet' },
   { id: 'view_downtime', label: 'Duruş/Bakım Yönetimini Görüntüle' },
   { id: 'manage_downtime', label: 'Duruşları Yönet' },
-  { id: 'view_reports', label: 'Raporları Görüntüle' },
   { id: 'export_reports', label: 'Raporları Dışa Aktar' },
   { id: 'view_detailed_reports', label: 'Detaylı Raporları Görüntüle' },
   { id: 'view_messages', label: 'Mesajları Görüntüle' },
@@ -120,7 +118,6 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
     analysis: {
         label: "Raporlama ve Analiz",
         permissions: [
-            { id: 'view_reports', label: 'Raporları Görüntüle' },
             { id: 'export_reports', label: 'Raporları Dışa Aktar' },
             { id: 'view_detailed_reports', label: 'Detaylı Raporları Görüntüle' },
         ]

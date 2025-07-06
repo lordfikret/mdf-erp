@@ -75,12 +75,6 @@ const allLinks: NavLink[] = [
     icon: Hammer,
     permission: 'view_downtime',
   },
-  {
-    name: "Raporlar",
-    href: "/reports",
-    icon: BarChart3,
-    permission: 'view_reports',
-  },
    {
     name: "Detaylı Raporlar",
     href: "/detailed-reports",
