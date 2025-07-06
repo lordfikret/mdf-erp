@@ -68,14 +68,14 @@ export default function LoginPage() {
                 src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTAZNsjlW6wTPsGzjmbP_JC2v9uNC5RYtoxuQ&s" 
                 data-ai-hint="logo" 
                 alt="Medefence Logo" 
-                width={80} 
-                height={80} 
+                width={120} 
+                height={120} 
                 priority 
             />
         </div>
         <Card className="bg-black/40 backdrop-blur-md border-white/20 text-white">
           <CardHeader className="text-center">
-            <CardTitle className="text-2xl">MEDEF DEFENCE ERP</CardTitle>
+            <CardTitle className="text-2xl">ERP Sistemine Giriş</CardTitle>
             <CardDescription className="text-white/60">
               Devam etmek için bilgilerinizi girin.
             </CardDescription>
