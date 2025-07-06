@@ -38,7 +38,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { MoreHorizontal } from "lucide-react"
+import { MoreHorizontal, Loader2 } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -70,9 +70,13 @@ export default function UretimGirisiPage() {
         currentUser,
         machines,
         workOrders,
+        dataLoaded,
         fetchRecentProductionEntries,
         fetchMachines,
         fetchWorkOrders,
+        fetchDepartments,
+        fetchHats,
+        fetchCategories,
     } = useStore();
     const { toast } = useToast();
     const [selectedMachine, setSelectedMachine] = React.useState("");
@@ -92,7 +96,10 @@ export default function UretimGirisiPage() {
         fetchRecentProductionEntries();
         fetchMachines();
         fetchWorkOrders();
-    }, [fetchRecentProductionEntries, fetchMachines, fetchWorkOrders]);
+        fetchDepartments();
+        fetchHats();
+        fetchCategories();
+    }, [fetchRecentProductionEntries, fetchMachines, fetchWorkOrders, fetchDepartments, fetchHats, fetchCategories]);
 
     const availableMachines = React.useMemo(() => {
         if (!currentUser) return [];
@@ -219,8 +226,12 @@ export default function UretimGirisiPage() {
         });
     };
 
-    if (!currentUser) {
-        return null; // or a loading skeleton
+    if (!currentUser || !dataLoaded.machines || !dataLoaded.workOrders) {
+         return (
+            <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
+                <Loader2 className="h-8 w-8 animate-spin" />
+            </div>
+        );
     }
 
   return (
@@ -446,3 +457,5 @@ export default function UretimGirisiPage() {
     </>
   )
 }
+
+    

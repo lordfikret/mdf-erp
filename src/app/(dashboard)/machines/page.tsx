@@ -200,7 +200,7 @@ export default function MachinesPage() {
         return;
     }
 
-    const newMachine: Omit<Machine, 'id' | 'activity' | 'status' | 'outputTypes'> = {
+    const newMachine: Omit<Machine, 'id' | 'status'> = {
         name: newMachineName,
         department: newMachineDepartment,
         metricDefinitions: newMachineMetricDefs,
@@ -299,11 +299,11 @@ export default function MachinesPage() {
   };
 
   const handleDeleteCategory = async (category: Category) => {
-    const result = await store.deleteCategory(category);
+    const result = await store.deleteCategory(category.id);
     if (result.success) {
         toast({
             title: "Başarılı",
-            description: `"${category.name}" başlığı silindi.`,
+            description: `"${category.name}" kategorisi silindi.`,
         });
     } else {
         toast({
@@ -969,3 +969,5 @@ export default function MachinesPage() {
     </>
   )
 }
+
+    

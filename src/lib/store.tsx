@@ -84,6 +84,12 @@ type StoreState = {
     downtimes: boolean;
     workOrders: boolean;
     shipments: boolean;
+    users: boolean;
+    roles: boolean;
+    departments: boolean;
+    hats: boolean;
+    categories: boolean;
+    announcements: boolean;
   };
 };
 
@@ -97,6 +103,12 @@ type StoreActions = {
   fetchDowntimes: () => Promise<void>;
   fetchWorkOrders: () => Promise<void>;
   fetchShipments: () => Promise<void>;
+  fetchUsers: () => Promise<void>;
+  fetchRoles: () => Promise<void>;
+  fetchDepartments: () => Promise<void>;
+  fetchHats: () => Promise<void>;
+  fetchCategories: () => Promise<void>;
+  fetchAnnouncements: () => Promise<void>;
   fetchAndSetProductionEntries: (filters: {
     date: DateRange | undefined;
     selectedCategory: string;
@@ -117,8 +129,8 @@ type StoreActions = {
   addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => Promise<void>;
   updateProductionEntry: (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => Promise<void>;
   deleteProductionEntry: (entryId: string) => Promise<void>;
-  addMachine: (newMachineData: Omit<Machine, 'id' | 'activity' | 'status' | 'outputTypes'>) => Promise<void>;
-  updateMachine: (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name' | 'outputTypes'>>) => Promise<void>;
+  addMachine: (newMachineData: Omit<Machine, 'id' | 'status'>) => Promise<void>;
+  updateMachine: (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => Promise<void>;
   deleteMachine: (machineId: string) => Promise<void>;
   copyMachine: (originalMachineId: string, newMachineName: string) => Promise<{ success: boolean; error?: string }>;
   addUser: (newUserData: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => Promise<{ success: boolean; error?: string }>;
@@ -127,12 +139,10 @@ type StoreActions = {
   updateUserMachineAuth: (userId: string, assignedMachines: string[]) => Promise<void>;
   updateRolePermissions: (roleId: string, permissions: Role['permissions']) => Promise<void>;
   addCategory: (newCategoryData: Omit<Category, 'id'>) => Promise<void>;
-  deleteCategory: (category: CategoryType) => Promise<{ success: boolean; error?: string }>;
+  deleteCategory: (categoryId: string) => Promise<{ success: boolean; error?: string }>;
   addHat: (newHatData: Omit<Hat, 'id'>) => Promise<void>;
-  updateHat: (hatId: string, updates: Partial<Omit<Hat, 'id' | 'name'>>) => Promise<void>;
   deleteHat: (hatId: string) => Promise<{ success: boolean; error?: string }>;
   addDepartment: (newDepartmentData: Omit<Department, 'id'>) => Promise<void>;
-  updateDepartment: (departmentId: string, updates: Partial<Omit<Department, 'id' | 'name'>>) => Promise<void>;
   deleteDepartment: (departmentId: string) => Promise<{ success: boolean; error?: string }>;
   addAnnouncement: (text: string) => Promise<void>;
   deleteAnnouncement: (announcementId: string) => Promise<void>;
@@ -197,6 +207,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         downtimes: false,
         workOrders: false,
         shipments: false,
+        users: false,
+        roles: false,
+        departments: false,
+        hats: false,
+        categories: false,
+        announcements: false,
     },
   });
   
@@ -262,49 +278,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
              userProfile.lastLogin = newLoginTime;
           }
           
-          const [
-            loadedUsers,
-            loadedRoles,
-            loadedDepartments,
-            loadedHats,
-            loadedCategories,
-            loadedAnnouncements,
-          ] = await Promise.all([
-            getItems<User>('users'),
-            getItems<Role>('roles'),
-            getItems<Department>('departments'),
-            getItems<Hat>('hats'),
-            getItems<Category>('categories'),
-            getItems<Announcement>('announcements'),
-          ]);
-
-          const sortedAnnouncements = loadedAnnouncements.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-          
           setState(prevState => ({
             ...prevState,
             currentUser: userProfile,
             loggedInUserEmail: authUser.email,
-            users: loadedUsers,
-            roles: loadedRoles,
-            departments: loadedDepartments.sort((a, b) => a.name.localeCompare(b.name)),
-            hats: loadedHats.sort((a, b) => a.name.localeCompare(b.name)),
-            categories: loadedCategories.sort((a, b) => a.name.localeCompare(b.name)),
-            announcements: sortedAnnouncements,
-            unreadAnnouncementsCount: calculateUnreadAnnouncements(sortedAnnouncements, userProfile),
-            // Reset data on login
-            malfunctions: [],
-            downtimes: [],
-            workOrders: [],
-            machines: [],
-            shipments: [],
-            productionEntries: [],
-            dataLoaded: {
-                machines: false,
-                malfunctions: false,
-                downtimes: false,
-                workOrders: false,
-                shipments: false,
-            },
           }));
 
         } else {
@@ -312,6 +289,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             ...prevState,
             currentUser: null,
             loggedInUserEmail: null,
+            // Reset all data on logout to ensure fresh data on next login
             malfunctions: [],
             downtimes: [],
             workOrders: [],
@@ -328,42 +306,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             unreadMessagesCount: 0,
             messages: {},
             dataLoaded: {
-                machines: false,
-                malfunctions: false,
-                downtimes: false,
-                workOrders: false,
-                shipments: false,
+              machines: false,
+              malfunctions: false,
+              downtimes: false,
+              workOrders: false,
+              shipments: false,
+              users: false,
+              roles: false,
+              departments: false,
+              hats: false,
+              categories: false,
+              announcements: false,
             },
           }));
         }
       } catch (error) {
-        console.error("Critical error during initial data load:", error);
+        console.error("Critical error during authentication state change:", error);
         setState(prevState => ({
             ...prevState,
             currentUser: null,
             loggedInUserEmail: null,
-            malfunctions: [],
-            downtimes: [],
-            workOrders: [],
-            productionEntries: [],
-            machines: [],
-            users: [],
-            roles: [],
-            departments: [],
-            hats: [],
-            categories: [],
-            announcements: [],
-            shipments: [],
-            unreadAnnouncementsCount: 0,
-            unreadMessagesCount: 0,
-            messages: {},
-            dataLoaded: {
-                machines: false,
-                malfunctions: false,
-                downtimes: false,
-                workOrders: false,
-                shipments: false,
-            },
         }));
       } finally {
         setState(prevState => ({ ...prevState, isLoading: false }));
@@ -371,7 +333,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
 
     return () => unsubscribe();
-  }, [calculateUnreadAnnouncements]);
+  }, []);
 
   const actions = React.useMemo(() => {
     const login = async (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => {
@@ -406,20 +368,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const fetchMachines = async () => {
         if (state.dataLoaded.machines) return;
         const loadedMachines = await getItems<Machine>('machines');
-         const migratedMachines: Machine[] = loadedMachines.map(machine => {
-            if (machine.outputTypes && (!machine.metricDefinitions || machine.metricDefinitions.length === 0)) {
-                const newMetricDefinitions: MetricDefinition[] = machine.outputTypes.map((type, index) => ({
-                    name: type,
-                    type: 'number',
-                    role: index === 0 ? 'primary' : 'scrap'
-                }));
-                delete machine.outputTypes;
-                return { ...machine, metricDefinitions: newMetricDefinitions };
-            }
-            return machine;
-        });
         setState(prev => {
-            const finalMachines = recalculateMachineStatuses(migratedMachines, prev.malfunctions);
+            const finalMachines = recalculateMachineStatuses(loadedMachines, prev.malfunctions);
             return {
                 ...prev,
                 machines: finalMachines,
@@ -473,6 +423,48 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }));
     };
 
+    const fetchUsers = async () => {
+        if (state.dataLoaded.users) return;
+        const loadedUsers = await getItems<User>('users');
+        setState(prev => ({ ...prev, users: loadedUsers, dataLoaded: { ...prev.dataLoaded, users: true }}));
+    };
+    
+    const fetchRoles = async () => {
+        if (state.dataLoaded.roles) return;
+        const loadedRoles = await getItems<Role>('roles');
+        setState(prev => ({ ...prev, roles: loadedRoles, dataLoaded: { ...prev.dataLoaded, roles: true }}));
+    };
+    
+    const fetchDepartments = async () => {
+        if (state.dataLoaded.departments) return;
+        const loaded = await getItems<Department>('departments');
+        setState(prev => ({ ...prev, departments: loaded.sort((a, b) => a.name.localeCompare(b.name)), dataLoaded: { ...prev.dataLoaded, departments: true }}));
+    };
+    
+    const fetchHats = async () => {
+        if (state.dataLoaded.hats) return;
+        const loaded = await getItems<Hat>('hats');
+        setState(prev => ({ ...prev, hats: loaded.sort((a, b) => a.name.localeCompare(b.name)), dataLoaded: { ...prev.dataLoaded, hats: true }}));
+    };
+    
+    const fetchCategories = async () => {
+        if (state.dataLoaded.categories) return;
+        const loaded = await getItems<Category>('categories');
+        setState(prev => ({ ...prev, categories: loaded.sort((a, b) => a.name.localeCompare(b.name)), dataLoaded: { ...prev.dataLoaded, categories: true }}));
+    };
+    
+    const fetchAnnouncements = async () => {
+        if (state.dataLoaded.announcements) return;
+        const loaded = await getItems<Announcement>('announcements');
+        const sorted = loaded.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+        setState(prev => ({
+            ...prev,
+            announcements: sorted,
+            unreadAnnouncementsCount: calculateUnreadAnnouncements(sorted, prev.currentUser),
+            dataLoaded: { ...prev.dataLoaded, announcements: true }
+        }));
+    };
+
     const fetchAndSetProductionEntries = async (filters: {
       date: DateRange | undefined;
       selectedCategory: string;
@@ -492,7 +484,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             const to = date.to ? new Date(date.to) : new Date(date.from);
             to.setHours(23, 59, 59, 999);
 
-            // ONLY query by date. This does not require a custom index.
             let q = query(
               collection(db, 'productionEntries'),
               where('queryTimestamp', '>=', from.toISOString()),
@@ -502,7 +493,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             const querySnapshot = await getDocs(q);
             let entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
             
-            // FILTER on the client side.
             if (selectedDepartment !== 'all') {
                 entries = entries.filter(e => e.department === selectedDepartment);
             } else if (selectedHat !== 'all') {
@@ -511,7 +501,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 entries = entries.filter(e => e.category === selectedCategory);
             }
             
-            // Sort on the client side after filtering
             entries.sort((a, b) => new Date(b.queryTimestamp).getTime() - new Date(a.queryTimestamp).getTime());
 
             setState(prev => ({
@@ -715,7 +704,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
         await addItem<ProductionEntry>('productionEntries', finalEntryData);
         
-        // Refresh the recent entries list
         await fetchRecentProductionEntries();
 
         const workOrderToUpdate = state.workOrders.find(o => o.id === data.workOrderId);
@@ -876,14 +864,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
     };
   
-    const addMachine = async (data: Omit<Machine, 'id' | 'activity' | 'status' | 'outputTypes'>) => {
+    const addMachine = async (data: Omit<Machine, 'id' | 'status'>) => {
       const newMachineData = {
         name: data.name,
         department: data.department,
         metricDefinitions: data.metricDefinitions,
         hourlyCapacity: data.hourlyCapacity,
         status: 'Aktif' as const,
-        activity: 'Şimdi eklendi',
       };
       const newMachineFromDb = await addItem<Machine>('machines', newMachineData);
       
@@ -896,11 +883,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     
     const updateMachine = async (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => {
-      const finalUpdates = { ...updates };
-      delete finalUpdates.outputTypes; // Ensure old property is not saved
-
-      await updateItem('machines', machineId, finalUpdates);
-      setState(prev => ({ ...prev, machines: prev.machines.map(m => m.id === machineId ? { ...m, ...finalUpdates } as Machine : m) }));
+      await updateItem('machines', machineId, updates);
+      setState(prev => ({ ...prev, machines: prev.machines.map(m => m.id === machineId ? { ...m, ...updates } as Machine : m) }));
     };
   
     const deleteMachine = async (machineId: string) => {
@@ -924,7 +908,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             metricDefinitions: originalMachine.metricDefinitions || [],
             hourlyCapacity: originalMachine.hourlyCapacity,
             status: 'Aktif',
-            activity: 'Şimdi kopyalandı',
         };
 
         try {
@@ -1018,7 +1001,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
 
     const updateRolePermissions = async (roleId: string, permissions: Role['permissions']) => {
-      if (roleId === 'Admin') return; // Should not be possible from UI, but good to have a guard.
+      if (roleId === 'Admin') return;
       await updateItem('roles', roleId, { permissions });
       setState(prev => ({
         ...prev,
@@ -1031,35 +1014,39 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setState(prev => ({ ...prev, categories: [...prev.categories, newCategory].sort((a, b) => a.name.localeCompare(b.name)) }));
     };
   
-    const deleteCategory = async (category: CategoryType) => {
-      const linesInCat = state.hats.filter(h => h.category === category.name);
-      if (linesInCat.length > 0) {
-        return { success: false, error: "Bu başlık altında hatlar bulunduğu için silinemez. Lütfen önce bu başlığa ait tüm hatları silin." };
-      }
-      await deleteItem('categories', category.id);
-      setState(prev => ({
-        ...prev,
-        categories: prev.categories.filter(c => c.id !== category.id),
-      }));
-      return { success: true };
+    const deleteCategory = async (categoryId: string) => {
+        const categoryToDelete = state.categories.find(c => c.id === categoryId);
+        if (!categoryToDelete) return { success: false, error: "Kategori bulunamadı." };
+
+        const hatsInCategory = state.hats.filter(h => h.category === categoryToDelete.name);
+        if (hatsInCategory.length > 0) {
+            const departmentsInHats = state.departments.filter(d => hatsInCategory.some(h => h.name === d.hat));
+            if (departmentsInHats.length > 0) {
+                const machinesInDepartments = state.machines.filter(m => departmentsInHats.some(d => d.name === m.department));
+                if (machinesInDepartments.length > 0) {
+                    return { success: false, error: "Bu kategoriye bağlı makineler bulunduğu için silinemez." };
+                }
+            }
+        }
+        await deleteItem('categories', categoryId);
+        setState(prev => ({ ...prev, categories: prev.categories.filter(c => c.id !== categoryId) }));
+        return { success: true };
     };
 
     const addHat = async (data: Omit<Hat, 'id'>) => {
       const newHat = await addItem<Hat>('hats', data);
       setState(prev => ({ ...prev, hats: [...prev.hats, newHat].sort((a,b) => a.name.localeCompare(b.name)) }));
     };
-
-    const updateHat = async (hatId: string, updates: Partial<Omit<Hat, 'id' | 'name'>>) => {
-      await updateItem('hats', hatId, updates);
-      setState(prev => ({ ...prev, hats: prev.hats.map(h => h.id === hatId ? { ...h, ...updates } as Hat : h).sort((a,b) => a.name.localeCompare(b.name)) }));
-    };
   
-    const deleteHat = async (hatId: string): Promise<{ success: boolean; error?: string }> => {
+    const deleteHat = async (hatId: string) => {
       const hatToDelete = state.hats.find(h => h.id === hatId);
       if (hatToDelete) {
           const deptsInHat = state.departments.filter(d => d.hat === hatToDelete.name);
           if (deptsInHat.length > 0) {
-              return { success: false, error: "Bu hat silinemez çünkü içinde atanmış bölümler var." };
+              const machinesInDepts = state.machines.filter(m => deptsInHat.some(d => d.name === m.department));
+              if (machinesInDepts.length > 0) {
+                  return { success: false, error: "Bu hatta bağlı makineler bulunduğu için silinemez." };
+              }
           }
       }
       await deleteItem('hats', hatId);
@@ -1072,20 +1059,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setState(prev => ({ ...prev, departments: [...prev.departments, newDepartment].sort((a,b) => a.name.localeCompare(b.name)) }));
     };
   
-    const updateDepartment = async (departmentId: string, updates: Partial<Omit<Department, 'id' | 'name'>>) => {
-      await updateItem('departments', departmentId, updates);
-      setState(prev => ({ ...prev, departments: prev.departments.map(d => d.id === departmentId ? { ...d, ...updates } as Department : d).sort((a,b) => a.name.localeCompare(b.name)) }));
-    };
-  
-    const deleteDepartment = async (departmentId: string): Promise<{ success: boolean; error?: string }> => {
+    const deleteDepartment = async (departmentId: string) => {
       const departmentToDelete = state.departments.find(d => d.id === departmentId);
       if (departmentToDelete) {
           const machinesInDept = state.machines.filter(m => m.department === departmentToDelete.name);
           if (machinesInDept.length > 0) {
-              return { success: false, error: "Bu bölüm silinemez çünkü içinde atanmış makineler var." };
+              return { success: false, error: "Bu bölüme bağlı makineler bulunduğu için silinemez." };
           }
       }
-      
       await deleteItem('departments', departmentId);
       setState(prev => ({ ...prev, departments: prev.departments.filter(d => d.id !== departmentId) }));
       return { success: true };
@@ -1146,7 +1127,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     
     const cleanupListener = (conversationId: string) => {
         if (messageListenersRef.current[conversationId]) {
-          messageListenersRef.current[conversationId](); // Unsubscribe
+          messageListenersRef.current[conversationId]();
           delete messageListenersRef.current[conversationId];
         }
     };
@@ -1160,7 +1141,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           text,
           timestamp: new Date().toISOString(),
       };
-      // The listener will automatically update the UI
       await addItem( `conversations/${conversationId}/messages`, newMessageData);
     };
     
@@ -1238,18 +1218,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
              updates = { qcNotes: notes };
             if (decision === 'Reddedildi') {
                 updates.status = 'Şartlı Kabul Bekliyor';
-            } else { // 'Onaylandı'
+            } else { 
                 updates.status = 'Onaylandı';
                 updates.capsuleFactoryApproverName = currentUser.name;
                 updates.capsuleFactoryApproverEmail = currentUser.email;
                 updates.capsuleFactoryApprovalTimestamp = new Date().toISOString();
             }
         } else if (shipment.status === 'Şartlı Kabul Bekliyor') {
-            // This action is only for Admins/Managers
             if (!(currentUser.role === 'Admin' || currentUser.role === 'Yönetici')) return;
             
             updates = {
-                status: decision, // Final decision: 'Onaylandı' or 'Reddedildi'
+                status: decision, 
                 qcNotes: `${shipment.qcNotes || ''}\n\nYönetici Kararı (${decision}): ${notes}`.trim(),
             };
             if (decision === 'Onaylandı') {
@@ -1285,6 +1264,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       fetchDowntimes,
       fetchWorkOrders,
       fetchShipments,
+      fetchUsers,
+      fetchRoles,
+      fetchDepartments,
+      fetchHats,
+      fetchCategories,
+      fetchAnnouncements,
       fetchAndSetProductionEntries,
       fetchRecentProductionEntries,
       addMalfunction,
@@ -1312,10 +1297,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       addCategory,
       deleteCategory,
       addHat,
-      updateHat,
       deleteHat,
       addDepartment,
-      updateDepartment,
       deleteDepartment,
       addAnnouncement,
       deleteAnnouncement,
@@ -1331,7 +1314,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [state, calculateUnreadAnnouncements]);
 
 
-  // Effect to recalculate unread messages whenever relevant state changes.
   React.useEffect(() => {
     setState(prevState => ({
         ...prevState,
@@ -1339,7 +1321,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }));
   }, [state.messages, state.currentUser, state.users, calculateUnreadMessages]);
 
-  // Effect to manage message listeners on login/logout
   React.useEffect(() => {
     return () => {
       Object.values(messageListenersRef.current).forEach(unsub => unsub());

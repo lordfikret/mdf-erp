@@ -30,10 +30,8 @@ export type Machine = {
   name: string;
   department: string;
   status: 'Aktif' | 'Bakımda';
-  activity: string;
   metricDefinitions: MetricDefinition[];
   hourlyCapacity?: number;
-  outputTypes?: string[]; // Kept for backward compatibility during migration
 };
 
 export type Department = {

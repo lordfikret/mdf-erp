@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -59,20 +60,22 @@ export default function MessagesPage() {
     }, [conversationId, listenForMessages, cleanupListener]);
 
     React.useEffect(() => {
-      if (conversationId && currentUser && conversationMessages.length > 0) {
-        const lastMessage = conversationMessages[conversationMessages.length - 1];
-        if (!lastMessage?.timestamp) return;
-
-        const lastMessageTimestamp = new Date(lastMessage.timestamp).getTime();
-        const lastReadTimestamp = currentUser.lastReadMessages?.[conversationId]
-          ? new Date(currentUser.lastReadMessages[conversationId]).getTime()
-          : 0;
-        
-        if (lastMessageTimestamp > lastReadTimestamp) {
-            markConversationAsReadRef.current(conversationId);
-        }
+      if (!conversationId || !currentUser || conversationMessages.length === 0) {
+        return;
       }
-    }, [conversationId, conversationMessages, currentUser]);
+    
+      const lastMessage = conversationMessages[conversationMessages.length - 1];
+      if (!lastMessage?.timestamp) return;
+
+      const lastMessageTimestamp = new Date(lastMessage.timestamp).getTime();
+      const lastReadTimestamp = currentUser.lastReadMessages?.[conversationId]
+        ? new Date(currentUser.lastReadMessages[conversationId]).getTime()
+        : 0;
+      
+      if (lastMessageTimestamp > lastReadTimestamp) {
+          markConversationAsReadRef.current(conversationId);
+      }
+    }, [conversationId, conversationMessages, currentUser?.id, currentUser?.lastReadMessages]);
     
     React.useEffect(() => {
         if (scrollAreaRef.current) {
@@ -240,3 +243,5 @@ export default function MessagesPage() {
     </div>
   )
 }
+
+    
