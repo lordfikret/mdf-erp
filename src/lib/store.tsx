@@ -1232,21 +1232,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 qcTechnicianName: currentUser.name,
                 qcTechnicianEmail: currentUser.email,
                 qcTimestamp: new Date().toISOString(),
-                status: decision === 'Onaylandı' ? 'Kapsül Fabrikası Onayı Bekliyor' : 'Reddedildi'
+                status: decision === 'Onaylandı' ? 'Kapsül Fabrikası Onayı Bekliyor' : 'Şartlı Kabul Bekliyor'
             };
         } else if (shipment.status === 'Kapsül Fabrikası Onayı Bekliyor') {
+             updates = { qcNotes: notes };
             if (decision === 'Reddedildi') {
-                updates = {
-                    status: 'Reddedildi',
-                    qcNotes: notes, // Overwrite notes with the new rejection reason
-                };
+                updates.status = 'Şartlı Kabul Bekliyor';
             } else { // 'Onaylandı'
-                updates = {
-                    status: 'Onaylandı',
-                    capsuleFactoryApproverName: currentUser.name,
-                    capsuleFactoryApproverEmail: currentUser.email,
-                    capsuleFactoryApprovalTimestamp: new Date().toISOString(),
-                };
+                updates.status = 'Onaylandı';
+                updates.capsuleFactoryApproverName = currentUser.name;
+                updates.capsuleFactoryApproverEmail = currentUser.email;
+                updates.capsuleFactoryApprovalTimestamp = new Date().toISOString();
+            }
+        } else if (shipment.status === 'Şartlı Kabul Bekliyor') {
+            // This action is only for Admins/Managers
+            if (!(currentUser.role === 'Admin' || currentUser.role === 'Yönetici')) return;
+            
+            updates = {
+                status: decision, // Final decision: 'Onaylandı' or 'Reddedildi'
+                qcNotes: `${shipment.qcNotes || ''}\n\nYönetici Kararı (${decision}): ${notes}`.trim(),
+            };
+            if (decision === 'Onaylandı') {
+                 updates.capsuleFactoryApproverName = currentUser.name;
+                 updates.capsuleFactoryApproverEmail = currentUser.email;
+                 updates.capsuleFactoryApprovalTimestamp = new Date().toISOString();
             }
         } else {
             return;

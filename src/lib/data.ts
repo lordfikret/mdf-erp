@@ -122,7 +122,7 @@ export type Shipment = {
   operatorName: string;
   operatorEmail: string;
   submissionTimestamp: string;
-  status: 'Onay Bekliyor' | 'Kapsül Fabrikası Onayı Bekliyor' | 'Onaylandı' | 'Reddedildi';
+  status: 'Onay Bekliyor' | 'Kapsül Fabrikası Onayı Bekliyor' | 'Onaylandı' | 'Reddedildi' | 'Şartlı Kabul Bekliyor';
   qcTechnicianName: string | null;
   qcTechnicianEmail: string | null;
   qcTimestamp: string | null;

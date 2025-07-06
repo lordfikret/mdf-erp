@@ -42,6 +42,13 @@ import {
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
@@ -66,13 +73,13 @@ const PrintTicket = ({ shipment, printType }: { shipment: Shipment, printType: P
     if (printType === 'qc') {
         if (shipment.status === 'Kapsül Fabrikası Onayı Bekliyor' || shipment.status === 'Onaylandı') {
             approvalStatus = { text: 'APPROVED', color: 'border-green-600 text-green-600' };
-        } else if (shipment.status === 'Reddedildi') {
+        } else if (shipment.status === 'Reddedildi' || shipment.status === 'Şartlı Kabul Bekliyor') {
             approvalStatus = { text: 'REJECTED', color: 'border-red-600 text-red-600' };
         }
     } else if (printType === 'factory') {
         if (shipment.status === 'Onaylandı') {
             approvalStatus = { text: 'KAPSÜL FABRİKASI APPROVED', color: 'border-green-600 text-green-600' };
-        } else if (shipment.status === 'Reddedildi') {
+        } else if (shipment.status === 'Reddedildi' || shipment.status === 'Şartlı Kabul Bekliyor') {
             approvalStatus = { text: 'KAPSÜL FABRİKASI REJECTED', color: 'border-red-600 text-red-600' };
         }
     }
@@ -125,6 +132,12 @@ const PrintTicket = ({ shipment, printType }: { shipment: Shipment, printType: P
 };
 PrintTicket.displayName = "PrintTicket";
 
+const productOptions = [
+  "Cup (9mm)",
+  "Cup (5.56mm)",
+  "Örs (9mm)",
+  "Örs (5.56mm)",
+];
 
 export default function SevkiyatPage() {
     const { shipments, addShipment, reviewShipment, deleteShipment, currentUser, hasPermission, dataLoaded, fetchShipments } = useStore()
@@ -213,6 +226,9 @@ export default function SevkiyatPage() {
 
     const getDialogTitle = () => {
       if (!selectedShipment) return "";
+      if (selectedShipment.status === 'Şartlı Kabul Bekliyor') {
+        return `Şartlı Kabul Değerlendirmesi (${reviewDecision})`;
+      }
       const base = `Onay Formu (${reviewDecision})`;
       if (selectedShipment.status === 'Kapsül Fabrikası Onayı Bekliyor') {
         return `Kapsül Fabrikası ${base}`;
@@ -252,12 +268,14 @@ export default function SevkiyatPage() {
                             <CardContent className="grid md:grid-cols-3 gap-4">
                                 <div className="space-y-2">
                                     <Label htmlFor="productName">Ürün Adı</Label>
-                                    <Input
-                                        id="productName"
-                                        value={productName}
-                                        onChange={(e) => setProductName(e.target.value)}
-                                        placeholder="Örn: 9mm Cup"
-                                    />
+                                    <Select value={productName} onValueChange={setProductName}>
+                                        <SelectTrigger id="productName">
+                                            <SelectValue placeholder="Ürün Seçin" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {productOptions.map(opt => <SelectItem key={opt} value={opt}>{opt}</SelectItem>)}
+                                        </SelectContent>
+                                    </Select>
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="lotNumber">Lot Numarası</Label>
@@ -265,7 +283,7 @@ export default function SevkiyatPage() {
                                         id="lotNumber"
                                         value={lotNumber}
                                         onChange={(e) => setLotNumber(e.target.value)}
-                                        placeholder="Örn: LOT-2024-07"
+                                        placeholder="Örn: 1X150705"
                                     />
                                 </div>
                                 <div className="space-y-2">
@@ -275,7 +293,7 @@ export default function SevkiyatPage() {
                                         type="number"
                                         value={quantity}
                                         onChange={(e) => setQuantity(e.target.value)}
-                                        placeholder="Örn: 150.5"
+                                        placeholder="Örn: 5,2"
                                     />
                                 </div>
                             </CardContent>
@@ -312,7 +330,8 @@ export default function SevkiyatPage() {
                                 {shipments.map((shipment) => {
                                     const canEditReview = shipment.status !== 'Onay Bekliyor' && isSameDay(shipment.qcTimestamp, new Date());
                                     const showReviewActions = canReview && (shipment.status === 'Onay Bekliyor' || shipment.status === 'Kapsül Fabrikası Onayı Bekliyor' || canEditReview);
-                                    
+                                    const showManagerActions = isAdminOrManager && shipment.status === 'Şartlı Kabul Bekliyor';
+
                                     return (
                                     <TableRow key={shipment.id}>
                                         <TableCell className="font-medium">{shipment.productName}</TableCell>
@@ -339,6 +358,7 @@ export default function SevkiyatPage() {
                                                 "bg-green-600 hover:bg-green-700 text-white": shipment.status === "Onaylandı",
                                                 "bg-yellow-500 hover:bg-yellow-600 text-white": shipment.status === "Onay Bekliyor",
                                                 "bg-blue-500 hover:bg-blue-600 text-white": shipment.status === "Kapsül Fabrikası Onayı Bekliyor",
+                                                "bg-purple-500 hover:bg-purple-600 text-white": shipment.status === "Şartlı Kabul Bekliyor",
                                             })}>
                                                 {shipment.status}
                                             </Badge>
@@ -374,7 +394,7 @@ export default function SevkiyatPage() {
                                         <TableCell className="max-w-[200px] truncate" title={shipment.qcNotes || ''}>{shipment.qcNotes || '—'}</TableCell>
                                         <TableCell className="text-right">
                                         <div className="flex items-center justify-end gap-2">
-                                            {(showReviewActions || isAdminOrManager) && (
+                                            {(showReviewActions || showManagerActions || isAdminOrManager) && (
                                                 <AlertDialog>
                                                     <DropdownMenu>
                                                         <DropdownMenuTrigger asChild>
@@ -395,9 +415,26 @@ export default function SevkiyatPage() {
                                                                     </DropdownMenuItem>
                                                                 </>
                                                             )}
-                                                            {isAdminOrManager && (
+                                                            {showManagerActions && (
                                                                 <>
-                                                                    {showReviewActions && <DropdownMenuSeparator />}
+                                                                    <DropdownMenuItem onSelect={() => handleOpenReviewDialog(shipment, 'Onaylandı')}>
+                                                                        Şartlı Kabulü Onayla
+                                                                    </DropdownMenuItem>
+                                                                    <DropdownMenuItem onSelect={() => handleOpenReviewDialog(shipment, 'Reddedildi')} className="text-destructive">
+                                                                        Kesin Olarak Reddet
+                                                                    </DropdownMenuItem>
+                                                                </>
+                                                            )}
+                                                            {isAdminOrManager && !showReviewActions && !showManagerActions && (
+                                                                <AlertDialogTrigger asChild>
+                                                                    <DropdownMenuItem className="text-destructive">
+                                                                        <Trash2 className="mr-2 h-4 w-4" /> Sil
+                                                                    </DropdownMenuItem>
+                                                                </AlertDialogTrigger>
+                                                            )}
+                                                            {isAdminOrManager && (showReviewActions || showManagerActions) && (
+                                                                <>
+                                                                    <DropdownMenuSeparator />
                                                                     <AlertDialogTrigger asChild>
                                                                         <DropdownMenuItem className="text-destructive">
                                                                             <Trash2 className="mr-2 h-4 w-4" /> Sil
