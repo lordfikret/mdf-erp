@@ -4,10 +4,10 @@ import { Toaster } from "@/components/ui/toaster"
 import { StoreProvider } from '@/lib/store';
 
 export const metadata: Metadata = {
-  title: 'Medef Defence ERP',
-  description: 'Üretim adetleri girebileceğimiz bir ERP sistemi',
+  title: 'MEDEF DEFENCE ERP',
+  description: 'MEDEF DEFENCE ERP - Üretim adetleri girebileceğimiz bir ERP sistemi',
   icons: {
-    icon: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAYAAAByDd+UAAAA2klEQVR4AWJwL/ChKx61EIxHLfw+URbAWx0TQQwCARTVEBM4wAMa1kE0oAAfawEDuIgG2utzv7jtbpIscFe8Nn/I7sCGiIQdxUAQRoP28YSCho4XzhvyJGiRAEXHOahb0BPNOCaicXRmAWUgLisWJqE+DGbvsgQkZCiac67lasUFBRWHbeIktYiguT/qp99OllHRfxe83kaB4lgadCyOTMTVu/46OedyF4koC+e5X/26inOx9O8Tbp4ZWnz0Emj2Wsy8ifnhTdQRHEHXXRuRIB8R23vDpxE1aiEAdsISmh/U1lgAAAAASUVORK5CYII=',
+    icon: 'https://i.hizliresim.com/14wt7gf.png',
   },
 };
 
