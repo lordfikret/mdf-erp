@@ -405,27 +405,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             const to = date.to ? new Date(date.to) : new Date(date.from);
             to.setHours(23, 59, 59, 999);
 
+            // ONLY query by date. This does not require a custom index.
             let q = query(
               collection(db, 'productionEntries'),
               where('queryTimestamp', '>=', from.toISOString()),
               where('queryTimestamp', '<=', to.toISOString())
             );
-
-            // Apply the most specific filter to the query
-            if (selectedDepartment !== 'all') {
-                q = query(q, where('department', '==', selectedDepartment));
-            } else if (selectedHat !== 'all') {
-                q = query(q, where('hat', '==', selectedHat));
-            } else if (selectedCategory !== 'all') {
-                q = query(q, where('category', '==', selectedCategory));
-            }
             
-            // Add sorting to the query
-            q = query(q, orderBy('queryTimestamp', 'desc'));
-
             const querySnapshot = await getDocs(q);
             let entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
             
+            // FILTER on the client side.
+            if (selectedDepartment !== 'all') {
+                entries = entries.filter(e => e.department === selectedDepartment);
+            } else if (selectedHat !== 'all') {
+                entries = entries.filter(e => e.hat === selectedHat);
+            } else if (selectedCategory !== 'all') {
+                entries = entries.filter(e => e.category === selectedCategory);
+            }
+            
+            // Sort on the client side after filtering
+            entries.sort((a, b) => new Date(b.queryTimestamp).getTime() - new Date(a.queryTimestamp).getTime());
+
             setState(prev => ({
                 ...prev,
                 productionEntries: entries,
@@ -434,9 +435,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
         } catch (error: any) {
             console.error("Error fetching production entries:", error);
-            if (error.code === 'failed-precondition') {
-                 console.error("This query requires a Firestore index. Please create it using the link in the original error message in the browser console.");
-            }
             setState(prev => ({ ...prev, productionEntries: [], isFetchingProductionEntries: false }));
         }
     };
