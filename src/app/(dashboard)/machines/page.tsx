@@ -769,7 +769,6 @@ export default function MachinesPage() {
                                                                     <TableRow>
                                                                         <TableHead className="pl-6">Makine Adı</TableHead>
                                                                         <TableHead>Durum</TableHead>
-                                                                        <TableHead>Son Aktivite</TableHead>
                                                                         <TableHead className="pr-6 text-right">Eylemler</TableHead>
                                                                     </TableRow>
                                                                     </TableHeader>
@@ -782,7 +781,6 @@ export default function MachinesPage() {
                                                                             {machine.status}
                                                                             </Badge>
                                                                         </TableCell>
-                                                                        <TableCell>{machine.activity}</TableCell>
                                                                         <TableCell className="text-right pr-6">
                                                                             <DropdownMenu>
                                                                                 <DropdownMenuTrigger asChild>
@@ -971,5 +969,3 @@ export default function MachinesPage() {
     </>
   )
 }
-
-    
