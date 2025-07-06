@@ -1,4 +1,3 @@
-
 "use client"
 
 import * as React from "react"
@@ -302,7 +301,7 @@ export default function ReportsPage() {
             )}
             Verileri Getir
           </Button>
-          <Button onClick={handleExport} disabled={isFetchingProductionEntries || reportData.length === 0}>
+          <Button onClick={handleExport} variant="outline" disabled={isFetchingProductionEntries || reportData.length === 0}>
             <Download className="mr-2 h-4 w-4" />
             Dışa Aktar
           </Button>

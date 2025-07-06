@@ -1,4 +1,3 @@
-
 'use client';
 
 import * as React from 'react';
@@ -406,26 +405,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             const to = date.to ? new Date(date.to) : new Date(date.from);
             to.setHours(23, 59, 59, 999);
 
-            const q = query(
+            let q = query(
               collection(db, 'productionEntries'),
               where('queryTimestamp', '>=', from.toISOString()),
               where('queryTimestamp', '<=', to.toISOString())
             );
 
+            // Apply the most specific filter to the query
+            if (selectedDepartment !== 'all') {
+                q = query(q, where('department', '==', selectedDepartment));
+            } else if (selectedHat !== 'all') {
+                q = query(q, where('hat', '==', selectedHat));
+            } else if (selectedCategory !== 'all') {
+                q = query(q, where('category', '==', selectedCategory));
+            }
+            
+            // Add sorting to the query
+            q = query(q, orderBy('queryTimestamp', 'desc'));
+
             const querySnapshot = await getDocs(q);
             let entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
-            
-            // Apply other filters on the client side
-            if (selectedDepartment !== 'all') {
-                entries = entries.filter(e => e.department === selectedDepartment);
-            } else if (selectedHat !== 'all') {
-                entries = entries.filter(e => e.hat === selectedHat);
-            } else if (selectedCategory !== 'all') {
-                entries = entries.filter(e => e.category === selectedCategory);
-            }
-
-            // Sort on the client side
-            entries.sort((a, b) => b.queryTimestamp.localeCompare(a.queryTimestamp));
             
             setState(prev => ({
                 ...prev,
@@ -435,20 +434,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
         } catch (error: any) {
             console.error("Error fetching production entries:", error);
+            if (error.code === 'failed-precondition') {
+                 console.error("This query requires a Firestore index. Please create it using the link in the original error message in the browser console.");
+            }
             setState(prev => ({ ...prev, productionEntries: [], isFetchingProductionEntries: false }));
         }
     };
     
     const fetchRecentProductionEntries = async () => {
-        setState(prev => ({ ...prev, isFetchingProductionEntries: true }));
         try {
             const q = query(collection(db, 'productionEntries'), orderBy('queryTimestamp', 'desc'), limit(10));
             const querySnapshot = await getDocs(q);
             const entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
-            setState(prev => ({ ...prev, productionEntries: entries, isFetchingProductionEntries: false }));
+            setState(prev => ({ ...prev, productionEntries: entries }));
         } catch (error) {
             console.error("Error fetching recent production entries:", error);
-            setState(prev => ({ ...prev, productionEntries: [], isFetchingProductionEntries: false }));
+            setState(prev => ({ ...prev, productionEntries: [] }));
         }
     };
     
@@ -627,13 +628,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             category: hat.category,
         };
 
-        const newEntry = await addItem<ProductionEntry>('productionEntries', finalEntryData);
+        await addItem<ProductionEntry>('productionEntries', finalEntryData);
         
-        // Optimistically update the recent entries list
-        setState(prev => ({
-            ...prev,
-            productionEntries: [newEntry, ...prev.productionEntries].slice(0, 10).sort((a,b) => b.queryTimestamp.localeCompare(a.queryTimestamp))
-        }));
+        // Refresh the recent entries list
+        await fetchRecentProductionEntries();
 
         const workOrderToUpdate = state.workOrders.find(o => o.id === data.workOrderId);
         if (workOrderToUpdate) {
@@ -668,19 +666,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   
     const updateProductionEntry = async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {
-        const entryToUpdate = state.productionEntries.find(e => e.id === entryId);
+        let entryToUpdate = state.productionEntries.find(e => e.id === entryId);
         if (!entryToUpdate) {
-          // If not in local state, fetch it to ensure we have the original
           const docSnap = await getDoc(doc(db, "productionEntries", entryId));
           if (!docSnap.exists()) return;
-          const fetchedEntry = { id: docSnap.id, ...docSnap.data() } as ProductionEntry;
-
-          await updateItem('productionEntries', entryId, updatedData);
-          await fetchRecentProductionEntries(); // Re-fetch to get the latest state
-          return;
+          entryToUpdate = { id: docSnap.id, ...docSnap.data() } as ProductionEntry;
         }
     
-        const machine = state.machines.find(m => m.name === entryToUpdate.machine);
+        const machine = state.machines.find(m => m.name === entryToUpdate!.machine);
         if (!machine) {
           console.error("Cannot update entry, machine not found.");
           return;
@@ -692,7 +685,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const producedDiff = newProduced - oldProduced;
         const scrapDiff = newScrap - oldScrap;
   
-        // Handle timestamp update
         const finalUpdates: Partial<ProductionEntry> = { ...updatedData };
         if(updatedData.timestamp && updatedData.timestamp !== entryToUpdate.timestamp) {
             finalUpdates.queryTimestamp = parseTurkishDate(updatedData.timestamp).toISOString();
@@ -705,7 +697,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         let updatedWorkOrderInState: WorkOrder | null = null;
     
         if ((producedDiff !== 0 || scrapDiff !== 0) && entryToUpdate.workOrderId) {
-            const workOrderToUpdate = state.workOrders.find(o => o.id === entryToUpdate.workOrderId);
+            const workOrderToUpdate = state.workOrders.find(o => o.id === entryToUpdate!.workOrderId);
 
             if (workOrderToUpdate) {
                 const workOrderRef = doc(db, "workOrders", workOrderToUpdate.id);
@@ -742,16 +734,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
 
     const deleteProductionEntry = async (entryId: string) => {
-      const entryToDelete = state.productionEntries.find(e => e.id === entryId);
-      if (!entryToDelete) return;
+      let entryToDelete = state.productionEntries.find(e => e.id === entryId);
+        if (!entryToDelete) {
+          const docSnap = await getDoc(doc(db, "productionEntries", entryId));
+          if (!docSnap.exists()) return;
+          entryToDelete = { id: docSnap.id, ...docSnap.data() } as ProductionEntry;
+        }
   
-      const machine = state.machines.find(m => m.name === entryToDelete.machine);
+      const machine = state.machines.find(m => m.name === entryToDelete!.machine);
       if (!machine) {
           await deleteItem('productionEntries', entryId);
-          setState(prev => ({
-              ...prev,
-              productionEntries: prev.productionEntries.filter(e => e.id !== entryId),
-          }));
+          await fetchRecentProductionEntries();
           return;
       }
 
@@ -764,7 +757,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       let updatedWorkOrderInState: WorkOrder | null = null;
       
       if (entryToDelete.workOrderId && (producedToSubtract > 0 || scrapToSubtract > 0)) {
-        const workOrderToUpdate = state.workOrders.find(o => o.id === entryToDelete.workOrderId);
+        const workOrderToUpdate = state.workOrders.find(o => o.id === entryToDelete!.workOrderId);
 
         if (workOrderToUpdate) {
             const workOrderRef = doc(db, "workOrders", workOrderToUpdate.id);
@@ -789,7 +782,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       await batch.commit();
       
       const finalUpdatedWorkOrder = updatedWorkOrderInState;
-      await fetchRecentProductionEntries(); // Re-fetch after delete
+      await fetchRecentProductionEntries();
       if(finalUpdatedWorkOrder) {
         setState(prev => ({
           ...prev,
