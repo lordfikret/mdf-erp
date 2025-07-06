@@ -9,7 +9,9 @@ import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
+  CardDescription,
   CardHeader,
+  CardTitle,
 } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -59,60 +61,67 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="login-bg relative flex items-center justify-center min-h-screen text-white">
-      <Card className="mx-auto max-w-sm w-full bg-black/40 backdrop-blur-sm border-white/10 text-white">
-        <CardHeader>
-          <div className="flex justify-center mb-4">
-             <Image 
-              src="https://images.crunchbase.com/image/upload/c_pad,h_512,w_512,f_auto,q_auto:eco,dpr_1/54a422821e1b446994fa413bb11a79ac" 
-              data-ai-hint="logo" 
-              alt="Medefence Logo" 
-              width={100} 
-              height={100} 
-              priority />
-          </div>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleLogin} className="grid gap-4">
-            {error && (
-              <Alert variant="destructive" className="bg-red-500/20 border-red-500/30 text-red-300">
-                <AlertCircle className="h-4 w-4 !text-red-300" />
-                <AlertTitle>Giriş Başarısız</AlertTitle>
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            )}
-            <div className="grid gap-2">
-              <Label htmlFor="email" className="text-white/80">E-posta</Label>
-              <Input
-                id="email"
-                type="email"
-                placeholder="ali.veli@medefence.net"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                className="bg-white/5 border-white/20 placeholder:text-gray-500"
-                autoComplete="email"
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="password" className="text-white/80">Şifre</Label>
-              <Input 
-                id="password" 
-                type="password" 
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required 
-                className="bg-white/5 border-white/20 placeholder:text-gray-500"
-                autoComplete="current-password"
-              />
-            </div>
-            <Button type="submit" className="w-full bg-black text-white hover:bg-zinc-800" disabled={isLoggingIn}>
-               {isLoggingIn && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Giriş Yap
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+    <div className="login-bg relative flex min-h-screen flex-col items-center justify-center p-4 text-white">
+      <div className="w-full max-w-sm">
+        <div className="mb-6 flex justify-center">
+            <Image 
+                src="https://images.crunchbase.com/image/upload/c_pad,h_512,w_512,f_auto,q_auto:eco,dpr_1/54a422821e1b446994fa413bb11a79ac" 
+                data-ai-hint="logo" 
+                alt="Medefence Logo" 
+                width={80} 
+                height={80} 
+                priority 
+            />
+        </div>
+        <Card className="bg-black/40 backdrop-blur-md border-white/20 text-white">
+          <CardHeader className="text-center">
+            <CardTitle className="text-2xl">ERP Sistemine Giriş</CardTitle>
+            <CardDescription className="text-white/60">
+              Devam etmek için bilgilerinizi girin.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleLogin} className="grid gap-4">
+              {error && (
+                <Alert variant="destructive" className="bg-red-500/20 border-red-500/30 text-red-300">
+                  <AlertCircle className="h-4 w-4 !text-red-300" />
+                  <AlertTitle>Giriş Başarısız</AlertTitle>
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
+              )}
+              <div className="grid gap-2">
+                <Label htmlFor="email" className="text-white/80">E-posta</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  placeholder="ali.veli@medefence.net"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  className="bg-white/10 border-white/20 placeholder:text-gray-400 focus:bg-white/20 focus:ring-offset-0 focus:ring-yellow-400"
+                  autoComplete="email"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="password" className="text-white/80">Şifre</Label>
+                <Input 
+                  id="password" 
+                  type="password" 
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required 
+                  className="bg-white/10 border-white/20 placeholder:text-gray-400 focus:bg-white/20 focus:ring-offset-0 focus:ring-yellow-400"
+                  autoComplete="current-password"
+                />
+              </div>
+              <Button type="submit" className="w-full bg-white text-black hover:bg-gray-200 mt-2 font-semibold" disabled={isLoggingIn}>
+                 {isLoggingIn && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Giriş Yap
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
       <p className="absolute bottom-6 text-center w-full text-white/50 text-sm">
         Designed By Medef Defence
       </p>
