@@ -20,7 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, PlusCircle, Trash2 } from "lucide-react"
+import { MoreHorizontal, PlusCircle, Trash2, Loader2 } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -65,8 +65,17 @@ const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefin
 }
 
 export default function WorkOrdersPage() {
-    const { workOrders, addWorkOrder, addProductionEntry, updateWorkOrderStatus, deleteWorkOrder, currentUser, machines, departments, hats, categories } = useStore();
+    const { 
+        workOrders, addWorkOrder, addProductionEntry, updateWorkOrderStatus, deleteWorkOrder, currentUser, 
+        machines, departments, hats, categories, dataLoaded, fetchWorkOrders, fetchMachines 
+    } = useStore();
     const { toast } = useToast();
+    
+    React.useEffect(() => {
+        fetchMachines();
+        fetchWorkOrders();
+    }, [fetchMachines, fetchWorkOrders]);
+
     const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);
     const [isEnterCountDialogOpen, setEnterCountDialogOpen] = React.useState(false);
     
@@ -211,6 +220,14 @@ export default function WorkOrdersPage() {
     };
 
     if (!currentUser) return null;
+
+    if (!dataLoaded.machines || !dataLoaded.workOrders) {
+        return (
+            <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
+                <Loader2 className="h-8 w-8 animate-spin" />
+            </div>
+        );
+    }
 
   return (
     <>

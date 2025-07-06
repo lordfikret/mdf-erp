@@ -22,7 +22,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, Printer, Trash2 } from "lucide-react"
+import { MoreHorizontal, Printer, Trash2, Loader2 } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -127,8 +127,12 @@ PrintTicket.displayName = "PrintTicket";
 
 
 export default function SevkiyatPage() {
-    const { shipments, addShipment, reviewShipment, deleteShipment, currentUser, hasPermission } = useStore()
+    const { shipments, addShipment, reviewShipment, deleteShipment, currentUser, hasPermission, dataLoaded, fetchShipments } = useStore()
     const { toast } = useToast()
+
+    React.useEffect(() => {
+        fetchShipments();
+    }, [fetchShipments]);
 
     // Operator form state
     const [productName, setProductName] = React.useState("")
@@ -216,6 +220,13 @@ export default function SevkiyatPage() {
       return `Sevkiyat ${base}`;
     }
 
+    if (!dataLoaded.shipments) {
+        return (
+            <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
+                <Loader2 className="h-8 w-8 animate-spin" />
+            </div>
+        );
+    }
 
     return (
         <>

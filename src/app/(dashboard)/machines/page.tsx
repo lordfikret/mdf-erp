@@ -3,7 +3,7 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
-import { MoreHorizontal, PlusCircle, Trash2, GripVertical, X } from "lucide-react"
+import { MoreHorizontal, PlusCircle, Trash2, GripVertical, X, Loader2 } from "lucide-react"
 import { useStore, type Machine, type Department, type Category, type Hat, type MetricDefinition } from "@/lib/store"
 
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -117,6 +117,10 @@ export default function MachinesPage() {
   const router = useRouter();
   const store = useStore();
   const { toast } = useToast();
+
+  React.useEffect(() => {
+    store.fetchMachines();
+  }, [store.fetchMachines]);
 
   const isAdminOrManager = store.currentUser?.role === 'Admin' || store.currentUser?.role === 'Yönetici';
   
@@ -409,6 +413,14 @@ export default function MachinesPage() {
 
   if (!store.currentUser) return null;
   
+  if (!store.dataLoaded.machines) {
+    return (
+        <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
+            <Loader2 className="h-8 w-8 animate-spin" />
+        </div>
+    );
+  }
+
   const sortedCategories = [...store.categories].sort((a,b) => a.name.localeCompare(b.name));
 
   return (

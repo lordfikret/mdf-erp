@@ -1,3 +1,4 @@
+
 'use client';
 
 import * as React from 'react';
@@ -77,12 +78,25 @@ type StoreState = {
   isFetchingProductionEntries: boolean;
   unreadAnnouncementsCount: number;
   unreadMessagesCount: number;
+  dataLoaded: {
+    machines: boolean;
+    malfunctions: boolean;
+    downtimes: boolean;
+    workOrders: boolean;
+    shipments: boolean;
+  };
 };
 
 type StoreActions = {
   login: (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
   hasPermission: (permission: Permission) => boolean;
+  // On-demand fetch actions
+  fetchMachines: () => Promise<void>;
+  fetchMalfunctions: () => Promise<void>;
+  fetchDowntimes: () => Promise<void>;
+  fetchWorkOrders: () => Promise<void>;
+  fetchShipments: () => Promise<void>;
   fetchAndSetProductionEntries: (filters: {
     date: DateRange | undefined;
     selectedCategory: string;
@@ -177,6 +191,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     isFetchingProductionEntries: false,
     unreadAnnouncementsCount: 0,
     unreadMessagesCount: 0,
+    dataLoaded: {
+        machines: false,
+        malfunctions: false,
+        downtimes: false,
+        workOrders: false,
+        shipments: false,
+    },
   });
   
   const messageListenersRef = React.useRef<Record<string, () => void>>({});
@@ -242,66 +263,48 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           }
           
           const [
-            loadedMalfunctions,
-            loadedDowntimes,
-            loadedWorkOrders,
-            loadedMachines,
             loadedUsers,
             loadedRoles,
             loadedDepartments,
             loadedHats,
             loadedCategories,
             loadedAnnouncements,
-            loadedShipments,
           ] = await Promise.all([
-            getItems<Malfunction>('malfunctions'),
-            getItems<Downtime>('downtimes'),
-            getItems<WorkOrder>('workOrders'),
-            getItems<Machine>('machines'),
             getItems<User>('users'),
             getItems<Role>('roles'),
             getItems<Department>('departments'),
             getItems<Hat>('hats'),
             getItems<Category>('categories'),
             getItems<Announcement>('announcements'),
-            getItems<Shipment>('shipments'),
           ]);
 
-          const migratedMachines: Machine[] = loadedMachines.map(machine => {
-              if (machine.outputTypes && (!machine.metricDefinitions || machine.metricDefinitions.length === 0)) {
-                  const newMetricDefinitions: MetricDefinition[] = machine.outputTypes.map((type, index) => ({
-                      name: type,
-                      type: 'number',
-                      role: index === 0 ? 'primary' : 'scrap'
-                  }));
-                  delete machine.outputTypes;
-                  return { ...machine, metricDefinitions: newMetricDefinitions };
-              }
-              return machine;
-          });
-
           const sortedAnnouncements = loadedAnnouncements.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-          const sortedShipments = loadedShipments.sort((a, b) => new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime());
           
-          const finalMachines = recalculateMachineStatuses(migratedMachines, loadedMalfunctions);
-
           setState(prevState => ({
             ...prevState,
             currentUser: userProfile,
             loggedInUserEmail: authUser.email,
-            malfunctions: loadedMalfunctions.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime()),
-            downtimes: loadedDowntimes.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime()),
-            workOrders: loadedWorkOrders,
-            productionEntries: [], // Production entries are now loaded on demand
-            machines: finalMachines,
             users: loadedUsers,
             roles: loadedRoles,
             departments: loadedDepartments.sort((a, b) => a.name.localeCompare(b.name)),
             hats: loadedHats.sort((a, b) => a.name.localeCompare(b.name)),
             categories: loadedCategories.sort((a, b) => a.name.localeCompare(b.name)),
             announcements: sortedAnnouncements,
-            shipments: sortedShipments,
             unreadAnnouncementsCount: calculateUnreadAnnouncements(sortedAnnouncements, userProfile),
+            // Reset data on login
+            malfunctions: [],
+            downtimes: [],
+            workOrders: [],
+            machines: [],
+            shipments: [],
+            productionEntries: [],
+            dataLoaded: {
+                machines: false,
+                malfunctions: false,
+                downtimes: false,
+                workOrders: false,
+                shipments: false,
+            },
           }));
 
         } else {
@@ -323,7 +326,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             shipments: [],
             unreadAnnouncementsCount: 0,
             unreadMessagesCount: 0,
-            messages: {}
+            messages: {},
+            dataLoaded: {
+                machines: false,
+                malfunctions: false,
+                downtimes: false,
+                workOrders: false,
+                shipments: false,
+            },
           }));
         }
       } catch (error) {
@@ -346,7 +356,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             shipments: [],
             unreadAnnouncementsCount: 0,
             unreadMessagesCount: 0,
-            messages: {}
+            messages: {},
+            dataLoaded: {
+                machines: false,
+                malfunctions: false,
+                downtimes: false,
+                workOrders: false,
+                shipments: false,
+            },
         }));
       } finally {
         setState(prevState => ({ ...prevState, isLoading: false }));
@@ -384,6 +401,76 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!userRole) return false;
 
       return userRole.permissions[permission] === true;
+    };
+
+    const fetchMachines = async () => {
+        if (state.dataLoaded.machines) return;
+        const loadedMachines = await getItems<Machine>('machines');
+         const migratedMachines: Machine[] = loadedMachines.map(machine => {
+            if (machine.outputTypes && (!machine.metricDefinitions || machine.metricDefinitions.length === 0)) {
+                const newMetricDefinitions: MetricDefinition[] = machine.outputTypes.map((type, index) => ({
+                    name: type,
+                    type: 'number',
+                    role: index === 0 ? 'primary' : 'scrap'
+                }));
+                delete machine.outputTypes;
+                return { ...machine, metricDefinitions: newMetricDefinitions };
+            }
+            return machine;
+        });
+        setState(prev => {
+            const finalMachines = recalculateMachineStatuses(migratedMachines, prev.malfunctions);
+            return {
+                ...prev,
+                machines: finalMachines,
+                dataLoaded: { ...prev.dataLoaded, machines: true },
+            };
+        });
+    };
+
+    const fetchMalfunctions = async () => {
+        if (state.dataLoaded.malfunctions) return;
+        const loadedMalfunctions = await getItems<Malfunction>('malfunctions');
+        setState(prev => {
+            const updatedMalfunctions = loadedMalfunctions.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
+            const finalMachines = recalculateMachineStatuses(prev.machines, updatedMalfunctions);
+            return {
+                ...prev,
+                malfunctions: updatedMalfunctions,
+                machines: finalMachines,
+                dataLoaded: { ...prev.dataLoaded, malfunctions: true },
+            };
+        });
+    };
+    
+    const fetchDowntimes = async () => {
+        if (state.dataLoaded.downtimes) return;
+        const loadedDowntimes = await getItems<Downtime>('downtimes');
+        setState(prev => ({
+            ...prev,
+            downtimes: loadedDowntimes.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime()),
+            dataLoaded: { ...prev.dataLoaded, downtimes: true },
+        }));
+    };
+
+    const fetchWorkOrders = async () => {
+        if (state.dataLoaded.workOrders) return;
+        const loadedWorkOrders = await getItems<WorkOrder>('workOrders');
+        setState(prev => ({
+            ...prev,
+            workOrders: loadedWorkOrders,
+            dataLoaded: { ...prev.dataLoaded, workOrders: true },
+        }));
+    };
+
+    const fetchShipments = async () => {
+        if (state.dataLoaded.shipments) return;
+        const loadedShipments = await getItems<Shipment>('shipments');
+        setState(prev => ({
+            ...prev,
+            shipments: loadedShipments.sort((a, b) => new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime()),
+            dataLoaded: { ...prev.dataLoaded, shipments: true },
+        }));
     };
 
     const fetchAndSetProductionEntries = async (filters: {
@@ -1184,6 +1271,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       login,
       logout,
       hasPermission,
+      fetchMachines,
+      fetchMalfunctions,
+      fetchDowntimes,
+      fetchWorkOrders,
+      fetchShipments,
       fetchAndSetProductionEntries,
       fetchRecentProductionEntries,
       addMalfunction,

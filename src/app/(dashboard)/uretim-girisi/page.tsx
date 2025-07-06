@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -69,7 +70,9 @@ export default function UretimGirisiPage() {
         currentUser,
         machines,
         workOrders,
-        fetchRecentProductionEntries
+        fetchRecentProductionEntries,
+        fetchMachines,
+        fetchWorkOrders,
     } = useStore();
     const { toast } = useToast();
     const [selectedMachine, setSelectedMachine] = React.useState("");
@@ -85,14 +88,11 @@ export default function UretimGirisiPage() {
 
     const canManage = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
     
-    // Fetch recent entries on mount
-    const fetchRecentEntriesRef = React.useRef(fetchRecentProductionEntries);
     React.useEffect(() => {
-        fetchRecentEntriesRef.current = fetchRecentProductionEntries;
-    });
-    React.useEffect(() => {
-        fetchRecentEntriesRef.current();
-    }, []);
+        fetchRecentProductionEntries();
+        fetchMachines();
+        fetchWorkOrders();
+    }, [fetchRecentProductionEntries, fetchMachines, fetchWorkOrders]);
 
     const availableMachines = React.useMemo(() => {
         if (!currentUser) return [];

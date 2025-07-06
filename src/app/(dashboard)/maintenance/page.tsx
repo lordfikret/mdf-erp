@@ -20,7 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, PlusCircle } from "lucide-react"
+import { MoreHorizontal, PlusCircle, Loader2 } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -86,8 +86,14 @@ const calculateDuration = (openDateStr: string, closeDateStr: string | null): st
 
 
 export default function MaintenancePage() {
-    const { malfunctions, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, machines, currentUser } = useStore();
+    const { malfunctions, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, machines, currentUser, dataLoaded, fetchMalfunctions, fetchMachines } = useStore();
     const { toast } = useToast();
+
+    React.useEffect(() => {
+        fetchMachines();
+        fetchMalfunctions();
+    }, [fetchMachines, fetchMalfunctions]);
+
     const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);
     const [isEditDialogOpen, setEditDialogOpen] = React.useState(false);
     const [selectedMachine, setSelectedMachine] = React.useState("all");
@@ -158,6 +164,14 @@ export default function MaintenancePage() {
         : malfunctions.filter((m) => m.machine === selectedMachine);
     
     const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))].sort(), [machines]);
+
+    if (!dataLoaded.machines || !dataLoaded.malfunctions) {
+        return (
+            <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
+                <Loader2 className="h-8 w-8 animate-spin" />
+            </div>
+        );
+    }
 
   return (
     <>

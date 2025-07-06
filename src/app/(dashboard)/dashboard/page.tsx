@@ -11,6 +11,7 @@ import {
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
+import { Loader2 } from "lucide-react"
 
 type MachineStatus = 'Aktif' | 'Arızalı' | 'Planlı Duruş';
 
@@ -36,7 +37,14 @@ const statusConfig: Record<MachineStatus, { color: string; textColor: string; la
 
 
 export default function DashboardPage() {
-  const { machines, malfunctions, downtimes, departments, hats, categories } = useStore();
+  const { machines, malfunctions, downtimes, departments, hats, categories, dataLoaded, fetchMachines, fetchMalfunctions, fetchDowntimes } = useStore();
+
+  React.useEffect(() => {
+    // Fetch all necessary data for the dashboard on mount
+    fetchMachines();
+    fetchMalfunctions();
+    fetchDowntimes();
+  }, [fetchMachines, fetchMalfunctions, fetchDowntimes]);
 
   const openMalfunctionsByMachine = React.useMemo(() => {
     const map = new Map<string, Malfunction[]>();
@@ -96,6 +104,14 @@ export default function DashboardPage() {
     
     return groups;
   }, [machines, departments, hats, categories]);
+
+  if (!dataLoaded.machines || !dataLoaded.malfunctions || !dataLoaded.downtimes) {
+    return (
+        <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
+            <Loader2 className="h-8 w-8 animate-spin" />
+        </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-8">

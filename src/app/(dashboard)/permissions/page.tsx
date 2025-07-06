@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -41,7 +42,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal } from "lucide-react"
+import { MoreHorizontal, Loader2 } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { useToast } from "@/hooks/use-toast"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -121,8 +122,14 @@ export default function PermissionsPage() {
     machines,
     updateRolePermissions,
     hasPermission,
+    dataLoaded,
+    fetchMachines,
   } = useStore();
   const { toast } = useToast();
+
+  React.useEffect(() => {
+    fetchMachines();
+  }, [fetchMachines]);
 
   const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))].sort(), [machines]);
   
@@ -383,7 +390,11 @@ export default function PermissionsPage() {
               </DialogHeader>
               <ScrollArea className="h-72 w-full rounded-md border">
                 <div className="p-4 space-y-2">
-                    {machineNameList.map(machine => (
+                    {!dataLoaded.machines ? (
+                        <div className="flex justify-center items-center py-4">
+                            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                        </div>
+                    ) : machineNameList.map(machine => (
                         <div key={machine} className="flex items-center space-x-2">
                             <Checkbox 
                                 id={`auth-${machine}`}
