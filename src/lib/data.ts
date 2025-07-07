@@ -83,6 +83,13 @@ export type WorkOrder = {
     status: "Devam Ediyor" | "Tamamlandı" | "Bekliyor";
     producedByDepartment?: Record<string, number>;
     scrapByDepartment?: Record<string, number>;
+    // New fields
+    siparisNumarasi?: string;
+    uretimBaslamaTarihi?: string;
+    uretimBitisTarihi?: string;
+    markalama?: string;
+    toplamSiparisAdedi?: number;
+    terminTarihi?: string;
 };
 
 export type ProductionEntry = {

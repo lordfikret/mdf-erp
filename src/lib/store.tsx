@@ -254,12 +254,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           await updateDoc(doc(db, "users", authUser.uid), { lastLogin: newLoginTime });
 
           // Fetch foundational data (user profile, roles)
-          const [userProfile, allRoles] = await Promise.all([
+          const [userProfile, allRoles, allUsers] = await Promise.all([
             getUserProfile(authUser.uid),
             getItems<Role>('roles'),
+            getItems<User>('users'),
           ]);
-
-          const allUsers = await getItems<User>('users');
 
           let finalUserProfile = userProfile;
           
@@ -422,7 +421,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const loadedWorkOrders = await getItems<WorkOrder>('workOrders');
         setState(prev => ({
             ...prev,
-            workOrders: loadedWorkOrders,
+            workOrders: loadedWorkOrders.sort((a, b) => {
+                if (a.status === 'Tamamlandı' && b.status !== 'Tamamlandı') return 1;
+                if (a.status !== 'Tamamlandı' && b.status === 'Tamamlandı') return -1;
+                return 0; // or sort by another field like date if needed
+            }),
             dataLoaded: { ...prev.dataLoaded, workOrders: true },
         }));
     };
