@@ -34,16 +34,16 @@ type NavLink = {
 
 const allLinks: NavLink[] = [
   {
-    name: "Gösterge Paneli",
-    href: "/dashboard",
-    icon: LayoutDashboard,
-    permission: 'view_dashboard',
-  },
-  {
     name: "Makineler",
     href: "/machines",
     icon: Cog,
     permission: 'view_machines',
+  },
+  {
+    name: "Gösterge Paneli",
+    href: "/dashboard",
+    icon: LayoutDashboard,
+    permission: 'view_dashboard',
   },
   {
     name: "İş Emirleri",
