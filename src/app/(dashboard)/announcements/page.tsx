@@ -23,12 +23,17 @@ import {
 } from "@/components/ui/dialog"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { Megaphone, PlusCircle, Trash2 } from "lucide-react"
+import { Megaphone, PlusCircle, Trash2, Loader2 } from "lucide-react"
 
 export default function AnnouncementsPage() {
-  const { announcements, addAnnouncement, deleteAnnouncement, currentUser, users, unreadAnnouncementsCount, markAnnouncementsAsRead } = useStore();
+  const { announcements, addAnnouncement, deleteAnnouncement, currentUser, users, unreadAnnouncementsCount, markAnnouncementsAsRead, fetchAnnouncements, fetchUsers, dataLoaded } = useStore();
   const [isDialogOpen, setDialogOpen] = React.useState(false);
   const [newAnnouncementText, setNewAnnouncementText] = React.useState("");
+
+  React.useEffect(() => {
+    fetchAnnouncements();
+    fetchUsers();
+  }, [fetchAnnouncements, fetchUsers]);
 
   React.useEffect(() => {
     if (unreadAnnouncementsCount > 0) {
@@ -45,6 +50,14 @@ export default function AnnouncementsPage() {
       setDialogOpen(false);
     }
   };
+
+  if (!dataLoaded.announcements || !dataLoaded.users) {
+    return (
+        <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
+            <Loader2 className="h-8 w-8 animate-spin" />
+        </div>
+    );
+  }
 
   return (
     <>

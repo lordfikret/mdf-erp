@@ -1,4 +1,3 @@
-
 "use client"
 
 import * as React from "react"
@@ -120,7 +119,10 @@ export default function MachinesPage() {
 
   React.useEffect(() => {
     store.fetchMachines();
-  }, [store.fetchMachines]);
+    store.fetchDepartments();
+    store.fetchHats();
+    store.fetchCategories();
+  }, [store.fetchMachines, store.fetchDepartments, store.fetchHats, store.fetchCategories]);
 
   const isAdminOrManager = store.currentUser?.role === 'Admin' || store.currentUser?.role === 'Yönetici';
   
@@ -413,7 +415,7 @@ export default function MachinesPage() {
 
   if (!store.currentUser) return null;
   
-  if (!store.dataLoaded.machines) {
+  if (!store.dataLoaded.machines || !store.dataLoaded.departments || !store.dataLoaded.hats || !store.dataLoaded.categories) {
     return (
         <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin" />
@@ -969,5 +971,3 @@ export default function MachinesPage() {
     </>
   )
 }
-
-    

@@ -1,4 +1,3 @@
-
 "use client"
 
 import * as React from "react"
@@ -14,20 +13,24 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { Send, MessageSquare } from "lucide-react"
+import { Send, MessageSquare, Loader2 } from "lucide-react"
 
 const getConversationId = (email1: string, email2: string) => {
     return [email1, email2].sort().join('--');
 };
 
 export default function MessagesPage() {
-    const { currentUser, users, messages, sendMessage, listenForMessages, cleanupListener, markConversationAsRead } = useStore();
+    const { currentUser, users, messages, sendMessage, listenForMessages, cleanupListener, markConversationAsRead, fetchUsers, dataLoaded } = useStore();
     
     // Using a ref to hold a stable reference to the function to avoid useEffect dependency loops.
     const markConversationAsReadRef = React.useRef(markConversationAsRead);
     React.useEffect(() => {
         markConversationAsReadRef.current = markConversationAsRead;
     });
+
+    React.useEffect(() => {
+      fetchUsers();
+    }, [fetchUsers]);
 
     const otherUsers = React.useMemo(() => {
         if (!currentUser) return [];
@@ -123,8 +126,12 @@ export default function MessagesPage() {
         }
     }, [usersWithLastMessage, selectedUser, users]);
 
-  if (!currentUser) {
-    return null; // Or a loading indicator
+  if (!currentUser || !dataLoaded.users) {
+    return (
+        <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
+            <Loader2 className="h-8 w-8 animate-spin" />
+        </div>
+    );
   }
 
   return (
@@ -243,5 +250,3 @@ export default function MessagesPage() {
     </div>
   )
 }
-
-    

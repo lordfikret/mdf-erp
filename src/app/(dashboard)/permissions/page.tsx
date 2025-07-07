@@ -1,4 +1,3 @@
-
 "use client"
 
 import * as React from "react"
@@ -124,12 +123,16 @@ export default function PermissionsPage() {
     hasPermission,
     dataLoaded,
     fetchMachines,
+    fetchUsers,
+    fetchRoles,
   } = useStore();
   const { toast } = useToast();
 
   React.useEffect(() => {
+    fetchUsers();
+    fetchRoles();
     fetchMachines();
-  }, [fetchMachines]);
+  }, [fetchUsers, fetchRoles, fetchMachines]);
 
   const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))].sort(), [machines]);
   
@@ -263,8 +266,12 @@ export default function PermissionsPage() {
     toast({ title: "Başarılı", description: "Kullanıcı bilgileri güncellendi." });
   };
 
-  if (!currentUser) {
-      return <div>Yükleniyor...</div>;
+  if (!currentUser || !dataLoaded.users || !dataLoaded.roles || !dataLoaded.machines) {
+    return (
+        <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
+            <Loader2 className="h-8 w-8 animate-spin" />
+        </div>
+    );
   }
   
   const sortedRoles = [...roles].sort((a, b) => a.id.localeCompare(b.id));
@@ -554,5 +561,3 @@ export default function PermissionsPage() {
     </>
   )
 }
-
-    
