@@ -253,11 +253,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const newLoginTime = new Date().toLocaleString('tr-TR');
           await updateDoc(doc(db, "users", authUser.uid), { lastLogin: newLoginTime });
 
-          let userProfile = await getUserProfile(authUser.uid);
+          // Fetch foundational data (user profile, roles, users)
+          const [userProfile, allRoles, allUsers] = await Promise.all([
+            getUserProfile(authUser.uid),
+            getItems<Role>('roles'),
+            getItems<User>('users')
+          ]);
+
+          let finalUserProfile = userProfile;
           
-          if (!userProfile) {
-              const allUsersInDb = await getItems<User>('users');
-              const isFirstUserEver = allUsersInDb.length === 0;
+          if (!finalUserProfile) {
+              const isFirstUserEver = allUsers.length === 0;
               const email = authUser.email!;
               const nameParts = email.split('@')[0].split('.');
               const name = nameParts.map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(' ');
@@ -273,15 +279,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               };
               
               await createUserProfile(authUser.uid, newUserProfileData);
-              userProfile = await getUserProfile(authUser.uid);
+              finalUserProfile = await getUserProfile(authUser.uid);
           } else {
-             userProfile.lastLogin = newLoginTime;
+             finalUserProfile.lastLogin = newLoginTime;
           }
           
           setState(prevState => ({
             ...prevState,
-            currentUser: userProfile,
+            currentUser: finalUserProfile,
             loggedInUserEmail: authUser.email,
+            roles: allRoles,
+            users: allUsers,
+            dataLoaded: {
+              ...prevState.dataLoaded,
+              users: true,
+              roles: true,
+            }
           }));
 
         } else {
@@ -1335,5 +1348,3 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
-
-    

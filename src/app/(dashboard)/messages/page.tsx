@@ -20,17 +20,13 @@ const getConversationId = (email1: string, email2: string) => {
 };
 
 export default function MessagesPage() {
-    const { currentUser, users, messages, sendMessage, listenForMessages, cleanupListener, markConversationAsRead, fetchUsers, dataLoaded } = useStore();
+    const { currentUser, users, messages, sendMessage, listenForMessages, cleanupListener, markConversationAsRead, dataLoaded } = useStore();
     
     // Using a ref to hold a stable reference to the function to avoid useEffect dependency loops.
     const markConversationAsReadRef = React.useRef(markConversationAsRead);
     React.useEffect(() => {
         markConversationAsReadRef.current = markConversationAsRead;
     });
-
-    React.useEffect(() => {
-      fetchUsers();
-    }, [fetchUsers]);
 
     const otherUsers = React.useMemo(() => {
         if (!currentUser) return [];

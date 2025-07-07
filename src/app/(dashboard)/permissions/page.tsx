@@ -123,16 +123,12 @@ export default function PermissionsPage() {
     hasPermission,
     dataLoaded,
     fetchMachines,
-    fetchUsers,
-    fetchRoles,
   } = useStore();
   const { toast } = useToast();
 
   React.useEffect(() => {
-    fetchUsers();
-    fetchRoles();
     fetchMachines();
-  }, [fetchUsers, fetchRoles, fetchMachines]);
+  }, [fetchMachines]);
 
   const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))].sort(), [machines]);
   

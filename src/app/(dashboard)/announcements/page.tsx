@@ -26,14 +26,13 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Megaphone, PlusCircle, Trash2, Loader2 } from "lucide-react"
 
 export default function AnnouncementsPage() {
-  const { announcements, addAnnouncement, deleteAnnouncement, currentUser, users, unreadAnnouncementsCount, markAnnouncementsAsRead, fetchAnnouncements, fetchUsers, dataLoaded } = useStore();
+  const { announcements, addAnnouncement, deleteAnnouncement, currentUser, users, unreadAnnouncementsCount, markAnnouncementsAsRead, fetchAnnouncements, dataLoaded } = useStore();
   const [isDialogOpen, setDialogOpen] = React.useState(false);
   const [newAnnouncementText, setNewAnnouncementText] = React.useState("");
 
   React.useEffect(() => {
     fetchAnnouncements();
-    fetchUsers();
-  }, [fetchAnnouncements, fetchUsers]);
+  }, [fetchAnnouncements]);
 
   React.useEffect(() => {
     if (unreadAnnouncementsCount > 0) {
