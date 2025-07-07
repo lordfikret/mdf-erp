@@ -264,10 +264,8 @@ export default function WorkOrdersPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-[150px]">İş Emri No</TableHead>
-                  <TableHead>Sipariş No</TableHead>
                   <TableHead>Hat</TableHead>
                   <TableHead className="w-[300px]">İlerleme</TableHead>
-                  <TableHead>Termin Tarihi</TableHead>
                   <TableHead>Durum</TableHead>
                   <TableHead className="text-right">
                     <span className="sr-only">Eylemler</span>
@@ -296,7 +294,6 @@ export default function WorkOrdersPage() {
                                 {order.id_custom}
                                 </div>
                             </TableCell>
-                            <TableCell>{order.siparisNumarasi || '—'}</TableCell>
                             <TableCell>{order.hat}</TableCell>
                             <TableCell>
                             <div className="flex items-center gap-4">
@@ -304,7 +301,6 @@ export default function WorkOrdersPage() {
                                 <div className="w-2/5 text-right text-sm text-muted-foreground">{order.produced.toLocaleString()} / {totalTarget.toLocaleString()}</div>
                             </div>
                             </TableCell>
-                            <TableCell>{order.terminTarihi || '—'}</TableCell>
                             <TableCell>
                             <Badge
                                 variant={order.status === "Bekliyor" ? "outline" : "default"}
@@ -373,16 +369,22 @@ export default function WorkOrdersPage() {
                         </TableRow>
                         <CollapsibleContent asChild>
                             <TableRow className="bg-muted/50 hover:bg-muted/50">
-                                <TableCell colSpan={7} className="p-0">
+                                <TableCell colSpan={5} className="p-0">
                                     <div className="p-4 space-y-4">
                                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-                                            <div><span className="font-semibold text-muted-foreground">Açıklama:</span> {order.description || '—'}</div>
-                                            <div><span className="font-semibold text-muted-foreground">Markalama:</span> {order.markalama || '—'}</div>
+                                            <div><span className="font-semibold text-muted-foreground">Sipariş No:</span> {order.siparisNumarasi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Toplam Sipariş:</span> {order.toplamSiparisAdedi?.toLocaleString() || '—'}</div>
+                                            <div><span className="font-semibold text-muted-foreground">Markalama:</span> {order.markalama || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Hurda:</span> {order.scrap.toLocaleString()}</div>
                                             <div><span className="font-semibold text-muted-foreground">Başlama Tarihi:</span> {order.uretimBaslamaTarihi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Bitiş Tarihi:</span> {order.uretimBitisTarihi || '—'}</div>
+                                            <div><span className="font-semibold text-muted-foreground">Termin Tarihi:</span> {order.terminTarihi || '—'}</div>
                                         </div>
+                                        {order.description && (
+                                            <div className="text-sm pt-2">
+                                                <span className="font-semibold text-muted-foreground">Ek Açıklamalar:</span> {order.description}
+                                            </div>
+                                        )}
                                         <div>
                                             <h4 className="font-semibold text-sm mb-2">Bölüm İlerlemeleri</h4>
                                             {deptsInHat.length > 0 ? (
