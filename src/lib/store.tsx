@@ -35,7 +35,7 @@ import {
   setupDefaultRolesIfNeeded,
 } from '@/lib/firebase/firestore';
 import { auth, db } from './firebase/config';
-import { collection, doc, writeBatch, query, orderBy, onSnapshot, updateDoc, getDocs, where, limit } from 'firebase/firestore';
+import { collection, doc, writeBatch, query, orderBy, onSnapshot, updateDoc, getDocs, where, limit, getDoc } from 'firebase/firestore';
 import { parseTurkishDate } from './utils';
 import { type Permission } from './permissions';
 import { type DateRange } from 'react-day-picker';
@@ -124,14 +124,14 @@ type StoreActions = {
   updateDowntimeStatus: (id: string, status: 'Açık' | 'Kapalı') => Promise<void>;
   deleteDowntime: (downtimeId: string) => Promise<void>;
   addWorkOrder: (newOrderData: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status'>) => Promise<void>;
-  updateWorkOrderStatus: (orderId: string, status: WorkOrder['status']) => Promise<void>;
+  updateWorkOrderStatus: (order: WorkOrder, status: WorkOrder['status']) => Promise<void>;
   deleteWorkOrder: (orderId: string) => Promise<{ success: boolean; error?: string }>;
   addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => Promise<void>;
   updateProductionEntry: (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => Promise<void>;
   deleteProductionEntry: (entryId: string) => Promise<void>;
   addMachine: (newMachineData: Omit<Machine, 'id' | 'status'>) => Promise<void>;
   updateMachine: (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => Promise<void>;
-  deleteMachine: (machineId: string) => Promise<void>;
+  deleteMachine: (machineId: string) => Promise<{ success: boolean; error?: string }>;
   copyMachine: (originalMachineId: string, newMachineName: string) => Promise<{ success: boolean; error?: string }>;
   addUser: (newUserData: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => Promise<{ success: boolean; error?: string }>;
   updateUser: (uid: string, updatedData: { name: string; role: User['role'] }) => Promise<void>;
@@ -253,12 +253,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const newLoginTime = new Date().toLocaleString('tr-TR');
           await updateDoc(doc(db, "users", authUser.uid), { lastLogin: newLoginTime });
 
-          // Fetch foundational data (user profile, roles, users)
-          const [userProfile, allRoles, allUsers] = await Promise.all([
+          // Fetch foundational data (user profile, roles)
+          const [userProfile, allRoles] = await Promise.all([
             getUserProfile(authUser.uid),
             getItems<Role>('roles'),
-            getItems<User>('users')
           ]);
+
+          const allUsers = state.users.length > 0 ? state.users : await getItems<User>('users');
 
           let finalUserProfile = userProfile;
           
@@ -346,7 +347,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [state.users]); // dependency on users to avoid re-fetching if already there
 
   const actions = React.useMemo(() => {
     const login = async (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => {
@@ -639,20 +640,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setState(prev => ({ ...prev, workOrders: [newOrder, ...prev.workOrders] }));
     };
   
-    const updateWorkOrderStatus = async (orderId: string, status: WorkOrder['status']) => {
-        const order = state.workOrders.find(o => o.id === orderId);
+    const updateWorkOrderStatus = async (order: WorkOrder, status: WorkOrder['status']) => {
         if (!order) return;
         
         const updates: Partial<WorkOrder> = { status };
-        if (status === 'Tamamlandı' && order.produced < order.target) {
-          updates.produced = order.target;
-        }
-        if (status === 'Devam Ediyor' && order.produced >= order.target) {
-          updates.produced = order.target > 0 ? order.target - 1 : 0;
+
+        if (status === 'Tamamlandı') {
+            const deptsInHat = state.departments.filter(d => d.hat === order.hat).length;
+            const totalTarget = order.target * (deptsInHat > 0 ? deptsInHat : 1);
+            if (order.produced < totalTarget) {
+                updates.produced = totalTarget;
+            }
         }
         
-        await updateItem('workOrders', orderId, updates);
-        setState(prev => ({ ...prev, workOrders: prev.workOrders.map(o => o.id === orderId ? { ...o, ...updates } as WorkOrder : o) }));
+        await updateItem('workOrders', order.id, updates);
+        setState(prev => ({ ...prev, workOrders: prev.workOrders.map(o => o.id === order.id ? { ...o, ...updates } as WorkOrder : o) }));
     };
 
     const deleteWorkOrder = async (orderId: string): Promise<{ success: boolean; error?: string }> => {
@@ -724,29 +726,32 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             const { producedToAdd, scrapToAdd } = processProductionData(machine, data.metrics);
 
             if (producedToAdd > 0 || scrapToAdd > 0) {
-            const newProduced = workOrderToUpdate.produced + producedToAdd;
-            const newScrap = workOrderToUpdate.scrap + scrapToAdd;
-            
-            let newStatus = workOrderToUpdate.status;
-            if (newStatus === 'Bekliyor') newStatus = 'Devam Ediyor';
-            if (newStatus !== 'Tamamlandı' && workOrderToUpdate.target > 0 && newProduced >= workOrderToUpdate.target) {
-                newStatus = 'Tamamlandı';
-            }
+              const newProduced = workOrderToUpdate.produced + producedToAdd;
+              const newScrap = workOrderToUpdate.scrap + scrapToAdd;
+              
+              const deptsInHat = state.departments.filter(d => d.hat === workOrderToUpdate.hat).length;
+              const totalTarget = workOrderToUpdate.target * (deptsInHat > 0 ? deptsInHat : 1);
+              
+              let newStatus = workOrderToUpdate.status;
+              if (newStatus === 'Bekliyor') newStatus = 'Devam Ediyor';
+              if (newStatus !== 'Tamamlandı' && totalTarget > 0 && newProduced >= totalTarget) {
+                  newStatus = 'Tamamlandı';
+              }
 
-            const workOrderUpdates = {
-                produced: newProduced,
-                scrap: newScrap,
-                status: newStatus,
-            };
-            
-            await updateItem('workOrders', workOrderToUpdate.id, workOrderUpdates);
+              const workOrderUpdates = {
+                  produced: newProduced,
+                  scrap: newScrap,
+                  status: newStatus,
+              };
+              
+              await updateItem('workOrders', workOrderToUpdate.id, workOrderUpdates);
 
-            setState(prev => ({
-                ...prev,
-                workOrders: prev.workOrders.map(order => 
-                    order.id === workOrderToUpdate.id ? { ...order, ...workOrderUpdates } : order
-                )
-            }));
+              setState(prev => ({
+                  ...prev,
+                  workOrders: prev.workOrders.map(order => 
+                      order.id === workOrderToUpdate.id ? { ...order, ...workOrderUpdates } : order
+                  )
+              }));
             }
         }
     };
@@ -790,10 +795,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 const finalProduced = workOrderToUpdate.produced + producedDiff;
                 const finalScrap = workOrderToUpdate.scrap + scrapDiff;
     
+                const deptsInHat = state.departments.filter(d => d.hat === workOrderToUpdate.hat).length;
+                const totalTarget = workOrderToUpdate.target * (deptsInHat > 0 ? deptsInHat : 1);
+                
                 let newStatus = workOrderToUpdate.status;
-                if (newStatus !== 'Tamamlandı' && workOrderToUpdate.target > 0 && finalProduced >= workOrderToUpdate.target) {
+                if (newStatus !== 'Tamamlandı' && totalTarget > 0 && finalProduced >= totalTarget) {
                     newStatus = 'Tamamlandı';
-                } else if (newStatus === 'Tamamlandı' && finalProduced < workOrderToUpdate.target) {
+                } else if (newStatus === 'Tamamlandı' && finalProduced < totalTarget) {
                     newStatus = 'Devam Ediyor';
                 }
     
@@ -849,9 +857,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             const workOrderRef = doc(db, "workOrders", workOrderToUpdate.id);
             const newProduced = Math.max(0, workOrderToUpdate.produced - producedToSubtract);
             const newScrap = Math.max(0, workOrderToUpdate.scrap - scrapToSubtract);
+            
+            const deptsInHat = state.departments.filter(d => d.hat === workOrderToUpdate.hat).length;
+            const totalTarget = workOrderToUpdate.target * (deptsInHat > 0 ? deptsInHat : 1);
     
             let newStatus = workOrderToUpdate.status;
-            if (newStatus === 'Tamamlandı' && newProduced < workOrderToUpdate.target) {
+            if (newStatus === 'Tamamlandı' && newProduced < totalTarget) {
                 newStatus = 'Devam Ediyor';
             }
     
@@ -900,9 +911,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setState(prev => ({ ...prev, machines: prev.machines.map(m => m.id === machineId ? { ...m, ...updates } as Machine : m) }));
     };
   
-    const deleteMachine = async (machineId: string) => {
-        await deleteItem('machines', machineId);
-        setState(prev => ({ ...prev, machines: prev.machines.filter(m => m.id !== machineId) }));
+    const deleteMachine = async (machineId: string): Promise<{ success: boolean; error?: string }> => {
+        try {
+            await deleteItem('machines', machineId);
+            setState(prev => ({ ...prev, machines: prev.machines.filter(m => m.id !== machineId) }));
+            return { success: true };
+        } catch (error: any) {
+            return { success: false, error: "Makine silinirken bir hata oluştu." };
+        }
     };
 
     const copyMachine = async (originalMachineId: string, newMachineName: string): Promise<{ success: boolean; error?: string }> => {
@@ -1052,19 +1068,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   
     const deleteHat = async (hatId: string) => {
-      const hatToDelete = state.hats.find(h => h.id === hatId);
-      if (hatToDelete) {
-          const deptsInHat = state.departments.filter(d => d.hat === hatToDelete.name);
-          if (deptsInHat.length > 0) {
-              const machinesInDepts = state.machines.filter(m => deptsInHat.some(d => d.name === m.department));
-              if (machinesInDepts.length > 0) {
-                  return { success: false, error: "Bu hatta bağlı makineler bulunduğu için silinemez." };
-              }
-          }
-      }
-      await deleteItem('hats', hatId);
-      setState(prev => ({ ...prev, hats: prev.hats.filter(h => h.id !== hatId) }));
-      return { success: true };
+        const hatToDelete = state.hats.find(h => h.id === hatId);
+        if (hatToDelete) {
+            const deptsInHat = state.departments.filter(d => d.hat === hatToDelete.name);
+            if (deptsInHat.length > 0) {
+                const machinesInDepts = state.machines.filter(m => deptsInHat.some(d => d.name === m.department));
+                if (machinesInDepts.length > 0) {
+                    return { success: false, error: "Bu hatta bağlı makineler bulunduğu için silinemez." };
+                }
+            }
+        }
+        await deleteItem('hats', hatId);
+        setState(prev => ({ ...prev, hats: prev.hats.filter(h => h.id !== hatId) }));
+        return { success: true };
     };
   
     const addDepartment = async (data: Omit<Department, 'id'>) => {
@@ -1073,16 +1089,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   
     const deleteDepartment = async (departmentId: string) => {
-      const departmentToDelete = state.departments.find(d => d.id === departmentId);
-      if (departmentToDelete) {
-          const machinesInDept = state.machines.filter(m => m.department === departmentToDelete.name);
-          if (machinesInDept.length > 0) {
-              return { success: false, error: "Bu bölüme bağlı makineler bulunduğu için silinemez." };
-          }
-      }
-      await deleteItem('departments', departmentId);
-      setState(prev => ({ ...prev, departments: prev.departments.filter(d => d.id !== departmentId) }));
-      return { success: true };
+        const departmentToDelete = state.departments.find(d => d.id === departmentId);
+        if (departmentToDelete) {
+            const machinesInDept = state.machines.filter(m => m.department === departmentToDelete.name);
+            if (machinesInDept.length > 0) {
+                return { success: false, error: "Bu bölüme bağlı makineler bulunduğu için silinemez." };
+            }
+        }
+        await deleteItem('departments', departmentId);
+        setState(prev => ({ ...prev, departments: prev.departments.filter(d => d.id !== departmentId) }));
+        return { success: true };
     };
     
     const addAnnouncement = async (text: string) => {

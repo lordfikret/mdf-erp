@@ -75,7 +75,7 @@ export type Downtime = {
 export type WorkOrder = { 
     id: string; 
     id_custom: string;
-    department: string; 
+    hat: string; 
     description: string; 
     target: number; 
     produced: number; 
