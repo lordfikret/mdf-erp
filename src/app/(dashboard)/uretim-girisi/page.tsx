@@ -70,6 +70,7 @@ export default function UretimGirisiPage() {
         currentUser,
         machines,
         workOrders,
+        departments,
         dataLoaded,
         fetchRecentProductionEntries,
         fetchMachines,
@@ -116,11 +117,14 @@ export default function UretimGirisiPage() {
     }, [machines, selectedMachine]);
     
     const activeWorkOrdersForMachine = React.useMemo(() => {
-        if (!selectedMachineObject) return [];
+        if (!selectedMachineObject || !departments.length || !workOrders.length) return [];
+        const machineDept = departments.find(d => d.name === selectedMachineObject.department);
+        if (!machineDept) return [];
+
         return workOrders.filter(wo => 
-            wo.department === selectedMachineObject.department && (wo.status === 'Devam Ediyor' || wo.status === 'Bekliyor')
+            wo.hat === machineDept.hat && (wo.status === 'Devam Ediyor' || wo.status === 'Bekliyor')
         );
-    }, [selectedMachineObject, workOrders]);
+    }, [selectedMachineObject, workOrders, departments]);
 
     React.useEffect(() => {
         setMetricValues({});
@@ -226,7 +230,7 @@ export default function UretimGirisiPage() {
         });
     };
 
-    if (!currentUser || !dataLoaded.machines || !dataLoaded.workOrders) {
+    if (!dataLoaded.machines || !dataLoaded.workOrders || !dataLoaded.departments) {
          return (
             <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin" />
@@ -281,11 +285,16 @@ export default function UretimGirisiPage() {
                                   <SelectValue placeholder={!selectedMachine ? "Önce Makine Seçin" : activeWorkOrdersForMachine.length === 0 ? "Aktif İş Emri Yok" : "İş Emri Seçin"} />
                               </SelectTrigger>
                               <SelectContent>
-                                  {activeWorkOrdersForMachine.map((order) => (
-                                      <SelectItem key={order.id} value={order.id}>
-                                          {order.id_custom} - {order.description} ({order.produced.toLocaleString()}/{order.target.toLocaleString()})
-                                      </SelectItem>
-                                  ))}
+                                  {activeWorkOrdersForMachine.map((order) => {
+                                      const deptsInHat = departments.filter(d => d.hat === order.hat);
+                                      const numDepts = deptsInHat.length > 0 ? deptsInHat.length : 1;
+                                      const totalTarget = order.target * numDepts;
+                                      return (
+                                        <SelectItem key={order.id} value={order.id}>
+                                            {order.id_custom} - {order.description} ({order.produced.toLocaleString()}/{totalTarget.toLocaleString()})
+                                        </SelectItem>
+                                      )
+                                  })}
                               </SelectContent>
                           </Select>
                       </div>
@@ -457,5 +466,3 @@ export default function UretimGirisiPage() {
     </>
   )
 }
-
-    
