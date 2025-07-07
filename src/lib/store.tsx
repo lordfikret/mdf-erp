@@ -123,8 +123,8 @@ type StoreActions = {
   addDowntime: (newDowntimeData: Omit<Downtime, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => Promise<void>;
   updateDowntimeStatus: (id: string, status: 'Açık' | 'Kapalı') => Promise<void>;
   deleteDowntime: (downtimeId: string) => Promise<void>;
-  addWorkOrder: (newOrderData: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status'>) => Promise<void>;
-  updateWorkOrderStatus: (order: WorkOrder, status: WorkOrder['status']) => Promise<void>;
+  addWorkOrder: (newOrderData: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status' | 'producedByDepartment' | 'scrapByDepartment'>) => Promise<void>;
+  updateWorkOrderStatus: (orderId: string, status: WorkOrder['status']) => Promise<void>;
   deleteWorkOrder: (orderId: string) => Promise<{ success: boolean; error?: string }>;
   addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => Promise<void>;
   updateProductionEntry: (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => Promise<void>;
@@ -259,7 +259,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             getItems<Role>('roles'),
           ]);
 
-          const allUsers = state.users.length > 0 ? state.users : await getItems<User>('users');
+          const allUsers = await getItems<User>('users');
 
           let finalUserProfile = userProfile;
           
@@ -347,7 +347,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
 
     return () => unsubscribe();
-  }, [state.users]); // dependency on users to avoid re-fetching if already there
+  }, []);
 
   const actions = React.useMemo(() => {
     const login = async (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => {
@@ -629,32 +629,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }));
     };
     
-    const addWorkOrder = async (data: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status'>) => {
+    const addWorkOrder = async (data: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status' | 'producedByDepartment' | 'scrapByDepartment'>) => {
       const newOrderData = {
         ...data,
         produced: 0,
         scrap: 0,
         status: 'Bekliyor' as 'Bekliyor',
+        producedByDepartment: {},
+        scrapByDepartment: {},
       };
       const newOrder = await addItem<WorkOrder>('workOrders', newOrderData);
       setState(prev => ({ ...prev, workOrders: [newOrder, ...prev.workOrders] }));
     };
   
-    const updateWorkOrderStatus = async (order: WorkOrder, status: WorkOrder['status']) => {
-        if (!order) return;
+    const updateWorkOrderStatus = async (orderId: string, status: WorkOrder['status']) => {
+        if (!orderId) return;
         
         const updates: Partial<WorkOrder> = { status };
-
-        if (status === 'Tamamlandı') {
-            const deptsInHat = state.departments.filter(d => d.hat === order.hat).length;
-            const totalTarget = order.target * (deptsInHat > 0 ? deptsInHat : 1);
-            if (order.produced < totalTarget) {
-                updates.produced = totalTarget;
-            }
-        }
         
-        await updateItem('workOrders', order.id, updates);
-        setState(prev => ({ ...prev, workOrders: prev.workOrders.map(o => o.id === order.id ? { ...o, ...updates } as WorkOrder : o) }));
+        await updateItem('workOrders', orderId, updates);
+        setState(prev => ({ ...prev, workOrders: prev.workOrders.map(o => o.id === orderId ? { ...o, ...updates } as WorkOrder : o) }));
     };
 
     const deleteWorkOrder = async (orderId: string): Promise<{ success: boolean; error?: string }> => {
@@ -726,8 +720,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             const { producedToAdd, scrapToAdd } = processProductionData(machine, data.metrics);
 
             if (producedToAdd > 0 || scrapToAdd > 0) {
+              const departmentName = department.name;
               const newProduced = workOrderToUpdate.produced + producedToAdd;
               const newScrap = workOrderToUpdate.scrap + scrapToAdd;
+
+              const newProducedByDept = {
+                  ...(workOrderToUpdate.producedByDepartment || {}),
+                  [departmentName]: (workOrderToUpdate.producedByDepartment?.[departmentName] || 0) + producedToAdd,
+              };
+              const newScrapByDept = {
+                  ...(workOrderToUpdate.scrapByDepartment || {}),
+                  [departmentName]: (workOrderToUpdate.scrapByDepartment?.[departmentName] || 0) + scrapToAdd,
+              };
               
               const deptsInHat = state.departments.filter(d => d.hat === workOrderToUpdate.hat).length;
               const totalTarget = workOrderToUpdate.target * (deptsInHat > 0 ? deptsInHat : 1);
@@ -742,6 +746,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                   produced: newProduced,
                   scrap: newScrap,
                   status: newStatus,
+                  producedByDepartment: newProducedByDept,
+                  scrapByDepartment: newScrapByDept,
               };
               
               await updateItem('workOrders', workOrderToUpdate.id, workOrderUpdates);
@@ -791,9 +797,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             const workOrderToUpdate = state.workOrders.find(o => o.id === entryToUpdate!.workOrderId);
 
             if (workOrderToUpdate) {
+                const departmentName = entryToUpdate.department;
                 const workOrderRef = doc(db, "workOrders", workOrderToUpdate.id);
                 const finalProduced = workOrderToUpdate.produced + producedDiff;
                 const finalScrap = workOrderToUpdate.scrap + scrapDiff;
+
+                const finalProducedByDept = {
+                    ...(workOrderToUpdate.producedByDepartment || {}),
+                    [departmentName]: (workOrderToUpdate.producedByDepartment?.[departmentName] || 0) + producedDiff,
+                };
+                const finalScrapByDept = {
+                    ...(workOrderToUpdate.scrapByDepartment || {}),
+                    [departmentName]: (workOrderToUpdate.scrapByDepartment?.[departmentName] || 0) + scrapDiff,
+                };
     
                 const deptsInHat = state.departments.filter(d => d.hat === workOrderToUpdate.hat).length;
                 const totalTarget = workOrderToUpdate.target * (deptsInHat > 0 ? deptsInHat : 1);
@@ -809,6 +825,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     produced: finalProduced,
                     scrap: finalScrap,
                     status: newStatus,
+                    producedByDepartment: finalProducedByDept,
+                    scrapByDepartment: finalScrapByDept,
                 };
                 batch.update(workOrderRef, workOrderUpdates);
                 updatedWorkOrderInState = { ...workOrderToUpdate, ...workOrderUpdates };
@@ -854,9 +872,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const workOrderToUpdate = state.workOrders.find(o => o.id === entryToDelete!.workOrderId);
 
         if (workOrderToUpdate) {
+            const departmentName = entryToDelete.department;
             const workOrderRef = doc(db, "workOrders", workOrderToUpdate.id);
             const newProduced = Math.max(0, workOrderToUpdate.produced - producedToSubtract);
             const newScrap = Math.max(0, workOrderToUpdate.scrap - scrapToSubtract);
+
+            const newProducedByDept = {
+                ...(workOrderToUpdate.producedByDepartment || {}),
+                [departmentName]: Math.max(0, (workOrderToUpdate.producedByDepartment?.[departmentName] || 0) - producedToSubtract),
+            };
+            const newScrapByDept = {
+                ...(workOrderToUpdate.scrapByDepartment || {}),
+                [departmentName]: Math.max(0, (workOrderToUpdate.scrapByDepartment?.[departmentName] || 0) - scrapToSubtract),
+            };
             
             const deptsInHat = state.departments.filter(d => d.hat === workOrderToUpdate.hat).length;
             const totalTarget = workOrderToUpdate.target * (deptsInHat > 0 ? deptsInHat : 1);
@@ -870,6 +898,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 produced: newProduced,
                 scrap: newScrap,
                 status: newStatus,
+                producedByDepartment: newProducedByDept,
+                scrapByDepartment: newScrapByDept,
             };
             batch.update(workOrderRef, workOrderUpdates);
             updatedWorkOrderInState = { ...workOrderToUpdate, ...workOrderUpdates };
@@ -1257,7 +1287,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             if (!(currentUser.role === 'Admin' || currentUser.role === 'Yönetici')) return;
             
             updates = {
-                status: decision, 
+                status: decision === 'Onaylandı' ? 'Onaylandı' : 'Reddedildi', 
                 qcNotes: `${shipment.qcNotes || ''}\n\nYönetici Kararı (${decision}): ${notes}`.trim(),
             };
             if (decision === 'Onaylandı') {

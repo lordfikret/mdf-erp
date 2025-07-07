@@ -20,7 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, PlusCircle, Trash2, Loader2 } from "lucide-react"
+import { MoreHorizontal, PlusCircle, Trash2, Loader2, ChevronDown } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -51,6 +51,8 @@ import { Progress } from "@/components/ui/progress"
 import { cn } from "@/lib/utils"
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+
 
 const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefinitions'][0], value: string, onChange: (value: string) => void }) => {
     switch (metric.type) {
@@ -66,21 +68,22 @@ const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefin
 
 export default function WorkOrdersPage() {
     const { 
-        workOrders, addWorkOrder, addProductionEntry, updateWorkOrderStatus, deleteWorkOrder, currentUser, 
-        machines, departments, hats, categories, dataLoaded, fetchWorkOrders, fetchMachines, fetchDepartments, fetchHats,
-        hasPermission
+        workOrders, addWorkOrder, addProductionEntry, updateWorkOrderStatus, deleteWorkOrder,
+        departments, hats, machines, hasPermission, dataLoaded,
+        fetchWorkOrders, fetchMachines, fetchDepartments, fetchHats,
     } = useStore();
     const { toast } = useToast();
     
     React.useEffect(() => {
-        fetchMachines();
         fetchWorkOrders();
+        fetchMachines();
         fetchDepartments();
         fetchHats();
-    }, [fetchMachines, fetchWorkOrders, fetchDepartments, fetchHats]);
+    }, [fetchWorkOrders, fetchMachines, fetchDepartments, fetchHats]);
 
     const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);
     const [isEnterCountDialogOpen, setEnterCountDialogOpen] = React.useState(false);
+    const [openWorkOrderId, setOpenWorkOrderId] = React.useState<string | null>(null);
     
     // State for count entry
     const [selectedOrder, setSelectedOrder] = React.useState<WorkOrder | null>(null);
@@ -175,8 +178,8 @@ export default function WorkOrdersPage() {
         setNewOrderDescription("");
     };
 
-    const handleCloseOrder = async (order: WorkOrder) => {
-        await updateWorkOrderStatus(order, 'Tamamlandı');
+    const handleCloseOrder = async (orderId: string) => {
+        await updateWorkOrderStatus(orderId, 'Tamamlandı');
     };
     
     const handleReopenOrder = async (orderId: string) => {
@@ -236,103 +239,145 @@ export default function WorkOrdersPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>İş Emri No</TableHead>
+                  <TableHead className="w-[150px]">İş Emri No</TableHead>
                   <TableHead>Hat</TableHead>
                   <TableHead>Açıklama</TableHead>
                   <TableHead className="w-[300px]">İlerleme</TableHead>
                   <TableHead>Hurda</TableHead>
                   <TableHead>Durum</TableHead>
-                  <TableHead>
+                  <TableHead className="text-right">
                     <span className="sr-only">Eylemler</span>
                   </TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
                 {workOrders.map((order) => {
                   const deptsInHat = departments.filter(d => d.hat === order.hat);
                   const numDepts = deptsInHat.length > 0 ? deptsInHat.length : 1;
                   const totalTarget = order.target * numDepts;
                   const progress = totalTarget > 0 ? (order.produced / totalTarget) * 100 : 0;
+                  const isOpen = openWorkOrderId === order.id;
+
                   return (
-                  <TableRow key={order.id}>
-                    <TableCell className="font-medium">{order.id_custom}</TableCell>
-                    <TableCell>{order.hat}</TableCell>
-                    <TableCell className="max-w-[250px] truncate">{order.description}</TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-4">
-                        <Progress value={progress} className="w-3/5" />
-                        <div className="w-2/5 text-right text-sm text-muted-foreground">{order.produced.toLocaleString()} / {totalTarget.toLocaleString()}</div>
-                      </div>
-                    </TableCell>
-                    <TableCell>{order.scrap.toLocaleString()}</TableCell>
-                    <TableCell>
-                      <Badge
-                         variant={order.status === "Bekliyor" ? "outline" : "default"}
-                         className={cn({
-                            "bg-green-600 text-white hover:bg-green-600/80 border-transparent": order.status === "Tamamlandı",
-                            "bg-orange-500 text-white hover:bg-orange-500/80 border-transparent": order.status === "Devam Ediyor",
-                         })}
-                      >
-                        {order.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <AlertDialog>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button aria-haspopup="true" size="icon" variant="ghost">
-                              <MoreHorizontal className="h-4 w-4" />
-                              <span className="sr-only">Menüyü aç</span>
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
-                            <DropdownMenuItem onSelect={() => handleEnterCountClick(order)} disabled={order.status === 'Tamamlandı'}>Adet Gir</DropdownMenuItem>
-                            {canManage && (
-                              <>
-                                {order.status !== 'Tamamlandı' ? (
-                                  <DropdownMenuItem onSelect={() => handleCloseOrder(order)}>
-                                    İş Emrini Kapat
-                                  </DropdownMenuItem>
-                                ) : (
-                                  <DropdownMenuItem onSelect={() => handleReopenOrder(order.id)}>
-                                    İş Emrini Geri Aç
-                                  </DropdownMenuItem>
-                                )}
-                                <DropdownMenuSeparator />
-                                <AlertDialogTrigger asChild>
-                                    <DropdownMenuItem className="text-destructive focus:text-destructive-foreground">
-                                      <Trash2 className="mr-2 h-4 w-4" />
-                                      Sil
-                                    </DropdownMenuItem>
-                                </AlertDialogTrigger>
-                              </>
-                            )}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                         <AlertDialogContent>
-                            <AlertDialogHeader>
-                                <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
-                                <AlertDialogDescription>
-                                    Bu eylem geri alınamaz. Bu iş emrini kalıcı olarak silecektir. <br/><br/>
-                                    <strong className="text-destructive">Not:</strong> Yalnızca hiç üretim verisi girilmemiş iş emirleri silinebilir.
-                                </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                                <AlertDialogCancel>İptal</AlertDialogCancel>
-                                <AlertDialogAction
-                                    onClick={() => handleDeleteOrder(order.id)}
-                                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                                >
-                                    Sil
-                                </AlertDialogAction>
-                            </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
-                    </TableCell>
-                  </TableRow>
+                  <Collapsible asChild key={order.id} open={isOpen} onOpenChange={() => setOpenWorkOrderId(isOpen ? null : order.id)}>
+                    <TableBody>
+                        <TableRow className="align-middle data-[state=open]:bg-muted/50">
+                            <TableCell className="font-medium">
+                                <div className="flex items-center gap-2">
+                                <CollapsibleTrigger asChild>
+                                    <Button variant="ghost" size="sm" className="-ml-2 h-auto p-1">
+                                    <ChevronDown className={cn("h-4 w-4 transition-transform", isOpen && "rotate-180")} />
+                                    <span className="sr-only">Toggle details</span>
+                                    </Button>
+                                </CollapsibleTrigger>
+                                {order.id_custom}
+                                </div>
+                            </TableCell>
+                            <TableCell>{order.hat}</TableCell>
+                            <TableCell className="max-w-[250px] truncate">{order.description}</TableCell>
+                            <TableCell>
+                            <div className="flex items-center gap-4">
+                                <Progress value={order.status === 'Tamamlandı' ? 100 : progress} className="w-3/5" />
+                                <div className="w-2/5 text-right text-sm text-muted-foreground">{order.produced.toLocaleString()} / {totalTarget.toLocaleString()}</div>
+                            </div>
+                            </TableCell>
+                            <TableCell>{order.scrap.toLocaleString()}</TableCell>
+                            <TableCell>
+                            <Badge
+                                variant={order.status === "Bekliyor" ? "outline" : "default"}
+                                className={cn({
+                                    "bg-green-600 text-white hover:bg-green-600/80 border-transparent": order.status === "Tamamlandı",
+                                    "bg-orange-500 text-white hover:bg-orange-500/80 border-transparent": order.status === "Devam Ediyor",
+                                })}
+                            >
+                                {order.status}
+                            </Badge>
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <AlertDialog>
+                                <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button aria-haspopup="true" size="icon" variant="ghost">
+                                    <MoreHorizontal className="h-4 w-4" />
+                                    <span className="sr-only">Menüyü aç</span>
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                    <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                                    <DropdownMenuItem onSelect={() => handleEnterCountClick(order)} disabled={order.status === 'Tamamlandı'}>Adet Gir</DropdownMenuItem>
+                                    {canManage && (
+                                    <>
+                                        {order.status !== 'Tamamlandı' ? (
+                                        <DropdownMenuItem onSelect={() => handleCloseOrder(order.id)}>
+                                            İş Emrini Kapat
+                                        </DropdownMenuItem>
+                                        ) : (
+                                        <DropdownMenuItem onSelect={() => handleReopenOrder(order.id)}>
+                                            İş Emrini Geri Aç
+                                        </DropdownMenuItem>
+                                        )}
+                                        <DropdownMenuSeparator />
+                                        <AlertDialogTrigger asChild>
+                                            <DropdownMenuItem className="text-destructive focus:text-destructive-foreground">
+                                            <Trash2 className="mr-2 h-4 w-4" />
+                                            Sil
+                                            </DropdownMenuItem>
+                                        </AlertDialogTrigger>
+                                    </>
+                                    )}
+                                </DropdownMenuContent>
+                                </DropdownMenu>
+                                <AlertDialogContent>
+                                    <AlertDialogHeader>
+                                        <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+                                        <AlertDialogDescription>
+                                            Bu eylem geri alınamaz. Bu iş emrini kalıcı olarak silecektir. <br/><br/>
+                                            <strong className="text-destructive">Not:</strong> Yalnızca hiç üretim verisi girilmemiş iş emirleri silinebilir.
+                                        </AlertDialogDescription>
+                                    </AlertDialogHeader>
+                                    <AlertDialogFooter>
+                                        <AlertDialogCancel>İptal</AlertDialogCancel>
+                                        <AlertDialogAction
+                                            onClick={() => handleDeleteOrder(order.id)}
+                                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                        >
+                                            Sil
+                                        </AlertDialogAction>
+                                    </AlertDialogFooter>
+                                </AlertDialogContent>
+                            </AlertDialog>
+                            </TableCell>
+                        </TableRow>
+                        <CollapsibleContent asChild>
+                            <TableRow className="bg-muted/50 hover:bg-muted/50">
+                                <TableCell colSpan={7} className="p-0">
+                                    <div className="p-4 space-y-3">
+                                        <h4 className="font-semibold text-sm">Bölüm İlerlemeleri</h4>
+                                        {deptsInHat.length > 0 ? (
+                                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                            {deptsInHat.map(dept => {
+                                                const deptProduced = order.producedByDepartment?.[dept.name] || 0;
+                                                const deptProgress = order.target > 0 ? (deptProduced / order.target) * 100 : 0;
+                                                return (
+                                                <div key={dept.id} className="p-3 bg-background rounded-md border">
+                                                    <p className="font-medium">{dept.name}</p>
+                                                    <div className="flex items-center gap-4 mt-2">
+                                                    <Progress value={deptProgress} className="w-3/5" />
+                                                    <div className="w-2/5 text-right text-sm text-muted-foreground">{deptProduced.toLocaleString()} / {order.target.toLocaleString()}</div>
+                                                    </div>
+                                                </div>
+                                                )
+                                            })}
+                                            </div>
+                                        ) : (
+                                            <p className="text-sm text-muted-foreground">Bu hat için bölüm tanımlanmamış.</p>
+                                        )}
+                                    </div>
+                                </TableCell>
+                            </TableRow>
+                        </CollapsibleContent>
+                    </TableBody>
+                  </Collapsible>
                 )})}
-              </TableBody>
             </Table>
           </CardContent>
         </Card>

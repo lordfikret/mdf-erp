@@ -80,7 +80,9 @@ export type WorkOrder = {
     target: number; 
     produced: number; 
     scrap: number; 
-    status: "Devam Ediyor" | "Tamamlandı" | "Bekliyor"; 
+    status: "Devam Ediyor" | "Tamamlandı" | "Bekliyor";
+    producedByDepartment?: Record<string, number>;
+    scrapByDepartment?: Record<string, number>;
 };
 
 export type ProductionEntry = {
