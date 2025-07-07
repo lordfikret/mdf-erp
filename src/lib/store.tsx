@@ -545,6 +545,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     
     const addMalfunction = async (data: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
+      if (!hasPermission('manage_malfunctions')) return;
       const currentUser = state.currentUser;
       if (!currentUser) throw new Error("User not logged in");
       const newMalfunctionData = {
@@ -567,11 +568,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   
     const updateMalfunction = async (id: string, updates: Partial<Omit<Malfunction, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => {
+      if (!hasPermission('manage_malfunctions')) return;
       await updateItem('malfunctions', id, updates);
       setState(prev => ({ ...prev, malfunctions: prev.malfunctions.map(m => m.id === id ? { ...m, ...updates } as Malfunction : m) }));
     };
   
     const updateMalfunctionStatus = async (id: string, status: 'Açık' | 'Kapalı') => {
+      if (!hasPermission('manage_malfunctions')) return;
       const updates = { status, closeDate: status === 'Kapalı' ? new Date().toLocaleString('tr-TR') : null };
       await updateItem('malfunctions', id, updates);
       setState(prev => {
@@ -586,6 +589,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   
     const deleteMalfunction = async (malfunctionId: string) => {
+        if (!hasPermission('manage_malfunctions')) return;
         await deleteItem('malfunctions', malfunctionId);
         setState(prev => {
           const updatedMalfunctions = prev.malfunctions.filter(m => m.id !== malfunctionId);
@@ -599,6 +603,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
 
     const addDowntime = async (data: Omit<Downtime, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
+      if (!hasPermission('manage_downtime')) return;
       const currentUser = state.currentUser;
       if (!currentUser) throw new Error("User not logged in");
       const newDowntimeData = {
@@ -616,6 +621,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
 
     const updateDowntimeStatus = async (id: string, status: 'Açık' | 'Kapalı') => {
+      if (!hasPermission('manage_downtime')) return;
       const updates = { status, closeDate: status === 'Kapalı' ? new Date().toLocaleString('tr-TR') : null };
       await updateItem('downtimes', id, updates);
       setState(prev => ({
@@ -625,6 +631,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   
     const deleteDowntime = async (downtimeId: string) => {
+        if (!hasPermission('manage_downtime')) return;
         await deleteItem('downtimes', downtimeId);
         setState(prev => ({
           ...prev,
@@ -633,6 +640,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     
     const addWorkOrder = async (data: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status' | 'producedByDepartment' | 'scrapByDepartment'>) => {
+      if (!hasPermission('manage_work_orders')) return;
       const newOrderData = {
         ...data,
         produced: 0,
@@ -646,7 +654,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   
     const updateWorkOrderStatus = async (orderId: string, status: WorkOrder['status']) => {
-        if (!orderId) return;
+        if (!hasPermission('manage_work_orders') || !orderId) return;
         
         const updates: Partial<WorkOrder> = { status };
         
@@ -655,6 +663,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
 
     const deleteWorkOrder = async (orderId: string): Promise<{ success: boolean; error?: string }> => {
+        if (!hasPermission('manage_work_orders')) return { success: false, error: "Yetkiniz yok." };
         const q = query(collection(db, 'productionEntries'), where('workOrderId', '==', orderId), limit(1));
         const snapshot = await getDocs(q);
         if (!snapshot.empty) {
@@ -695,6 +704,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const addProductionEntry = async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => {
         const currentUser = state.currentUser;
         if (!currentUser) throw new Error("User not logged in");
+        if (!hasPermission('enter_direct_production')) return;
         
         const machine = state.machines.find(m => m.name === data.machine);
         if (!machine) { console.error("Machine not found"); return; }
@@ -714,9 +724,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             category: hat.category,
         };
 
-        await addItem<ProductionEntry>('productionEntries', finalEntryData);
-        
-        await fetchRecentProductionEntries();
+        const batch = writeBatch(db);
+        const newEntryRef = doc(collection(db, 'productionEntries'));
+        batch.set(newEntryRef, finalEntryData);
 
         const workOrderToUpdate = state.workOrders.find(o => o.id === data.workOrderId);
         if (workOrderToUpdate) {
@@ -753,7 +763,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                   scrapByDepartment: newScrapByDept,
               };
               
-              await updateItem('workOrders', workOrderToUpdate.id, workOrderUpdates);
+              const workOrderRef = doc(db, 'workOrders', workOrderToUpdate.id);
+              batch.update(workOrderRef, workOrderUpdates);
 
               setState(prev => ({
                   ...prev,
@@ -763,9 +774,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               }));
             }
         }
+        await batch.commit();
+        await fetchRecentProductionEntries();
     };
   
     const updateProductionEntry = async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {
+        if (!hasPermission('manage_work_orders')) return;
         let entryToUpdate = state.productionEntries.find(e => e.id === entryId);
         if (!entryToUpdate) {
           const docSnap = await getDoc(doc(db, "productionEntries", entryId));
@@ -849,6 +863,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
 
     const deleteProductionEntry = async (entryId: string) => {
+      if (!hasPermission('manage_work_orders')) return;
       let entryToDelete = state.productionEntries.find(e => e.id === entryId);
         if (!entryToDelete) {
           const docSnap = await getDoc(doc(db, "productionEntries", entryId));
@@ -922,6 +937,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   
     const addMachine = async (data: Omit<Machine, 'id' | 'status'>) => {
+      if (!hasPermission('manage_machines')) return;
       const newMachineData = {
         name: data.name,
         department: data.department,
@@ -940,11 +956,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     
     const updateMachine = async (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => {
+      if (!hasPermission('manage_machines')) return;
       await updateItem('machines', machineId, updates);
       setState(prev => ({ ...prev, machines: prev.machines.map(m => m.id === machineId ? { ...m, ...updates } as Machine : m) }));
     };
   
     const deleteMachine = async (machineId: string): Promise<{ success: boolean; error?: string }> => {
+        if (!hasPermission('manage_machines')) return { success: false, error: "Yetkiniz yok." };
         try {
             await deleteItem('machines', machineId);
             setState(prev => ({ ...prev, machines: prev.machines.filter(m => m.id !== machineId) }));
@@ -955,6 +973,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
 
     const copyMachine = async (originalMachineId: string, newMachineName: string): Promise<{ success: boolean; error?: string }> => {
+        if (!hasPermission('manage_machines')) return { success: false, error: "Yetkiniz yok." };
         if (state.machines.some(m => m.name.toLowerCase() === newMachineName.toLowerCase())) {
             return { success: false, error: "Bu makine adı zaten mevcut." };
         }
@@ -988,6 +1007,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   
     const addUser = async (data: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => {
+      if (!hasPermission('manage_users')) return { success: false, error: "Yetkiniz yok." };
       const { email, password_DO_NOT_USE_IN_REAL_APP, name, role } = data;
       try {
           const emailTrimmed = email.trim();
@@ -1022,6 +1042,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     
     const updateUser = async (uid: string, updatedData: { name: string; role: User['role'] }) => {
+      if (!hasPermission('manage_users')) return;
       const updates: Partial<User> = {
         ...updatedData,
         fallback: updatedData.name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
@@ -1058,12 +1079,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   
     const updateUserMachineAuth = async (userId: string, assignedMachines: string[]) => {
+        if (!hasPermission('manage_users')) return;
         await updateItem('users', userId, { assignedMachines });
         setState(prev => ({ ...prev, users: prev.users.map(u => u.id === userId ? { ...u, assignedMachines } : u) }));
     };
 
     const updateRolePermissions = async (roleId: string, permissions: Role['permissions']) => {
-      if (roleId === 'Admin') return;
+      if (!hasPermission('manage_roles') || roleId === 'Admin') return;
       await updateItem('roles', roleId, { permissions });
       setState(prev => ({
         ...prev,
@@ -1072,11 +1094,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     
     const addCategory = async (data: Omit<Category, 'id'>) => {
+      if (!hasPermission('manage_hierarchy')) return;
       const newCategory = await addItem<Category>('categories', data);
       setState(prev => ({ ...prev, categories: [...prev.categories, newCategory].sort((a, b) => a.name.localeCompare(b.name)) }));
     };
   
     const deleteCategory = async (categoryId: string) => {
+        if (!hasPermission('manage_hierarchy')) return { success: false, error: "Yetkiniz yok." };
         const categoryToDelete = state.categories.find(c => c.id === categoryId);
         if (!categoryToDelete) return { success: false, error: "Kategori bulunamadı." };
 
@@ -1089,18 +1113,32 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     return { success: false, error: "Bu kategoriye bağlı makineler bulunduğu için silinemez." };
                 }
             }
+            // If we are here, it means there are hats but no departments under them.
+            // We can proceed to delete the category and its empty hats.
         }
-        await deleteItem('categories', categoryId);
-        setState(prev => ({ ...prev, categories: prev.categories.filter(c => c.id !== categoryId) }));
+        
+        const batch = writeBatch(db);
+        batch.delete(doc(db, 'categories', categoryId));
+        hatsInCategory.forEach(hat => batch.delete(doc(db, 'hats', hat.id)));
+        
+        await batch.commit();
+
+        setState(prev => ({ 
+            ...prev, 
+            categories: prev.categories.filter(c => c.id !== categoryId),
+            hats: prev.hats.filter(h => h.category !== categoryToDelete.name),
+        }));
         return { success: true };
     };
 
     const addHat = async (data: Omit<Hat, 'id'>) => {
+      if (!hasPermission('manage_hierarchy')) return;
       const newHat = await addItem<Hat>('hats', data);
       setState(prev => ({ ...prev, hats: [...prev.hats, newHat].sort((a,b) => a.name.localeCompare(b.name)) }));
     };
   
     const deleteHat = async (hatId: string) => {
+        if (!hasPermission('manage_hierarchy')) return { success: false, error: "Yetkiniz yok." };
         const hatToDelete = state.hats.find(h => h.id === hatId);
         if (hatToDelete) {
             const deptsInHat = state.departments.filter(d => d.hat === hatToDelete.name);
@@ -1110,18 +1148,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     return { success: false, error: "Bu hatta bağlı makineler bulunduğu için silinemez." };
                 }
             }
+             const batch = writeBatch(db);
+             batch.delete(doc(db, 'hats', hatId));
+             deptsInHat.forEach(dept => batch.delete(doc(db, 'departments', dept.id)));
+             await batch.commit();
+
+             setState(prev => ({
+                ...prev,
+                hats: prev.hats.filter(h => h.id !== hatId),
+                departments: prev.departments.filter(d => d.hat !== hatToDelete.name)
+             }));
+             return { success: true };
         }
-        await deleteItem('hats', hatId);
-        setState(prev => ({ ...prev, hats: prev.hats.filter(h => h.id !== hatId) }));
-        return { success: true };
+        return { success: false, error: "Hat bulunamadı." };
     };
   
     const addDepartment = async (data: Omit<Department, 'id'>) => {
+      if (!hasPermission('manage_hierarchy')) return;
       const newDepartment = await addItem<Department>('departments', data);
       setState(prev => ({ ...prev, departments: [...prev.departments, newDepartment].sort((a,b) => a.name.localeCompare(b.name)) }));
     };
   
     const deleteDepartment = async (departmentId: string) => {
+        if (!hasPermission('manage_hierarchy')) return { success: false, error: "Yetkiniz yok." };
         const departmentToDelete = state.departments.find(d => d.id === departmentId);
         if (departmentToDelete) {
             const machinesInDept = state.machines.filter(m => m.department === departmentToDelete.name);
@@ -1135,6 +1184,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     
     const addAnnouncement = async (text: string) => {
+      if (!hasPermission('manage_announcements')) return;
       const currentUser = state.currentUser;
       if (!currentUser) throw new Error("User not logged in");
       const newAnnouncementData = {
@@ -1156,6 +1206,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   
     const deleteAnnouncement = async (announcementId: string) => {
+        if (!hasPermission('manage_announcements')) return;
         await deleteItem('announcements', announcementId);
         setState(prev => {
           const newAnnouncements = prev.announcements.filter(a => a.id !== announcementId);
@@ -1195,6 +1246,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   
     const sendMessage = async (receiverEmail: string, text: string) => {
+      if (!hasPermission('send_messages')) return;
       const currentUser = state.currentUser;
       if (!currentUser) return;
       const conversationId = getConversationId(currentUser.email, receiverEmail);
@@ -1237,6 +1289,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     
     const addShipment = async (data: Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes' | 'capsuleFactoryApproverName' | 'capsuleFactoryApproverEmail' | 'capsuleFactoryApprovalTimestamp'>) => {
+      if (!hasPermission('create_shipments')) return;
       const currentUser = state.currentUser;
       if (!currentUser) throw new Error("User not logged in");
       const newShipmentData = {
@@ -1262,29 +1315,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     
     const reviewShipment = async (shipmentId: string, decision: 'Onaylandı' | 'Reddedildi', notes: string) => {
         const currentUser = state.currentUser;
-        if (!currentUser) throw new Error("User not logged in");
+        if (!currentUser || !hasPermission('review_shipments')) return;
         const shipment = state.shipments.find(s => s.id === shipmentId);
         if (!shipment) return;
 
         let updates: Partial<Shipment> = {};
+        const timestamp = new Date().toISOString();
 
         if (shipment.status === 'Onay Bekliyor') {
             updates = {
                 qcNotes: notes,
                 qcTechnicianName: currentUser.name,
                 qcTechnicianEmail: currentUser.email,
-                qcTimestamp: new Date().toISOString(),
+                qcTimestamp: timestamp,
                 status: decision === 'Onaylandı' ? 'Kapsül Fabrikası Onayı Bekliyor' : 'Şartlı Kabul Bekliyor'
             };
         } else if (shipment.status === 'Kapsül Fabrikası Onayı Bekliyor') {
-             updates = { qcNotes: notes };
+             updates = { qcNotes: `${shipment.qcNotes || ''}\n\nKapsül Fab. Notu: ${notes}`.trim()};
             if (decision === 'Reddedildi') {
                 updates.status = 'Şartlı Kabul Bekliyor';
             } else { 
                 updates.status = 'Onaylandı';
                 updates.capsuleFactoryApproverName = currentUser.name;
                 updates.capsuleFactoryApproverEmail = currentUser.email;
-                updates.capsuleFactoryApprovalTimestamp = new Date().toISOString();
+                updates.capsuleFactoryApprovalTimestamp = timestamp;
             }
         } else if (shipment.status === 'Şartlı Kabul Bekliyor') {
             if (!(currentUser.role === 'Admin' || currentUser.role === 'Yönetici')) return;
@@ -1296,7 +1350,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             if (decision === 'Onaylandı') {
                  updates.capsuleFactoryApproverName = currentUser.name;
                  updates.capsuleFactoryApproverEmail = currentUser.email;
-                 updates.capsuleFactoryApprovalTimestamp = new Date().toISOString();
+                 updates.capsuleFactoryApprovalTimestamp = timestamp;
             }
         } else {
             return;
@@ -1310,6 +1364,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
 
     const deleteShipment = async (shipmentId: string) => {
+        if (!hasPermission('manage_users')) return; // Assuming only admins/managers can delete
         await deleteItem('shipments', shipmentId);
         setState(prev => ({
             ...prev,
