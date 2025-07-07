@@ -67,7 +67,8 @@ const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefin
 export default function WorkOrdersPage() {
     const { 
         workOrders, addWorkOrder, addProductionEntry, updateWorkOrderStatus, deleteWorkOrder, currentUser, 
-        machines, departments, hats, categories, dataLoaded, fetchWorkOrders, fetchMachines, fetchDepartments, fetchHats
+        machines, departments, hats, categories, dataLoaded, fetchWorkOrders, fetchMachines, fetchDepartments, fetchHats,
+        hasPermission
     } = useStore();
     const { toast } = useToast();
     
@@ -197,8 +198,6 @@ export default function WorkOrdersPage() {
             });
         }
     };
-    
-    const { hasPermission } = useStore();
 
     if (!dataLoaded.machines || !dataLoaded.workOrders || !dataLoaded.departments || !dataLoaded.hats) {
         return (
@@ -442,5 +441,3 @@ export default function WorkOrdersPage() {
     </>
   )
 }
-
-    
