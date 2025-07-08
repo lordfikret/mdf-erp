@@ -54,6 +54,7 @@ const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefin
     const roleClasses = {
         primary: 'bg-green-50 dark:bg-green-900/30 border-green-500/30 focus-visible:ring-green-400',
         secondary: 'bg-green-50 dark:bg-green-900/30 border-green-500/30 focus-visible:ring-green-400',
+        Toplam: 'bg-green-50 dark:bg-green-900/30 border-green-500/30 focus-visible:ring-green-400',
         scrap: 'bg-red-50 dark:bg-red-900/30 border-red-500/30 focus-visible:ring-red-400',
         info: '', // default style
     };
@@ -80,6 +81,7 @@ export default function UretimGirisiPage() {
         machines,
         workOrders,
         departments,
+        hats,
         dataLoaded,
         fetchRecentProductionEntries,
         fetchMachines,
@@ -89,6 +91,10 @@ export default function UretimGirisiPage() {
         fetchCategories,
     } = useStore();
     const { toast } = useToast();
+
+    // Form state
+    const [selectedHat, setSelectedHat] = React.useState("");
+    const [selectedDepartment, setSelectedDepartment] = React.useState("");
     const [selectedMachine, setSelectedMachine] = React.useState("");
     const [selectedWorkOrder, setSelectedWorkOrder] = React.useState("");
     const [metricValues, setMetricValues] = React.useState<Record<string, string>>({});
@@ -111,15 +117,24 @@ export default function UretimGirisiPage() {
         fetchCategories();
     }, [fetchRecentProductionEntries, fetchMachines, fetchWorkOrders, fetchDepartments, fetchHats, fetchCategories]);
 
+    // Select options based on hierarchy
+    const availableHats = React.useMemo(() => {
+        return [...hats].sort((a,b) => a.name.localeCompare(b.name));
+    }, [hats]);
+
+    const availableDepartments = React.useMemo(() => {
+        if (!selectedHat) return [];
+        return departments.filter(d => d.hat === selectedHat).sort((a,b) => a.name.localeCompare(b.name));
+    }, [departments, selectedHat]);
+
     const availableMachines = React.useMemo(() => {
-        if (!currentUser) return [];
-        // Create a copy before sorting to avoid mutating the original state array
-        const machineList = [...machines].sort((a,b) => a.name.localeCompare(b.name));
+        if (!selectedDepartment) return [];
+        const machinesInDept = machines.filter(m => m.department === selectedDepartment).sort((a,b) => a.name.localeCompare(b.name));
         if (canManage) {
-            return machineList;
+            return machinesInDept;
         }
-        return machineList.filter(m => currentUser.assignedMachines?.includes(m.name));
-    }, [currentUser, machines, canManage]);
+        return machinesInDept.filter(m => currentUser?.assignedMachines?.includes(m.name));
+    }, [machines, selectedDepartment, currentUser, canManage]);
     
     const selectedMachineObject = React.useMemo(() => {
         return machines.find(m => m.name === selectedMachine);
@@ -135,9 +150,23 @@ export default function UretimGirisiPage() {
         );
     }, [selectedMachineObject, workOrders, departments]);
 
+    // Reset lower-level selections when a higher-level selection changes
     React.useEffect(() => {
+        setSelectedDepartment("");
+        setSelectedMachine("");
+        setSelectedWorkOrder("");
         setMetricValues({});
+    }, [selectedHat]);
+
+    React.useEffect(() => {
+        setSelectedMachine("");
+        setSelectedWorkOrder("");
+        setMetricValues({});
+    }, [selectedDepartment]);
+
+    React.useEffect(() => {
         setSelectedWorkOrder('');
+        setMetricValues({});
     }, [selectedMachine]);
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -146,7 +175,7 @@ export default function UretimGirisiPage() {
         if (!selectedMachine || !selectedWorkOrder) {
             toast({
                 title: "Hata",
-                description: "Lütfen makine ve iş emrini eksiksiz girin.",
+                description: "Lütfen hat, bölüm, makine ve iş emrini eksiksiz girin.",
                 variant: "destructive",
             });
             return;
@@ -182,6 +211,8 @@ export default function UretimGirisiPage() {
         });
 
         // Reset form
+        setSelectedHat("");
+        setSelectedDepartment("");
         setSelectedMachine("");
         setSelectedWorkOrder("");
         setMetricValues({});
@@ -239,7 +270,7 @@ export default function UretimGirisiPage() {
         });
     };
 
-    if (!dataLoaded.machines || !dataLoaded.workOrders || !dataLoaded.departments) {
+    if (!dataLoaded.machines || !dataLoaded.workOrders || !dataLoaded.departments || !dataLoaded.hats) {
          return (
             <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin" />
@@ -268,10 +299,42 @@ export default function UretimGirisiPage() {
                   </CardHeader>
                   <CardContent className="space-y-4">
                       <div className="space-y-2">
+                          <Label htmlFor="hat-select">Hat</Label>
+                          <Select value={selectedHat} onValueChange={setSelectedHat}>
+                              <SelectTrigger id="hat-select">
+                                  <SelectValue placeholder="Hat Seçin" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                  {availableHats.map((hat) => (
+                                      <SelectItem key={hat.id} value={hat.name}>
+                                          {hat.name}
+                                      </SelectItem>
+                                  ))}
+                              </SelectContent>
+                          </Select>
+                      </div>
+
+                      <div className="space-y-2">
+                          <Label htmlFor="department-select">Bölüm</Label>
+                          <Select value={selectedDepartment} onValueChange={setSelectedDepartment} disabled={!selectedHat}>
+                              <SelectTrigger id="department-select">
+                                  <SelectValue placeholder={!selectedHat ? "Önce Hat Seçin" : "Bölüm Seçin"} />
+                              </SelectTrigger>
+                              <SelectContent>
+                                  {availableDepartments.map((dept) => (
+                                      <SelectItem key={dept.id} value={dept.name}>
+                                          {dept.name}
+                                      </SelectItem>
+                                  ))}
+                              </SelectContent>
+                          </Select>
+                      </div>
+
+                      <div className="space-y-2">
                           <Label htmlFor="machine-select">Makine</Label>
-                          <Select value={selectedMachine} onValueChange={setSelectedMachine}>
+                          <Select value={selectedMachine} onValueChange={setSelectedMachine} disabled={!selectedDepartment}>
                               <SelectTrigger id="machine-select">
-                                  <SelectValue placeholder="Makine Seçin" />
+                                  <SelectValue placeholder={!selectedDepartment ? "Önce Bölüm Seçin" : "Makine Seçin"} />
                               </SelectTrigger>
                               <SelectContent>
                                   {availableMachines.map((machine) => (

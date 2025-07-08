@@ -89,12 +89,13 @@ const MetricDefinitionsEditor = ({ definitions, setDefinitions }: { definitions:
                             </SelectContent>
                         </Select>
                         <Select value={def.role} onValueChange={(v) => handleDefinitionChange(index, 'role', v as MetricDefinition['role'])}>
-                            <SelectTrigger className="w-[150px]">
+                            <SelectTrigger className="w-[180px]">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
                                 <SelectItem value="primary">Birincil Üretim</SelectItem>
                                 <SelectItem value="secondary">İkincil Üretim</SelectItem>
+                                <SelectItem value="Toplam">Toplam (Paketleme)</SelectItem>
                                 <SelectItem value="scrap">Hurda</SelectItem>
                                 <SelectItem value="info">Bilgi</SelectItem>
                             </SelectContent>

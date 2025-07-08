@@ -154,7 +154,7 @@ export default function DetailedReportsPage() {
       }
       
       const totalProduction = machine.metricDefinitions
-        .filter(def => def.role === 'primary' || def.role === 'secondary')
+        .filter(def => def.role === 'primary' || def.role === 'secondary' || def.role === 'Toplam')
         .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
         
       const scrapValue = machine.metricDefinitions
@@ -221,7 +221,7 @@ export default function DetailedReportsPage() {
           if (!machine || !machine.metricDefinitions) return;
           
           const totalProductionValue = machine.metricDefinitions
-              .filter(def => def.role === 'primary' || def.role === 'secondary')
+              .filter(def => def.role === 'primary' || def.role === 'secondary' || def.role === 'Toplam')
               .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
           
           const scrapValue = machine.metricDefinitions
