@@ -692,7 +692,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       for (const def of machine.metricDefinitions) {
         const value = Number(metrics[def.name]) || 0;
-        if (def.role === 'primary') {
+        if (def.role === 'primary' || def.role === 'secondary') {
           producedToAdd += value;
         } else if (def.role === 'scrap') {
           scrapToAdd += value;

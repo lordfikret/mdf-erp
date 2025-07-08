@@ -22,7 +22,7 @@ export type User = {
 export type MetricDefinition = {
   name: string;
   type: 'number' | 'text' | 'textarea';
-  role: 'primary' | 'scrap' | 'info';
+  role: 'primary' | 'secondary' | 'scrap' | 'info';
 };
 
 export type Machine = {

@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -152,11 +153,16 @@ export default function DetailedReportsPage() {
         };
       }
       
-      const primaryMetric = machine.metricDefinitions.find(def => def.role === 'primary');
-      const primaryValue = primaryMetric ? Number(entry.metrics[primaryMetric.name]) || 0 : 0;
-      const scrapValue = machine.metricDefinitions.filter(def => def.role === 'scrap').reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
-      const netProduction = primaryValue - scrapValue;
-      const efficiency = primaryValue > 0 ? (netProduction / primaryValue) * 100 : 0;
+      const totalProduction = machine.metricDefinitions
+        .filter(def => def.role === 'primary' || def.role === 'secondary')
+        .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
+        
+      const scrapValue = machine.metricDefinitions
+          .filter(def => def.role === 'scrap')
+          .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
+          
+      const netProduction = totalProduction - scrapValue;
+      const efficiency = totalProduction > 0 ? (netProduction / totalProduction) * 100 : 0;
       
       return {
         id: entry.id, machine: entry.machine, department: entry.department, operator: entry.operator,
@@ -214,15 +220,15 @@ export default function DetailedReportsPage() {
           const machine = machinesByName.get(row.machine);
           if (!machine || !machine.metricDefinitions) return;
           
-          const primaryValue = machine.metricDefinitions
-              .filter(def => def.role === 'primary')
+          const totalProductionValue = machine.metricDefinitions
+              .filter(def => def.role === 'primary' || def.role === 'secondary')
               .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
           
           const scrapValue = machine.metricDefinitions
               .filter(def => def.role === 'scrap')
               .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
           
-          totalNet += primaryValue - scrapValue;
+          totalNet += totalProductionValue - scrapValue;
           totalScrap += scrapValue;
       });
       return [

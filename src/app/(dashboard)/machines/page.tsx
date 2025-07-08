@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -93,6 +94,7 @@ const MetricDefinitionsEditor = ({ definitions, setDefinitions }: { definitions:
                             </SelectTrigger>
                             <SelectContent>
                                 <SelectItem value="primary">Birincil Üretim</SelectItem>
+                                <SelectItem value="secondary">İkincil Üretim</SelectItem>
                                 <SelectItem value="scrap">Hurda</SelectItem>
                                 <SelectItem value="info">Bilgi</SelectItem>
                             </SelectContent>
@@ -105,7 +107,7 @@ const MetricDefinitionsEditor = ({ definitions, setDefinitions }: { definitions:
             </div>
             <Button type="button" variant="outline" size="sm" onClick={handleAddDefinition}>Metrik Ekle</Button>
              <p className="text-xs text-muted-foreground">
-                Makineye özel veri giriş alanlarını tanımlayın. `Birincil Üretim` rolü ana üretim adedini, `Hurda` rolü fireleri temsil eder.
+                Makineye özel veri giriş alanlarını tanımlayın. `Birincil Üretim` ve `İkincil Üretim` rolleri üretim adedini, `Hurda` rolü ise fireleri temsil eder.
              </p>
         </div>
     );
