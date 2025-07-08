@@ -59,14 +59,22 @@ import { tr } from "date-fns/locale"
 
 
 const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefinitions'][0], value: string, onChange: (value: string) => void }) => {
+    const roleClasses = {
+        primary: 'bg-green-50 dark:bg-green-900/30 border-green-500/30 focus-visible:ring-green-400',
+        secondary: 'bg-green-50 dark:bg-green-900/30 border-green-500/30 focus-visible:ring-green-400',
+        scrap: 'bg-red-50 dark:bg-red-900/30 border-red-500/30 focus-visible:ring-red-400',
+        info: '', // default style
+    };
+    const className = roleClasses[metric.role];
+
     switch (metric.type) {
         case 'textarea':
-            return <Textarea value={value} onChange={(e) => onChange(e.target.value)} placeholder={metric.name} />
+            return <Textarea value={value} onChange={(e) => onChange(e.target.value)} placeholder={metric.name} className={cn(className)} />
         case 'text':
-            return <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder={metric.name} />
+            return <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder={metric.name} className={cn(className)} />
         case 'number':
         default:
-            return <Input type="number" value={value} onChange={(e) => onChange(e.target.value)} placeholder="0" />
+            return <Input type="number" value={value} onChange={(e) => onChange(e.target.value)} placeholder="0" className={cn(className)} />
     }
 }
 
