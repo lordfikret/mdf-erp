@@ -694,7 +694,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const value = Number(metrics[def.name]) || 0;
         if (def.role === 'primary' || def.role === 'secondary' || def.role === 'Toplam') {
           producedToAdd += value;
-        } else if (def.role === 'scrap') {
+        } else if (def.role === 'scrap' || def.role === 'secondary_scrap') {
           scrapToAdd += value;
         }
       }

@@ -158,7 +158,7 @@ export default function DetailedReportsPage() {
         .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
         
       const scrapValue = machine.metricDefinitions
-          .filter(def => def.role === 'scrap')
+          .filter(def => def.role === 'scrap' || def.role === 'secondary_scrap')
           .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
           
       const netProduction = totalProduction - scrapValue;
@@ -225,7 +225,7 @@ export default function DetailedReportsPage() {
               .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
           
           const scrapValue = machine.metricDefinitions
-              .filter(def => def.role === 'scrap')
+              .filter(def => def.role === 'scrap' || def.role === 'secondary_scrap')
               .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
           
           totalNet += totalProductionValue - scrapValue;

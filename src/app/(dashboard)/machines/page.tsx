@@ -97,6 +97,7 @@ const MetricDefinitionsEditor = ({ definitions, setDefinitions }: { definitions:
                                 <SelectItem value="secondary">İkincil Üretim</SelectItem>
                                 <SelectItem value="Toplam">Toplam (Paketleme)</SelectItem>
                                 <SelectItem value="scrap">Hurda</SelectItem>
+                                <SelectItem value="secondary_scrap">İkinci Seçim Hurda</SelectItem>
                                 <SelectItem value="info">Bilgi</SelectItem>
                             </SelectContent>
                         </Select>
