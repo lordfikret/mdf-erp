@@ -359,12 +359,12 @@ export default function UretimGirisiPage() {
                               </SelectTrigger>
                               <SelectContent>
                                   {activeWorkOrdersForMachine.map((order) => {
-                                      const deptsInHat = departments.filter(d => d.hat === order.hat);
-                                      const numDepts = deptsInHat.length > 0 ? deptsInHat.length : 1;
-                                      const totalTarget = order.target * numDepts;
+                                      const deptsInHatNames = departments.filter(d => d.hat === order.hat).map(d => d.name);
+                                      const numMachines = machines.filter(m => deptsInHatNames.includes(m.department)).length || 1;
+                                      const avgProduced = order.produced / numMachines;
                                       return (
                                         <SelectItem key={order.id} value={order.id}>
-                                            {order.id_custom} - {order.description} ({order.produced.toLocaleString()}/{totalTarget.toLocaleString()})
+                                            {order.id_custom} - {order.description} ({Math.floor(avgProduced).toLocaleString()}/{order.target.toLocaleString()})
                                         </SelectItem>
                                       )
                                   })}

@@ -275,7 +275,7 @@ export default function WorkOrdersPage() {
                 <TableRow>
                   <TableHead className="w-[150px]">İş Emri No</TableHead>
                   <TableHead>Hat</TableHead>
-                  <TableHead className="w-[300px]">İlerleme</TableHead>
+                  <TableHead className="w-[300px]">İlerleme (Ort.)</TableHead>
                   <TableHead>Durum</TableHead>
                   <TableHead className="text-right">
                     <span className="sr-only">Eylemler</span>
@@ -284,9 +284,10 @@ export default function WorkOrdersPage() {
               </TableHeader>
                 {workOrders.map((order) => {
                   const deptsInHat = departments.filter(d => d.hat === order.hat);
-                  const numDepts = deptsInHat.length > 0 ? deptsInHat.length : 1;
-                  const totalTarget = order.target * numDepts;
-                  const progress = totalTarget > 0 ? (order.produced / totalTarget) * 100 : 0;
+                  const deptsInHatNames = deptsInHat.map(d => d.name);
+                  const numMachines = machines.filter(m => deptsInHatNames.includes(m.department)).length || 1;
+                  const avgProduced = order.produced / numMachines;
+                  const progress = order.target > 0 ? (avgProduced / order.target) * 100 : 0;
                   const isOpen = openWorkOrderId === order.id;
 
                   return (
@@ -308,7 +309,7 @@ export default function WorkOrdersPage() {
                             <TableCell>
                             <div className="flex items-center gap-4">
                                 <Progress value={order.status === 'Tamamlandı' ? 100 : progress} className="w-3/5" />
-                                <div className="w-2/5 text-right text-sm text-muted-foreground">{order.produced.toLocaleString()} / {totalTarget.toLocaleString()}</div>
+                                <div className="w-2/5 text-right text-sm text-muted-foreground">{Math.floor(avgProduced).toLocaleString()} / {order.target.toLocaleString()}</div>
                             </div>
                             </TableCell>
                             <TableCell>
@@ -468,7 +469,7 @@ export default function WorkOrdersPage() {
                     <Input id="siparis-adet" type="number" value={newToplamSiparisAdedi} onChange={e => setNewToplamSiparisAdedi(e.target.value)} placeholder="örn: 100000" />
                 </div>
                  <div className="space-y-2">
-                    <Label htmlFor="target">Toplam Üretim Hedefi <span className="text-red-500">*</span></Label>
+                    <Label htmlFor="target">Bölüm Başı Üretim Hedefi <span className="text-red-500">*</span></Label>
                     <Input id="target" type="number" value={newOrderTarget} onChange={e => setNewOrderTarget(e.target.value)} placeholder="örn: 102000" />
                 </div>
                  <div className="space-y-2">
