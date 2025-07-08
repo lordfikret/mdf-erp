@@ -74,7 +74,7 @@ export default function MessagesPage() {
       if (lastMessageTimestamp > lastReadTimestamp) {
           markConversationAsReadRef.current(conversationId);
       }
-    }, [conversationId, conversationMessages, currentUser?.id, currentUser?.lastReadMessages]);
+    }, [conversationId, conversationMessages, currentUser]);
     
     React.useEffect(() => {
         if (scrollAreaRef.current) {
@@ -91,9 +91,13 @@ export default function MessagesPage() {
         setNewMessage("");
     };
     
-    const usersWithLastMessage = React.useMemo(() => {
-        if (!currentUser) return [];
-        return otherUsers.map(user => {
+    const groupedUsers = React.useMemo(() => {
+        if (!currentUser) return {};
+        // Define the desired order of roles
+        const roleOrder = ['Admin', 'Yönetici', 'Usta', 'Kalite Kontrol Teknisyeni', 'Operatör'];
+
+        // First, enrich user data with last message info
+        const usersWithMessageData = otherUsers.map(user => {
             const convId = getConversationId(currentUser.email, user.email);
             const convMessages = messages[convId] || [];
             const lastMessage = convMessages.length > 0 ? convMessages[convMessages.length - 1] : null;
@@ -101,26 +105,53 @@ export default function MessagesPage() {
                 ...user,
                 lastMessage,
             };
-        }).sort((a, b) => {
-            if (a.lastMessage && !b.lastMessage) return -1;
-            if (!a.lastMessage && b.lastMessage) return 1;
-            if (a.lastMessage && b.lastMessage) {
-                // Handle potential invalid date strings
-                const timeA = a.lastMessage.timestamp ? new Date(a.lastMessage.timestamp).getTime() : 0;
-                const timeB = b.lastMessage.timestamp ? new Date(b.lastMessage.timestamp).getTime() : 0;
-                return timeB - timeA;
-            }
-            return 0;
         });
+
+        // Group users by role
+        const groups: Record<string, (User & {lastMessage: Message | null})[]> = {};
+        usersWithMessageData.forEach(user => {
+            const role = user.role || 'Diğer';
+            if (!groups[role]) {
+                groups[role] = [];
+            }
+            groups[role].push(user);
+        });
+
+        // Sort users within each group by last message time
+        for (const role in groups) {
+            groups[role].sort((a, b) => {
+                const timeA = a.lastMessage?.timestamp ? new Date(a.lastMessage.timestamp).getTime() : 0;
+                const timeB = b.lastMessage?.timestamp ? new Date(b.lastMessage.timestamp).getTime() : 0;
+                return timeB - timeA;
+            });
+        }
+        
+        // Order the groups themselves according to roleOrder
+        const orderedGroups: Record<string, (User & {lastMessage: Message | null})[]> = {};
+        roleOrder.forEach(role => {
+            if (groups[role]) {
+                orderedGroups[role] = groups[role];
+            }
+        });
+
+        // Add any other roles not in the predefined order to the end
+        Object.keys(groups).forEach(role => {
+            if (!orderedGroups[role]) {
+                orderedGroups[role] = groups[role];
+            }
+        });
+
+        return orderedGroups;
     }, [otherUsers, messages, currentUser]);
     
     React.useEffect(() => {
-        if (!selectedUser && usersWithLastMessage.length > 0) {
-            const firstUserEmail = usersWithLastMessage[0].email;
-            const userToSelect = users.find(u => u.email === firstUserEmail);
-            setSelectedUser(userToSelect || null);
+        if (!selectedUser && Object.keys(groupedUsers).length > 0) {
+            const firstUser = Object.values(groupedUsers).flat()[0];
+            if (firstUser) {
+                setSelectedUser(firstUser);
+            }
         }
-    }, [usersWithLastMessage, selectedUser, users]);
+    }, [groupedUsers, selectedUser]);
 
   if (!currentUser || !dataLoaded.users) {
     return (
@@ -150,32 +181,38 @@ export default function MessagesPage() {
             </div>
             <Separator />
             <ScrollArea className="flex-grow">
-              {usersWithLastMessage.map(user => {
-                const lastMessageText = user.lastMessage 
-                    ? `${user.lastMessage.senderEmail === currentUser.email ? 'Siz: ' : ''}${user.lastMessage.text}` 
-                    : 'Henüz mesaj yok';
-                let lastMessageTime = '';
-                if (user.lastMessage?.timestamp) {
-                    try {
-                        lastMessageTime = new Date(user.lastMessage.timestamp).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit'});
-                    } catch (e) {
-                        // ignore invalid date
-                    }
-                }
+              {Object.entries(groupedUsers).map(([role, userList]) => (
+                <div key={role}>
+                    <h3 className="px-4 pt-4 pb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">{role}</h3>
+                    {userList.map(user => {
+                        const lastMessageText = user.lastMessage 
+                            ? `${user.lastMessage.senderEmail === currentUser.email ? 'Siz: ' : ''}${user.lastMessage.text}` 
+                            : 'Henüz mesaj yok';
+                        let lastMessageTime = '';
+                        if (user.lastMessage?.timestamp) {
+                            try {
+                                lastMessageTime = new Date(user.lastMessage.timestamp).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit'});
+                            } catch (e) {
+                                // ignore invalid date
+                            }
+                        }
 
-                return (
-                  <div key={user.id || user.email} onClick={() => setSelectedUser(user)} className={`flex items-center gap-3 p-4 cursor-pointer ${selectedUser?.email === user.email ? 'bg-muted' : 'hover:bg-muted/50'}`}>
-                      <Avatar>
-                        <AvatarImage data-ai-hint="person" src={user.avatar} />
-                        <AvatarFallback>{user.fallback}</AvatarFallback>
-                      </Avatar>
-                      <div className="flex-1 overflow-hidden">
-                          <p className="font-semibold truncate">{user.name}</p>
-                          <p className="text-sm text-muted-foreground truncate">{lastMessageText}</p>
-                      </div>
-                      <span className="text-xs text-muted-foreground">{lastMessageTime}</span>
-                  </div>
-              )})}
+                        return (
+                          <div key={user.id || user.email} onClick={() => setSelectedUser(user)} className={`flex items-center gap-3 p-3 mx-2 rounded-md cursor-pointer ${selectedUser?.email === user.email ? 'bg-muted' : 'hover:bg-muted/50'}`}>
+                              <Avatar>
+                                <AvatarImage data-ai-hint="person" src={user.avatar} />
+                                <AvatarFallback>{user.fallback}</AvatarFallback>
+                              </Avatar>
+                              <div className="flex-1 overflow-hidden">
+                                  <p className="font-semibold truncate">{user.name}</p>
+                                  <p className="text-sm text-muted-foreground truncate">{lastMessageText}</p>
+                              </div>
+                              <span className="text-xs text-muted-foreground">{lastMessageTime}</span>
+                          </div>
+                        )
+                    })}
+                </div>
+              ))}
             </ScrollArea>
           </div>
         </ResizablePanel>
