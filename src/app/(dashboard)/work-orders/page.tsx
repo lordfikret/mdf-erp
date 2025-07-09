@@ -311,8 +311,8 @@ export default function WorkOrdersPage() {
                             <TableCell>
                                 <div className="flex items-center gap-4">
                                     <Progress value={order.status === 'Tamamlandı' ? 100 : progress} className="flex-1 border" />
-                                    <div className="text-sm font-medium text-right w-28">
-                                        %{progress > 100 ? '100+' : progress.toFixed(1).replace('.', ',')}
+                                     <div className="text-sm font-medium text-right w-28 tabular-nums">
+                                        {avgProduced.toLocaleString(undefined, { maximumFractionDigits: 0 })} / {order.target.toLocaleString()}
                                     </div>
                                 </div>
                             </TableCell>
@@ -414,14 +414,15 @@ export default function WorkOrdersPage() {
                                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                                 {deptsInHat.map(dept => {
                                                     const deptProduced = order.producedByDepartment?.[dept.name] || 0;
-                                                    // This progress shows the department's contribution to the total target.
                                                     const deptProgress = order.target > 0 ? (deptProduced / order.target) * 100 : 0;
                                                     return (
                                                     <div key={dept.id} className="p-3 bg-background rounded-md border">
                                                         <p className="font-medium">{dept.name}</p>
                                                         <div className="flex items-center gap-4 mt-2">
-                                                        <Progress value={deptProgress} className="w-3/5 border" />
-                                                        <div className="w-2/5 text-right text-sm text-muted-foreground">{deptProduced.toLocaleString()} / {order.target.toLocaleString()}</div>
+                                                        <Progress value={deptProgress} className="w-full border" />
+                                                        </div>
+                                                        <div className="text-right text-sm text-muted-foreground mt-1 tabular-nums">
+                                                            {deptProduced.toLocaleString()} / {order.target.toLocaleString()} ({deptProgress.toFixed(1).replace('.', ',')}%)
                                                         </div>
                                                     </div>
                                                     )
