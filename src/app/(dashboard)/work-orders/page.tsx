@@ -309,10 +309,11 @@ export default function WorkOrdersPage() {
                             </TableCell>
                             <TableCell>{order.hat}</TableCell>
                             <TableCell>
-                                <div className="flex items-center gap-4" title={`Ortalama: ${avgProduced.toLocaleString(undefined, {maximumFractionDigits: 0})} / ${order.target.toLocaleString()}`}>
-                                    <Progress value={order.status === 'Tamamlandı' ? 100 : progress} className="w-3/5 border" />
-                                    <div className="w-2/5 text-right text-sm font-medium">
-                                        {progress.toFixed(1).replace('.', ',')}%
+                                <div className="flex items-center gap-4">
+                                    <Progress value={order.status === 'Tamamlandı' ? 100 : progress} className="flex-1 border" />
+                                    <div className="text-sm font-medium text-right w-28">
+                                        %{progress.toFixed(1).replace('.', ',')}
+                                        <span className="text-muted-foreground ml-1">({order.target.toLocaleString()})</span>
                                     </div>
                                 </div>
                             </TableCell>
@@ -579,4 +580,3 @@ export default function WorkOrdersPage() {
     </>
   )
 }
-
