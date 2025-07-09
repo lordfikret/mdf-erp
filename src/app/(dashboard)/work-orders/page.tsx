@@ -283,16 +283,14 @@ export default function WorkOrdersPage() {
                 </TableRow>
               </TableHeader>
                 {workOrders.map((order) => {
-                  const deptsInHat = departments.filter(d => d.hat === order.hat);
-                  
-                  const machinesInHat = deptsInHat.flatMap(dept => 
-                    machines.filter(m => m.department === dept.name)
-                  );
-                  const numMachinesInHat = machinesInHat.length || 1;
-                  const avgProduced = order.produced / numMachinesInHat;
-                  
-                  const progress = order.target > 0 ? (avgProduced / order.target) * 100 : 0;
-                  const isOpen = openWorkOrderId === order.id;
+                    const deptsInHat = departments.filter(d => d.hat === order.hat);
+                    const machinesInHat = deptsInHat.flatMap(dept => 
+                        machines.filter(m => m.department === dept.name)
+                    );
+                    const numMachinesInHat = machinesInHat.length || 1;
+                    const avgProduced = order.produced / numMachinesInHat;
+                    const progress = order.target > 0 ? (avgProduced / order.target) * 100 : 0;
+                    const isOpen = openWorkOrderId === order.id;
 
                   return (
                   <Collapsible asChild key={order.id} open={isOpen} onOpenChange={() => setOpenWorkOrderId(isOpen ? null : order.id)}>
@@ -311,12 +309,12 @@ export default function WorkOrdersPage() {
                             </TableCell>
                             <TableCell>{order.hat}</TableCell>
                             <TableCell>
-                            <div className="flex items-center gap-4">
-                                <Progress value={order.status === 'Tamamlandı' ? 100 : progress} className="w-3/5" />
-                                <div className="w-2/5 text-right text-sm font-medium">
-                                  {Math.floor(progress)}% ({avgProduced.toFixed(0)} / {order.target.toLocaleString()})
+                                <div className="flex items-center gap-4" title={`Ortalama: ${avgProduced.toLocaleString(undefined, {maximumFractionDigits: 0})} / ${order.target.toLocaleString()}`}>
+                                    <Progress value={order.status === 'Tamamlandı' ? 100 : progress} className="w-3/5 border" />
+                                    <div className="w-2/5 text-right text-sm font-medium">
+                                        {progress.toFixed(1).replace('.', ',')}%
+                                    </div>
                                 </div>
-                            </div>
                             </TableCell>
                             <TableCell>
                             <Badge
@@ -400,7 +398,7 @@ export default function WorkOrdersPage() {
                                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
                                              <div><span className="font-semibold text-muted-foreground">Toplam Üretilen:</span> {order.produced.toLocaleString()}</div>
                                              <div><span className="font-semibold text-muted-foreground">Hedef:</span> {order.target.toLocaleString()}</div>
-                                             <div><span className="font-semibold text-muted-foreground">Ort. Makine Başına:</span> {avgProduced.toFixed(0)}</div>
+                                             <div><span className="font-semibold text-muted-foreground">Ort. Makine Başına:</span> {avgProduced.toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>
                                         </div>
                                         {order.description && (
                                             <div className="text-sm pt-2">
@@ -419,7 +417,7 @@ export default function WorkOrdersPage() {
                                                     <div key={dept.id} className="p-3 bg-background rounded-md border">
                                                         <p className="font-medium">{dept.name}</p>
                                                         <div className="flex items-center gap-4 mt-2">
-                                                        <Progress value={deptProgress} className="w-3/5" />
+                                                        <Progress value={deptProgress} className="w-3/5 border" />
                                                         <div className="w-2/5 text-right text-sm text-muted-foreground">{deptProduced.toLocaleString()} / {order.target.toLocaleString()}</div>
                                                         </div>
                                                     </div>
@@ -581,3 +579,4 @@ export default function WorkOrdersPage() {
     </>
   )
 }
+
