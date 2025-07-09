@@ -284,13 +284,17 @@ export default function WorkOrdersPage() {
               </TableHeader>
                 {workOrders.map((order) => {
                     const deptsInHat = departments.filter(d => d.hat === order.hat);
-                    const machinesInHat = deptsInHat.flatMap(dept => 
-                        machines.filter(m => m.department === dept.name)
-                    );
-                    const numMachinesInHat = machinesInHat.length || 1;
-                    const avgProduced = order.produced / numMachinesInHat;
-                    const progress = order.target > 0 ? (avgProduced / order.target) * 100 : 0;
                     const isOpen = openWorkOrderId === order.id;
+
+                    // Calculate average percentage from department progresses
+                    const departmentProgresses = deptsInHat.map(dept => {
+                        const deptProduced = order.producedByDepartment?.[dept.name] || 0;
+                        return order.target > 0 ? (deptProduced / order.target) * 100 : 0;
+                    });
+                    
+                    const totalProgressSum = departmentProgresses.reduce((sum, p) => sum + p, 0);
+                    const averageProgress = deptsInHat.length > 0 ? totalProgressSum / deptsInHat.length : 0;
+                    const finalProgress = order.status === 'Tamamlandı' ? 100 : averageProgress;
 
                   return (
                   <Collapsible asChild key={order.id} open={isOpen} onOpenChange={() => setOpenWorkOrderId(isOpen ? null : order.id)}>
@@ -310,9 +314,9 @@ export default function WorkOrdersPage() {
                             <TableCell>{order.hat}</TableCell>
                             <TableCell>
                                 <div className="flex items-center gap-4">
-                                    <Progress value={order.status === 'Tamamlandı' ? 100 : progress} className="flex-1 border" />
+                                    <Progress value={finalProgress} className="flex-1 border" />
                                      <div className="text-sm font-medium text-right w-28 tabular-nums">
-                                        {avgProduced.toLocaleString(undefined, { maximumFractionDigits: 0 })} / {order.target.toLocaleString()}
+                                        {order.produced.toLocaleString()} / {order.target.toLocaleString()}
                                     </div>
                                 </div>
                             </TableCell>
@@ -401,7 +405,6 @@ export default function WorkOrdersPage() {
                                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm pt-2 border-t mt-4">
                                              <div><span className="font-semibold text-muted-foreground">Toplam Üretilen:</span> {order.produced.toLocaleString()}</div>
                                              <div><span className="font-semibold text-muted-foreground">Hedef:</span> {order.target.toLocaleString()}</div>
-                                             <div><span className="font-semibold text-muted-foreground">Ort. Makine Başına:</span> {avgProduced.toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>
                                         </div>
                                         {order.description && (
                                             <div className="text-sm pt-2">
@@ -583,3 +586,4 @@ export default function WorkOrdersPage() {
     </>
   )
 }
+
