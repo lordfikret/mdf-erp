@@ -1,7 +1,7 @@
 
 import { db } from './config';
 import { collection, getDocs, addDoc, updateDoc, deleteDoc, doc, query, where, writeBatch, setDoc, getDoc } from 'firebase/firestore';
-import type { User, Malfunction, ProductionEntry, WorkOrder, Message, Role } from '@/lib/data';
+import type { User, Malfunction, ProductionEntry, WorkOrder, Role } from '@/lib/data';
 import { allPermissions, permissionGroups } from '../permissions';
 
 // Generic function to get all items from a collection
@@ -73,33 +73,6 @@ export async function createUserProfile(uid: string, data: Omit<User, 'id'>): Pr
     }
 }
 
-
-// Specific function to get messages for a conversation
-export async function getMessages(conversationId: string): Promise<Message[]> {
-    try {
-        const messagesRef = collection(db, `conversations/${conversationId}/messages`);
-        const q = query(messagesRef);
-        const querySnapshot = await getDocs(q);
-        const messages = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Message));
-        return messages.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
-    } catch (error) {
-        console.error("Error getting messages: ", error);
-        return [];
-    }
-}
-
-// Specific function to add a message to a conversation
-export async function addMessage(conversationId: string, message: Omit<Message, 'id'>): Promise<Message> {
-    try {
-        const messagesRef = collection(db, `conversations/${conversationId}/messages`);
-        const docRef = await addDoc(messagesRef, message);
-        return { id: docRef.id, ...message } as Message;
-    } catch (error) {
-        console.error("Error adding message: ", error);
-        throw error;
-    }
-}
-
 // Function to set up default roles if they don't exist
 export async function setupDefaultRolesIfNeeded() {
   const rolesRef = collection(db, 'roles');
@@ -135,8 +108,6 @@ export async function setupDefaultRolesIfNeeded() {
           manage_downtime: true,
           export_reports: true,
           view_detailed_reports: true,
-          view_messages: true,
-          send_messages: true,
           view_announcements: true,
           manage_announcements: true,
           view_permissions: true,
@@ -159,8 +130,6 @@ export async function setupDefaultRolesIfNeeded() {
           view_downtime: true,
           manage_downtime: true,
           view_detailed_reports: true,
-          view_messages: true,
-          send_messages: true,
           view_announcements: true,
           view_settings: true,
         }
@@ -178,8 +147,6 @@ export async function setupDefaultRolesIfNeeded() {
           manage_malfunctions: true,
           view_downtime: true,
           manage_downtime: true,
-          view_messages: true,
-          send_messages: true,
           view_announcements: true,
           view_settings: true,
         }
@@ -190,8 +157,6 @@ export async function setupDefaultRolesIfNeeded() {
           view_dashboard: true,
           view_shipments: true,
           review_shipments: true,
-          view_messages: true,
-          send_messages: true,
           view_announcements: true,
           view_settings: true,
         }

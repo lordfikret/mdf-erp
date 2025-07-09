@@ -16,7 +16,6 @@ export type User = {
   lastLogin: string;
   assignedMachines: string[];
   lastReadAnnouncementsTimestamp?: string;
-  lastReadMessages?: Record<string, string>; // conversationId -> ISO timestamp
 };
 
 export type MetricDefinition = {
@@ -103,13 +102,6 @@ export type ProductionEntry = {
     hat: string;
     category: string;
     workOrderId?: string;
-};
-
-export type Message = {
-  id: string;
-  senderEmail: string;
-  text: string;
-  timestamp: string; // ISO 8601 format
 };
 
 export type Announcement = {

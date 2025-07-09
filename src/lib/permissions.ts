@@ -27,8 +27,6 @@ export type Permission =
   | 'export_reports'
   | 'view_detailed_reports'
   // Communication
-  | 'view_messages'
-  | 'send_messages'
   | 'view_announcements'
   | 'manage_announcements'
   // Admin
@@ -62,8 +60,6 @@ export const allPermissions: PermissionInfo[] = [
   { id: 'manage_downtime', label: 'Duruşları Yönet' },
   { id: 'export_reports', label: 'Raporları Dışa Aktar' },
   { id: 'view_detailed_reports', label: 'Detaylı Raporları Görüntüle' },
-  { id: 'view_messages', label: 'Mesajları Görüntüle' },
-  { id: 'send_messages', label: 'Mesaj Gönder' },
   { id: 'view_announcements', label: 'Duyuruları Görüntüle' },
   { id: 'manage_announcements', label: 'Duyuruları Yönet' },
   { id: 'view_permissions', label: 'Yetkileri Görüntüle' },
@@ -125,8 +121,6 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
     communication: {
         label: "İletişim",
         permissions: [
-            { id: 'view_messages', label: 'Mesajları Görüntüle' },
-            { id: 'send_messages', label: 'Mesaj Gönder' },
             { id: 'view_announcements', label: 'Duyuruları Görüntüle' },
             { id: 'manage_announcements', label: 'Duyuruları Yönet' },
         ]

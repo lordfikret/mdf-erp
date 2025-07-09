@@ -8,7 +8,6 @@ import {
   LayoutDashboard,
   Cog,
   BarChart3,
-  MessageSquare,
   Settings,
   ClipboardList,
   Wrench,
@@ -29,7 +28,7 @@ type NavLink = {
   href: string;
   icon: React.ElementType;
   permission: Permission;
-  badge?: 'messages' | 'announcements';
+  badge?: 'announcements';
 };
 
 const allLinks: NavLink[] = [
@@ -82,13 +81,6 @@ const allLinks: NavLink[] = [
     permission: 'view_detailed_reports',
   },
   {
-    name: "Mesajlar",
-    href: "/messages",
-    icon: MessageSquare,
-    permission: 'view_messages',
-    badge: 'messages',
-  },
-  {
     name: "Duyurular",
     href: "/announcements",
     icon: Megaphone,
@@ -111,7 +103,7 @@ const allLinks: NavLink[] = [
 
 export function MainNav({ className }: { className?: string }) {
   const pathname = usePathname();
-  const { unreadMessagesCount, unreadAnnouncementsCount, hasPermission } = useStore();
+  const { unreadAnnouncementsCount, hasPermission } = useStore();
 
   return (
     <SidebarMenu className={cn("w-full", className)}>
@@ -123,9 +115,7 @@ export function MainNav({ className }: { className?: string }) {
         const isActive = pathname.startsWith(link.href) && (link.href !== "/dashboard" || pathname === "/dashboard");
         
         let badgeCount: number = 0;
-        if (link.badge === 'messages') {
-          badgeCount = unreadMessagesCount;
-        } else if (link.badge === 'announcements') {
+        if (link.badge === 'announcements') {
           badgeCount = unreadAnnouncementsCount;
         }
 

@@ -14,7 +14,6 @@ import {
   type WorkOrder as WorkOrderType,
   type ProductionEntry as ProductionEntryType,
   type User as UserType,
-  type Message as MessageType,
   type Machine as MachineType,
   type Department as DepartmentType,
   type Hat as HatType,
@@ -46,7 +45,6 @@ export type Malfunction = MalfunctionType;
 export type WorkOrder = WorkOrderType;
 export type ProductionEntry = ProductionEntryType;
 export type User = UserType;
-export type Message = MessageType;
 export type Machine = MachineType;
 export type Department = DepartmentType;
 export type Hat = HatType;
@@ -71,13 +69,11 @@ type StoreState = {
   categories: Category[];
   announcements: Announcement[];
   shipments: Shipment[];
-  messages: Record<string, Message[]>;
   currentUser: User | null;
   loggedInUserEmail: string | null;
   isLoading: boolean;
   isFetchingProductionEntries: boolean;
   unreadAnnouncementsCount: number;
-  unreadMessagesCount: number;
   dataLoaded: {
     machines: boolean;
     malfunctions: boolean;
@@ -146,11 +142,7 @@ type StoreActions = {
   deleteDepartment: (departmentId: string) => Promise<{ success: boolean; error?: string }>;
   addAnnouncement: (text: string) => Promise<void>;
   deleteAnnouncement: (announcementId: string) => Promise<void>;
-  sendMessage: (receiverEmail: string, text: string) => Promise<void>;
-  listenForMessages: (conversationId: string) => void;
-  cleanupListener: (conversationId: string) => void;
   markAnnouncementsAsRead: () => void;
-  markConversationAsRead: (conversationId: string) => void;
   addShipment: (newShipmentData: Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes' | 'capsuleFactoryApproverName' | 'capsuleFactoryApproverEmail' | 'capsuleFactoryApprovalTimestamp'>) => Promise<void>;
   reviewShipment: (shipmentId: string, decision: 'Onaylandı' | 'Reddedildi', notes: string) => Promise<void>;
   deleteShipment: (shipmentId: string) => Promise<void>;
@@ -165,10 +157,6 @@ export function useStore() {
   }
   return context;
 }
-
-const getConversationId = (email1: string, email2:string) => {
-    return [email1, email2].sort().join('--');
-};
 
 const recalculateMachineStatuses = (machines: Machine[], malfunctions: Malfunction[]): Machine[] => {
     const malfunctioningMachineNames = new Set(
@@ -194,13 +182,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     categories: [],
     announcements: [],
     shipments: [],
-    messages: {},
     currentUser: null,
     loggedInUserEmail: null,
     isLoading: true,
     isFetchingProductionEntries: false,
     unreadAnnouncementsCount: 0,
-    unreadMessagesCount: 0,
     dataLoaded: {
         machines: false,
         malfunctions: false,
@@ -216,30 +202,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     },
   });
   
-  const messageListenersRef = React.useRef<Record<string, () => void>>({});
-
   const calculateUnreadAnnouncements = React.useCallback((announcementsToCount: Announcement[], user: User | null) => {
     if (!user) return 0;
     const lastReadTimestamp = user.lastReadAnnouncementsTimestamp ? new Date(user.lastReadAnnouncementsTimestamp).getTime() : 0;
     return announcementsToCount.filter(a => new Date(a.timestamp).getTime() > lastReadTimestamp).length;
-  }, []);
-
-  const calculateUnreadMessages = React.useCallback((allMessages: Record<string, Message[]>, user: User | null, allUsers: User[]) => {
-      if (!user) return 0;
-      let count = 0;
-      const otherUsers = allUsers.filter(u => u.email !== user.email);
-      for (const otherUser of otherUsers) {
-          const convId = getConversationId(user.email, otherUser.email);
-          const conversation = allMessages[convId];
-          if (conversation && conversation.length > 0) {
-              const lastMessage = conversation[conversation.length - 1];
-              const lastReadTimestamp = user.lastReadMessages?.[convId] ? new Date(user.lastReadMessages[convId]).getTime() : 0;
-              if (lastMessage && lastMessage.senderEmail !== user.email && lastMessage.timestamp && new Date(lastMessage.timestamp).getTime() > lastReadTimestamp) {
-                  count++;
-              }
-          }
-      }
-      return count;
   }, []);
 
   React.useEffect(() => {
@@ -316,8 +282,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             announcements: [],
             shipments: [],
             unreadAnnouncementsCount: 0,
-            unreadMessagesCount: 0,
-            messages: {},
             dataLoaded: {
               machines: false,
               malfunctions: false,
@@ -1218,46 +1182,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         });
     };
     
-    const listenForMessages = (conversationId: string) => {
-      if (messageListenersRef.current[conversationId]) {
-        return;
-      }
-      const messagesRef = collection(db, `conversations/${conversationId}/messages`);
-      const q = query(messagesRef, orderBy("timestamp", "asc"));
-      
-      const unsubscribe = onSnapshot(q, (querySnapshot) => {
-        const loadedMessages = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Message));
-        setState(prev => ({
-          ...prev,
-          messages: { ...prev.messages, [conversationId]: loadedMessages }
-        }));
-      }, (error) => {
-        console.error(`Error listening to conversation ${conversationId}:`, error);
-      });
-      
-      messageListenersRef.current[conversationId] = unsubscribe;
-    };
-    
-    const cleanupListener = (conversationId: string) => {
-        if (messageListenersRef.current[conversationId]) {
-          messageListenersRef.current[conversationId]();
-          delete messageListenersRef.current[conversationId];
-        }
-    };
-  
-    const sendMessage = async (receiverEmail: string, text: string) => {
-      if (!hasPermission('send_messages')) return;
-      const currentUser = state.currentUser;
-      if (!currentUser) return;
-      const conversationId = getConversationId(currentUser.email, receiverEmail);
-      const newMessageData = {
-          senderEmail: currentUser.email,
-          text,
-          timestamp: new Date().toISOString(),
-      };
-      await addItem( `conversations/${conversationId}/messages`, newMessageData);
-    };
-    
     const markAnnouncementsAsRead = async () => {
       const currentUser = state.currentUser;
       if (!currentUser || !currentUser.id) return;
@@ -1267,24 +1191,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         currentUser: prev.currentUser ? { ...prev.currentUser, lastReadAnnouncementsTimestamp: newTimestamp } : null,
         unreadAnnouncementsCount: 0
-      }));
-    };
-  
-    const markConversationAsRead = async (conversationId: string) => {
-      const currentUser = state.currentUser;
-      if (!currentUser || !currentUser.id) return;
-  
-      const newTimestamp = new Date().toISOString();
-      
-      const updatedLastReadMessages = {
-        ...(currentUser.lastReadMessages || {}),
-        [conversationId]: newTimestamp,
-      };
-      
-      await updateItem('users', currentUser.id, { lastReadMessages: updatedLastReadMessages });
-      setState(prev => ({
-        ...prev,
-        currentUser: prev.currentUser ? { ...prev.currentUser, lastReadMessages: updatedLastReadMessages } : null,
       }));
     };
     
@@ -1315,7 +1221,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     
     const reviewShipment = async (shipmentId: string, decision: 'Onaylandı' | 'Reddedildi', notes: string) => {
         const currentUser = state.currentUser;
-        if (!currentUser || !hasPermission('review_shipments')) return;
+        if (!hasPermission('review_shipments')) return;
         const shipment = state.shipments.find(s => s.id === shipmentId);
         if (!shipment) return;
 
@@ -1419,31 +1325,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       deleteDepartment,
       addAnnouncement,
       deleteAnnouncement,
-      sendMessage,
-      listenForMessages,
-      cleanupListener,
       markAnnouncementsAsRead,
-      markConversationAsRead,
       addShipment,
       reviewShipment,
       deleteShipment,
     };
   }, [state, calculateUnreadAnnouncements]);
-
-
-  React.useEffect(() => {
-    setState(prevState => ({
-        ...prevState,
-        unreadMessagesCount: calculateUnreadMessages(prevState.messages, prevState.currentUser, prevState.users)
-    }));
-  }, [state.messages, state.currentUser, state.users, calculateUnreadMessages]);
-
-  React.useEffect(() => {
-    return () => {
-      Object.values(messageListenersRef.current).forEach(unsub => unsub());
-      messageListenersRef.current = {};
-    };
-  }, [state.loggedInUserEmail]);
 
   const contextValue = React.useMemo(() => ({
       ...state,

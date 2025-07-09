@@ -364,7 +364,7 @@ export default function UretimGirisiPage() {
                                       const avgProduced = order.produced / numMachines;
                                       return (
                                         <SelectItem key={order.id} value={order.id}>
-                                            {order.id_custom} - {order.description} ({Math.floor(avgProduced).toLocaleString()}/{order.target.toLocaleString()})
+                                            {order.id_custom} - {order.markalama || 'Markalama Yok'} ({Math.floor(avgProduced).toLocaleString()}/{order.target.toLocaleString()})
                                         </SelectItem>
                                       )
                                   })}
