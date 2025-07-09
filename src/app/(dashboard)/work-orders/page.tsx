@@ -284,7 +284,14 @@ export default function WorkOrdersPage() {
               </TableHeader>
                 {workOrders.map((order) => {
                   const deptsInHat = departments.filter(d => d.hat === order.hat);
-                  const progress = order.target > 0 ? (order.produced / order.target) * 100 : 0;
+                  
+                  const machinesInHat = deptsInHat.flatMap(dept => 
+                    machines.filter(m => m.department === dept.name)
+                  );
+                  const numMachinesInHat = machinesInHat.length || 1;
+                  const avgProduced = order.produced / numMachinesInHat;
+                  
+                  const progress = order.target > 0 ? (avgProduced / order.target) * 100 : 0;
                   const isOpen = openWorkOrderId === order.id;
 
                   return (
@@ -306,7 +313,9 @@ export default function WorkOrdersPage() {
                             <TableCell>
                             <div className="flex items-center gap-4">
                                 <Progress value={order.status === 'Tamamlandı' ? 100 : progress} className="w-3/5" />
-                                <div className="w-2/5 text-right text-sm font-medium">{Math.floor(progress)}%</div>
+                                <div className="w-2/5 text-right text-sm font-medium">
+                                  {Math.floor(progress)}% ({avgProduced.toFixed(0)} / {order.target.toLocaleString()})
+                                </div>
                             </div>
                             </TableCell>
                             <TableCell>
@@ -383,11 +392,15 @@ export default function WorkOrdersPage() {
                                             <div><span className="font-semibold text-muted-foreground">Sipariş No:</span> {order.siparisNumarasi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Toplam Sipariş:</span> {order.toplamSiparisAdedi?.toLocaleString() || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Markalama:</span> {order.markalama || '—'}</div>
-                                            <div><span className="font-semibold text-muted-foreground">Toplam Üretim:</span> {order.produced.toLocaleString()} / {order.target.toLocaleString()}</div>
                                             <div><span className="font-semibold text-muted-foreground">Hurda:</span> {order.scrap.toLocaleString()}</div>
                                             <div><span className="font-semibold text-muted-foreground">Başlama Tarihi:</span> {order.uretimBaslamaTarihi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Bitiş Tarihi:</span> {order.uretimBitisTarihi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Termin Tarihi:</span> {order.terminTarihi || '—'}</div>
+                                        </div>
+                                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                                             <div><span className="font-semibold text-muted-foreground">Toplam Üretilen:</span> {order.produced.toLocaleString()}</div>
+                                             <div><span className="font-semibold text-muted-foreground">Hedef:</span> {order.target.toLocaleString()}</div>
+                                             <div><span className="font-semibold text-muted-foreground">Ort. Makine Başına:</span> {avgProduced.toFixed(0)}</div>
                                         </div>
                                         {order.description && (
                                             <div className="text-sm pt-2">
@@ -400,6 +413,7 @@ export default function WorkOrdersPage() {
                                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                                 {deptsInHat.map(dept => {
                                                     const deptProduced = order.producedByDepartment?.[dept.name] || 0;
+                                                    // This progress shows the department's contribution to the total target.
                                                     const deptProgress = order.target > 0 ? (deptProduced / order.target) * 100 : 0;
                                                     return (
                                                     <div key={dept.id} className="p-3 bg-background rounded-md border">
