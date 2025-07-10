@@ -133,7 +133,7 @@ export default function DurusBakimPage() {
         ? downtimes
         : downtimes.filter((d) => d.machine === selectedMachine);
     
-    const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))].sort(), [machines]);
+    const machineNameList = React.useMemo(() => Array.from(new Set(machines.map(m => m.name))).sort(), [machines]);
 
     if (!dataLoaded.machines || !dataLoaded.downtimes) {
         return (
@@ -293,5 +293,3 @@ export default function DurusBakimPage() {
     </>
   )
 }
-
-    

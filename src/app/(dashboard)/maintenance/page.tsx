@@ -163,7 +163,7 @@ export default function MaintenancePage() {
         ? malfunctions
         : malfunctions.filter((m) => m.machine === selectedMachine);
     
-    const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))].sort(), [machines]);
+    const machineNameList = React.useMemo(() => Array.from(new Set(machines.map(m => m.name))).sort(), [machines]);
 
     if (!dataLoaded.machines || !dataLoaded.malfunctions) {
         return (
@@ -383,5 +383,3 @@ export default function MaintenancePage() {
     </>
   )
 }
-
-    
