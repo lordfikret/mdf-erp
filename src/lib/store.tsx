@@ -977,7 +977,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       try {
           const emailTrimmed = email.trim();
           const userCredential = await createUserWithEmailAndPassword(auth, emailTrimmed, password_DO_NOT_USE_IN_REAL_APP);
-          const newUserProfile: Omit<User, 'id'> = {
+          const newUserProfileData: Omit<User, 'id'> = {
               name,
               email: emailTrimmed,
               role,
@@ -986,9 +986,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               lastLogin: new Date().toLocaleString('tr-TR'),
               assignedMachines: [],
           };
-          await createUserProfile(userCredential.user.uid, newUserProfile);
+          await createUserProfile(userCredential.user.uid, newUserProfileData);
           
-          const userToAdd: User = { id: userCredential.user.uid, ...newUserProfile };
+          const userToAdd: User = { id: userCredential.user.uid, ...newUserProfileData };
           setState(prev => ({ ...prev, users: [...prev.users, userToAdd]}));
           
           return { success: true };

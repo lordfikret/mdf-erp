@@ -8,8 +8,8 @@ import { ThemeProvider } from "@/components/theme-provider";
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  title: 'MEDEF DEFENCE ERP',
-  description: 'MEDEF DEFENCE ERP - Üretim adetleri girebileceğimiz bir ERP sistemi',
+  title: 'Üretim Takip',
+  description: 'Üretim Takip - Üretim adetleri girebileceğimiz bir ERP sistemi',
   icons: {
     icon: 'https://i.hizliresim.com/14wt7gf.png',
   },
@@ -21,19 +21,19 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="tr" suppressHydrationWarning>
       <body className={`${inter.className} antialiased`}>
-        <StoreProvider>
-          <ThemeProvider
-            attribute="class"
-            defaultTheme="system"
-            enableSystem
-            disableTransitionOnChange
-          >
+        <ThemeProvider
+          attribute="class"
+          defaultTheme="light"
+          enableSystem={false}
+          disableTransitionOnChange
+        >
+          <StoreProvider>
             {children}
             <Toaster />
-          </ThemeProvider>
-        </StoreProvider>
+          </StoreProvider>
+        </ThemeProvider>
       </body>
     </html>
   );
