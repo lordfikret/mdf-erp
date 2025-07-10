@@ -256,7 +256,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             currentUser: finalUserProfile,
             loggedInUserEmail: authUser.email,
             roles: allRoles,
-            users: allUsers,
+            users: allUsers.map(u => u.id === authUser.uid && finalUserProfile ? finalUserProfile : u),
             dataLoaded: {
               ...prevState.dataLoaded,
               users: true,
@@ -911,13 +911,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         status: 'Aktif' as const,
       };
       const newMachineFromDb = await addItem<Machine>('machines', newMachineData);
-      
-      const machineToAdd: Machine = {
-        id: newMachineFromDb.id,
-        ...newMachineData,
-      };
   
-      setState(prev => ({ ...prev, machines: [machineToAdd, ...prev.machines]}));
+      setState(prev => ({ ...prev, machines: [newMachineFromDb, ...prev.machines]}));
     };
     
     const updateMachine = async (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => {

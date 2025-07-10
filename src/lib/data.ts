@@ -25,7 +25,7 @@ export type MetricDefinition = {
 };
 
 export type Machine = {
-  id?: string;
+  id: string;
   name: string;
   department: string;
   status: 'Aktif' | 'Bakımda';
