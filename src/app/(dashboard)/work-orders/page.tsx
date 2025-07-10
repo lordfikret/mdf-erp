@@ -275,8 +275,9 @@ export default function WorkOrdersPage() {
                 <TableRow>
                   <TableHead className="w-[150px]">İş Emri No</TableHead>
                   <TableHead>Hat</TableHead>
-                  <TableHead>Hedef</TableHead>
                   <TableHead>Durum</TableHead>
+                  <TableHead>Markalama</TableHead>
+                  <TableHead>Hedef</TableHead>
                   <TableHead className="text-right">
                     <span className="sr-only">Eylemler</span>
                   </TableHead>
@@ -302,7 +303,6 @@ export default function WorkOrdersPage() {
                                 </div>
                             </TableCell>
                             <TableCell>{order.hat}</TableCell>
-                            <TableCell className="font-medium">{order.target.toLocaleString()}</TableCell>
                             <TableCell>
                             <Badge
                                 variant={order.status === "Bekliyor" ? "outline" : "default"}
@@ -314,6 +314,8 @@ export default function WorkOrdersPage() {
                                 {order.status}
                             </Badge>
                             </TableCell>
+                            <TableCell>{order.markalama || '—'}</TableCell>
+                            <TableCell className="font-medium">{order.target.toLocaleString()}</TableCell>
                             <TableCell className="text-right">
                               <AlertDialog>
                                 <DropdownMenu>
@@ -371,23 +373,15 @@ export default function WorkOrdersPage() {
                         </TableRow>
                         <CollapsibleContent asChild>
                             <TableRow className="bg-muted/50 hover:bg-muted/50">
-                                <TableCell colSpan={5} className="p-0">
+                                <TableCell colSpan={6} className="p-0">
                                     <div className="p-4 space-y-4">
                                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
                                             <div><span className="font-semibold text-muted-foreground">Sipariş No:</span> {order.siparisNumarasi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Toplam Sipariş:</span> {order.toplamSiparisAdedi?.toLocaleString() || '—'}</div>
-                                            <div><span className="font-semibold text-muted-foreground">Markalama:</span> {order.markalama || '—'}</div>
-                                            <div>
-                                                <span className="font-semibold text-muted-foreground">Hurda:</span> {order.scrap.toLocaleString()}
-                                                <p className="text-xs text-muted-foreground/80">(Tüm 'Hurda' ve 'İkinci Seçim Hurda' girişlerinin toplamı)</p>
-                                            </div>
                                             <div><span className="font-semibold text-muted-foreground">Başlama Tarihi:</span> {order.uretimBaslamaTarihi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Bitiş Tarihi:</span> {order.uretimBitisTarihi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Termin Tarihi:</span> {order.terminTarihi || '—'}</div>
-                                        </div>
-                                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm pt-2 border-t mt-4">
-                                             <div><span className="font-semibold text-muted-foreground">Toplam Üretilen:</span> {order.produced.toLocaleString()}</div>
-                                             <div><span className="font-semibold text-muted-foreground">Hedef:</span> {order.target.toLocaleString()}</div>
+                                            <div><span className="font-semibold text-muted-foreground">Toplam Üretilen:</span> {order.produced.toLocaleString()}</div>
                                         </div>
                                         {order.description && (
                                             <div className="text-sm pt-2">
@@ -569,5 +563,6 @@ export default function WorkOrdersPage() {
     </>
   )
 }
+
 
 
