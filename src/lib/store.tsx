@@ -512,7 +512,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const addMalfunction = async (data: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
       if (!hasPermission('manage_malfunctions')) return;
       const currentUser = state.currentUser;
-      if (!currentUser) throw new Error("User not logged in");
+      if (!currentUser) {
+        console.error("User not logged in, cannot add malfunction.");
+        return;
+      }
       const newMalfunctionData = {
         ...data,
         openDate: new Date().toLocaleString('tr-TR'),
@@ -570,7 +573,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const addDowntime = async (data: Omit<Downtime, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
       if (!hasPermission('manage_downtime')) return;
       const currentUser = state.currentUser;
-      if (!currentUser) throw new Error("User not logged in");
+      if (!currentUser) {
+        console.error("User not logged in, cannot add downtime.");
+        return;
+      }
       const newDowntimeData = {
         ...data,
         openDate: new Date().toLocaleString('tr-TR'),
@@ -668,7 +674,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     
     const addProductionEntry = async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => {
         const currentUser = state.currentUser;
-        if (!currentUser) throw new Error("User not logged in");
+        if (!currentUser) {
+            console.error("User not logged in, cannot add production entry.");
+            return;
+        }
         if (!hasPermission('enter_direct_production')) return;
         
         const machine = state.machines.find(m => m.name === data.machine);
@@ -1146,7 +1155,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const addAnnouncement = async (text: string) => {
       if (!hasPermission('manage_announcements')) return;
       const currentUser = state.currentUser;
-      if (!currentUser) throw new Error("User not logged in");
+      if (!currentUser) {
+        console.error("User not logged in, cannot add announcement.");
+        return;
+      }
       const newAnnouncementData = {
           text,
           authorName: currentUser.name,
@@ -1193,7 +1205,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const addShipment = async (data: Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes' | 'capsuleFactoryApproverName' | 'capsuleFactoryApproverEmail' | 'capsuleFactoryApprovalTimestamp'>) => {
       if (!hasPermission('create_shipments')) return;
       const currentUser = state.currentUser;
-      if (!currentUser) throw new Error("User not logged in");
+      if (!currentUser) {
+        console.error("User not logged in, cannot add shipment.");
+        return;
+      }
       const newShipmentData = {
         ...data,
         operatorName: currentUser.name,
@@ -1217,6 +1232,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     
     const reviewShipment = async (shipmentId: string, decision: 'Onaylandı' | 'Reddedildi', notes: string) => {
         const currentUser = state.currentUser;
+        if (!currentUser) {
+            console.error("User not logged in, cannot review shipment.");
+            return;
+        }
         if (!hasPermission('review_shipments')) return;
         const shipment = state.shipments.find(s => s.id === shipmentId);
         if (!shipment) return;
