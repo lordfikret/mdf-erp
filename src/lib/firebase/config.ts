@@ -13,13 +13,8 @@ const firebaseConfig = {
   appId: "1:153276903098:web:86256468fc29a4d0a0dc83"
 };
 
-// Initialize Firebase for SSR
-let app: FirebaseApp;
-if (getApps().length === 0) {
-  app = initializeApp(firebaseConfig);
-} else {
-  app = getApp();
-}
+// Initialize Firebase for SSR; prevent re-initialization
+const app: FirebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
 const db = getFirestore(app);
 const auth = getAuth(app);
