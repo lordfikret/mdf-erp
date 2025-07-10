@@ -22,7 +22,7 @@ import {
   type Shipment as ShipmentType,
   type Downtime as DowntimeType,
   type Role as RoleType,
-  type MetricDefinition,
+  type MetricDefinition as MetricDefinitionType,
 } from '@/lib/data';
 import {
   getItems,
@@ -53,6 +53,7 @@ export type Announcement = AnnouncementType;
 export type Shipment = ShipmentType;
 export type Downtime = DowntimeType;
 export type Role = RoleType;
+export type MetricDefinition = MetricDefinitionType;
 
 
 // Store context
