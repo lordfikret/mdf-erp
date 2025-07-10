@@ -213,8 +213,8 @@ export default function DetailedReportsPage() {
       .slice(0, 10);
   }, [data]);
 
-  const netVsScrap = React.useMemo(() => {
-      let totalNet = 0;
+  const productionVsScrap = React.useMemo(() => {
+      let totalProduction = 0;
       let totalScrap = 0;
       data.forEach(row => {
           const machine = machinesByName.get(row.machine);
@@ -228,11 +228,11 @@ export default function DetailedReportsPage() {
               .filter(def => def.role === 'scrap' || def.role === 'secondary_scrap')
               .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
           
-          totalNet += totalProductionValue - scrapValue;
+          totalProduction += totalProductionValue;
           totalScrap += scrapValue;
       });
       return [
-        { name: 'Net Sağlam', value: totalNet },
+        { name: 'Toplam Üretilen', value: totalProduction },
         { name: 'Hurda', value: totalScrap }
       ].filter(item => item.value > 0);
   }, [data, machinesByName]);
@@ -553,13 +553,13 @@ export default function DetailedReportsPage() {
             </Card>
             <Card>
               <CardHeader>
-                <CardTitle>Net Sağlam vs Hurda Oranı</CardTitle>
+                <CardTitle>Toplam Üretilen vs Hurda Oranı</CardTitle>
               </CardHeader>
               <CardContent>
                 <ResponsiveContainer width="100%" height={250}>
                   <PieChart>
-                    <Pie data={netVsScrap} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
-                      <Cell key="cell-net" fill="#00C49F" />
+                    <Pie data={productionVsScrap} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
+                      <Cell key="cell-production" fill="#00C49F" />
                       <Cell key="cell-scrap" fill="#FF8042" />
                     </Pie>
                     <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
