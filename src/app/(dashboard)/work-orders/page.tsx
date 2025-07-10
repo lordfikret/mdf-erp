@@ -275,7 +275,7 @@ export default function WorkOrdersPage() {
                 <TableRow>
                   <TableHead className="w-[150px]">İş Emri No</TableHead>
                   <TableHead>Hat</TableHead>
-                  <TableHead className="w-[300px]">İlerleme</TableHead>
+                  <TableHead>Hedef</TableHead>
                   <TableHead>Durum</TableHead>
                   <TableHead className="text-right">
                     <span className="sr-only">Eylemler</span>
@@ -285,16 +285,6 @@ export default function WorkOrdersPage() {
                 {workOrders.map((order) => {
                     const deptsInHat = departments.filter(d => d.hat === order.hat);
                     const isOpen = openWorkOrderId === order.id;
-
-                    // Calculate average percentage from department progresses
-                    const departmentProgresses = deptsInHat.map(dept => {
-                        const deptProduced = order.producedByDepartment?.[dept.name] || 0;
-                        return order.target > 0 ? (deptProduced / order.target) * 100 : 0;
-                    });
-                    
-                    const totalProgressSum = departmentProgresses.reduce((sum, p) => sum + p, 0);
-                    const averageProgress = deptsInHat.length > 0 ? totalProgressSum / deptsInHat.length : 0;
-                    const finalProgress = order.status === 'Tamamlandı' ? 100 : averageProgress;
 
                   return (
                   <Collapsible asChild key={order.id} open={isOpen} onOpenChange={() => setOpenWorkOrderId(isOpen ? null : order.id)}>
@@ -312,14 +302,7 @@ export default function WorkOrdersPage() {
                                 </div>
                             </TableCell>
                             <TableCell>{order.hat}</TableCell>
-                            <TableCell>
-                                <div className="flex items-center gap-4">
-                                    <Progress value={finalProgress} className="flex-1 border" />
-                                     <div className="text-sm font-medium text-right w-28 tabular-nums">
-                                        {order.produced.toLocaleString()} / {order.target.toLocaleString()}
-                                    </div>
-                                </div>
-                            </TableCell>
+                            <TableCell className="font-medium">{order.target.toLocaleString()}</TableCell>
                             <TableCell>
                             <Badge
                                 variant={order.status === "Bekliyor" ? "outline" : "default"}
@@ -586,4 +569,5 @@ export default function WorkOrdersPage() {
     </>
   )
 }
+
 
