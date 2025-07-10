@@ -358,16 +358,11 @@ export default function UretimGirisiPage() {
                                   <SelectValue placeholder={!selectedMachine ? "Önce Makine Seçin" : activeWorkOrdersForMachine.length === 0 ? "Aktif İş Emri Yok" : "İş Emri Seçin"} />
                               </SelectTrigger>
                               <SelectContent>
-                                  {activeWorkOrdersForMachine.map((order) => {
-                                      const deptsInHatNames = departments.filter(d => d.hat === order.hat).map(d => d.name);
-                                      const numMachines = machines.filter(m => deptsInHatNames.includes(m.department)).length || 1;
-                                      const avgProduced = order.produced / numMachines;
-                                      return (
-                                        <SelectItem key={order.id} value={order.id}>
-                                            {order.id_custom} - {order.markalama || 'Markalama Yok'} ({Math.floor(avgProduced).toLocaleString()}/{order.target.toLocaleString()})
-                                        </SelectItem>
-                                      )
-                                  })}
+                                  {activeWorkOrdersForMachine.map((order) => (
+                                      <SelectItem key={order.id} value={order.id}>
+                                          {order.id_custom} - {order.markalama || 'Markalama Yok'} - Hedef: {order.target.toLocaleString()}
+                                      </SelectItem>
+                                  ))}
                               </SelectContent>
                           </Select>
                       </div>
@@ -496,7 +491,7 @@ export default function UretimGirisiPage() {
                         </Label>
                         <Input
                             id="edit-work-order"
-                            value={editWorkOrder ? `${editWorkOrder.id_custom} - ${editWorkOrder.description}` : "İlişkili değil"}
+                            value={editWorkOrder ? `${editWorkOrder.id_custom} - ${editWorkOrder.markalama}` : "İlişkili değil"}
                             className="col-span-3"
                             disabled
                         />
