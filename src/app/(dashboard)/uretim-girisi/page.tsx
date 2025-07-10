@@ -367,7 +367,7 @@ export default function UretimGirisiPage() {
                           </Select>
                       </div>
 
-                      {selectedMachineObject?.metricDefinitions.length > 0 ? (
+                      {selectedMachineObject && selectedMachineObject.metricDefinitions && selectedMachineObject.metricDefinitions.length > 0 ? (
                         selectedMachineObject.metricDefinitions.map(metric => (
                             <div key={metric.name} className="space-y-2">
                                 <Label htmlFor={`metric-${metric.name}`}>{metric.name}</Label>
@@ -385,7 +385,7 @@ export default function UretimGirisiPage() {
                       ) : null}
                   </CardContent>
                   <CardFooter>
-                      <Button type="submit" disabled={!selectedMachine || !selectedMachineObject?.metricDefinitions.length}>Kaydet</Button>
+                      <Button type="submit" disabled={!selectedMachine || !selectedMachineObject?.metricDefinitions || selectedMachineObject.metricDefinitions.length === 0}>Kaydet</Button>
                   </CardFooter>
               </form>
           </Card>
