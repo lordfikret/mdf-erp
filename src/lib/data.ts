@@ -99,7 +99,6 @@ export type ProductionEntry = {
     machine: string;
     metrics: Record<string, string | number>;
     operator: string;
-    shift: 'X' | 'Y' | 'Z';
     timestamp: string; // The display timestamp
     queryTimestamp: string; // ISO string for querying
     department: string;

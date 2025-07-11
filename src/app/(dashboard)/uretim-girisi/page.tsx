@@ -100,7 +100,6 @@ export default function UretimGirisiPage() {
     const [selectedMachine, setSelectedMachine] = React.useState("");
     const [selectedWorkOrder, setSelectedWorkOrder] = React.useState("");
     const [metricValues, setMetricValues] = React.useState<Record<string, string>>({});
-    const [shift, setShift] = React.useState<"X" | "Y" | "Z" | null>(null);
 
     // Filter state for recent entries
     const [filterCategory, setFilterCategory] = React.useState("all");
@@ -173,10 +172,10 @@ export default function UretimGirisiPage() {
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        if (!selectedMachine || !selectedWorkOrder || !shift) {
+        if (!selectedMachine || !selectedWorkOrder) {
             toast({
                 title: "Hata",
-                description: "Lütfen makine, iş emri ve vardiya seçin.",
+                description: "Lütfen makine ve iş emri seçin.",
                 variant: "destructive",
             });
             return;
@@ -209,7 +208,6 @@ export default function UretimGirisiPage() {
             machine: selectedMachine, 
             metrics, 
             workOrderId: selectedWorkOrder,
-            shift: shift,
         });
 
         // Reset form
@@ -218,12 +216,27 @@ export default function UretimGirisiPage() {
         setSelectedMachine("");
         setSelectedWorkOrder("");
         setMetricValues({});
-        setShift(null);
         
         toast({
             title: "Başarılı",
             description: "Üretim verisi başarıyla kaydedildi.",
         });
+    }
+
+    const setVardiya = (vardiya: 'X' | 'Y' | 'Z') => {
+        const vardiyaMetricName = selectedMachineObject?.metricDefinitions.find(
+            def => def.name.toLowerCase() === 'vardiya' || def.name.toLowerCase() === 'shift'
+        )?.name;
+
+        if (vardiyaMetricName) {
+            setMetricValues(prev => ({ ...prev, [vardiyaMetricName]: vardiya }));
+        } else {
+            toast({
+                title: "Uyarı",
+                description: "Bu makine için 'Vardiya' adında bir metrik tanımlanmamış.",
+                variant: "default",
+            });
+        }
     }
     
     const handleEditClick = (entry: ProductionEntry) => {
@@ -370,11 +383,11 @@ export default function UretimGirisiPage() {
                       </div>
 
                       <div className="space-y-2">
-                          <Label>Vardiya</Label>
+                          <Label>Vardiya Hızlı Seçim</Label>
                           <div className="flex gap-2">
-                              <Button type="button" variant={shift === 'X' ? 'default' : 'outline'} size="sm" onClick={() => setShift('X')}>X Gündüz</Button>
-                              <Button type="button" variant={shift === 'Y' ? 'default' : 'outline'} size="sm" onClick={() => setShift('Y')}>Y Akşam</Button>
-                              <Button type="button" variant={shift === 'Z' ? 'default' : 'outline'} size="sm" onClick={() => setShift('Z')}>Z Gece</Button>
+                              <Button type="button" variant="outline" size="sm" onClick={() => setVardiya('X')}>X Gündüz</Button>
+                              <Button type="button" variant="outline" size="sm" onClick={() => setVardiya('Y')}>Y Akşam</Button>
+                              <Button type="button" variant="outline" size="sm" onClick={() => setVardiya('Z')}>Z Gece</Button>
                           </div>
                       </div>
 
@@ -396,7 +409,7 @@ export default function UretimGirisiPage() {
                       ) : null}
                   </CardContent>
                   <CardFooter>
-                      <Button type="submit" disabled={!selectedMachine || !selectedMachineObject?.metricDefinitions || selectedMachineObject.metricDefinitions.length === 0 || !shift}>Kaydet</Button>
+                      <Button type="submit" disabled={!selectedMachine || !selectedMachineObject?.metricDefinitions || selectedMachineObject.metricDefinitions.length === 0}>Kaydet</Button>
                   </CardFooter>
               </form>
           </Card>
@@ -432,7 +445,7 @@ export default function UretimGirisiPage() {
                           <TableRow>
                           <TableHead>Makine</TableHead>
                           <TableHead>İş Emri</TableHead>
-                          <TableHead>Operatör (Vardiya)</TableHead>
+                          <TableHead>Operatör</TableHead>
                           <TableHead>Veriler</TableHead>
                           <TableHead>Zaman</TableHead>
                           {canManage && <TableHead className="text-right">Eylemler</TableHead>}
@@ -445,7 +458,7 @@ export default function UretimGirisiPage() {
                               <TableRow key={entry.id}>
                                   <TableCell className="font-medium">{entry.machine}</TableCell>
                                   <TableCell>{workOrder?.id_custom || '—'}</TableCell>
-                                  <TableCell>{entry.operator} ({entry.shift || '?'})</TableCell>
+                                  <TableCell>{entry.operator}</TableCell>
                                   <TableCell className="text-sm">
                                       {Object.entries(entry.metrics).map(([key, value]) => (
                                           <div key={key}>

@@ -377,20 +377,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
         
         let daysToAdd = Math.floor(hoursNeeded / WORKING_HOURS_PER_DAY);
-        const remainingHours = Math.ceil(hoursNeeded % WORKING_HOURS_PER_DAY);
-        
+        const remainingHoursInDay = Math.ceil(hoursNeeded % WORKING_HOURS_PER_DAY);
+
         let currentDate = new Date();
         let addedDays = 0;
-        while(addedDays < daysToAdd) {
+        while (addedDays < daysToAdd) {
             currentDate = addDays(currentDate, 1);
-            if (!isSunday(currentDate)) {
+            if (!isSunday(currentDate)) { // Only skip Sundays
                 addedDays++;
             }
         }
         
         const result = [];
         if (daysToAdd > 0) result.push(`${daysToAdd} gün`);
-        if (remainingHours > 0) result.push(`${remainingHours} saat`);
+        if (remainingHoursInDay > 0) result.push(`${remainingHoursInDay} saat`);
         
         return result.length > 0 ? `${result.join(' ')} sonra` : 'Hesaplanıyor...';
     };
