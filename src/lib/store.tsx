@@ -38,7 +38,7 @@ import { collection, doc, writeBatch, query, orderBy, onSnapshot, updateDoc, get
 import { parseTurkishDate } from './utils';
 import { type Permission } from './permissions';
 import { type DateRange } from 'react-day-picker';
-import { addDays, format, isSaturday, isSunday } from 'date-fns';
+import { addDays, format, isSunday } from 'date-fns';
 import { tr } from 'date-fns/locale';
 
 
@@ -361,28 +361,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
 
         const hoursNeeded = remainingProduction / order.hatHourlyCapacity;
-        const SHIFTS_PER_DAY = 2;
-        const HOURS_PER_SHIFT = 8;
-        const WORKING_HOURS_PER_DAY = SHIFTS_PER_DAY * HOURS_PER_SHIFT;
-
-        const daysNeeded = hoursNeeded / WORKING_HOURS_PER_DAY;
-
-        let completionDate = new Date();
-        let addedDays = 0;
-        let i = 0;
+        const WORKING_HOURS_PER_DAY = 16;
         
-        while (i < Math.ceil(daysNeeded)) {
-            let currentDate = addDays(completionDate, addedDays);
-            if (!isSaturday(currentDate) && !isSunday(currentDate)) {
-                i++;
-            }
-            addedDays++;
+        if (hoursNeeded <= 0) {
+            return 'Tamamlandı';
         }
         
-        completionDate = addDays(new Date(), addedDays -1);
-
-        const remainingDays = Math.ceil(daysNeeded);
-        return `${format(completionDate, 'd MMMM yyyy', { locale: tr })} (${remainingDays} gün sonra)`;
+        const days = Math.floor(hoursNeeded / WORKING_HOURS_PER_DAY);
+        const remainingHours = Math.ceil(hoursNeeded % WORKING_HOURS_PER_DAY);
+        
+        let result = [];
+        if (days > 0) {
+            result.push(`${days} gün`);
+        }
+        if (remainingHours > 0) {
+            result.push(`${remainingHours} saat`);
+        }
+        
+        return result.length > 0 ? `${result.join(' ')} sonra` : 'Hesaplanıyor...';
     };
 
     const fetchMachines = async () => {

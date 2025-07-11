@@ -380,7 +380,7 @@ export default function WorkOrdersPage() {
                                     <div className="p-4 space-y-4">
                                         <div className="grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-2 text-sm">
                                             <div><span className="font-semibold text-muted-foreground">Sipariş No:</span> {order.siparisNumarasi || '—'}</div>
-                                            <div><span className="font-semibold text-muted-foreground">Toplam Sipariş:</span> {order.toplamSiparisAdedi?.toLocaleString() || '—'}</div>
+                                            <div><span className="font-semibold text-muted-foreground">Toplam Üretim Hedefi:</span> {order.target?.toLocaleString() || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Başlama Tarihi:</span> {order.uretimBaslamaTarihi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Bitiş Tarihi:</span> {order.uretimBitisTarihi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Termin Tarihi:</span> {order.terminTarihi || '—'}</div>
