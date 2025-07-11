@@ -96,7 +96,7 @@ type StoreActions = {
   login: (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
   hasPermission: (permission: Permission) => boolean;
-  getEstimatedCompletionDate: (workOrderId: string) => string;
+  getEstimatedCompletionDate: (workOrderId: string, departmentName: string) => string;
   // On-demand fetch actions
   fetchMachines: () => Promise<void>;
   fetchMalfunctions: () => Promise<void>;
@@ -349,28 +349,41 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return userRole.permissions[permission] === true;
     };
     
-    const getEstimatedCompletionDate = (workOrderId: string): string => {
+    const getEstimatedCompletionDate = (workOrderId: string, departmentName: string): string => {
         const order = state.workOrders.find(wo => wo.id === workOrderId);
-        if (!order || order.status === 'Tamamlandı' || !order.hatHourlyCapacity || order.hatHourlyCapacity <= 0) {
+        if (!order || order.status === 'Tamamlandı') {
             return '—';
         }
+        
+        const machinesInDept = state.machines.filter(m => m.department === departmentName);
+        const departmentHourlyCapacity = machinesInDept.reduce((sum, m) => sum + (m.hourlyCapacity || 0), 0);
 
-        const remainingProduction = Math.max(0, order.target - order.produced);
+        if (departmentHourlyCapacity <= 0) {
+            return 'Kapasite Tanımsız';
+        }
+
+        const producedInDept = order.producedByDepartment?.[departmentName] || 0;
+        const remainingProduction = Math.max(0, order.target - producedInDept);
+        
         if (remainingProduction === 0) {
             return 'Tamamlandı';
         }
 
-        const hoursNeeded = remainingProduction / order.hatHourlyCapacity;
+        const hoursNeeded = remainingProduction / departmentHourlyCapacity;
         const WORKING_HOURS_PER_DAY = 16;
         
         if (hoursNeeded <= 0) {
             return 'Tamamlandı';
         }
         
-        const days = Math.floor(hoursNeeded / WORKING_HOURS_PER_DAY);
-        const remainingHours = Math.ceil(hoursNeeded % WORKING_HOURS_PER_DAY);
+        // Calculate days and hours based on 16 working hours per day, 6 days a week
+        const totalWorkingHoursNeeded = hoursNeeded;
+        const totalWorkingDaysNeeded = totalWorkingHoursNeeded / WORKING_HOURS_PER_DAY;
         
-        let result = [];
+        const days = Math.floor(totalWorkingDaysNeeded);
+        const remainingHours = Math.ceil((totalWorkingHoursNeeded % WORKING_HOURS_PER_DAY));
+        
+        const result = [];
         if (days > 0) {
             result.push(`${days} gün`);
         }

@@ -20,7 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, PlusCircle, Trash2, Loader2, ChevronDown, Calendar as CalendarIcon, PackageMinus, Brain } from "lucide-react"
+import { MoreHorizontal, PlusCircle, Trash2, Loader2, ChevronDown, Calendar as CalendarIcon, Brain } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -384,7 +384,6 @@ export default function WorkOrdersPage() {
                                             <div><span className="font-semibold text-muted-foreground">Başlama Tarihi:</span> {order.uretimBaslamaTarihi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Bitiş Tarihi:</span> {order.uretimBitisTarihi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Termin Tarihi:</span> {order.terminTarihi || '—'}</div>
-                                            <div className="flex items-center gap-2"><Brain className="h-4 w-4 text-primary" /><span className="font-semibold text-muted-foreground">Tahmini Bitiş:</span> {getEstimatedCompletionDate(order.id)}</div>
                                         </div>
                                         {order.description && (
                                             <div className="text-sm pt-2">
@@ -413,6 +412,11 @@ export default function WorkOrdersPage() {
                                                             <span>Hurda: {deptScrap.toLocaleString()} ad. (<span className="text-red-600 font-medium">{scrapPercentage.toFixed(2).replace('.', ',')}%</span>)</span>
                                                         </div>
                                                         <Progress value={scrapPercentage} className="w-full border mt-1 h-2" indicatorClassName="bg-red-500"/>
+                                                         <div className="flex items-center gap-1 justify-end text-xs text-muted-foreground mt-2">
+                                                            <Brain className="h-3 w-3 text-primary" />
+                                                            <span>Tahmini Bitiş:</span>
+                                                            <span className="font-semibold">{getEstimatedCompletionDate(order.id, dept.name)}</span>
+                                                        </div>
                                                     </div>
                                                     )
                                                 })}
