@@ -20,7 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, PlusCircle, Trash2, Loader2, ChevronDown, Calendar as CalendarIcon } from "lucide-react"
+import { MoreHorizontal, PlusCircle, Trash2, Loader2, ChevronDown, Calendar as CalendarIcon, PackageMinus } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -284,7 +284,9 @@ export default function WorkOrdersPage() {
                 </TableRow>
               </TableHeader>
                 {workOrders.map((order) => {
-                    const deptsInHat = departments.filter(d => d.hat === order.hat);
+                    const deptsInHat = departments
+                        .filter(d => d.hat === order.hat)
+                        .sort((a,b) => a.name.localeCompare(b.name));
                     const isOpen = openWorkOrderId === order.id;
 
                   return (
@@ -394,15 +396,18 @@ export default function WorkOrdersPage() {
                                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                                 {deptsInHat.map(dept => {
                                                     const deptProduced = order.producedByDepartment?.[dept.name] || 0;
+                                                    const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
                                                     const deptProgress = order.target > 0 ? (deptProduced / order.target) * 100 : 0;
                                                     return (
                                                     <div key={dept.id} className="p-3 bg-background rounded-md border">
                                                         <p className="font-medium">{dept.name}</p>
-                                                        <div className="flex items-center gap-4 mt-2">
-                                                        <Progress value={deptProgress} className="w-full border" />
-                                                        </div>
                                                         <div className="text-right text-sm text-muted-foreground mt-1 tabular-nums">
                                                             {deptProduced.toLocaleString()} / {order.target.toLocaleString()} ({deptProgress.toFixed(1).replace('.', ',')}%)
+                                                        </div>
+                                                        <Progress value={deptProgress} className="w-full border mt-2" />
+                                                        <div className="text-xs text-muted-foreground mt-2 flex items-center gap-1.5">
+                                                            <PackageMinus className="h-3 w-3 text-red-500"/>
+                                                            <span>Hurda: {deptScrap.toLocaleString()}</span>
                                                         </div>
                                                     </div>
                                                     )
@@ -563,6 +568,3 @@ export default function WorkOrdersPage() {
     </>
   )
 }
-
-
-
