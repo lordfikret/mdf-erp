@@ -145,6 +145,7 @@ type StoreActions = {
   addHat: (newHatData: Omit<Hat, 'id'>) => Promise<void>;
   deleteHat: (hatId: string) => Promise<{ success: boolean; error?: string }>;
   addDepartment: (newDepartmentData: Omit<Department, 'id'>) => Promise<void>;
+  updateDepartmentOrder: (departments: Department[]) => Promise<void>;
   deleteDepartment: (departmentId: string) => Promise<{ success: boolean; error?: string }>;
   addAnnouncement: (text: string) => Promise<void>;
   deleteAnnouncement: (announcementId: string) => Promise<void>;
@@ -470,7 +471,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const fetchDepartments = async () => {
         if (state.dataLoaded.departments) return;
         const loaded = await getItems<Department>('departments');
-        setState(prev => ({ ...prev, departments: loaded.sort((a, b) => a.name.localeCompare(b.name)), dataLoaded: { ...prev.dataLoaded, departments: true }}));
+        setState(prev => ({ ...prev, departments: loaded, dataLoaded: { ...prev.dataLoaded, departments: true }}));
     };
     
     const fetchHats = async () => {
@@ -1137,8 +1138,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     return { success: false, error: "Bu kategoriye bağlı makineler bulunduğu için silinemez." };
                 }
             }
-            // If we are here, it means there are hats but no departments under them.
-            // We can proceed to delete the category and its empty hats.
         }
         
         const batch = writeBatch(db);
@@ -1190,7 +1189,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const addDepartment = async (data: Omit<Department, 'id'>) => {
       if (!hasPermission('manage_hierarchy')) return;
       const newDepartment = await addItem<Department>('departments', data);
-      setState(prev => ({ ...prev, departments: [...prev.departments, newDepartment].sort((a,b) => a.name.localeCompare(b.name)) }));
+      setState(prev => ({ ...prev, departments: [...prev.departments, newDepartment]}));
+    };
+    
+    const updateDepartmentOrder = async (departments: Department[]) => {
+      if (!hasPermission('manage_hierarchy')) return;
+      const batch = writeBatch(db);
+      departments.forEach((dept, index) => {
+        const deptRef = doc(db, 'departments', dept.id);
+        batch.update(deptRef, { sortOrder: index });
+      });
+      await batch.commit();
+      
+      // We don't need to refetch, just update the local state to be sure
+      setState(prev => {
+        const updatedDepartments = prev.departments.map(d => {
+            const found = departments.find(updated => updated.id === d.id);
+            const newSortOrder = departments.findIndex(updated => updated.id === d.id);
+            return found ? { ...d, sortOrder: newSortOrder } : d;
+        });
+        return { ...prev, departments: updatedDepartments };
+      });
     };
   
     const deleteDepartment = async (departmentId: string) => {
@@ -1384,6 +1403,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       addHat,
       deleteHat,
       addDepartment,
+      updateDepartmentOrder,
       deleteDepartment,
       addAnnouncement,
       deleteAnnouncement,

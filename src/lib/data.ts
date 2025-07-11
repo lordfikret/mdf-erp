@@ -37,7 +37,7 @@ export type Department = {
     id: string;
     name: string;
     hat: string;
-    sortOrder?: number;
+    sortOrder: number;
 };
 
 export type Hat = {

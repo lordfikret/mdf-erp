@@ -287,7 +287,7 @@ export default function WorkOrdersPage() {
                 {workOrders.map((order) => {
                     const deptsInHat = departments
                         .filter(d => d.hat === order.hat)
-                        .sort((a,b) => (a.sortOrder || 999) - (b.sortOrder || 999));
+                        .sort((a,b) => a.sortOrder - b.sortOrder);
                     const isOpen = openWorkOrderId === order.id;
 
                   return (
@@ -410,7 +410,7 @@ export default function WorkOrdersPage() {
                                                         <Progress value={deptProgress} className="w-full border mt-2" />
                                                         
                                                         <div className="text-right text-xs text-muted-foreground mt-2 tabular-nums">
-                                                            <span className="text-red-600 font-medium">% {scrapPercentage.toFixed(2).replace('.', ',')}</span> Hurda
+                                                            <span>Hurda: {deptScrap.toLocaleString()} ad. (<span className="text-red-600 font-medium">{scrapPercentage.toFixed(2).replace('.', ',')}%</span>)</span>
                                                         </div>
                                                         <Progress value={scrapPercentage} className="w-full border mt-1 h-2" indicatorClassName="bg-red-500"/>
                                                     </div>
