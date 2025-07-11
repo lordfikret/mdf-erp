@@ -60,6 +60,7 @@ type DetailedReportRow = {
   timestamp: string;
   workOrderId?: string;
   workOrderCustomId?: string;
+  workOrderMarkalama?: string;
   metrics: Record<string, string | number>;
   netProduction: number;
   efficiency: number; // percentage
@@ -149,6 +150,7 @@ export default function DetailedReportsPage() {
         return {
           id: entry.id, machine: entry.machine, department: entry.department, operator: entry.operator,
           timestamp: entry.timestamp, workOrderId: entry.workOrderId, workOrderCustomId: workOrder?.id_custom,
+          workOrderMarkalama: workOrder?.markalama,
           metrics: entry.metrics, netProduction: 0, efficiency: 0,
         };
       }
@@ -167,6 +169,7 @@ export default function DetailedReportsPage() {
       return {
         id: entry.id, machine: entry.machine, department: entry.department, operator: entry.operator,
         timestamp: entry.timestamp, workOrderId: entry.workOrderId, workOrderCustomId: workOrder?.id_custom,
+        workOrderMarkalama: workOrder?.markalama,
         metrics: entry.metrics, netProduction: netProduction, efficiency: efficiency,
       };
     });
@@ -247,7 +250,8 @@ export default function DetailedReportsPage() {
         return row.machine.toLowerCase().includes(globalFilter) ||
                row.department.toLowerCase().includes(globalFilter) ||
                row.operator.toLowerCase().includes(globalFilter) ||
-               (row.workOrderCustomId && row.workOrderCustomId.toLowerCase().includes(globalFilter));
+               (row.workOrderCustomId && row.workOrderCustomId.toLowerCase().includes(globalFilter)) ||
+               (row.workOrderMarkalama && row.workOrderMarkalama.toLowerCase().includes(globalFilter));
     });
   }, [data, columnFilters]);
 
@@ -387,7 +391,7 @@ export default function DetailedReportsPage() {
                 'Makine': row.machine,
                 'Bölüm': row.department,
                 'Operatör': row.operator,
-                'İş Emri': row.workOrderCustomId || '—',
+                'İş Emri': `${row.workOrderCustomId || '—'} / ${row.workOrderMarkalama || '—'}`,
                 ...row.metrics,
                 'Net Sağlam': row.netProduction,
                 'Verimlilik (%)': row.efficiency.toFixed(1),
@@ -665,21 +669,35 @@ export default function DetailedReportsPage() {
                                   if (columnVisibility[column.id] === false) return null;
                                   
                                   let cellContent: any;
-                                  const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency', 'workOrderCustomId'];
-                                  if (baseFields.includes(column.id)) {
-                                      cellContent = (row as any)[column.id];
+
+                                  if (column.id === 'workOrderCustomId') {
+                                    cellContent = (
+                                        <div>
+                                            <div>{row.workOrderCustomId || '—'}</div>
+                                            {row.workOrderMarkalama && (
+                                                <div className="text-xs text-muted-foreground">{row.workOrderMarkalama}</div>
+                                            )}
+                                        </div>
+                                    );
                                   } else {
-                                      // Assumes it's a metric column
-                                      cellContent = row.metrics[column.id] ?? '';
+                                      const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency'];
+                                      if (baseFields.includes(column.id)) {
+                                          cellContent = (row as any)[column.id];
+                                      } else {
+                                          cellContent = row.metrics[column.id] ?? '';
+                                      }
+
+                                      if (column.id === 'efficiency') {
+                                          cellContent = `${Number(cellContent).toFixed(1)}%`;
+                                      } else if (typeof cellContent === 'number') {
+                                          cellContent = cellContent.toLocaleString('tr-TR');
+                                      }
+                                      
+                                      cellContent = cellContent || '—';
                                   }
 
-                                  if (column.id === 'efficiency') {
-                                      cellContent = `${Number(cellContent).toFixed(1)}%`;
-                                  } else if (typeof cellContent === 'number') {
-                                      cellContent = cellContent.toLocaleString('tr-TR');
-                                  }
 
-                                  return <TableCell key={column.id} className="py-3 px-4">{cellContent || '—'}</TableCell>
+                                  return <TableCell key={column.id} className="py-3 px-4">{cellContent}</TableCell>
                               })}
                           </TableRow>
                           ))
@@ -771,4 +789,5 @@ export default function DetailedReportsPage() {
       </Dialog>
     </>
   )
-}
+
+    
