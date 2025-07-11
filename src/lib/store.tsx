@@ -34,7 +34,7 @@ import {
   setupDefaultRolesIfNeeded,
 } from '@/lib/firebase/firestore';
 import { auth, db } from './firebase/config';
-import { collection, doc, writeBatch, query, orderBy, onSnapshot, updateDoc, getDocs, where, limit, getDoc } from 'firebase/firestore';
+import { collection, doc, writeBatch, query, orderBy, onSnapshot, updateDoc, getDocs, where, limit, getDoc, QueryConstraint } from 'firebase/firestore';
 import { parseTurkishDate } from './utils';
 import { type Permission } from './permissions';
 import { type DateRange } from 'react-day-picker';
@@ -117,7 +117,7 @@ type StoreActions = {
     selectedMachine: string;
     selectedWorkOrder: string;
   }) => Promise<void>;
-  fetchRecentProductionEntries: () => Promise<void>;
+  fetchRecentProductionEntries: (filters: { category?: string; hat?: string; department?: string; machine?: string; }) => Promise<void>;
   addMalfunction: (newMalfunctionData: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => Promise<void>;
   updateMalfunction: (id: string, updates: Partial<Omit<Malfunction, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => Promise<void>;
   updateMalfunctionStatus: (id: string, status: 'Açık' | 'Kapalı') => Promise<void>;
@@ -564,9 +564,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
     };
     
-    const fetchRecentProductionEntries = async () => {
+    const fetchRecentProductionEntries = async (filters: { category?: string; hat?: string; department?: string; machine?: string; }) => {
         try {
-            const q = query(collection(db, 'productionEntries'), orderBy('queryTimestamp', 'desc'), limit(10));
+            const { category, hat, department, machine } = filters;
+            const constraints: QueryConstraint[] = [orderBy('queryTimestamp', 'desc'), limit(10)];
+            
+            if (machine && machine !== 'all') {
+                constraints.unshift(where('machine', '==', machine));
+            } else if (department && department !== 'all') {
+                constraints.unshift(where('department', '==', department));
+            } else if (hat && hat !== 'all') {
+                constraints.unshift(where('hat', '==', hat));
+            } else if (category && category !== 'all') {
+                constraints.unshift(where('category', '==', category));
+            }
+
+            const q = query(collection(db, 'productionEntries'), ...constraints);
             const querySnapshot = await getDocs(q);
             const entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
             setState(prev => ({ ...prev, productionEntries: entries }));
@@ -812,7 +825,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }
         }
         await batch.commit();
-        await fetchRecentProductionEntries();
+        await fetchRecentProductionEntries({});
     };
   
     const updateProductionEntry = async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {
@@ -885,7 +898,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
     
         await batch.commit();
-        await fetchRecentProductionEntries();
+        await fetchRecentProductionEntries({});
         
         const finalUpdatedWorkOrder = updatedWorkOrderInState;
         if(finalUpdatedWorkOrder) {
@@ -908,7 +921,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const machine = state.machines.find(m => m.name === entryToDelete!.machine);
       if (!machine) {
           await deleteItem('productionEntries', entryId);
-          await fetchRecentProductionEntries();
+          await fetchRecentProductionEntries({});
           return;
       }
 
@@ -958,7 +971,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       await batch.commit();
       
       const finalUpdatedWorkOrder = updatedWorkOrderInState;
-      await fetchRecentProductionEntries();
+      await fetchRecentProductionEntries({});
       if(finalUpdatedWorkOrder) {
         setState(prev => ({
           ...prev,

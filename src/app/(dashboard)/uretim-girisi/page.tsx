@@ -117,13 +117,13 @@ export default function UretimGirisiPage() {
     const canManage = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
     
     React.useEffect(() => {
-        fetchRecentProductionEntries();
+        fetchRecentProductionEntries({});
         fetchMachines();
         fetchWorkOrders();
         fetchDepartments();
         fetchHats();
         fetchCategories();
-    }, [fetchRecentProductionEntries, fetchMachines, fetchWorkOrders, fetchDepartments, fetchHats, fetchCategories]);
+    }, []); // Removed dependencies to prevent re-fetching on every state change
 
     // Derived state for select options
     const availableHats = React.useMemo(() => hats.sort((a,b) => a.name.localeCompare(b.name)), [hats]);
@@ -149,13 +149,15 @@ export default function UretimGirisiPage() {
     const filterDepartmentsOptions = React.useMemo(() => filterHat === "all" ? departments.filter(d => filterHatsOptions.some(h => h.name === d.hat)) : departments.filter(d => d.hat === filterHat), [departments, filterHat, filterHatsOptions]);
     const filterMachinesOptions = React.useMemo(() => filterDepartment === "all" ? machines.filter(m => filterDepartmentsOptions.some(d => d.name === m.department)) : machines.filter(m => m.department === filterDepartment), [machines, filterDepartment, filterDepartmentsOptions]);
 
-    const filteredRecentEntries = React.useMemo(() => {
-        if (filterMachine !== 'all') return productionEntries.filter(e => e.machine === filterMachine);
-        if (filterDepartment !== 'all') return productionEntries.filter(e => e.department === filterDepartment);
-        if (filterHat !== 'all') return productionEntries.filter(e => e.hat === filterHat);
-        if (filterCategory !== 'all') return productionEntries.filter(e => e.category === filterCategory);
-        return productionEntries;
-    }, [productionEntries, filterCategory, filterHat, filterDepartment, filterMachine]);
+    // Refetch data when filters change
+    React.useEffect(() => {
+        fetchRecentProductionEntries({
+            category: filterCategory,
+            hat: filterHat,
+            department: filterDepartment,
+            machine: filterMachine
+        });
+    }, [filterCategory, filterHat, filterDepartment, filterMachine, fetchRecentProductionEntries]);
 
 
     // Reset lower-level selections when a higher-level selection changes
@@ -452,7 +454,7 @@ export default function UretimGirisiPage() {
                           </TableRow>
                       </TableHeader>
                       <TableBody>
-                          {filteredRecentEntries.map((entry) => {
+                          {productionEntries.map((entry) => {
                               const workOrder = workOrders.find(wo => wo.id === entry.workOrderId);
                               return (
                               <TableRow key={entry.id}>
