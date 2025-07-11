@@ -111,6 +111,7 @@ type StoreActions = {
     selectedCategory: string;
     selectedHat: string;
     selectedDepartment: string;
+    selectedMachine: string;
   }) => Promise<void>;
   fetchRecentProductionEntries: () => Promise<void>;
   addMalfunction: (newMalfunctionData: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => Promise<void>;
@@ -452,10 +453,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       selectedCategory: string;
       selectedHat: string;
       selectedDepartment: string;
+      selectedMachine: string;
     }) => {
         setState(prev => ({ ...prev, isFetchingProductionEntries: true }));
         try {
-            const { date, selectedCategory, selectedHat, selectedDepartment } = filters;
+            const { date, selectedCategory, selectedHat, selectedDepartment, selectedMachine } = filters;
             if (!date?.from) {
                 setState(prev => ({ ...prev, productionEntries: [], isFetchingProductionEntries: false }));
                 return;
@@ -475,7 +477,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             const querySnapshot = await getDocs(q);
             let entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
             
-            if (selectedDepartment !== 'all') {
+            if (selectedMachine !== 'all') {
+                entries = entries.filter(e => e.machine === selectedMachine);
+            } else if (selectedDepartment !== 'all') {
                 entries = entries.filter(e => e.department === selectedDepartment);
             } else if (selectedHat !== 'all') {
                 entries = entries.filter(e => e.hat === selectedHat);

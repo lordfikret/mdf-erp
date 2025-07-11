@@ -90,6 +90,7 @@ export default function DetailedReportsPage() {
   const [selectedCategory, setSelectedCategory] = React.useState<string>("all");
   const [selectedHat, setSelectedHat] = React.useState<string>("all");
   const [selectedDepartment, setSelectedDepartment] = React.useState<string>("all");
+  const [selectedMachine, setSelectedMachine] = React.useState<string>("all");
   const [sorting, setSorting] = React.useState<{ id: string, desc: boolean }[]>([]);
   const [columnFilters, setColumnFilters] = React.useState<{ id: string, value: any }[]>([]);
   const [columnVisibility, setColumnVisibility] = React.useState<Record<string, boolean>>({
@@ -106,15 +107,21 @@ export default function DetailedReportsPage() {
   React.useEffect(() => {
     setSelectedHat("all");
     setSelectedDepartment("all");
+    setSelectedMachine("all");
   }, [selectedCategory]);
 
   React.useEffect(() => {
     setSelectedDepartment("all");
+    setSelectedMachine("all");
   }, [selectedHat]);
+
+  React.useEffect(() => {
+    setSelectedMachine("all");
+  }, [selectedDepartment]);
 
   const handleFetchData = () => {
     if (date?.from && date?.to) {
-      fetchAndSetProductionEntries({ date, selectedCategory, selectedHat, selectedDepartment });
+      fetchAndSetProductionEntries({ date, selectedCategory, selectedHat, selectedDepartment, selectedMachine });
     } else {
         toast({
             title: "Tarih Gerekli",
@@ -137,6 +144,14 @@ export default function DetailedReportsPage() {
     }
     return departments.filter(d => d.hat === selectedHat);
   }, [departments, selectedHat, hatsForSelectedCategory]);
+
+  const machinesForSelectedDepartment = React.useMemo(() => {
+    if (selectedDepartment === "all") {
+        const departmentNames = new Set(departmentsForSelectedHat.map(d => d.name));
+        return machines.filter(m => departmentNames.has(m.department));
+    }
+    return machines.filter(m => m.department === selectedDepartment);
+  }, [machines, selectedDepartment, departmentsForSelectedHat]);
 
   const { reportRows: data, metricKeys: allMetricKeys } = React.useMemo(() => {
     const workOrderMap = new Map(workOrders.map(wo => [wo.id, wo]));
@@ -391,7 +406,7 @@ export default function DetailedReportsPage() {
                 'Makine': row.machine,
                 'Bölüm': row.department,
                 'Operatör': row.operator,
-                'İş Emri': `${row.workOrderCustomId || '—'} / ${row.workOrderMarkalama || '—'}`,
+                'İş Emri': row.workOrderCustomId || '—',
                 ...row.metrics,
                 'Net Sağlam': row.netProduction,
                 'Verimlilik (%)': row.efficiency.toFixed(1),
@@ -437,7 +452,7 @@ export default function DetailedReportsPage() {
                 </div>
                 <div className="space-y-1">
                     <Label>Hat</Label>
-                    <Select value={selectedHat} onValueChange={setSelectedHat}>
+                    <Select value={selectedHat} onValueChange={setSelectedHat} disabled={selectedCategory === 'all'}>
                         <SelectTrigger className="w-[180px]">
                             <SelectValue placeholder="Hat Seç" />
                         </SelectTrigger>
@@ -449,13 +464,25 @@ export default function DetailedReportsPage() {
                 </div>
                 <div className="space-y-1">
                     <Label>Bölüm</Label>
-                    <Select value={selectedDepartment} onValueChange={setSelectedDepartment}>
+                    <Select value={selectedDepartment} onValueChange={setSelectedDepartment} disabled={selectedHat === 'all'}>
                         <SelectTrigger className="w-[180px]">
                             <SelectValue placeholder="Bölüm Seç" />
                         </SelectTrigger>
                         <SelectContent>
                             <SelectItem value="all">Tüm Bölümler</SelectItem>
                             {departmentsForSelectedHat.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                </div>
+                 <div className="space-y-1">
+                    <Label>Makine</Label>
+                    <Select value={selectedMachine} onValueChange={setSelectedMachine} disabled={selectedDepartment === 'all'}>
+                        <SelectTrigger className="w-[180px]">
+                            <SelectValue placeholder="Makine Seç" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">Tüm Makineler</SelectItem>
+                            {machinesForSelectedDepartment.map(m => <SelectItem key={m.id} value={m.name}>{m.name}</SelectItem>)}
                         </SelectContent>
                     </Select>
                 </div>
@@ -669,33 +696,25 @@ export default function DetailedReportsPage() {
                                   if (columnVisibility[column.id] === false) return null;
                                   
                                   let cellContent: any;
-
-                                  if (column.id === 'workOrderCustomId') {
-                                    cellContent = (
-                                        <div>
-                                            <div>{row.workOrderCustomId || '—'}</div>
-                                            {row.workOrderMarkalama && (
-                                                <div className="text-xs text-muted-foreground">{row.workOrderMarkalama}</div>
-                                            )}
-                                        </div>
-                                    );
+                                  
+                                  const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency', 'workOrderCustomId'];
+                                  if (baseFields.includes(column.id)) {
+                                      cellContent = (row as any)[column.id];
                                   } else {
-                                      const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency'];
-                                      if (baseFields.includes(column.id)) {
-                                          cellContent = (row as any)[column.id];
-                                      } else {
-                                          cellContent = row.metrics[column.id] ?? '';
-                                      }
-
-                                      if (column.id === 'efficiency') {
-                                          cellContent = `${Number(cellContent).toFixed(1)}%`;
-                                      } else if (typeof cellContent === 'number') {
-                                          cellContent = cellContent.toLocaleString('tr-TR');
-                                      }
-                                      
-                                      cellContent = cellContent || '—';
+                                      cellContent = row.metrics[column.id] ?? '';
                                   }
 
+                                  if (column.id === 'efficiency') {
+                                      cellContent = `${Number(cellContent).toFixed(1)}%`;
+                                  } else if (typeof cellContent === 'number') {
+                                      cellContent = cellContent.toLocaleString('tr-TR');
+                                  }
+                                  
+                                  if (column.id === 'workOrderCustomId') {
+                                      cellContent = `${row.workOrderCustomId || '—'} ${row.workOrderMarkalama ? `(${row.workOrderMarkalama})` : ''}`
+                                  } else {
+                                      cellContent = cellContent || '—';
+                                  }
 
                                   return <TableCell key={column.id} className="py-3 px-4">{cellContent}</TableCell>
                               })}
@@ -789,5 +808,4 @@ export default function DetailedReportsPage() {
       </Dialog>
     </>
   )
-
-    
+}
