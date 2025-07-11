@@ -85,7 +85,6 @@ const PrintTicket = ({ shipment, printType }: { shipment: Shipment, printType: P
     }
 
     return (
-        // <-- YAZDIRMA BOYUTU (EKRAN GÖRÜNÜMÜ): Buradan etiketin ekrandaki önizleme boyutunu ayarlayabilirsiniz.
         <div 
           className="font-sans text-black bg-white flex flex-col justify-between" 
           style={{
@@ -104,6 +103,12 @@ const PrintTicket = ({ shipment, printType }: { shipment: Shipment, printType: P
                     <span className="font-bold">Lot No:</span>
                     <span>{shipment.lotNumber}</span>
                 </div>
+                {shipment.stripLotNumber && (
+                    <div className="flex justify-between border-b border-black/80 pb-1">
+                        <span className="font-bold">Şerit Lot No:</span>
+                        <span>{shipment.stripLotNumber}</span>
+                    </div>
+                )}
                  <div className="flex justify-between border-b border-black/80 pb-1">
                     <span className="font-bold">Miktar:</span>
                     <span>{shipment.quantity.toLocaleString('tr-TR')} kg</span>
@@ -150,6 +155,7 @@ export default function SevkiyatPage() {
     // Operator form state
     const [productName, setProductName] = React.useState("")
     const [lotNumber, setLotNumber] = React.useState("")
+    const [stripLotNumber, setStripLotNumber] = React.useState("")
     const [quantity, setQuantity] = React.useState("")
 
     // QC Dialog state
@@ -167,7 +173,6 @@ export default function SevkiyatPage() {
 
     React.useEffect(() => {
         if (shipmentToPrint) {
-            // Delay printing slightly to allow the portal to render and CSS to apply.
             const timer = setTimeout(() => {
                 window.print();
                 setShipmentToPrint(null);
@@ -184,16 +189,18 @@ export default function SevkiyatPage() {
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
         if (!productName || !quantity || !lotNumber) {
-            toast({ title: "Hata", description: "Lütfen tüm alanları doldurun.", variant: "destructive" })
+            toast({ title: "Hata", description: "Lütfen ürün, lot numarası ve miktar alanlarını doldurun.", variant: "destructive" })
             return
         }
         await addShipment({
             productName,
             lotNumber,
+            stripLotNumber: stripLotNumber || undefined,
             quantity: parseFloat(quantity),
         })
         setProductName("")
         setLotNumber("")
+        setStripLotNumber("")
         setQuantity("")
         toast({ title: "Başarılı", description: "Sevkiyat kaydı oluşturuldu ve onaya gönderildi." })
     }
@@ -265,8 +272,8 @@ export default function SevkiyatPage() {
                                     Ürün adı, lot numarası ve miktarını girerek kaydı onaya gönderin.
                                 </CardDescription>
                             </CardHeader>
-                            <CardContent className="grid md:grid-cols-3 gap-4">
-                                <div className="space-y-2">
+                            <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                                <div className="space-y-2 lg:col-span-1">
                                     <Label htmlFor="productName">Ürün Adı</Label>
                                     <Select value={productName} onValueChange={setProductName}>
                                         <SelectTrigger id="productName">
@@ -277,7 +284,7 @@ export default function SevkiyatPage() {
                                         </SelectContent>
                                     </Select>
                                 </div>
-                                <div className="space-y-2">
+                                <div className="space-y-2 lg:col-span-1">
                                     <Label htmlFor="lotNumber">Lot Numarası</Label>
                                     <Input
                                         id="lotNumber"
@@ -286,7 +293,16 @@ export default function SevkiyatPage() {
                                         placeholder="Örn: 1X150705"
                                     />
                                 </div>
-                                <div className="space-y-2">
+                                <div className="space-y-2 lg:col-span-1">
+                                    <Label htmlFor="stripLotNumber">Şerit Lot Numarası</Label>
+                                    <Input
+                                        id="stripLotNumber"
+                                        value={stripLotNumber}
+                                        onChange={(e) => setStripLotNumber(e.target.value)}
+                                        placeholder="Varsa şerit lot no girin"
+                                    />
+                                </div>
+                                <div className="space-y-2 lg:col-span-1">
                                     <Label htmlFor="quantity">Miktar (kg)</Label>
                                     <Input
                                         id="quantity"
@@ -317,6 +333,7 @@ export default function SevkiyatPage() {
                                 <TableRow>
                                     <TableHead>Ürün Adı</TableHead>
                                     <TableHead>Lot No.</TableHead>
+                                    <TableHead>Şerit Lot No.</TableHead>
                                     <TableHead>Miktar (kg)</TableHead>
                                     <TableHead>Operatör</TableHead>
                                     <TableHead>Durum</TableHead>
@@ -336,6 +353,7 @@ export default function SevkiyatPage() {
                                     <TableRow key={shipment.id}>
                                         <TableCell className="font-medium">{shipment.productName}</TableCell>
                                         <TableCell>{shipment.lotNumber}</TableCell>
+                                        <TableCell>{shipment.stripLotNumber || '—'}</TableCell>
                                         <TableCell>{shipment.quantity.toLocaleString('tr-TR')}</TableCell>
                                         <TableCell>
                                             <div className="flex items-center justify-between">
@@ -480,6 +498,7 @@ export default function SevkiyatPage() {
                         <DialogDescription>
                             <b>Ürün:</b> {selectedShipment?.productName} <br />
                             <b>Lot No:</b> {selectedShipment?.lotNumber} <br />
+                            <b>Şerit Lot No:</b> {selectedShipment?.stripLotNumber || 'Yok'} <br />
                             <b>Miktar:</b> {selectedShipment?.quantity} kg <br />
                             <b>Operatör:</b> {selectedShipment?.operatorName}
                         </DialogDescription>
@@ -503,7 +522,6 @@ export default function SevkiyatPage() {
                 </DialogContent>
             </Dialog>
 
-            {/* This section is rendered into a portal for printing */}
             {shipmentToPrint && ReactDOM.createPortal(
                 <div className="printable-area">
                     <PrintTicket shipment={shipmentToPrint.shipment} printType={shipmentToPrint.type} />
@@ -513,5 +531,3 @@ export default function SevkiyatPage() {
         </>
     )
 }
-
-    

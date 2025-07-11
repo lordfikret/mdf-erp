@@ -83,6 +83,7 @@ export default function UretimGirisiPage() {
         workOrders,
         departments,
         hats,
+        categories,
         dataLoaded,
         fetchRecentProductionEntries,
         fetchMachines,
@@ -99,6 +100,13 @@ export default function UretimGirisiPage() {
     const [selectedMachine, setSelectedMachine] = React.useState("");
     const [selectedWorkOrder, setSelectedWorkOrder] = React.useState("");
     const [metricValues, setMetricValues] = React.useState<Record<string, string>>({});
+    const [shift, setShift] = React.useState<"X" | "Y" | "Z" | null>(null);
+
+    // Filter state for recent entries
+    const [filterCategory, setFilterCategory] = React.useState("all");
+    const [filterHat, setFilterHat] = React.useState("all");
+    const [filterDepartment, setFilterDepartment] = React.useState("all");
+    const [filterMachine, setFilterMachine] = React.useState("all");
     
     // Edit state
     const [isEditDialogOpen, setEditDialogOpen] = React.useState(false);
@@ -118,65 +126,57 @@ export default function UretimGirisiPage() {
         fetchCategories();
     }, [fetchRecentProductionEntries, fetchMachines, fetchWorkOrders, fetchDepartments, fetchHats, fetchCategories]);
 
-    // Select options based on hierarchy
-    const availableHats = React.useMemo(() => {
-        return [...hats].sort((a,b) => a.name.localeCompare(b.name));
-    }, [hats]);
-
-    const availableDepartments = React.useMemo(() => {
-        if (!selectedHat) return [];
-        return departments.filter(d => d.hat === selectedHat).sort((a,b) => a.name.localeCompare(b.name));
-    }, [departments, selectedHat]);
-
+    // Derived state for select options
+    const availableHats = React.useMemo(() => hats.sort((a,b) => a.name.localeCompare(b.name)), [hats]);
+    const availableDepartments = React.useMemo(() => !selectedHat ? [] : departments.filter(d => d.hat === selectedHat).sort((a,b) => a.sortOrder - b.sortOrder), [departments, selectedHat]);
     const availableMachines = React.useMemo(() => {
         if (!selectedDepartment) return [];
         const machinesInDept = machines.filter(m => m.department === selectedDepartment).sort((a,b) => a.name.localeCompare(b.name));
-        if (canManage) {
-            return machinesInDept;
-        }
+        if (canManage) return machinesInDept;
         return machinesInDept.filter(m => currentUser?.assignedMachines?.includes(m.name));
     }, [machines, selectedDepartment, currentUser, canManage]);
     
-    const selectedMachineObject = React.useMemo(() => {
-        return machines.find(m => m.name === selectedMachine);
-    }, [machines, selectedMachine]);
+    const selectedMachineObject = React.useMemo(() => machines.find(m => m.name === selectedMachine), [machines, selectedMachine]);
     
     const activeWorkOrdersForMachine = React.useMemo(() => {
         if (!selectedMachineObject || !departments.length || !workOrders.length) return [];
         const machineDept = departments.find(d => d.name === selectedMachineObject.department);
         if (!machineDept) return [];
-
-        return workOrders.filter(wo => 
-            wo.hat === machineDept.hat && (wo.status === 'Devam Ediyor' || wo.status === 'Bekliyor')
-        );
+        return workOrders.filter(wo => wo.hat === machineDept.hat && (wo.status === 'Devam Ediyor' || wo.status === 'Bekliyor'));
     }, [selectedMachineObject, workOrders, departments]);
 
+    // Derived state for filter options
+    const filterHatsOptions = React.useMemo(() => filterCategory === "all" ? hats : hats.filter(h => h.category === filterCategory), [hats, filterCategory]);
+    const filterDepartmentsOptions = React.useMemo(() => filterHat === "all" ? departments.filter(d => filterHatsOptions.some(h => h.name === d.hat)) : departments.filter(d => d.hat === filterHat), [departments, filterHat, filterHatsOptions]);
+    const filterMachinesOptions = React.useMemo(() => filterDepartment === "all" ? machines.filter(m => filterDepartmentsOptions.some(d => d.name === m.department)) : machines.filter(m => m.department === filterDepartment), [machines, filterDepartment, filterDepartmentsOptions]);
+
+    const filteredRecentEntries = React.useMemo(() => {
+        if (filterMachine !== 'all') return productionEntries.filter(e => e.machine === filterMachine);
+        if (filterDepartment !== 'all') return productionEntries.filter(e => e.department === filterDepartment);
+        if (filterHat !== 'all') return productionEntries.filter(e => e.hat === filterHat);
+        if (filterCategory !== 'all') return productionEntries.filter(e => e.category === filterCategory);
+        return productionEntries;
+    }, [productionEntries, filterCategory, filterHat, filterDepartment, filterMachine]);
+
+
     // Reset lower-level selections when a higher-level selection changes
-    React.useEffect(() => {
-        setSelectedDepartment("");
-        setSelectedMachine("");
-        setSelectedWorkOrder("");
-        setMetricValues({});
-    }, [selectedHat]);
+    React.useEffect(() => { setSelectedDepartment(""); setSelectedMachine(""); setSelectedWorkOrder(""); setMetricValues({}); }, [selectedHat]);
+    React.useEffect(() => { setSelectedMachine(""); setSelectedWorkOrder(""); setMetricValues({}); }, [selectedDepartment]);
+    React.useEffect(() => { setSelectedWorkOrder(''); setMetricValues({}); }, [selectedMachine]);
 
-    React.useEffect(() => {
-        setSelectedMachine("");
-        setSelectedWorkOrder("");
-        setMetricValues({});
-    }, [selectedDepartment]);
+    // Reset filter selections
+    React.useEffect(() => { setFilterHat("all"); setFilterDepartment("all"); setFilterMachine("all"); }, [filterCategory]);
+    React.useEffect(() => { setFilterDepartment("all"); setFilterMachine("all"); }, [filterHat]);
+    React.useEffect(() => { setFilterMachine("all"); }, [filterDepartment]);
 
-    React.useEffect(() => {
-        setSelectedWorkOrder('');
-        setMetricValues({});
-    }, [selectedMachine]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        if (!selectedMachine || !selectedWorkOrder) {
+        if (!selectedMachine || !selectedWorkOrder || !shift) {
             toast({
                 title: "Hata",
-                description: "Lütfen hat, bölüm, makine ve iş emrini eksiksiz girin.",
+                description: "Lütfen makine, iş emri ve vardiya seçin.",
                 variant: "destructive",
             });
             return;
@@ -209,6 +209,7 @@ export default function UretimGirisiPage() {
             machine: selectedMachine, 
             metrics, 
             workOrderId: selectedWorkOrder,
+            shift: shift,
         });
 
         // Reset form
@@ -217,6 +218,7 @@ export default function UretimGirisiPage() {
         setSelectedMachine("");
         setSelectedWorkOrder("");
         setMetricValues({});
+        setShift(null);
         
         toast({
             title: "Başarılı",
@@ -367,6 +369,15 @@ export default function UretimGirisiPage() {
                           </Select>
                       </div>
 
+                      <div className="space-y-2">
+                          <Label>Vardiya</Label>
+                          <div className="flex gap-2">
+                              <Button type="button" variant={shift === 'X' ? 'default' : 'outline'} size="sm" onClick={() => setShift('X')}>X Gündüz</Button>
+                              <Button type="button" variant={shift === 'Y' ? 'default' : 'outline'} size="sm" onClick={() => setShift('Y')}>Y Akşam</Button>
+                              <Button type="button" variant={shift === 'Z' ? 'default' : 'outline'} size="sm" onClick={() => setShift('Z')}>Z Gece</Button>
+                          </div>
+                      </div>
+
                       {selectedMachineObject && selectedMachineObject.metricDefinitions && selectedMachineObject.metricDefinitions.length > 0 ? (
                         selectedMachineObject.metricDefinitions.map(metric => (
                             <div key={metric.name} className="space-y-2">
@@ -385,7 +396,7 @@ export default function UretimGirisiPage() {
                       ) : null}
                   </CardContent>
                   <CardFooter>
-                      <Button type="submit" disabled={!selectedMachine || !selectedMachineObject?.metricDefinitions || selectedMachineObject.metricDefinitions.length === 0}>Kaydet</Button>
+                      <Button type="submit" disabled={!selectedMachine || !selectedMachineObject?.metricDefinitions || selectedMachineObject.metricDefinitions.length === 0 || !shift}>Kaydet</Button>
                   </CardFooter>
               </form>
           </Card>
@@ -394,8 +405,26 @@ export default function UretimGirisiPage() {
               <CardHeader>
                   <CardTitle>Son Girişler</CardTitle>
                   <CardDescription>
-                      Sisteme yapılan son üretim girişleri.
+                      Sisteme yapılan son üretim girişleri. Filtreleyerek belirli bir makineyi görebilirsiniz.
                   </CardDescription>
+                   <div className="grid grid-cols-2 md:grid-cols-4 gap-2 pt-2">
+                        <Select value={filterCategory} onValueChange={setFilterCategory}>
+                            <SelectTrigger><SelectValue placeholder="Kategori Seç" /></SelectTrigger>
+                            <SelectContent><SelectItem value="all">Tüm Kategoriler</SelectItem>{categories.map(c => <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>)}</SelectContent>
+                        </Select>
+                        <Select value={filterHat} onValueChange={setFilterHat} disabled={filterCategory === 'all'}>
+                             <SelectTrigger><SelectValue placeholder="Hat Seç" /></SelectTrigger>
+                            <SelectContent><SelectItem value="all">Tüm Hatlar</SelectItem>{filterHatsOptions.map(h => <SelectItem key={h.id} value={h.name}>{h.name}</SelectItem>)}</SelectContent>
+                        </Select>
+                         <Select value={filterDepartment} onValueChange={setFilterDepartment} disabled={filterHat === 'all'}>
+                             <SelectTrigger><SelectValue placeholder="Bölüm Seç" /></SelectTrigger>
+                            <SelectContent><SelectItem value="all">Tüm Bölümler</SelectItem>{filterDepartmentsOptions.map(d => <SelectItem key={d.id} value={d.name}>{d.name}</SelectItem>)}</SelectContent>
+                        </Select>
+                         <Select value={filterMachine} onValueChange={setFilterMachine} disabled={filterDepartment === 'all'}>
+                            <SelectTrigger><SelectValue placeholder="Makine Seç" /></SelectTrigger>
+                            <SelectContent><SelectItem value="all">Tüm Makineler</SelectItem>{filterMachinesOptions.map(m => <SelectItem key={m.id} value={m.name}>{m.name}</SelectItem>)}</SelectContent>
+                        </Select>
+                   </div>
               </CardHeader>
               <CardContent className="flex-grow">
                    <Table>
@@ -403,20 +432,20 @@ export default function UretimGirisiPage() {
                           <TableRow>
                           <TableHead>Makine</TableHead>
                           <TableHead>İş Emri</TableHead>
-                          <TableHead>Operatör</TableHead>
+                          <TableHead>Operatör (Vardiya)</TableHead>
                           <TableHead>Veriler</TableHead>
                           <TableHead>Zaman</TableHead>
                           {canManage && <TableHead className="text-right">Eylemler</TableHead>}
                           </TableRow>
                       </TableHeader>
                       <TableBody>
-                          {productionEntries.map((entry) => {
+                          {filteredRecentEntries.map((entry) => {
                               const workOrder = workOrders.find(wo => wo.id === entry.workOrderId);
                               return (
                               <TableRow key={entry.id}>
                                   <TableCell className="font-medium">{entry.machine}</TableCell>
                                   <TableCell>{workOrder?.id_custom || '—'}</TableCell>
-                                  <TableCell>{entry.operator}</TableCell>
+                                  <TableCell>{entry.operator} ({entry.shift || '?'})</TableCell>
                                   <TableCell className="text-sm">
                                       {Object.entries(entry.metrics).map(([key, value]) => (
                                           <div key={key}>

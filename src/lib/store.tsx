@@ -38,7 +38,7 @@ import { collection, doc, writeBatch, query, orderBy, onSnapshot, updateDoc, get
 import { parseTurkishDate } from './utils';
 import { type Permission } from './permissions';
 import { type DateRange } from 'react-day-picker';
-import { addDays, format, isSunday } from 'date-fns';
+import { addDays, format, isSunday, isSaturday } from 'date-fns';
 import { tr } from 'date-fns/locale';
 
 
@@ -376,20 +376,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             return 'Tamamlandı';
         }
         
-        // Calculate days and hours based on 16 working hours per day, 6 days a week
-        const totalWorkingHoursNeeded = hoursNeeded;
-        const totalWorkingDaysNeeded = totalWorkingHoursNeeded / WORKING_HOURS_PER_DAY;
+        let daysToAdd = Math.floor(hoursNeeded / WORKING_HOURS_PER_DAY);
+        const remainingHours = Math.ceil(hoursNeeded % WORKING_HOURS_PER_DAY);
         
-        const days = Math.floor(totalWorkingDaysNeeded);
-        const remainingHours = Math.ceil((totalWorkingHoursNeeded % WORKING_HOURS_PER_DAY));
+        let currentDate = new Date();
+        let addedDays = 0;
+        while(addedDays < daysToAdd) {
+            currentDate = addDays(currentDate, 1);
+            if (!isSunday(currentDate)) {
+                addedDays++;
+            }
+        }
         
         const result = [];
-        if (days > 0) {
-            result.push(`${days} gün`);
-        }
-        if (remainingHours > 0) {
-            result.push(`${remainingHours} saat`);
-        }
+        if (daysToAdd > 0) result.push(`${daysToAdd} gün`);
+        if (remainingHours > 0) result.push(`${remainingHours} saat`);
         
         return result.length > 0 ? `${result.join(' ')} sonra` : 'Hesaplanıyor...';
     };
@@ -577,10 +578,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     
     const addMalfunction = async (data: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
       const currentUser = state.currentUser;
-      if (!currentUser) {
-        console.error("User not logged in, cannot add malfunction.");
-        return;
-      }
+      if (!currentUser) return;
       if (!hasPermission('manage_malfunctions')) return;
       const newMalfunctionData = {
         ...data,
@@ -638,10 +636,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     const addDowntime = async (data: Omit<Downtime, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
       const currentUser = state.currentUser;
-      if (!currentUser) {
-        console.error("User not logged in, cannot add downtime.");
-        return;
-      }
+      if (!currentUser) return;
       if (!hasPermission('manage_downtime')) return;
       const newDowntimeData = {
         ...data,
@@ -748,10 +743,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     
     const addProductionEntry = async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => {
         const currentUser = state.currentUser;
-        if (!currentUser) {
-            console.error("User not logged in, cannot add production entry.");
-            return;
-        }
+        if (!currentUser) return;
         if (!hasPermission('enter_direct_production')) return;
         
         const machine = state.machines.find(m => m.name === data.machine);
