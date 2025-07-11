@@ -2,7 +2,7 @@
 "use client"
 
 import * as React from "react"
-import { useStore, type WorkOrder, type Machine } from "@/lib/store"
+import { useStore, type WorkOrder, type Machine, type Department } from "@/lib/store"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -20,7 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, PlusCircle, Trash2, Loader2, ChevronDown, Calendar as CalendarIcon, PackageMinus } from "lucide-react"
+import { MoreHorizontal, PlusCircle, Trash2, Loader2, ChevronDown, Calendar as CalendarIcon, PackageMinus, Brain } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -85,6 +85,7 @@ export default function WorkOrdersPage() {
         workOrders, addWorkOrder, addProductionEntry, updateWorkOrderStatus, deleteWorkOrder,
         departments, hats, machines, hasPermission, dataLoaded,
         fetchWorkOrders, fetchMachines, fetchDepartments, fetchHats,
+        getEstimatedCompletionDate,
     } = useStore();
     const { toast } = useToast();
     
@@ -286,7 +287,7 @@ export default function WorkOrdersPage() {
                 {workOrders.map((order) => {
                     const deptsInHat = departments
                         .filter(d => d.hat === order.hat)
-                        .sort((a,b) => a.name.localeCompare(b.name));
+                        .sort((a,b) => (a.sortOrder || 999) - (b.sortOrder || 999));
                     const isOpen = openWorkOrderId === order.id;
 
                   return (
@@ -377,13 +378,13 @@ export default function WorkOrdersPage() {
                             <TableRow className="bg-muted/50 hover:bg-muted/50">
                                 <TableCell colSpan={6} className="p-0">
                                     <div className="p-4 space-y-4">
-                                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                                        <div className="grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-2 text-sm">
                                             <div><span className="font-semibold text-muted-foreground">Sipariş No:</span> {order.siparisNumarasi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Toplam Sipariş:</span> {order.toplamSiparisAdedi?.toLocaleString() || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Başlama Tarihi:</span> {order.uretimBaslamaTarihi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Bitiş Tarihi:</span> {order.uretimBitisTarihi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Termin Tarihi:</span> {order.terminTarihi || '—'}</div>
-                                            <div><span className="font-semibold text-muted-foreground">Toplam Üretilen:</span> {order.produced.toLocaleString()}</div>
+                                            <div className="flex items-center gap-2"><Brain className="h-4 w-4 text-primary" /><span className="font-semibold text-muted-foreground">Tahmini Bitiş:</span> {getEstimatedCompletionDate(order.id)}</div>
                                         </div>
                                         {order.description && (
                                             <div className="text-sm pt-2">
@@ -398,6 +399,8 @@ export default function WorkOrdersPage() {
                                                     const deptProduced = order.producedByDepartment?.[dept.name] || 0;
                                                     const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
                                                     const deptProgress = order.target > 0 ? (deptProduced / order.target) * 100 : 0;
+                                                    const scrapPercentage = deptProduced > 0 ? (deptScrap / (deptProduced + deptScrap)) * 100 : 0;
+                                                    
                                                     return (
                                                     <div key={dept.id} className="p-3 bg-background rounded-md border">
                                                         <p className="font-medium">{dept.name}</p>
@@ -405,10 +408,11 @@ export default function WorkOrdersPage() {
                                                             {deptProduced.toLocaleString()} / {order.target.toLocaleString()} ({deptProgress.toFixed(1).replace('.', ',')}%)
                                                         </div>
                                                         <Progress value={deptProgress} className="w-full border mt-2" />
-                                                        <div className="text-xs text-muted-foreground mt-2 flex items-center gap-1.5">
-                                                            <PackageMinus className="h-3 w-3 text-red-500"/>
-                                                            <span>Hurda: {deptScrap.toLocaleString()}</span>
+                                                        
+                                                        <div className="text-right text-xs text-muted-foreground mt-2 tabular-nums">
+                                                            <span className="text-red-600 font-medium">% {scrapPercentage.toFixed(2).replace('.', ',')}</span> Hurda
                                                         </div>
+                                                        <Progress value={scrapPercentage} className="w-full border mt-1 h-2" indicatorClassName="bg-red-500"/>
                                                     </div>
                                                     )
                                                 })}

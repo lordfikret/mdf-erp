@@ -38,6 +38,8 @@ import { collection, doc, writeBatch, query, orderBy, onSnapshot, updateDoc, get
 import { parseTurkishDate } from './utils';
 import { type Permission } from './permissions';
 import { type DateRange } from 'react-day-picker';
+import { addDays, format, isSaturday, isSunday } from 'date-fns';
+import { tr } from 'date-fns/locale';
 
 
 // Re-export types for use in components
@@ -94,6 +96,7 @@ type StoreActions = {
   login: (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
   hasPermission: (permission: Permission) => boolean;
+  getEstimatedCompletionDate: (workOrderId: string) => string;
   // On-demand fetch actions
   fetchMachines: () => Promise<void>;
   fetchMalfunctions: () => Promise<void>;
@@ -122,7 +125,7 @@ type StoreActions = {
   addDowntime: (newDowntimeData: Omit<Downtime, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => Promise<void>;
   updateDowntimeStatus: (id: string, status: 'Açık' | 'Kapalı') => Promise<void>;
   deleteDowntime: (downtimeId: string) => Promise<void>;
-  addWorkOrder: (newOrderData: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status' | 'producedByDepartment' | 'scrapByDepartment'>) => Promise<void>;
+  addWorkOrder: (newOrderData: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status' | 'producedByDepartment' | 'scrapByDepartment' | 'hatHourlyCapacity'>) => Promise<void>;
   updateWorkOrderStatus: (orderId: string, status: WorkOrder['status']) => Promise<void>;
   deleteWorkOrder: (orderId: string) => Promise<{ success: boolean; error?: string }>;
   addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => Promise<void>;
@@ -344,6 +347,42 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       return userRole.permissions[permission] === true;
     };
+    
+    const getEstimatedCompletionDate = (workOrderId: string): string => {
+        const order = state.workOrders.find(wo => wo.id === workOrderId);
+        if (!order || order.status === 'Tamamlandı' || !order.hatHourlyCapacity || order.hatHourlyCapacity <= 0) {
+            return '—';
+        }
+
+        const remainingProduction = Math.max(0, order.target - order.produced);
+        if (remainingProduction === 0) {
+            return 'Tamamlandı';
+        }
+
+        const hoursNeeded = remainingProduction / order.hatHourlyCapacity;
+        const SHIFTS_PER_DAY = 2;
+        const HOURS_PER_SHIFT = 8;
+        const WORKING_HOURS_PER_DAY = SHIFTS_PER_DAY * HOURS_PER_SHIFT;
+
+        const daysNeeded = hoursNeeded / WORKING_HOURS_PER_DAY;
+
+        let completionDate = new Date();
+        let addedDays = 0;
+        let i = 0;
+        
+        while (i < Math.ceil(daysNeeded)) {
+            let currentDate = addDays(completionDate, addedDays);
+            if (!isSaturday(currentDate) && !isSunday(currentDate)) {
+                i++;
+            }
+            addedDays++;
+        }
+        
+        completionDate = addDays(new Date(), addedDays -1);
+
+        const remainingDays = Math.ceil(daysNeeded);
+        return `${format(completionDate, 'd MMMM yyyy', { locale: tr })} (${remainingDays} gün sonra)`;
+    };
 
     const fetchMachines = async () => {
         if (state.dataLoaded.machines) return;
@@ -386,9 +425,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const fetchWorkOrders = async () => {
         if (state.dataLoaded.workOrders) return;
         const loadedWorkOrders = await getItems<WorkOrder>('workOrders');
+        const updatedOrders = loadedWorkOrders.map(order => {
+            const machinesInHat = state.machines.filter(m => {
+                const dept = state.departments.find(d => d.name === m.department);
+                return dept?.hat === order.hat;
+            });
+            const hatHourlyCapacity = machinesInHat.reduce((sum, m) => sum + (m.hourlyCapacity || 0), 0);
+            return { ...order, hatHourlyCapacity };
+        });
+
         setState(prev => ({
             ...prev,
-            workOrders: loadedWorkOrders.sort((a, b) => {
+            workOrders: updatedOrders.sort((a, b) => {
                 if (a.status === 'Tamamlandı' && b.status !== 'Tamamlandı') return 1;
                 if (a.status !== 'Tamamlandı' && b.status === 'Tamamlandı') return -1;
                 return 0; // or sort by another field like date if needed
@@ -618,8 +666,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }));
     };
     
-    const addWorkOrder = async (data: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status' | 'producedByDepartment' | 'scrapByDepartment'>) => {
+    const addWorkOrder = async (data: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status' | 'producedByDepartment' | 'scrapByDepartment' | 'hatHourlyCapacity'>) => {
       if (!hasPermission('manage_work_orders')) return;
+      
+      const machinesInHat = state.machines.filter(m => {
+          const dept = state.departments.find(d => d.name === m.department);
+          return dept?.hat === data.hat;
+      });
+      const hatHourlyCapacity = machinesInHat.reduce((sum, m) => sum + (m.hourlyCapacity || 0), 0);
+        
       const newOrderData = {
         ...data,
         produced: 0,
@@ -627,6 +682,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         status: 'Bekliyor' as 'Bekliyor',
         producedByDepartment: {},
         scrapByDepartment: {},
+        hatHourlyCapacity: hatHourlyCapacity,
       };
       const newOrder = await addItem<WorkOrder>('workOrders', newOrderData);
       setState(prev => ({ ...prev, workOrders: [newOrder, ...prev.workOrders] }));
@@ -728,12 +784,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                   [departmentName]: (workOrderToUpdate.scrapByDepartment?.[departmentName] || 0) + scrapToAdd,
               };
               
-              const deptsInHat = state.departments.filter(d => d.hat === workOrderToUpdate.hat).length;
-              const totalTarget = workOrderToUpdate.target * (deptsInHat > 0 ? deptsInHat : 1);
-              
               let newStatus = workOrderToUpdate.status;
               if (newStatus === 'Bekliyor') newStatus = 'Devam Ediyor';
-              if (newStatus !== 'Tamamlandı' && totalTarget > 0 && newProduced >= totalTarget) {
+              if (newStatus !== 'Tamamlandı' && workOrderToUpdate.target > 0 && newProduced >= workOrderToUpdate.target) {
                   newStatus = 'Tamamlandı';
               }
 
@@ -810,13 +863,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     [departmentName]: (workOrderToUpdate.scrapByDepartment?.[departmentName] || 0) + scrapDiff,
                 };
     
-                const deptsInHat = state.departments.filter(d => d.hat === workOrderToUpdate.hat).length;
-                const totalTarget = workOrderToUpdate.target * (deptsInHat > 0 ? deptsInHat : 1);
-                
                 let newStatus = workOrderToUpdate.status;
-                if (newStatus !== 'Tamamlandı' && totalTarget > 0 && finalProduced >= totalTarget) {
+                if (newStatus !== 'Tamamlandı' && workOrderToUpdate.target > 0 && finalProduced >= workOrderToUpdate.target) {
                     newStatus = 'Tamamlandı';
-                } else if (newStatus === 'Tamamlandı' && finalProduced < totalTarget) {
+                } else if (newStatus === 'Tamamlandı' && finalProduced < workOrderToUpdate.target) {
                     newStatus = 'Devam Ediyor';
                 }
     
@@ -886,11 +936,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 [departmentName]: Math.max(0, (workOrderToUpdate.scrapByDepartment?.[departmentName] || 0) - scrapToSubtract),
             };
             
-            const deptsInHat = state.departments.filter(d => d.hat === workOrderToUpdate.hat).length;
-            const totalTarget = workOrderToUpdate.target * (deptsInHat > 0 ? deptsInHat : 1);
-    
             let newStatus = workOrderToUpdate.status;
-            if (newStatus === 'Tamamlandı' && newProduced < totalTarget) {
+            if (newStatus === 'Tamamlandı' && newProduced < workOrderToUpdate.target) {
                 newStatus = 'Devam Ediyor';
             }
     
@@ -1296,6 +1343,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       login,
       logout,
       hasPermission,
+      getEstimatedCompletionDate,
       fetchMachines,
       fetchMalfunctions,
       fetchDowntimes,

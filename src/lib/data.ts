@@ -37,6 +37,7 @@ export type Department = {
     id: string;
     name: string;
     hat: string;
+    sortOrder?: number;
 };
 
 export type Hat = {
@@ -89,6 +90,8 @@ export type WorkOrder = {
     markalama?: string;
     toplamSiparisAdedi?: number;
     terminTarihi?: string;
+    // For calculation
+    hatHourlyCapacity?: number;
 };
 
 export type ProductionEntry = {
