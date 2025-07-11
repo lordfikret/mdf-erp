@@ -77,7 +77,8 @@ export default function DetailedReportsPage() {
     hats, 
     categories,
     fetchAndSetProductionEntries,
-    isFetchingProductionEntries
+    isFetchingProductionEntries,
+    fetchWorkOrders,
   } = useStore();
   const { toast } = useToast();
   const machinesByName = React.useMemo(() => new Map(machines.map(m => [m.name, m])), [machines]);
@@ -91,6 +92,8 @@ export default function DetailedReportsPage() {
   const [selectedHat, setSelectedHat] = React.useState<string>("all");
   const [selectedDepartment, setSelectedDepartment] = React.useState<string>("all");
   const [selectedMachine, setSelectedMachine] = React.useState<string>("all");
+  const [selectedWorkOrder, setSelectedWorkOrder] = React.useState<string>("all");
+
   const [sorting, setSorting] = React.useState<{ id: string, desc: boolean }[]>([]);
   const [columnFilters, setColumnFilters] = React.useState<{ id: string, value: any }[]>([]);
   const [columnVisibility, setColumnVisibility] = React.useState<Record<string, boolean>>({
@@ -105,14 +108,20 @@ export default function DetailedReportsPage() {
   const [isAnalyzing, setIsAnalyzing] = React.useState(false);
   
   React.useEffect(() => {
+    fetchWorkOrders();
+  }, [fetchWorkOrders]);
+  
+  React.useEffect(() => {
     setSelectedHat("all");
     setSelectedDepartment("all");
     setSelectedMachine("all");
+    setSelectedWorkOrder("all");
   }, [selectedCategory]);
 
   React.useEffect(() => {
     setSelectedDepartment("all");
     setSelectedMachine("all");
+    setSelectedWorkOrder("all");
   }, [selectedHat]);
 
   React.useEffect(() => {
@@ -121,7 +130,7 @@ export default function DetailedReportsPage() {
 
   const handleFetchData = () => {
     if (date?.from && date?.to) {
-      fetchAndSetProductionEntries({ date, selectedCategory, selectedHat, selectedDepartment, selectedMachine });
+      fetchAndSetProductionEntries({ date, selectedCategory, selectedHat, selectedDepartment, selectedMachine, selectedWorkOrder });
     } else {
         toast({
             title: "Tarih Gerekli",
@@ -152,6 +161,12 @@ export default function DetailedReportsPage() {
     }
     return machines.filter(m => m.department === selectedDepartment);
   }, [machines, selectedDepartment, departmentsForSelectedHat]);
+
+  const workOrdersForSelectedHat = React.useMemo(() => {
+    if (selectedHat === "all") return [];
+    return workOrders.filter(wo => wo.hat === selectedHat);
+  }, [workOrders, selectedHat]);
+
 
   const { reportRows: data, metricKeys: allMetricKeys } = React.useMemo(() => {
     const workOrderMap = new Map(workOrders.map(wo => [wo.id, wo]));
@@ -407,6 +422,7 @@ export default function DetailedReportsPage() {
                 'Bölüm': row.department,
                 'Operatör': row.operator,
                 'İş Emri': row.workOrderCustomId || '—',
+                'Markalama': row.workOrderMarkalama || '—',
                 ...row.metrics,
                 'Net Sağlam': row.netProduction,
                 'Verimlilik (%)': row.efficiency.toFixed(1),
@@ -452,7 +468,7 @@ export default function DetailedReportsPage() {
                 </div>
                 <div className="space-y-1">
                     <Label>Hat</Label>
-                    <Select value={selectedHat} onValueChange={setSelectedHat} disabled={selectedCategory === 'all'}>
+                    <Select value={selectedHat} onValueChange={setSelectedHat}>
                         <SelectTrigger className="w-[180px]">
                             <SelectValue placeholder="Hat Seç" />
                         </SelectTrigger>
@@ -486,6 +502,19 @@ export default function DetailedReportsPage() {
                         </SelectContent>
                     </Select>
                 </div>
+                <div className="space-y-1">
+                    <Label>İş Emri</Label>
+                    <Select value={selectedWorkOrder} onValueChange={setSelectedWorkOrder} disabled={selectedHat === 'all'}>
+                        <SelectTrigger className="w-[180px]">
+                            <SelectValue placeholder="İş Emri Seç" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">Tüm İş Emirleri</SelectItem>
+                            {workOrdersForSelectedHat.map(wo => <SelectItem key={wo.id} value={wo.id}>{wo.id_custom}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                </div>
+
                 <div className="flex-grow" />
                 <Popover>
                 <PopoverTrigger asChild>

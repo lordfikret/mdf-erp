@@ -112,6 +112,7 @@ type StoreActions = {
     selectedHat: string;
     selectedDepartment: string;
     selectedMachine: string;
+    selectedWorkOrder: string;
   }) => Promise<void>;
   fetchRecentProductionEntries: () => Promise<void>;
   addMalfunction: (newMalfunctionData: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => Promise<void>;
@@ -454,10 +455,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       selectedHat: string;
       selectedDepartment: string;
       selectedMachine: string;
+      selectedWorkOrder: string;
     }) => {
         setState(prev => ({ ...prev, isFetchingProductionEntries: true }));
         try {
-            const { date, selectedCategory, selectedHat, selectedDepartment, selectedMachine } = filters;
+            const { date, selectedCategory, selectedHat, selectedDepartment, selectedMachine, selectedWorkOrder } = filters;
             if (!date?.from) {
                 setState(prev => ({ ...prev, productionEntries: [], isFetchingProductionEntries: false }));
                 return;
@@ -477,7 +479,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             const querySnapshot = await getDocs(q);
             let entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
             
-            if (selectedMachine !== 'all') {
+            if (selectedWorkOrder !== 'all') {
+                entries = entries.filter(e => e.workOrderId === selectedWorkOrder);
+            } else if (selectedMachine !== 'all') {
                 entries = entries.filter(e => e.machine === selectedMachine);
             } else if (selectedDepartment !== 'all') {
                 entries = entries.filter(e => e.department === selectedDepartment);
@@ -514,12 +518,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     
     const addMalfunction = async (data: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
-      if (!hasPermission('manage_malfunctions')) return;
       const currentUser = state.currentUser;
       if (!currentUser) {
         console.error("User not logged in, cannot add malfunction.");
         return;
       }
+      if (!hasPermission('manage_malfunctions')) return;
       const newMalfunctionData = {
         ...data,
         openDate: new Date().toLocaleString('tr-TR'),
@@ -575,12 +579,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
 
     const addDowntime = async (data: Omit<Downtime, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
-      if (!hasPermission('manage_downtime')) return;
       const currentUser = state.currentUser;
       if (!currentUser) {
         console.error("User not logged in, cannot add downtime.");
         return;
       }
+      if (!hasPermission('manage_downtime')) return;
       const newDowntimeData = {
         ...data,
         openDate: new Date().toLocaleString('tr-TR'),
@@ -1157,12 +1161,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     
     const addAnnouncement = async (text: string) => {
-      if (!hasPermission('manage_announcements')) return;
       const currentUser = state.currentUser;
-      if (!currentUser) {
-        console.error("User not logged in, cannot add announcement.");
-        return;
-      }
+      if (!currentUser) return;
+      if (!hasPermission('manage_announcements')) return;
       const newAnnouncementData = {
           text,
           authorName: currentUser.name,
@@ -1207,12 +1208,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     
     const addShipment = async (data: Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes' | 'capsuleFactoryApproverName' | 'capsuleFactoryApproverEmail' | 'capsuleFactoryApprovalTimestamp'>) => {
-      if (!hasPermission('create_shipments')) return;
       const currentUser = state.currentUser;
-      if (!currentUser) {
-        console.error("User not logged in, cannot add shipment.");
-        return;
-      }
+      if (!currentUser) return;
+      if (!hasPermission('create_shipments')) return;
       const newShipmentData = {
         ...data,
         operatorName: currentUser.name,
@@ -1236,10 +1234,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     
     const reviewShipment = async (shipmentId: string, decision: 'Onaylandı' | 'Reddedildi', notes: string) => {
         const currentUser = state.currentUser;
-        if (!currentUser) {
-            console.error("User not logged in, cannot review shipment.");
-            return;
-        }
+        if (!currentUser) return;
         if (!hasPermission('review_shipments')) return;
         const shipment = state.shipments.find(s => s.id === shipmentId);
         if (!shipment) return;
