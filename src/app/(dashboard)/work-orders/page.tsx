@@ -57,7 +57,6 @@ import { Calendar } from "@/components/ui/calendar"
 import { format } from "date-fns"
 import { tr } from "date-fns/locale"
 import { useReactToPrint } from 'react-to-print';
-import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 
 
 const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefinitions'][0], value: string, onChange: (value: string) => void }) => {
@@ -114,7 +113,8 @@ const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrde
                 <div><span className="font-semibold">Durum:</span> {order.status}</div>
                 <div><span className="font-semibold">Başlama Tarihi:</span> {formatDate(order.uretimBaslamaTarihi)}</div>
                 <div><span className="font-semibold">Bitiş Tarihi:</span> {formatDate(order.uretimBitisTarihi)}</div>
-                <div><span className="font-semibold">Termin Tarihi:</span> {formatDate(order.terminTarihi)}</div>
+                <div><span className="font-semibold">Termin Tarihi:</span> {formatDate(order.terminTarihi) || '—'}</div>
+                <div><span className="font-semibold">Tahmini Bitiş Tarihi:</span> {order.estimatedCompletionDate || '—'}</div>
             </div>
             {order.description && (
                 <div className="text-sm mb-4">
@@ -147,7 +147,7 @@ const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrde
                             <div className="w-full bg-gray-200 rounded-full h-2.5 mt-1">
                                 <div className="bg-blue-600 h-2.5 rounded-full" style={{ width: `${deptProgress}%` }}></div>
                             </div>
-                            <div className="flex justify-between mt-1">
+                            <div className="flex justify-between mt-1 text-red-600">
                                 <span>Hurda:</span>
                                 <span className="font-mono">{deptScrap.toLocaleString()} adet</span>
                             </div>
@@ -473,6 +473,7 @@ export default function WorkOrdersPage() {
                                             <div><span className="font-semibold text-muted-foreground">Başlama Tarihi:</span> {order.uretimBaslamaTarihi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Bitiş Tarihi:</span> {order.uretimBitisTarihi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Termin Tarihi:</span> {order.terminTarihi || '—'}</div>
+                                            <div><span className="font-semibold text-muted-foreground">Tahmini Bitiş Tarihi:</span> {order.estimatedCompletionDate || '—'}</div>
                                         </div>
                                         {order.description && (
                                             <div className="text-sm pt-2">
@@ -497,9 +498,6 @@ export default function WorkOrdersPage() {
                                                     const deptProgress = order.target > 0 ? (deptProduced / order.target) * 100 : 0;
                                                     const scrapPercentage = deptTotalProductionForScrapCalc > 0 ? (deptScrap / deptTotalProductionForScrapCalc) * 100 : 0;
                                                     
-                                                    const isReworkDept = machines.some(m => m.department === dept.name && m.metricDefinitions.some(def => def.role === 'secondary_scrap'));
-                                                    const finalDeptScrap = isReworkDept ? deptScrap : (order.initialScrapByDepartment?.[dept.name] || 0);
-
                                                     return (
                                                     <div key={dept.id} className="p-3 bg-background rounded-md border">
                                                         <p className="font-medium">{dept.name}</p>
@@ -509,7 +507,7 @@ export default function WorkOrdersPage() {
                                                         <Progress value={deptProgress} className="w-full border mt-2" />
                                                         
                                                         <div className="text-right text-xs mt-2 tabular-nums font-medium text-destructive">
-                                                            <span>Hurda: {finalDeptScrap.toLocaleString()} ad. ({scrapPercentage.toFixed(1).replace('.', ',')}%)</span>
+                                                            <span>Hurda: {deptScrap.toLocaleString()} ad. ({scrapPercentage.toFixed(1).replace('.', ',')}%)</span>
                                                         </div>
                                                         <Progress value={scrapPercentage} className="w-full border mt-1 h-2" indicatorClassName="bg-destructive"/>
                                                     </div>

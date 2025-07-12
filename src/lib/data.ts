@@ -94,6 +94,7 @@ export type WorkOrder = {
     closeNotes?: string;
     // For calculation
     hatHourlyCapacity?: number;
+    estimatedCompletionDate?: string;
 };
 
 export type ProductionEntry = {
