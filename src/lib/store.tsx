@@ -512,22 +512,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const fetchRecentProductionEntries = async (filters: { category?: string; hat?: string; department?: string; machine?: string; }) => {
         try {
             const { category, hat, department, machine } = filters;
-            const constraints: QueryConstraint[] = [orderBy('queryTimestamp', 'desc'), limit(10)];
-            
-            if (machine && machine !== 'all') {
-                constraints.unshift(where('machine', '==', machine));
-            } else if (department && department !== 'all') {
-                constraints.unshift(where('department', '==', department));
-            } else if (hat && hat !== 'all') {
-                constraints.unshift(where('hat', '==', hat));
-            } else if (category && category !== 'all') {
-                constraints.unshift(where('category', '==', category));
-            }
+            // The query causing the error is removed. We fetch by timestamp and filter locally.
+            const constraints: QueryConstraint[] = [orderBy('queryTimestamp', 'desc'), limit(50)];
 
             const q = query(collection(db, 'productionEntries'), ...constraints);
             const querySnapshot = await getDocs(q);
-            const entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
-            setState(prev => ({ ...prev, productionEntries: entries }));
+            let entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
+
+            // Local filtering
+            if (machine && machine !== 'all') {
+                entries = entries.filter(e => e.machine === machine);
+            } else if (department && department !== 'all') {
+                entries = entries.filter(e => e.department === department);
+            } else if (hat && hat !== 'all') {
+                entries = entries.filter(e => e.hat === hat);
+            } else if (category && category !== 'all') {
+                entries = entries.filter(e => e.category === category);
+            }
+
+            setState(prev => ({ ...prev, productionEntries: entries.slice(0, 10) })); // Limit to 10 after filtering
         } catch (error) {
             console.error("Error fetching recent production entries:", error);
             setState(prev => ({ ...prev, productionEntries: [] }));
@@ -718,17 +721,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
                 const workOrderDoc = await transaction.get(workOrderRef);
                 if (!workOrderDoc.exists()) throw new Error("Work order not found!");
+                const workOrderData = workOrderDoc.data() as WorkOrder;
 
+                // Fetch ALL entries for this work order to ensure a complete recalculation from scratch
                 const entriesQuery = query(collection(db, 'productionEntries'), where('workOrderId', '==', data.workOrderId));
-                const existingEntriesSnapshot = await getDocs(entriesQuery);
+                const existingEntriesSnapshot = await getDocs(entriesQuery); // Use getDocs, not from transaction
+                
                 const allEntriesForOrder = existingEntriesSnapshot.docs.map(doc => doc.data() as ProductionEntry);
                 allEntriesForOrder.push(newEntry as ProductionEntry);
                 
                 const producedByDept: Record<string, number> = {};
                 const initialScrapByDept: Record<string, number> = {};
-                let hasReworkEntry = false;
-                
-                // 1. Calculate initial production and scrap for all departments
+                const reworkScrapByDept: Record<string, number> = {};
+
+                // 1. First pass: Aggregate all initial production and all types of scrap.
                 for (const entry of allEntriesForOrder) {
                     const entryMachine = machines.find(m => m.name === entry.machine);
                     if (!entryMachine) continue;
@@ -736,6 +742,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     const deptName = entry.department;
                     producedByDept[deptName] = producedByDept[deptName] || 0;
                     initialScrapByDept[deptName] = initialScrapByDept[deptName] || 0;
+                    reworkScrapByDept[deptName] = reworkScrapByDept[deptName] || 0;
 
                     for (const def of entryMachine.metricDefinitions) {
                         const value = Number(entry.metrics[def.name]) || 0;
@@ -744,43 +751,36 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                         } else if (def.role === 'scrap') {
                             initialScrapByDept[deptName] += value;
                         } else if (def.role === 'secondary_scrap') {
-                            hasReworkEntry = true;
+                            reworkScrapByDept[deptName] += value;
                         }
                     }
                 }
-
-                // 2. Determine final scrap based on rework
+                
+                // 2. Second pass: Calculate final scrap and adjust production based on rework.
                 const finalScrapByDept: Record<string, number> = {};
-                if (hasReworkEntry) {
-                    for (const entry of allEntriesForOrder) {
-                         const entryMachine = machines.find(m => m.name === entry.machine);
-                         if (!entryMachine) continue;
-                         const deptName = entry.department;
-                         finalScrapByDept[deptName] = finalScrapByDept[deptName] || 0;
+                const hasAnyReworkEntry = Object.values(reworkScrapByDept).some(v => v > 0);
 
-                         for (const def of entryMachine.metricDefinitions) {
-                             if (def.role === 'secondary_scrap') {
-                                 finalScrapByDept[deptName] += Number(entry.metrics[def.name]) || 0;
-                             }
-                         }
+                for (const deptName in producedByDept) {
+                    const isReworkDept = machines.some(m => m.department === deptName && m.metricDefinitions.some(def => def.role === 'secondary_scrap'));
+                    
+                    // If rework has happened for this department, the final scrap is the rework scrap.
+                    // Otherwise, the final scrap is the initial scrap.
+                    if (isReworkDept && hasAnyReworkEntry) {
+                        finalScrapByDept[deptName] = reworkScrapByDept[deptName] || 0;
+                    } else {
+                        finalScrapByDept[deptName] = initialScrapByDept[deptName] || 0;
                     }
-                } else {
-                    // If no rework, initial scrap is the final scrap
-                    Object.assign(finalScrapByDept, initialScrapByDept);
-                }
 
-                // 3. Adjust production based on recovered scrap
-                for (const deptName in initialScrapByDept) {
-                    const recovered = (initialScrapByDept[deptName] || 0) - (finalScrapByDept[deptName] || 0);
-                    if (recovered > 0) {
-                        producedByDept[deptName] = (producedByDept[deptName] || 0) + recovered;
+                    // Adjust production by adding back the recovered scrap
+                    const recoveredScrap = (initialScrapByDept[deptName] || 0) - (finalScrapByDept[deptName] || 0);
+                    if (recoveredScrap > 0) {
+                        producedByDept[deptName] += recoveredScrap;
                     }
                 }
 
                 const totalProduced = Object.values(producedByDept).reduce((a, b) => a + b, 0);
                 const totalScrap = Object.values(finalScrapByDept).reduce((a, b) => a + b, 0);
 
-                const workOrderData = workOrderDoc.data() as WorkOrder;
                 let newStatus = workOrderData.status;
                 if (newStatus === 'Bekliyor' && totalProduced > 0) newStatus = 'Devam Ediyor';
                 if (newStatus !== 'Tamamlandı' && workOrderData.target > 0 && totalProduced >= workOrderData.target) {
@@ -793,11 +793,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     status: newStatus,
                     producedByDepartment: producedByDept,
                     scrapByDepartment: finalScrapByDept,
-                    initialScrapByDepartment: initialScrapByDept,
+                    initialScrapByDepartment: initialScrapByDept, // Keep for historical/recalculation purposes
                 };
                 
                 transaction.update(workOrderRef, workOrderUpdates);
 
+                // Update local state immediately for responsiveness
                 setState(prev => ({
                     ...prev,
                     workOrders: prev.workOrders.map(order => 
@@ -806,6 +807,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 }));
             });
 
+            // Refetch the small list of recent entries for the UI
             await fetchRecentProductionEntries({});
         } catch (e) {
             console.error("Transaction failed: ", e);
