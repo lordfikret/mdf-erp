@@ -87,6 +87,16 @@ const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrde
     const deptsInHat = departments
         .filter(d => d.hat === order.hat)
         .sort((a,b) => a.sortOrder - b.sortOrder);
+    
+    const formatDate = (dateString: string | undefined | null) => {
+        if (!dateString) return '—';
+        try {
+            return format(parseTurkishDate(dateString), "d MMMM yyyy", { locale: tr });
+        } catch (e) {
+            return dateString; // fallback to original string if parsing fails
+        }
+    }
+
 
     return (
         <div ref={ref} className="p-4 font-sans text-black bg-white">
@@ -100,9 +110,9 @@ const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrde
                 <div><span className="font-semibold">Markalama:</span> {order.markalama || '—'}</div>
                 <div><span className="font-semibold">Toplam Üretim Hedefi:</span> {order.target?.toLocaleString() || '—'}</div>
                 <div><span className="font-semibold">Durum:</span> {order.status}</div>
-                <div><span className="font-semibold">Başlama Tarihi:</span> {order.uretimBaslamaTarihi || '—'}</div>
-                <div><span className="font-semibold">Bitiş Tarihi:</span> {order.uretimBitisTarihi || '—'}</div>
-                <div><span className="font-semibold">Termin Tarihi:</span> {order.terminTarihi || '—'}</div>
+                <div><span className="font-semibold">Başlama Tarihi:</span> {formatDate(order.uretimBaslamaTarihi)}</div>
+                <div><span className="font-semibold">Bitiş Tarihi:</span> {formatDate(order.uretimBitisTarihi)}</div>
+                <div><span className="font-semibold">Termin Tarihi:</span> {formatDate(order.terminTarihi)}</div>
             </div>
             {order.description && (
                 <div className="text-sm mb-4">
