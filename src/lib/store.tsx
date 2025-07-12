@@ -176,18 +176,33 @@ const recalculateMachineStatuses = (machines: Machine[], malfunctions: Malfuncti
 };
 
 const calculateEstimatedCompletionDate = (workOrder: WorkOrder, dailyWorkHours = 8) => {
-    const { target, produced, hatHourlyCapacity } = workOrder;
-    if (!hatHourlyCapacity || hatHourlyCapacity <= 0 || produced >= target) {
-        return 'Hesaplanamıyor';
+    if (!workOrder.departmentHourlyCapacities) return 'Hesaplanamıyor';
+
+    const remainingProductionByDept: Record<string, number> = {};
+    let maxHours = 0;
+
+    for (const deptName in workOrder.departmentHourlyCapacities) {
+        const capacity = workOrder.departmentHourlyCapacities[deptName];
+        if (capacity > 0) {
+            const produced = workOrder.producedByDepartment?.[deptName] || 0;
+            const remaining = workOrder.target - produced;
+            if (remaining > 0) {
+                const hours = remaining / capacity;
+                if (hours > maxHours) {
+                    maxHours = hours;
+                }
+            }
+        }
+    }
+    
+    if (maxHours <= 0) {
+        return 'Tamamlandı';
     }
 
-    const remainingProduction = target - produced;
-    const remainingHours = remainingProduction / hatHourlyCapacity;
-    
     let currentDate = new Date();
     let hoursAdded = 0;
 
-    while (hoursAdded < remainingHours) {
+    while (hoursAdded < maxHours) {
         currentDate = addDays(currentDate, 1);
         if (!isSaturday(currentDate) && !isSunday(currentDate)) {
             hoursAdded += dailyWorkHours;
@@ -525,17 +540,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setState(prev => ({ ...prev, productionEntries: [] }));
         try {
             // Fetch recent entries and filter on the client
-            const q = query(collection(db, 'productionEntries'), orderBy('queryTimestamp', 'desc'), limit(100));
+            let qConstraints: QueryConstraint[] = [orderBy('queryTimestamp', 'desc'), limit(100)];
+
+            const q = query(collection(db, 'productionEntries'), ...qConstraints);
             const querySnapshot = await getDocs(q);
+
             let entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
+            
             const { category, hat, department, machine } = filters;
+            
             if (machine && machine !== 'all') entries = entries.filter(e => e.machine === machine);
             else if (department && department !== 'all') entries = entries.filter(e => e.department === department);
             else if (hat && hat !== 'all') entries = entries.filter(e => e.hat === hat);
             else if (category && category !== 'all') entries = entries.filter(e => e.category === category);
+            
             setState(prev => ({ ...prev, productionEntries: entries.slice(0, 10) }));
+
         } catch (error:any) {
             console.error("Error fetching recent production entries:", error);
+            if (error.code === 'failed-precondition') {
+                // This is where you would prompt the user to create the index
+                console.error("Query failed. It's likely you need a composite index. Check the Firebase console error for a direct link to create it.");
+            }
             setState(prev => ({ ...prev, productionEntries: [] }));
         }
     };
@@ -640,9 +666,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       
         const { machines, departments } = state;
         const deptsInHat = departments.filter(d => d.hat === data.hat);
-        const machinesInHat = machines.filter(m => deptsInHat.some(d => d.name === m.department));
-        const hatHourlyCapacity = machinesInHat.reduce((sum, m) => sum + (m.hourlyCapacity || 0), 0);
-    
+       
         const departmentHourlyCapacities: Record<string, number> = {};
         deptsInHat.forEach(dept => {
             departmentHourlyCapacities[dept.name] = machines
@@ -657,10 +681,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             status: 'Bekliyor' as 'Bekliyor',
             producedByDepartment: {},
             scrapByDepartment: {},
-            hatHourlyCapacity,
             departmentHourlyCapacities,
         };
-        const finalOrder = {
+        const finalOrder: Omit<WorkOrder, 'id'> = {
             ...newOrderData,
             estimatedCompletionDate: calculateEstimatedCompletionDate(newOrderData as WorkOrder),
         };
@@ -674,9 +697,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const currentOrder = state.workOrders.find(wo => wo.id === orderId);
         if (!currentOrder) return;
         
-        const finalUpdates = { ...updates };
-        
-        const fullUpdatedOrder = { ...currentOrder, ...finalUpdates };
+        // Recalculate estimated completion date if target changes
+        const fullUpdatedOrder = { ...currentOrder, ...updates };
         fullUpdatedOrder.estimatedCompletionDate = calculateEstimatedCompletionDate(fullUpdatedOrder);
         
         await updateItem('workOrders', orderId, fullUpdatedOrder);
@@ -744,11 +766,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             await runTransaction(db, async (transaction) => {
                 const workOrderDoc = await transaction.get(workOrderRef);
                 if (!workOrderDoc.exists()) throw new Error("Work order not found!");
+                
                 const workOrderData = workOrderDoc.data() as WorkOrder;
     
                 const newEntryRef = doc(collection(db, 'productionEntries'));
                 transaction.set(newEntryRef, newEntryData);
                 
+                // Get all entries for the work order, including the new one
                 const entriesQuery = query(collection(db, 'productionEntries'), where('workOrderId', '==', data.workOrderId));
                 const existingEntriesSnapshot = await getDocs(entriesQuery);
                 const allEntriesForOrder = existingEntriesSnapshot.docs.map(doc => ({...doc.data(), id: doc.id} as ProductionEntry));
@@ -757,6 +781,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 const producedByDept: Record<string, number> = {};
                 const scrapByDept: Record<string, number> = {};
                 
+                // Recalculate totals from scratch
                 allEntriesForOrder.forEach(entry => {
                     const entryMachine = machines.find(m => m.name === entry.machine);
                     if (!entryMachine) return;
@@ -791,7 +816,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     producedByDepartment: producedByDept,
                     scrapByDepartment: scrapByDept,
                     departmentHourlyCapacities: workOrderData.departmentHourlyCapacities,
-                    hatHourlyCapacity: workOrderData.hatHourlyCapacity,
                 };
                 workOrderUpdates.estimatedCompletionDate = calculateEstimatedCompletionDate({ ...workOrderData, ...workOrderUpdates } as WorkOrder);
                 
