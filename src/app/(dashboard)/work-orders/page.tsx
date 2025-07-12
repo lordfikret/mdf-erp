@@ -2,7 +2,7 @@
 "use client"
 
 import * as React from "react"
-import { useStore, type WorkOrder, type Machine, type Department } from "@/lib/store"
+import { useStore, type WorkOrder, type Machine, type Department, type Hat } from "@/lib/store"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -709,11 +709,26 @@ function WorkOrderForm({ initialData, hats, onSave, setNewState }: WorkOrderForm
     const [target, setTarget] = React.useState(String(initialData?.target || setNewState?.newOrderTarget || ""));
     const [description, setDescription] = React.useState(initialData?.description || setNewState?.newOrderDescription || "");
     const [siparisNumarasi, setSiparisNumarasi] = React.useState(initialData?.siparisNumarasi || setNewState?.newSiparisNumarasi || "");
-    const [uretimBaslamaTarihi, setUretimBaslamaTarihi] = React.useState<Date | undefined>(initialData?.uretimBaslamaTarihi ? new Date(format(new Date(initialData.uretimBaslamaTarihi), 'yyyy-MM-dd')) : setNewState?.newUretimBaslamaTarihi);
-    const [uretimBitisTarihi, setUretimBitisTarihi] = React.useState<Date | undefined>(initialData?.uretimBitisTarihi ? new Date(format(new Date(initialData.uretimBitisTarihi), 'yyyy-MM-dd')) : setNewState?.newUretimBitisTarihi);
+    
+    // Helper function to safely parse dates
+    const parseDateSafe = (dateString: string | undefined): Date | undefined => {
+        if (!dateString) return undefined;
+        // Attempt to create a date. If it's invalid, return undefined.
+        const d = new Date(dateString);
+        return isNaN(d.getTime()) ? undefined : d;
+    };
+
+    const [uretimBaslamaTarihi, setUretimBaslamaTarihi] = React.useState<Date | undefined>(
+        initialData?.uretimBaslamaTarihi ? parseDateSafe(initialData.uretimBaslamaTarihi) : setNewState?.newUretimBaslamaTarihi
+    );
+    const [uretimBitisTarihi, setUretimBitisTarihi] = React.useState<Date | undefined>(
+        initialData?.uretimBitisTarihi ? parseDateSafe(initialData.uretimBitisTarihi) : setNewState?.newUretimBitisTarihi
+    );
     const [markalama, setMarkalama] = React.useState(initialData?.markalama || setNewState?.newMarkalama || "");
     const [toplamSiparisAdedi, setToplamSiparisAdedi] = React.useState(String(initialData?.toplamSiparisAdedi || setNewState?.newToplamSiparisAdedi || ""));
-    const [terminTarihi, setTerminTarihi] = React.useState<Date | undefined>(initialData?.terminTarihi ? new Date(format(new Date(initialData.terminTarihi), 'yyyy-MM-dd')) : setNewState?.newTerminTarihi);
+    const [terminTarihi, setTerminTarihi] = React.useState<Date | undefined>(
+        initialData?.terminTarihi ? parseDateSafe(initialData.terminTarihi) : setNewState?.newTerminTarihi
+    );
     
     const { toast } = useToast();
 
@@ -839,4 +854,3 @@ function WorkOrderForm({ initialData, hats, onSave, setNewState }: WorkOrderForm
         </>
     );
 }
-
