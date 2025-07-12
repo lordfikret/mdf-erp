@@ -518,8 +518,8 @@ export default function WorkOrdersPage() {
                                                         </div>
                                                         <Progress value={deptProgress} className="w-full border mt-2" />
                                                         
-                                                        <div className="text-right text-xs mt-2 tabular-nums font-medium text-destructive">
-                                                            <span className="text-red-600">Hurda: {deptScrap.toLocaleString()} ad. ({scrapPercentage.toFixed(1).replace('.', ',')}%)</span>
+                                                        <div className="text-right text-xs mt-2 tabular-nums font-medium text-red-600">
+                                                            <span>Hurda: {deptScrap.toLocaleString()} ad. ({scrapPercentage.toFixed(2).replace('.', ',')}%)</span>
                                                         </div>
                                                         <Progress value={scrapPercentage} className="w-full border mt-1 h-2" indicatorClassName="bg-destructive"/>
                                                         
