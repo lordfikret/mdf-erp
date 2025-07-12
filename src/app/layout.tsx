@@ -8,7 +8,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  title: 'Üretim Takip',
+  title: 'MEDEF DEFENCE ERP',
   description: 'Üretim Takip - Üretim adetleri girebileceğimiz bir ERP sistemi',
   icons: {
     icon: 'https://i.hizliresim.com/14wt7gf.png',
