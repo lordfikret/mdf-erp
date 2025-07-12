@@ -713,60 +713,75 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         try {
             await runTransaction(db, async (transaction) => {
                 const entriesQuery = query(collection(db, 'productionEntries'), where('workOrderId', '==', data.workOrderId));
-                const existingEntriesSnapshot = await getDocs(entriesQuery); // Use getDocs, not from transaction
+                const existingEntriesSnapshot = await getDocs(entriesQuery);
                 const allEntriesForOrder = existingEntriesSnapshot.docs.map(doc => doc.data() as ProductionEntry);
-                allEntriesForOrder.push(newEntry as ProductionEntry); // Add the new entry for calculation
+                allEntriesForOrder.push(newEntry as ProductionEntry);
 
                 const newProducedByDept: Record<string, number> = {};
-                const newScrapByDept: Record<string, number> = {};
-                
+                const initialScrapByDept: Record<string, number> = {};
+                const finalScrapByDept: Record<string, number> = {};
+
+                // First pass: Calculate initial production and scrap for all departments
                 for (const entry of allEntriesForOrder) {
                     const entryMachine = state.machines.find(m => m.name === entry.machine);
                     if (!entryMachine) continue;
+                    const deptName = entry.department;
 
                     let producedValue = 0;
-                    let scrapValue = 0;
+                    let initialScrapValue = 0;
 
                     entryMachine.metricDefinitions.forEach(def => {
                         const metricVal = Number(entry.metrics[def.name]) || 0;
                         if (def.role === 'primary' || def.role === 'secondary' || def.role === 'Toplam') {
                             producedValue += metricVal;
                         } else if (def.role === 'scrap') {
-                            scrapValue += metricVal;
+                            initialScrapValue += metricVal;
                         }
                     });
 
-                    const deptName = entry.department;
                     newProducedByDept[deptName] = (newProducedByDept[deptName] || 0) + producedValue;
-                    newScrapByDept[deptName] = (newScrapByDept[deptName] || 0) + scrapValue;
+                    initialScrapByDept[deptName] = (initialScrapByDept[deptName] || 0) + initialScrapValue;
                 }
                 
-                // Handle rework (second selection) logic
+                // Initialize finalScrap with initialScrap values
+                Object.assign(finalScrapByDept, initialScrapByDept);
+
+                // Second pass: Process rework (secondary_scrap) and adjust final scrap and production
                 for (const entry of allEntriesForOrder) {
                     const entryMachine = state.machines.find(m => m.name === entry.machine);
-                     if (!entryMachine) continue;
-                    entryMachine.metricDefinitions.forEach(def => {
-                        if (def.role === 'secondary_scrap') {
-                            const finalScrap = Number(entry.metrics[def.name]) || 0;
-                            const deptName = entry.department;
-                            
-                            const initialScrapForDept = newScrapByDept[deptName] || 0;
-                            const recoveredAmount = Math.max(0, initialScrapForDept - finalScrap);
+                    if (!entryMachine) continue;
+                    const deptName = entry.department;
+                    
+                    const hasReworkMetric = entryMachine.metricDefinitions.some(def => def.role === 'secondary_scrap');
 
-                            newProducedByDept[deptName] = (newProducedByDept[deptName] || 0) + recoveredAmount;
-                            newScrapByDept[deptName] = finalScrap;
+                    if (hasReworkMetric) {
+                        const finalScrapFromReworkEntry = entryMachine.metricDefinitions
+                            .filter(def => def.role === 'secondary_scrap')
+                            .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
+                        
+                        // If a rework entry is found, update the final scrap for that department
+                        if (finalScrapFromReworkEntry > 0 || (Object.keys(entry.metrics).some(k => k.toLowerCase().includes('ikinci')))) {
+                           finalScrapByDept[deptName] = (finalScrapByDept[deptName] || 0) - initialScrapByDept[deptName] + finalScrapFromReworkEntry;
                         }
-                    });
+                    }
                 }
                 
+                // Final calculation: Add recovered scrap back to production
+                for (const deptName in initialScrapByDept) {
+                    const recovered = (initialScrapByDept[deptName] || 0) - (finalScrapByDept[deptName] || 0);
+                    if (recovered > 0) {
+                        newProducedByDept[deptName] = (newProducedByDept[deptName] || 0) + recovered;
+                    }
+                }
+
                 const totalProduced = Object.values(newProducedByDept).reduce((a, b) => a + b, 0);
-                const totalScrap = Object.values(newScrapByDept).reduce((a, b) => a + b, 0);
+                const totalScrap = Object.values(finalScrapByDept).reduce((a, b) => a + b, 0);
 
                 const workOrderDoc = await transaction.get(workOrderRef);
                 const workOrderData = workOrderDoc.data() as WorkOrder;
 
                 let newStatus = workOrderData.status;
-                if (newStatus === 'Bekliyor') newStatus = 'Devam Ediyor';
+                if (newStatus === 'Bekliyor' && totalProduced > 0) newStatus = 'Devam Ediyor';
                 if (newStatus !== 'Tamamlandı' && workOrderData.target > 0 && totalProduced >= workOrderData.target) {
                     newStatus = 'Tamamlandı';
                 }
@@ -776,7 +791,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     scrap: totalScrap,
                     status: newStatus,
                     producedByDepartment: newProducedByDept,
-                    scrapByDepartment: newScrapByDept,
+                    scrapByDepartment: finalScrapByDept,
+                    initialScrapByDepartment: initialScrapByDept,
                 };
                 
                 const newEntryRef = doc(collection(db, 'productionEntries'));

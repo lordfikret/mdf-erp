@@ -363,11 +363,6 @@ export default function WorkOrdersPage() {
                         .sort((a,b) => a.sortOrder - b.sortOrder);
                     const isOpen = openWorkOrderId === order.id;
                     
-                    const isReworkDept = (deptName: string): boolean => {
-                        const machinesInDept = machines.filter(m => m.department === deptName);
-                        return machinesInDept.some(m => m.metricDefinitions.some(def => def.role === 'secondary_scrap'));
-                    };
-
                   return (
                   <Collapsible asChild key={order.id} open={isOpen} onOpenChange={() => setOpenWorkOrderId(isOpen ? null : order.id)}>
                     <TableBody>
@@ -485,10 +480,9 @@ export default function WorkOrdersPage() {
                                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                                 {deptsInHat.map(dept => {
                                                     const deptProduced = order.producedByDepartment?.[dept.name] || 0;
+                                                    const deptTotalProductionForScrapCalc = deptProduced + (order.scrapByDepartment?.[dept.name] || 0);
                                                     const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
                                                     const deptProgress = order.target > 0 ? (deptProduced / order.target) * 100 : 0;
-                                                    
-                                                    const deptTotalProductionForScrapCalc = deptProduced + deptScrap;
                                                     const scrapPercentage = deptTotalProductionForScrapCalc > 0 ? (deptScrap / deptTotalProductionForScrapCalc) * 100 : 0;
 
                                                     return (
