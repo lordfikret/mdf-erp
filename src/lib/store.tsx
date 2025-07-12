@@ -530,11 +530,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     
     const fetchRecentProductionEntries = async (filters: { category?: string; hat?: string; department?: string; machine?: string; }) => {
+        if (!state.currentUser) return; // Don't fetch if not logged in
+        setState(prev => ({ ...prev, productionEntries: [] })); // Clear previous entries
         try {
-            const q = query(collection(db, 'productionEntries'), orderBy('queryTimestamp', 'desc'), limit(50));
+            const constraints: QueryConstraint[] = [orderBy('queryTimestamp', 'desc'), limit(50)];
+            const q = query(collection(db, 'productionEntries'), ...constraints);
             const querySnapshot = await getDocs(q);
             let entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
-    
+
+            // Client-side filtering
             const { category, hat, department, machine } = filters;
             if (machine && machine !== 'all') {
                 entries = entries.filter(e => e.machine === machine);
@@ -545,7 +549,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             } else if (category && category !== 'all') {
                 entries = entries.filter(e => e.category === category);
             }
-    
+
             setState(prev => ({ ...prev, productionEntries: entries.slice(0, 10) }));
         } catch (error) {
             console.error("Error fetching recent production entries:", error);
@@ -669,6 +673,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         status: 'Bekliyor' as 'Bekliyor',
         producedByDepartment: {},
         scrapByDepartment: {},
+        initialScrapByDepartment: {},
         hatHourlyCapacity,
         departmentHourlyCapacities,
       };
@@ -683,24 +688,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const updateWorkOrder = async (orderId: string, updates: Partial<WorkOrder>) => {
         if (!hasPermission('manage_work_orders')) return;
 
-        // Recalculate capacities if hat is changed (though UI prevents this)
         const currentOrder = state.workOrders.find(wo => wo.id === orderId);
-        if (updates.hat && currentOrder && updates.hat !== currentOrder.hat) {
+        if (!currentOrder) return;
+        
+        const finalUpdates = { ...updates };
+
+        // Recalculate department capacities if hat is changed (UI prevents this, but good to have)
+        if (updates.hat && updates.hat !== currentOrder.hat) {
             const { machines, departments } = state;
             const hatMachines = machines.filter(m => departments.some(d => d.hat === updates.hat && d.name === m.department));
-            updates.hatHourlyCapacity = hatMachines.reduce((sum, m) => sum + (m.hourlyCapacity || 0), 0);
-            updates.departmentHourlyCapacities = {};
+            finalUpdates.hatHourlyCapacity = hatMachines.reduce((sum, m) => sum + (m.hourlyCapacity || 0), 0);
+            finalUpdates.departmentHourlyCapacities = {};
             departments.filter(d => d.hat === updates.hat).forEach(dept => {
-                updates.departmentHourlyCapacities![dept.name] = machines
+                finalUpdates.departmentHourlyCapacities![dept.name] = machines
                     .filter(m => m.department === dept.name)
                     .reduce((sum, m) => sum + (m.hourlyCapacity || 0), 0);
             });
         }
 
-        await updateItem('workOrders', orderId, updates);
+        await updateItem('workOrders', orderId, finalUpdates);
         setState(prev => ({
              ...prev,
-             workOrders: prev.workOrders.map(o => o.id === orderId ? { ...o, ...updates } as WorkOrder : o)
+             workOrders: prev.workOrders.map(o => o.id === orderId ? { ...o, ...finalUpdates } as WorkOrder : o)
         }));
     }
   
@@ -737,7 +746,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const addProductionEntry = async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => {
       const { machines, departments, hats } = state;
       const currentUser = state.currentUser;
-      if (!currentUser) return;
+      if (!currentUser || !data.workOrderId) return;
   
       const machine = machines.find(m => m.name === data.machine);
       if (!machine) { console.error("Machine not found for entry"); return; }
@@ -747,7 +756,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!hat) { console.error("Hat not found for entry"); return; }
   
       const now = new Date();
-      const newEntry: Omit<ProductionEntry, 'id'> = {
+      const newEntryData: Omit<ProductionEntry, 'id'> = {
         ...data,
         timestamp: now.toLocaleString('tr-TR'),
         queryTimestamp: now.toISOString(),
@@ -756,9 +765,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         hat: hat.name,
         category: hat.category,
       };
-  
-      const workOrderRef = data.workOrderId ? doc(db, 'workOrders', data.workOrderId) : null;
-      if (!workOrderRef) return;
+      
+      const workOrderRef = doc(db, 'workOrders', data.workOrderId);
   
       try {
         await runTransaction(db, async (transaction) => {
@@ -766,57 +774,51 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           if (!workOrderDoc.exists()) throw new Error("Work order not found!");
           const workOrderData = workOrderDoc.data() as WorkOrder;
   
-          // Add the new entry to the list of all entries for this order
+          const newEntryRef = doc(collection(db, 'productionEntries'));
+          transaction.set(newEntryRef, newEntryData);
+          
           const entriesQuery = query(collection(db, 'productionEntries'), where('workOrderId', '==', data.workOrderId));
-          const existingEntriesSnapshot = await getDocs(entriesQuery);
+          const existingEntriesSnapshot = await transaction.get(entriesQuery);
           const allEntriesForOrder = existingEntriesSnapshot.docs.map(doc => doc.data() as ProductionEntry);
-          allEntriesForOrder.push(newEntry as ProductionEntry);
-  
-          // --- Recalculate everything from scratch ---
+          allEntriesForOrder.push(newEntryData as ProductionEntry);
+
           const producedByDept: Record<string, number> = {};
-          const initialScrapByDept: Record<string, number> = {};
-          const secondaryScrapByDept: Record<string, number> = {};
-  
+          const scrapByDept: Record<string, number> = {};
+          const secondaryScrapEntries: Record<string, number> = {};
+
           for (const entry of allEntriesForOrder) {
             const entryMachine = machines.find(m => m.name === entry.machine);
             if (!entryMachine) continue;
             
             const deptName = entry.department;
             producedByDept[deptName] = producedByDept[deptName] || 0;
-            initialScrapByDept[deptName] = initialScrapByDept[deptName] || 0;
-            secondaryScrapByDept[deptName] = secondaryScrapByDept[deptName] || 0;
-  
+            scrapByDept[deptName] = scrapByDept[deptName] || 0;
+
             for (const def of entryMachine.metricDefinitions) {
-              const value = Number(entry.metrics[def.name]) || 0;
-              if (def.role === 'primary' || def.role === 'secondary' || def.role === 'Toplam') {
-                producedByDept[deptName] += value;
-              } else if (def.role === 'scrap') {
-                initialScrapByDept[deptName] += value;
-              } else if (def.role === 'secondary_scrap') {
-                // This will overwrite previous values, which is correct for final scrap count
-                secondaryScrapByDept[deptName] = value; 
-              }
+                const value = Number(entry.metrics[def.name]) || 0;
+                if (value === 0) continue;
+                
+                if (def.role === 'primary' || def.role === 'secondary' || def.role === 'Toplam') {
+                    producedByDept[deptName] += value;
+                } else if (def.role === 'scrap') {
+                    scrapByDept[deptName] += value;
+                } else if (def.role === 'secondary_scrap') {
+                    secondaryScrapEntries[deptName] = value;
+                }
             }
           }
-          
-          const finalScrapByDept: Record<string, number> = {};
-          Object.keys(producedByDept).forEach(deptName => {
-              const initialScrap = initialScrapByDept[deptName] || 0;
-              const secondaryScrap = secondaryScrapByDept[deptName]; // Can be undefined
 
-              // If secondary_scrap has been entered for this department, it becomes the final scrap count
-              if (secondaryScrap !== undefined) {
-                  finalScrapByDept[deptName] = secondaryScrap;
-                  const recovered = initialScrap - secondaryScrap;
-                  producedByDept[deptName] += Math.max(0, recovered);
-              } else {
-                  // Otherwise, the initial scrap is the final scrap count for now
-                  finalScrapByDept[deptName] = initialScrap;
-              }
+          Object.keys(secondaryScrapEntries).forEach(deptName => {
+              const initialScrap = scrapByDept[deptName] || 0;
+              const finalScrap = secondaryScrapEntries[deptName];
+              const recovered = Math.max(0, initialScrap - finalScrap);
+              
+              producedByDept[deptName] = (producedByDept[deptName] || 0) + recovered;
+              scrapByDept[deptName] = finalScrap;
           });
   
           const totalProduced = Object.values(producedByDept).reduce((a, b) => a + b, 0);
-          const totalScrap = Object.values(finalScrapByDept).reduce((a, b) => a + b, 0);
+          const totalScrap = Object.values(scrapByDept).reduce((a, b) => a + b, 0);
   
           let newStatus = workOrderData.status;
           if (newStatus === 'Bekliyor' && totalProduced > 0) newStatus = 'Devam Ediyor';
@@ -829,28 +831,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             scrap: totalScrap,
             status: newStatus,
             producedByDepartment: producedByDept,
-            scrapByDepartment: finalScrapByDept, // Use the final calculated scrap
-            initialScrapByDepartment: initialScrapByDept // Keep for reference
+            scrapByDepartment: scrapByDept,
+            hatHourlyCapacity: workOrderData.hatHourlyCapacity, // Preserve existing capacity
+            departmentHourlyCapacities: workOrderData.departmentHourlyCapacities, // Preserve existing capacity
           };
-          
-          // Ensure capacities are preserved or recalculated
-          workOrderUpdates.hatHourlyCapacity = workOrderData.hatHourlyCapacity || 0;
-          workOrderUpdates.departmentHourlyCapacities = workOrderData.departmentHourlyCapacities || {};
-
           workOrderUpdates.estimatedCompletionDate = calculateEstimatedCompletionDate({ ...workOrderData, ...workOrderUpdates } as WorkOrder);
-  
-          const newEntryRef = doc(collection(db, 'productionEntries'));
-          transaction.set(newEntryRef, newEntry);
+          
           transaction.update(workOrderRef, workOrderUpdates);
-  
-          setState(prev => ({
-            ...prev,
-            workOrders: prev.workOrders.map(order => 
-              order.id === workOrderDoc.id ? { ...order, ...workOrderData, ...workOrderUpdates } as WorkOrder : order
-            )
-          }));
         });
+        
+        // After transaction, update local state
+        await fetchWorkOrders();
         await fetchRecentProductionEntries({});
+
       } catch (e) {
         console.error("Transaction failed: ", e);
       }
