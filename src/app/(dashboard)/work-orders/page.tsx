@@ -490,8 +490,8 @@ export default function WorkOrdersPage() {
                                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                                 {deptsInHat.map(dept => {
                                                     const deptProduced = order.producedByDepartment?.[dept.name] || 0;
-                                                    const deptTotalProductionForScrapCalc = deptProduced + (order.scrapByDepartment?.[dept.name] || 0);
                                                     const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
+                                                    const deptTotalProductionForScrapCalc = deptProduced + deptScrap;
                                                     const deptProgress = order.target > 0 ? (deptProduced / order.target) * 100 : 0;
                                                     const scrapPercentage = deptTotalProductionForScrapCalc > 0 ? (deptScrap / deptTotalProductionForScrapCalc) * 100 : 0;
 
@@ -503,10 +503,10 @@ export default function WorkOrdersPage() {
                                                         </div>
                                                         <Progress value={deptProgress} className="w-full border mt-2" />
                                                         
-                                                        <div className="text-right text-xs text-muted-foreground mt-2 tabular-nums">
+                                                        <div className="text-right text-xs mt-2 tabular-nums font-medium text-destructive">
                                                             <span>Hurda: {deptScrap.toLocaleString()} ad. ({scrapPercentage.toFixed(1).replace('.', ',')}%)</span>
                                                         </div>
-                                                        <Progress value={scrapPercentage} className="w-full border mt-1 h-2" indicatorClassName="bg-red-500"/>
+                                                        <Progress value={scrapPercentage} className="w-full border mt-1 h-2" indicatorClassName="bg-destructive"/>
                                                     </div>
                                                     )
                                                 })}
