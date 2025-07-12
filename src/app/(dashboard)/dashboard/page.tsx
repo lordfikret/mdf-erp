@@ -47,7 +47,7 @@ export default function DashboardPage() {
     fetchDepartments();
     fetchHats();
     fetchCategories();
-  }, [fetchMachines, fetchMalfunctions, fetchDowntimes, fetchDepartments, fetchHats, fetchCategories]);
+  }, []);
 
   const openMalfunctionsByMachine = React.useMemo(() => {
     const map = new Map<string, Malfunction[]>();
