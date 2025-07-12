@@ -34,7 +34,7 @@ import {
   setupDefaultRolesIfNeeded,
 } from '@/lib/firebase/firestore';
 import { auth, db } from './firebase/config';
-import { collection, doc, writeBatch, query, orderBy, onSnapshot, updateDoc, getDocs, where, limit, getDoc, QueryConstraint, runTransaction } from 'firebase/firestore';
+import { collection, doc, writeBatch, query, orderBy, onSnapshot, updateDoc, getDocs, where, limit, getDoc, QueryConstraint, runTransaction, Timestamp } from 'firebase/firestore';
 import { parseTurkishDate } from './utils';
 import { type Permission } from './permissions';
 import { type DateRange } from 'react-day-picker';
@@ -682,15 +682,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     
     const addProductionEntry = async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => {
+        const { machines, departments, hats } = state;
         const currentUser = state.currentUser;
         if (!currentUser) return;
         if (!hasPermission('enter_direct_production') && !hasPermission('enter_work_order_production')) return;
 
-        const machine = state.machines.find(m => m.name === data.machine);
+        const machine = machines.find(m => m.name === data.machine);
         if (!machine) { console.error("Machine not found for entry"); return; }
-        const department = state.departments.find(d => d.name === machine.department);
+        const department = departments.find(d => d.name === machine.department);
         if (!department) { console.error("Department not found for entry"); return; }
-        const hat = state.hats.find(h => h.name === department.hat);
+        const hat = hats.find(h => h.name === department.hat);
         if (!hat) { console.error("Hat not found for entry"); return; }
 
         const now = new Date();
@@ -725,18 +726,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 
                 const producedByDept: Record<string, number> = {};
                 const initialScrapByDept: Record<string, number> = {};
-                const finalScrapByDept: Record<string, number> = {};
+                let hasReworkEntry = false;
                 
-                // Aggregate all production and scrap data from all entries for the work order.
+                // 1. Calculate initial production and scrap for all departments
                 for (const entry of allEntriesForOrder) {
-                    const entryMachine = state.machines.find(m => m.name === entry.machine);
+                    const entryMachine = machines.find(m => m.name === entry.machine);
                     if (!entryMachine) continue;
                     
                     const deptName = entry.department;
-                    
                     producedByDept[deptName] = producedByDept[deptName] || 0;
                     initialScrapByDept[deptName] = initialScrapByDept[deptName] || 0;
-                    finalScrapByDept[deptName] = finalScrapByDept[deptName] || 0;
 
                     for (const def of entryMachine.metricDefinitions) {
                         const value = Number(entry.metrics[def.name]) || 0;
@@ -744,39 +743,33 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                             producedByDept[deptName] += value;
                         } else if (def.role === 'scrap') {
                             initialScrapByDept[deptName] += value;
-                        }
-                    }
-                }
-                
-                // Set initial scrap as the final scrap, to be adjusted by rework entries
-                Object.assign(finalScrapByDept, initialScrapByDept);
-
-                // Find rework entries and adjust final scrap and production
-                const reworkEntries = allEntriesForOrder.filter(e => {
-                    const m = state.machines.find(m => m.name === e.machine);
-                    return m && m.metricDefinitions.some(def => def.role === 'secondary_scrap');
-                });
-
-                if (reworkEntries.length > 0) {
-                     for (const deptName in finalScrapByDept) {
-                        // Reset the final scrap for departments that have rework potential
-                        const deptHasRework = state.machines.some(m => m.department === deptName && m.metricDefinitions.some(def => def.role === 'secondary_scrap'));
-                        if (deptHasRework) {
-                            finalScrapByDept[deptName] = 0;
-                        }
-                    }
-                
-                    for (const entry of reworkEntries) {
-                        const deptName = entry.department;
-                        for (const def of state.machines.find(m => m.name === entry.machine)!.metricDefinitions) {
-                            if (def.role === 'secondary_scrap') {
-                                finalScrapByDept[deptName] += Number(entry.metrics[def.name]) || 0;
-                            }
+                        } else if (def.role === 'secondary_scrap') {
+                            hasReworkEntry = true;
                         }
                     }
                 }
 
-                // Adjust production based on recovered scrap
+                // 2. Determine final scrap based on rework
+                const finalScrapByDept: Record<string, number> = {};
+                if (hasReworkEntry) {
+                    for (const entry of allEntriesForOrder) {
+                         const entryMachine = machines.find(m => m.name === entry.machine);
+                         if (!entryMachine) continue;
+                         const deptName = entry.department;
+                         finalScrapByDept[deptName] = finalScrapByDept[deptName] || 0;
+
+                         for (const def of entryMachine.metricDefinitions) {
+                             if (def.role === 'secondary_scrap') {
+                                 finalScrapByDept[deptName] += Number(entry.metrics[def.name]) || 0;
+                             }
+                         }
+                    }
+                } else {
+                    // If no rework, initial scrap is the final scrap
+                    Object.assign(finalScrapByDept, initialScrapByDept);
+                }
+
+                // 3. Adjust production based on recovered scrap
                 for (const deptName in initialScrapByDept) {
                     const recovered = (initialScrapByDept[deptName] || 0) - (finalScrapByDept[deptName] || 0);
                     if (recovered > 0) {
@@ -820,22 +813,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   
     const updateProductionEntry = async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {
-        // This function is getting very complex. Due to the rework logic, editing entries is disabled for now.
-        // A full recalculation of the work order from all its entries would be required for this to be accurate.
         console.warn("Updating production entries is a complex operation and has been simplified. Full accuracy not guaranteed on edit.");
         await updateItem('productionEntries', entryId, updatedData);
         await fetchRecentProductionEntries({});
-        // Refetch work orders to ensure data consistency as a simplified solution
         await fetchWorkOrders();
     };
 
     const deleteProductionEntry = async (entryId: string) => {
-      // Deleting is also complex. Recalculating the entire work order is the safest approach.
       console.warn("Deleting production entries is a complex operation. Recalculating work order state.");
       await deleteItem('productionEntries', entryId);
-      
-      // Simplified: Just refetch all work orders to trigger a full recalculation from scratch in a real scenario
-      // For now, we'll just refetch the state. This might not be fully accurate without a full recalculation.
       await fetchRecentProductionEntries({});
       await fetchWorkOrders();
     };

@@ -91,7 +91,9 @@ const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrde
     const formatDate = (dateString: string | undefined | null) => {
         if (!dateString) return '—';
         try {
-            return format(parseTurkishDate(dateString), "d MMMM yyyy", { locale: tr });
+            const parsedDate = parseTurkishDate(dateString);
+            if (isNaN(parsedDate.getTime())) return dateString; // Return original if invalid
+            return format(parsedDate, "d MMMM yyyy", { locale: tr });
         } catch (e) {
             return dateString; // fallback to original string if parsing fails
         }
@@ -491,9 +493,12 @@ export default function WorkOrdersPage() {
                                                 {deptsInHat.map(dept => {
                                                     const deptProduced = order.producedByDepartment?.[dept.name] || 0;
                                                     const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
-                                                    const deptTotalProductionForScrapCalc = deptProduced + deptScrap;
+                                                    const deptTotalProductionForScrapCalc = deptProduced + (order.initialScrapByDepartment?.[dept.name] || 0);
                                                     const deptProgress = order.target > 0 ? (deptProduced / order.target) * 100 : 0;
                                                     const scrapPercentage = deptTotalProductionForScrapCalc > 0 ? (deptScrap / deptTotalProductionForScrapCalc) * 100 : 0;
+                                                    
+                                                    const isReworkDept = machines.some(m => m.department === dept.name && m.metricDefinitions.some(def => def.role === 'secondary_scrap'));
+                                                    const finalDeptScrap = isReworkDept ? deptScrap : (order.initialScrapByDepartment?.[dept.name] || 0);
 
                                                     return (
                                                     <div key={dept.id} className="p-3 bg-background rounded-md border">
@@ -504,7 +509,7 @@ export default function WorkOrdersPage() {
                                                         <Progress value={deptProgress} className="w-full border mt-2" />
                                                         
                                                         <div className="text-right text-xs mt-2 tabular-nums font-medium text-destructive">
-                                                            <span>Hurda: {deptScrap.toLocaleString()} ad. ({scrapPercentage.toFixed(1).replace('.', ',')}%)</span>
+                                                            <span>Hurda: {finalDeptScrap.toLocaleString()} ad. ({scrapPercentage.toFixed(1).replace('.', ',')}%)</span>
                                                         </div>
                                                         <Progress value={scrapPercentage} className="w-full border mt-1 h-2" indicatorClassName="bg-destructive"/>
                                                     </div>
