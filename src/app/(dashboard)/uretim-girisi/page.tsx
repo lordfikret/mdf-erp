@@ -227,7 +227,7 @@ export default function UretimGirisiPage() {
 
     const setVardiya = (vardiya: 'X' | 'Y' | 'Z') => {
         const vardiyaMetricName = selectedMachineObject?.metricDefinitions.find(
-            def => def.name.toLowerCase() === 'vardiya' || def.name.toLowerCase() === 'shift'
+            def => (def.name.toLowerCase() === 'vardiya' || def.name.toLowerCase() === 'shift') && def.type === 'text'
         )?.name;
 
         if (vardiyaMetricName) {
@@ -235,7 +235,7 @@ export default function UretimGirisiPage() {
         } else {
             toast({
                 title: "Uyarı",
-                description: "Bu makine için 'Vardiya' adında bir metrik tanımlanmamış.",
+                description: "Bu makine için 'Vardiya' adında bir metin alanı tanımlanmamış.",
                 variant: "default",
             });
         }
@@ -288,7 +288,7 @@ export default function UretimGirisiPage() {
         });
     };
 
-    if (!dataLoaded.machines || !dataLoaded.workOrders || !dataLoaded.departments || !dataLoaded.hats) {
+    if (!dataLoaded.machines || !dataLoaded.workOrders || !dataLoaded.departments || !dataLoaded.hats || !dataLoaded.categories) {
          return (
             <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin" />

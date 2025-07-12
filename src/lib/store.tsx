@@ -825,7 +825,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }
         }
         await batch.commit();
-        await fetchRecentProductionEntries({});
+        await fetchRecentProductionEntries({ 
+            category: state.productionEntries.length > 0 ? (state.productionEntries[0].category) : undefined,
+            hat: state.productionEntries.length > 0 ? (state.productionEntries[0].hat) : undefined,
+            department: state.productionEntries.length > 0 ? (state.productionEntries[0].department) : undefined,
+            machine: state.productionEntries.length > 0 ? (state.productionEntries[0].machine) : undefined,
+         });
     };
   
     const updateProductionEntry = async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {
