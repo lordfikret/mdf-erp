@@ -65,7 +65,7 @@ const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefin
         secondary: 'bg-green-50 dark:bg-green-900/30 border-green-500/30 focus-visible:ring-green-400',
         Toplam: 'bg-green-50 dark:bg-green-900/30 border-green-500/30 focus-visible:ring-green-400',
         scrap: 'bg-red-50 dark:bg-red-900/30 border-red-500/30 focus-visible:ring-red-400',
-        secondary_scrap: 'bg-yellow-50 dark:bg-yellow-900/30 border-yellow-500/30 focus-visible:ring-yellow-400',
+        secondary_scrap: 'bg-red-50 dark:bg-red-900/30 border-red-500/30 focus-visible:ring-red-400',
         info: '', // default style
     };
     const className = roleClasses[metric.role];
@@ -495,7 +495,8 @@ export default function WorkOrdersPage() {
                                                     const deptProduced = order.producedByDepartment?.[dept.name] || 0;
                                                     const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
                                                     const deptProgress = order.target > 0 ? (deptProduced / order.target) * 100 : 0;
-                                                    const scrapPercentage = deptProduced > 0 ? (deptScrap / (deptProduced + deptScrap)) * 100 : 0;
+                                                    const scrapTotal = deptProduced + deptScrap;
+                                                    const scrapPercentage = scrapTotal > 0 ? (deptScrap / scrapTotal) * 100 : 0;
                                                     
                                                     const deptCapacity = order.departmentHourlyCapacities?.[dept.name] || 0;
                                                     const remainingProduction = order.target - deptProduced;
@@ -518,7 +519,7 @@ export default function WorkOrdersPage() {
                                                         <Progress value={deptProgress} className="w-full border mt-2" />
                                                         
                                                         <div className="text-right text-xs mt-2 tabular-nums font-medium text-destructive">
-                                                            <span>Hurda: {deptScrap.toLocaleString()} ad. ({scrapPercentage.toFixed(1).replace('.', ',')}%)</span>
+                                                            <span className="text-red-600">Hurda: {deptScrap.toLocaleString()} ad. ({scrapPercentage.toFixed(1).replace('.', ',')}%)</span>
                                                         </div>
                                                         <Progress value={scrapPercentage} className="w-full border mt-1 h-2" indicatorClassName="bg-destructive"/>
                                                         

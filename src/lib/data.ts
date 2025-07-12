@@ -83,7 +83,6 @@ export type WorkOrder = {
     status: "Devam Ediyor" | "Tamamlandı" | "Bekliyor";
     producedByDepartment?: Record<string, number>;
     scrapByDepartment?: Record<string, number>;
-    initialScrapByDepartment?: Record<string, number>;
     // New fields
     siparisNumarasi?: string;
     uretimBaslamaTarihi?: string;
@@ -138,5 +137,3 @@ export type Shipment = {
   capsuleFactoryApproverEmail: string | null;
   capsuleFactoryApprovalTimestamp: string | null;
 };
-
-    
