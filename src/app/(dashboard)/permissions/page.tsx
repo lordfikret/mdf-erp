@@ -109,6 +109,15 @@ function RolePermissionsCard({
   )
 }
 
+const roleOrder: Record<string, number> = {
+  'CEO': 1,
+  'ÜRETİM DİREKTÖRÜ': 2,
+  'Admin': 3,
+  'Yönetici': 4,
+  'Usta': 5,
+  'Kalite Kontrol Teknisyeni': 6,
+  'Operatör': 7,
+};
 
 export default function PermissionsPage() {
   const { 
@@ -270,7 +279,24 @@ export default function PermissionsPage() {
     );
   }
   
-  const sortedRoles = [...roles].sort((a, b) => a.id.localeCompare(b.id));
+  const sortedUsers = [...users].sort((a, b) => {
+    const roleA = roleOrder[a.role] || 99;
+    const roleB = roleOrder[b.role] || 99;
+    if (roleA !== roleB) {
+      return roleA - roleB;
+    }
+    return a.name.localeCompare(b.name);
+  });
+  
+  const sortedRoles = [...roles].sort((a, b) => {
+    const roleA = roleOrder[a.id] || 99;
+    const roleB = roleOrder[b.id] || 99;
+    if (roleA !== roleB) {
+      return roleA - roleB;
+    }
+    return a.id.localeCompare(b.id);
+  });
+
 
   return (
     <>
@@ -307,7 +333,7 @@ export default function PermissionsPage() {
                           </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {users.map((user) => (
+                        {sortedUsers.map((user) => (
                           <TableRow key={user.id}>
                               <TableCell>
                                   <div className="flex items-center gap-3">

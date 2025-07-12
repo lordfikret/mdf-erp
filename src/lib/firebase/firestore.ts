@@ -82,38 +82,49 @@ export async function setupDefaultRolesIfNeeded() {
     console.log("No roles found, creating default roles...");
     const batch = writeBatch(db);
 
+    const managerPermissions = {
+        view_dashboard: true,
+        view_machines: true,
+        manage_hierarchy: true,
+        manage_machines: true,
+        view_work_orders: true,
+        manage_work_orders: true,
+        enter_work_order_production: true,
+        view_production_entries: true,
+        enter_direct_production: true,
+        view_shipments: true,
+        create_shipments: true,
+        review_shipments: true,
+        view_maintenance: true,
+        manage_malfunctions: true,
+        view_downtime: true,
+        manage_downtime: true,
+        export_reports: true,
+        view_detailed_reports: true,
+        view_announcements: true,
+        manage_announcements: true,
+        view_permissions: true,
+        manage_users: true,
+        manage_roles: true,
+        view_settings: true,
+    };
+
     const defaultRoles: Role[] = [
       {
         id: 'Admin',
         permissions: allPermissions.reduce((acc, p) => ({ ...acc, [p.id]: true }), {})
       },
       {
+        id: 'CEO',
+        permissions: managerPermissions
+      },
+      {
+        id: 'ÜRETİM DİREKTÖRÜ',
+        permissions: managerPermissions
+      },
+      {
         id: 'Yönetici',
-        permissions: {
-          view_dashboard: true,
-          view_machines: true,
-          manage_hierarchy: true,
-          manage_machines: true,
-          view_work_orders: true,
-          manage_work_orders: true,
-          enter_work_order_production: true,
-          view_production_entries: true,
-          enter_direct_production: true,
-          view_shipments: true,
-          create_shipments: true,
-          review_shipments: true,
-          view_maintenance: true,
-          manage_malfunctions: true,
-          view_downtime: true,
-          manage_downtime: true,
-          export_reports: true,
-          view_detailed_reports: true,
-          view_announcements: true,
-          manage_announcements: true,
-          view_permissions: true,
-          manage_users: true,
-          view_settings: true,
-        }
+        permissions: managerPermissions
       },
       {
         id: 'Usta',
