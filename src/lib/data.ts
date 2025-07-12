@@ -94,6 +94,7 @@ export type WorkOrder = {
     closeNotes?: string;
     // For calculation
     hatHourlyCapacity?: number;
+    departmentHourlyCapacities?: Record<string, number>;
     estimatedCompletionDate?: string;
 };
 

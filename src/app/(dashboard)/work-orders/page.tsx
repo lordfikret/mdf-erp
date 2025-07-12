@@ -91,10 +91,10 @@ const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrde
         if (!dateString) return '—';
         try {
             const parsedDate = parseTurkishDate(dateString);
-            if (isNaN(parsedDate.getTime())) return dateString; // Return original if invalid
+            if (isNaN(parsedDate.getTime())) return dateString;
             return format(parsedDate, "d MMMM yyyy", { locale: tr });
         } catch (e) {
-            return dateString; // fallback to original string if parsing fails
+            return dateString;
         }
     }
 
@@ -494,10 +494,21 @@ export default function WorkOrdersPage() {
                                                 {deptsInHat.map(dept => {
                                                     const deptProduced = order.producedByDepartment?.[dept.name] || 0;
                                                     const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
-                                                    const deptTotalProductionForScrapCalc = deptProduced + (order.initialScrapByDepartment?.[dept.name] || 0);
                                                     const deptProgress = order.target > 0 ? (deptProduced / order.target) * 100 : 0;
-                                                    const scrapPercentage = deptTotalProductionForScrapCalc > 0 ? (deptScrap / deptTotalProductionForScrapCalc) * 100 : 0;
+                                                    const scrapPercentage = deptProduced > 0 ? (deptScrap / (deptProduced + deptScrap)) * 100 : 0;
                                                     
+                                                    const deptCapacity = order.departmentHourlyCapacities?.[dept.name] || 0;
+                                                    const remainingProduction = order.target - deptProduced;
+                                                    let remainingTimeText = 'Hesaplanamıyor';
+                                                    if (deptCapacity > 0 && remainingProduction > 0) {
+                                                        const remainingHours = remainingProduction / deptCapacity;
+                                                        const remainingDays = Math.floor(remainingHours / 8);
+                                                        const remainingHoursInDay = Math.round(remainingHours % 8);
+                                                        remainingTimeText = `${remainingDays} gün ${remainingHoursInDay} saat`;
+                                                    } else if (remainingProduction <= 0) {
+                                                        remainingTimeText = 'Tamamlandı';
+                                                    }
+
                                                     return (
                                                     <div key={dept.id} className="p-3 bg-background rounded-md border">
                                                         <p className="font-medium">{dept.name}</p>
@@ -510,6 +521,11 @@ export default function WorkOrdersPage() {
                                                             <span>Hurda: {deptScrap.toLocaleString()} ad. ({scrapPercentage.toFixed(1).replace('.', ',')}%)</span>
                                                         </div>
                                                         <Progress value={scrapPercentage} className="w-full border mt-1 h-2" indicatorClassName="bg-destructive"/>
+                                                        
+                                                        <div className="text-right text-xs mt-2 tabular-nums font-medium text-blue-600">
+                                                            <span>Tahmini Kalan Süre: {remainingTimeText}</span>
+                                                        </div>
+                                                         <Progress value={deptProgress} className="w-full border mt-1 h-2" indicatorClassName="bg-blue-600"/>
                                                     </div>
                                                     )
                                                 })}
