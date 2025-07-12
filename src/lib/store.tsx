@@ -178,10 +178,12 @@ const recalculateMachineStatuses = (machines: Machine[], malfunctions: Malfuncti
 const calculateEstimatedCompletionDate = (workOrder: WorkOrder, dailyWorkHours = 8) => {
     if (!workOrder.departmentHourlyCapacities) return 'Hesaplanamıyor';
 
-    const remainingProductionByDept: Record<string, number> = {};
     let maxHours = 0;
+    const depts = Object.keys(workOrder.departmentHourlyCapacities);
 
-    for (const deptName in workOrder.departmentHourlyCapacities) {
+    if (depts.length === 0) return 'Hesaplanamıyor';
+
+    for (const deptName of depts) {
         const capacity = workOrder.departmentHourlyCapacities[deptName];
         if (capacity > 0) {
             const produced = workOrder.producedByDepartment?.[deptName] || 0;
@@ -539,9 +541,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (!state.currentUser) return;
         setState(prev => ({ ...prev, productionEntries: [] }));
         try {
-            // Fetch recent entries and filter on the client
             let qConstraints: QueryConstraint[] = [orderBy('queryTimestamp', 'desc'), limit(100)];
-
             const q = query(collection(db, 'productionEntries'), ...qConstraints);
             const querySnapshot = await getDocs(q);
 
@@ -559,7 +559,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         } catch (error:any) {
             console.error("Error fetching recent production entries:", error);
             if (error.code === 'failed-precondition') {
-                // This is where you would prompt the user to create the index
                 console.error("Query failed. It's likely you need a composite index. Check the Firebase console error for a direct link to create it.");
             }
             setState(prev => ({ ...prev, productionEntries: [] }));
@@ -772,16 +771,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 const newEntryRef = doc(collection(db, 'productionEntries'));
                 transaction.set(newEntryRef, newEntryData);
                 
-                // Get all entries for the work order, including the new one
+                // Fetch ALL entries for this work order to ensure accurate recalculation.
                 const entriesQuery = query(collection(db, 'productionEntries'), where('workOrderId', '==', data.workOrderId));
-                const existingEntriesSnapshot = await getDocs(entriesQuery);
+                const existingEntriesSnapshot = await getDocs(entriesQuery); // Use getDocs within transaction for reads.
                 const allEntriesForOrder = existingEntriesSnapshot.docs.map(doc => ({...doc.data(), id: doc.id} as ProductionEntry));
                 allEntriesForOrder.push({...newEntryData, id: newEntryRef.id});
-
+                
                 const producedByDept: Record<string, number> = {};
                 const scrapByDept: Record<string, number> = {};
                 
-                // Recalculate totals from scratch
                 allEntriesForOrder.forEach(entry => {
                     const entryMachine = machines.find(m => m.name === entry.machine);
                     if (!entryMachine) return;
@@ -799,7 +797,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                         }
                     }
                 });
-    
+
                 const totalProduced = Object.values(producedByDept).reduce((a, b) => a + b, 0);
                 const totalScrap = Object.values(scrapByDept).reduce((a, b) => a + b, 0);
     
@@ -815,7 +813,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     status: newStatus,
                     producedByDepartment: producedByDept,
                     scrapByDepartment: scrapByDept,
-                    departmentHourlyCapacities: workOrderData.departmentHourlyCapacities,
+                    departmentHourlyCapacities: workOrderData.departmentHourlyCapacities, // Preserve this critical data
                 };
                 workOrderUpdates.estimatedCompletionDate = calculateEstimatedCompletionDate({ ...workOrderData, ...workOrderUpdates } as WorkOrder);
                 
