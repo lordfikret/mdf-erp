@@ -34,7 +34,7 @@ import {
   setupDefaultRolesIfNeeded,
 } from '@/lib/firebase/firestore';
 import { auth, db } from './firebase/config';
-import { collection, doc, writeBatch, query, orderBy, onSnapshot, updateDoc, getDocs, where, limit, getDoc, QueryConstraint } from 'firebase/firestore';
+import { collection, doc, writeBatch, query, orderBy, onSnapshot, updateDoc, getDocs, where, limit, getDoc, QueryConstraint, runTransaction } from 'firebase/firestore';
 import { parseTurkishDate } from './utils';
 import { type Permission } from './permissions';
 import { type DateRange } from 'react-day-picker';
@@ -743,42 +743,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             return { success: false, error: "İş emri silinirken bir hata oluştu." };
         }
     };
-
-    const processProductionData = (
-      machine: Machine,
-      metrics: Record<string, string | number>
-    ) => {
-        let producedToAdd = 0;
-        let scrapToAdd = 0;
-        let secondaryScrapToAdd = 0;
-
-        for (const def of machine.metricDefinitions) {
-            const value = Number(metrics[def.name]) || 0;
-            if (def.role === 'primary' || def.role === 'secondary' || def.role === 'Toplam') {
-                producedToAdd += value;
-            } else if (def.role === 'scrap') {
-                scrapToAdd += value;
-            } else if (def.role === 'secondary_scrap') {
-                secondaryScrapToAdd += value;
-            }
-        }
-        return { producedToAdd, scrapToAdd, secondaryScrapToAdd };
-    };
     
     const addProductionEntry = async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => {
         const currentUser = state.currentUser;
         if (!currentUser) return;
-        if (!hasPermission('enter_direct_production')) return;
-        
+        if (!hasPermission('enter_direct_production') && !hasPermission('enter_work_order_production')) return;
+
         const machine = state.machines.find(m => m.name === data.machine);
-        if (!machine) { console.error("Machine not found"); return; }
+        if (!machine) { console.error("Machine not found for entry"); return; }
         const department = state.departments.find(d => d.name === machine.department);
-        if (!department) { console.error("Department not found"); return; }
+        if (!department) { console.error("Department not found for entry"); return; }
         const hat = state.hats.find(h => h.name === department.hat);
-        if (!hat) { console.error("Hat not found"); return; }
+        if (!hat) { console.error("Hat not found for entry"); return; }
 
         const now = new Date();
-        const finalEntryData: Omit<ProductionEntry, 'id'> = {
+        const newEntry: Omit<ProductionEntry, 'id'> = {
             ...data,
             timestamp: now.toLocaleString('tr-TR'),
             queryTimestamp: now.toISOString(),
@@ -788,72 +767,103 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             category: hat.category,
         };
 
-        const batch = writeBatch(db);
-        const newEntryRef = doc(collection(db, 'productionEntries'));
-        batch.set(newEntryRef, finalEntryData);
-
-        const workOrderToUpdate = state.workOrders.find(o => o.id === data.workOrderId);
-        if (workOrderToUpdate) {
-            const { producedToAdd, scrapToAdd, secondaryScrapToAdd } = processProductionData(machine, data.metrics);
-
-            if (producedToAdd > 0 || scrapToAdd > 0 || secondaryScrapToAdd > 0) {
-              const departmentName = department.name;
-              
-              const currentInitialScrap = workOrderToUpdate.initialScrapByDepartment?.[departmentName] || 0;
-              const newInitialScrap = currentInitialScrap + scrapToAdd;
-
-              const recoveredAmount = Math.max(0, newInitialScrap - secondaryScrapToAdd);
-              const finalNetScrap = newInitialScrap - recoveredAmount;
-              
-              const newProduced = workOrderToUpdate.produced + producedToAdd + recoveredAmount;
-              const newScrap = finalNetScrap;
-
-              const newProducedByDept = {
-                  ...(workOrderToUpdate.producedByDepartment || {}),
-                  [departmentName]: (workOrderToUpdate.producedByDepartment?.[departmentName] || 0) + producedToAdd + recoveredAmount,
-              };
-              const newScrapByDept = {
-                  ...(workOrderToUpdate.scrapByDepartment || {}),
-                  [departmentName]: finalNetScrap,
-              };
-               const newInitialScrapByDept = {
-                  ...(workOrderToUpdate.initialScrapByDepartment || {}),
-                  [departmentName]: newInitialScrap,
-              };
-              
-              let newStatus = workOrderToUpdate.status;
-              if (newStatus === 'Bekliyor') newStatus = 'Devam Ediyor';
-              if (newStatus !== 'Tamamlandı' && workOrderToUpdate.target > 0 && newProduced >= workOrderToUpdate.target) {
-                  newStatus = 'Tamamlandı';
-              }
-
-              const workOrderUpdates = {
-                  produced: newProduced,
-                  scrap: newScrap,
-                  status: newStatus,
-                  producedByDepartment: newProducedByDept,
-                  scrapByDepartment: newScrapByDept,
-                  initialScrapByDepartment: newInitialScrapByDept,
-              };
-              
-              const workOrderRef = doc(db, 'workOrders', workOrderToUpdate.id);
-              batch.update(workOrderRef, workOrderUpdates);
-
-              setState(prev => ({
-                  ...prev,
-                  workOrders: prev.workOrders.map(order => 
-                      order.id === workOrderToUpdate.id ? { ...order, ...workOrderUpdates } : order
-                  )
-              }));
-            }
+        const workOrderRef = data.workOrderId ? doc(db, 'workOrders', data.workOrderId) : null;
+        if (!workOrderRef) {
+            console.error("Work order ID is missing for production entry.");
+            return;
         }
-        await batch.commit();
-        await fetchRecentProductionEntries({ 
-            category: state.productionEntries.length > 0 ? (state.productionEntries[0].category) : undefined,
-            hat: state.productionEntries.length > 0 ? (state.productionEntries[0].hat) : undefined,
-            department: state.productionEntries.length > 0 ? (state.productionEntries[0].department) : undefined,
-            machine: state.productionEntries.length > 0 ? (state.productionEntries[0].machine) : undefined,
-         });
+
+        try {
+            await runTransaction(db, async (transaction) => {
+                const workOrderDoc = await transaction.get(workOrderRef);
+                if (!workOrderDoc.exists()) {
+                    throw new Error("Work order not found!");
+                }
+                const workOrderData = workOrderDoc.data() as WorkOrder;
+                
+                let producedToAdd = 0;
+                let scrapToAdd = 0;
+                let finalReworkScrap = 0; // The amount of scrap remaining *after* rework.
+                let isReworkEntry = false;
+
+                for (const def of machine.metricDefinitions) {
+                    const value = Number(newEntry.metrics[def.name]) || 0;
+                    if (def.role === 'primary' || def.role === 'secondary' || def.role === 'Toplam') {
+                        producedToAdd += value;
+                    } else if (def.role === 'scrap') {
+                        scrapToAdd += value;
+                    } else if (def.role === 'secondary_scrap') {
+                        finalReworkScrap += value;
+                        isReworkEntry = true;
+                    }
+                }
+
+                const departmentName = department.name;
+                const newProducedByDept = { ...(workOrderData.producedByDepartment || {}) };
+                const newScrapByDept = { ...(workOrderData.scrapByDepartment || {}) };
+
+                if (isReworkEntry) {
+                    // This is a rework entry. We need to calculate the recovered amount.
+                    const initialScrapForDept = workOrderData.initialScrapByDepartment?.[departmentName] || 0;
+                    const recoveredAmount = Math.max(0, initialScrapForDept - finalReworkScrap);
+
+                    // Update the department's production with the recovered amount.
+                    newProducedByDept[departmentName] = (newProducedByDept[departmentName] || 0) + recoveredAmount;
+                    // The scrap for the department is now the final rework scrap amount.
+                    newScrapByDept[departmentName] = finalReworkScrap;
+                } else {
+                    // This is a normal production entry.
+                    newProducedByDept[departmentName] = (newProducedByDept[departmentName] || 0) + producedToAdd;
+                    newScrapByDept[departmentName] = (newScrapByDept[departmentName] || 0) + scrapToAdd;
+                }
+                
+                const totalProduced = Object.values(newProducedByDept).reduce((a, b) => a + b, 0);
+                const totalScrap = Object.values(newScrapByDept).reduce((a, b) => a + b, 0);
+
+                let newStatus = workOrderData.status;
+                if (newStatus === 'Bekliyor') newStatus = 'Devam Ediyor';
+                if (newStatus !== 'Tamamlandı' && workOrderData.target > 0 && totalProduced >= workOrderData.target) {
+                    newStatus = 'Tamamlandı';
+                }
+
+                const workOrderUpdates: Partial<WorkOrder> = {
+                    produced: totalProduced,
+                    scrap: totalScrap,
+                    status: newStatus,
+                    producedByDepartment: newProducedByDept,
+                    scrapByDepartment: newScrapByDept,
+                };
+                
+                if (scrapToAdd > 0) {
+                     workOrderUpdates.initialScrapByDepartment = {
+                        ...(workOrderData.initialScrapByDepartment || {}),
+                        [departmentName]: (workOrderData.initialScrapByDepartment?.[departmentName] || 0) + scrapToAdd
+                     }
+                }
+
+                const newEntryRef = doc(collection(db, 'productionEntries'));
+                transaction.set(newEntryRef, newEntry);
+                transaction.update(workOrderRef, workOrderUpdates);
+
+                // Update local state immediately for responsiveness
+                setState(prev => ({
+                    ...prev,
+                    workOrders: prev.workOrders.map(order => 
+                        order.id === workOrderData.id ? { ...order, ...workOrderUpdates } as WorkOrder : order
+                    )
+                }));
+            });
+
+            await fetchRecentProductionEntries({ 
+                category: state.productionEntries.length > 0 ? (state.productionEntries[0].category) : undefined,
+                hat: state.productionEntries.length > 0 ? (state.productionEntries[0].hat) : undefined,
+                department: state.productionEntries.length > 0 ? (state.productionEntries[0].department) : undefined,
+                machine: state.productionEntries.length > 0 ? (state.productionEntries[0].machine) : undefined,
+            });
+
+        } catch (e) {
+            console.error("Transaction failed: ", e);
+        }
     };
   
     const updateProductionEntry = async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {

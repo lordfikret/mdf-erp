@@ -66,7 +66,7 @@ const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefin
         secondary: 'bg-green-50 dark:bg-green-900/30 border-green-500/30 focus-visible:ring-green-400',
         Toplam: 'bg-green-50 dark:bg-green-900/30 border-green-500/30 focus-visible:ring-green-400',
         scrap: 'bg-red-50 dark:bg-red-900/30 border-red-500/30 focus-visible:ring-red-400',
-        secondary_scrap: 'bg-red-50 dark:bg-red-900/30 border-red-500/30 focus-visible:ring-red-400',
+        secondary_scrap: 'bg-yellow-50 dark:bg-yellow-900/30 border-yellow-500/30 focus-visible:ring-yellow-400',
         info: '', // default style
     };
     const className = roleClasses[metric.role];
@@ -524,16 +524,11 @@ export default function WorkOrdersPage() {
                                                     const deptProduced = order.producedByDepartment?.[dept.name] || 0;
                                                     const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
                                                     const deptProgress = order.target > 0 ? (deptProduced / order.target) * 100 : 0;
-                                                    const scrapPercentage = deptProduced > 0 ? (deptScrap / deptProduced) * 100 : 0;
-                                                    const deptInitialScrap = order.initialScrapByDepartment?.[dept.name] || 0;
-                                                    const deptRecovered = deptInitialScrap - deptScrap;
                                                     
-                                                    const isReworkDept = machines.some(m => m.department === dept.name && m.metricDefinitions.some(def => def.role === 'secondary_scrap'));
-                                                    const chartData = [
-                                                        { name: 'Geri Kazanılan', value: deptRecovered > 0 ? deptRecovered : 0 },
-                                                        { name: 'Nihai Hurda', value: deptScrap },
-                                                    ];
-                                                    
+                                                    // Calculate scrap percentage based on the department's own production
+                                                    const deptTotalProductionForScrapCalc = deptProduced + deptScrap;
+                                                    const scrapPercentage = deptTotalProductionForScrapCalc > 0 ? (deptScrap / deptTotalProductionForScrapCalc) * 100 : 0;
+
                                                     return (
                                                     <div key={dept.id} className="p-3 bg-background rounded-md border">
                                                         <p className="font-medium">{dept.name}</p>
@@ -546,20 +541,6 @@ export default function WorkOrdersPage() {
                                                             <span>Hurda: {deptScrap.toLocaleString()} ad. ({scrapPercentage.toFixed(1).replace('.', ',')}%)</span>
                                                         </div>
                                                         <Progress value={scrapPercentage} className="w-full border mt-1 h-2" indicatorClassName="bg-red-500"/>
-                                                        
-                                                        {isReworkDept && deptInitialScrap > 0 && (
-                                                            <div className="mt-3 pt-3 border-t">
-                                                                <h5 className="text-xs font-semibold text-muted-foreground mb-1">İkinci Seçim Analizi</h5>
-                                                                <ResponsiveContainer width="100%" height={60}>
-                                                                    <LineChart data={chartData} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
-                                                                        <XAxis dataKey="name" stroke="hsl(var(--muted-foreground))" fontSize={10} tickLine={false} axisLine={false} />
-                                                                        <YAxis stroke="hsl(var(--muted-foreground))" fontSize={10} tickLine={false} axisLine={false} />
-                                                                        <Tooltip contentStyle={{ fontSize: '10px', padding: '2px 8px', borderRadius: 'var(--radius)', backgroundColor: 'hsl(var(--background))', border: '1px solid hsl(var(--border))' }} />
-                                                                        <Line type="monotone" dataKey="value" stroke="hsl(var(--primary))" strokeWidth={2} name="Adet"/>
-                                                                    </LineChart>
-                                                                </ResponsiveContainer>
-                                                            </div>
-                                                        )}
                                                          
                                                          <div className="flex items-center gap-1 justify-end text-xs text-muted-foreground mt-2">
                                                             <Brain className="h-3 w-3 text-primary" />
@@ -792,11 +773,11 @@ function WorkOrderForm({ initialData, hats, onSave, setNewState }: WorkOrderForm
                         <Input id="markalama" value={markalama} onChange={e => isEditing ? setMarkalama(e.target.value) : setNewState.setNewMarkalama(e.target.value)} placeholder="Ürün üzerine yazılacak bilgi" />
                     </div>
                     <div className="space-y-2">
-                        <Label htmlFor="siparis-adet">Toplam Üretim Hedefi</Label>
+                        <Label htmlFor="siparis-adet">Toplam Sipariş Adedi</Label>
                         <Input id="siparis-adet" type="number" value={toplamSiparisAdedi} onChange={e => isEditing ? setToplamSiparisAdedi(e.target.value) : setNewState.setNewToplamSiparisAdedi(e.target.value)} placeholder="örn: 100000" />
                     </div>
                     <div className="space-y-2">
-                        <Label htmlFor="target">Toplam Üretim Hedefi <span className="text-red-500">*</span></Label>
+                        <Label htmlFor="target">Üretim Hedefi <span className="text-red-500">*</span></Label>
                         <Input id="target" type="number" value={target} onChange={e => isEditing ? setTarget(e.target.value) : setNewState.setNewOrderTarget(e.target.value)} placeholder="örn: 102000" />
                     </div>
                     <div className="space-y-2">
