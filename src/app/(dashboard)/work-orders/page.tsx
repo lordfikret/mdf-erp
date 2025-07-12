@@ -48,7 +48,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Progress } from "@/components/ui/progress"
-import { cn } from "@/lib/utils"
+import { cn, parseTurkishDate } from "@/lib/utils"
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
@@ -524,6 +524,7 @@ export default function WorkOrdersPage() {
                                                     const deptProduced = order.producedByDepartment?.[dept.name] || 0;
                                                     const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
                                                     const deptProgress = order.target > 0 ? (deptProduced / order.target) * 100 : 0;
+                                                    const scrapPercentage = deptProduced > 0 ? (deptScrap / deptProduced) * 100 : 0;
                                                     const deptInitialScrap = order.initialScrapByDepartment?.[dept.name] || 0;
                                                     const deptRecovered = deptInitialScrap - deptScrap;
                                                     
@@ -544,7 +545,7 @@ export default function WorkOrdersPage() {
                                                         <div className="text-right text-xs text-muted-foreground mt-2 tabular-nums">
                                                             <span>Hurda: {deptScrap.toLocaleString()} ad.</span>
                                                         </div>
-                                                        <Progress value={100} className="w-full border mt-1 h-2" indicatorClassName="bg-red-500"/>
+                                                        <Progress value={scrapPercentage} className="w-full border mt-1 h-2" indicatorClassName="bg-red-500"/>
                                                         
                                                         {isReworkDept && deptInitialScrap > 0 && (
                                                             <div className="mt-3 pt-3 border-t">
@@ -710,24 +711,16 @@ function WorkOrderForm({ initialData, hats, onSave, setNewState }: WorkOrderForm
     const [description, setDescription] = React.useState(initialData?.description || setNewState?.newOrderDescription || "");
     const [siparisNumarasi, setSiparisNumarasi] = React.useState(initialData?.siparisNumarasi || setNewState?.newSiparisNumarasi || "");
     
-    // Helper function to safely parse dates
-    const parseDateSafe = (dateString: string | undefined): Date | undefined => {
-        if (!dateString) return undefined;
-        // Attempt to create a date. If it's invalid, return undefined.
-        const d = new Date(dateString);
-        return isNaN(d.getTime()) ? undefined : d;
-    };
-
     const [uretimBaslamaTarihi, setUretimBaslamaTarihi] = React.useState<Date | undefined>(
-        initialData?.uretimBaslamaTarihi ? parseDateSafe(initialData.uretimBaslamaTarihi) : setNewState?.newUretimBaslamaTarihi
+        initialData?.uretimBaslamaTarihi ? parseTurkishDate(initialData.uretimBaslamaTarihi) : setNewState?.newUretimBaslamaTarihi
     );
     const [uretimBitisTarihi, setUretimBitisTarihi] = React.useState<Date | undefined>(
-        initialData?.uretimBitisTarihi ? parseDateSafe(initialData.uretimBitisTarihi) : setNewState?.newUretimBitisTarihi
+        initialData?.uretimBitisTarihi ? parseTurkishDate(initialData.uretimBitisTarihi) : setNewState?.newUretimBitisTarihi
     );
     const [markalama, setMarkalama] = React.useState(initialData?.markalama || setNewState?.newMarkalama || "");
     const [toplamSiparisAdedi, setToplamSiparisAdedi] = React.useState(String(initialData?.toplamSiparisAdedi || setNewState?.newToplamSiparisAdedi || ""));
     const [terminTarihi, setTerminTarihi] = React.useState<Date | undefined>(
-        initialData?.terminTarihi ? parseDateSafe(initialData.terminTarihi) : setNewState?.newTerminTarihi
+        initialData?.terminTarihi ? parseTurkishDate(initialData.terminTarihi) : setNewState?.newTerminTarihi
     );
     
     const { toast } = useToast();
@@ -799,7 +792,7 @@ function WorkOrderForm({ initialData, hats, onSave, setNewState }: WorkOrderForm
                         <Input id="markalama" value={markalama} onChange={e => isEditing ? setMarkalama(e.target.value) : setNewState.setNewMarkalama(e.target.value)} placeholder="Ürün üzerine yazılacak bilgi" />
                     </div>
                     <div className="space-y-2">
-                        <Label htmlFor="siparis-adet">Toplam Sipariş Adedi</Label>
+                        <Label htmlFor="siparis-adet">Toplam Üretim Hedefi</Label>
                         <Input id="siparis-adet" type="number" value={toplamSiparisAdedi} onChange={e => isEditing ? setToplamSiparisAdedi(e.target.value) : setNewState.setNewToplamSiparisAdedi(e.target.value)} placeholder="örn: 100000" />
                     </div>
                     <div className="space-y-2">
@@ -854,3 +847,5 @@ function WorkOrderForm({ initialData, hats, onSave, setNewState }: WorkOrderForm
         </>
     );
 }
+
+    
