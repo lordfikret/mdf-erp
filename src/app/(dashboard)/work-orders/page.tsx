@@ -20,7 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, PlusCircle, Trash2, Loader2, ChevronDown, Calendar as CalendarIcon, Brain, Printer } from "lucide-react"
+import { MoreHorizontal, PlusCircle, Trash2, Loader2, ChevronDown, Calendar as CalendarIcon, Printer } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -82,12 +82,82 @@ const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefin
     }
 }
 
+const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrder }>(({ order }, ref) => {
+    const { departments } = useStore();
+    const deptsInHat = departments
+        .filter(d => d.hat === order.hat)
+        .sort((a,b) => a.sortOrder - b.sortOrder);
+
+    return (
+        <div ref={ref} className="p-4 font-sans text-black bg-white">
+            <div className="text-center border-b pb-2 mb-4">
+                <h1 className="text-2xl font-bold">İŞ EMRİ DETAYI</h1>
+            </div>
+            <div className="grid grid-cols-2 gap-x-8 gap-y-2 mb-4 text-sm">
+                <div><span className="font-semibold">İş Emri No:</span> {order.id_custom}</div>
+                <div><span className="font-semibold">Hat:</span> {order.hat}</div>
+                <div><span className="font-semibold">Sipariş No:</span> {order.siparisNumarasi || '—'}</div>
+                <div><span className="font-semibold">Markalama:</span> {order.markalama || '—'}</div>
+                <div><span className="font-semibold">Toplam Üretim Hedefi:</span> {order.target?.toLocaleString() || '—'}</div>
+                <div><span className="font-semibold">Durum:</span> {order.status}</div>
+                <div><span className="font-semibold">Başlama Tarihi:</span> {order.uretimBaslamaTarihi || '—'}</div>
+                <div><span className="font-semibold">Bitiş Tarihi:</span> {order.uretimBitisTarihi || '—'}</div>
+                <div><span className="font-semibold">Termin Tarihi:</span> {order.terminTarihi || '—'}</div>
+            </div>
+            {order.description && (
+                <div className="text-sm mb-4">
+                    <p className="font-semibold">Ek Açıklamalar:</p>
+                    <p className="border p-2 rounded-md bg-gray-50">{order.description}</p>
+                </div>
+            )}
+            {order.closeNotes && (
+                <div className="text-sm mb-4">
+                    <p className="font-semibold">Kapanış Notları:</p>
+                    <p className="border p-2 rounded-md bg-yellow-50">{order.closeNotes}</p>
+                </div>
+            )}
+             <div>
+                <h4 className="font-semibold text-base mb-2 border-t pt-2">Bölüm İlerlemeleri</h4>
+                {deptsInHat.length > 0 ? (
+                    <div className="grid grid-cols-2 gap-4">
+                    {deptsInHat.map(dept => {
+                        const deptProduced = order.producedByDepartment?.[dept.name] || 0;
+                        const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
+                        const deptProgress = order.target > 0 ? (deptProduced / order.target) * 100 : 0;
+                        
+                        return (
+                        <div key={dept.id} className="p-3 bg-gray-50 rounded-md border text-xs">
+                            <p className="font-bold text-sm">{dept.name}</p>
+                            <div className="flex justify-between mt-1">
+                                <span>İlerleme:</span>
+                                <span className="font-mono">{deptProduced.toLocaleString()} / {order.target.toLocaleString()} ({deptProgress.toFixed(1)}%)</span>
+                            </div>
+                            <div className="w-full bg-gray-200 rounded-full h-2.5 mt-1">
+                                <div className="bg-blue-600 h-2.5 rounded-full" style={{ width: `${deptProgress}%` }}></div>
+                            </div>
+                            <div className="flex justify-between mt-1">
+                                <span>Hurda:</span>
+                                <span className="font-mono">{deptScrap.toLocaleString()} adet</span>
+                            </div>
+                        </div>
+                        )
+                    })}
+                    </div>
+                ) : (
+                    <p className="text-sm text-gray-500">Bu hat için bölüm tanımlanmamış.</p>
+                )}
+            </div>
+        </div>
+    );
+});
+WorkOrderPrintContent.displayName = "WorkOrderPrintContent";
+
+
 export default function WorkOrdersPage() {
     const { 
         workOrders, addWorkOrder, addProductionEntry, updateWorkOrderStatus, updateWorkOrder, deleteWorkOrder,
         departments, hats, machines, hasPermission, dataLoaded,
         fetchWorkOrders, fetchMachines, fetchDepartments, fetchHats,
-        getEstimatedCompletionDate,
     } = useStore();
     const { toast } = useToast();
 
@@ -129,19 +199,7 @@ export default function WorkOrdersPage() {
     // State for closing order
     const [orderToClose, setOrderToClose] = React.useState<WorkOrder | null>(null);
     const [closeNotes, setCloseNotes] = React.useState("");
-
-    // State for new work order form
-    const [newOrderId, setNewOrderId] = React.useState("");
-    const [newOrderHat, setNewOrderHat] = React.useState("");
-    const [newOrderTarget, setNewOrderTarget] = React.useState("");
-    const [newOrderDescription, setNewOrderDescription] = React.useState("");
-    const [newSiparisNumarasi, setNewSiparisNumarasi] = React.useState("");
-    const [newUretimBaslamaTarihi, setNewUretimBaslamaTarihi] = React.useState<Date | undefined>();
-    const [newUretimBitisTarihi, setNewUretimBitisTarihi] = React.useState<Date | undefined>();
-    const [newMarkalama, setNewMarkalama] = React.useState("");
-    const [newToplamSiparisAdedi, setNewToplamSiparisAdedi] = React.useState("");
-    const [newTerminTarihi, setNewTerminTarihi] = React.useState<Date | undefined>();
-
+    
     // State for editing work order
     const [editingOrder, setEditingOrder] = React.useState<WorkOrder | null>(null);
 
@@ -205,40 +263,6 @@ export default function WorkOrdersPage() {
         setEnterCountDialogOpen(false);
     };
 
-    const handleCreateWorkOrder = async () => {
-        if (!newOrderId || !newOrderHat || !newOrderTarget) {
-            toast({ title: "Hata", description: "Lütfen İş Emri No, Hat ve Üretim Hedefi alanlarını doldurun.", variant: "destructive" });
-            return;
-        }
-
-        await addWorkOrder({
-            id_custom: newOrderId,
-            hat: newOrderHat,
-            target: parseInt(newOrderTarget, 10),
-            description: newOrderDescription,
-            siparisNumarasi: newSiparisNumarasi || undefined,
-            toplamSiparisAdedi: newToplamSiparisAdedi ? parseInt(newToplamSiparisAdedi, 10) : undefined,
-            markalama: newMarkalama || undefined,
-            uretimBaslamaTarihi: newUretimBaslamaTarihi ? format(newUretimBaslamaTarihi, 'd MMM yyyy', { locale: tr }) : undefined,
-            uretimBitisTarihi: newUretimBitisTarihi ? format(newUretimBitisTarihi, 'd MMM yyyy', { locale: tr }) : undefined,
-            terminTarihi: newTerminTarihi ? format(newTerminTarihi, 'd MMM yyyy', { locale: tr }) : undefined,
-        });
-        
-        toast({ title: "Başarılı", description: "Yeni iş emri başarıyla oluşturuldu." });
-        setCreateDialogOpen(false);
-        // Reset form
-        setNewOrderId("");
-        setNewOrderHat("");
-        setNewOrderTarget("");
-        setNewOrderDescription("");
-        setNewSiparisNumarasi("");
-        setNewUretimBaslamaTarihi(undefined);
-        setNewUretimBitisTarihi(undefined);
-        setNewMarkalama("");
-        setNewToplamSiparisAdedi("");
-        setNewTerminTarihi(undefined);
-    };
-
     const handleOpenCloseOrderDialog = (order: WorkOrder) => {
         setOrderToClose(order);
         setCloseNotes(order.closeNotes || "");
@@ -291,75 +315,6 @@ export default function WorkOrdersPage() {
         );
     }
     
-    const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrder }>(({ order }, ref) => {
-        const deptsInHat = departments
-            .filter(d => d.hat === order.hat)
-            .sort((a,b) => a.sortOrder - b.sortOrder);
-
-        return (
-            <div ref={ref} className="p-4 font-sans text-black bg-white">
-                <div className="text-center border-b pb-2 mb-4">
-                    <h1 className="text-2xl font-bold">İŞ EMRİ DETAYI</h1>
-                </div>
-                <div className="grid grid-cols-2 gap-x-8 gap-y-2 mb-4 text-sm">
-                    <div><span className="font-semibold">İş Emri No:</span> {order.id_custom}</div>
-                    <div><span className="font-semibold">Hat:</span> {order.hat}</div>
-                    <div><span className="font-semibold">Sipariş No:</span> {order.siparisNumarasi || '—'}</div>
-                    <div><span className="font-semibold">Markalama:</span> {order.markalama || '—'}</div>
-                    <div><span className="font-semibold">Toplam Üretim Hedefi:</span> {order.target?.toLocaleString() || '—'}</div>
-                    <div><span className="font-semibold">Durum:</span> {order.status}</div>
-                    <div><span className="font-semibold">Başlama Tarihi:</span> {order.uretimBaslamaTarihi || '—'}</div>
-                    <div><span className="font-semibold">Bitiş Tarihi:</span> {order.uretimBitisTarihi || '—'}</div>
-                    <div><span className="font-semibold">Termin Tarihi:</span> {order.terminTarihi || '—'}</div>
-                </div>
-                {order.description && (
-                    <div className="text-sm mb-4">
-                        <p className="font-semibold">Ek Açıklamalar:</p>
-                        <p className="border p-2 rounded-md bg-gray-50">{order.description}</p>
-                    </div>
-                )}
-                {order.closeNotes && (
-                    <div className="text-sm mb-4">
-                        <p className="font-semibold">Kapanış Notları:</p>
-                        <p className="border p-2 rounded-md bg-yellow-50">{order.closeNotes}</p>
-                    </div>
-                )}
-                 <div>
-                    <h4 className="font-semibold text-base mb-2 border-t pt-2">Bölüm İlerlemeleri</h4>
-                    {deptsInHat.length > 0 ? (
-                        <div className="grid grid-cols-2 gap-4">
-                        {deptsInHat.map(dept => {
-                            const deptProduced = order.producedByDepartment?.[dept.name] || 0;
-                            const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
-                            const deptProgress = order.target > 0 ? (deptProduced / order.target) * 100 : 0;
-                            
-                            return (
-                            <div key={dept.id} className="p-3 bg-gray-50 rounded-md border text-xs">
-                                <p className="font-bold text-sm">{dept.name}</p>
-                                <div className="flex justify-between mt-1">
-                                    <span>İlerleme:</span>
-                                    <span className="font-mono">{deptProduced.toLocaleString()} / {order.target.toLocaleString()} ({deptProgress.toFixed(1)}%)</span>
-                                </div>
-                                <div className="w-full bg-gray-200 rounded-full h-2.5 mt-1">
-                                    <div className="bg-blue-600 h-2.5 rounded-full" style={{ width: `${deptProgress}%` }}></div>
-                                </div>
-                                <div className="flex justify-between mt-1">
-                                    <span>Hurda:</span>
-                                    <span className="font-mono">{deptScrap.toLocaleString()} adet</span>
-                                </div>
-                            </div>
-                            )
-                        })}
-                        </div>
-                    ) : (
-                        <p className="text-sm text-gray-500">Bu hat için bölüm tanımlanmamış.</p>
-                    )}
-                </div>
-            </div>
-        );
-    });
-    WorkOrderPrintContent.displayName = "WorkOrderPrintContent";
-
   return (
     <>
       <div className="flex flex-col gap-8">
@@ -371,7 +326,10 @@ export default function WorkOrdersPage() {
             </p>
           </div>
           {canManage && (
-            <Button onClick={() => setCreateDialogOpen(true)}>
+            <Button onClick={() => {
+                setEditingOrder(null);
+                setCreateDialogOpen(true)
+            }}>
               <PlusCircle className="h-4 w-4 mr-2" />
               Yeni İş Emri Oluştur
             </Button>
@@ -404,6 +362,11 @@ export default function WorkOrdersPage() {
                         .filter(d => d.hat === order.hat)
                         .sort((a,b) => a.sortOrder - b.sortOrder);
                     const isOpen = openWorkOrderId === order.id;
+                    
+                    const isReworkDept = (deptName: string): boolean => {
+                        const machinesInDept = machines.filter(m => m.department === deptName);
+                        return machinesInDept.some(m => m.metricDefinitions.some(def => def.role === 'secondary_scrap'));
+                    };
 
                   return (
                   <Collapsible asChild key={order.id} open={isOpen} onOpenChange={() => setOpenWorkOrderId(isOpen ? null : order.id)}>
@@ -525,7 +488,6 @@ export default function WorkOrdersPage() {
                                                     const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
                                                     const deptProgress = order.target > 0 ? (deptProduced / order.target) * 100 : 0;
                                                     
-                                                    // Calculate scrap percentage based on the department's own production
                                                     const deptTotalProductionForScrapCalc = deptProduced + deptScrap;
                                                     const scrapPercentage = deptTotalProductionForScrapCalc > 0 ? (deptScrap / deptTotalProductionForScrapCalc) * 100 : 0;
 
@@ -541,12 +503,6 @@ export default function WorkOrdersPage() {
                                                             <span>Hurda: {deptScrap.toLocaleString()} ad. ({scrapPercentage.toFixed(1).replace('.', ',')}%)</span>
                                                         </div>
                                                         <Progress value={scrapPercentage} className="w-full border mt-1 h-2" indicatorClassName="bg-red-500"/>
-                                                         
-                                                         <div className="flex items-center gap-1 justify-end text-xs text-muted-foreground mt-2">
-                                                            <Brain className="h-3 w-3 text-primary" />
-                                                            <span>Tahmini Bitiş:</span>
-                                                            <span className="font-semibold">{getEstimatedCompletionDate(order.id, dept.name)}</span>
-                                                        </div>
                                                     </div>
                                                     )
                                                 })}
@@ -567,7 +523,6 @@ export default function WorkOrdersPage() {
         </Card>
       </div>
 
-       {/* Create/Edit Work Order Dialog */}
       <Dialog open={isCreateDialogOpen || isEditDialogOpen} onOpenChange={isEditDialogOpen ? setEditDialogOpen : setCreateDialogOpen}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
@@ -584,19 +539,9 @@ export default function WorkOrdersPage() {
                 if (editingOrder) {
                     handleUpdateWorkOrder(data);
                 } else {
-                    handleCreateWorkOrder();
+                    addWorkOrder(data as any).then(() => setCreateDialogOpen(false));
                 }
             }}
-            setNewState={
-                editingOrder ? null : {
-                    setNewOrderId, setNewOrderHat, setNewOrderTarget, setNewOrderDescription,
-                    setNewSiparisNumarasi, setNewUretimBaslamaTarihi, setNewUretimBitisTarihi,
-                    setNewMarkalama, setNewToplamSiparisAdedi, setNewTerminTarihi,
-                    newOrderId, newOrderHat, newOrderTarget, newOrderDescription,
-                    newSiparisNumarasi, newUretimBaslamaTarihi, newUretimBitisTarihi,
-                    newMarkalama, newToplamSiparisAdedi, newTerminTarihi
-                }
-            }
           />
         </DialogContent>
       </Dialog>
@@ -682,26 +627,24 @@ type WorkOrderFormProps = {
     initialData: WorkOrder | null;
     hats: Hat[];
     onSave: (data: Partial<WorkOrder>) => void;
-    setNewState: any; // Simplified for this example
 }
 
-function WorkOrderForm({ initialData, hats, onSave, setNewState }: WorkOrderFormProps) {
-    const [id_custom, setIdCustom] = React.useState(initialData?.id_custom || setNewState?.newOrderId || "");
-    const [hat, setHat] = React.useState(initialData?.hat || setNewState?.newOrderHat || "");
-    const [target, setTarget] = React.useState(String(initialData?.target || setNewState?.newOrderTarget || ""));
-    const [description, setDescription] = React.useState(initialData?.description || setNewState?.newOrderDescription || "");
-    const [siparisNumarasi, setSiparisNumarasi] = React.useState(initialData?.siparisNumarasi || setNewState?.newSiparisNumarasi || "");
-    
+function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
+    const [id_custom, setIdCustom] = React.useState(initialData?.id_custom || "");
+    const [hat, setHat] = React.useState(initialData?.hat || "");
+    const [target, setTarget] = React.useState(String(initialData?.target || ""));
+    const [description, setDescription] = React.useState(initialData?.description || "");
+    const [siparisNumarasi, setSiparisNumarasi] = React.useState(initialData?.siparisNumarasi || "");
     const [uretimBaslamaTarihi, setUretimBaslamaTarihi] = React.useState<Date | undefined>(
-        initialData?.uretimBaslamaTarihi ? parseTurkishDate(initialData.uretimBaslamaTarihi) : setNewState?.newUretimBaslamaTarihi
+        initialData?.uretimBaslamaTarihi ? parseTurkishDate(initialData.uretimBaslamaTarihi) : undefined
     );
     const [uretimBitisTarihi, setUretimBitisTarihi] = React.useState<Date | undefined>(
-        initialData?.uretimBitisTarihi ? parseTurkishDate(initialData.uretimBitisTarihi) : setNewState?.newUretimBitisTarihi
+        initialData?.uretimBitisTarihi ? parseTurkishDate(initialData.uretimBitisTarihi) : undefined
     );
-    const [markalama, setMarkalama] = React.useState(initialData?.markalama || setNewState?.newMarkalama || "");
-    const [toplamSiparisAdedi, setToplamSiparisAdedi] = React.useState(String(initialData?.toplamSiparisAdedi || setNewState?.newToplamSiparisAdedi || ""));
+    const [markalama, setMarkalama] = React.useState(initialData?.markalama || "");
+    const [toplamSiparisAdedi, setToplamSiparisAdedi] = React.useState(String(initialData?.toplamSiparisAdedi || ""));
     const [terminTarihi, setTerminTarihi] = React.useState<Date | undefined>(
-        initialData?.terminTarihi ? parseTurkishDate(initialData.terminTarihi) : setNewState?.newTerminTarihi
+        initialData?.terminTarihi ? parseTurkishDate(initialData.terminTarihi) : undefined
     );
     
     const { toast } = useToast();
@@ -727,22 +670,6 @@ function WorkOrderForm({ initialData, hats, onSave, setNewState }: WorkOrderForm
         onSave(data);
     };
 
-    // Use effect to update local state if setNewState is used (for creation)
-    React.useEffect(() => {
-        if (setNewState) {
-            setIdCustom(setNewState.newOrderId);
-            setHat(setNewState.newOrderHat);
-            setTarget(setNewState.newOrderTarget);
-            setDescription(setNewState.newOrderDescription);
-            setSiparisNumarasi(setNewState.newSiparisNumarasi);
-            setUretimBaslamaTarihi(setNewState.newUretimBaslamaTarihi);
-            setUretimBitisTarihi(setNewState.newUretimBitisTarihi);
-            setMarkalama(setNewState.newMarkalama);
-            setToplamSiparisAdedi(setNewState.newToplamSiparisAdedi);
-            setTerminTarihi(setNewState.newTerminTarihi);
-        }
-    }, [setNewState]);
-
     const isEditing = !!initialData;
 
     return (
@@ -751,15 +678,15 @@ function WorkOrderForm({ initialData, hats, onSave, setNewState }: WorkOrderForm
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
                         <Label htmlFor="work-order-id">İş Emri No <span className="text-red-500">*</span></Label>
-                        <Input id="work-order-id" value={id_custom} onChange={e => isEditing ? setIdCustom(e.target.value) : setNewState.setNewOrderId(e.target.value)} placeholder="örn: 250001" disabled={isEditing} />
+                        <Input id="work-order-id" value={id_custom} onChange={e => setIdCustom(e.target.value)} placeholder="örn: 250001" disabled={isEditing} />
                     </div>
                     <div className="space-y-2">
                         <Label htmlFor="siparis-no">Sipariş Numarası</Label>
-                        <Input id="siparis-no" value={siparisNumarasi} onChange={e => isEditing ? setSiparisNumarasi(e.target.value) : setNewState.setNewSiparisNumarasi(e.target.value)} placeholder="Müşteri sipariş no" />
+                        <Input id="siparis-no" value={siparisNumarasi} onChange={e => setSiparisNumarasi(e.target.value)} placeholder="Müşteri sipariş no" />
                     </div>
                     <div className="space-y-2">
                         <Label htmlFor="hat-create">Hat <span className="text-red-500">*</span></Label>
-                        <Select value={hat} onValueChange={isEditing ? setHat : setNewState.setNewOrderHat} disabled={isEditing}>
+                        <Select value={hat} onValueChange={setHat} disabled={isEditing}>
                             <SelectTrigger id="hat-create">
                                 <SelectValue placeholder="Üretim Hattı Seçin" />
                             </SelectTrigger>
@@ -770,15 +697,15 @@ function WorkOrderForm({ initialData, hats, onSave, setNewState }: WorkOrderForm
                     </div>
                     <div className="space-y-2">
                         <Label htmlFor="markalama">Markalama</Label>
-                        <Input id="markalama" value={markalama} onChange={e => isEditing ? setMarkalama(e.target.value) : setNewState.setNewMarkalama(e.target.value)} placeholder="Ürün üzerine yazılacak bilgi" />
+                        <Input id="markalama" value={markalama} onChange={e => setMarkalama(e.target.value)} placeholder="Ürün üzerine yazılacak bilgi" />
                     </div>
                     <div className="space-y-2">
                         <Label htmlFor="siparis-adet">Toplam Sipariş Adedi</Label>
-                        <Input id="siparis-adet" type="number" value={toplamSiparisAdedi} onChange={e => isEditing ? setToplamSiparisAdedi(e.target.value) : setNewState.setNewToplamSiparisAdedi(e.target.value)} placeholder="örn: 100000" />
+                        <Input id="siparis-adet" type="number" value={toplamSiparisAdedi} onChange={e => setToplamSiparisAdedi(e.target.value)} placeholder="örn: 100000" />
                     </div>
                     <div className="space-y-2">
                         <Label htmlFor="target">Üretim Hedefi <span className="text-red-500">*</span></Label>
-                        <Input id="target" type="number" value={target} onChange={e => isEditing ? setTarget(e.target.value) : setNewState.setNewOrderTarget(e.target.value)} placeholder="örn: 102000" />
+                        <Input id="target" type="number" value={target} onChange={e => setTarget(e.target.value)} placeholder="örn: 102000" />
                     </div>
                     <div className="space-y-2">
                         <Label htmlFor="start-date">Üretim Başlama Tarihi</Label>
@@ -789,7 +716,7 @@ function WorkOrderForm({ initialData, hats, onSave, setNewState }: WorkOrderForm
                                     {uretimBaslamaTarihi ? format(uretimBaslamaTarihi, "d MMMM yyyy", { locale: tr }) : <span>Tarih seçin</span>}
                                 </Button>
                             </PopoverTrigger>
-                            <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={uretimBaslamaTarihi} onSelect={isEditing ? setUretimBaslamaTarihi : setNewState.setNewUretimBaslamaTarihi} initialFocus /></PopoverContent>
+                            <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={uretimBaslamaTarihi} onSelect={setUretimBaslamaTarihi} initialFocus /></PopoverContent>
                         </Popover>
                     </div>
                     <div className="space-y-2">
@@ -801,7 +728,7 @@ function WorkOrderForm({ initialData, hats, onSave, setNewState }: WorkOrderForm
                                     {uretimBitisTarihi ? format(uretimBitisTarihi, "d MMMM yyyy", { locale: tr }) : <span>Tarih seçin</span>}
                                 </Button>
                             </PopoverTrigger>
-                            <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={uretimBitisTarihi} onSelect={isEditing ? setUretimBitisTarihi : setNewState.setNewUretimBitisTarihi} initialFocus /></PopoverContent>
+                            <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={uretimBitisTarihi} onSelect={setUretimBitisTarihi} initialFocus /></PopoverContent>
                         </Popover>
                     </div>
                     <div className="space-y-2">
@@ -813,13 +740,13 @@ function WorkOrderForm({ initialData, hats, onSave, setNewState }: WorkOrderForm
                                     {terminTarihi ? format(terminTarihi, "d MMMM yyyy", { locale: tr }) : <span>Tarih seçin</span>}
                                 </Button>
                             </PopoverTrigger>
-                            <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={terminTarihi} onSelect={isEditing ? setTerminTarihi : setNewState.setNewTerminTarihi} initialFocus /></PopoverContent>
+                            <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={terminTarihi} onSelect={setTerminTarihi} initialFocus /></PopoverContent>
                         </Popover>
                     </div>
                 </div>
                 <div className="space-y-2">
                     <Label htmlFor="description">Ek Açıklamalar</Label>
-                    <Textarea id="description" value={description} onChange={e => isEditing ? setDescription(e.target.value) : setNewState.setNewOrderDescription(e.target.value)} placeholder="İş emri ile ilgili ek notlar veya talimatlar..." />
+                    <Textarea id="description" value={description} onChange={e => setDescription(e.target.value)} placeholder="İş emri ile ilgili ek notlar veya talimatlar..." />
                 </div>
             </div>
             <DialogFooter>
