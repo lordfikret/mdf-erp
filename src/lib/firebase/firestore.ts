@@ -75,13 +75,6 @@ export async function createUserProfile(uid: string, data: Omit<User, 'id'>): Pr
 
 // Function to set up default roles if they don't exist
 export async function setupDefaultRolesIfNeeded() {
-  const rolesRef = collection(db, 'roles');
-  const snapshot = await getDocs(rolesRef);
-
-  if (snapshot.empty) {
-    console.log("No roles found, creating default roles...");
-    const batch = writeBatch(db);
-
     const managerPermissions = {
         view_dashboard: true,
         view_machines: true,
@@ -174,14 +167,24 @@ export async function setupDefaultRolesIfNeeded() {
       }
     ];
 
+    const rolesRef = collection(db, 'roles');
+    const snapshot = await getDocs(rolesRef);
+    const existingRoles = new Set(snapshot.docs.map(doc => doc.id));
+    
+    const batch = writeBatch(db);
+    let rolesAdded = false;
+
     defaultRoles.forEach(role => {
-      const docRef = doc(db, 'roles', role.id);
-      batch.set(docRef, role);
+        if (!existingRoles.has(role.id)) {
+            console.log(`Role "${role.id}" not found, creating...`);
+            const docRef = doc(db, 'roles', role.id);
+            batch.set(docRef, role);
+            rolesAdded = true;
+        }
     });
 
-    await batch.commit();
-    console.log("Default roles created successfully.");
-  }
+    if (rolesAdded) {
+        await batch.commit();
+        console.log("Missing default roles were created successfully.");
+    }
 }
-
-    

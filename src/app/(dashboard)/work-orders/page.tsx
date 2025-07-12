@@ -543,7 +543,7 @@ export default function WorkOrdersPage() {
                                                         <Progress value={deptProgress} className="w-full border mt-2" />
                                                         
                                                         <div className="text-right text-xs text-muted-foreground mt-2 tabular-nums">
-                                                            <span>Hurda: {deptScrap.toLocaleString()} ad.</span>
+                                                            <span>Hurda: {deptScrap.toLocaleString()} ad. ({scrapPercentage.toFixed(1).replace('.', ',')}%)</span>
                                                         </div>
                                                         <Progress value={scrapPercentage} className="w-full border mt-1 h-2" indicatorClassName="bg-red-500"/>
                                                         
@@ -847,5 +847,3 @@ function WorkOrderForm({ initialData, hats, onSave, setNewState }: WorkOrderForm
         </>
     );
 }
-
-    

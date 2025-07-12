@@ -134,7 +134,7 @@ export default function DetailedReportsPage() {
     } else {
         toast({
             title: "Tarih Gerekli",
-            description: "Lütfen rapor oluşturmak için bir tarih aralığı seçin.",
+            description: "Rapor oluşturmak için bir tarih aralığı seçin.",
             variant: "destructive",
         });
     }
@@ -436,7 +436,7 @@ export default function DetailedReportsPage() {
         
         // Auto-size columns
         const colWidths = Object.keys(dataToExport[0]).map(key => ({
-            wch: Math.max(key.length, ...dataToExport.map(row => String(row[key]).length)) + 2
+            wch: Math.max(key.length, ...dataToExport.map(row => String(row[key] || '').length)) + 2
         }));
         worksheet["!cols"] = colWidths;
     
