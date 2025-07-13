@@ -771,9 +771,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 const newEntryRef = doc(collection(db, 'productionEntries'));
                 transaction.set(newEntryRef, newEntryData);
                 
-                // Fetch ALL entries for this work order to ensure accurate recalculation.
                 const entriesQuery = query(collection(db, 'productionEntries'), where('workOrderId', '==', data.workOrderId));
-                const existingEntriesSnapshot = await getDocs(entriesQuery); // Use getDocs within transaction for reads.
+                const existingEntriesSnapshot = await getDocs(entriesQuery);
                 const allEntriesForOrder = existingEntriesSnapshot.docs.map(doc => ({...doc.data(), id: doc.id} as ProductionEntry));
                 allEntriesForOrder.push({...newEntryData, id: newEntryRef.id});
                 
@@ -790,9 +789,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     
                     for (const def of entryMachine.metricDefinitions) {
                         const value = Number(entry.metrics[def.name]) || 0;
-                        if (def.role === 'primary' || def.role === 'secondary' || def.role === 'Toplam') {
+                        if (['primary', 'secondary', 'Toplam'].includes(def.role)) {
                             producedByDept[deptName] += value;
-                        } else if (def.role === 'scrap' || def.role === 'secondary_scrap') {
+                        } else if (['scrap', 'secondary_scrap'].includes(def.role)) {
                              scrapByDept[deptName] += value;
                         }
                     }
@@ -808,12 +807,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 }
     
                 const workOrderUpdates: Partial<WorkOrder> = {
+                    ...workOrderData, // Preserve existing fields like departmentHourlyCapacities
                     produced: totalProduced,
                     scrap: totalScrap,
                     status: newStatus,
                     producedByDepartment: producedByDept,
                     scrapByDepartment: scrapByDept,
-                    departmentHourlyCapacities: workOrderData.departmentHourlyCapacities, // Preserve this critical data
                 };
                 workOrderUpdates.estimatedCompletionDate = calculateEstimatedCompletionDate({ ...workOrderData, ...workOrderUpdates } as WorkOrder);
                 
