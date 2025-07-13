@@ -738,7 +738,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     
     const addProductionEntry = async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => {
-        const { machines, departments, hats, currentUser, workOrders } = state;
+        const { machines, departments, hats, currentUser } = state;
         if (!currentUser || !data.workOrderId) return;
     
         const machine = machines.find(m => m.name === data.machine);
