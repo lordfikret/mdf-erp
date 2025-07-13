@@ -157,7 +157,7 @@ export default function UretimGirisiPage() {
             department: filterDepartment,
             machine: filterMachine
         });
-    }, [filterCategory, filterHat, filterDepartment, filterMachine, fetchRecentProductionEntries]);
+    }, [filterCategory, filterHat, filterDepartment, filterMachine]);
 
 
     // Reset lower-level selections when a higher-level selection changes
