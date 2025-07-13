@@ -184,11 +184,12 @@ const calculateEstimatedCompletionDate = (workOrder: WorkOrder, dailyWorkHours =
     if (depts.length === 0) return 'Hesaplanamıyor';
 
     for (const deptName of depts) {
-        const capacity = workOrder.departmentHourlyCapacities[deptName];
-        if (capacity > 0) {
-            const produced = workOrder.producedByDepartment?.[deptName] || 0;
-            const remaining = workOrder.target - produced;
-            if (remaining > 0) {
+        const produced = workOrder.producedByDepartment?.[deptName] || 0;
+        // Only calculate remaining time for departments that are not yet complete
+        if (produced < workOrder.target) {
+            const capacity = workOrder.departmentHourlyCapacities[deptName];
+            if (capacity > 0) {
+                const remaining = workOrder.target - produced;
                 const hours = remaining / capacity;
                 if (hours > maxHours) {
                     maxHours = hours;
@@ -693,11 +694,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const updateWorkOrder = async (orderId: string, updates: Partial<WorkOrder>) => {
         if (!hasPermission('manage_work_orders')) return;
 
+        const { machines, departments } = state;
         const currentOrder = state.workOrders.find(wo => wo.id === orderId);
         if (!currentOrder) return;
         
-        // Recalculate estimated completion date if target changes
-        const fullUpdatedOrder = { ...currentOrder, ...updates };
+        let fullUpdatedOrder = { ...currentOrder, ...updates };
+
+        // Backfill departmentHourlyCapacities if it's missing or empty
+        if (!fullUpdatedOrder.departmentHourlyCapacities || Object.keys(fullUpdatedOrder.departmentHourlyCapacities).length === 0) {
+            const deptsInHat = departments.filter(d => d.hat === fullUpdatedOrder.hat);
+            const newCapacities: Record<string, number> = {};
+            deptsInHat.forEach(dept => {
+                newCapacities[dept.name] = machines
+                    .filter(m => m.department === dept.name)
+                    .reduce((sum, m) => sum + (m.hourlyCapacity || 0), 0);
+            });
+            fullUpdatedOrder.departmentHourlyCapacities = newCapacities;
+        }
+        
+        // Recalculate estimated completion date
         fullUpdatedOrder.estimatedCompletionDate = calculateEstimatedCompletionDate(fullUpdatedOrder);
         
         await updateItem('workOrders', orderId, fullUpdatedOrder);
@@ -766,7 +781,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 const workOrderDoc = await transaction.get(workOrderRef);
                 if (!workOrderDoc.exists()) throw new Error("Work order not found!");
                 
-                const workOrderData = workOrderDoc.data() as WorkOrder;
+                let workOrderData = workOrderDoc.data() as WorkOrder;
+    
+                // Always recalculate department capacities to ensure they are up-to-date.
+                const deptsInHat = departments.filter(d => d.hat === workOrderData.hat);
+                const newCapacities: Record<string, number> = {};
+                deptsInHat.forEach(dept => {
+                    newCapacities[dept.name] = machines
+                        .filter(m => m.department === dept.name)
+                        .reduce((sum, m) => sum + (m.hourlyCapacity || 0), 0);
+                });
+                workOrderData = { ...workOrderData, departmentHourlyCapacities: newCapacities };
     
                 const newEntryRef = doc(collection(db, 'productionEntries'));
                 transaction.set(newEntryRef, newEntryData);
@@ -782,19 +807,35 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 allEntriesForOrder.forEach(entry => {
                     const entryMachine = machines.find(m => m.name === entry.machine);
                     if (!entryMachine) return;
-                    
+
                     const deptName = entry.department;
+                    
                     producedByDept[deptName] = producedByDept[deptName] || 0;
                     scrapByDept[deptName] = scrapByDept[deptName] || 0;
-                    
+
+                    let primaryAndSecondarySum = 0;
+                    let scrapSum = 0;
+                    let totalSum = 0;
+                    const hasTotalMetric = entryMachine.metricDefinitions.some(def => def.role === 'Toplam');
+
                     for (const def of entryMachine.metricDefinitions) {
                         const value = Number(entry.metrics[def.name]) || 0;
-                        if (['primary', 'secondary', 'Toplam'].includes(def.role)) {
-                            producedByDept[deptName] += value;
+                        if (def.role === 'Toplam') {
+                            totalSum += value;
                         } else if (['scrap', 'secondary_scrap'].includes(def.role)) {
-                             scrapByDept[deptName] += value;
+                            scrapSum += value;
+                        } else if (['primary', 'secondary'].includes(def.role)) {
+                            primaryAndSecondarySum += value;
                         }
                     }
+
+                    if (hasTotalMetric) {
+                        producedByDept[deptName] += (totalSum - scrapSum);
+                    } else {
+                        producedByDept[deptName] += primaryAndSecondarySum;
+                    }
+                    
+                    scrapByDept[deptName] += scrapSum;
                 });
 
                 const totalProduced = Object.values(producedByDept).reduce((a, b) => a + b, 0);
@@ -807,14 +848,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 }
     
                 const workOrderUpdates: Partial<WorkOrder> = {
-                    ...workOrderData, // Preserve existing fields like departmentHourlyCapacities
+                    ...workOrderData,
                     produced: totalProduced,
                     scrap: totalScrap,
                     status: newStatus,
                     producedByDepartment: producedByDept,
                     scrapByDepartment: scrapByDept,
                 };
-                workOrderUpdates.estimatedCompletionDate = calculateEstimatedCompletionDate({ ...workOrderData, ...workOrderUpdates } as WorkOrder);
+                workOrderUpdates.estimatedCompletionDate = calculateEstimatedCompletionDate(workOrderUpdates as WorkOrder);
                 
                 transaction.update(workOrderRef, workOrderUpdates);
             });

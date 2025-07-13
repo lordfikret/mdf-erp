@@ -500,14 +500,20 @@ export default function WorkOrdersPage() {
                                                     
                                                     const deptCapacity = order.departmentHourlyCapacities?.[dept.name] || 0;
                                                     const remainingProduction = order.target - deptProduced;
-                                                    let remainingTimeText = 'Hesaplanamıyor';
-                                                    if (deptCapacity > 0 && remainingProduction > 0) {
+                                                    let remainingTimeText = 'Kapasite bilgisi eksik';
+
+                                                    if (remainingProduction <= 0) {
+                                                        remainingTimeText = 'Tamamlandı';
+                                                    } else if (deptCapacity > 0) {
                                                         const remainingHours = remainingProduction / deptCapacity;
                                                         const remainingDays = Math.floor(remainingHours / 8);
                                                         const remainingHoursInDay = Math.round(remainingHours % 8);
-                                                        remainingTimeText = `${remainingDays} gün ${remainingHoursInDay} saat`;
-                                                    } else if (remainingProduction <= 0) {
-                                                        remainingTimeText = 'Tamamlandı';
+                                                        
+                                                        if (remainingDays === 0 && remainingHoursInDay === 0 && remainingHours > 0) {
+                                                            remainingTimeText = '< 1 saat';
+                                                        } else {
+                                                            remainingTimeText = `${remainingDays} gün ${remainingHoursInDay} saat`;
+                                                        }
                                                     }
 
                                                     return (
