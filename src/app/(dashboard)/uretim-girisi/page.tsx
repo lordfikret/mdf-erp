@@ -58,6 +58,7 @@ const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefin
         scrap: 'bg-red-50 dark:bg-red-900/30 border-red-500/30 focus-visible:ring-red-400',
         secondary_scrap: 'bg-red-50 dark:bg-red-900/30 border-red-500/30 focus-visible:ring-red-400',
         info: '', // default style
+        salvage: '',
     };
     const className = roleClasses[metric.role];
 

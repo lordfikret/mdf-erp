@@ -160,7 +160,7 @@ const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrde
                             </div>
                             {deptSalvaged > 0 && (
                                 <div className="flex justify-between mt-1 text-green-600">
-                                    <span>Kurtarılan:</span>
+                                    <span>2. Seçim Doğru:</span>
                                     <span className="font-mono">+{deptSalvaged.toLocaleString()} adet</span>
                                 </div>
                             )}
@@ -561,7 +561,7 @@ export default function WorkOrdersPage() {
                                                         
                                                         {(order.salvagedByDepartment?.[dept.name] ?? 0) > 0 && (
                                                             <div className="text-right text-xs mt-2 tabular-nums font-medium text-green-600">
-                                                                <span>Kurtarılan: +{(order.salvagedByDepartment?.[dept.name] || 0).toLocaleString()} ad.</span>
+                                                                <span>2. Seçim Doğru: +{(order.salvagedByDepartment?.[dept.name] || 0).toLocaleString()} ad.</span>
                                                             </div>
                                                         )}
 

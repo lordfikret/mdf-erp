@@ -79,11 +79,23 @@
     left: 0;
     top: 0;
     width: 100%;
+    height: 100%;
   }
   
-  /* <-- YAZDIRMA BOYUTU (GERÇEK BASKI): Buradan yazıcıya gönderilecek gerçek kağıt/etiket boyutunu ayarlayabilirsiniz. */
   @page {
     size: 100mm 70mm;
     margin: 0;
+  }
+
+  .printable-label {
+    width: 100mm;
+    height: 70mm;
+    padding: 5mm;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    font-size: 11pt;
+    line-height: 1.4;
   }
 }

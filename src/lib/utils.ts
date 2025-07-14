@@ -6,6 +6,17 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
+// Removes keys with undefined values from an object
+export function removeUndefinedFields<T extends object>(obj: T): Partial<T> {
+  const newObj: Partial<T> = {};
+  for (const key in obj) {
+    if (obj[key] !== undefined) {
+      newObj[key] = obj[key];
+    }
+  }
+  return newObj;
+}
+
 export function parseTurkishDate(dateString: string): Date {
   if (!dateString) return new Date(0); // Return epoch for invalid input
 

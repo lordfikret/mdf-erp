@@ -192,9 +192,14 @@ export default function DetailedReportsPage() {
       const scrapValue = machine.metricDefinitions
           .filter(def => def.role === 'scrap' || def.role === 'secondary_scrap')
           .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
+      
+      const salvagedValue = machine.metricDefinitions
+          .filter(def => def.role === 'salvage')
+          .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
           
-      const netProduction = totalProduction - scrapValue;
-      const efficiency = totalProduction > 0 ? (netProduction / totalProduction) * 100 : 0;
+      const grossProductionForEfficiency = totalProduction + salvagedValue;
+      const netProduction = (totalProduction - scrapValue) + salvagedValue;
+      const efficiency = grossProductionForEfficiency > 0 ? (netProduction / grossProductionForEfficiency) * 100 : 0;
       
       return {
         id: entry.id, machine: entry.machine, department: entry.department, operator: entry.operator,
@@ -249,11 +254,13 @@ export default function DetailedReportsPage() {
   const productionVsScrap = React.useMemo(() => {
       let totalProduction = 0;
       let totalScrap = 0;
+      let totalSalvaged = 0;
+
       data.forEach(row => {
           const machine = machinesByName.get(row.machine);
           if (!machine || !machine.metricDefinitions) return;
           
-          const totalProductionValue = machine.metricDefinitions
+          const productionValue = machine.metricDefinitions
               .filter(def => def.role === 'primary' || def.role === 'secondary' || def.role === 'Toplam')
               .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
           
@@ -261,12 +268,23 @@ export default function DetailedReportsPage() {
               .filter(def => def.role === 'scrap' || def.role === 'secondary_scrap')
               .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
           
-          totalProduction += totalProductionValue;
+          const salvagedValue = machine.metricDefinitions
+              .filter(def => def.role === 'salvage')
+              .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
+
+          totalProduction += productionValue;
           totalScrap += scrapValue;
+          totalSalvaged += salvagedValue;
       });
+
+      // Adjust totals based on salvaged amount
+      const netProduction = totalProduction + totalSalvaged;
+      const netScrap = totalScrap - totalSalvaged;
+
       return [
-        { name: 'Toplam Üretilen', value: totalProduction },
-        { name: 'Hurda', value: totalScrap }
+        { name: 'Net Üretim', value: netProduction },
+        { name: 'Net Hurda', value: netScrap },
+        { name: 'Kurtarılan', value: totalSalvaged }
       ].filter(item => item.value > 0);
   }, [data, machinesByName]);
 
@@ -361,6 +379,7 @@ export default function DetailedReportsPage() {
 
     const calculatedColumns = [
       { id: 'netProduction', header: 'Net Sağlam' },
+      { id: 'kurtarilan', header: 'Kurtarılan' },
       { id: 'efficiency', header: 'Verimlilik (%)' },
     ];
 
@@ -619,8 +638,9 @@ export default function DetailedReportsPage() {
                 <ResponsiveContainer width="100%" height={250}>
                   <PieChart>
                     <Pie data={productionVsScrap} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
-                      <Cell key="cell-production" fill="#00C49F" />
-                      <Cell key="cell-scrap" fill="#FF8042" />
+                       {productionVsScrap.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                      ))}
                     </Pie>
                     <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
                     <Legend />
@@ -726,11 +746,19 @@ export default function DetailedReportsPage() {
                                   
                                   let cellContent: any;
                                   
-                                  const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency', 'workOrderCustomId'];
-                                  if (baseFields.includes(column.id)) {
-                                      cellContent = (row as any)[column.id];
+                                  if (column.id === 'kurtarilan') {
+                                      const machine = machinesByName.get(row.machine);
+                                      const salvagedValue = machine?.metricDefinitions
+                                          .filter(def => def.role === 'salvage')
+                                          .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
+                                      cellContent = salvagedValue || 0;
                                   } else {
-                                      cellContent = row.metrics[column.id] ?? '';
+                                    const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency', 'workOrderCustomId'];
+                                    if (baseFields.includes(column.id)) {
+                                        cellContent = (row as any)[column.id];
+                                    } else {
+                                        cellContent = row.metrics[column.id] ?? '';
+                                    }
                                   }
 
                                   if (column.id === 'efficiency') {

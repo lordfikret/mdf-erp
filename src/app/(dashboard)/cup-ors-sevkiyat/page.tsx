@@ -2,7 +2,7 @@
 "use client"
 
 import * as React from "react"
-import ReactDOM from "react-dom"
+import { createRoot } from "react-dom/client"
 import { useStore, type Shipment } from "@/lib/store"
 import { Button } from "@/components/ui/button"
 import {
@@ -67,34 +67,39 @@ const isSameDay = (dateString: string | null, otherDate: Date) => {
 
 type PrintType = 'operator' | 'qc' | 'factory';
 
+const CheckIcon = () => (
+    <svg className="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+        <polyline points="20 6 9 17 4 12" />
+    </svg>
+);
+
+const CrossIcon = () => (
+    <svg className="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+        <line x1="18" y1="6" x2="6" y2="18" />
+        <line x1="6" y1="6" x2="18" y2="18" />
+    </svg>
+);
+
 const PrintTicket = ({ shipment, printType }: { shipment: Shipment, printType: PrintType }) => {
-    let approvalStatus: { text: string; color: string } | null = null;
+    let approvalStatus: { text: string; color: string; icon: React.ReactNode; } | null = null;
 
     if (printType === 'qc') {
         if (shipment.status === 'Kapsül Fabrikası Onayı Bekliyor' || shipment.status === 'Onaylandı') {
-            approvalStatus = { text: 'APPROVED', color: 'border-green-600 text-green-600' };
+            approvalStatus = { text: 'QUALITY CONTROL APPROVED', color: 'border-green-600 text-green-600', icon: <CheckIcon /> };
         } else if (shipment.status === 'Reddedildi' || shipment.status === 'Şartlı Kabul Bekliyor') {
-            approvalStatus = { text: 'REJECTED', color: 'border-red-600 text-red-600' };
+            approvalStatus = { text: 'QUALITY CONTROL REJECTED', color: 'border-red-600 text-red-600', icon: <CrossIcon /> };
         }
     } else if (printType === 'factory') {
         if (shipment.status === 'Onaylandı') {
-            approvalStatus = { text: 'KAPSÜL FABRİKASI APPROVED', color: 'border-green-600 text-green-600' };
+            approvalStatus = { text: 'KAPSÜL FAB. APPROVED', color: 'border-green-600 text-green-600', icon: <CheckIcon /> };
         } else if (shipment.status === 'Reddedildi' || shipment.status === 'Şartlı Kabul Bekliyor') {
-            approvalStatus = { text: 'KAPSÜL FABRİKASI REJECTED', color: 'border-red-600 text-red-600' };
+            approvalStatus = { text: 'KAPSÜL FAB. REJECTED', color: 'border-red-600 text-red-600', icon: <CrossIcon /> };
         }
     }
 
     return (
-        <div 
-          className="font-sans text-black bg-white flex flex-col justify-between" 
-          style={{
-            width: '100mm',
-            height: '70mm',
-            padding: '5mm',
-            boxSizing: 'border-box'
-          }}
-        >
-            <div className="space-y-2" style={{ fontSize: '11pt' }}>
+        <div className="printable-label font-sans text-black bg-white">
+            <div className="space-y-2">
                 <div className="flex justify-between border-b border-black/80 pb-1">
                     <span className="font-bold">Ürün Adı:</span>
                     <span>{shipment.productName}</span>
@@ -119,16 +124,16 @@ const PrintTicket = ({ shipment, printType }: { shipment: Shipment, printType: P
                 </div>
                  <div className="flex justify-between">
                     <span className="font-bold">Tarih:</span>
-                    <span>{new Date(shipment.submissionTimestamp).toLocaleDateString('tr-TR')}</span>
+                    <span>{new Date(shipment.submissionTimestamp).toLocaleString('tr-TR')}</span>
                 </div>
             </div>
             {approvalStatus && (
                 <div className="flex justify-end">
                     <div 
-                        className={`border-2 font-bold p-1 ${approvalStatus.color}`} 
-                        style={{ fontSize: '11pt' }}
+                        className={`border-2 font-bold p-2 flex items-center gap-2 ${approvalStatus.color}`}
                     >
-                        {approvalStatus.text}
+                        {approvalStatus.icon}
+                        <span>{approvalStatus.text}</span>
                     </div>
                 </div>
             )}
@@ -136,6 +141,63 @@ const PrintTicket = ({ shipment, printType }: { shipment: Shipment, printType: P
     );
 };
 PrintTicket.displayName = "PrintTicket";
+
+const handlePrintWithIframe = (shipment: Shipment, printType: PrintType) => {
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'absolute';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = 'none';
+    document.body.appendChild(iframe);
+
+    const iframeDoc = iframe.contentDocument || iframe.contentWindow?.document;
+    if (!iframeDoc) return;
+
+    iframeDoc.open();
+    iframeDoc.write(`
+        <html>
+            <head>
+                <title>Etiket Yazdır</title>
+                <script src="https://cdn.tailwindcss.com"></script>
+            </head>
+            <body>
+                <div id="print-root"></div>
+            </body>
+        </html>
+    `);
+    iframeDoc.close();
+
+    const printRootEl = iframeDoc.getElementById('print-root');
+    if (!printRootEl) return;
+
+    // Copy the main page's @page styles to the iframe
+    const styleSheets = Array.from(document.styleSheets);
+    styleSheets.forEach(styleSheet => {
+        try {
+            if (styleSheet.cssRules) {
+                const pageRules = Array.from(styleSheet.cssRules).filter(rule => rule.cssText.startsWith('@page'));
+                if (pageRules.length > 0) {
+                    const newStyleEl = iframeDoc.createElement('style');
+                    pageRules.forEach(rule => {
+                        newStyleEl.appendChild(iframeDoc.createTextNode(rule.cssText));
+                    });
+                    iframeDoc.head.appendChild(newStyleEl);
+                }
+            }
+        } catch (e) {
+            console.warn('Could not copy @page styles:', e);
+        }
+    });
+
+    const root = createRoot(printRootEl);
+    root.render(<PrintTicket shipment={shipment} printType={printType} />);
+
+    setTimeout(() => {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+        document.body.removeChild(iframe);
+    }, 500);
+};
 
 const productOptions = [
   "Cup (9mm)",
@@ -164,24 +226,6 @@ export default function SevkiyatPage() {
     const [qcNotes, setQcNotes] = React.useState("")
     const [reviewDecision, setReviewDecision] = React.useState<'Onaylandı' | 'Reddedildi' | null>(null)
     
-    // State for printing logic
-    const [shipmentToPrint, setShipmentToPrint] = React.useState<{ shipment: Shipment; type: PrintType } | null>(null);
-
-    const handleTriggerPrint = (shipment: Shipment, type: PrintType) => {
-        setShipmentToPrint({ shipment, type });
-    };
-
-    React.useEffect(() => {
-        if (shipmentToPrint) {
-            const timer = setTimeout(() => {
-                window.print();
-                setShipmentToPrint(null);
-            }, 100); 
-
-            return () => clearTimeout(timer);
-        }
-    }, [shipmentToPrint]);
-
     const canSubmit = hasPermission('create_shipments');
     const canReview = hasPermission('review_shipments');
     const isAdminOrManager = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
@@ -361,7 +405,7 @@ export default function SevkiyatPage() {
                                                     <div>{shipment.operatorName}</div>
                                                     <div className="text-xs text-muted-foreground">{new Date(shipment.submissionTimestamp).toLocaleString('tr-TR')}</div>
                                                 </div>
-                                                <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleTriggerPrint(shipment, 'operator')}>
+                                                <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handlePrintWithIframe(shipment, 'operator')}>
                                                     <Printer className="h-4 w-4" />
                                                     <span className="sr-only">Operatör Etiketi Yazdır</span>
                                                 </Button>
@@ -388,7 +432,7 @@ export default function SevkiyatPage() {
                                                     {shipment.qcTechnicianName}
                                                     {shipment.qcTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.qcTimestamp).toLocaleString('tr-TR')}</div>}
                                                 </div>
-                                                <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleTriggerPrint(shipment, 'qc')}>
+                                                <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handlePrintWithIframe(shipment, 'qc')}>
                                                     <Printer className="h-4 w-4" />
                                                     <span className="sr-only">Kalite Kontrol Etiketi Yazdır</span>
                                                 </Button>
@@ -396,13 +440,13 @@ export default function SevkiyatPage() {
                                         ) : '—'}
                                         </TableCell>
                                         <TableCell>
-                                            {shipment.capsuleFactoryApproverName ? (
+                                            {(shipment.capsuleFactoryApproverName || shipment.status === 'Reddedildi') ? (
                                                 <div className="flex items-center justify-between">
                                                     <div>
-                                                        {shipment.capsuleFactoryApproverName}
+                                                        {shipment.capsuleFactoryApproverName || 'Değerlendirildi'}
                                                         {shipment.capsuleFactoryApprovalTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.capsuleFactoryApprovalTimestamp).toLocaleString('tr-TR')}</div>}
                                                     </div>
-                                                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleTriggerPrint(shipment, 'factory')}>
+                                                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handlePrintWithIframe(shipment, 'factory')}>
                                                         <Printer className="h-4 w-4" />
                                                         <span className="sr-only">Kapsül Fabrikası Etiketi Yazdır</span>
                                                     </Button>
@@ -521,13 +565,6 @@ export default function SevkiyatPage() {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
-
-            {shipmentToPrint && ReactDOM.createPortal(
-                <div className="printable-area">
-                    <PrintTicket shipment={shipmentToPrint.shipment} printType={shipmentToPrint.type} />
-                </div>,
-                document.body
-            )}
         </>
     )
 }
