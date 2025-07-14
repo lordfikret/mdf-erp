@@ -142,14 +142,14 @@ const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrde
                         const deptProduced = order.producedByDepartment?.[dept.name] || 0;
                         const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
                         const deptSalvaged = order.salvagedByDepartment?.[dept.name] || 0;
-                        const deptProgress = order.target > 0 ? (deptProduced / order.target) * 100 : 0;
+                        const deptProgress = order.target > 0 ? ((deptProduced + deptSalvaged) / order.target) * 100 : 0;
                         
                         return (
                         <div key={dept.id} className="p-3 bg-gray-50 rounded-md border text-xs">
                             <p className="font-bold text-sm">{dept.name}</p>
                             <div className="flex justify-between mt-1">
                                 <span>İlerleme:</span>
-                                <span className="font-mono">{deptProduced.toLocaleString()} / {(order.target || 0).toLocaleString()} ({deptProgress.toFixed(1)}%)</span>
+                                <span className="font-mono">{(deptProduced + deptSalvaged).toLocaleString()} / {(order.target || 0).toLocaleString()} ({deptProgress.toFixed(1)}%)</span>
                             </div>
                             <div className="w-full bg-gray-200 rounded-full h-2.5 mt-1">
                                 <div className="bg-blue-600 h-2.5 rounded-full" style={{ width: `${deptProgress}%` }}></div>
@@ -524,16 +524,22 @@ export default function WorkOrdersPage() {
                                                 {deptsInHat.map(dept => {
                                                     const deptProduced = order.producedByDepartment?.[dept.name] || 0;
                                                     const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
-                                                    const deptProgress = order.target > 0 ? (deptProduced / order.target) * 100 : 0;
-                                                    const scrapTotal = deptProduced + deptScrap;
-                                                    const scrapPercentage = scrapTotal > 0 ? (deptScrap / scrapTotal) * 100 : 0;
+                                                    const deptSalvaged = order.salvagedByDepartment?.[dept.name] || 0;
+                                                    const netProduced = deptProduced + deptSalvaged;
+                                                    const netScrap = deptScrap - deptSalvaged;
+
+                                                    const deptProgress = order.target > 0 ? (netProduced / order.target) * 100 : 0;
+                                                    const scrapTotal = netProduced + netScrap;
+                                                    const scrapPercentage = scrapTotal > 0 ? (netScrap / scrapTotal) * 100 : 0;
                                                     
                                                     const deptCapacity = order.departmentHourlyCapacities?.[dept.name] || 0;
-                                                    const remainingProduction = order.target - deptProduced;
+                                                    const remainingProduction = order.target - netProduced;
                                                     let remainingTimeText = 'Kapasite bilgisi eksik';
 
                                                     if (remainingProduction <= 0) {
                                                         remainingTimeText = 'Tamamlandı';
+                                                    } else if (deptCapacity === -1) {
+                                                        remainingTimeText = 'Makineler arızalı';
                                                     } else if (deptCapacity > 0) {
                                                         const remainingHours = remainingProduction / deptCapacity;
                                                         const remainingDays = Math.floor(remainingHours / 16); // Using 16 hours for a day
@@ -550,18 +556,18 @@ export default function WorkOrdersPage() {
                                                     <div key={dept.id} className="p-3 bg-background rounded-md border">
                                                         <p className="font-medium">{dept.name}</p>
                                                         <div className="text-right text-sm text-muted-foreground mt-1 tabular-nums">
-                                                            {deptProduced.toLocaleString()} / {order.target.toLocaleString()} ({deptProgress.toFixed(1).replace('.', ',')}%)
+                                                            {netProduced.toLocaleString()} / {order.target.toLocaleString()} ({deptProgress.toFixed(1).replace('.', ',')}%)
                                                         </div>
                                                         <Progress value={deptProgress} className="w-full border mt-2" />
                                                         
                                                         <div className="text-right text-xs mt-2 tabular-nums">
-                                                            <span className="text-red-600">Hurda: {deptScrap.toLocaleString()} ad. ({scrapPercentage.toFixed(2).replace('.', ',')}%)</span>
+                                                            <span className="text-red-600">Hurda: {netScrap.toLocaleString()} ad. ({scrapPercentage.toFixed(2).replace('.', ',')}%)</span>
                                                         </div>
                                                         <Progress value={scrapPercentage} className="w-full border mt-1 h-2" indicatorClassName="bg-destructive"/>
                                                         
-                                                        {(order.salvagedByDepartment?.[dept.name] ?? 0) > 0 && (
+                                                        {deptSalvaged > 0 && (
                                                             <div className="text-right text-xs mt-2 tabular-nums font-medium text-green-600">
-                                                                <span>2. Seçim Doğru: +{(order.salvagedByDepartment?.[dept.name] || 0).toLocaleString()} ad.</span>
+                                                                <span>2. Seçim Doğru: +{deptSalvaged.toLocaleString()} ad.</span>
                                                             </div>
                                                         )}
 

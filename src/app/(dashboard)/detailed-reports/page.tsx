@@ -33,9 +33,22 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { ArrowUpDown, ChevronDown, ChevronUp, Calendar as CalendarIcon, BrainCircuit, Loader2, Download, Search } from "lucide-react"
+import { ArrowUpDown, ChevronDown, ChevronUp, Calendar as CalendarIcon, BrainCircuit, Loader2, Download, Search, MoreHorizontal, Trash2 } from "lucide-react"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
 import { parseTurkishDate, cn } from "@/lib/utils"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Calendar } from "@/components/ui/calendar"
@@ -78,6 +91,8 @@ export default function DetailedReportsPage() {
     categories,
     fetchAndSetProductionEntries,
     isFetchingProductionEntries,
+    deleteProductionEntry,
+    hasPermission,
     fetchWorkOrders,
   } = useStore();
   const { toast } = useToast();
@@ -106,6 +121,27 @@ export default function DetailedReportsPage() {
   const [isAnalysisDialogOpen, setAnalysisDialogOpen] = React.useState(false);
   const [analysisResult, setAnalysisResult] = React.useState<ProductionAnalysisOutput | null>(null);
   const [isAnalyzing, setIsAnalyzing] = React.useState(false);
+  
+  const canDelete = hasPermission('manage_work_orders'); // Assuming same permission
+
+  const handleDeleteEntry = async (entryId: string) => {
+    try {
+      await deleteProductionEntry(entryId);
+      toast({
+        title: "Başarılı",
+        description: "Üretim girdisi başarıyla silindi.",
+      });
+      // Optionally, refetch data to ensure UI is up-to-date immediately
+      handleFetchData();
+    } catch (error) {
+      console.error("Failed to delete production entry:", error);
+      toast({
+        title: "Hata",
+        description: "Üretim girdisi silinirken bir hata oluştu.",
+        variant: "destructive",
+      });
+    }
+  };
   
   React.useEffect(() => {
     fetchWorkOrders();
@@ -383,7 +419,9 @@ export default function DetailedReportsPage() {
       { id: 'efficiency', header: 'Verimlilik (%)' },
     ];
 
-    return [...baseColumns, ...metricColumns, ...calculatedColumns];
+    const actionColumn = { id: 'actions', header: 'Eylemler' };
+
+    return [...baseColumns, ...metricColumns, ...calculatedColumns, actionColumn];
   }, [allMetricKeys]);
 
   const handleAnalyzeProduction = async () => {
@@ -771,6 +809,51 @@ export default function DetailedReportsPage() {
                                       cellContent = `${row.workOrderCustomId || '—'} ${row.workOrderMarkalama ? `(${row.workOrderMarkalama})` : ''}`
                                   } else {
                                       cellContent = cellContent || '—';
+                                  }
+
+                                  if (column.id === 'actions') {
+                                    return (
+                                      <TableCell key={column.id} className="text-right">
+                                        {canDelete && (
+                                          <AlertDialog>
+                                            <DropdownMenu>
+                                              <DropdownMenuTrigger asChild>
+                                                <Button aria-haspopup="true" size="icon" variant="ghost">
+                                                  <MoreHorizontal className="h-4 w-4" />
+                                                  <span className="sr-only">Menüyü aç</span>
+                                                </Button>
+                                              </DropdownMenuTrigger>
+                                              <DropdownMenuContent align="end">
+                                                <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                                                <AlertDialogTrigger asChild>
+                                                  <DropdownMenuItem className="text-destructive focus:text-destructive-foreground">
+                                                    <Trash2 className="mr-2 h-4 w-4" />
+                                                    Sil
+                                                  </DropdownMenuItem>
+                                                </AlertDialogTrigger>
+                                              </DropdownMenuContent>
+                                            </DropdownMenu>
+                                            <AlertDialogContent>
+                                              <AlertDialogHeader>
+                                                <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+                                                <AlertDialogDescription>
+                                                  Bu eylem geri alınamaz. Bu üretim girdisini kalıcı olarak silecektir ve ilgili iş emrindeki toplam üretim miktarları yeniden hesaplanacaktır.
+                                                </AlertDialogDescription>
+                                              </AlertDialogHeader>
+                                              <AlertDialogFooter>
+                                                <AlertDialogCancel>İptal</AlertDialogCancel>
+                                                <AlertDialogAction
+                                                  onClick={() => handleDeleteEntry(row.id)}
+                                                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                                >
+                                                  Sil
+                                                </AlertDialogAction>
+                                              </AlertDialogFooter>
+                                            </AlertDialogContent>
+                                          </AlertDialog>
+                                        )}
+                                      </TableCell>
+                                    );
                                   }
 
                                   return <TableCell key={column.id} className="py-3 px-4">{cellContent}</TableCell>
