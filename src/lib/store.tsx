@@ -209,7 +209,7 @@ const calculateEstimatedCompletionDate = (workOrder: WorkOrder, dailyWorkHours =
     if (depts.length === 0) return 'Hesaplanamıyor';
 
     for (const deptName of depts) {
-        const produced = workOrder.producedByDepartment?.[deptName] || 0;
+        const produced = (workOrder.producedByDepartment?.[deptName] || 0) + (workOrder.salvagedByDepartment?.[deptName] || 0);
         // Only calculate remaining time for departments that are not yet complete
         if (produced < workOrder.target) {
             const capacity = workOrder.departmentHourlyCapacities[deptName];
@@ -417,7 +417,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return userRole.permissions[permission] === true;
     };
 
-    const fetchMachines = async () => {
+    const fetchMachines = React.useCallback(async () => {
         if (state.dataLoaded.machines) return;
         const loadedMachines = await getItems<Machine>('machines');
         setState(prev => {
@@ -428,9 +428,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 dataLoaded: { ...prev.dataLoaded, machines: true },
             };
         });
-    };
+    }, [state.dataLoaded.machines, state.malfunctions]);
 
-    const fetchMalfunctions = async () => {
+    const fetchMalfunctions = React.useCallback(async () => {
         if (state.dataLoaded.malfunctions) return;
         const loadedMalfunctions = await getItems<Malfunction>('malfunctions');
         setState(prev => {
@@ -443,9 +443,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 dataLoaded: { ...prev.dataLoaded, malfunctions: true },
             };
         });
-    };
+    }, [state.dataLoaded.malfunctions, state.machines]);
     
-    const fetchDowntimes = async () => {
+    const fetchDowntimes = React.useCallback(async () => {
         if (state.dataLoaded.downtimes) return;
         const loadedDowntimes = await getItems<Downtime>('downtimes');
         setState(prev => ({
@@ -453,9 +453,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             downtimes: loadedDowntimes.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime()),
             dataLoaded: { ...prev.dataLoaded, downtimes: true },
         }));
-    };
+    }, [state.dataLoaded.downtimes]);
 
-    const fetchWorkOrders = async () => {
+    const fetchWorkOrders = React.useCallback(async () => {
         if (state.dataLoaded.workOrders) return;
         const loadedWorkOrders = await getItems<WorkOrder>('workOrders');
         setState(prev => ({
@@ -467,9 +467,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }),
             dataLoaded: { ...prev.dataLoaded, workOrders: true },
         }));
-    };
+    }, [state.dataLoaded.workOrders]);
 
-    const fetchShipments = async () => {
+    const fetchShipments = React.useCallback(async () => {
         if (state.dataLoaded.shipments) return;
         const loadedShipments = await getItems<Shipment>('shipments');
         setState(prev => ({
@@ -477,39 +477,39 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             shipments: loadedShipments.sort((a, b) => new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime()),
             dataLoaded: { ...prev.dataLoaded, shipments: true },
         }));
-    };
+    }, [state.dataLoaded.shipments]);
 
-    const fetchUsers = async () => {
+    const fetchUsers = React.useCallback(async () => {
         if (state.dataLoaded.users) return;
         const loadedUsers = await getItems<User>('users');
         setState(prev => ({ ...prev, users: loadedUsers, dataLoaded: { ...prev.dataLoaded, users: true }}));
-    };
+    }, [state.dataLoaded.users]);
     
-    const fetchRoles = async () => {
+    const fetchRoles = React.useCallback(async () => {
         if (state.dataLoaded.roles) return;
         const loadedRoles = await getItems<Role>('roles');
         setState(prev => ({ ...prev, roles: loadedRoles, dataLoaded: { ...prev.dataLoaded, roles: true }}));
-    };
+    }, [state.dataLoaded.roles]);
     
-    const fetchDepartments = async () => {
+    const fetchDepartments = React.useCallback(async () => {
         if (state.dataLoaded.departments) return;
         const loaded = await getItems<Department>('departments');
         setState(prev => ({ ...prev, departments: loaded, dataLoaded: { ...prev.dataLoaded, departments: true }}));
-    };
+    }, [state.dataLoaded.departments]);
     
-    const fetchHats = async () => {
+    const fetchHats = React.useCallback(async () => {
         if (state.dataLoaded.hats) return;
         const loaded = await getItems<Hat>('hats');
         setState(prev => ({ ...prev, hats: loaded.sort((a, b) => a.name.localeCompare(b.name)), dataLoaded: { ...prev.dataLoaded, hats: true }}));
-    };
+    }, [state.dataLoaded.hats]);
     
-    const fetchCategories = async () => {
+    const fetchCategories = React.useCallback(async () => {
         if (state.dataLoaded.categories) return;
         const loaded = await getItems<Category>('categories');
         setState(prev => ({ ...prev, categories: loaded.sort((a, b) => a.name.localeCompare(b.name)), dataLoaded: { ...prev.dataLoaded, categories: true }}));
-    };
+    }, [state.dataLoaded.categories]);
     
-    const fetchAnnouncements = async () => {
+    const fetchAnnouncements = React.useCallback(async () => {
         if (state.dataLoaded.announcements) return;
         const loaded = await getItems<Announcement>('announcements');
         const sorted = loaded.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
@@ -519,9 +519,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             unreadAnnouncementsCount: calculateUnreadAnnouncements(sorted, prev.currentUser),
             dataLoaded: { ...prev.dataLoaded, announcements: true }
         }));
-    };
+    }, [state.dataLoaded.announcements, calculateUnreadAnnouncements]);
 
-    const fetchAndSetProductionEntries = async (filters: {
+    const fetchAndSetProductionEntries = React.useCallback(async (filters: {
       date: DateRange | undefined;
       selectedCategory: string;
       selectedHat: string;
@@ -565,20 +565,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             console.error("Error fetching production entries:", error);
             setState(prev => ({ ...prev, productionEntries: [], isFetchingProductionEntries: false }));
         }
-    };
+    }, []);
     
-    const fetchRecentProductionEntries = async (filters: { category?: string; hat?: string; department?: string; machine?: string; }) => {
+    const fetchRecentProductionEntries = React.useCallback(async (filters: { category?: string; hat?: string; department?: string; machine?: string; }) => {
         if (!state.currentUser) return;
         setState(prev => ({ ...prev, productionEntries: [] }));
         
         const { category, hat, department, machine } = filters;
         
-        let qConstraints: QueryConstraint[] = [orderBy('queryTimestamp', 'desc'), limit(100)];
-        
-        // This is complex to do with Firestore indexes, so we filter client-side for simplicity
-        // to avoid index creation errors.
-        
-        const q = query(collection(db, 'productionEntries'), ...qConstraints);
+        const q = query(collection(db, 'productionEntries'), orderBy('queryTimestamp', 'desc'), limit(100));
         
         const querySnapshot = await getDocs(q);
         let entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
@@ -589,7 +584,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         else if (category && category !== 'all') entries = entries.filter(e => e.category === category);
         
         setState(prev => ({ ...prev, productionEntries: entries.slice(0, 10) }));
-    };
+    }, [state.currentUser]);
     
     const addMalfunction = async (data: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
       const currentUser = state.currentUser;
@@ -705,10 +700,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         };
         const finalOrder: Omit<WorkOrder, 'id'> = {
             ...newOrderData,
+            status: newOrderData.status || 'Bekliyor', // Ensure status is always defined
             estimatedCompletionDate: calculateEstimatedCompletionDate(newOrderData as WorkOrder),
         };
         const cleanData = removeUndefinedFields(finalOrder);
-        const newOrder = await addItem<WorkOrder>('workOrders', cleanData);
+        const newOrder = await addItem<WorkOrder>('workOrders', cleanData as Omit<WorkOrder, 'id'>);
         setState(prev => ({ ...prev, workOrders: [newOrder, ...prev.workOrders] }));
     };
     
@@ -770,108 +766,90 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const addProductionEntry = async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => {
         const { machines, departments, hats, currentUser, malfunctions } = state;
         if (!currentUser || !data.workOrderId) return;
-    
-        const machine = machines.find(m => m.name === data.machine);
-        if (!machine) { console.error("Machine not found for entry"); return; }
-        const department = departments.find(d => d.name === machine.department);
-        if (!department) { console.error("Department not found for entry"); return; }
-        const hat = hats.find(h => h.name === department.hat);
-        if (!hat) { console.error("Hat not found for entry"); return; }
-    
-        const now = new Date();
-        const newEntryData: Omit<ProductionEntry, 'id'> = {
-            ...data,
-            timestamp: now.toLocaleString('tr-TR'),
-            queryTimestamp: now.toISOString(),
-            operator: currentUser.name,
-            department: department.name,
-            hat: hat.name,
-            category: hat.category,
-        };
-        
+
         const workOrderRef = doc(db, 'workOrders', data.workOrderId);
-    
+
         try {
             await runTransaction(db, async (transaction) => {
                 const workOrderDoc = await transaction.get(workOrderRef);
                 if (!workOrderDoc.exists()) throw new Error("Work order not found!");
-                
-                let workOrderData = workOrderDoc.data() as WorkOrder;
-                
-                const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
-                workOrderData.departmentHourlyCapacities = calculateDepartmentCapacities(workOrderData.hat, machines, departments, openMalfunctions);
-    
+
+                const machine = machines.find(m => m.name === data.machine);
+                if (!machine) throw new Error("Machine not found!");
+                const department = departments.find(d => d.name === machine.department);
+                if (!department) throw new Error("Department not found!");
+                const hat = hats.find(h => h.name === department.hat);
+                if (!hat) throw new Error("Hat not found!");
+
+                const now = new Date();
+                const newEntryData: Omit<ProductionEntry, 'id'> = {
+                    ...data,
+                    timestamp: now.toLocaleString('tr-TR'),
+                    queryTimestamp: now.toISOString(),
+                    operator: currentUser.name,
+                    department: department.name,
+                    hat: hat.name,
+                    category: hat.category,
+                };
                 const newEntryRef = doc(collection(db, 'productionEntries'));
                 transaction.set(newEntryRef, newEntryData);
-                
-                const entriesQuery = query(collection(db, 'productionEntries'), where('workOrderId', '==', data.workOrderId));
-                const existingEntriesSnapshot = await getDocs(entriesQuery); // This needs to run outside transaction in a real scenario or be passed in
-                const allEntriesForOrder = existingEntriesSnapshot.docs.map(doc => ({...doc.data(), id: doc.id} as ProductionEntry));
-                allEntriesForOrder.push({...newEntryData, id: newEntryRef.id});
-                
+
+                const allEntriesSnapshot = await getDocs(query(collection(db, 'productionEntries'), where('workOrderId', '==', data.workOrderId)));
+                const allEntriesForOrder = allEntriesSnapshot.docs.map(doc => doc.data() as ProductionEntry);
+                allEntriesForOrder.push(newEntryData);
+
                 const producedByDept: Record<string, number> = {};
                 const scrapByDept: Record<string, number> = {};
                 const salvagedByDept: Record<string, number> = {};
-                
+
                 allEntriesForOrder.forEach(entry => {
                     const entryMachine = machines.find(m => m.name === entry.machine);
                     if (!entryMachine) return;
-
                     const deptName = entry.department;
-                    
                     producedByDept[deptName] = producedByDept[deptName] || 0;
                     scrapByDept[deptName] = scrapByDept[deptName] || 0;
                     salvagedByDept[deptName] = salvagedByDept[deptName] || 0;
 
-                    let productionValue = 0;
-                    let scrapValue = 0;
-                    let salvageValue = 0;
-                    
                     for (const def of entryMachine.metricDefinitions) {
                         const value = Number(entry.metrics[def.name]) || 0;
-                        if (['primary', 'secondary', 'Toplam'].includes(def.role)) {
-                            productionValue += value;
-                        } else if (['scrap', 'secondary_scrap'].includes(def.role)) {
-                            scrapValue += value;
-                        } else if (def.role === 'salvage') {
-                            salvageValue += value;
-                        }
+                        if (['primary', 'secondary', 'Toplam'].includes(def.role)) producedByDept[deptName] += value;
+                        else if (['scrap', 'secondary_scrap'].includes(def.role)) scrapByDept[deptName] += value;
+                        else if (def.role === 'salvage') salvagedByDept[deptName] += value;
                     }
-
-                    producedByDept[deptName] += productionValue;
-                    scrapByDept[deptName] += scrapValue;
-                    salvagedByDept[deptName] += salvageValue;
                 });
-    
+
                 const totalProduced = Object.values(producedByDept).reduce((a, b) => a + b, 0);
                 const totalScrap = Object.values(scrapByDept).reduce((a, b) => a + b, 0);
                 const totalSalvaged = Object.values(salvagedByDept).reduce((a, b) => a + b, 0);
-    
+
+                let workOrderData = workOrderDoc.data() as WorkOrder;
                 let newStatus = workOrderData.status;
                 if (newStatus === 'Bekliyor' && (totalProduced + totalSalvaged) > 0) newStatus = 'Devam Ediyor';
-                if (newStatus !== 'Tamamlandı' && workOrderData.target > 0 && (totalProduced + totalSalvaged) >= workOrderData.target) {
-                    newStatus = 'Tamamlandı';
-                }
-    
+                if (newStatus !== 'Tamamlandı' && workOrderData.target > 0 && (totalProduced + totalSalvaged) >= workOrderData.target) newStatus = 'Tamamlandı';
+                
+                const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
+                const departmentHourlyCapacities = calculateDepartmentCapacities(workOrderData.hat, machines, departments, openMalfunctions);
+                
                 const workOrderUpdates: Partial<WorkOrder> = {
-                    ...workOrderData,
-                    produced: totalProduced + totalSalvaged, // Net produced
-                    scrap: totalScrap - totalSalvaged, // Net scrap
+                    produced: totalProduced,
+                    scrap: totalScrap,
                     status: newStatus,
                     producedByDepartment: producedByDept,
                     scrapByDepartment: scrapByDept,
                     salvagedByDepartment: salvagedByDept,
+                    departmentHourlyCapacities,
                 };
-                workOrderUpdates.estimatedCompletionDate = calculateEstimatedCompletionDate(workOrderUpdates as WorkOrder);
+                workOrderUpdates.estimatedCompletionDate = calculateEstimatedCompletionDate({ ...workOrderData, ...workOrderUpdates } as WorkOrder);
                 
-                transaction.update(workOrderRef, workOrderUpdates);
+                transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
             });
             
             await fetchWorkOrders();
             await fetchRecentProductionEntries({});
-
         } catch (e) {
-            console.error("Transaction failed: ", e);
+            console.error("Transaction failed during add production entry: ", e);
+            // Optionally refetch data to revert local state to a consistent one
+            await fetchWorkOrders();
         }
     };
   
@@ -884,13 +862,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     const deleteProductionEntry = async (entryId: string) => {
         const entryToDeleteDoc = await getDoc(doc(db, 'productionEntries', entryId));
-        if (!entryToDeleteDoc.exists()) {
-            console.error("Entry to delete not found");
-            return;
-        }
+        if (!entryToDeleteDoc.exists()) return;
         const entryToDelete = entryToDeleteDoc.data() as ProductionEntry;
         const workOrderId = entryToDelete.workOrderId;
-
         if (!workOrderId) {
             await deleteItem('productionEntries', entryId);
             await fetchRecentProductionEntries({});
@@ -898,26 +872,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
 
         const workOrderRef = doc(db, 'workOrders', workOrderId);
-        const entryToDeleteRef = doc(db, 'productionEntries', entryId);
         const { machines, malfunctions, departments } = state;
 
         try {
             await runTransaction(db, async (transaction) => {
                 const workOrderDoc = await transaction.get(workOrderRef);
-                if (!workOrderDoc.exists()) {
-                    transaction.delete(entryToDeleteRef);
-                    return;
-                }
+                if (!workOrderDoc.exists()) return;
 
+                transaction.delete(doc(db, 'productionEntries', entryId));
+                
                 const allEntriesSnapshot = await getDocs(query(collection(db, 'productionEntries'), where('workOrderId', '==', workOrderId)));
                 const remainingEntries = allEntriesSnapshot.docs
-                    .map(d => ({...d.data(), id: d.id} as ProductionEntry))
-                    .filter(e => e.id !== entryId);
+                    .filter(d => d.id !== entryId)
+                    .map(d => d.data() as ProductionEntry);
 
                 const producedByDept: Record<string, number> = {};
                 const scrapByDept: Record<string, number> = {};
                 const salvagedByDept: Record<string, number> = {};
-                
+
                 remainingEntries.forEach(entry => {
                     const entryMachine = machines.find(m => m.name === entry.machine);
                     if (!entryMachine) return;
@@ -926,36 +898,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     scrapByDept[deptName] = scrapByDept[deptName] || 0;
                     salvagedByDept[deptName] = salvagedByDept[deptName] || 0;
 
-                    let productionValue = 0; let scrapValue = 0; let salvageValue = 0;
                     for (const def of entryMachine.metricDefinitions) {
                         const value = Number(entry.metrics[def.name]) || 0;
-                        if (['primary', 'secondary', 'Toplam'].includes(def.role)) productionValue += value;
-                        else if (['scrap', 'secondary_scrap'].includes(def.role)) scrapValue += value;
-                        else if (def.role === 'salvage') salvageValue += value;
+                        if (['primary', 'secondary', 'Toplam'].includes(def.role)) producedByDept[deptName] += value;
+                        else if (['scrap', 'secondary_scrap'].includes(def.role)) scrapByDept[deptName] += value;
+                        else if (def.role === 'salvage') salvagedByDept[deptName] += value;
                     }
-                    producedByDept[deptName] += productionValue;
-                    scrapByDept[deptName] += scrapValue;
-                    salvagedByDept[deptName] += salvageValue;
                 });
-
+                
                 const totalProduced = Object.values(producedByDept).reduce((a, b) => a + b, 0);
                 const totalScrap = Object.values(scrapByDept).reduce((a, b) => a + b, 0);
                 const totalSalvaged = Object.values(salvagedByDept).reduce((a, b) => a + b, 0);
 
                 let workOrderData = workOrderDoc.data() as WorkOrder;
                 let newStatus = workOrderData.status;
-
                 if (newStatus !== 'Tamamlandı' && workOrderData.target > 0 && (totalProduced + totalSalvaged) >= workOrderData.target) newStatus = 'Tamamlandı';
                 else if (newStatus === 'Tamamlandı' && workOrderData.target > 0 && (totalProduced + totalSalvaged) < workOrderData.target) newStatus = 'Devam Ediyor';
                 else if (newStatus === 'Devam Ediyor' && (totalProduced + totalSalvaged) === 0) newStatus = 'Bekliyor';
-                else if (newStatus === 'Bekliyor' && (totalProduced + totalSalvaged) > 0) newStatus = 'Devam Ediyor';
-
+                
                 const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
                 const departmentHourlyCapacities = calculateDepartmentCapacities(workOrderData.hat, machines, departments, openMalfunctions);
                 
                 const workOrderUpdates: Partial<WorkOrder> = {
-                    produced: totalProduced + totalSalvaged,
-                    scrap: totalScrap - totalSalvaged,
+                    produced: totalProduced,
+                    scrap: totalScrap,
                     status: newStatus,
                     producedByDepartment: producedByDept,
                     scrapByDepartment: scrapByDept,
@@ -964,17 +930,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 };
                 workOrderUpdates.estimatedCompletionDate = calculateEstimatedCompletionDate({ ...workOrderData, ...workOrderUpdates } as WorkOrder);
                 
-                transaction.delete(entryToDeleteRef);
-                transaction.update(workOrderRef, workOrderUpdates);
+                transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
             });
-
             await fetchWorkOrders();
             await fetchRecentProductionEntries({});
-
         } catch (e) {
-            console.error("Transaction failed during delete and recalculate: ", e);
+            console.error("Transaction failed during delete entry: ", e);
             await fetchWorkOrders();
-            await fetchRecentProductionEntries({});
         }
     };
   

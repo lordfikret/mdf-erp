@@ -86,7 +86,7 @@ const calculateDuration = (openDateStr: string, closeDateStr: string | null): st
 
 
 export default function MaintenancePage() {
-    const { malfunctions, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, machines, currentUser, dataLoaded, fetchMalfunctions, fetchMachines } = useStore();
+    const { malfunctions, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, machines, currentUser, dataLoaded, fetchMalfunctions, fetchMachines, hasPermission } = useStore();
     const { toast } = useToast();
 
     React.useEffect(() => {
@@ -108,7 +108,7 @@ export default function MaintenancePage() {
     const [editMalfunctionPriority, setEditMalfunctionPriority] = React.useState<Malfunction['priority'] | "">("");
     const [editMalfunctionDescription, setEditMalfunctionDescription] = React.useState("");
     
-    const isAdmin = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
+    const canManage = hasPermission('manage_malfunctions');
 
     const handleCloseMalfunction = (id: string) => {
         updateMalfunctionStatus(id, 'Kapalı');
@@ -183,10 +183,12 @@ export default function MaintenancePage() {
               Makinelerdeki arızaları bildirin ve takip edin.
             </p>
           </div>
-          <Button onClick={() => setCreateDialogOpen(true)}>
-            <PlusCircle className="h-4 w-4 mr-2" />
-            Yeni Arıza Bildirimi
-          </Button>
+          {canManage && (
+            <Button onClick={() => setCreateDialogOpen(true)}>
+                <PlusCircle className="h-4 w-4 mr-2" />
+                Yeni Arıza Bildirimi
+            </Button>
+          )}
         </div>
 
         <Card>
@@ -229,60 +231,68 @@ export default function MaintenancePage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredMalfunctions.map((malfunction) => (
-                  <TableRow key={malfunction.id}>
-                    <TableCell className="font-medium">{malfunction.machine}</TableCell>
-                    <TableCell className="max-w-[300px] truncate">{malfunction.description}</TableCell>
-                    <TableCell>{malfunction.reporter}</TableCell>
-                    <TableCell>
-                        <Badge variant={malfunction.priority === "Yüksek" ? "destructive" : malfunction.priority === "Orta" ? "secondary" : "outline"}>
-                            {malfunction.priority}
+                {filteredMalfunctions.length > 0 ? (
+                    filteredMalfunctions.map((malfunction) => (
+                    <TableRow key={malfunction.id}>
+                        <TableCell className="font-medium">{malfunction.machine}</TableCell>
+                        <TableCell className="max-w-[300px] truncate">{malfunction.description}</TableCell>
+                        <TableCell>{malfunction.reporter}</TableCell>
+                        <TableCell>
+                            <Badge variant={malfunction.priority === "Yüksek" ? "destructive" : malfunction.priority === "Orta" ? "secondary" : "outline"}>
+                                {malfunction.priority}
+                            </Badge>
+                        </TableCell>
+                        <TableCell>
+                        <Badge variant={malfunction.status === "Açık" ? "default" : "secondary"} className={malfunction.status === 'Açık' ? 'bg-orange-500' : ''}>
+                            {malfunction.status}
                         </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={malfunction.status === "Açık" ? "default" : "secondary"} className={malfunction.status === 'Açık' ? 'bg-orange-500' : ''}>
-                        {malfunction.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-xs">{malfunction.openDate}</TableCell>
-                    <TableCell className="text-xs">{malfunction.closeDate || '—'}</TableCell>
-                    <TableCell className="text-xs font-medium">{calculateDuration(malfunction.openDate, malfunction.closeDate)}</TableCell>
-                    <TableCell>
-                      <AlertDialog>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button aria-haspopup="true" size="icon" variant="ghost">
-                                <MoreHorizontal className="h-4 w-4" />
-                                <span className="sr-only">Menüyü aç</span>
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
-                              <DropdownMenuItem onSelect={() => handleCloseMalfunction(malfunction.id)} disabled={malfunction.status === 'Kapalı'}>Arızayı Kapat</DropdownMenuItem>
-                              <DropdownMenuItem onSelect={() => handleOpenEditDialog(malfunction)} disabled={malfunction.status === 'Kapalı'}>Düzenle</DropdownMenuItem>
-                              {isAdmin && (
-                                <AlertDialogTrigger asChild>
-                                  <DropdownMenuItem className="text-destructive">Sil</DropdownMenuItem>
-                                </AlertDialogTrigger>
-                              )}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                          <AlertDialogContent>
-                              <AlertDialogHeader>
-                                  <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
-                                  <AlertDialogDescription>
-                                  Bu eylem geri alınamaz. Arıza kaydı kalıcı olarak silinecektir.
-                                  </AlertDialogDescription>
-                              </AlertDialogHeader>
-                              <AlertDialogFooter>
-                                  <AlertDialogCancel>İptal</AlertDialogCancel>
-                                  <AlertDialogAction onClick={() => handleDeleteMalfunction(malfunction.id)}>Sil</AlertDialogAction>
-                              </AlertDialogFooter>
-                          </AlertDialogContent>
-                      </AlertDialog>
-                    </TableCell>
-                  </TableRow>
-                ))}
+                        </TableCell>
+                        <TableCell className="text-xs">{malfunction.openDate}</TableCell>
+                        <TableCell className="text-xs">{malfunction.closeDate || '—'}</TableCell>
+                        <TableCell className="text-xs font-medium">{calculateDuration(malfunction.openDate, malfunction.closeDate)}</TableCell>
+                        <TableCell>
+                            {canManage && (
+                                <AlertDialog>
+                                    <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button aria-haspopup="true" size="icon" variant="ghost">
+                                        <MoreHorizontal className="h-4 w-4" />
+                                        <span className="sr-only">Menüyü aç</span>
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end">
+                                        <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                                        <DropdownMenuItem onSelect={() => handleCloseMalfunction(malfunction.id)} disabled={malfunction.status === 'Kapalı'}>Arızayı Kapat</DropdownMenuItem>
+                                        <DropdownMenuItem onSelect={() => handleOpenEditDialog(malfunction)} disabled={malfunction.status === 'Kapalı'}>Düzenle</DropdownMenuItem>
+                                        <AlertDialogTrigger asChild>
+                                        <DropdownMenuItem className="text-destructive">Sil</DropdownMenuItem>
+                                        </AlertDialogTrigger>
+                                    </DropdownMenuContent>
+                                    </DropdownMenu>
+                                    <AlertDialogContent>
+                                        <AlertDialogHeader>
+                                            <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+                                            <AlertDialogDescription>
+                                            Bu eylem geri alınamaz. Arıza kaydı kalıcı olarak silinecektir.
+                                            </AlertDialogDescription>
+                                        </AlertDialogHeader>
+                                        <AlertDialogFooter>
+                                            <AlertDialogCancel>İptal</AlertDialogCancel>
+                                            <AlertDialogAction onClick={() => handleDeleteMalfunction(malfunction.id)}>Sil</AlertDialogAction>
+                                        </AlertDialogFooter>
+                                    </AlertDialogContent>
+                                </AlertDialog>
+                            )}
+                        </TableCell>
+                    </TableRow>
+                    ))
+                ) : (
+                    <TableRow>
+                        <TableCell colSpan={9} className="h-24 text-center">
+                            Henüz arıza kaydı bulunamadı.
+                        </TableCell>
+                    </TableRow>
+                )}
               </TableBody>
             </Table>
           </CardContent>

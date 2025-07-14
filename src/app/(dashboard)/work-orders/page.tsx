@@ -524,24 +524,22 @@ export default function WorkOrdersPage() {
                                                 {deptsInHat.map(dept => {
                                                     const deptProduced = order.producedByDepartment?.[dept.name] || 0;
                                                     const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
-                                                    const deptSalvaged = order.salvagedByDepartment?.[dept.name] || 0;
-                                                    const netProduced = deptProduced + deptSalvaged;
-                                                    const netScrap = deptScrap - deptSalvaged;
-
-                                                    const deptProgress = order.target > 0 ? (netProduced / order.target) * 100 : 0;
-                                                    const scrapTotal = netProduced + netScrap;
-                                                    const scrapPercentage = scrapTotal > 0 ? (netScrap / scrapTotal) * 100 : 0;
+                                                    const deptProgress = order.target > 0 ? (deptProduced / order.target) * 100 : 0;
+                                                    const scrapTotal = deptProduced + deptScrap;
+                                                    const scrapPercentage = scrapTotal > 0 ? (deptScrap / scrapTotal) * 100 : 0;
                                                     
-                                                    const deptCapacity = order.departmentHourlyCapacities?.[dept.name] || 0;
-                                                    const remainingProduction = order.target - netProduced;
+                                                    // ANLIK HESAPLAMA: Sadece aktif makinelerin kapasitesini al
+                                                    const activeDeptCapacity = machines
+                                                        .filter(m => m.department === dept.name && m.status === 'Aktif')
+                                                        .reduce((sum, m) => sum + (m.hourlyCapacity || 0), 0);
+
+                                                    const remainingProduction = order.target - deptProduced;
                                                     let remainingTimeText = 'Kapasite bilgisi eksik';
 
                                                     if (remainingProduction <= 0) {
                                                         remainingTimeText = 'Tamamlandı';
-                                                    } else if (deptCapacity === -1) {
-                                                        remainingTimeText = 'Makineler arızalı';
-                                                    } else if (deptCapacity > 0) {
-                                                        const remainingHours = remainingProduction / deptCapacity;
+                                                    } else if (activeDeptCapacity > 0) {
+                                                        const remainingHours = remainingProduction / activeDeptCapacity;
                                                         const remainingDays = Math.floor(remainingHours / 16); // Using 16 hours for a day
                                                         const remainingHoursInDay = Math.round(remainingHours % 16); // Using 16 hours for a day
                                                         
@@ -556,18 +554,18 @@ export default function WorkOrdersPage() {
                                                     <div key={dept.id} className="p-3 bg-background rounded-md border">
                                                         <p className="font-medium">{dept.name}</p>
                                                         <div className="text-right text-sm text-muted-foreground mt-1 tabular-nums">
-                                                            {netProduced.toLocaleString()} / {order.target.toLocaleString()} ({deptProgress.toFixed(1).replace('.', ',')}%)
+                                                            {deptProduced.toLocaleString()} / {order.target.toLocaleString()} ({deptProgress.toFixed(1).replace('.', ',')}%)
                                                         </div>
                                                         <Progress value={deptProgress} className="w-full border mt-2" />
                                                         
                                                         <div className="text-right text-xs mt-2 tabular-nums">
-                                                            <span className="text-red-600">Hurda: {netScrap.toLocaleString()} ad. ({scrapPercentage.toFixed(2).replace('.', ',')}%)</span>
+                                                            <span className="text-red-600">Hurda: {deptScrap.toLocaleString()} ad. ({scrapPercentage.toFixed(2).replace('.', ',')}%)</span>
                                                         </div>
                                                         <Progress value={scrapPercentage} className="w-full border mt-1 h-2" indicatorClassName="bg-destructive"/>
                                                         
-                                                        {deptSalvaged > 0 && (
+                                                        {(order.salvagedByDepartment?.[dept.name] ?? 0) > 0 && (
                                                             <div className="text-right text-xs mt-2 tabular-nums font-medium text-green-600">
-                                                                <span>2. Seçim Doğru: +{deptSalvaged.toLocaleString()} ad.</span>
+                                                                <span>Kurtarılan: +{(order.salvagedByDepartment?.[dept.name] || 0).toLocaleString()} ad.</span>
                                                             </div>
                                                         )}
 

@@ -118,13 +118,21 @@ export default function UretimGirisiPage() {
     const canManage = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
     
     React.useEffect(() => {
-        fetchRecentProductionEntries({});
         fetchMachines();
         fetchWorkOrders();
         fetchDepartments();
         fetchHats();
         fetchCategories();
-    }, []); // Removed dependencies to prevent re-fetching on every state change
+    }, [fetchMachines, fetchWorkOrders, fetchDepartments, fetchHats, fetchCategories]);
+
+    React.useEffect(() => {
+        fetchRecentProductionEntries({
+            category: filterCategory,
+            hat: filterHat,
+            department: filterDepartment,
+            machine: filterMachine
+        });
+    }, [filterCategory, filterHat, filterDepartment, filterMachine, fetchRecentProductionEntries]);
 
     // Derived state for select options
     const availableHats = React.useMemo(() => hats.sort((a,b) => a.name.localeCompare(b.name)), [hats]);
@@ -150,25 +158,14 @@ export default function UretimGirisiPage() {
     const filterDepartmentsOptions = React.useMemo(() => filterHat === "all" ? departments.filter(d => filterHatsOptions.some(h => h.name === d.hat)) : departments.filter(d => d.hat === filterHat), [departments, filterHat, filterHatsOptions]);
     const filterMachinesOptions = React.useMemo(() => filterDepartment === "all" ? machines.filter(m => filterDepartmentsOptions.some(d => d.name === m.department)) : machines.filter(m => m.department === filterDepartment), [machines, filterDepartment, filterDepartmentsOptions]);
 
-    // Refetch data when filters change
-    React.useEffect(() => {
-        fetchRecentProductionEntries({
-            category: filterCategory,
-            hat: filterHat,
-            department: filterDepartment,
-            machine: filterMachine
-        });
-    }, [filterCategory, filterHat, filterDepartment, filterMachine]);
-
-
     // Reset lower-level selections when a higher-level selection changes
     React.useEffect(() => { setSelectedDepartment(""); setSelectedMachine(""); setSelectedWorkOrder(""); setMetricValues({}); }, [selectedHat]);
     React.useEffect(() => { setSelectedMachine(""); setSelectedWorkOrder(""); setMetricValues({}); }, [selectedDepartment]);
     React.useEffect(() => { setSelectedWorkOrder(''); setMetricValues({}); }, [selectedMachine]);
 
     // Reset filter selections
-    React.useEffect(() => { setFilterHat("all"); setFilterDepartment("all"); setFilterMachine("all"); }, [filterCategory]);
-    React.useEffect(() => { setFilterDepartment("all"); setFilterMachine("all"); }, [filterHat]);
+    React.useEffect(() => { setFilterHat("all"); }, [filterCategory]);
+    React.useEffect(() => { setFilterDepartment("all"); }, [filterHat]);
     React.useEffect(() => { setFilterMachine("all"); }, [filterDepartment]);
 
 
@@ -215,10 +212,6 @@ export default function UretimGirisiPage() {
 
         // Reset form
         setSelectedHat("");
-        setSelectedDepartment("");
-        setSelectedMachine("");
-        setSelectedWorkOrder("");
-        setMetricValues({});
         
         toast({
             title: "Başarılı",
