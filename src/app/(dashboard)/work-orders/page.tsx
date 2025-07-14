@@ -67,6 +67,7 @@ const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefin
         scrap: 'bg-red-50 dark:bg-red-900/30 border-red-500/30 focus-visible:ring-red-400',
         secondary_scrap: 'bg-red-50 dark:bg-red-900/30 border-red-500/30 focus-visible:ring-red-400',
         info: '', // default style
+        salvage: '',
     };
     const className = roleClasses[metric.role];
 
@@ -81,8 +82,13 @@ const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefin
     }
 }
 
-const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrder }>(({ order }, ref) => {
+const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrder | null }>(({ order }, ref) => {
     const { departments } = useStore();
+
+    if (!order) {
+        return null;
+    }
+
     const deptsInHat = departments
         .filter(d => d.hat === order.hat)
         .sort((a,b) => a.sortOrder - b.sortOrder);
@@ -135,6 +141,7 @@ const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrde
                     {deptsInHat.map(dept => {
                         const deptProduced = order.producedByDepartment?.[dept.name] || 0;
                         const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
+                        const deptSalvaged = order.salvagedByDepartment?.[dept.name] || 0;
                         const deptProgress = order.target > 0 ? (deptProduced / order.target) * 100 : 0;
                         
                         return (
@@ -142,7 +149,7 @@ const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrde
                             <p className="font-bold text-sm">{dept.name}</p>
                             <div className="flex justify-between mt-1">
                                 <span>İlerleme:</span>
-                                <span className="font-mono">{deptProduced.toLocaleString()} / {order.target.toLocaleString()} ({deptProgress.toFixed(1)}%)</span>
+                                <span className="font-mono">{deptProduced.toLocaleString()} / {(order.target || 0).toLocaleString()} ({deptProgress.toFixed(1)}%)</span>
                             </div>
                             <div className="w-full bg-gray-200 rounded-full h-2.5 mt-1">
                                 <div className="bg-blue-600 h-2.5 rounded-full" style={{ width: `${deptProgress}%` }}></div>
@@ -151,6 +158,12 @@ const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrde
                                 <span>Hurda:</span>
                                 <span className="font-mono">{deptScrap.toLocaleString()} adet</span>
                             </div>
+                            {deptSalvaged > 0 && (
+                                <div className="flex justify-between mt-1 text-green-600">
+                                    <span>Kurtarılan:</span>
+                                    <span className="font-mono">+{deptSalvaged.toLocaleString()} adet</span>
+                                </div>
+                            )}
                         </div>
                         )
                     })}
@@ -176,9 +189,17 @@ export default function WorkOrdersPage() {
     const printRef = React.useRef<HTMLDivElement>(null);
     const [orderToPrint, setOrderToPrint] = React.useState<WorkOrder | null>(null);
 
+    const printContent = React.useCallback(() => {
+        return printRef.current;
+    }, []);
+
+    const onAfterPrint = React.useCallback(() => {
+        setOrderToPrint(null);
+    }, []);
+
     const handlePrint = useReactToPrint({
-        content: () => printRef.current,
-        onAfterPrint: () => setOrderToPrint(null),
+        content: printContent,
+        onAfterPrint: onAfterPrint,
     });
 
     React.useEffect(() => {
@@ -474,6 +495,15 @@ export default function WorkOrdersPage() {
                                             <div><span className="font-semibold text-muted-foreground">Bitiş Tarihi:</span> {order.uretimBitisTarihi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Termin Tarihi:</span> {order.terminTarihi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Tahmini Bitiş Tarihi:</span> {order.estimatedCompletionDate || '—'}</div>
+                                            <div><span className="font-semibold text-muted-foreground">Ürün:</span> {order.urun || '—'}</div>
+                                            <div><span className="font-semibold text-muted-foreground">Grain:</span> {order.grain || '—'}</div>
+                                            <div><span className="font-semibold text-muted-foreground">Ceket Malzeme:</span> {order.ceketMalzeme || '—'}</div>
+                                            <div><span className="font-semibold text-muted-foreground">Ülke:</span> {order.ulke || '—'}</div>
+                                            <div><span className="font-semibold text-muted-foreground">Firma Adı:</span> {order.firmaAdi || '—'}</div>
+                                            <div><span className="font-semibold text-muted-foreground">Lak:</span> {order.lak || '—'}</div>
+                                            <div><span className="font-semibold text-muted-foreground">Basınç:</span> {order.basinc || '—'}</div>
+                                            <div><span className="font-semibold text-muted-foreground">Hız:</span> {order.hiz || '—'}</div>
+                                            <div><span className="font-semibold text-muted-foreground">Kapsül Çakma Derinliği:</span> {order.kapsulCakmaDerinligi || '—'}</div>
                                         </div>
                                         {order.description && (
                                             <div className="text-sm pt-2">
@@ -506,8 +536,8 @@ export default function WorkOrdersPage() {
                                                         remainingTimeText = 'Tamamlandı';
                                                     } else if (deptCapacity > 0) {
                                                         const remainingHours = remainingProduction / deptCapacity;
-                                                        const remainingDays = Math.floor(remainingHours / 8);
-                                                        const remainingHoursInDay = Math.round(remainingHours % 8);
+                                                        const remainingDays = Math.floor(remainingHours / 16); // Using 16 hours for a day
+                                                        const remainingHoursInDay = Math.round(remainingHours % 16); // Using 16 hours for a day
                                                         
                                                         if (remainingDays === 0 && remainingHoursInDay === 0 && remainingHours > 0) {
                                                             remainingTimeText = '< 1 saat';
@@ -529,6 +559,12 @@ export default function WorkOrdersPage() {
                                                         </div>
                                                         <Progress value={scrapPercentage} className="w-full border mt-1 h-2" indicatorClassName="bg-destructive"/>
                                                         
+                                                        {(order.salvagedByDepartment?.[dept.name] ?? 0) > 0 && (
+                                                            <div className="text-right text-xs mt-2 tabular-nums font-medium text-green-600">
+                                                                <span>Kurtarılan: +{(order.salvagedByDepartment?.[dept.name] || 0).toLocaleString()} ad.</span>
+                                                            </div>
+                                                        )}
+
                                                         <div className="text-right text-xs mt-2 tabular-nums font-medium text-blue-600">
                                                             <span>Tahmini Kalan Süre: {remainingTimeText}</span>
                                                         </div>
@@ -646,7 +682,7 @@ export default function WorkOrdersPage() {
       </Dialog>
 
       <div className="hidden">
-        {orderToPrint && <WorkOrderPrintContent ref={printRef} order={orderToPrint} />}
+        <WorkOrderPrintContent ref={printRef} order={orderToPrint} />
       </div>
     </>
   )
@@ -677,6 +713,18 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
         initialData?.terminTarihi ? parseTurkishDate(initialData.terminTarihi) : undefined
     );
     
+    // New fields
+    const [urun, setUrun] = React.useState(initialData?.urun || "");
+    const [grain, setGrain] = React.useState(initialData?.grain || "");
+    const [ceketMalzeme, setCeketMalzeme] = React.useState(initialData?.ceketMalzeme || "");
+    const [ulke, setUlke] = React.useState(initialData?.ulke || "");
+    const [firmaAdi, setFirmaAdi] = React.useState(initialData?.firmaAdi || "");
+    const [lak, setLak] = React.useState(initialData?.lak || "");
+    const [basinc, setBasinc] = React.useState(initialData?.basinc || "");
+    const [hiz, setHiz] = React.useState(initialData?.hiz || "");
+    const [kapsulCakmaDerinligi, setKapsulCakmaDerinligi] = React.useState(initialData?.kapsulCakmaDerinligi || "");
+
+
     const { toast } = useToast();
 
     const handleSubmit = () => {
@@ -696,6 +744,16 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
             uretimBaslamaTarihi: uretimBaslamaTarihi ? format(uretimBaslamaTarihi, 'd MMM yyyy', { locale: tr }) : undefined,
             uretimBitisTarihi: uretimBitisTarihi ? format(uretimBitisTarihi, 'd MMM yyyy', { locale: tr }) : undefined,
             terminTarihi: terminTarihi ? format(terminTarihi, 'd MMM yyyy', { locale: tr }) : undefined,
+            // New fields data
+            urun: urun || undefined,
+            grain: grain || undefined,
+            ceketMalzeme: ceketMalzeme || undefined,
+            ulke: ulke || undefined,
+            firmaAdi: firmaAdi || undefined,
+            lak: lak || undefined,
+            basinc: basinc || undefined,
+            hiz: hiz || undefined,
+            kapsulCakmaDerinligi: kapsulCakmaDerinligi || undefined,
         };
         onSave(data);
     };
@@ -705,7 +763,7 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
     return (
         <>
             <div className="grid gap-6 py-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     <div className="space-y-2">
                         <Label htmlFor="work-order-id">İş Emri No <span className="text-red-500">*</span></Label>
                         <Input id="work-order-id" value={id_custom} onChange={e => setIdCustom(e.target.value)} placeholder="örn: 250001" disabled={isEditing} />
@@ -772,6 +830,43 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
                             </PopoverTrigger>
                             <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={terminTarihi} onSelect={setTerminTarihi} initialFocus /></PopoverContent>
                         </Popover>
+                    </div>
+                    {/* New Fields */}
+                    <div className="space-y-2">
+                        <Label htmlFor="urun">Ürün</Label>
+                        <Input id="urun" value={urun} onChange={e => setUrun(e.target.value)} placeholder="Ürün adı" />
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="grain">Grain</Label>
+                        <Input id="grain" value={grain} onChange={e => setGrain(e.target.value)} placeholder="Grain" />
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="ceket-malzeme">Ceket Malzeme</Label>
+                        <Input id="ceket-malzeme" value={ceketMalzeme} onChange={e => setCeketMalzeme(e.target.value)} placeholder="Ceket Malzemesi" />
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="ulke">Ülke</Label>
+                        <Input id="ulke" value={ulke} onChange={e => setUlke(e.target.value)} placeholder="Ülke" />
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="firma-adi">Firma Adı</Label>
+                        <Input id="firma-adi" value={firmaAdi} onChange={e => setFirmaAdi(e.target.value)} placeholder="Firma Adı" />
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="lak">Lak</Label>
+                        <Input id="lak" value={lak} onChange={e => setLak(e.target.value)} placeholder="Lak" />
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="basinc">Basınç</Label>
+                        <Input id="basinc" value={basinc} onChange={e => setBasinc(e.target.value)} placeholder="Basınç" />
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="hiz">Hız</Label>
+                        <Input id="hiz" value={hiz} onChange={e => setHiz(e.target.value)} placeholder="Hız" />
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="kapsul-cakma-derinligi">Kapsül Çakma Derinliği</Label>
+                        <Input id="kapsul-cakma-derinligi" value={kapsulCakmaDerinligi} onChange={e => setKapsulCakmaDerinligi(e.target.value)} placeholder="Kapsül Çakma Derinliği" />
                     </div>
                 </div>
                 <div className="space-y-2">

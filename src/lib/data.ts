@@ -21,7 +21,7 @@ export type User = {
 export type MetricDefinition = {
   name: string;
   type: 'number' | 'text' | 'textarea';
-  role: 'primary' | 'secondary' | 'scrap' | 'secondary_scrap' | 'info' | 'Toplam';
+  role: 'primary' | 'secondary' | 'scrap' | 'secondary_scrap' | 'info' | 'Toplam' | 'salvage';
 };
 
 export type Machine = {
@@ -83,6 +83,7 @@ export type WorkOrder = {
     status: "Devam Ediyor" | "Tamamlandı" | "Bekliyor";
     producedByDepartment?: Record<string, number>;
     scrapByDepartment?: Record<string, number>;
+    salvagedByDepartment?: Record<string, number>;
     // New fields
     siparisNumarasi?: string;
     uretimBaslamaTarihi?: string;
@@ -95,6 +96,16 @@ export type WorkOrder = {
     hatHourlyCapacity?: number;
     departmentHourlyCapacities?: Record<string, number>;
     estimatedCompletionDate?: string;
+    // custom fields
+    urun?: string;
+    grain?: string;
+    ceketMalzeme?: string;
+    ulke?: string;
+    firmaAdi?: string;
+    lak?: string;
+    basinc?: string;
+    hiz?: string;
+    kapsulCakmaDerinligi?: string;
 };
 
 export type ProductionEntry = {
