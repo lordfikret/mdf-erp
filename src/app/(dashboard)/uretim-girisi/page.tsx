@@ -132,7 +132,7 @@ export default function UretimGirisiPage() {
             department: filterDepartment,
             machine: filterMachine
         });
-    }, [filterCategory, filterHat, filterDepartment, filterMachine, fetchRecentProductionEntries]);
+    }, [filterCategory, filterHat, filterDepartment, filterMachine]);
 
     // Derived state for select options
     const availableHats = React.useMemo(() => hats.sort((a,b) => a.name.localeCompare(b.name)), [hats]);
