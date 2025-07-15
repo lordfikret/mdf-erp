@@ -16,18 +16,21 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { useToast } from "@/hooks/use-toast"
+import { Loader2 } from "lucide-react"
 
 export default function SettingsPage() {
   const { currentUser, updateUser, updatePassword } = useStore();
   const { toast } = useToast();
 
   // Profile Form State
-  const [profileName, setProfileName] = React.useState(currentUser?.name || "");
+  const [profileName, setProfileName] = React.useState("");
   const [profilePassword, setProfilePassword] = React.useState("");
   const [profilePasswordConfirm, setProfilePasswordConfirm] = React.useState("");
   
   React.useEffect(() => {
-      setProfileName(currentUser?.name || "");
+      if(currentUser) {
+        setProfileName(currentUser.name || "");
+      }
   }, [currentUser]);
 
   const handleProfileUpdate = async () => {
@@ -64,7 +67,11 @@ export default function SettingsPage() {
   };
 
   if (!currentUser) {
-      return <div>Yükleniyor...</div>;
+    return (
+        <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
+            <Loader2 className="h-8 w-8 animate-spin" />
+        </div>
+    );
   }
 
   return (
@@ -123,5 +130,3 @@ export default function SettingsPage() {
     </>
   )
 }
-
-    
