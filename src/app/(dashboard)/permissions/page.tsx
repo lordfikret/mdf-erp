@@ -48,6 +48,7 @@ import { useToast } from "@/hooks/use-toast"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { type Permission, permissionGroups } from "@/lib/permissions"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
+import { cn } from "@/lib/utils"
 
 // This is now a "dumb" component that receives all its data and handlers as props.
 function RolePermissionsCard({
@@ -96,16 +97,14 @@ function RolePermissionsCard({
           ))}
         </Accordion>
       </CardContent>
-      {canEdit && role.id !== 'Admin' && (
-        <CardFooter>
-          <Button onClick={onSave}>Değişiklikleri Kaydet</Button>
-        </CardFooter>
-      )}
-      {role.id === 'Admin' && (
-         <CardFooter>
+      <CardFooter>
+        <div className={cn({ 'hidden': !(canEdit && role.id !== 'Admin') })}>
+            <Button onClick={onSave}>Değişiklikleri Kaydet</Button>
+        </div>
+        <div className={cn({ 'hidden': role.id !== 'Admin' })}>
             <p className="text-sm text-muted-foreground">Admin rolünün tüm yetkileri vardır ve değiştirilemez.</p>
-        </CardFooter>
-      )}
+        </div>
+      </CardFooter>
     </Card>
   )
 }
@@ -588,3 +587,5 @@ export default function PermissionsPage() {
     </>
   )
 }
+
+    
