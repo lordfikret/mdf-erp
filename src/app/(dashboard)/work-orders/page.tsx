@@ -732,7 +732,6 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
     const [hiz, setHiz] = React.useState(initialData?.hiz || "");
     const [kapsulCakmaDerinligi, setKapsulCakmaDerinligi] = React.useState(initialData?.kapsulCakmaDerinligi || "");
 
-
     const { toast } = useToast();
 
     const handleSubmit = () => {
