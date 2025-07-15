@@ -274,14 +274,6 @@ export default function PermissionsPage() {
     setEditingUser(null);
     toast({ title: "Başarılı", description: "Kullanıcı bilgileri güncellendi." });
   };
-
-  if (!currentUser || !dataLoaded.users || !dataLoaded.roles || !dataLoaded.machines) {
-    return (
-        <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
-            <Loader2 className="h-8 w-8 animate-spin" />
-        </div>
-    );
-  }
   
   const sortedUsers = [...users].sort((a, b) => {
     const roleA = roleOrder[a.role] || 99;
@@ -301,6 +293,14 @@ export default function PermissionsPage() {
     return a.id.localeCompare(b.id);
   });
 
+
+  if (!currentUser || !dataLoaded.users || !dataLoaded.roles || !dataLoaded.machines) {
+    return (
+        <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
+            <Loader2 className="h-8 w-8 animate-spin" />
+        </div>
+    );
+  }
 
   return (
     <>
@@ -587,5 +587,3 @@ export default function PermissionsPage() {
     </>
   )
 }
-
-    

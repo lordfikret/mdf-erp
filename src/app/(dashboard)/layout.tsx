@@ -33,45 +33,9 @@ export default function DashboardLayout({
     }
   }, [loggedInUserEmail, isLoading, router]);
 
-  if (isLoading) {
-    // Show a loading skeleton for the whole page while we fetch data from Firestore.
-    return (
-      <div className="flex min-h-screen">
-        <div className="hidden md:flex flex-col w-64 border-r bg-muted/30">
-          <div className="flex items-center justify-center p-4 border-b h-[65px]">
-            <Skeleton className="h-8 w-3/4" />
-          </div>
-          <div className="p-4 space-y-1">
-            <Skeleton className="h-8 w-full" />
-            <Skeleton className="h-8 w-full" />
-            <Skeleton className="h-8 w-full" />
-            <Skeleton className="h-8 w-full" />
-            <Skeleton className="h-8 w-full" />
-          </div>
-        </div>
-        <div className="flex-1">
-           <header className="sticky top-0 z-10 w-full">
-                <div className="flex items-center p-4 border-b h-16">
-                    <div className="flex-1"></div>
-                    <div className="flex items-center gap-4">
-                        <Skeleton className="h-8 w-8 rounded-full" />
-                        <Skeleton className="h-8 w-8 rounded-full" />
-                    </div>
-                </div>
-            </header>
-            <main className="p-4 md:p-8">
-                <Skeleton className="h-10 w-1/3 mb-8" />
-                <Skeleton className="h-96 w-full" />
-            </main>
-        </div>
-      </div>
-    );
-  }
-  
-  // If loading is done, but we still don't have a user, it's a transitional state.
-  // The useEffect above will handle redirection. We show a minimal loader
-  // to prevent a flash of content or an error.
-  if (!currentUser) {
+  if (isLoading || !currentUser) {
+    // While loading or in a transitional state without a user, show a loader.
+    // The useEffect handles redirection if the user is truly logged out.
     return (
         <div className="flex h-screen w-full items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin" />

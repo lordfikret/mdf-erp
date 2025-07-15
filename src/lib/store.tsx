@@ -286,24 +286,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   React.useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (authUser) => {
+      setState(prevState => ({ ...prevState, isLoading: true }));
       try {
-        setState(prevState => ({ ...prevState, isLoading: true }));
         if (authUser) {
-          
           await setupDefaultRolesIfNeeded();
           
           const newLoginTime = new Date().toLocaleString('tr-TR');
-          await updateDoc(doc(db, "users", authUser.uid), { lastLogin: newLoginTime });
-
-          // Fetch foundational data (user profile, roles)
+          
+          // Fetch all foundational data in parallel
           const [userProfile, allRoles, allUsers] = await Promise.all([
             getUserProfile(authUser.uid),
             getItems<Role>('roles'),
             getItems<User>('users'),
+            updateDoc(doc(db, "users", authUser.uid), { lastLogin: newLoginTime }).catch(() => {}) // Update last login, but don't block if it fails for a new user
           ]);
 
           let finalUserProfile = userProfile;
-          
+
+          // If user profile doesn't exist, create it.
           if (!finalUserProfile) {
               const isFirstUserEver = allUsers.length === 0;
               const email = authUser.email!;
@@ -320,18 +320,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                   assignedMachines: [],
               };
               
+              // Create the profile in firestore
               await createUserProfile(authUser.uid, newUserProfileData);
-              finalUserProfile = await getUserProfile(authUser.uid);
+              
+              // Use the newly created data directly for the state
+              finalUserProfile = { id: authUser.uid, ...newUserProfileData };
+              
+              // Add the new user to our list of all users
+              allUsers.push(finalUserProfile);
           } else {
              finalUserProfile.lastLogin = newLoginTime;
           }
           
+          // Single, atomic state update
           setState(prevState => ({
             ...prevState,
             currentUser: finalUserProfile,
             loggedInUserEmail: authUser.email,
             roles: allRoles,
-            users: allUsers.map(u => u.id === authUser.uid && finalUserProfile ? finalUserProfile : u),
+            // Ensure the most up-to-date user profile is in the users list
+            users: allUsers.map(u => u.id === authUser.uid ? finalUserProfile! : u),
+            isLoading: false,
             dataLoaded: {
               ...prevState.dataLoaded,
               users: true,
@@ -340,10 +349,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           }));
 
         } else {
-          setState(prevState => ({
-            ...prevState,
-            currentUser: null,
-            loggedInUserEmail: null,
+          // User is logged out, reset the state completely
+          setState({
             malfunctions: [],
             downtimes: [],
             workOrders: [],
@@ -356,6 +363,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             categories: [],
             announcements: [],
             shipments: [],
+            currentUser: null,
+            loggedInUserEmail: null,
+            isLoading: false,
+            isFetchingProductionEntries: false,
             unreadAnnouncementsCount: 0,
             dataLoaded: {
               machines: false,
@@ -370,17 +381,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               categories: false,
               announcements: false,
             },
-          }));
+          });
         }
       } catch (error) {
         console.error("Critical error during authentication state change:", error);
+        // On critical error, ensure user is logged out in the state
         setState(prevState => ({
             ...prevState,
             currentUser: null,
             loggedInUserEmail: null,
+            isLoading: false,
         }));
-      } finally {
-        setState(prevState => ({ ...prevState, isLoading: false }));
       }
     });
 
