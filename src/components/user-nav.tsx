@@ -30,7 +30,7 @@ export function UserNav() {
   };
 
   if (!currentUser) {
-    return null; // Or a loading spinner, or a login button
+    return null;
   }
 
   return (
@@ -38,7 +38,7 @@ export function UserNav() {
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" className="relative h-8 w-8 rounded-full">
           <Avatar className="h-8 w-8">
-            <AvatarImage src={currentUser.avatar} alt={currentUser.name} data-ai-hint="person" />
+            <AvatarImage src={currentUser.avatar} alt={currentUser.name} />
             <AvatarFallback>{currentUser.fallback}</AvatarFallback>
           </Avatar>
         </Button>
@@ -59,7 +59,7 @@ export function UserNav() {
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={handleLogout}>
+        <DropdownMenuItem onClick={handleLogout}>
           Çıkış Yap
         </DropdownMenuItem>
       </DropdownMenuContent>

@@ -398,219 +398,253 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => unsubscribe();
   }, []);
 
-  const actions = React.useMemo(() => {
-    const login = async (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => {
-      try {
-        await signInWithEmailAndPassword(auth, email.trim(), password_DO_NOT_USE_IN_REAL_APP);
-        return { success: true };
-      } catch (error: any) {
-          console.error("Firebase login error:", error.code);
-          let message = "Giriş sırasında bir hata oluştu.";
-          if (error.code === 'auth/invalid-credential' || error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {
-              message = "Geçersiz e-posta veya şifre.";
-          }
-          return { success: false, error: message };
-      }
-    };
-  
-    const logout = async () => {
-      await signOut(auth);
-    };
-
-    const hasPermission = (permission: Permission) => {
-      const { currentUser, roles } = state;
-      if (!currentUser) return false;
-      if (currentUser.role === 'Admin') return true;
-
-      const userRole = roles.find(r => r.id === currentUser.role);
-      if (!userRole) return false;
-
-      return userRole.permissions[permission] === true;
-    };
-
-    const fetchMachines = React.useCallback(async () => {
-        if (state.dataLoaded.machines) return;
-        const loadedMachines = await getItems<Machine>('machines');
-        setState(prev => {
-            const finalMachines = recalculateMachineStatuses(loadedMachines, prev.malfunctions);
-            return {
-                ...prev,
-                machines: finalMachines,
-                dataLoaded: { ...prev.dataLoaded, machines: true },
-            };
-        });
-    }, [state.dataLoaded.machines, state.malfunctions]);
-
-    const fetchMalfunctions = React.useCallback(async () => {
-        if (state.dataLoaded.malfunctions) return;
-        const loadedMalfunctions = await getItems<Malfunction>('malfunctions');
-        setState(prev => {
-            const updatedMalfunctions = loadedMalfunctions.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
-            const finalMachines = recalculateMachineStatuses(prev.machines, updatedMalfunctions);
-            return {
-                ...prev,
-                malfunctions: updatedMalfunctions,
-                machines: finalMachines,
-                dataLoaded: { ...prev.dataLoaded, malfunctions: true },
-            };
-        });
-    }, [state.dataLoaded.malfunctions, state.machines]);
-    
-    const fetchDowntimes = React.useCallback(async () => {
-        if (state.dataLoaded.downtimes) return;
-        const loadedDowntimes = await getItems<Downtime>('downtimes');
-        setState(prev => ({
-            ...prev,
-            downtimes: loadedDowntimes.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime()),
-            dataLoaded: { ...prev.dataLoaded, downtimes: true },
-        }));
-    }, [state.dataLoaded.downtimes]);
-
-    const fetchWorkOrders = React.useCallback(async () => {
-        if (state.dataLoaded.workOrders) return;
-        const loadedWorkOrders = await getItems<WorkOrder>('workOrders');
-        setState(prev => ({
-            ...prev,
-            workOrders: loadedWorkOrders.sort((a, b) => {
-                if (a.status === 'Tamamlandı' && b.status !== 'Tamamlandı') return 1;
-                if (a.status !== 'Tamamlandı' && b.status === 'Tamamlandı') return -1;
-                return 0;
-            }),
-            dataLoaded: { ...prev.dataLoaded, workOrders: true },
-        }));
-    }, [state.dataLoaded.workOrders]);
-
-    const fetchShipments = React.useCallback(async () => {
-        if (state.dataLoaded.shipments) return;
-        const loadedShipments = await getItems<Shipment>('shipments');
-        setState(prev => ({
-            ...prev,
-            shipments: loadedShipments.sort((a, b) => new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime()),
-            dataLoaded: { ...prev.dataLoaded, shipments: true },
-        }));
-    }, [state.dataLoaded.shipments]);
-
-    const fetchUsers = React.useCallback(async () => {
-        if (state.dataLoaded.users) return;
-        const loadedUsers = await getItems<User>('users');
-        setState(prev => ({ ...prev, users: loadedUsers, dataLoaded: { ...prev.dataLoaded, users: true }}));
-    }, [state.dataLoaded.users]);
-    
-    const fetchRoles = React.useCallback(async () => {
-        if (state.dataLoaded.roles) return;
-        const loadedRoles = await getItems<Role>('roles');
-        setState(prev => ({ ...prev, roles: loadedRoles, dataLoaded: { ...prev.dataLoaded, roles: true }}));
-    }, [state.dataLoaded.roles]);
-    
-    const fetchDepartments = React.useCallback(async () => {
-        if (state.dataLoaded.departments) return;
-        const loaded = await getItems<Department>('departments');
-        setState(prev => ({ ...prev, departments: loaded, dataLoaded: { ...prev.dataLoaded, departments: true }}));
-    }, [state.dataLoaded.departments]);
-    
-    const fetchHats = React.useCallback(async () => {
-        if (state.dataLoaded.hats) return;
-        const loaded = await getItems<Hat>('hats');
-        setState(prev => ({ ...prev, hats: loaded.sort((a, b) => a.name.localeCompare(b.name)), dataLoaded: { ...prev.dataLoaded, hats: true }}));
-    }, [state.dataLoaded.hats]);
-    
-    const fetchCategories = React.useCallback(async () => {
-        if (state.dataLoaded.categories) return;
-        const loaded = await getItems<Category>('categories');
-        setState(prev => ({ ...prev, categories: loaded.sort((a, b) => a.name.localeCompare(b.name)), dataLoaded: { ...prev.dataLoaded, categories: true }}));
-    }, [state.dataLoaded.categories]);
-    
-    const fetchAnnouncements = React.useCallback(async () => {
-        if (state.dataLoaded.announcements) return;
-        const loaded = await getItems<Announcement>('announcements');
-        const sorted = loaded.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-        setState(prev => ({
-            ...prev,
-            announcements: sorted,
-            unreadAnnouncementsCount: calculateUnreadAnnouncements(sorted, prev.currentUser),
-            dataLoaded: { ...prev.dataLoaded, announcements: true }
-        }));
-    }, [state.dataLoaded.announcements, calculateUnreadAnnouncements]);
-
-    const fetchAndSetProductionEntries = React.useCallback(async (filters: {
-      date: DateRange | undefined;
-      selectedCategory: string;
-      selectedHat: string;
-      selectedDepartment: string;
-      selectedMachine: string;
-      selectedWorkOrder: string;
-    }) => {
-        setState(prev => ({ ...prev, isFetchingProductionEntries: true }));
-        try {
-            // Fetch all entries without index-based filtering first
-            const q = query(collection(db, 'productionEntries'), orderBy('queryTimestamp', 'desc'), limit(2000));
-            const querySnapshot = await getDocs(q);
-            let entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
-            
-            // Apply filtering in client-side code
-            const { date, selectedCategory, selectedHat, selectedDepartment, selectedMachine, selectedWorkOrder } = filters;
-            if (date?.from) {
-                const from = new Date(date.from);
-                from.setHours(0, 0, 0, 0);
-                const to = date.to ? new Date(date.to) : new Date(date.from);
-                to.setHours(23, 59, 59, 999);
-                entries = entries.filter(e => {
-                    const entryDate = new Date(e.queryTimestamp);
-                    return entryDate >= from && entryDate <= to;
-                });
-            }
-            if (selectedWorkOrder !== 'all') {
-                entries = entries.filter(e => e.workOrderId === selectedWorkOrder);
-            } else if (selectedMachine !== 'all') {
-                entries = entries.filter(e => e.machine === selectedMachine);
-            } else if (selectedDepartment !== 'all') {
-                entries = entries.filter(e => e.department === selectedDepartment);
-            } else if (selectedHat !== 'all') {
-                entries = entries.filter(e => e.hat === selectedHat);
-            } else if (selectedCategory !== 'all') {
-                entries = entries.filter(e => e.category === selectedCategory);
-            }
-             setState(prev => ({...prev, productionEntries: entries, isFetchingProductionEntries: false}));
-
-        } catch (error: any) {
-            console.error("Error fetching production entries:", error);
-            setState(prev => ({ ...prev, productionEntries: [], isFetchingProductionEntries: false }));
+  const login = React.useCallback(async (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => {
+    try {
+      await signInWithEmailAndPassword(auth, email.trim(), password_DO_NOT_USE_IN_REAL_APP);
+      return { success: true };
+    } catch (error: any) {
+        console.error("Firebase login error:", error.code);
+        let message = "Giriş sırasında bir hata oluştu.";
+        if (error.code === 'auth/invalid-credential' || error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {
+            message = "Geçersiz e-posta veya şifre.";
         }
-    }, []);
-    
-    const fetchRecentProductionEntries = React.useCallback(async (filters: { category?: string; hat?: string; department?: string; machine?: string; }) => {
-        if (!state.currentUser) return;
-        setState(prev => ({ ...prev, productionEntries: [] }));
-        
-        const { category, hat, department, machine } = filters;
-        
-        const q = query(collection(db, 'productionEntries'), orderBy('queryTimestamp', 'desc'), limit(100));
-        
-        const querySnapshot = await getDocs(q);
-        let entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
-        
-        if (machine && machine !== 'all') entries = entries.filter(e => e.machine === machine);
-        else if (department && department !== 'all') entries = entries.filter(e => e.department === department);
-        else if (hat && hat !== 'all') entries = entries.filter(e => e.hat === hat);
-        else if (category && category !== 'all') entries = entries.filter(e => e.category === category);
-        
-        setState(prev => ({ ...prev, productionEntries: entries.slice(0, 10) }));
-    }, [state.currentUser]);
-    
-    const addMalfunction = async (data: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
-      const currentUser = state.currentUser;
-      if (!currentUser) return;
-      if (!hasPermission('manage_malfunctions')) return;
-      const newMalfunctionData = {
-        ...data,
-        openDate: new Date().toLocaleString('tr-TR'),
-        reporter: currentUser.name,
-        status: 'Açık' as 'Açık',
-        closeDate: null,
-      };
-      const newMalfunction = await addItem<Malfunction>('malfunctions', newMalfunctionData);
+        return { success: false, error: message };
+    }
+  }, []);
+
+  const logout = React.useCallback(async () => {
+    await signOut(auth);
+  }, []);
+
+  const hasPermission = React.useCallback((permission: Permission) => {
+    const { currentUser, roles } = state;
+    if (!currentUser) return false;
+    if (currentUser.role === 'Admin') return true;
+
+    const userRole = roles.find(r => r.id === currentUser.role);
+    if (!userRole) return false;
+
+    return userRole.permissions[permission] === true;
+  }, [state.currentUser, state.roles]);
+
+  const fetchMachines = React.useCallback(async () => {
+      if (state.dataLoaded.machines) return;
+      const loadedMachines = await getItems<Machine>('machines');
       setState(prev => {
-        const updatedMalfunctions = [newMalfunction, ...prev.malfunctions].sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
+          const finalMachines = recalculateMachineStatuses(loadedMachines, prev.malfunctions);
+          return {
+              ...prev,
+              machines: finalMachines,
+              dataLoaded: { ...prev.dataLoaded, machines: true },
+          };
+      });
+  }, [state.dataLoaded.machines, state.malfunctions]);
+
+  const fetchMalfunctions = React.useCallback(async () => {
+      if (state.dataLoaded.malfunctions) return;
+      const loadedMalfunctions = await getItems<Malfunction>('malfunctions');
+      setState(prev => {
+          const updatedMalfunctions = loadedMalfunctions.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
+          const finalMachines = recalculateMachineStatuses(prev.machines, updatedMalfunctions);
+          return {
+              ...prev,
+              malfunctions: updatedMalfunctions,
+              machines: finalMachines,
+              dataLoaded: { ...prev.dataLoaded, malfunctions: true },
+          };
+      });
+  }, [state.dataLoaded.malfunctions, state.machines]);
+  
+  const fetchDowntimes = React.useCallback(async () => {
+      if (state.dataLoaded.downtimes) return;
+      const loadedDowntimes = await getItems<Downtime>('downtimes');
+      setState(prev => ({
+          ...prev,
+          downtimes: loadedDowntimes.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime()),
+          dataLoaded: { ...prev.dataLoaded, downtimes: true },
+      }));
+  }, [state.dataLoaded.downtimes]);
+
+  const fetchWorkOrders = React.useCallback(async () => {
+      if (state.dataLoaded.workOrders) return;
+      const loadedWorkOrders = await getItems<WorkOrder>('workOrders');
+      setState(prev => ({
+          ...prev,
+          workOrders: loadedWorkOrders.sort((a, b) => {
+              if (a.status === 'Tamamlandı' && b.status !== 'Tamamlandı') return 1;
+              if (a.status !== 'Tamamlandı' && b.status === 'Tamamlandı') return -1;
+              return 0;
+          }),
+          dataLoaded: { ...prev.dataLoaded, workOrders: true },
+      }));
+  }, [state.dataLoaded.workOrders]);
+
+  const fetchShipments = React.useCallback(async () => {
+      if (state.dataLoaded.shipments) return;
+      const loadedShipments = await getItems<Shipment>('shipments');
+      setState(prev => ({
+          ...prev,
+          shipments: loadedShipments.sort((a, b) => new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime()),
+          dataLoaded: { ...prev.dataLoaded, shipments: true },
+      }));
+  }, [state.dataLoaded.shipments]);
+
+  const fetchUsers = React.useCallback(async () => {
+      if (state.dataLoaded.users) return;
+      const loadedUsers = await getItems<User>('users');
+      setState(prev => ({ ...prev, users: loadedUsers, dataLoaded: { ...prev.dataLoaded, users: true }}));
+  }, [state.dataLoaded.users]);
+  
+  const fetchRoles = React.useCallback(async () => {
+      if (state.dataLoaded.roles) return;
+      const loadedRoles = await getItems<Role>('roles');
+      setState(prev => ({ ...prev, roles: loadedRoles, dataLoaded: { ...prev.dataLoaded, roles: true }}));
+  }, [state.dataLoaded.roles]);
+  
+  const fetchDepartments = React.useCallback(async () => {
+      if (state.dataLoaded.departments) return;
+      const loaded = await getItems<Department>('departments');
+      setState(prev => ({ ...prev, departments: loaded, dataLoaded: { ...prev.dataLoaded, departments: true }}));
+  }, [state.dataLoaded.departments]);
+  
+  const fetchHats = React.useCallback(async () => {
+      if (state.dataLoaded.hats) return;
+      const loaded = await getItems<Hat>('hats');
+      setState(prev => ({ ...prev, hats: loaded.sort((a, b) => a.name.localeCompare(b.name)), dataLoaded: { ...prev.dataLoaded, hats: true }}));
+  }, [state.dataLoaded.hats]);
+  
+  const fetchCategories = React.useCallback(async () => {
+      if (state.dataLoaded.categories) return;
+      const loaded = await getItems<Category>('categories');
+      setState(prev => ({ ...prev, categories: loaded.sort((a, b) => a.name.localeCompare(b.name)), dataLoaded: { ...prev.dataLoaded, categories: true }}));
+  }, [state.dataLoaded.categories]);
+  
+  const fetchAnnouncements = React.useCallback(async () => {
+      if (state.dataLoaded.announcements) return;
+      const loaded = await getItems<Announcement>('announcements');
+      const sorted = loaded.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+      setState(prev => ({
+          ...prev,
+          announcements: sorted,
+          unreadAnnouncementsCount: calculateUnreadAnnouncements(sorted, prev.currentUser),
+          dataLoaded: { ...prev.dataLoaded, announcements: true }
+      }));
+  }, [state.dataLoaded.announcements, calculateUnreadAnnouncements, state.currentUser]);
+
+  const fetchAndSetProductionEntries = React.useCallback(async (filters: {
+    date: DateRange | undefined;
+    selectedCategory: string;
+    selectedHat: string;
+    selectedDepartment: string;
+    selectedMachine: string;
+    selectedWorkOrder: string;
+  }) => {
+      setState(prev => ({ ...prev, isFetchingProductionEntries: true }));
+      try {
+          // Fetch all entries without index-based filtering first
+          const q = query(collection(db, 'productionEntries'), orderBy('queryTimestamp', 'desc'), limit(2000));
+          const querySnapshot = await getDocs(q);
+          let entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
+          
+          // Apply filtering in client-side code
+          const { date, selectedCategory, selectedHat, selectedDepartment, selectedMachine, selectedWorkOrder } = filters;
+          if (date?.from) {
+              const from = new Date(date.from);
+              from.setHours(0, 0, 0, 0);
+              const to = date.to ? new Date(date.to) : new Date(date.from);
+              to.setHours(23, 59, 59, 999);
+              entries = entries.filter(e => {
+                  const entryDate = new Date(e.queryTimestamp);
+                  return entryDate >= from && entryDate <= to;
+              });
+          }
+          if (selectedWorkOrder !== 'all') {
+              entries = entries.filter(e => e.workOrderId === selectedWorkOrder);
+          } else if (selectedMachine !== 'all') {
+              entries = entries.filter(e => e.machine === selectedMachine);
+          } else if (selectedDepartment !== 'all') {
+              entries = entries.filter(e => e.department === selectedDepartment);
+          } else if (selectedHat !== 'all') {
+              entries = entries.filter(e => e.hat === selectedHat);
+          } else if (selectedCategory !== 'all') {
+              entries = entries.filter(e => e.category === selectedCategory);
+          }
+           setState(prev => ({...prev, productionEntries: entries, isFetchingProductionEntries: false}));
+
+      } catch (error: any) {
+          console.error("Error fetching production entries:", error);
+          setState(prev => ({ ...prev, productionEntries: [], isFetchingProductionEntries: false }));
+      }
+  }, []);
+  
+  const fetchRecentProductionEntries = React.useCallback(async (filters: { category?: string; hat?: string; department?: string; machine?: string; }) => {
+      if (!state.currentUser) return;
+      setState(prev => ({ ...prev, productionEntries: [] }));
+      
+      const { category, hat, department, machine } = filters;
+      
+      const q = query(collection(db, 'productionEntries'), orderBy('queryTimestamp', 'desc'), limit(100));
+      
+      const querySnapshot = await getDocs(q);
+      let entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
+      
+      if (machine && machine !== 'all') entries = entries.filter(e => e.machine === machine);
+      else if (department && department !== 'all') entries = entries.filter(e => e.department === department);
+      else if (hat && hat !== 'all') entries = entries.filter(e => e.hat === hat);
+      else if (category && category !== 'all') entries = entries.filter(e => e.category === category);
+      
+      setState(prev => ({ ...prev, productionEntries: entries.slice(0, 10) }));
+  }, [state.currentUser]);
+  
+  const addMalfunction = React.useCallback(async (data: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
+    const currentUser = state.currentUser;
+    if (!currentUser) return;
+    if (!hasPermission('manage_malfunctions')) return;
+    const newMalfunctionData = {
+      ...data,
+      openDate: new Date().toLocaleString('tr-TR'),
+      reporter: currentUser.name,
+      status: 'Açık' as 'Açık',
+      closeDate: null,
+    };
+    const newMalfunction = await addItem<Malfunction>('malfunctions', newMalfunctionData);
+    setState(prev => {
+      const updatedMalfunctions = [newMalfunction, ...prev.malfunctions].sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
+      const updatedMachines = recalculateMachineStatuses(prev.machines, updatedMalfunctions);
+      return {
+        ...prev,
+        malfunctions: updatedMalfunctions,
+        machines: updatedMachines,
+      };
+    });
+  }, [state.currentUser, state.machines, hasPermission]);
+
+  const updateMalfunction = React.useCallback(async (id: string, updates: Partial<Omit<Malfunction, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => {
+    if (!hasPermission('manage_malfunctions')) return;
+    await updateItem('malfunctions', id, updates);
+    setState(prev => ({ ...prev, malfunctions: prev.malfunctions.map(m => m.id === id ? { ...m, ...updates } as Malfunction : m) }));
+  }, [hasPermission]);
+
+  const updateMalfunctionStatus = React.useCallback(async (id: string, status: 'Açık' | 'Kapalı') => {
+    if (!hasPermission('manage_malfunctions')) return;
+    const updates = { status, closeDate: status === 'Kapalı' ? new Date().toLocaleString('tr-TR') : null };
+    await updateItem('malfunctions', id, updates);
+    setState(prev => {
+        const updatedMalfunctions = prev.malfunctions.map(m => m.id === id ? { ...m, ...updates } : m);
+        const updatedMachines = recalculateMachineStatuses(prev.machines, updatedMalfunctions);
+        return {
+            ...prev,
+            malfunctions: updatedMalfunctions,
+            machines: updatedMachines,
+        };
+    });
+  }, [hasPermission, state.machines]);
+
+  const deleteMalfunction = React.useCallback(async (malfunctionId: string) => {
+      if (!hasPermission('manage_malfunctions')) return;
+      await deleteItem('malfunctions', malfunctionId);
+      setState(prev => {
+        const updatedMalfunctions = prev.malfunctions.filter(m => m.id !== malfunctionId);
         const updatedMachines = recalculateMachineStatuses(prev.machines, updatedMalfunctions);
         return {
           ...prev,
@@ -618,790 +652,764 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           machines: updatedMachines,
         };
       });
+  }, [hasPermission, state.machines]);
+
+  const addDowntime = React.useCallback(async (data: Omit<Downtime, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
+    const currentUser = state.currentUser;
+    if (!currentUser) return;
+    if (!hasPermission('manage_downtime')) return;
+    const newDowntimeData = {
+      ...data,
+      openDate: new Date().toLocaleString('tr-TR'),
+      reporter: currentUser.name,
+      status: 'Açık' as 'Açık',
+      closeDate: null,
     };
+    const newDowntime = await addItem<Downtime>('downtimes', newDowntimeData);
+    setState(prev => ({
+      ...prev,
+      downtimes: [newDowntime, ...prev.downtimes].sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime()),
+    }));
+  }, [state.currentUser, hasPermission]);
+
+  const updateDowntimeStatus = React.useCallback(async (id: string, status: 'Açık' | 'Kapalı') => {
+    if (!hasPermission('manage_downtime')) return;
+    const updates = { status, closeDate: status === 'Kapalı' ? new Date().toLocaleString('tr-TR') : null };
+    await updateItem('downtimes', id, updates);
+    setState(prev => ({
+        ...prev,
+        downtimes: prev.downtimes.map(d => d.id === id ? { ...d, ...updates } : d),
+    }));
+  }, [hasPermission]);
+
+  const deleteDowntime = React.useCallback(async (downtimeId: string) => {
+      if (!hasPermission('manage_downtime')) return;
+      await deleteItem('downtimes', downtimeId);
+      setState(prev => ({
+        ...prev,
+        downtimes: prev.downtimes.filter(d => d.id !== downtimeId),
+      }));
+  }, [hasPermission]);
   
-    const updateMalfunction = async (id: string, updates: Partial<Omit<Malfunction, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => {
-      if (!hasPermission('manage_malfunctions')) return;
-      await updateItem('malfunctions', id, updates);
-      setState(prev => ({ ...prev, malfunctions: prev.malfunctions.map(m => m.id === id ? { ...m, ...updates } as Malfunction : m) }));
-    };
+  const addWorkOrder = React.useCallback(async (data: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status' | 'producedByDepartment' | 'scrapByDepartment' | 'salvagedByDepartment' | 'hatHourlyCapacity' | 'departmentHourlyCapacities' | 'estimatedCompletionDate'>) => {
+      if (!hasPermission('manage_work_orders')) return;
+    
+      const { machines, departments, malfunctions } = state;
+      const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
+      const departmentHourlyCapacities = calculateDepartmentCapacities(data.hat, machines, departments, openMalfunctions);
+
+      const newOrderData: Omit<WorkOrder, 'id'> = {
+          ...data,
+          produced: 0,
+          scrap: 0,
+          status: 'Bekliyor' as 'Bekliyor',
+          producedByDepartment: {},
+          scrapByDepartment: {},
+          salvagedByDepartment: {},
+          departmentHourlyCapacities,
+      };
+      const finalOrder: Omit<WorkOrder, 'id'> = {
+          ...newOrderData,
+          status: newOrderData.status || 'Bekliyor', // Ensure status is always defined
+          estimatedCompletionDate: calculateEstimatedCompletionDate(newOrderData as WorkOrder),
+      };
+      const cleanData = removeUndefinedFields(finalOrder);
+      const newOrder = await addItem<WorkOrder>('workOrders', cleanData as Omit<WorkOrder, 'id'>);
+      setState(prev => ({ ...prev, workOrders: [newOrder, ...prev.workOrders] }));
+  }, [state.machines, state.departments, state.malfunctions, hasPermission]);
   
-    const updateMalfunctionStatus = async (id: string, status: 'Açık' | 'Kapalı') => {
-      if (!hasPermission('manage_malfunctions')) return;
-      const updates = { status, closeDate: status === 'Kapalı' ? new Date().toLocaleString('tr-TR') : null };
-      await updateItem('malfunctions', id, updates);
-      setState(prev => {
-          const updatedMalfunctions = prev.malfunctions.map(m => m.id === id ? { ...m, ...updates } : m);
-          const updatedMachines = recalculateMachineStatuses(prev.machines, updatedMalfunctions);
-          return {
+  const updateWorkOrder = React.useCallback(async (orderId: string, updates: Partial<WorkOrder>) => {
+      if (!hasPermission('manage_work_orders')) return;
+
+      const { machines, departments, malfunctions, workOrders } = state;
+      const currentOrder = workOrders.find(wo => wo.id === orderId);
+      if (!currentOrder) return;
+      
+      let fullUpdatedOrder = { ...currentOrder, ...updates };
+      const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
+
+      // Recalculate capacities including the check for active machines
+      fullUpdatedOrder.departmentHourlyCapacities = calculateDepartmentCapacities(fullUpdatedOrder.hat, machines, departments, openMalfunctions);
+      
+      // Recalculate estimated completion date
+      fullUpdatedOrder.estimatedCompletionDate = calculateEstimatedCompletionDate(fullUpdatedOrder);
+      
+      const cleanUpdates = removeUndefinedFields(fullUpdatedOrder);
+      
+      await updateItem('workOrders', orderId, cleanUpdates);
+      setState(prev => ({
+           ...prev,
+           workOrders: prev.workOrders.map(o => o.id === orderId ? { ...o, ...cleanUpdates } as WorkOrder : o)
+      }));
+  }, [state.machines, state.departments, state.malfunctions, state.workOrders, hasPermission]);
+
+  const updateWorkOrderStatus = React.useCallback(async (orderId: string, status: WorkOrder['status'], closeNotes?: string) => {
+      if (!hasPermission('manage_work_orders') || !orderId) return;
+      
+      const updates: Partial<WorkOrder> = { status, closeNotes: closeNotes || "" };
+      
+      await updateItem('workOrders', orderId, updates);
+      setState(prev => ({ ...prev, workOrders: prev.workOrders.map(o => o.id === orderId ? { ...o, ...updates } as WorkOrder : o) }));
+  }, [hasPermission]);
+
+  const deleteWorkOrder = React.useCallback(async (orderId: string): Promise<{ success: boolean; error?: string }> => {
+      if (!hasPermission('manage_work_orders')) return { success: false, error: "Yetkiniz yok." };
+      const q = query(collection(db, 'productionEntries'), where('workOrderId', '==', orderId), limit(1));
+      const snapshot = await getDocs(q);
+      if (!snapshot.empty) {
+          return { success: false, error: "Bu iş emrine ait üretim verileri bulunduğu için silinemez." };
+      }
+
+      try {
+          await deleteItem('workOrders', orderId);
+          setState(prev => ({
               ...prev,
-              malfunctions: updatedMalfunctions,
-              machines: updatedMachines,
-          };
-      });
-    };
+              workOrders: prev.workOrders.filter(wo => wo.id !== orderId),
+          }));
+          return { success: true };
+      } catch (error: any) {
+          console.error("Error deleting work order:", error);
+          return { success: false, error: "İş emri silinirken bir hata oluştu." };
+      }
+  }, [hasPermission]);
   
-    const deleteMalfunction = async (malfunctionId: string) => {
-        if (!hasPermission('manage_malfunctions')) return;
-        await deleteItem('malfunctions', malfunctionId);
-        setState(prev => {
-          const updatedMalfunctions = prev.malfunctions.filter(m => m.id !== malfunctionId);
-          const updatedMachines = recalculateMachineStatuses(prev.machines, updatedMalfunctions);
-          return {
-            ...prev,
-            malfunctions: updatedMalfunctions,
-            machines: updatedMachines,
-          };
-        });
-    };
+  const addProductionEntry = React.useCallback(async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => {
+      const { machines, departments, hats, currentUser, malfunctions } = state;
+      if (!currentUser || !data.workOrderId) return;
 
-    const addDowntime = async (data: Omit<Downtime, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
-      const currentUser = state.currentUser;
-      if (!currentUser) return;
-      if (!hasPermission('manage_downtime')) return;
-      const newDowntimeData = {
-        ...data,
-        openDate: new Date().toLocaleString('tr-TR'),
-        reporter: currentUser.name,
-        status: 'Açık' as 'Açık',
-        closeDate: null,
+      const workOrderRef = doc(db, 'workOrders', data.workOrderId);
+
+      try {
+          await runTransaction(db, async (transaction) => {
+              const workOrderDoc = await transaction.get(workOrderRef);
+              if (!workOrderDoc.exists()) throw new Error("Work order not found!");
+
+              const machine = machines.find(m => m.name === data.machine);
+              if (!machine) throw new Error("Machine not found!");
+              const department = departments.find(d => d.name === machine.department);
+              if (!department) throw new Error("Department not found!");
+              const hat = hats.find(h => h.name === department.hat);
+              if (!hat) throw new Error("Hat not found!");
+
+              const now = new Date();
+              const newEntryData: Omit<ProductionEntry, 'id'> = {
+                  ...data,
+                  timestamp: now.toLocaleString('tr-TR'),
+                  queryTimestamp: now.toISOString(),
+                  operator: currentUser.name,
+                  department: department.name,
+                  hat: hat.name,
+                  category: hat.category,
+              };
+              const newEntryRef = doc(collection(db, 'productionEntries'));
+              transaction.set(newEntryRef, newEntryData);
+
+              const allEntriesSnapshot = await getDocs(query(collection(db, 'productionEntries'), where('workOrderId', '==', data.workOrderId)));
+              const allEntriesForOrder = allEntriesSnapshot.docs.map(doc => doc.data() as ProductionEntry);
+              allEntriesForOrder.push(newEntryData);
+
+              const producedByDept: Record<string, number> = {};
+              const scrapByDept: Record<string, number> = {};
+              const salvagedByDept: Record<string, number> = {};
+
+              allEntriesForOrder.forEach(entry => {
+                  const entryMachine = machines.find(m => m.name === entry.machine);
+                  if (!entryMachine) return;
+                  const deptName = entry.department;
+                  producedByDept[deptName] = producedByDept[deptName] || 0;
+                  scrapByDept[deptName] = scrapByDept[deptName] || 0;
+                  salvagedByDept[deptName] = salvagedByDept[deptName] || 0;
+
+                  for (const def of entryMachine.metricDefinitions) {
+                      const value = Number(entry.metrics[def.name]) || 0;
+                      if (['primary', 'secondary', 'Toplam'].includes(def.role)) producedByDept[deptName] += value;
+                      else if (['scrap', 'secondary_scrap'].includes(def.role)) scrapByDept[deptName] += value;
+                      else if (def.role === 'salvage') salvagedByDept[deptName] += value;
+                  }
+              });
+
+              const totalProduced = Object.values(producedByDept).reduce((a, b) => a + b, 0);
+              const totalScrap = Object.values(scrapByDept).reduce((a, b) => a + b, 0);
+              const totalSalvaged = Object.values(salvagedByDept).reduce((a, b) => a + b, 0);
+
+              let workOrderData = workOrderDoc.data() as WorkOrder;
+              let newStatus = workOrderData.status;
+              if (newStatus === 'Bekliyor' && (totalProduced + totalSalvaged) > 0) newStatus = 'Devam Ediyor';
+              if (newStatus !== 'Tamamlandı' && workOrderData.target > 0 && (totalProduced + totalSalvaged) >= workOrderData.target) newStatus = 'Tamamlandı';
+              
+              const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
+              const departmentHourlyCapacities = calculateDepartmentCapacities(workOrderData.hat, machines, departments, openMalfunctions);
+              
+              const workOrderUpdates: Partial<WorkOrder> = {
+                  produced: totalProduced,
+                  scrap: totalScrap,
+                  status: newStatus,
+                  producedByDepartment: producedByDept,
+                  scrapByDepartment: scrapByDept,
+                  salvagedByDepartment: salvagedByDept,
+                  departmentHourlyCapacities,
+              };
+              workOrderUpdates.estimatedCompletionDate = calculateEstimatedCompletionDate({ ...workOrderData, ...workOrderUpdates } as WorkOrder);
+              
+              transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
+          });
+          
+          await fetchWorkOrders();
+          await fetchRecentProductionEntries({});
+      } catch (e) {
+          console.error("Transaction failed during add production entry: ", e);
+          // Optionally refetch data to revert local state to a consistent one
+          await fetchWorkOrders();
+      }
+  }, [state, fetchWorkOrders, fetchRecentProductionEntries]);
+
+  const updateProductionEntry = React.useCallback(async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {
+      console.warn("Updating production entries is a complex operation and has been simplified. Full accuracy not guaranteed on edit.");
+      await updateItem('productionEntries', entryId, updatedData);
+      await fetchRecentProductionEntries({});
+      await fetchWorkOrders();
+  }, [fetchRecentProductionEntries, fetchWorkOrders]);
+
+  const deleteProductionEntry = React.useCallback(async (entryId: string) => {
+      const entryToDeleteDoc = await getDoc(doc(db, 'productionEntries', entryId));
+      if (!entryToDeleteDoc.exists()) return;
+      const entryToDelete = entryToDeleteDoc.data() as ProductionEntry;
+      const workOrderId = entryToDelete.workOrderId;
+      if (!workOrderId) {
+          await deleteItem('productionEntries', entryId);
+          await fetchRecentProductionEntries({});
+          return;
+      }
+
+      const workOrderRef = doc(db, 'workOrders', workOrderId);
+      const { machines, malfunctions, departments } = state;
+
+      try {
+          await runTransaction(db, async (transaction) => {
+              const workOrderDoc = await transaction.get(workOrderRef);
+              if (!workOrderDoc.exists()) return;
+
+              transaction.delete(doc(db, 'productionEntries', entryId));
+              
+              const allEntriesSnapshot = await getDocs(query(collection(db, 'productionEntries'), where('workOrderId', '==', workOrderId)));
+              const remainingEntries = allEntriesSnapshot.docs
+                  .filter(d => d.id !== entryId)
+                  .map(d => d.data() as ProductionEntry);
+
+              const producedByDept: Record<string, number> = {};
+              const scrapByDept: Record<string, number> = {};
+              const salvagedByDept: Record<string, number> = {};
+
+              remainingEntries.forEach(entry => {
+                  const entryMachine = machines.find(m => m.name === entry.machine);
+                  if (!entryMachine) return;
+                  const deptName = entry.department;
+                  producedByDept[deptName] = producedByDept[deptName] || 0;
+                  scrapByDept[deptName] = scrapByDept[deptName] || 0;
+                  salvagedByDept[deptName] = salvagedByDept[deptName] || 0;
+
+                  for (const def of entryMachine.metricDefinitions) {
+                      const value = Number(entry.metrics[def.name]) || 0;
+                      if (['primary', 'secondary', 'Toplam'].includes(def.role)) producedByDept[deptName] += value;
+                      else if (['scrap', 'secondary_scrap'].includes(def.role)) scrapByDept[deptName] += value;
+                      else if (def.role === 'salvage') salvagedByDept[deptName] += value;
+                  }
+              });
+              
+              const totalProduced = Object.values(producedByDept).reduce((a, b) => a + b, 0);
+              const totalScrap = Object.values(scrapByDept).reduce((a, b) => a + b, 0);
+              const totalSalvaged = Object.values(salvagedByDept).reduce((a, b) => a + b, 0);
+
+              let workOrderData = workOrderDoc.data() as WorkOrder;
+              let newStatus = workOrderData.status;
+              if (newStatus !== 'Tamamlandı' && workOrderData.target > 0 && (totalProduced + totalSalvaged) >= workOrderData.target) newStatus = 'Tamamlandı';
+              else if (newStatus === 'Tamamlandı' && workOrderData.target > 0 && (totalProduced + totalSalvaged) < workOrderData.target) newStatus = 'Devam Ediyor';
+              else if (newStatus === 'Devam Ediyor' && (totalProduced + totalSalvaged) === 0) newStatus = 'Bekliyor';
+              
+              const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
+              const departmentHourlyCapacities = calculateDepartmentCapacities(workOrderData.hat, machines, departments, openMalfunctions);
+              
+              const workOrderUpdates: Partial<WorkOrder> = {
+                  produced: totalProduced,
+                  scrap: totalScrap,
+                  status: newStatus,
+                  producedByDepartment: producedByDept,
+                  scrapByDepartment: scrapByDept,
+                  salvagedByDepartment: salvagedByDept,
+                  departmentHourlyCapacities,
+              };
+              workOrderUpdates.estimatedCompletionDate = calculateEstimatedCompletionDate({ ...workOrderData, ...workOrderUpdates } as WorkOrder);
+              
+              transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
+          });
+          await fetchWorkOrders();
+          await fetchRecentProductionEntries({});
+      } catch (e) {
+          console.error("Transaction failed during delete entry: ", e);
+          await fetchWorkOrders();
+      }
+  }, [state, fetchWorkOrders, fetchRecentProductionEntries]);
+
+  const addMachine = React.useCallback(async (data: Omit<Machine, 'id' | 'status'>) => {
+    if (!hasPermission('manage_machines')) return;
+    const newMachineData = {
+      name: data.name,
+      department: data.department,
+      metricDefinitions: data.metricDefinitions,
+      hourlyCapacity: data.hourlyCapacity,
+      status: 'Aktif' as const,
+    };
+    const newMachineFromDb = await addItem<Machine>('machines', newMachineData);
+
+    setState(prev => ({ ...prev, machines: [newMachineFromDb, ...prev.machines]}));
+  }, [hasPermission]);
+  
+  const updateMachine = React.useCallback(async (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => {
+    if (!hasPermission('manage_machines')) return;
+    await updateItem('machines', machineId, updates);
+    setState(prev => ({ ...prev, machines: prev.machines.map(m => m.id === machineId ? { ...m, ...updates } as Machine : m) }));
+  }, [hasPermission]);
+
+  const deleteMachine = React.useCallback(async (machineId: string): Promise<{ success: boolean; error?: string }> => {
+      if (!hasPermission('manage_machines')) return { success: false, error: "Yetkiniz yok." };
+      try {
+          await deleteItem('machines', machineId);
+          setState(prev => ({ ...prev, machines: prev.machines.filter(m => m.id !== machineId) }));
+          return { success: true };
+      } catch (error: any) {
+          return { success: false, error: "Makine silinirken bir hata oluştu." };
+      }
+  }, [hasPermission]);
+
+  const copyMachine = React.useCallback(async (originalMachineId: string, newMachineName: string): Promise<{ success: boolean; error?: string }> => {
+      if (!hasPermission('manage_machines')) return { success: false, error: "Yetkiniz yok." };
+      if (state.machines.some(m => m.name.toLowerCase() === newMachineName.toLowerCase())) {
+          return { success: false, error: "Bu makine adı zaten mevcut." };
+      }
+
+      const originalMachine = state.machines.find(m => m.id === originalMachineId);
+      if (!originalMachine) {
+          return { success: false, error: "Kopyalanacak orijinal makine bulunamadı." };
+      }
+
+      const newMachineData: Omit<Machine, 'id'> = {
+          name: newMachineName,
+          department: originalMachine.department,
+          metricDefinitions: originalMachine.metricDefinitions || [],
+          hourlyCapacity: originalMachine.hourlyCapacity,
+          status: 'Aktif',
       };
-      const newDowntime = await addItem<Downtime>('downtimes', newDowntimeData);
-      setState(prev => ({
-        ...prev,
-        downtimes: [newDowntime, ...prev.downtimes].sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime()),
-      }));
-    };
 
-    const updateDowntimeStatus = async (id: string, status: 'Açık' | 'Kapalı') => {
-      if (!hasPermission('manage_downtime')) return;
-      const updates = { status, closeDate: status === 'Kapalı' ? new Date().toLocaleString('tr-TR') : null };
-      await updateItem('downtimes', id, updates);
-      setState(prev => ({
-          ...prev,
-          downtimes: prev.downtimes.map(d => d.id === id ? { ...d, ...updates } : d),
-      }));
-    };
-  
-    const deleteDowntime = async (downtimeId: string) => {
-        if (!hasPermission('manage_downtime')) return;
-        await deleteItem('downtimes', downtimeId);
-        setState(prev => ({
-          ...prev,
-          downtimes: prev.downtimes.filter(d => d.id !== downtimeId),
-        }));
-    };
-    
-    const addWorkOrder = async (data: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status' | 'producedByDepartment' | 'scrapByDepartment' | 'salvagedByDepartment' | 'hatHourlyCapacity' | 'departmentHourlyCapacities' | 'estimatedCompletionDate'>) => {
-        if (!hasPermission('manage_work_orders')) return;
-      
-        const { machines, departments, malfunctions } = state;
-        const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
-        const departmentHourlyCapacities = calculateDepartmentCapacities(data.hat, machines, departments, openMalfunctions);
+      try {
+          const newMachineWithId = await addItem<Machine>('machines', newMachineData);
+          
+          setState(prev => ({
+              ...prev,
+              machines: [newMachineWithId, ...prev.machines]
+          }));
+          
+          return { success: true };
+      } catch (error: any) {
+          console.error("Error copying machine:", error);
+          return { success: false, error: "Makine kopyalanırken bir hata oluştu." };
+      }
+  }, [hasPermission, state.machines]);
 
-        const newOrderData: Omit<WorkOrder, 'id'> = {
-            ...data,
-            produced: 0,
-            scrap: 0,
-            status: 'Bekliyor' as 'Bekliyor',
-            producedByDepartment: {},
-            scrapByDepartment: {},
-            salvagedByDepartment: {},
-            departmentHourlyCapacities,
+  const addUser = React.useCallback(async (data: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => {
+    if (!hasPermission('manage_users')) return { success: false, error: "Yetkiniz yok." };
+    const { email, password_DO_NOT_USE_IN_REAL_APP, name, role } = data;
+    try {
+        const emailTrimmed = email.trim();
+        const userCredential = await createUserWithEmailAndPassword(auth, emailTrimmed, password_DO_NOT_USE_IN_REAL_APP);
+        const newUserProfileData: Omit<User, 'id'> = {
+            name,
+            email: emailTrimmed,
+            role,
+            avatar: "https://placehold.co/40x40.png",
+            fallback: name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
+            lastLogin: new Date().toLocaleString('tr-TR'),
+            assignedMachines: [],
         };
-        const finalOrder: Omit<WorkOrder, 'id'> = {
-            ...newOrderData,
-            status: newOrderData.status || 'Bekliyor', // Ensure status is always defined
-            estimatedCompletionDate: calculateEstimatedCompletionDate(newOrderData as WorkOrder),
-        };
-        const cleanData = removeUndefinedFields(finalOrder);
-        const newOrder = await addItem<WorkOrder>('workOrders', cleanData as Omit<WorkOrder, 'id'>);
-        setState(prev => ({ ...prev, workOrders: [newOrder, ...prev.workOrders] }));
-    };
-    
-    const updateWorkOrder = async (orderId: string, updates: Partial<WorkOrder>) => {
-        if (!hasPermission('manage_work_orders')) return;
-
-        const { machines, departments, malfunctions } = state;
-        const currentOrder = state.workOrders.find(wo => wo.id === orderId);
-        if (!currentOrder) return;
+        await createUserProfile(userCredential.user.uid, newUserProfileData);
         
-        let fullUpdatedOrder = { ...currentOrder, ...updates };
-        const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
-
-        // Recalculate capacities including the check for active machines
-        fullUpdatedOrder.departmentHourlyCapacities = calculateDepartmentCapacities(fullUpdatedOrder.hat, machines, departments, openMalfunctions);
+        const userToAdd: User = { id: userCredential.user.uid, ...newUserProfileData };
+        setState(prev => ({ ...prev, users: [...prev.users, userToAdd]}));
         
-        // Recalculate estimated completion date
-        fullUpdatedOrder.estimatedCompletionDate = calculateEstimatedCompletionDate(fullUpdatedOrder);
-        
-        const cleanUpdates = removeUndefinedFields(fullUpdatedOrder);
-        
-        await updateItem('workOrders', orderId, cleanUpdates);
-        setState(prev => ({
-             ...prev,
-             workOrders: prev.workOrders.map(o => o.id === orderId ? { ...o, ...cleanUpdates } as WorkOrder : o)
-        }));
+        return { success: true };
+    } catch (error: any) {
+        console.error("Firebase user creation error:", error.code);
+        let message = "Kullanıcı oluşturulurken bir hata oluştu.";
+        if (error.code === 'auth/email-already-in-use') {
+            message = "Bu e-posta adresi zaten kullanımda.";
+        } else if (error.code === 'auth/weak-password') {
+            message = "Şifre en az 6 karakter olmalıdır.";
+        } else if (error.code === 'auth/invalid-email') {
+            message = "Geçersiz e-posta adresi.";
+        }
+        return { success: false, error: message };
     }
+  }, [hasPermission]);
   
-    const updateWorkOrderStatus = async (orderId: string, status: WorkOrder['status'], closeNotes?: string) => {
-        if (!hasPermission('manage_work_orders') || !orderId) return;
-        
-        const updates: Partial<WorkOrder> = { status, closeNotes: closeNotes || "" };
-        
-        await updateItem('workOrders', orderId, updates);
-        setState(prev => ({ ...prev, workOrders: prev.workOrders.map(o => o.id === orderId ? { ...o, ...updates } as WorkOrder : o) }));
+  const updateUser = React.useCallback(async (uid: string, updatedData: { name: string; role: User['role'] }) => {
+    if (!hasPermission('manage_users')) return;
+    const updates: Partial<User> = {
+      ...updatedData,
+      fallback: updatedData.name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
     };
 
-    const deleteWorkOrder = async (orderId: string): Promise<{ success: boolean; error?: string }> => {
-        if (!hasPermission('manage_work_orders')) return { success: false, error: "Yetkiniz yok." };
-        const q = query(collection(db, 'productionEntries'), where('workOrderId', '==', orderId), limit(1));
-        const snapshot = await getDocs(q);
-        if (!snapshot.empty) {
-            return { success: false, error: "Bu iş emrine ait üretim verileri bulunduğu için silinemez." };
-        }
-
-        try {
-            await deleteItem('workOrders', orderId);
-            setState(prev => ({
-                ...prev,
-                workOrders: prev.workOrders.filter(wo => wo.id !== orderId),
-            }));
-            return { success: true };
-        } catch (error: any) {
-            console.error("Error deleting work order:", error);
-            return { success: false, error: "İş emri silinirken bir hata oluştu." };
-        }
-    };
+    if (updatedData.role === 'Admin') {
+        updates.assignedMachines = [];
+    }
     
-    const addProductionEntry = async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => {
-        const { machines, departments, hats, currentUser, malfunctions } = state;
-        if (!currentUser || !data.workOrderId) return;
-
-        const workOrderRef = doc(db, 'workOrders', data.workOrderId);
-
-        try {
-            await runTransaction(db, async (transaction) => {
-                const workOrderDoc = await transaction.get(workOrderRef);
-                if (!workOrderDoc.exists()) throw new Error("Work order not found!");
-
-                const machine = machines.find(m => m.name === data.machine);
-                if (!machine) throw new Error("Machine not found!");
-                const department = departments.find(d => d.name === machine.department);
-                if (!department) throw new Error("Department not found!");
-                const hat = hats.find(h => h.name === department.hat);
-                if (!hat) throw new Error("Hat not found!");
-
-                const now = new Date();
-                const newEntryData: Omit<ProductionEntry, 'id'> = {
-                    ...data,
-                    timestamp: now.toLocaleString('tr-TR'),
-                    queryTimestamp: now.toISOString(),
-                    operator: currentUser.name,
-                    department: department.name,
-                    hat: hat.name,
-                    category: hat.category,
-                };
-                const newEntryRef = doc(collection(db, 'productionEntries'));
-                transaction.set(newEntryRef, newEntryData);
-
-                const allEntriesSnapshot = await getDocs(query(collection(db, 'productionEntries'), where('workOrderId', '==', data.workOrderId)));
-                const allEntriesForOrder = allEntriesSnapshot.docs.map(doc => doc.data() as ProductionEntry);
-                allEntriesForOrder.push(newEntryData);
-
-                const producedByDept: Record<string, number> = {};
-                const scrapByDept: Record<string, number> = {};
-                const salvagedByDept: Record<string, number> = {};
-
-                allEntriesForOrder.forEach(entry => {
-                    const entryMachine = machines.find(m => m.name === entry.machine);
-                    if (!entryMachine) return;
-                    const deptName = entry.department;
-                    producedByDept[deptName] = producedByDept[deptName] || 0;
-                    scrapByDept[deptName] = scrapByDept[deptName] || 0;
-                    salvagedByDept[deptName] = salvagedByDept[deptName] || 0;
-
-                    for (const def of entryMachine.metricDefinitions) {
-                        const value = Number(entry.metrics[def.name]) || 0;
-                        if (['primary', 'secondary', 'Toplam'].includes(def.role)) producedByDept[deptName] += value;
-                        else if (['scrap', 'secondary_scrap'].includes(def.role)) scrapByDept[deptName] += value;
-                        else if (def.role === 'salvage') salvagedByDept[deptName] += value;
-                    }
-                });
-
-                const totalProduced = Object.values(producedByDept).reduce((a, b) => a + b, 0);
-                const totalScrap = Object.values(scrapByDept).reduce((a, b) => a + b, 0);
-                const totalSalvaged = Object.values(salvagedByDept).reduce((a, b) => a + b, 0);
-
-                let workOrderData = workOrderDoc.data() as WorkOrder;
-                let newStatus = workOrderData.status;
-                if (newStatus === 'Bekliyor' && (totalProduced + totalSalvaged) > 0) newStatus = 'Devam Ediyor';
-                if (newStatus !== 'Tamamlandı' && workOrderData.target > 0 && (totalProduced + totalSalvaged) >= workOrderData.target) newStatus = 'Tamamlandı';
-                
-                const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
-                const departmentHourlyCapacities = calculateDepartmentCapacities(workOrderData.hat, machines, departments, openMalfunctions);
-                
-                const workOrderUpdates: Partial<WorkOrder> = {
-                    produced: totalProduced,
-                    scrap: totalScrap,
-                    status: newStatus,
-                    producedByDepartment: producedByDept,
-                    scrapByDepartment: scrapByDept,
-                    salvagedByDepartment: salvagedByDept,
-                    departmentHourlyCapacities,
-                };
-                workOrderUpdates.estimatedCompletionDate = calculateEstimatedCompletionDate({ ...workOrderData, ...workOrderUpdates } as WorkOrder);
-                
-                transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
-            });
-            
-            await fetchWorkOrders();
-            await fetchRecentProductionEntries({});
-        } catch (e) {
-            console.error("Transaction failed during add production entry: ", e);
-            // Optionally refetch data to revert local state to a consistent one
-            await fetchWorkOrders();
-        }
-    };
-  
-    const updateProductionEntry = async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {
-        console.warn("Updating production entries is a complex operation and has been simplified. Full accuracy not guaranteed on edit.");
-        await updateItem('productionEntries', entryId, updatedData);
-        await fetchRecentProductionEntries({});
-        await fetchWorkOrders();
-    };
-
-    const deleteProductionEntry = async (entryId: string) => {
-        const entryToDeleteDoc = await getDoc(doc(db, 'productionEntries', entryId));
-        if (!entryToDeleteDoc.exists()) return;
-        const entryToDelete = entryToDeleteDoc.data() as ProductionEntry;
-        const workOrderId = entryToDelete.workOrderId;
-        if (!workOrderId) {
-            await deleteItem('productionEntries', entryId);
-            await fetchRecentProductionEntries({});
-            return;
-        }
-
-        const workOrderRef = doc(db, 'workOrders', workOrderId);
-        const { machines, malfunctions, departments } = state;
-
-        try {
-            await runTransaction(db, async (transaction) => {
-                const workOrderDoc = await transaction.get(workOrderRef);
-                if (!workOrderDoc.exists()) return;
-
-                transaction.delete(doc(db, 'productionEntries', entryId));
-                
-                const allEntriesSnapshot = await getDocs(query(collection(db, 'productionEntries'), where('workOrderId', '==', workOrderId)));
-                const remainingEntries = allEntriesSnapshot.docs
-                    .filter(d => d.id !== entryId)
-                    .map(d => d.data() as ProductionEntry);
-
-                const producedByDept: Record<string, number> = {};
-                const scrapByDept: Record<string, number> = {};
-                const salvagedByDept: Record<string, number> = {};
-
-                remainingEntries.forEach(entry => {
-                    const entryMachine = machines.find(m => m.name === entry.machine);
-                    if (!entryMachine) return;
-                    const deptName = entry.department;
-                    producedByDept[deptName] = producedByDept[deptName] || 0;
-                    scrapByDept[deptName] = scrapByDept[deptName] || 0;
-                    salvagedByDept[deptName] = salvagedByDept[deptName] || 0;
-
-                    for (const def of entryMachine.metricDefinitions) {
-                        const value = Number(entry.metrics[def.name]) || 0;
-                        if (['primary', 'secondary', 'Toplam'].includes(def.role)) producedByDept[deptName] += value;
-                        else if (['scrap', 'secondary_scrap'].includes(def.role)) scrapByDept[deptName] += value;
-                        else if (def.role === 'salvage') salvagedByDept[deptName] += value;
-                    }
-                });
-                
-                const totalProduced = Object.values(producedByDept).reduce((a, b) => a + b, 0);
-                const totalScrap = Object.values(scrapByDept).reduce((a, b) => a + b, 0);
-                const totalSalvaged = Object.values(salvagedByDept).reduce((a, b) => a + b, 0);
-
-                let workOrderData = workOrderDoc.data() as WorkOrder;
-                let newStatus = workOrderData.status;
-                if (newStatus !== 'Tamamlandı' && workOrderData.target > 0 && (totalProduced + totalSalvaged) >= workOrderData.target) newStatus = 'Tamamlandı';
-                else if (newStatus === 'Tamamlandı' && workOrderData.target > 0 && (totalProduced + totalSalvaged) < workOrderData.target) newStatus = 'Devam Ediyor';
-                else if (newStatus === 'Devam Ediyor' && (totalProduced + totalSalvaged) === 0) newStatus = 'Bekliyor';
-                
-                const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
-                const departmentHourlyCapacities = calculateDepartmentCapacities(workOrderData.hat, machines, departments, openMalfunctions);
-                
-                const workOrderUpdates: Partial<WorkOrder> = {
-                    produced: totalProduced,
-                    scrap: totalScrap,
-                    status: newStatus,
-                    producedByDepartment: producedByDept,
-                    scrapByDepartment: scrapByDept,
-                    salvagedByDepartment: salvagedByDept,
-                    departmentHourlyCapacities,
-                };
-                workOrderUpdates.estimatedCompletionDate = calculateEstimatedCompletionDate({ ...workOrderData, ...workOrderUpdates } as WorkOrder);
-                
-                transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
-            });
-            await fetchWorkOrders();
-            await fetchRecentProductionEntries({});
-        } catch (e) {
-            console.error("Transaction failed during delete entry: ", e);
-            await fetchWorkOrders();
-        }
-    };
-  
-    const addMachine = async (data: Omit<Machine, 'id' | 'status'>) => {
-      if (!hasPermission('manage_machines')) return;
-      const newMachineData = {
-        name: data.name,
-        department: data.department,
-        metricDefinitions: data.metricDefinitions,
-        hourlyCapacity: data.hourlyCapacity,
-        status: 'Aktif' as const,
-      };
-      const newMachineFromDb = await addItem<Machine>('machines', newMachineData);
-  
-      setState(prev => ({ ...prev, machines: [newMachineFromDb, ...prev.machines]}));
-    };
-    
-    const updateMachine = async (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => {
-      if (!hasPermission('manage_machines')) return;
-      await updateItem('machines', machineId, updates);
-      setState(prev => ({ ...prev, machines: prev.machines.map(m => m.id === machineId ? { ...m, ...updates } as Machine : m) }));
-    };
-  
-    const deleteMachine = async (machineId: string): Promise<{ success: boolean; error?: string }> => {
-        if (!hasPermission('manage_machines')) return { success: false, error: "Yetkiniz yok." };
-        try {
-            await deleteItem('machines', machineId);
-            setState(prev => ({ ...prev, machines: prev.machines.filter(m => m.id !== machineId) }));
-            return { success: true };
-        } catch (error: any) {
-            return { success: false, error: "Makine silinirken bir hata oluştu." };
-        }
-    };
-
-    const copyMachine = async (originalMachineId: string, newMachineName: string): Promise<{ success: boolean; error?: string }> => {
-        if (!hasPermission('manage_machines')) return { success: false, error: "Yetkiniz yok." };
-        if (state.machines.some(m => m.name.toLowerCase() === newMachineName.toLowerCase())) {
-            return { success: false, error: "Bu makine adı zaten mevcut." };
-        }
-
-        const originalMachine = state.machines.find(m => m.id === originalMachineId);
-        if (!originalMachine) {
-            return { success: false, error: "Kopyalanacak orijinal makine bulunamadı." };
-        }
-
-        const newMachineData: Omit<Machine, 'id'> = {
-            name: newMachineName,
-            department: originalMachine.department,
-            metricDefinitions: originalMachine.metricDefinitions || [],
-            hourlyCapacity: originalMachine.hourlyCapacity,
-            status: 'Aktif',
-        };
-
-        try {
-            const newMachineWithId = await addItem<Machine>('machines', newMachineData);
-            
-            setState(prev => ({
-                ...prev,
-                machines: [newMachineWithId, ...prev.machines]
-            }));
-            
-            return { success: true };
-        } catch (error: any) {
-            console.error("Error copying machine:", error);
-            return { success: false, error: "Makine kopyalanırken bir hata oluştu." };
-        }
-    };
-  
-    const addUser = async (data: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => {
-      if (!hasPermission('manage_users')) return { success: false, error: "Yetkiniz yok." };
-      const { email, password_DO_NOT_USE_IN_REAL_APP, name, role } = data;
-      try {
-          const emailTrimmed = email.trim();
-          const userCredential = await createUserWithEmailAndPassword(auth, emailTrimmed, password_DO_NOT_USE_IN_REAL_APP);
-          const newUserProfileData: Omit<User, 'id'> = {
-              name,
-              email: emailTrimmed,
-              role,
-              avatar: "https://placehold.co/40x40.png",
-              fallback: name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
-              lastLogin: new Date().toLocaleString('tr-TR'),
-              assignedMachines: [],
-          };
-          await createUserProfile(userCredential.user.uid, newUserProfileData);
-          
-          const userToAdd: User = { id: userCredential.user.uid, ...newUserProfileData };
-          setState(prev => ({ ...prev, users: [...prev.users, userToAdd]}));
-          
-          return { success: true };
-      } catch (error: any) {
-          console.error("Firebase user creation error:", error.code);
-          let message = "Kullanıcı oluşturulurken bir hata oluştu.";
-          if (error.code === 'auth/email-already-in-use') {
-              message = "Bu e-posta adresi zaten kullanımda.";
-          } else if (error.code === 'auth/weak-password') {
-              message = "Şifre en az 6 karakter olmalıdır.";
-          } else if (error.code === 'auth/invalid-email') {
-              message = "Geçersiz e-posta adresi.";
-          }
-          return { success: false, error: message };
-      }
-    };
-    
-    const updateUser = async (uid: string, updatedData: { name: string; role: User['role'] }) => {
-      if (!hasPermission('manage_users')) return;
-      const updates: Partial<User> = {
-        ...updatedData,
-        fallback: updatedData.name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
-      };
-  
-      if (updatedData.role === 'Admin') {
-          updates.assignedMachines = [];
-      }
-      
-      await updateItem('users', uid, updates);
-      setState(prev => ({
-          ...prev,
-          users: prev.users.map(u => u.id === uid ? { ...u, ...updates } as User : u),
-          ...(prev.currentUser?.id === uid && { currentUser: { ...prev.currentUser, ...updates} as User })
-      }));
-    };
-    
-    const updatePassword = async (newPassword: string) => {
-      const user = auth.currentUser;
-      if (!user) return { success: false, error: "Önce giriş yapmalısınız." };
-      try {
-          await firebaseUpdatePassword(user, newPassword);
-          return { success: true };
-      } catch (error: any) {
-          console.error("Firebase password update error:", error.code);
-          let message = "Şifre güncellenirken bir hata oluştu.";
-          if (error.code === 'auth/weak-password') {
-              message = "Şifre en az 6 karakter olmalıdır.";
-          } else if (error.code === 'auth/requires-recent-login') {
-              message = "Bu hassas bir işlemdir. Lütfen tekrar giriş yapıp deneyin.";
-          }
-          return { success: false, error: message };
-      }
-    };
-  
-    const updateUserMachineAuth = async (userId: string, assignedMachines: string[]) => {
-        if (!hasPermission('manage_users')) return;
-        await updateItem('users', userId, { assignedMachines });
-        setState(prev => ({ ...prev, users: prev.users.map(u => u.id === userId ? { ...u, assignedMachines } : u) }));
-    };
-
-    const updateRolePermissions = async (roleId: string, permissions: Role['permissions']) => {
-      if (!hasPermission('manage_roles') || roleId === 'Admin') return;
-      await updateItem('roles', roleId, { permissions });
-      setState(prev => ({
+    await updateItem('users', uid, updates);
+    setState(prev => ({
         ...prev,
-        roles: prev.roles.map(r => r.id === roleId ? { ...r, permissions } : r)
-      }));
-    };
-    
-    const addCategory = async (data: Omit<Category, 'id'>) => {
-      if (!hasPermission('manage_hierarchy')) return;
-      const newCategory = await addItem<Category>('categories', data);
-      setState(prev => ({ ...prev, categories: [...prev.categories, newCategory].sort((a, b) => a.name.localeCompare(b.name)) }));
-    };
+        users: prev.users.map(u => u.id === uid ? { ...u, ...updates } as User : u),
+        ...(prev.currentUser?.id === uid && { currentUser: { ...prev.currentUser, ...updates} as User })
+    }));
+  }, [hasPermission]);
   
-    const deleteCategory = async (categoryId: string) => {
-        if (!hasPermission('manage_hierarchy')) return { success: false, error: "Yetkiniz yok." };
-        const categoryToDelete = state.categories.find(c => c.id === categoryId);
-        if (!categoryToDelete) return { success: false, error: "Kategori bulunamadı." };
-
-        const hatsInCategory = state.hats.filter(h => h.category === categoryToDelete.name);
-        if (hatsInCategory.length > 0) {
-            const departmentsInHats = state.departments.filter(d => hatsInCategory.some(h => h.name === d.hat));
-            if (departmentsInHats.length > 0) {
-                const machinesInDepartments = state.machines.filter(m => departmentsInHats.some(d => d.name === m.department));
-                if (machinesInDepartments.length > 0) {
-                    return { success: false, error: "Bu kategoriye bağlı makineler bulunduğu için silinemez." };
-                }
-            }
-        }
-        
-        const batch = writeBatch(db);
-        batch.delete(doc(db, 'categories', categoryId));
-        hatsInCategory.forEach(hat => batch.delete(doc(db, 'hats', hat.id)));
-        
-        await batch.commit();
-
-        setState(prev => ({ 
-            ...prev, 
-            categories: prev.categories.filter(c => c.id !== categoryId),
-            hats: prev.hats.filter(h => h.category !== categoryToDelete.name),
-        }));
+  const updatePassword = React.useCallback(async (newPassword: string) => {
+    const user = auth.currentUser;
+    if (!user) return { success: false, error: "Önce giriş yapmalısınız." };
+    try {
+        await firebaseUpdatePassword(user, newPassword);
         return { success: true };
-    };
-
-    const addHat = async (data: Omit<Hat, 'id'>) => {
-      if (!hasPermission('manage_hierarchy')) return;
-      const newHat = await addItem<Hat>('hats', data);
-      setState(prev => ({ ...prev, hats: [...prev.hats, newHat].sort((a,b) => a.name.localeCompare(b.name)) }));
-    };
-  
-    const deleteHat = async (hatId: string) => {
-        if (!hasPermission('manage_hierarchy')) return { success: false, error: "Yetkiniz yok." };
-        const hatToDelete = state.hats.find(h => h.id === hatId);
-        if (hatToDelete) {
-            const deptsInHat = state.departments.filter(d => d.hat === hatToDelete.name);
-            if (deptsInHat.length > 0) {
-                const machinesInDepts = state.machines.filter(m => deptsInHat.some(d => d.name === m.department));
-                if (machinesInDepts.length > 0) {
-                    return { success: false, error: "Bu hatta bağlı makineler bulunduğu için silinemez." };
-                }
-            }
-             const batch = writeBatch(db);
-             batch.delete(doc(db, 'hats', hatId));
-             deptsInHat.forEach(dept => batch.delete(doc(db, 'departments', dept.id)));
-             await batch.commit();
-
-             setState(prev => ({
-                ...prev,
-                hats: prev.hats.filter(h => h.id !== hatId),
-                departments: prev.departments.filter(d => d.hat !== hatToDelete.name)
-             }));
-             return { success: true };
+    } catch (error: any) {
+        console.error("Firebase password update error:", error.code);
+        let message = "Şifre güncellenirken bir hata oluştu.";
+        if (error.code === 'auth/weak-password') {
+            message = "Şifre en az 6 karakter olmalıdır.";
+        } else if (error.code === 'auth/requires-recent-login') {
+            message = "Bu hassas bir işlemdir. Lütfen tekrar giriş yapıp deneyin.";
         }
-        return { success: false, error: "Hat bulunamadı." };
-    };
+        return { success: false, error: message };
+    }
+  }, []);
+
+  const updateUserMachineAuth = React.useCallback(async (userId: string, assignedMachines: string[]) => {
+      if (!hasPermission('manage_users')) return;
+      await updateItem('users', userId, { assignedMachines });
+      setState(prev => ({ ...prev, users: prev.users.map(u => u.id === userId ? { ...u, assignedMachines } : u) }));
+  }, [hasPermission]);
+
+  const updateRolePermissions = React.useCallback(async (roleId: string, permissions: Role['permissions']) => {
+    if (!hasPermission('manage_roles') || roleId === 'Admin') return;
+    await updateItem('roles', roleId, { permissions });
+    setState(prev => ({
+      ...prev,
+      roles: prev.roles.map(r => r.id === roleId ? { ...r, permissions } : r)
+    }));
+  }, [hasPermission]);
   
-    const addDepartment = async (data: Omit<Department, 'id'>) => {
-      if (!hasPermission('manage_hierarchy')) return;
-      const newDepartment = await addItem<Department>('departments', data);
-      setState(prev => ({ ...prev, departments: [...prev.departments, newDepartment]}));
-    };
-    
-    const updateDepartmentOrder = async (departments: Department[]) => {
-      if (!hasPermission('manage_hierarchy')) return;
-      const batch = writeBatch(db);
-      departments.forEach((dept, index) => {
-        const deptRef = doc(db, 'departments', dept.id);
-        batch.update(deptRef, { sortOrder: index });
-      });
-      await batch.commit();
+  const addCategory = React.useCallback(async (data: Omit<Category, 'id'>) => {
+    if (!hasPermission('manage_hierarchy')) return;
+    const newCategory = await addItem<Category>('categories', data);
+    setState(prev => ({ ...prev, categories: [...prev.categories, newCategory].sort((a, b) => a.name.localeCompare(b.name)) }));
+  }, [hasPermission]);
+
+  const deleteCategory = React.useCallback(async (categoryId: string) => {
+      if (!hasPermission('manage_hierarchy')) return { success: false, error: "Yetkiniz yok." };
+      const categoryToDelete = state.categories.find(c => c.id === categoryId);
+      if (!categoryToDelete) return { success: false, error: "Kategori bulunamadı." };
+
+      const hatsInCategory = state.hats.filter(h => h.category === categoryToDelete.name);
+      if (hatsInCategory.length > 0) {
+          const departmentsInHats = state.departments.filter(d => hatsInCategory.some(h => h.name === d.hat));
+          if (departmentsInHats.length > 0) {
+              const machinesInDepartments = state.machines.filter(m => departmentsInHats.some(d => d.name === m.department));
+              if (machinesInDepartments.length > 0) {
+                  return { success: false, error: "Bu kategoriye bağlı makineler bulunduğu için silinemez." };
+              }
+          }
+      }
       
-      setState(prev => {
-        const updatedDepartments = prev.departments.map(d => {
-            const found = departments.find(updated => updated.id === d.id);
-            const newSortOrder = departments.findIndex(updated => updated.id === d.id);
-            return found ? { ...d, sortOrder: newSortOrder } : d;
-        });
-        return { ...prev, departments: updatedDepartments };
-      });
-    };
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'categories', categoryId));
+      hatsInCategory.forEach(hat => batch.delete(doc(db, 'hats', hat.id)));
+      
+      await batch.commit();
+
+      setState(prev => ({ 
+          ...prev, 
+          categories: prev.categories.filter(c => c.id !== categoryId),
+          hats: prev.hats.filter(h => h.category !== categoryToDelete.name),
+      }));
+      return { success: true };
+  }, [hasPermission, state.categories, state.hats, state.departments, state.machines]);
+
+  const addHat = React.useCallback(async (data: Omit<Hat, 'id'>) => {
+    if (!hasPermission('manage_hierarchy')) return;
+    const newHat = await addItem<Hat>('hats', data);
+    setState(prev => ({ ...prev, hats: [...prev.hats, newHat].sort((a,b) => a.name.localeCompare(b.name)) }));
+  }, [hasPermission]);
+
+  const deleteHat = React.useCallback(async (hatId: string) => {
+      if (!hasPermission('manage_hierarchy')) return { success: false, error: "Yetkiniz yok." };
+      const hatToDelete = state.hats.find(h => h.id === hatId);
+      if (hatToDelete) {
+          const deptsInHat = state.departments.filter(d => d.hat === hatToDelete.name);
+          if (deptsInHat.length > 0) {
+              const machinesInDepts = state.machines.filter(m => deptsInHat.some(d => d.name === m.department));
+              if (machinesInDepts.length > 0) {
+                  return { success: false, error: "Bu hatta bağlı makineler bulunduğu için silinemez." };
+              }
+          }
+           const batch = writeBatch(db);
+           batch.delete(doc(db, 'hats', hatId));
+           deptsInHat.forEach(dept => batch.delete(doc(db, 'departments', dept.id)));
+           await batch.commit();
+
+           setState(prev => ({
+              ...prev,
+              hats: prev.hats.filter(h => h.id !== hatId),
+              departments: prev.departments.filter(d => d.hat !== hatToDelete.name)
+           }));
+           return { success: true };
+      }
+      return { success: false, error: "Hat bulunamadı." };
+  }, [hasPermission, state.hats, state.departments, state.machines]);
+
+  const addDepartment = React.useCallback(async (data: Omit<Department, 'id'>) => {
+    if (!hasPermission('manage_hierarchy')) return;
+    const newDepartment = await addItem<Department>('departments', data);
+    setState(prev => ({ ...prev, departments: [...prev.departments, newDepartment]}));
+  }, [hasPermission]);
   
-    const deleteDepartment = async (departmentId: string) => {
-        if (!hasPermission('manage_hierarchy')) return { success: false, error: "Yetkiniz yok." };
-        const departmentToDelete = state.departments.find(d => d.id === departmentId);
-        if (departmentToDelete) {
-            const machinesInDept = state.machines.filter(m => m.department === departmentToDelete.name);
-            if (machinesInDept.length > 0) {
-                return { success: false, error: "Bu bölüme bağlı makineler bulunduğu için silinemez." };
-            }
-        }
-        await deleteItem('departments', departmentId);
-        setState(prev => ({ ...prev, departments: prev.departments.filter(d => d.id !== departmentId) }));
-        return { success: true };
-    };
+  const updateDepartmentOrder = React.useCallback(async (departments: Department[]) => {
+    if (!hasPermission('manage_hierarchy')) return;
+    const batch = writeBatch(db);
+    departments.forEach((dept, index) => {
+      const deptRef = doc(db, 'departments', dept.id);
+      batch.update(deptRef, { sortOrder: index });
+    });
+    await batch.commit();
     
-    const addAnnouncement = async (text: string) => {
-      const currentUser = state.currentUser;
-      if (!currentUser) return;
+    setState(prev => {
+      const updatedDepartments = prev.departments.map(d => {
+          const found = departments.find(updated => updated.id === d.id);
+          const newSortOrder = departments.findIndex(updated => updated.id === d.id);
+          return found ? { ...d, sortOrder: newSortOrder } : d;
+      });
+      return { ...prev, departments: updatedDepartments };
+    });
+  }, [hasPermission]);
+
+  const deleteDepartment = React.useCallback(async (departmentId: string) => {
+      if (!hasPermission('manage_hierarchy')) return { success: false, error: "Yetkiniz yok." };
+      const departmentToDelete = state.departments.find(d => d.id === departmentId);
+      if (departmentToDelete) {
+          const machinesInDept = state.machines.filter(m => m.department === departmentToDelete.name);
+          if (machinesInDept.length > 0) {
+              return { success: false, error: "Bu bölüme bağlı makineler bulunduğu için silinemez." };
+          }
+      }
+      await deleteItem('departments', departmentId);
+      setState(prev => ({ ...prev, departments: prev.departments.filter(d => d.id !== departmentId) }));
+      return { success: true };
+  }, [hasPermission, state.departments, state.machines]);
+  
+  const addAnnouncement = React.useCallback(async (text: string) => {
+    const currentUser = state.currentUser;
+    if (!currentUser) return;
+    if (!hasPermission('manage_announcements')) return;
+    const newAnnouncementData = {
+        text,
+        authorName: currentUser.name,
+        authorEmail: currentUser.email,
+        authorRole: currentUser.role,
+        timestamp: new Date().toISOString(),
+    };
+    const newAnnouncement = await addItem<Announcement>('announcements', newAnnouncementData);
+    setState(prev => {
+      const newAnnouncements = [newAnnouncement, ...prev.announcements];
+      return {
+        ...prev,
+        announcements: newAnnouncements,
+        unreadAnnouncementsCount: calculateUnreadAnnouncements(newAnnouncements, prev.currentUser)
+      }
+    });
+  }, [state.currentUser, hasPermission, calculateUnreadAnnouncements]);
+
+  const deleteAnnouncement = React.useCallback(async (announcementId: string) => {
       if (!hasPermission('manage_announcements')) return;
-      const newAnnouncementData = {
-          text,
-          authorName: currentUser.name,
-          authorEmail: currentUser.email,
-          authorRole: currentUser.role,
-          timestamp: new Date().toISOString(),
-      };
-      const newAnnouncement = await addItem<Announcement>('announcements', newAnnouncementData);
+      await deleteItem('announcements', announcementId);
       setState(prev => {
-        const newAnnouncements = [newAnnouncement, ...prev.announcements];
+        const newAnnouncements = prev.announcements.filter(a => a.id !== announcementId);
         return {
           ...prev,
           announcements: newAnnouncements,
           unreadAnnouncementsCount: calculateUnreadAnnouncements(newAnnouncements, prev.currentUser)
         }
       });
-    };
+  }, [hasPermission, calculateUnreadAnnouncements, state.currentUser]);
   
-    const deleteAnnouncement = async (announcementId: string) => {
-        if (!hasPermission('manage_announcements')) return;
-        await deleteItem('announcements', announcementId);
-        setState(prev => {
-          const newAnnouncements = prev.announcements.filter(a => a.id !== announcementId);
-          return {
-            ...prev,
-            announcements: newAnnouncements,
-            unreadAnnouncementsCount: calculateUnreadAnnouncements(newAnnouncements, prev.currentUser)
-          }
-        });
+  const markAnnouncementsAsRead = React.useCallback(async () => {
+    const currentUser = state.currentUser;
+    if (!currentUser || !currentUser.id) return;
+    const newTimestamp = new Date().toISOString();
+    await updateItem('users', currentUser.id, { lastReadAnnouncementsTimestamp: newTimestamp });
+    setState(prev => ({
+      ...prev,
+      currentUser: prev.currentUser ? { ...prev.currentUser, lastReadAnnouncementsTimestamp: newTimestamp } : null,
+      unreadAnnouncementsCount: 0
+    }));
+  }, [state.currentUser]);
+  
+  const addShipment = React.useCallback(async (data: Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes' | 'capsuleFactoryApproverName' | 'capsuleFactoryApproverEmail' | 'capsuleFactoryApprovalTimestamp'>) => {
+    const currentUser = state.currentUser;
+    if (!currentUser) return;
+    if (!hasPermission('create_shipments')) return;
+    const newShipmentData = {
+      ...data,
+      operatorName: currentUser.name,
+      operatorEmail: currentUser.email,
+      submissionTimestamp: new Date().toISOString(),
+      status: 'Onay Bekliyor' as const,
+      qcTechnicianName: null,
+      qcTechnicianEmail: null,
+      qcTimestamp: null,
+      qcNotes: null,
+      capsuleFactoryApproverName: null,
+      capsuleFactoryApproverEmail: null,
+      capsuleFactoryApprovalTimestamp: null,
     };
-    
-    const markAnnouncementsAsRead = async () => {
-      const currentUser = state.currentUser;
-      if (!currentUser || !currentUser.id) return;
-      const newTimestamp = new Date().toISOString();
-      await updateItem('users', currentUser.id, { lastReadAnnouncementsTimestamp: newTimestamp });
-      setState(prev => ({
+    const newShipment = await addItem<Shipment>('shipments', newShipmentData);
+    setState(prev => ({
         ...prev,
-        currentUser: prev.currentUser ? { ...prev.currentUser, lastReadAnnouncementsTimestamp: newTimestamp } : null,
-        unreadAnnouncementsCount: 0
-      }));
-    };
-    
-    const addShipment = async (data: Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes' | 'capsuleFactoryApproverName' | 'capsuleFactoryApproverEmail' | 'capsuleFactoryApprovalTimestamp'>) => {
+        shipments: [newShipment, ...prev.shipments].sort((a,b) => new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime())
+    }));
+  }, [state.currentUser, hasPermission]);
+  
+  const reviewShipment = React.useCallback(async (shipmentId: string, decision: 'Onaylandı' | 'Reddedildi', notes: string) => {
       const currentUser = state.currentUser;
       if (!currentUser) return;
-      if (!hasPermission('create_shipments')) return;
-      const newShipmentData = {
-        ...data,
-        operatorName: currentUser.name,
-        operatorEmail: currentUser.email,
-        submissionTimestamp: new Date().toISOString(),
-        status: 'Onay Bekliyor' as const,
-        qcTechnicianName: null,
-        qcTechnicianEmail: null,
-        qcTimestamp: null,
-        qcNotes: null,
-        capsuleFactoryApproverName: null,
-        capsuleFactoryApproverEmail: null,
-        capsuleFactoryApprovalTimestamp: null,
-      };
-      const newShipment = await addItem<Shipment>('shipments', newShipmentData);
+      if (!hasPermission('review_shipments')) return;
+      const shipment = state.shipments.find(s => s.id === shipmentId);
+      if (!shipment) return;
+
+      let updates: Partial<Shipment> = {};
+      const timestamp = new Date().toISOString();
+
+      if (shipment.status === 'Onay Bekliyor') {
+          updates = {
+              qcNotes: notes,
+              qcTechnicianName: currentUser.name,
+              qcTechnicianEmail: currentUser.email,
+              qcTimestamp: timestamp,
+              status: decision === 'Onaylandı' ? 'Kapsül Fabrikası Onayı Bekliyor' : 'Şartlı Kabul Bekliyor'
+          };
+      } else if (shipment.status === 'Kapsül Fabrikası Onayı Bekliyor') {
+           updates = { qcNotes: `${shipment.qcNotes || ''}\n\nKapsül Fab. Notu: ${notes}`.trim()};
+          if (decision === 'Reddedildi') {
+              updates.status = 'Şartlı Kabul Bekliyor';
+          } else { 
+              updates.status = 'Onaylandı';
+              updates.capsuleFactoryApproverName = currentUser.name;
+              updates.capsuleFactoryApproverEmail = currentUser.email;
+              updates.capsuleFactoryApprovalTimestamp = timestamp;
+          }
+      } else if (shipment.status === 'Şartlı Kabul Bekliyor') {
+          if (!(currentUser.role === 'Admin' || currentUser.role === 'Yönetici')) return;
+          
+          updates = {
+              status: decision === 'Onaylandı' ? 'Onaylandı' : 'Reddedildi', 
+              qcNotes: `${shipment.qcNotes || ''}\n\nYönetici Kararı (${decision}): ${notes}`.trim(),
+          };
+          if (decision === 'Onaylandı') {
+               updates.capsuleFactoryApproverName = currentUser.name;
+               updates.capsuleFactoryApproverEmail = currentUser.email;
+               updates.capsuleFactoryApprovalTimestamp = timestamp;
+          }
+      } else {
+          return;
+      }
+
+      await updateItem('shipments', shipmentId, updates);
       setState(prev => ({
           ...prev,
-          shipments: [newShipment, ...prev.shipments].sort((a,b) => new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime())
+          shipments: prev.shipments.map(s => s.id === shipmentId ? { ...s, ...updates } as Shipment : s)
       }));
-    };
-    
-    const reviewShipment = async (shipmentId: string, decision: 'Onaylandı' | 'Reddedildi', notes: string) => {
-        const currentUser = state.currentUser;
-        if (!currentUser) return;
-        if (!hasPermission('review_shipments')) return;
-        const shipment = state.shipments.find(s => s.id === shipmentId);
-        if (!shipment) return;
+  }, [state.currentUser, state.shipments, hasPermission]);
 
-        let updates: Partial<Shipment> = {};
-        const timestamp = new Date().toISOString();
-
-        if (shipment.status === 'Onay Bekliyor') {
-            updates = {
-                qcNotes: notes,
-                qcTechnicianName: currentUser.name,
-                qcTechnicianEmail: currentUser.email,
-                qcTimestamp: timestamp,
-                status: decision === 'Onaylandı' ? 'Kapsül Fabrikası Onayı Bekliyor' : 'Şartlı Kabul Bekliyor'
-            };
-        } else if (shipment.status === 'Kapsül Fabrikası Onayı Bekliyor') {
-             updates = { qcNotes: `${shipment.qcNotes || ''}\n\nKapsül Fab. Notu: ${notes}`.trim()};
-            if (decision === 'Reddedildi') {
-                updates.status = 'Şartlı Kabul Bekliyor';
-            } else { 
-                updates.status = 'Onaylandı';
-                updates.capsuleFactoryApproverName = currentUser.name;
-                updates.capsuleFactoryApproverEmail = currentUser.email;
-                updates.capsuleFactoryApprovalTimestamp = timestamp;
-            }
-        } else if (shipment.status === 'Şartlı Kabul Bekliyor') {
-            if (!(currentUser.role === 'Admin' || currentUser.role === 'Yönetici')) return;
-            
-            updates = {
-                status: decision === 'Onaylandı' ? 'Onaylandı' : 'Reddedildi', 
-                qcNotes: `${shipment.qcNotes || ''}\n\nYönetici Kararı (${decision}): ${notes}`.trim(),
-            };
-            if (decision === 'Onaylandı') {
-                 updates.capsuleFactoryApproverName = currentUser.name;
-                 updates.capsuleFactoryApproverEmail = currentUser.email;
-                 updates.capsuleFactoryApprovalTimestamp = timestamp;
-            }
-        } else {
-            return;
-        }
-
-        await updateItem('shipments', shipmentId, updates);
-        setState(prev => ({
-            ...prev,
-            shipments: prev.shipments.map(s => s.id === shipmentId ? { ...s, ...updates } as Shipment : s)
-        }));
-    };
-
-    const deleteShipment = async (shipmentId: string) => {
-        if (!hasPermission('manage_users')) return; // Assuming only admins/managers can delete
-        await deleteItem('shipments', shipmentId);
-        setState(prev => ({
-            ...prev,
-            shipments: prev.shipments.filter(s => s.id !== shipmentId),
-        }));
-    };
-
-    return {
-      login,
-      logout,
-      hasPermission,
-      fetchMachines,
-      fetchMalfunctions,
-      fetchDowntimes,
-      fetchWorkOrders,
-      fetchShipments,
-      fetchUsers,
-      fetchRoles,
-      fetchDepartments,
-      fetchHats,
-      fetchCategories,
-      fetchAnnouncements,
-      fetchAndSetProductionEntries,
-      fetchRecentProductionEntries,
-      addMalfunction,
-      updateMalfunction,
-      updateMalfunctionStatus,
-      deleteMalfunction,
-      addDowntime,
-      updateDowntimeStatus,
-      deleteDowntime,
-      addWorkOrder,
-      updateWorkOrder,
-      updateWorkOrderStatus,
-      deleteWorkOrder,
-      addProductionEntry,
-      updateProductionEntry,
-      deleteProductionEntry,
-      addMachine,
-      updateMachine,
-      deleteMachine,
-      copyMachine,
-      addUser,
-      updateUser,
-      updatePassword,
-      updateUserMachineAuth,
-      updateRolePermissions,
-      addCategory,
-      deleteCategory,
-      addHat,
-      deleteHat,
-      addDepartment,
-      updateDepartmentOrder,
-      deleteDepartment,
-      addAnnouncement,
-      deleteAnnouncement,
-      markAnnouncementsAsRead,
-      addShipment,
-      reviewShipment,
-      deleteShipment,
-    };
-  }, [state, calculateUnreadAnnouncements]);
+  const deleteShipment = React.useCallback(async (shipmentId: string) => {
+      if (!hasPermission('manage_users')) return; // Assuming only admins/managers can delete
+      await deleteItem('shipments', shipmentId);
+      setState(prev => ({
+          ...prev,
+          shipments: prev.shipments.filter(s => s.id !== shipmentId),
+      }));
+  }, [hasPermission]);
 
   const contextValue = React.useMemo(() => ({
-      ...state,
-      ...actions
-  }), [state, actions]);
+    ...state,
+    login,
+    logout,
+    hasPermission,
+    fetchMachines,
+    fetchMalfunctions,
+    fetchDowntimes,
+    fetchWorkOrders,
+    fetchShipments,
+    fetchUsers,
+    fetchRoles,
+    fetchDepartments,
+    fetchHats,
+    fetchCategories,
+    fetchAnnouncements,
+    fetchAndSetProductionEntries,
+    fetchRecentProductionEntries,
+    addMalfunction,
+    updateMalfunction,
+    updateMalfunctionStatus,
+    deleteMalfunction,
+    addDowntime,
+    updateDowntimeStatus,
+    deleteDowntime,
+    addWorkOrder,
+    updateWorkOrder,
+    updateWorkOrderStatus,
+    deleteWorkOrder,
+    addProductionEntry,
+    updateProductionEntry,
+    deleteProductionEntry,
+    addMachine,
+    updateMachine,
+    deleteMachine,
+    copyMachine,
+    addUser,
+    updateUser,
+    updatePassword,
+    updateUserMachineAuth,
+    updateRolePermissions,
+    addCategory,
+    deleteCategory,
+    addHat,
+    deleteHat,
+    addDepartment,
+    updateDepartmentOrder,
+    deleteDepartment,
+    addAnnouncement,
+    deleteAnnouncement,
+    markAnnouncementsAsRead,
+    addShipment,
+    reviewShipment,
+    deleteShipment,
+  }), [
+    state, login, logout, hasPermission, fetchMachines, fetchMalfunctions,
+    fetchDowntimes, fetchWorkOrders, fetchShipments, fetchUsers, fetchRoles,
+    fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements,
+    fetchAndSetProductionEntries, fetchRecentProductionEntries, addMalfunction,
+    updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime,
+    updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder,
+    updateWorkOrderStatus, deleteWorkOrder, addProductionEntry,
+    updateProductionEntry, deleteProductionEntry, addMachine, updateMachine,
+    deleteMachine, copyMachine, addUser, updateUser, updatePassword,
+    updateUserMachineAuth, updateRolePermissions, addCategory, deleteCategory,
+    addHat, deleteHat, addDepartment, updateDepartmentOrder, deleteDepartment,
+    addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment,
+    reviewShipment, deleteShipment
+  ]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
