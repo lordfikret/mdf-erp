@@ -40,14 +40,13 @@ export default function DashboardPage() {
   const { machines, malfunctions, downtimes, departments, hats, categories, dataLoaded, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchDepartments, fetchHats, fetchCategories } = useStore();
 
   React.useEffect(() => {
-    // Fetch all necessary data for the dashboard on mount
     fetchMachines();
     fetchMalfunctions();
     fetchDowntimes();
     fetchDepartments();
     fetchHats();
     fetchCategories();
-  }, []);
+  }, [fetchMachines, fetchMalfunctions, fetchDowntimes, fetchDepartments, fetchHats, fetchCategories]);
 
   const openMalfunctionsByMachine = React.useMemo(() => {
     const map = new Map<string, Malfunction[]>();
