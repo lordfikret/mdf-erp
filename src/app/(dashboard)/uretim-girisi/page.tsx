@@ -141,12 +141,12 @@ export default function UretimGirisiPage() {
     const availableDepartments = React.useMemo(() => !selectedHat ? [] : departments.filter(d => d.hat === selectedHat).sort((a,b) => a.sortOrder - b.sortOrder), [departments, selectedHat]);
     
     const availableMachines = React.useMemo(() => {
-        if (!selectedDepartment) return [];
-        const machinesInDept = machines.filter(m => m.department === selectedDepartment).sort((a,b) => a.name.localeCompare(b.name));
-        
-        // This is the important check
-        if (!currentUser) return [];
+        if (!currentUser || !selectedDepartment) return [];
 
+        const machinesInDept = machines
+            .filter(m => m.department === selectedDepartment)
+            .sort((a,b) => a.name.localeCompare(b.name));
+        
         const isManager = currentUser.role === 'Admin' || currentUser.role === 'Yönetici';
         if (isManager) return machinesInDept;
         
