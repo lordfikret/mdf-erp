@@ -33,16 +33,16 @@ type NavLink = {
 
 const allLinks: NavLink[] = [
   {
-    name: "Makineler",
-    href: "/machines",
-    icon: Cog,
-    permission: 'view_machines',
-  },
-  {
     name: "Gösterge Paneli",
     href: "/dashboard",
     icon: LayoutDashboard,
     permission: 'view_dashboard',
+  },
+  {
+    name: "Makineler",
+    href: "/machines",
+    icon: Cog,
+    permission: 'view_machines',
   },
   {
     name: "İş Emirleri",
@@ -54,7 +54,7 @@ const allLinks: NavLink[] = [
     name: "Üretim Girişi",
     href: "/uretim-girisi",
     icon: ClipboardPlus,
-    permission: 'view_production_entries',
+    permission: 'enter_direct_production',
   },
    {
     name: "Cup-Örs Sevkiyat",
@@ -88,7 +88,7 @@ const allLinks: NavLink[] = [
     badge: 'announcements',
   },
   {
-    name: "Yetkiler",
+    name: "Yetki Yönetimi",
     href: "/permissions",
     icon: UserCog,
     permission: 'view_permissions',

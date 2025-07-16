@@ -9,9 +9,7 @@ export type Permission =
   // Work Orders
   | 'view_work_orders'
   | 'manage_work_orders' // Create, close, reopen
-  | 'enter_work_order_production'
   // Production Entry
-  | 'view_production_entries'
   | 'enter_direct_production' // From the uretim-girisi page
   // Shipments
   | 'view_shipments'
@@ -24,8 +22,8 @@ export type Permission =
   | 'view_downtime'
   | 'manage_downtime'
   // Reports
-  | 'export_reports'
   | 'view_detailed_reports'
+  | 'export_reports'
   // Communication
   | 'view_announcements'
   | 'manage_announcements'
@@ -48,8 +46,6 @@ export const allPermissions: PermissionInfo[] = [
   { id: 'manage_machines', label: 'Makineleri Yönet (Ekle/Sil/Düzenle)' },
   { id: 'view_work_orders', label: 'İş Emirlerini Görüntüle' },
   { id: 'manage_work_orders', label: 'İş Emirlerini Yönet (Oluştur/Kapat)' },
-  { id: 'enter_work_order_production', label: 'İş Emrine Üretim Gir' },
-  { id: 'view_production_entries', label: 'Üretim Girişlerini Görüntüle' },
   { id: 'enter_direct_production', label: 'Doğrudan Üretim Girişi Yap' },
   { id: 'view_shipments', label: 'Sevkiyatları Görüntüle' },
   { id: 'create_shipments', label: 'Sevkiyat Oluştur' },
@@ -58,14 +54,14 @@ export const allPermissions: PermissionInfo[] = [
   { id: 'manage_malfunctions', label: 'Arızaları Yönet' },
   { id: 'view_downtime', label: 'Duruş/Bakım Yönetimini Görüntüle' },
   { id: 'manage_downtime', label: 'Duruşları Yönet' },
-  { id: 'export_reports', label: 'Raporları Dışa Aktar' },
   { id: 'view_detailed_reports', label: 'Detaylı Raporları Görüntüle' },
+  { id: 'export_reports', label: 'Raporları Dışa Aktar' },
   { id: 'view_announcements', label: 'Duyuruları Görüntüle' },
   { id: 'manage_announcements', label: 'Duyuruları Yönet' },
-  { id: 'view_permissions', label: 'Yetkileri Görüntüle' },
+  { id: 'view_permissions', label: 'Yetki Yönetimini Görüntüle' },
   { id: 'manage_users', label: 'Kullanıcıları Yönet' },
-  { id: 'manage_roles', label: 'Rolleri Yönet' },
-  { id: 'view_settings', label: 'Ayarlar Sayfasını Görüntüle' },
+  { id: 'manage_roles', label: 'Rolleri ve Yetkilerini Yönet' },
+  { id: 'view_settings', label: 'Kişisel Ayarları Görüntüle' },
 ];
 
 export const permissionGroups: Record<string, { label: string, permissions: PermissionInfo[] }> = {
@@ -89,8 +85,6 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         permissions: [
             { id: 'view_work_orders', label: 'İş Emirlerini Görüntüle' },
             { id: 'manage_work_orders', label: 'İş Emirlerini Yönet (Oluştur/Kapat)' },
-            { id: 'enter_work_order_production', label: 'İş Emrine Üretim Gir' },
-            { id: 'view_production_entries', label: 'Tüm Üretim Girişlerini Görüntüle' },
             { id: 'enter_direct_production', label: 'Doğrudan Üretim Girişi Yap' },
         ]
     },
@@ -99,7 +93,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         permissions: [
             { id: 'view_shipments', label: 'Sevkiyatları Görüntüle' },
             { id: 'create_shipments', label: 'Sevkiyat Oluştur' },
-            { id: 'review_shipments', label: 'Sevkiyatları Onayla/Reddet (K.K.)' },
+            { id: 'review_shipments', label: 'Sevkiyatları Onayla/Reddet' },
         ]
     },
     maintenance: {
@@ -114,8 +108,8 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
     analysis: {
         label: "Raporlama ve Analiz",
         permissions: [
-            { id: 'export_reports', label: 'Raporları Dışa Aktar' },
             { id: 'view_detailed_reports', label: 'Detaylı Raporları Görüntüle' },
+            { id: 'export_reports', label: 'Raporları Dışa Aktar' },
         ]
     },
     communication: {
@@ -128,7 +122,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
     admin: {
         label: "Yönetimsel",
         permissions: [
-            { id: 'view_permissions', label: 'Yetkiler Sayfasını Görüntüle' },
+            { id: 'view_permissions', label: 'Yetki Yönetimini Görüntüle' },
             { id: 'manage_users', label: 'Kullanıcıları Yönet' },
             { id: 'manage_roles', label: 'Rolleri ve Yetkilerini Yönet' },
         ]
