@@ -416,15 +416,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     await signOut(auth);
   }, []);
 
-  const hasPermission = React.useCallback((permission: Permission) => {
+  const hasPermission = React.useCallback((permission: Permission): boolean => {
     const { currentUser, roles } = state;
-    if (!currentUser || !currentUser.role) return false;
-    if (currentUser.role === 'Admin') return true;
-
+    if (!currentUser || !roles.length) {
+      return false;
+    }
+    if (currentUser.role === 'Admin') {
+      return true;
+    }
     const userRole = roles.find(r => r.id === currentUser.role);
-    if (!userRole) return false;
-
-    return userRole.permissions[permission] === true;
+    if (!userRole) {
+      return false;
+    }
+    return userRole.permissions?.[permission] === true;
   }, [state.currentUser, state.roles]);
 
   const fetchMachines = React.useCallback(async () => {
