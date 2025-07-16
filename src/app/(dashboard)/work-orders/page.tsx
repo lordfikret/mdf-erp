@@ -66,8 +66,9 @@ const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefin
         Toplam: 'bg-green-50 dark:bg-green-900/30 border-green-500/30 focus-visible:ring-green-400',
         scrap: 'bg-red-50 dark:bg-red-900/30 border-red-500/30 focus-visible:ring-red-400',
         secondary_scrap: 'bg-red-50 dark:bg-red-900/30 border-red-500/30 focus-visible:ring-red-400',
-        info: '', // default style
         salvage: '',
+        tertiary_salvage: '',
+        info: '', // default style
     };
     const className = roleClasses[metric.role];
 
@@ -142,14 +143,16 @@ const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrde
                         const deptProduced = order.producedByDepartment?.[dept.name] || 0;
                         const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
                         const deptSalvaged = order.salvagedByDepartment?.[dept.name] || 0;
-                        const deptProgress = order.target > 0 ? ((deptProduced + deptSalvaged) / order.target) * 100 : 0;
+                        const deptTertiarySalvaged = order.tertiarySalvagedByDepartment?.[dept.name] || 0;
+                        const netProduction = deptProduced + deptSalvaged + deptTertiarySalvaged;
+                        const deptProgress = order.target > 0 ? (netProduction / order.target) * 100 : 0;
                         
                         return (
                         <div key={dept.id} className="p-3 bg-gray-50 rounded-md border text-xs">
                             <p className="font-bold text-sm">{dept.name}</p>
                             <div className="flex justify-between mt-1">
                                 <span>İlerleme:</span>
-                                <span className="font-mono">{(deptProduced + deptSalvaged).toLocaleString()} / {(order.target || 0).toLocaleString()} ({deptProgress.toFixed(1)}%)</span>
+                                <span className="font-mono">{netProduction.toLocaleString()} / {(order.target || 0).toLocaleString()} ({deptProgress.toFixed(1)}%)</span>
                             </div>
                             <div className="w-full bg-gray-200 rounded-full h-2.5 mt-1">
                                 <div className="bg-blue-600 h-2.5 rounded-full" style={{ width: `${deptProgress}%` }}></div>
@@ -158,10 +161,16 @@ const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrde
                                 <span>Hurda:</span>
                                 <span className="font-mono">{deptScrap.toLocaleString()} adet</span>
                             </div>
-                            {deptSalvaged > 0 && (
+                             {deptSalvaged > 0 && (
                                 <div className="flex justify-between mt-1 text-green-600">
                                     <span>2. Seçim Doğru:</span>
                                     <span className="font-mono">+{deptSalvaged.toLocaleString()} adet</span>
+                                </div>
+                            )}
+                            {deptTertiarySalvaged > 0 && (
+                                <div className="flex justify-between mt-1 text-green-600">
+                                    <span>3. Seçim Doğru:</span>
+                                    <span className="font-mono">+{deptTertiarySalvaged.toLocaleString()} adet</span>
                                 </div>
                             )}
                         </div>
@@ -219,7 +228,6 @@ export default function WorkOrdersPage() {
 
     const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);
     const [isEnterCountDialogOpen, setEnterCountDialogOpen] = React.useState(false);
-    const [isEditDialogOpen, setEditDialogOpen] = React.useState(false);
     const [isCloseOrderDialogOpen, setCloseOrderDialogOpen] = React.useState(false);
 
     const [openWorkOrderId, setOpenWorkOrderId] = React.useState<string | null>(null);
@@ -330,13 +338,12 @@ export default function WorkOrdersPage() {
     
     const handleOpenEditDialog = (order: WorkOrder) => {
         setEditingOrder(order);
-        setEditDialogOpen(true);
     }
 
     const handleUpdateWorkOrder = async (updatedOrderData: Partial<WorkOrder>) => {
         if (!editingOrder) return;
         await updateWorkOrder(editingOrder.id, updatedOrderData);
-        setEditDialogOpen(false);
+        setEditingOrder(null);
         toast({ title: "Başarılı", description: "İş emri güncellendi." });
     }
 
@@ -531,38 +538,69 @@ export default function WorkOrdersPage() {
                                                     const deptProduced = order.producedByDepartment?.[dept.name] || 0;
                                                     const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
                                                     const deptSalvaged = (order.salvagedByDepartment?.[dept.name] || 0);
-                                                    const deptProgress = order.target > 0 ? ((deptProduced + deptSalvaged) / order.target) * 100 : 0;
-                                                    const scrapTotal = deptProduced + deptScrap + deptSalvaged;
-                                                    const scrapPercentage = scrapTotal > 0 ? (deptScrap / scrapTotal) * 100 : 0;
-                                                    const remainingProduction = order.target - (deptProduced + deptSalvaged);
-                                                    let remainingTimeText = order.estimatedCompletionDate || 'Hesaplanamıyor';
-                                                    if (remainingProduction <= 0) {
-                                                        remainingTimeText = 'Tamamlandı';
-                                                    }
+                                                    const deptTertiarySalvaged = (order.tertiarySalvagedByDepartment?.[dept.name] || 0);
+                                                    
+                                                    const netProduction = deptProduced + deptSalvaged + deptTertiarySalvaged;
+                                                    const deptProgress = order.target > 0 ? (netProduction / order.target) * 100 : 0;
+                                                    const scrapTotalInput = netProduction + deptScrap;
+                                                    const scrapPercentage = scrapTotalInput > 0 ? (deptScrap / scrapTotalInput) * 100 : 0;
+                                                    
+                                                    // Fark ve Kayıp Hesaplamaları
+                                                    const productionDifference = order.target - netProduction;
+                                                    const unexplainedLoss = productionDifference - deptScrap;
+
+                                                    // Optik bölümü için ek seçimleri göster
+                                                    const hasExtraSalvage = deptSalvaged > 0 || deptTertiarySalvaged > 0;
 
                                                     return (
-                                                    <div key={dept.id} className="p-3 bg-background rounded-md border">
-                                                        <p className="font-medium">{dept.name}</p>
-                                                        <div className="text-right text-sm text-muted-foreground mt-1 tabular-nums">
-                                                            {(deptProduced + deptSalvaged).toLocaleString()} / {order.target.toLocaleString()} ({deptProgress.toFixed(1).replace('.', ',')}%)
-                                                        </div>
-                                                        <Progress value={deptProgress} className="w-full border mt-2" />
-                                                        
-                                                        <div className="text-right text-xs mt-2 tabular-nums">
-                                                            <span className="text-red-600">Hurda: {deptScrap.toLocaleString()} ad. ({scrapPercentage.toFixed(2).replace('.', ',')}%)</span>
-                                                        </div>
-                                                        <Progress value={scrapPercentage} className="w-full border mt-1 h-2" indicatorClassName="bg-destructive"/>
-                                                        
-                                                        {deptSalvaged > 0 && (
-                                                            <div className="text-right text-xs mt-2 tabular-nums font-medium text-green-600">
-                                                                <span>2. Seçim Doğru: +{deptSalvaged.toLocaleString()} ad.</span>
+                                                    <div key={dept.id} className="p-3 bg-background rounded-md border space-y-3">
+                                                        <div>
+                                                            <p className="font-medium">{dept.name}</p>
+                                                            <div className="text-right text-sm text-muted-foreground mt-1 tabular-nums">
+                                                                {netProduction.toLocaleString()} / {order.target.toLocaleString()} ({deptProgress.toFixed(1).replace('.', ',')}%)
                                                             </div>
-                                                        )}
-
-                                                        <div className="text-right text-xs mt-2 tabular-nums font-medium text-blue-600">
-                                                            <span>Tahmini Kalan Süre: {remainingTimeText}</span>
+                                                            <Progress value={deptProgress} className="w-full border mt-2" />
+                                                            
+                                                            <div className="text-right text-xs mt-2 tabular-nums">
+                                                                <span className="text-red-600">Hurda: {deptScrap.toLocaleString()} ad. ({scrapPercentage.toFixed(2).replace('.', ',')}%)</span>
+                                                            </div>
+                                                            <Progress value={scrapPercentage} className="w-full border mt-1 h-2" indicatorClassName="bg-destructive"/>
+                                                            
+                                                            <div className="text-right text-xs mt-2 tabular-nums font-medium text-blue-600">
+                                                                <span>Tahmini Kalan Süre: {order.estimatedCompletionDate || 'Hesaplanamıyor'}</span>
+                                                            </div>
+                                                            <Progress value={deptProgress} className="w-full border mt-1 h-2" indicatorClassName="bg-blue-600"/>
                                                         </div>
-                                                         <Progress value={deptProgress} className="w-full border mt-1 h-2" indicatorClassName="bg-blue-600"/>
+
+                                                        <div className="p-2 bg-muted/50 rounded-md text-xs space-y-1">
+                                                            <p className="font-semibold text-center text-muted-foreground">Kayıp Analizi</p>
+                                                            <div className="flex justify-between">
+                                                                <span>Üretim Farkı:</span>
+                                                                <span className="font-mono">{productionDifference.toLocaleString()} ad.</span>
+                                                            </div>
+                                                             <div className="flex justify-between">
+                                                                <span>Açıklanamayan Kayıp:</span>
+                                                                <span className={cn("font-mono", unexplainedLoss > 0 && "text-destructive font-bold")}>{unexplainedLoss.toLocaleString()} ad.</span>
+                                                            </div>
+                                                        </div>
+
+                                                        {hasExtraSalvage && (
+                                                          <div className="p-2 bg-green-50 dark:bg-green-900/20 rounded-md text-xs space-y-1">
+                                                              <p className="font-semibold text-center text-green-700 dark:text-green-400">Optik Ekstra Seçim</p>
+                                                              {deptSalvaged > 0 && (
+                                                                  <div className="flex justify-between mt-1 text-green-600 dark:text-green-500">
+                                                                      <span>2. Seçim Doğru:</span>
+                                                                      <span className="font-mono">+{deptSalvaged.toLocaleString()} ad.</span>
+                                                                  </div>
+                                                              )}
+                                                              {deptTertiarySalvaged > 0 && (
+                                                                  <div className="flex justify-between mt-1 text-green-600 dark:text-green-500">
+                                                                      <span>3. Seçim Doğru:</span>
+                                                                      <span className="font-mono">+{deptTertiarySalvaged.toLocaleString()} ad.</span>
+                                                                  </div>
+                                                              )}
+                                                          </div>
+                                                        )}
                                                     </div>
                                                     )
                                                 })}
@@ -583,7 +621,7 @@ export default function WorkOrdersPage() {
         </Card>
       </div>
 
-      <Dialog open={isCreateDialogOpen || isEditDialogOpen} onOpenChange={isEditDialogOpen ? setEditDialogOpen : setCreateDialogOpen}>
+       <Dialog open={isCreateDialogOpen || !!editingOrder} onOpenChange={isCreateDialogOpen ? setCreateDialogOpen : () => setEditingOrder(null)}>
         <WorkOrderDialogContent
             key={editingOrder?.id || 'new'}
             editingOrder={editingOrder}
@@ -704,6 +742,9 @@ type WorkOrderFormProps = {
 }
 
 function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
+    const { toast } = useToast();
+    const isEditing = !!initialData;
+    
     const [id_custom, setIdCustom] = React.useState(initialData?.id_custom || "");
     const [hat, setHat] = React.useState(initialData?.hat || "");
     const [target, setTarget] = React.useState(String(initialData?.target || ""));
@@ -732,7 +773,6 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
     const [hiz, setHiz] = React.useState(initialData?.hiz || "");
     const [kapsulCakmaDerinligi, setKapsulCakmaDerinligi] = React.useState(initialData?.kapsulCakmaDerinligi || "");
 
-    const { toast } = useToast();
 
     const handleSubmit = () => {
         if (!id_custom || !hat || !target) {
@@ -764,8 +804,6 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
         };
         onSave(data);
     };
-
-    const isEditing = !!initialData;
 
     return (
         <>

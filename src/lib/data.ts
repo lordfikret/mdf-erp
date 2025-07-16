@@ -21,7 +21,7 @@ export type User = {
 export type MetricDefinition = {
   name: string;
   type: 'number' | 'text' | 'textarea';
-  role: 'primary' | 'secondary' | 'scrap' | 'secondary_scrap' | 'info' | 'Toplam' | 'salvage';
+  role: 'primary' | 'secondary' | 'scrap' | 'secondary_scrap' | 'info' | 'Toplam' | 'salvage' | 'tertiary_salvage';
 };
 
 export type Machine = {
@@ -84,6 +84,7 @@ export type WorkOrder = {
     producedByDepartment?: Record<string, number>;
     scrapByDepartment?: Record<string, number>;
     salvagedByDepartment?: Record<string, number>;
+    tertiarySalvagedByDepartment?: Record<string, number>;
     // New fields
     siparisNumarasi?: string;
     uretimBaslamaTarihi?: string;

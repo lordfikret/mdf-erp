@@ -149,7 +149,7 @@ type StoreActions = {
   addDowntime: (newDowntimeData: Omit<Downtime, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => Promise<void>;
   updateDowntimeStatus: (id: string, status: 'Açık' | 'Kapalı') => Promise<void>;
   deleteDowntime: (downtimeId: string) => Promise<void>;
-  addWorkOrder: (newOrderData: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status' | 'producedByDepartment' | 'scrapByDepartment' | 'salvagedByDepartment' | 'hatHourlyCapacity' | 'departmentHourlyCapacities' | 'estimatedCompletionDate'>) => Promise<void>;
+  addWorkOrder: (newOrderData: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status' | 'producedByDepartment' | 'scrapByDepartment' | 'salvagedByDepartment' | 'tertiarySalvagedByDepartment' | 'hatHourlyCapacity' | 'departmentHourlyCapacities' | 'estimatedCompletionDate'>) => Promise<void>;
   updateWorkOrder: (orderId: string, updates: Partial<WorkOrder>) => Promise<void>;
   updateWorkOrderStatus: (orderId: string, status: WorkOrder['status'], closeNotes?: string) => Promise<void>;
   deleteWorkOrder: (orderId: string) => Promise<{ success: boolean; error?: string }>;
@@ -209,7 +209,7 @@ const calculateEstimatedCompletionDate = (workOrder: WorkOrder, dailyWorkHours =
     if (depts.length === 0) return 'Hesaplanamıyor';
 
     for (const deptName of depts) {
-        const produced = (workOrder.producedByDepartment?.[deptName] || 0) + (workOrder.salvagedByDepartment?.[deptName] || 0);
+        const produced = (workOrder.producedByDepartment?.[deptName] || 0) + (workOrder.salvagedByDepartment?.[deptName] || 0) + (workOrder.tertiarySalvagedByDepartment?.[deptName] || 0);
         // Only calculate remaining time for departments that are not yet complete
         if (produced < workOrder.target) {
             const capacity = workOrder.departmentHourlyCapacities[deptName];
@@ -691,7 +691,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
   }, [hasPermission]);
   
-  const addWorkOrder = React.useCallback(async (data: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status' | 'producedByDepartment' | 'scrapByDepartment' | 'salvagedByDepartment' | 'hatHourlyCapacity' | 'departmentHourlyCapacities' | 'estimatedCompletionDate'>) => {
+  const addWorkOrder = React.useCallback(async (data: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status' | 'producedByDepartment' | 'scrapByDepartment' | 'salvagedByDepartment' | 'tertiarySalvagedByDepartment' | 'hatHourlyCapacity' | 'departmentHourlyCapacities' | 'estimatedCompletionDate'>) => {
       if (!hasPermission('manage_work_orders')) return;
     
       const { machines, departments, malfunctions } = state;
@@ -706,6 +706,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           producedByDepartment: {},
           scrapByDepartment: {},
           salvagedByDepartment: {},
+          tertiarySalvagedByDepartment: {},
           departmentHourlyCapacities,
       };
       const finalOrder: Omit<WorkOrder, 'id'> = {
@@ -806,12 +807,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
               const allEntriesSnapshot = await getDocs(query(collection(db, 'productionEntries'), where('workOrderId', '==', data.workOrderId)));
               const allEntriesForOrder = allEntriesSnapshot.docs.map(doc => doc.data() as ProductionEntry);
-              const newEntryWithId = { id: newEntryRef.id, ...newEntryData } as ProductionEntry;
-              allEntriesForOrder.push(newEntryWithId);
+              allEntriesForOrder.push({ id: newEntryRef.id, ...newEntryData } as ProductionEntry);
 
               const producedByDept: Record<string, number> = {};
               const scrapByDept: Record<string, number> = {};
               const salvagedByDept: Record<string, number> = {};
+              const tertiarySalvagedByDept: Record<string, number> = {};
 
               allEntriesForOrder.forEach(entry => {
                   const entryMachine = machines.find(m => m.name === entry.machine);
@@ -820,23 +821,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                   producedByDept[deptName] = producedByDept[deptName] || 0;
                   scrapByDept[deptName] = scrapByDept[deptName] || 0;
                   salvagedByDept[deptName] = salvagedByDept[deptName] || 0;
+                  tertiarySalvagedByDept[deptName] = tertiarySalvagedByDept[deptName] || 0;
 
                   for (const def of entryMachine.metricDefinitions) {
                       const value = Number(entry.metrics[def.name]) || 0;
                       if (['primary', 'secondary', 'Toplam'].includes(def.role)) producedByDept[deptName] += value;
                       else if (['scrap', 'secondary_scrap'].includes(def.role)) scrapByDept[deptName] += value;
                       else if (def.role === 'salvage') salvagedByDept[deptName] += value;
+                      else if (def.role === 'tertiary_salvage') tertiarySalvagedByDept[deptName] += value;
                   }
               });
 
               const totalProduced = Object.values(producedByDept).reduce((a, b) => a + b, 0);
               const totalScrap = Object.values(scrapByDept).reduce((a, b) => a + b, 0);
               const totalSalvaged = Object.values(salvagedByDept).reduce((a, b) => a + b, 0);
+              const totalTertiarySalvaged = Object.values(tertiarySalvagedByDept).reduce((a,b) => a+b, 0);
+              
+              const netTotalProduction = totalProduced + totalSalvaged + totalTertiarySalvaged;
 
               let workOrderData = workOrderDoc.data() as WorkOrder;
               let newStatus = workOrderData.status;
-              if (newStatus === 'Bekliyor' && (totalProduced + totalSalvaged) > 0) newStatus = 'Devam Ediyor';
-              if (newStatus !== 'Tamamlandı' && workOrderData.target > 0 && (totalProduced + totalSalvaged) >= workOrderData.target) newStatus = 'Tamamlandı';
+              if (newStatus === 'Bekliyor' && netTotalProduction > 0) newStatus = 'Devam Ediyor';
+              if (newStatus !== 'Tamamlandı' && workOrderData.target > 0 && netTotalProduction >= workOrderData.target) newStatus = 'Tamamlandı';
               
               const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
               const departmentHourlyCapacities = calculateDepartmentCapacities(workOrderData.hat, machines, departments, openMalfunctions);
@@ -848,6 +854,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                   producedByDepartment: producedByDept,
                   scrapByDepartment: scrapByDept,
                   salvagedByDepartment: salvagedByDept,
+                  tertiarySalvagedByDepartment: tertiarySalvagedByDept,
                   departmentHourlyCapacities,
               };
               workOrderUpdates.estimatedCompletionDate = calculateEstimatedCompletionDate({ ...workOrderData, ...workOrderUpdates } as WorkOrder);
@@ -859,7 +866,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           await fetchRecentProductionEntries({});
       } catch (e) {
           console.error("Transaction failed during add production entry: ", e);
-          // Optionally refetch data to revert local state to a consistent one
           await fetchWorkOrders();
       }
   }, [state, fetchWorkOrders, fetchRecentProductionEntries]);
@@ -900,6 +906,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               const producedByDept: Record<string, number> = {};
               const scrapByDept: Record<string, number> = {};
               const salvagedByDept: Record<string, number> = {};
+              const tertiarySalvagedByDept: Record<string, number> = {};
 
               remainingEntries.forEach(entry => {
                   const entryMachine = machines.find(m => m.name === entry.machine);
@@ -908,24 +915,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                   producedByDept[deptName] = producedByDept[deptName] || 0;
                   scrapByDept[deptName] = scrapByDept[deptName] || 0;
                   salvagedByDept[deptName] = salvagedByDept[deptName] || 0;
+                  tertiarySalvagedByDept[deptName] = tertiarySalvagedByDept[deptName] || 0;
 
                   for (const def of entryMachine.metricDefinitions) {
                       const value = Number(entry.metrics[def.name]) || 0;
-                      if (['primary', 'secondary', 'Toplam'].includes(def.role)) producedByDept[deptName] += value;
-                      else if (['scrap', 'secondary_scrap'].includes(def.role)) scrapByDept[deptName] += value;
-                      else if (def.role === 'salvage') salvagedByDept[deptName] += value;
+                       if (['primary', 'secondary', 'Toplam'].includes(def.role)) producedByDept[deptName] += value;
+                       else if (['scrap', 'secondary_scrap'].includes(def.role)) scrapByDept[deptName] += value;
+                       else if (def.role === 'salvage') salvagedByDept[deptName] += value;
+                       else if (def.role === 'tertiary_salvage') tertiarySalvagedByDept[deptName] += value;
                   }
               });
               
               const totalProduced = Object.values(producedByDept).reduce((a, b) => a + b, 0);
               const totalScrap = Object.values(scrapByDept).reduce((a, b) => a + b, 0);
               const totalSalvaged = Object.values(salvagedByDept).reduce((a, b) => a + b, 0);
+              const totalTertiarySalvaged = Object.values(tertiarySalvagedByDept).reduce((a, b) => a + b, 0);
+              
+              const netTotalProduction = totalProduced + totalSalvaged + totalTertiarySalvaged;
 
               let workOrderData = workOrderDoc.data() as WorkOrder;
               let newStatus = workOrderData.status;
-              if (newStatus !== 'Tamamlandı' && workOrderData.target > 0 && (totalProduced + totalSalvaged) >= workOrderData.target) newStatus = 'Tamamlandı';
-              else if (newStatus === 'Tamamlandı' && workOrderData.target > 0 && (totalProduced + totalSalvaged) < workOrderData.target) newStatus = 'Devam Ediyor';
-              else if (newStatus === 'Devam Ediyor' && (totalProduced + totalSalvaged) === 0) newStatus = 'Bekliyor';
+              if (newStatus !== 'Tamamlandı' && workOrderData.target > 0 && netTotalProduction >= workOrderData.target) newStatus = 'Tamamlandı';
+              else if (newStatus === 'Tamamlandı' && workOrderData.target > 0 && netTotalProduction < workOrderData.target) newStatus = 'Devam Ediyor';
+              else if (newStatus === 'Devam Ediyor' && netTotalProduction === 0) newStatus = 'Bekliyor';
               
               const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
               const departmentHourlyCapacities = calculateDepartmentCapacities(workOrderData.hat, machines, departments, openMalfunctions);
@@ -937,6 +949,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                   producedByDepartment: producedByDept,
                   scrapByDepartment: scrapByDept,
                   salvagedByDepartment: salvagedByDept,
+                  tertiarySalvagedByDepartment: tertiarySalvagedByDept,
                   departmentHourlyCapacities,
               };
               workOrderUpdates.estimatedCompletionDate = calculateEstimatedCompletionDate({ ...workOrderData, ...workOrderUpdates } as WorkOrder);
