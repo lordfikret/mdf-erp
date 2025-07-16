@@ -59,21 +59,19 @@ export default function DashboardLayout({
 
   return (
     <SidebarProvider>
-      <div className="flex min-h-screen">
-        <Sidebar>{sidebarContent}</Sidebar>
-        <div className="flex-1 flex flex-col">
-          <header className="sticky top-0 z-10 w-full bg-background/95 backdrop-blur-sm">
-            <div className="flex items-center p-4 border-b">
-              <SidebarTrigger />
-              <div className="flex-1" />
-              <div className="flex items-center gap-4">
-                <ThemeToggle />
-                <UserNav />
-              </div>
+      <Sidebar>{sidebarContent}</Sidebar>
+      <div className="flex-1 flex flex-col">
+        <header className="sticky top-0 z-10 w-full bg-background/95 backdrop-blur-sm">
+          <div className="flex items-center p-4 border-b">
+            <SidebarTrigger />
+            <div className="flex-1" />
+            <div className="flex items-center gap-4">
+              <ThemeToggle />
+              <UserNav />
             </div>
-          </header>
-          <main className="p-4 md:p-8 flex-1">{children}</main>
-        </div>
+          </div>
+        </header>
+        <main className="p-4 md:p-8 flex-1">{children}</main>
       </div>
     </SidebarProvider>
   );

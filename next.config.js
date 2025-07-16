@@ -31,3 +31,5 @@ const nextConfig = {
 };
 
 module.exports = nextConfig;
+
+// This comment is added to trigger a cache rebuild.
