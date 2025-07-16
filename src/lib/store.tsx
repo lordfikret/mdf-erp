@@ -416,19 +416,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     await signOut(auth);
   }, []);
 
-  const hasPermission = React.useCallback((permission: Permission): boolean => {
+  const hasPermission = React.useCallback((permission: Permission) => {
     const { currentUser, roles } = state;
-    if (!currentUser || !roles.length) {
+    if (!currentUser || !currentUser.role) {
       return false;
     }
-    if (currentUser.role === 'Admin') {
+
+    const userRoleName = currentUser.role;
+
+    // The 'Admin' role is a superuser and should always have all permissions.
+    if (userRoleName.toLowerCase() === 'admin') {
       return true;
     }
-    const userRole = roles.find(r => r.id === currentUser.role);
+
+    // Find the role definition from the roles list, comparing case-insensitively.
+    const userRole = roles.find(r => r.id.toLowerCase() === userRoleName.toLowerCase());
+
+    // If the role definition is not found, deny permission.
     if (!userRole) {
       return false;
     }
-    return userRole.permissions?.[permission] === true;
+
+    // Check if the specific permission is explicitly set to true for the role.
+    return userRole.permissions[permission] === true;
   }, [state.currentUser, state.roles]);
 
   const fetchMachines = React.useCallback(async () => {

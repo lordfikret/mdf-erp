@@ -82,8 +82,6 @@ export async function setupDefaultRolesIfNeeded() {
         manage_machines: true,
         view_work_orders: true,
         manage_work_orders: true,
-        enter_work_order_production: true,
-        view_production_entries: true,
         enter_direct_production: true,
         view_shipments: true,
         create_shipments: true,
@@ -102,12 +100,10 @@ export async function setupDefaultRolesIfNeeded() {
         view_settings: true,
     };
 
-    const allAdminPermissions = allPermissions.reduce((acc, p) => ({ ...acc, [p.id]: true }), {});
-
     const defaultRoles: Role[] = [
       {
         id: 'Admin',
-        permissions: allAdminPermissions
+        permissions: allPermissions.reduce((acc, p) => ({ ...acc, [p.id]: true }), {})
       },
       {
         id: 'CEO',
@@ -128,8 +124,6 @@ export async function setupDefaultRolesIfNeeded() {
           view_machines: true,
           view_work_orders: true,
           manage_work_orders: true,
-          enter_work_order_production: true,
-          view_production_entries: true,
           enter_direct_production: true,
           view_maintenance: true,
           manage_malfunctions: true,
@@ -146,8 +140,6 @@ export async function setupDefaultRolesIfNeeded() {
           view_dashboard: true,
           view_machines: true,
           view_work_orders: true,
-          enter_work_order_production: true,
-          view_production_entries: true,
           enter_direct_production: true,
           view_maintenance: true,
           manage_malfunctions: true,
@@ -171,16 +163,19 @@ export async function setupDefaultRolesIfNeeded() {
 
     const batch = writeBatch(db);
 
-    // Iterate over all defined default roles and set them in Firestore.
-    // Using { merge: true } ensures that we update existing roles without overwriting
-    // any other potential fields on the document. It will also create them if they don't exist.
+    // Atomically update all default roles using their definitions from the code.
+    // { merge: true } ensures that we only update the fields defined in our `role` object (i.e., `permissions`)
+    // and won't delete any other fields that might exist on the document in Firestore.
+    // It will also create the role if it doesn't exist. This is the safest way to keep roles in sync.
     defaultRoles.forEach(role => {
         const docRef = doc(db, 'roles', role.id);
-        // We set the whole role object, which includes the `id` field within the document data itself.
-        // This is consistent with the original structure.
-        batch.set(docRef, role, { merge: true });
+        batch.set(docRef, { permissions: role.permissions }, { merge: true });
     });
 
-    await batch.commit();
-    console.log("Default roles were synchronized successfully.");
+    try {
+        await batch.commit();
+        console.log("Default roles were successfully synchronized with the database.");
+    } catch (error) {
+        console.error("Error synchronizing default roles: ", error);
+    }
 }

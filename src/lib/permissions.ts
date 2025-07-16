@@ -10,6 +10,8 @@ export type Permission =
   | 'view_work_orders'
   | 'manage_work_orders' // Create, close, reopen
   // Production Entry
+  | 'enter_work_order_production' // From the work order page (not used currently)
+  | 'view_production_entries' // See past entries (not used currently)
   | 'enter_direct_production' // From the uretim-girisi page
   // Shipments
   | 'view_shipments'
@@ -76,16 +78,16 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         label: "Makineler ve Hiyerarşi",
         permissions: [
             { id: 'view_machines', label: 'Makineleri Görüntüle' },
-            { id: 'manage_hierarchy', label: 'Hiyerarşiyi Yönet (Kategori/Hat/Bölüm)' },
-            { id: 'manage_machines', label: 'Makineleri Yönet (Ekle/Sil/Düzenle)' },
+            { id: 'manage_hierarchy', label: 'Hiyerarşiyi Yönet' },
+            { id: 'manage_machines', label: 'Makineleri Yönet' },
         ]
     },
     production: {
         label: "Üretim ve İş Emirleri",
         permissions: [
             { id: 'view_work_orders', label: 'İş Emirlerini Görüntüle' },
-            { id: 'manage_work_orders', label: 'İş Emirlerini Yönet (Oluştur/Kapat)' },
-            { id: 'enter_direct_production', label: 'Doğrudan Üretim Girişi Yap' },
+            { id: 'manage_work_orders', label: 'İş Emirlerini Yönet' },
+            { id: 'enter_direct_production', label: 'Doğrudan Üretim Girişi' },
         ]
     },
     quality: {
