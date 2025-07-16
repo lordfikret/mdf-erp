@@ -806,7 +806,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
               const allEntriesSnapshot = await getDocs(query(collection(db, 'productionEntries'), where('workOrderId', '==', data.workOrderId)));
               const allEntriesForOrder = allEntriesSnapshot.docs.map(doc => doc.data() as ProductionEntry);
-              allEntriesForOrder.push(newEntryData);
+              const newEntryWithId = { id: newEntryRef.id, ...newEntryData } as ProductionEntry;
+              allEntriesForOrder.push(newEntryWithId);
 
               const producedByDept: Record<string, number> = {};
               const scrapByDept: Record<string, number> = {};
