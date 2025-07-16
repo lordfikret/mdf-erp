@@ -102,10 +102,12 @@ export async function setupDefaultRolesIfNeeded() {
         view_settings: true,
     };
 
+    const allAdminPermissions = allPermissions.reduce((acc, p) => ({ ...acc, [p.id]: true }), {});
+
     const defaultRoles: Role[] = [
       {
         id: 'Admin',
-        permissions: allPermissions.reduce((acc, p) => ({ ...acc, [p.id]: true }), {})
+        permissions: allAdminPermissions
       },
       {
         id: 'CEO',
@@ -167,24 +169,18 @@ export async function setupDefaultRolesIfNeeded() {
       }
     ];
 
-    const rolesRef = collection(db, 'roles');
-    const snapshot = await getDocs(rolesRef);
-    const existingRoles = new Set(snapshot.docs.map(doc => doc.id));
-    
     const batch = writeBatch(db);
-    let rolesAdded = false;
 
+    // Iterate over all defined default roles and set them in Firestore.
+    // Using { merge: true } ensures that we update existing roles without overwriting
+    // any other potential fields on the document. It will also create them if they don't exist.
     defaultRoles.forEach(role => {
-        if (!existingRoles.has(role.id)) {
-            console.log(`Role "${role.id}" not found, creating...`);
-            const docRef = doc(db, 'roles', role.id);
-            batch.set(docRef, role);
-            rolesAdded = true;
-        }
+        const docRef = doc(db, 'roles', role.id);
+        // We set the whole role object, which includes the `id` field within the document data itself.
+        // This is consistent with the original structure.
+        batch.set(docRef, role, { merge: true });
     });
 
-    if (rolesAdded) {
-        await batch.commit();
-        console.log("Missing default roles were created successfully.");
-    }
+    await batch.commit();
+    console.log("Default roles were synchronized successfully.");
 }

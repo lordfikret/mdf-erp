@@ -418,7 +418,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const hasPermission = React.useCallback((permission: Permission) => {
     const { currentUser, roles } = state;
-    if (!currentUser) return false;
+    if (!currentUser || !currentUser.role) return false;
     if (currentUser.role === 'Admin') return true;
 
     const userRole = roles.find(r => r.id === currentUser.role);

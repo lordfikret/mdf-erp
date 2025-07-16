@@ -57,8 +57,9 @@ const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefin
         Toplam: 'bg-green-50 dark:bg-green-900/30 border-green-500/30 focus-visible:ring-green-400',
         scrap: 'bg-red-50 dark:bg-red-900/30 border-red-500/30 focus-visible:ring-red-400',
         secondary_scrap: 'bg-red-50 dark:bg-red-900/30 border-red-500/30 focus-visible:ring-red-400',
+        salvage: 'bg-blue-50 dark:bg-blue-900/30 border-blue-500/30 focus-visible:ring-blue-400',
+        tertiary_salvage: 'bg-purple-50 dark:bg-purple-900/30 border-purple-500/30 focus-visible:ring-purple-400',
         info: '', // default style
-        salvage: '',
     };
     const className = roleClasses[metric.role];
 
@@ -132,7 +133,7 @@ export default function UretimGirisiPage() {
             department: filterDepartment,
             machine: filterMachine
         });
-    }, [filterCategory, filterHat, filterDepartment, filterMachine]);
+    }, [filterCategory, filterHat, filterDepartment, filterMachine, fetchRecentProductionEntries]);
 
     // Derived state for select options
     const availableHats = React.useMemo(() => hats.sort((a,b) => a.name.localeCompare(b.name)), [hats]);
@@ -146,12 +147,10 @@ export default function UretimGirisiPage() {
     
     const selectedMachineObject = React.useMemo(() => machines.find(m => m.name === selectedMachine), [machines, selectedMachine]);
     
-    const activeWorkOrdersForMachine = React.useMemo(() => {
-        if (!selectedMachineObject || !departments.length || !workOrders.length) return [];
-        const machineDept = departments.find(d => d.name === selectedMachineObject.department);
-        if (!machineDept) return [];
-        return workOrders.filter(wo => wo.hat === machineDept.hat && (wo.status === 'Devam Ediyor' || wo.status === 'Bekliyor'));
-    }, [selectedMachineObject, workOrders, departments]);
+    const activeWorkOrdersForHat = React.useMemo(() => {
+        if (!selectedHat) return [];
+        return workOrders.filter(wo => wo.hat === selectedHat && (wo.status === 'Devam Ediyor' || wo.status === 'Bekliyor'));
+    }, [selectedHat, workOrders]);
 
     // Derived state for filter options
     const filterHatsOptions = React.useMemo(() => filterCategory === "all" ? hats : hats.filter(h => h.category === filterCategory), [hats, filterCategory]);
@@ -211,7 +210,7 @@ export default function UretimGirisiPage() {
         });
 
         // Reset form
-        setSelectedHat("");
+        setMetricValues({});
         
         toast({
             title: "Başarılı",
@@ -346,7 +345,7 @@ export default function UretimGirisiPage() {
                           <Label htmlFor="machine-select">Makine</Label>
                           <Select value={selectedMachine} onValueChange={setSelectedMachine} disabled={!selectedDepartment}>
                               <SelectTrigger id="machine-select">
-                                  <SelectValue placeholder={!selectedDepartment ? "Önce Bölüm Seçin" : "Makine Seçin"} />
+                                  <SelectValue placeholder={!selectedDepartment ? "Önce Bölüm Seçin" : availableMachines.length === 0 ? "Bu bölümde yetkili makine yok" : "Makine Seçin"} />
                               </SelectTrigger>
                               <SelectContent>
                                   {availableMachines.map((machine) => (
@@ -363,13 +362,13 @@ export default function UretimGirisiPage() {
                           <Select 
                               value={selectedWorkOrder} 
                               onValueChange={setSelectedWorkOrder} 
-                              disabled={!selectedMachine || activeWorkOrdersForMachine.length === 0}
+                              disabled={!selectedHat || activeWorkOrdersForHat.length === 0}
                           >
                               <SelectTrigger id="work-order-select">
-                                  <SelectValue placeholder={!selectedMachine ? "Önce Makine Seçin" : activeWorkOrdersForMachine.length === 0 ? "Aktif İş Emri Yok" : "İş Emri Seçin"} />
+                                  <SelectValue placeholder={!selectedHat ? "Önce Hat Seçin" : activeWorkOrdersForHat.length === 0 ? "Bu hatta aktif iş emri yok" : "İş Emri Seçin"} />
                               </SelectTrigger>
                               <SelectContent>
-                                  {activeWorkOrdersForMachine.map((order) => (
+                                  {activeWorkOrdersForHat.map((order) => (
                                       <SelectItem key={order.id} value={order.id}>
                                           {order.id_custom} - {order.markalama || 'Markalama Yok'} - Hedef: {order.target.toLocaleString()}
                                       </SelectItem>
@@ -405,7 +404,7 @@ export default function UretimGirisiPage() {
                       ) : null}
                   </CardContent>
                   <CardFooter>
-                      <Button type="submit" disabled={!selectedMachine || !selectedMachineObject?.metricDefinitions || selectedMachineObject.metricDefinitions.length === 0}>Kaydet</Button>
+                      <Button type="submit" disabled={!selectedMachine || !selectedWorkOrder || !selectedMachineObject?.metricDefinitions || selectedMachineObject.metricDefinitions.length === 0}>Kaydet</Button>
                   </CardFooter>
               </form>
           </Card>
@@ -421,15 +420,15 @@ export default function UretimGirisiPage() {
                             <SelectTrigger><SelectValue placeholder="Kategori Seç" /></SelectTrigger>
                             <SelectContent><SelectItem value="all">Tüm Kategoriler</SelectItem>{categories.map(c => <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>)}</SelectContent>
                         </Select>
-                        <Select value={filterHat} onValueChange={setFilterHat} disabled={filterCategory === 'all'}>
+                        <Select value={filterHat} onValueChange={setFilterHat} disabled={filterCategory === "all"}>
                              <SelectTrigger><SelectValue placeholder="Hat Seç" /></SelectTrigger>
                             <SelectContent><SelectItem value="all">Tüm Hatlar</SelectItem>{filterHatsOptions.map(h => <SelectItem key={h.id} value={h.name}>{h.name}</SelectItem>)}</SelectContent>
                         </Select>
-                         <Select value={filterDepartment} onValueChange={setFilterDepartment} disabled={filterHat === 'all'}>
+                         <Select value={filterDepartment} onValueChange={setFilterDepartment} disabled={filterHat === "all"}>
                              <SelectTrigger><SelectValue placeholder="Bölüm Seç" /></SelectTrigger>
                             <SelectContent><SelectItem value="all">Tüm Bölümler</SelectItem>{filterDepartmentsOptions.map(d => <SelectItem key={d.id} value={d.name}>{d.name}</SelectItem>)}</SelectContent>
                         </Select>
-                         <Select value={filterMachine} onValueChange={setFilterMachine} disabled={filterDepartment === 'all'}>
+                         <Select value={filterMachine} onValueChange={setFilterMachine} disabled={filterDepartment === "all"}>
                             <SelectTrigger><SelectValue placeholder="Makine Seç" /></SelectTrigger>
                             <SelectContent><SelectItem value="all">Tüm Makineler</SelectItem>{filterMachinesOptions.map(m => <SelectItem key={m.id} value={m.name}>{m.name}</SelectItem>)}</SelectContent>
                         </Select>
@@ -448,7 +447,7 @@ export default function UretimGirisiPage() {
                           </TableRow>
                       </TableHeader>
                       <TableBody>
-                          {productionEntries.map((entry) => {
+                          {productionEntries.length > 0 ? (productionEntries.map((entry) => {
                               const workOrder = workOrders.find(wo => wo.id === entry.workOrderId);
                               return (
                               <TableRow key={entry.id}>
@@ -506,7 +505,13 @@ export default function UretimGirisiPage() {
                                       </TableCell>
                                   )}
                               </TableRow>
-                          )})}
+                          )})) : (
+                             <TableRow>
+                                <TableCell colSpan={6} className="h-24 text-center">
+                                    Filtre ile eşleşen sonuç bulunamadı.
+                                </TableCell>
+                            </TableRow>
+                          )}
                       </TableBody>
                   </Table>
               </CardContent>
