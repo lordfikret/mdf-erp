@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from "react";
@@ -7,7 +8,6 @@ import { useStore } from "@/lib/store";
 import {
   LayoutDashboard,
   Cog,
-  BarChart3,
   Settings,
   ClipboardList,
   Wrench,
