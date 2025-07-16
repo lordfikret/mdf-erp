@@ -81,6 +81,7 @@ export default function UretimGirisiPage() {
         updateProductionEntry,
         deleteProductionEntry, 
         currentUser,
+        hasPermission,
         machines,
         workOrders,
         departments,
@@ -116,7 +117,7 @@ export default function UretimGirisiPage() {
     const [editTimestamp, setEditTimestamp] = React.useState("");
     const [editWorkOrder, setEditWorkOrder] = React.useState<WorkOrder | null>(null);
 
-    const canManage = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
+    const canManage = hasPermission('manage_work_orders');
     
     React.useEffect(() => {
         fetchMachines();
@@ -138,12 +139,19 @@ export default function UretimGirisiPage() {
     // Derived state for select options
     const availableHats = React.useMemo(() => hats.sort((a,b) => a.name.localeCompare(b.name)), [hats]);
     const availableDepartments = React.useMemo(() => !selectedHat ? [] : departments.filter(d => d.hat === selectedHat).sort((a,b) => a.sortOrder - b.sortOrder), [departments, selectedHat]);
+    
     const availableMachines = React.useMemo(() => {
         if (!selectedDepartment) return [];
         const machinesInDept = machines.filter(m => m.department === selectedDepartment).sort((a,b) => a.name.localeCompare(b.name));
-        if (canManage) return machinesInDept;
-        return machinesInDept.filter(m => currentUser?.assignedMachines?.includes(m.name));
-    }, [machines, selectedDepartment, currentUser, canManage]);
+        
+        // This is the important check
+        if (!currentUser) return [];
+
+        const isManager = currentUser.role === 'Admin' || currentUser.role === 'Yönetici';
+        if (isManager) return machinesInDept;
+        
+        return machinesInDept.filter(m => currentUser.assignedMachines?.includes(m.name));
+    }, [machines, selectedDepartment, currentUser]);
     
     const selectedMachineObject = React.useMemo(() => machines.find(m => m.name === selectedMachine), [machines, selectedMachine]);
     

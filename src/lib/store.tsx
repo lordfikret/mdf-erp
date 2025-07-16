@@ -418,22 +418,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const hasPermission = React.useCallback((permission: Permission) => {
     const { currentUser, roles } = state;
+    // Ensure we have a user and a role for them.
     if (!currentUser || !currentUser.role) {
       return false;
     }
 
-    const userRoleName = currentUser.role;
+    const userRoleName = currentUser.role.toLowerCase();
 
-    if (userRoleName.toLowerCase() === 'admin') {
+    // The 'Admin' role is a superuser and should always have all permissions.
+    if (userRoleName === 'admin') {
       return true;
     }
 
-    const userRole = roles.find(r => r.id.toLowerCase() === userRoleName.toLowerCase());
+    // Find the role definition from the roles list, comparing case-insensitively.
+    const userRole = roles.find(r => r.id.toLowerCase() === userRoleName);
 
+    // If the role definition is not found, deny permission.
     if (!userRole) {
       return false;
     }
-    
+
+    // Check if the specific permission is explicitly set to true for the role.
     return userRole.permissions[permission] === true;
   }, [state.currentUser, state.roles]);
 
@@ -785,6 +790,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [hasPermission]);
   
   const addProductionEntry = React.useCallback(async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => {
+      // Permission Check: Ensure the user has the right to perform this action.
+      if (!hasPermission('enter_work_order_production')) {
+          // NOTE: We cannot call useToast() here directly as this is not a component.
+          // The UI calling this function should handle showing a toast on permission denial.
+          console.error("Permission denied: User does not have 'enter_work_order_production' permission.");
+          return;
+      }
+
       const { machines, departments, hats, currentUser, malfunctions } = state;
       if (!currentUser || !data.workOrderId) return;
 
@@ -878,16 +891,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           console.error("Transaction failed during add production entry: ", e);
           await fetchWorkOrders();
       }
-  }, [state, fetchWorkOrders, fetchRecentProductionEntries]);
+  }, [state, fetchWorkOrders, fetchRecentProductionEntries, hasPermission]);
 
   const updateProductionEntry = React.useCallback(async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {
+      if (!hasPermission('manage_work_orders')) {
+          console.error("Permission denied: User cannot update production entries.");
+          return;
+      }
       console.warn("Updating production entries is a complex operation and has been simplified. Full accuracy not guaranteed on edit.");
       await updateItem('productionEntries', entryId, updatedData);
       await fetchRecentProductionEntries({});
       await fetchWorkOrders();
-  }, [fetchRecentProductionEntries, fetchWorkOrders]);
+  }, [fetchRecentProductionEntries, fetchWorkOrders, hasPermission]);
 
   const deleteProductionEntry = React.useCallback(async (entryId: string) => {
+      // This is a sensitive action, ensure only authorized users can perform it.
+      if (!hasPermission('manage_work_orders')) { // Assuming this permission is for managers/admins
+          console.error("Permission denied: User cannot delete production entries.");
+          return;
+      }
+
       const entryToDeleteDoc = await getDoc(doc(db, 'productionEntries', entryId));
       if (!entryToDeleteDoc.exists()) return;
       const entryToDelete = entryToDeleteDoc.data() as ProductionEntry;
@@ -972,7 +995,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           console.error("Transaction failed during delete entry: ", e);
           await fetchWorkOrders();
       }
-  }, [state, fetchWorkOrders, fetchRecentProductionEntries]);
+  }, [state, fetchWorkOrders, fetchRecentProductionEntries, hasPermission]);
 
   const addMachine = React.useCallback(async (data: Omit<Machine, 'id' | 'status'>) => {
     if (!hasPermission('manage_machines')) return;
@@ -1076,6 +1099,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const updateUser = React.useCallback(async (uid: string, updatedData: { name: string; role: User['role'] }) => {
     if (!hasPermission('manage_users')) return;
+
+    // Find the user being updated to check their current role.
+    const userToUpdate = state.users.find(u => u.id === uid);
+
+    // SUPERUSER GUARD: Prevent an Admin's role from being changed.
+    if (userToUpdate && userToUpdate.role === 'Admin' && updatedData.role !== 'Admin') {
+        console.error("SECURITY: Attempted to change the role of an Admin user, which is not allowed.");
+        return; // Stop the execution.
+    }
+
     const updates: Partial<User> = {
       ...updatedData,
       fallback: updatedData.name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
@@ -1091,7 +1124,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         users: prev.users.map(u => u.id === uid ? { ...u, ...updates } as User : u),
         ...(prev.currentUser?.id === uid && { currentUser: { ...prev.currentUser, ...updates} as User })
     }));
-  }, [hasPermission]);
+  }, [hasPermission, state.users]);
   
   const updatePassword = React.useCallback(async (newPassword: string) => {
     const user = auth.currentUser;
