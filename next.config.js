@@ -32,4 +32,4 @@ const nextConfig = {
 
 module.exports = nextConfig;
 
-// This comment is added to trigger a cache rebuild to solve ChunkLoadError.
+// This comment is updated to trigger a cache rebuild and fix ChunkLoadError.
