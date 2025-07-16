@@ -408,7 +408,22 @@ export default function WorkOrdersPage() {
                         .filter(d => d.hat === order.hat)
                         .sort((a,b) => a.sortOrder - b.sortOrder);
                     const isOpen = openWorkOrderId === order.id;
+
+                    const firstDept = deptsInHat.length > 0 ? deptsInHat[0] : null;
+                    const lastDept = deptsInHat.length > 0 ? deptsInHat[deptsInHat.length - 1] : null;
+
+                    const firstMachineProduction = firstDept ? (order.producedByDepartment?.[firstDept.name] || 0) : 0;
+
+                    const lastMachineProduction = lastDept ? (
+                        (order.producedByDepartment?.[lastDept.name] || 0) + 
+                        (order.salvagedByDepartment?.[lastDept.name] || 0) +
+                        (order.tertiarySalvagedByDepartment?.[lastDept.name] || 0)
+                    ) : 0;
                     
+                    const totalScrap = Object.values(order.scrapByDepartment || {}).reduce((sum, current) => sum + current, 0);
+                    const scrapPercentage = firstMachineProduction > 0 ? (totalScrap / firstMachineProduction) * 100 : 0;
+                    const totalLoss = firstMachineProduction - lastMachineProduction - totalScrap;
+
                   return (
                   <Collapsible asChild key={order.id} open={isOpen} onOpenChange={() => setOpenWorkOrderId(isOpen ? null : order.id)}>
                     <TableBody>
@@ -608,6 +623,33 @@ export default function WorkOrdersPage() {
                                             ) : (
                                                 <p className="text-sm text-muted-foreground">Bu hat için bölüm tanımlanmamış.</p>
                                             )}
+                                        </div>
+                                        <div className="border bg-background p-4 rounded-lg mt-4">
+                                            <h4 className="font-semibold text-base mb-3 text-center">Üretim Sonucu Özeti</h4>
+                                            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 text-sm">
+                                                <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
+                                                    <span className="text-xs text-muted-foreground">İlk Makine Üretimi</span>
+                                                    <span className="font-bold text-lg">{firstMachineProduction.toLocaleString()}</span>
+                                                    <span className="text-xs text-muted-foreground">{firstDept?.name || 'N/A'}</span>
+                                                </div>
+                                                <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
+                                                    <span className="text-xs text-muted-foreground">Son Makine Net Üretimi</span>
+                                                    <span className="font-bold text-lg text-green-600">{lastMachineProduction.toLocaleString()}</span>
+                                                    <span className="text-xs text-muted-foreground">{lastDept?.name || 'N/A'}</span>
+                                                </div>
+                                                <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
+                                                    <span className="text-xs text-muted-foreground">Toplam Hurda</span>
+                                                    <span className="font-bold text-lg text-red-600">{totalScrap.toLocaleString()}</span>
+                                                </div>
+                                                <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
+                                                    <span className="text-xs text-muted-foreground">Hurda Yüzde Oranı</span>
+                                                    <span className="font-bold text-lg text-red-600">%{scrapPercentage.toFixed(2).replace('.', ',')}</span>
+                                                </div>
+                                                <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
+                                                    <span className="text-xs text-muted-foreground">Toplam Kayıp</span>
+                                                    <span className={cn("font-bold text-lg", totalLoss > 0 ? "text-destructive" : "text-amber-600")}>{totalLoss.toLocaleString()}</span>
+                                                </div>
+                                            </div>
                                         </div>
                                     </div>
                                 </TableCell>
