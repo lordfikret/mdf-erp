@@ -424,20 +424,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     const userRoleName = currentUser.role;
 
-    // The 'Admin' role is a superuser and should always have all permissions.
     if (userRoleName.toLowerCase() === 'admin') {
       return true;
     }
 
-    // Find the role definition from the roles list, comparing case-insensitively.
     const userRole = roles.find(r => r.id.toLowerCase() === userRoleName.toLowerCase());
 
-    // If the role definition is not found, deny permission.
     if (!userRole) {
       return false;
     }
-
-    // Check if the specific permission is explicitly set to true for the role.
+    
     return userRole.permissions[permission] === true;
   }, [state.currentUser, state.roles]);
 
@@ -1441,3 +1437,5 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
+    
