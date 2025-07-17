@@ -418,20 +418,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const hasPermission = React.useCallback((permission: Permission) => {
     const { currentUser, roles } = state;
-    // Ensure we have a user and a role for them.
-    if (!currentUser || !currentUser.role) {
+    if (!currentUser?.role) {
       return false;
     }
 
-    const userRoleName = currentUser.role.toLowerCase();
+    const userRoleName = currentUser.role;
 
     // The 'Admin' role is a superuser and should always have all permissions.
-    if (userRoleName === 'admin') {
+    if (userRoleName.toLowerCase() === 'admin') {
       return true;
     }
+    
+    // If roles are not loaded yet, we can't check permissions for non-admins.
+    if (roles.length === 0) {
+        return false;
+    }
 
-    // Find the role definition from the roles list, comparing case-insensitively.
-    const userRole = roles.find(r => r.id.toLowerCase() === userRoleName);
+    // Find the role definition from the roles list.
+    const userRole = roles.find(r => r.id.toLowerCase() === userRoleName.toLowerCase());
 
     // If the role definition is not found, deny permission.
     if (!userRole) {
@@ -791,10 +795,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const addProductionEntry = React.useCallback(async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => {
       // Permission Check: Ensure the user has the right to perform this action.
-      if (!hasPermission('enter_work_order_production')) {
+      if (!hasPermission('enter_direct_production')) {
           // NOTE: We cannot call useToast() here directly as this is not a component.
           // The UI calling this function should handle showing a toast on permission denial.
-          console.error("Permission denied: User does not have 'enter_work_order_production' permission.");
+          console.error("Permission denied: User does not have 'enter_direct_production' permission.");
           return;
       }
 
