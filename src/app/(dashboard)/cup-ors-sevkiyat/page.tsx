@@ -4,6 +4,10 @@
 import * as React from "react"
 import { createRoot } from "react-dom/client"
 import { useStore, type Shipment } from "@/lib/store"
+import { format } from "date-fns"
+import { tr } from "date-fns/locale"
+import { DateRange } from "react-day-picker"
+
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -22,7 +26,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, Printer, Trash2, Loader2 } from "lucide-react"
+import { MoreHorizontal, Printer, Trash2, Loader2, Calendar as CalendarIcon, PackageCheck, Factory, AlertTriangle } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -52,6 +56,8 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Calendar } from "@/components/ui/calendar"
 
 const isSameDay = (dateString: string | null, otherDate: Date) => {
     if (!dateString) return false;
@@ -226,9 +232,44 @@ export default function SevkiyatPage() {
     const [qcNotes, setQcNotes] = React.useState("")
     const [reviewDecision, setReviewDecision] = React.useState<'Onaylandı' | 'Reddedildi' | null>(null)
     
+    // Date filter state
+    const [date, setDate] = React.useState<DateRange | undefined>({
+      from: new Date(new Date().setDate(new Date().getDate() - 30)),
+      to: new Date(),
+    });
+
     const canSubmit = hasPermission('create_shipments');
     const canReview = hasPermission('review_shipments');
     const isAdminOrManager = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
+
+    const filteredShipments = React.useMemo(() => {
+        if (!date?.from) return shipments;
+        
+        const fromDate = new Date(date.from);
+        fromDate.setHours(0, 0, 0, 0);
+
+        const toDate = date.to ? new Date(date.to) : new Date(date.from);
+        toDate.setHours(23, 59, 59, 999);
+
+        return shipments.filter(shipment => {
+            const shipmentDate = new Date(shipment.submissionTimestamp);
+            return shipmentDate >= fromDate && shipmentDate <= toDate;
+        });
+    }, [shipments, date]);
+
+    const summaryStats = React.useMemo(() => {
+        return filteredShipments.reduce((acc, shipment) => {
+            if (shipment.status === 'Onay Bekliyor') {
+                acc.pendingQc++;
+            } else if (shipment.status === 'Kapsül Fabrikası Onayı Bekliyor') {
+                acc.pendingFactory++;
+            } else if (shipment.status === 'Şartlı Kabul Bekliyor') {
+                acc.pendingConditional++;
+            }
+            return acc;
+        }, { pendingQc: 0, pendingFactory: 0, pendingConditional: 0 });
+    }, [filteredShipments]);
+
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
@@ -305,7 +346,78 @@ export default function SevkiyatPage() {
                             Ürünleri tartıp kalite kontrol onayı için sevkiyat kaydı oluşturun.
                         </p>
                     </div>
+                     <Popover>
+                        <PopoverTrigger asChild>
+                        <Button
+                            id="date"
+                            variant={"outline"}
+                            className={cn(
+                            "w-[300px] justify-start text-left font-normal",
+                            !date && "text-muted-foreground"
+                            )}
+                        >
+                            <CalendarIcon className="mr-2 h-4 w-4" />
+                            {date?.from ? (
+                            date.to ? (
+                                <>
+                                    {format(date.from, "d MMM, yyyy", { locale: tr })} -{" "}
+                                    {format(date.to, "d MMM, yyyy", { locale: tr })}
+                                </>
+                            ) : (
+                                format(date.from, "d MMM, yyyy", { locale: tr })
+                            )
+                            ) : (
+                            <span>Tarih aralığı seçin</span>
+                            )}
+                        </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0" align="end">
+                        <Calendar
+                            initialFocus
+                            mode="range"
+                            defaultMonth={date?.from}
+                            selected={date}
+                            onSelect={setDate}
+                            numberOfMonths={2}
+                            locale={tr}
+                        />
+                        </PopoverContent>
+                    </Popover>
                 </div>
+
+                <div className="grid gap-4 md:grid-cols-3">
+                    <Card>
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                        <CardTitle className="text-sm font-medium">Onay Bekleyen (KK)</CardTitle>
+                        <PackageCheck className="h-4 w-4 text-muted-foreground" />
+                        </CardHeader>
+                        <CardContent>
+                        <div className="text-2xl font-bold">{summaryStats.pendingQc}</div>
+                        <p className="text-xs text-muted-foreground">Kalite kontrol onayı bekleyen sevkiyatlar</p>
+                        </CardContent>
+                    </Card>
+                    <Card>
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                        <CardTitle className="text-sm font-medium">Onay Bekleyen (Kapsül Fab.)</CardTitle>
+                        <Factory className="h-4 w-4 text-muted-foreground" />
+                        </CardHeader>
+                        <CardContent>
+                        <div className="text-2xl font-bold">{summaryStats.pendingFactory}</div>
+                        <p className="text-xs text-muted-foreground">Kapsül fabrikası onayı bekleyen sevkiyatlar</p>
+                        </CardContent>
+                    </Card>
+                    <Card>
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                        <CardTitle className="text-sm font-medium">Şartlı Kabul Bekleyen</CardTitle>
+                        <AlertTriangle className="h-4 w-4 text-muted-foreground" />
+                        </CardHeader>
+                        <CardContent>
+                        <div className="text-2xl font-bold">{summaryStats.pendingConditional}</div>
+                        <p className="text-xs text-muted-foreground">Yönetici onayı bekleyen şartlı kabuller</p>
+                        </CardContent>
+                    </Card>
+                </div>
+
 
                 {canSubmit && (
                     <Card>
@@ -388,7 +500,7 @@ export default function SevkiyatPage() {
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {shipments.map((shipment) => {
+                                {filteredShipments.map((shipment) => {
                                     const canEditReview = shipment.status !== 'Onay Bekliyor' && isSameDay(shipment.qcTimestamp, new Date());
                                     const showReviewActions = canReview && (shipment.status === 'Onay Bekliyor' || shipment.status === 'Kapsül Fabrikası Onayı Bekliyor' || canEditReview);
                                     const showManagerActions = isAdminOrManager && shipment.status === 'Şartlı Kabul Bekliyor';
