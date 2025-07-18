@@ -305,15 +305,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
           // If user profile doesn't exist, create it.
           if (!finalUserProfile) {
-              const isFirstUserEver = allUsers.length === 0;
               const email = authUser.email!;
               const nameParts = email.split('@')[0].split('.');
               const name = nameParts.map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(' ');
               
+              // --- START: FIX FOR ROLE OVERWRITE ---
+              const adminEmails = ['fikret.imurge@medefence.net'];
+              const isFirstUserEver = allUsers.length === 0;
+              const defaultRole = (isFirstUserEver || adminEmails.includes(email)) ? 'Admin' : 'Operatör';
+              // --- END: FIX FOR ROLE OVERWRITE ---
+
               const newUserProfileData: Omit<User, 'id'> = {
                   name: name,
                   email: email,
-                  role: isFirstUserEver ? 'Admin' : 'Operatör',
+                  role: defaultRole,
                   avatar: "https://placehold.co/40x40.png",
                   fallback: name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
                   lastLogin: newLoginTime,
@@ -421,28 +426,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!currentUser?.role) {
       return false;
     }
-
     const userRoleName = currentUser.role;
 
-    // The 'Admin' role is a superuser and should always have all permissions.
-    if (userRoleName.toLowerCase() === 'admin') {
+    if (userRoleName === 'Admin') {
       return true;
     }
     
-    // If roles are not loaded yet, we can't check permissions for non-admins.
     if (roles.length === 0) {
         return false;
     }
 
-    // Find the role definition from the roles list.
-    const userRole = roles.find(r => r.id.toLowerCase() === userRoleName.toLowerCase());
+    const userRole = roles.find(r => r.id === userRoleName);
 
-    // If the role definition is not found, deny permission.
     if (!userRole) {
       return false;
     }
 
-    // Check if the specific permission is explicitly set to true for the role.
     return userRole.permissions[permission] === true;
   }, [state.currentUser, state.roles]);
 
@@ -862,7 +861,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               const totalProduced = Object.values(producedByDept).reduce((a, b) => a + b, 0);
               const totalScrap = Object.values(scrapByDept).reduce((a, b) => a + b, 0);
               const totalSalvaged = Object.values(salvagedByDept).reduce((a, b) => a + b, 0);
-              const totalTertiarySalvaged = Object.values(tertiarySalvagedByDept).reduce((a,b) => a+b, 0);
+              const totalTertiarySalvaged = Object.values(tertiarySalvagedByDept).reduce((a, b) => a + b, 0);
               
               const netTotalProduction = totalProduced + totalSalvaged + totalTertiarySalvaged;
 
