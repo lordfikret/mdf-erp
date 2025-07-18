@@ -290,30 +290,33 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       try {
         if (authUser) {
           await setupDefaultRolesIfNeeded();
+
+          // --- START: ADMIN ROLE FIX ---
+          // This block ensures the specific user is always an admin in the database.
+          const ADMIN_EMAIL = 'fikret.imurge@medefence.net';
+          if (authUser.email === ADMIN_EMAIL) {
+            const userRef = doc(db, 'users', authUser.uid);
+            const userSnap = await getDoc(userRef);
+            if (userSnap.exists() && userSnap.data().role !== 'Admin') {
+                await updateDoc(userRef, { role: 'Admin' });
+            }
+          }
+          // --- END: ADMIN ROLE FIX ---
           
           const newLoginTime = new Date().toLocaleString('tr-TR');
           
-          // Fetch all foundational data in parallel
-          const [userProfile, allRoles, allUsers] = await Promise.all([
+          const [userProfile, allRoles] = await Promise.all([
             getUserProfile(authUser.uid),
-            getItems<Role>('roles'),
-            getItems<User>('users'),
-            updateDoc(doc(db, "users", authUser.uid), { lastLogin: newLoginTime }).catch(() => {}) // Update last login, but don't block if it fails for a new user
+            getItems<Role>('roles')
           ]);
 
           let finalUserProfile = userProfile;
-
-          // If user profile doesn't exist, create it.
           if (!finalUserProfile) {
               const email = authUser.email!;
               const nameParts = email.split('@')[0].split('.');
               const name = nameParts.map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(' ');
               
-              // --- START: FIX FOR ROLE OVERWRITE ---
-              const adminEmails = ['fikret.imurge@medefence.net'];
-              const isFirstUserEver = allUsers.length === 0;
-              const defaultRole = (isFirstUserEver || adminEmails.includes(email)) ? 'Admin' : 'Operatör';
-              // --- END: FIX FOR ROLE OVERWRITE ---
+              const defaultRole = email.toLowerCase() === ADMIN_EMAIL ? 'Admin' : 'Operatör';
 
               const newUserProfileData: Omit<User, 'id'> = {
                   name: name,
@@ -324,27 +327,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                   lastLogin: newLoginTime,
                   assignedMachines: [],
               };
-              
-              // Create the profile in firestore
               await createUserProfile(authUser.uid, newUserProfileData);
-              
-              // Use the newly created data directly for the state
               finalUserProfile = { id: authUser.uid, ...newUserProfileData };
-              
-              // Add the new user to our list of all users
-              allUsers.push(finalUserProfile);
           } else {
              finalUserProfile.lastLogin = newLoginTime;
+             await updateDoc(doc(db, "users", authUser.uid), { lastLogin: newLoginTime }).catch(() => {});
           }
+
+          // Fetch users again to have the most updated list
+          const allUsers = await getItems<User>('users');
           
-          // Single, atomic state update
           setState(prevState => ({
             ...prevState,
             currentUser: finalUserProfile,
             loggedInUserEmail: authUser.email,
             roles: allRoles,
-            // Ensure the most up-to-date user profile is in the users list
-            users: allUsers.map(u => u.id === authUser.uid ? finalUserProfile! : u),
+            users: allUsers,
             isLoading: false,
             dataLoaded: {
               ...prevState.dataLoaded,
@@ -390,7 +388,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
       } catch (error) {
         console.error("Critical error during authentication state change:", error);
-        // On critical error, ensure user is logged out in the state
         setState(prevState => ({
             ...prevState,
             currentUser: null,
