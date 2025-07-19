@@ -422,9 +422,14 @@ export default function WorkOrdersPage() {
                         (order.tertiarySalvagedByDepartment?.[lastDept.name] || 0)
                     ) : 0;
                     
-                    const totalScrap = Object.values(order.scrapByDepartment || {}).reduce((sum, current) => sum + current, 0);
-                    const scrapPercentage = firstMachineProduction > 0 ? (totalScrap / firstMachineProduction) * 100 : 0;
-                    const totalLoss = firstMachineProduction - lastMachineProduction - totalScrap;
+                    const totalGrossScrap = Object.values(order.scrapByDepartment || {}).reduce((sum, current) => sum + current, 0);
+                    const totalSalvaged = Object.values(order.salvagedByDepartment || {}).reduce((sum, current) => sum + current, 0);
+                    const totalTertiarySalvaged = Object.values(order.tertiarySalvagedByDepartment || {}).reduce((sum, current) => sum + current, 0);
+                    
+                    const totalNetScrap = totalGrossScrap - totalSalvaged - totalTertiarySalvaged;
+                    
+                    const scrapPercentage = firstMachineProduction > 0 ? (totalNetScrap / firstMachineProduction) * 100 : 0;
+                    const totalLoss = firstMachineProduction - lastMachineProduction - totalNetScrap;
 
                   return (
                   <Collapsible asChild key={order.id} open={isOpen} onOpenChange={() => setOpenWorkOrderId(isOpen ? null : order.id)}>
@@ -643,8 +648,8 @@ export default function WorkOrdersPage() {
                                                     <span className="text-xs text-muted-foreground">{lastDept?.name || 'N/A'}</span>
                                                 </div>
                                                 <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
-                                                    <span className="text-xs text-muted-foreground">Toplam Hurda</span>
-                                                    <span className="font-bold text-lg text-red-600">{totalScrap.toLocaleString()}</span>
+                                                    <span className="text-xs text-muted-foreground">Toplam Net Hurda</span>
+                                                    <span className="font-bold text-lg text-red-600">{totalNetScrap.toLocaleString()}</span>
                                                 </div>
                                                 <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
                                                     <span className="text-xs text-muted-foreground">Hurda Yüzde Oranı</span>
