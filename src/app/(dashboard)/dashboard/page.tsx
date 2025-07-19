@@ -37,11 +37,30 @@ const statusConfig: Record<MachineStatus, { color: string; textColor: string; la
 
 
 export default function DashboardPage() {
-  const { machines, malfunctions, downtimes, departments, hats, categories, dataLoaded, fetchAll } = useStore();
+  const { 
+    machines, 
+    malfunctions, 
+    downtimes, 
+    departments, 
+    hats, 
+    categories, 
+    dataLoaded, 
+    fetchMachines,
+    fetchMalfunctions,
+    fetchDowntimes,
+    fetchDepartments,
+    fetchHats,
+    fetchCategories
+  } = useStore();
 
   React.useEffect(() => {
-    fetchAll();
-  }, [fetchAll]);
+    fetchMachines();
+    fetchMalfunctions();
+    fetchDowntimes();
+    fetchDepartments();
+    fetchHats();
+    fetchCategories();
+  }, [fetchMachines, fetchMalfunctions, fetchDowntimes, fetchDepartments, fetchHats, fetchCategories]);
 
   const openMalfunctionsByMachine = React.useMemo(() => {
     const map = new Map<string, Malfunction[]>();

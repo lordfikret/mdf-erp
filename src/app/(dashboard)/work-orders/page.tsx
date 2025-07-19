@@ -191,7 +191,7 @@ export default function WorkOrdersPage() {
     const { 
         workOrders, addWorkOrder, addProductionEntry, updateWorkOrderStatus, updateWorkOrder, deleteWorkOrder,
         departments, hats, machines, hasPermission, dataLoaded,
-        fetchAll,
+        fetchWorkOrders, fetchDepartments, fetchHats, fetchMachines
     } = useStore();
     const { toast } = useToast();
 
@@ -212,8 +212,11 @@ export default function WorkOrdersPage() {
     });
 
     React.useEffect(() => {
-        fetchAll();
-    }, [fetchAll]);
+        fetchWorkOrders();
+        fetchDepartments();
+        fetchHats();
+        fetchMachines();
+    }, [fetchWorkOrders, fetchDepartments, fetchHats, fetchMachines]);
 
     React.useEffect(() => {
         if (orderToPrint) {

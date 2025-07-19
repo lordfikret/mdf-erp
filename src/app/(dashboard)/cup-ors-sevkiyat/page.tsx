@@ -213,12 +213,12 @@ const productOptions = [
 ];
 
 export default function SevkiyatPage() {
-    const { shipments, addShipment, reviewShipment, deleteShipment, hasPermission, dataLoaded, fetchAll } = useStore()
+    const { shipments, addShipment, reviewShipment, deleteShipment, hasPermission, dataLoaded, fetchShipments } = useStore()
     const { toast } = useToast()
 
     React.useEffect(() => {
-        fetchAll();
-    }, [fetchAll]);
+        fetchShipments();
+    }, [fetchShipments]);
 
     // Operator form state
     const [productName, setProductName] = React.useState("")
