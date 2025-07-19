@@ -147,8 +147,8 @@ export default function UretimGirisiPage() {
             .filter(m => m.department === selectedDepartment)
             .sort((a,b) => a.name.localeCompare(b.name));
         
-        const isManager = currentUser.role === 'Admin' || currentUser.role === 'Yönetici';
-        if (isManager) return machinesInDept;
+        const isAdminOrManager = currentUser.role === 'Admin' || currentUser.role === 'Yönetici';
+        if (isAdminOrManager) return machinesInDept;
         
         return machinesInDept.filter(m => currentUser.assignedMachines?.includes(m.name));
     }, [machines, selectedDepartment, currentUser]);

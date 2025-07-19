@@ -292,14 +292,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           await setupDefaultRolesIfNeeded();
 
           // --- START: ADMIN ROLE FIX ---
-          // This block ensures the specific user is always an admin in the database.
           const ADMIN_EMAIL = 'fikret.imurge@medefence.net';
           if (authUser.email === ADMIN_EMAIL) {
-            const userRef = doc(db, 'users', authUser.uid);
-            const userSnap = await getDoc(userRef);
-            if (userSnap.exists() && userSnap.data().role !== 'Admin') {
-                await updateDoc(userRef, { role: 'Admin' });
-            }
+              const userRef = doc(db, 'users', authUser.uid);
+              const userSnap = await getDoc(userRef);
+              if (userSnap.exists() && userSnap.data().role !== 'Admin') {
+                  await updateDoc(userRef, { role: 'Admin' });
+              }
           }
           // --- END: ADMIN ROLE FIX ---
           
@@ -429,6 +428,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return true;
     }
     
+    // This is the critical change: wait for roles to be loaded.
     if (roles.length === 0) {
         return false;
     }
@@ -790,10 +790,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [hasPermission]);
   
   const addProductionEntry = React.useCallback(async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => {
-      // Permission Check: Ensure the user has the right to perform this action.
       if (!hasPermission('enter_direct_production')) {
-          // NOTE: We cannot call useToast() here directly as this is not a component.
-          // The UI calling this function should handle showing a toast on permission denial.
           console.error("Permission denied: User does not have 'enter_direct_production' permission.");
           return;
       }
@@ -857,15 +854,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
               const totalProduced = Object.values(producedByDept).reduce((a, b) => a + b, 0);
               const totalScrap = Object.values(scrapByDept).reduce((a, b) => a + b, 0);
-              const totalSalvaged = Object.values(salvagedByDept).reduce((a, b) => a + b, 0);
-              const totalTertiarySalvaged = Object.values(tertiarySalvagedByDept).reduce((a, b) => a + b, 0);
               
-              const netTotalProduction = totalProduced + totalSalvaged + totalTertiarySalvaged;
-
               let workOrderData = workOrderDoc.data() as WorkOrder;
+              const deptsInHat = departments
+                  .filter(d => d.hat === workOrderData.hat)
+                  .sort((a,b) => a.sortOrder - b.sortOrder);
+              const lastDept = deptsInHat.length > 0 ? deptsInHat[deptsInHat.length - 1] : null;
+
+              const lastDeptNetProduction = lastDept ? 
+                  (producedByDept[lastDept.name] || 0) + 
+                  (salvagedByDept[lastDept.name] || 0) + 
+                  (tertiarySalvagedByDept[lastDept.name] || 0) 
+                  : 0;
+
               let newStatus = workOrderData.status;
-              if (newStatus === 'Bekliyor' && netTotalProduction > 0) newStatus = 'Devam Ediyor';
-              if (newStatus !== 'Tamamlandı' && workOrderData.target > 0 && netTotalProduction >= workOrderData.target) newStatus = 'Tamamlandı';
+              if (newStatus === 'Bekliyor' && lastDeptNetProduction > 0) newStatus = 'Devam Ediyor';
+              if (newStatus !== 'Tamamlandı' && workOrderData.target > 0 && lastDeptNetProduction >= workOrderData.target) newStatus = 'Tamamlandı';
               
               const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
               const departmentHourlyCapacities = calculateDepartmentCapacities(workOrderData.hat, machines, departments, openMalfunctions);
