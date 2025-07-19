@@ -2,7 +2,7 @@
 "use client"
 
 import * as React from "react"
-import { useStore, type WorkOrder, type Machine } from "@/lib/store"
+import { useStore, type WorkOrder, type Machine, type ProductionEntry } from "@/lib/store"
 import { format } from "date-fns"
 import { tr } from "date-fns/locale"
 import { DateRange } from "react-day-picker"
@@ -62,6 +62,7 @@ import {
 } from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Textarea } from "@/components/ui/textarea"
 
 
 // Define the shape of our report data
@@ -81,6 +82,31 @@ type DetailedReportRow = {
 
 const CHART_COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#AF19FF', '#FF1955'];
 
+const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefinitions'][0], value: string, onChange: (value: string) => void }) => {
+    const roleClasses = {
+        primary: 'bg-green-50 dark:bg-green-900/30 border-green-500/30 focus-visible:ring-green-400',
+        secondary: 'bg-green-50 dark:bg-green-900/30 border-green-500/30 focus-visible:ring-green-400',
+        Toplam: 'bg-green-50 dark:bg-green-900/30 border-green-500/30 focus-visible:ring-green-400',
+        scrap: 'bg-red-50 dark:bg-red-900/30 border-red-500/30 focus-visible:ring-red-400',
+        secondary_scrap: 'bg-red-50 dark:bg-red-900/30 border-red-500/30 focus-visible:ring-red-400',
+        salvage: 'bg-blue-50 dark:bg-blue-900/30 border-blue-500/30 focus-visible:ring-blue-400',
+        tertiary_salvage: 'bg-purple-50 dark:bg-purple-900/30 border-purple-500/30 focus-visible:ring-purple-400',
+        info: '', // default style
+    };
+    const className = roleClasses[metric.role];
+
+    switch (metric.type) {
+        case 'textarea':
+            return <Textarea value={value} onChange={(e) => onChange(e.target.value)} placeholder={metric.name} className={cn(className)} />
+        case 'text':
+            return <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder={metric.name} className={cn(className)} />
+        case 'number':
+        default:
+            return <Input type="number" value={value} onChange={(e) => onChange(e.target.value)} placeholder="0" className={cn(className)} />
+    }
+}
+
+
 export default function DetailedReportsPage() {
   const { 
     productionEntries, 
@@ -92,6 +118,7 @@ export default function DetailedReportsPage() {
     fetchAndSetProductionEntries,
     isFetchingProductionEntries,
     deleteProductionEntry,
+    updateProductionEntry,
     hasPermission,
     fetchWorkOrders,
   } = useStore();
@@ -115,14 +142,20 @@ export default function DetailedReportsPage() {
       id: false,
       department: true,
   });
-  const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 15 });
+  const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 100 });
 
   // State for AI Analysis
   const [isAnalysisDialogOpen, setAnalysisDialogOpen] = React.useState(false);
   const [analysisResult, setAnalysisResult] = React.useState<ProductionAnalysisOutput | null>(null);
   const [isAnalyzing, setIsAnalyzing] = React.useState(false);
   
-  const canDelete = hasPermission('manage_work_orders'); // Assuming same permission
+  // State for editing
+  const [isEditDialogOpen, setEditDialogOpen] = React.useState(false);
+  const [selectedEntry, setSelectedEntry] = React.useState<ProductionEntry | null>(null);
+  const [editMetricValues, setEditMetricValues] = React.useState<Record<string, string>>({});
+  const [editTimestamp, setEditTimestamp] = React.useState("");
+  
+  const canManage = hasPermission('manage_work_orders'); // Using this as proxy for editing permission
 
   const handleDeleteEntry = async (entryId: string) => {
     try {
@@ -141,6 +174,44 @@ export default function DetailedReportsPage() {
         variant: "destructive",
       });
     }
+  };
+
+  const handleEditClick = (entry: ProductionEntry) => {
+    setSelectedEntry(entry);
+    const metricsAsString: Record<string, string> = {};
+    for (const key in entry.metrics) {
+        metricsAsString[key] = String(entry.metrics[key]);
+    }
+    setEditMetricValues(metricsAsString);
+    setEditTimestamp(entry.timestamp);
+    setEditDialogOpen(true);
+  };
+  
+  const handleSaveChanges = async () => {
+    if (!selectedEntry || !selectedEntry.id) return;
+    
+    const metrics: Record<string, string | number> = {};
+    const machine = machines.find(m => m.name === selectedEntry.machine);
+    for (const def of machine?.metricDefinitions || []) {
+         const value = editMetricValues[def.name] || (def.type === 'number' ? '0' : '');
+         if (def.type === 'number') {
+            metrics[def.name] = parseInt(value, 10) || 0;
+        } else {
+            metrics[def.name] = value;
+        }
+    }
+
+    await updateProductionEntry(selectedEntry.id, {
+        metrics,
+        timestamp: editTimestamp,
+    });
+    
+    setEditDialogOpen(false);
+    setSelectedEntry(null);
+    toast({
+        title: "Güncellendi",
+        description: "Giriş başarıyla güncellendi.",
+    });
   };
   
   React.useEffect(() => {
@@ -814,7 +885,7 @@ export default function DetailedReportsPage() {
                                   if (column.id === 'actions') {
                                     return (
                                       <TableCell key={column.id} className="text-right">
-                                        {canDelete && (
+                                        {canManage && (
                                           <AlertDialog>
                                             <DropdownMenu>
                                               <DropdownMenuTrigger asChild>
@@ -825,6 +896,9 @@ export default function DetailedReportsPage() {
                                               </DropdownMenuTrigger>
                                               <DropdownMenuContent align="end">
                                                 <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                                                <DropdownMenuItem onSelect={() => handleEditClick(paginatedData.find(d => d.id === row.id) as ProductionEntry)}>
+                                                    Düzenle
+                                                </DropdownMenuItem>
                                                 <AlertDialogTrigger asChild>
                                                   <DropdownMenuItem className="text-destructive focus:text-destructive-foreground">
                                                     <Trash2 className="mr-2 h-4 w-4" />
@@ -945,6 +1019,51 @@ export default function DetailedReportsPage() {
             <Button variant="outline" onClick={() => setAnalysisDialogOpen(false)}>Kapat</Button>
           </DialogFooter>
         </DialogContent>
+      </Dialog>
+      
+      <Dialog open={isEditDialogOpen} onOpenChange={setEditDialogOpen}>
+          <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                  <DialogTitle>Girişi Düzenle</DialogTitle>
+                  <DialogDescription>
+                      {selectedEntry?.machine} için üretim verilerini güncelleyin.
+                  </DialogDescription>
+              </DialogHeader>
+              <div className="grid gap-4 py-4">
+                  {selectedEntry && machinesByName.get(selectedEntry.machine)?.metricDefinitions.map(metric => (
+                      <div key={metric.name} className="grid grid-cols-4 items-center gap-4">
+                          <Label htmlFor={`edit-metric-${metric.name}`} className="text-right">
+                              {metric.name}
+                          </Label>
+                          <div className="col-span-3">
+                            <MetricInput 
+                                metric={metric}
+                                value={editMetricValues[metric.name] || ""}
+                                onChange={value => setEditMetricValues(prev => ({...prev, [metric.name]: value}))}
+                            />
+                          </div>
+                      </div>
+                  ))}
+                  {canManage && (
+                    <div className="grid grid-cols-4 items-center gap-4">
+                        <Label htmlFor="edit-timestamp" className="text-right">
+                            Zaman
+                        </Label>
+                        <Input 
+                            id="edit-timestamp" 
+                            type="text"
+                            value={editTimestamp}
+                            onChange={(e) => setEditTimestamp(e.target.value)}
+                            className="col-span-3"
+                        />
+                    </div>
+                  )}
+              </div>
+              <DialogFooter>
+                  <Button variant="outline" onClick={() => setEditDialogOpen(false)}>İptal</Button>
+                  <Button onClick={handleSaveChanges}>Değişiklikleri Kaydet</Button>
+              </DialogFooter>
+          </DialogContent>
       </Dialog>
     </>
   )

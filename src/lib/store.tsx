@@ -297,8 +297,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           if (authUser.email === ADMIN_EMAIL) {
               const userRef = doc(db, 'users', authUser.uid);
               const userSnap = await getDoc(userRef);
+              // If the admin user exists but their role is NOT 'Admin', fix it.
               if (userSnap.exists() && userSnap.data().role !== 'Admin') {
-                  // Only update if the role is not already Admin to avoid unnecessary writes
                   await updateDoc(userRef, { role: 'Admin' });
               }
           }
@@ -312,28 +312,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           ]);
 
           let finalUserProfile = userProfile;
-          if (!finalUserProfile) {
-            // This block is now safer. It only creates a user if they genuinely don't exist.
-            // It will not overwrite an existing user's role.
-            const email = authUser.email!;
-            const nameParts = email.split('@')[0].split('.');
-            const name = nameParts.map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(' ');
-            
-            const newUserProfileData: Omit<User, 'id'> = {
-                name: name,
-                email: email,
-                role: 'Operatör', // New users start as Operator
-                avatar: "https://placehold.co/40x40.png",
-                fallback: name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
-                lastLogin: newLoginTime,
-                assignedMachines: [],
-            };
-            if(email.toLowerCase() === ADMIN_EMAIL) {
-              newUserProfileData.role = 'Admin';
-            }
-            await createUserProfile(authUser.uid, newUserProfileData);
-            finalUserProfile = { id: authUser.uid, ...newUserProfileData };
-          } else {
+          // IMPORTANT: Removed logic that creates a new user profile automatically if one is not found.
+          // This prevents accidental role overwrites. New user creation should be explicit.
+          if (finalUserProfile) {
              finalUserProfile.lastLogin = newLoginTime;
              await updateDoc(doc(db, "users", authUser.uid), { lastLogin: newLoginTime }).catch(() => {});
           }
@@ -424,16 +405,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const hasPermission = React.useCallback((permission: Permission) => {
     const { currentUser, roles } = state;
-
-    if (!currentUser?.role) {
-      return false;
-    }
-
+    if (!currentUser) return false;
+    
+    // Admin always has permission, regardless of roles loading state.
     if (currentUser.role === 'Admin') {
-      return true;
+        return true;
     }
     
-    // If roles haven't loaded yet, it's safer to deny permission for non-admins.
+    // If roles haven't loaded yet for a non-admin, deny permission.
     if (roles.length === 0) {
         return false;
     }
@@ -834,9 +813,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             const workOrderUpdates: { [key: string]: any } = {};
 
             let newTotalProduced = 0;
-            let newTotalScrap = 0;
-            let newTotalSalvaged = 0;
-            let newTotalTertiarySalvaged = 0;
 
             for (const def of machine.metricDefinitions) {
                 const value = Number(data.metrics[def.name]) || 0;
@@ -854,55 +830,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 } else if (['scrap', 'secondary_scrap'].includes(def.role)) {
                     workOrderUpdates['scrap'] = increment(value);
                     workOrderUpdates[scrapFieldKey] = increment(value);
-                    newTotalScrap += value;
                 } else if (def.role === 'salvage') {
                     workOrderUpdates[salvageFieldKey] = increment(value);
-                    newTotalSalvaged += value;
                 } else if (def.role === 'tertiary_salvage') {
                     workOrderUpdates[tertiarySalvageFieldKey] = increment(value);
-                    newTotalTertiarySalvaged += value;
                 }
             }
 
-            const deptsInHat = departments
-                .filter(d => d.hat === workOrderData.hat)
-                .sort((a,b) => a.sortOrder - b.sortOrder);
-            const lastDept = deptsInHat.length > 0 ? deptsInHat[deptsInHat.length - 1] : null;
-
-            if (lastDept && department.name === lastDept.name) {
-                const currentLastDeptNetProduction = 
-                    (workOrderData.producedByDepartment?.[lastDept.name] || 0) + 
-                    (workOrderData.salvagedByDepartment?.[lastDept.name] || 0) + 
-                    (workOrderData.tertiarySalvagedByDepartment?.[lastDept.name] || 0);
-
-                const newEntryNetProduction = newTotalProduced + newTotalSalvaged + newTotalTertiarySalvaged;
-                const newTotalLastDeptNet = currentLastDeptNetProduction + newEntryNetProduction;
-                
-                if (workOrderData.status !== 'Tamamlandı' && workOrderData.target > 0 && newTotalLastDeptNet >= workOrderData.target) {
-                    workOrderUpdates['status'] = 'Tamamlandı';
-                } else if (workOrderData.status === 'Bekliyor' && newTotalLastDeptNet > 0) {
-                     workOrderUpdates['status'] = 'Devam Ediyor';
-                }
+            // If the work order was 'Bekliyor', change it to 'Devam Ediyor'
+            if (workOrderData.status === 'Bekliyor' && newTotalProduced > 0) {
+                workOrderUpdates['status'] = 'Devam Ediyor';
             }
             
+            // Recalculate and update the estimated completion date
             const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
             workOrderUpdates['departmentHourlyCapacities'] = calculateDepartmentCapacities(workOrderData.hat, machines, departments, openMalfunctions);
             
             const tempUpdatedOrder = {
               ...workOrderData,
               produced: (workOrderData.produced || 0) + newTotalProduced,
-              scrap: (workOrderData.scrap || 0) + newTotalScrap,
               producedByDepartment: {
                 ...workOrderData.producedByDepartment,
                 [department.name]: (workOrderData.producedByDepartment?.[department.name] || 0) + newTotalProduced
-              },
-               salvagedByDepartment: {
-                ...workOrderData.salvagedByDepartment,
-                [department.name]: (workOrderData.salvagedByDepartment?.[department.name] || 0) + newTotalSalvaged
-              },
-               tertiarySalvagedByDepartment: {
-                ...workOrderData.tertiarySalvagedByDepartment,
-                [department.name]: (workOrderData.tertiarySalvagedByDepartment?.[department.name] || 0) + newTotalTertiarySalvaged
               },
               departmentHourlyCapacities: workOrderUpdates['departmentHourlyCapacities']
             }
@@ -925,10 +874,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return;
     }
     
-    // This is a simplified update. It does NOT recalculate work order totals.
-    // It assumes the edit is a minor correction.
+    // Simple update without recalculating work order totals to prevent race conditions and loops.
+    // The responsibility of correctness is on the user for edits. Major changes should be done by deleting and re-adding.
     await updateItem('productionEntries', entryId, updatedData);
     
+    // Update local state to reflect the change immediately
     setState(prev => ({
         ...prev,
         productionEntries: prev.productionEntries.map(e => 
@@ -999,26 +949,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               if (entryTotalTertiarySalvaged > 0) {
                   workOrderUpdates[`tertiarySalvagedByDepartment.${department.name}`] = increment(-entryTotalTertiarySalvaged);
               }
-
-              const deptsInHat = departments
-                .filter(d => d.hat === workOrderData.hat)
-                .sort((a,b) => a.sortOrder - b.sortOrder);
-              const lastDept = deptsInHat.length > 0 ? deptsInHat[deptsInHat.length - 1] : null;
-
-              if (lastDept && department.name === lastDept.name) {
-                  const currentLastDeptNetProduction = 
-                    (workOrderData.producedByDepartment?.[lastDept.name] || 0) + 
-                    (workOrderData.salvagedByDepartment?.[lastDept.name] || 0) + 
-                    (workOrderData.tertiarySalvagedByDepartment?.[lastDept.name] || 0);
-
-                  const entryNetProduction = entryTotalProduced + entryTotalSalvaged + entryTotalTertiarySalvaged;
-                  const newTotalLastDeptNet = currentLastDeptNetProduction - entryNetProduction;
-
-                  if (workOrderData.status === 'Tamamlandı' && newTotalLastDeptNet < workOrderData.target) {
-                      workOrderUpdates['status'] = 'Devam Ediyor';
-                  } else if (workOrderData.status === 'Devam Ediyor' && newTotalLastDeptNet <= 0) {
-                      workOrderUpdates['status'] = 'Bekliyor';
-                  }
+              
+              // Remove automatic status changes
+              const currentTotalProduction = (workOrderData.produced || 0) - entryTotalProduced;
+              if (workOrderData.status === 'Devam Ediyor' && currentTotalProduction <= 0) {
+                  workOrderUpdates['status'] = 'Bekliyor';
               }
 
               transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
