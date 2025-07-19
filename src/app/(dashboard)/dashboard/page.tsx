@@ -37,16 +37,11 @@ const statusConfig: Record<MachineStatus, { color: string; textColor: string; la
 
 
 export default function DashboardPage() {
-  const { machines, malfunctions, downtimes, departments, hats, categories, dataLoaded, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchDepartments, fetchHats, fetchCategories } = useStore();
+  const { machines, malfunctions, downtimes, departments, hats, categories, dataLoaded, fetchAll } = useStore();
 
   React.useEffect(() => {
-    fetchMachines();
-    fetchMalfunctions();
-    fetchDowntimes();
-    fetchDepartments();
-    fetchHats();
-    fetchCategories();
-  }, [fetchMachines, fetchMalfunctions, fetchDowntimes, fetchDepartments, fetchHats, fetchCategories]);
+    fetchAll();
+  }, [fetchAll]);
 
   const openMalfunctionsByMachine = React.useMemo(() => {
     const map = new Map<string, Malfunction[]>();
@@ -107,7 +102,9 @@ export default function DashboardPage() {
     return groups;
   }, [machines, departments, hats, categories]);
 
-  if (!dataLoaded.machines || !dataLoaded.malfunctions || !dataLoaded.downtimes || !dataLoaded.departments || !dataLoaded.hats || !dataLoaded.categories) {
+  const allDataLoaded = dataLoaded.machines && dataLoaded.malfunctions && dataLoaded.downtimes && dataLoaded.departments && dataLoaded.hats && dataLoaded.categories;
+  
+  if (!allDataLoaded) {
     return (
         <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin" />

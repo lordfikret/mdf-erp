@@ -86,13 +86,12 @@ const calculateDuration = (openDateStr: string, closeDateStr: string | null): st
 
 
 export default function MaintenancePage() {
-    const { malfunctions, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, machines, currentUser, dataLoaded, fetchMalfunctions, fetchMachines, hasPermission } = useStore();
+    const { malfunctions, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, machines, dataLoaded, fetchAll, hasPermission } = useStore();
     const { toast } = useToast();
 
     React.useEffect(() => {
-        fetchMachines();
-        fetchMalfunctions();
-    }, [fetchMachines, fetchMalfunctions]);
+        fetchAll();
+    }, [fetchAll]);
 
     const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);
     const [isEditDialogOpen, setEditDialogOpen] = React.useState(false);

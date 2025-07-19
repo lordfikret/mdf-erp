@@ -191,7 +191,7 @@ export default function WorkOrdersPage() {
     const { 
         workOrders, addWorkOrder, addProductionEntry, updateWorkOrderStatus, updateWorkOrder, deleteWorkOrder,
         departments, hats, machines, hasPermission, dataLoaded,
-        fetchWorkOrders, fetchMachines, fetchDepartments, fetchHats,
+        fetchAll,
     } = useStore();
     const { toast } = useToast();
 
@@ -212,18 +212,15 @@ export default function WorkOrdersPage() {
     });
 
     React.useEffect(() => {
+        fetchAll();
+    }, [fetchAll]);
+
+    React.useEffect(() => {
         if (orderToPrint) {
             handlePrint();
         }
     }, [orderToPrint, handlePrint]);
     
-    React.useEffect(() => {
-        fetchWorkOrders();
-        fetchMachines();
-        fetchDepartments();
-        fetchHats();
-    }, [fetchWorkOrders, fetchMachines, fetchDepartments, fetchHats]);
-
     const canManage = hasPermission('manage_work_orders');
 
     const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);

@@ -213,12 +213,12 @@ const productOptions = [
 ];
 
 export default function SevkiyatPage() {
-    const { shipments, addShipment, reviewShipment, deleteShipment, currentUser, hasPermission, dataLoaded, fetchShipments } = useStore()
+    const { shipments, addShipment, reviewShipment, deleteShipment, hasPermission, dataLoaded, fetchAll } = useStore()
     const { toast } = useToast()
 
     React.useEffect(() => {
-        fetchShipments();
-    }, [fetchShipments]);
+        fetchAll();
+    }, [fetchAll]);
 
     // Operator form state
     const [productName, setProductName] = React.useState("")
@@ -240,7 +240,7 @@ export default function SevkiyatPage() {
 
     const canSubmit = hasPermission('create_shipments');
     const canReview = hasPermission('review_shipments');
-    const isAdminOrManager = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
+    const isAdminOrManager = hasPermission('manage_users'); // Proxy for admin/manager
 
     const filteredShipments = React.useMemo(() => {
         if (!date?.from) return shipments;

@@ -131,17 +131,13 @@ export default function PermissionsPage() {
     updateRolePermissions,
     hasPermission,
     dataLoaded,
-    fetchMachines,
-    fetchUsers,
-    fetchRoles,
+    fetchAll,
   } = useStore();
   const { toast } = useToast();
 
   React.useEffect(() => {
-    fetchMachines();
-    fetchUsers();
-    fetchRoles();
-  }, [fetchMachines, fetchUsers, fetchRoles]);
+    fetchAll();
+  }, [fetchAll]);
 
   const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))].sort(), [machines]);
   
@@ -293,8 +289,9 @@ export default function PermissionsPage() {
     return a.id.localeCompare(b.id);
   });
 
+  const allDataLoaded = currentUser && dataLoaded.users && dataLoaded.roles && dataLoaded.machines;
 
-  if (!currentUser || !dataLoaded.users || !dataLoaded.roles || !dataLoaded.machines) {
+  if (!allDataLoaded) {
     return (
         <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin" />

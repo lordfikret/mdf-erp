@@ -128,11 +128,8 @@ export default function MachinesPage() {
   const [hasOrderChanged, setHasOrderChanged] = React.useState<Record<string, boolean>>({});
 
   React.useEffect(() => {
-    store.fetchMachines();
-    store.fetchDepartments();
-    store.fetchHats();
-    store.fetchCategories();
-  }, [store.fetchMachines, store.fetchDepartments, store.fetchHats, store.fetchCategories]);
+    store.fetchAll();
+  }, [store.fetchAll]);
   
   // When departments from store change, update the local ordered state
   React.useEffect(() => {
@@ -466,7 +463,9 @@ export default function MachinesPage() {
     return groups;
   }, [store.machines, store.departments, store.hats, store.categories, orderedDepartments]);
 
-  if (!store.dataLoaded.machines || !store.dataLoaded.departments || !store.dataLoaded.hats || !store.dataLoaded.categories || !store.currentUser) {
+  const allDataLoaded = store.dataLoaded.machines && store.dataLoaded.departments && store.dataLoaded.hats && store.dataLoaded.categories && store.currentUser;
+
+  if (!allDataLoaded) {
     return (
         <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin" />

@@ -116,6 +116,7 @@ export default function UretimGirisiPage() {
     const [editMetricValues, setEditMetricValues] = React.useState<Record<string, string>>({});
     const [editTimestamp, setEditTimestamp] = React.useState("");
     const [editWorkOrder, setEditWorkOrder] = React.useState<WorkOrder | null>(null);
+    const [isSaving, setIsSaving] = React.useState(false);
 
     const canManage = hasPermission('manage_work_orders');
     
@@ -264,6 +265,8 @@ export default function UretimGirisiPage() {
     
     const handleSaveChanges = async () => {
         if (!selectedEntry || !selectedEntry.id) return;
+
+        setIsSaving(true);
         
         const metrics: Record<string, string | number> = {};
         const machine = machines.find(m => m.name === selectedEntry.machine);
@@ -276,17 +279,36 @@ export default function UretimGirisiPage() {
             }
         }
 
-        await updateProductionEntry(selectedEntry.id, {
-            metrics,
-            timestamp: editTimestamp,
-        });
-        
-        setEditDialogOpen(false);
-        setSelectedEntry(null);
-        toast({
-            title: "Güncellendi",
-            description: "Giriş başarıyla güncellendi.",
-        });
+        try {
+            await updateProductionEntry(selectedEntry.id, {
+                metrics,
+                timestamp: editTimestamp,
+            });
+
+            await fetchRecentProductionEntries({
+                category: filterCategory,
+                hat: filterHat,
+                department: filterDepartment,
+                machine: filterMachine
+            });
+
+            toast({
+                title: "Güncellendi",
+                description: "Giriş başarıyla güncellendi.",
+            });
+
+            setEditDialogOpen(false);
+            setSelectedEntry(null);
+        } catch (error) {
+            console.error("Failed to save changes:", error);
+            toast({
+                title: "Hata",
+                description: "Değişiklikler kaydedilemedi.",
+                variant: "destructive",
+            });
+        } finally {
+            setIsSaving(false);
+        }
     };
 
     if (!dataLoaded.machines || !dataLoaded.workOrders || !dataLoaded.departments || !dataLoaded.hats || !dataLoaded.categories) {
@@ -578,7 +600,10 @@ export default function UretimGirisiPage() {
               </div>
               <DialogFooter>
                   <Button variant="outline" onClick={() => setEditDialogOpen(false)}>İptal</Button>
-                  <Button onClick={handleSaveChanges}>Değişiklikleri Kaydet</Button>
+                  <Button onClick={handleSaveChanges} disabled={isSaving}>
+                    {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    Değişiklikleri Kaydet
+                  </Button>
               </DialogFooter>
           </DialogContent>
       </Dialog>

@@ -154,6 +154,7 @@ export default function DetailedReportsPage() {
   const [selectedEntry, setSelectedEntry] = React.useState<ProductionEntry | null>(null);
   const [editMetricValues, setEditMetricValues] = React.useState<Record<string, string>>({});
   const [editTimestamp, setEditTimestamp] = React.useState("");
+  const [isSaving, setIsSaving] = React.useState(false);
   
   const canManage = hasPermission('manage_work_orders'); // Using this as proxy for editing permission
 
@@ -189,6 +190,8 @@ export default function DetailedReportsPage() {
   
   const handleSaveChanges = async () => {
     if (!selectedEntry || !selectedEntry.id) return;
+
+    setIsSaving(true);
     
     const metrics: Record<string, string | number> = {};
     const machine = machines.find(m => m.name === selectedEntry.machine);
@@ -201,17 +204,31 @@ export default function DetailedReportsPage() {
         }
     }
 
-    await updateProductionEntry(selectedEntry.id, {
-        metrics,
-        timestamp: editTimestamp,
-    });
-    
-    setEditDialogOpen(false);
-    setSelectedEntry(null);
-    toast({
-        title: "Güncellendi",
-        description: "Giriş başarıyla güncellendi.",
-    });
+    try {
+      await updateProductionEntry(selectedEntry.id, {
+          metrics,
+          timestamp: editTimestamp,
+      });
+      
+      await handleFetchData();
+
+      toast({
+          title: "Güncellendi",
+          description: "Giriş başarıyla güncellendi.",
+      });
+
+      setEditDialogOpen(false);
+      setSelectedEntry(null);
+    } catch (error) {
+        console.error("Failed to save changes:", error);
+        toast({
+            title: "Hata",
+            description: "Değişiklikler kaydedilemedi.",
+            variant: "destructive",
+        });
+    } finally {
+        setIsSaving(false);
+    }
   };
   
   React.useEffect(() => {
@@ -235,9 +252,9 @@ export default function DetailedReportsPage() {
     setSelectedMachine("all");
   }, [selectedDepartment]);
 
-  const handleFetchData = () => {
+  const handleFetchData = React.useCallback(async () => {
     if (date?.from && date?.to) {
-      fetchAndSetProductionEntries({ date, selectedCategory, selectedHat, selectedDepartment, selectedMachine, selectedWorkOrder });
+      await fetchAndSetProductionEntries({ date, selectedCategory, selectedHat, selectedDepartment, selectedMachine, selectedWorkOrder });
     } else {
         toast({
             title: "Tarih Gerekli",
@@ -245,7 +262,7 @@ export default function DetailedReportsPage() {
             variant: "destructive",
         });
     }
-  };
+  }, [date, selectedCategory, selectedHat, selectedDepartment, selectedMachine, selectedWorkOrder, fetchAndSetProductionEntries, toast]);
 
 
   const hatsForSelectedCategory = React.useMemo(() => {
@@ -896,7 +913,12 @@ export default function DetailedReportsPage() {
                                               </DropdownMenuTrigger>
                                               <DropdownMenuContent align="end">
                                                 <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
-                                                <DropdownMenuItem onSelect={() => handleEditClick(paginatedData.find(d => d.id === row.id) as ProductionEntry)}>
+                                                <DropdownMenuItem onSelect={() => {
+                                                    const originalEntry = productionEntries.find(p => p.id === row.id);
+                                                    if (originalEntry) {
+                                                        handleEditClick(originalEntry);
+                                                    }
+                                                }}>
                                                     Düzenle
                                                 </DropdownMenuItem>
                                                 <AlertDialogTrigger asChild>
@@ -1061,7 +1083,10 @@ export default function DetailedReportsPage() {
               </div>
               <DialogFooter>
                   <Button variant="outline" onClick={() => setEditDialogOpen(false)}>İptal</Button>
-                  <Button onClick={handleSaveChanges}>Değişiklikleri Kaydet</Button>
+                  <Button onClick={handleSaveChanges} disabled={isSaving}>
+                    {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    Değişiklikleri Kaydet
+                  </Button>
               </DialogFooter>
           </DialogContent>
       </Dialog>

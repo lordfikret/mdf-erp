@@ -852,18 +852,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     
     await updateItem('productionEntries', entryId, updatedData);
     
-    // Refresh the recent entries to show the update.
-    await fetchRecentProductionEntries({});
-    // Also refresh the detailed report data if it's open, this requires knowing the current filters...
-    // For simplicity, we'll just update the local state for now, but a full refetch of reports would be better.
-     setState(prev => ({
-        ...prev,
-        productionEntries: prev.productionEntries.map(e => 
-            e.id === entryId ? { ...e, ...updatedData } as ProductionEntry : e
-        ),
-    }));
+    // The component that calls this function is now responsible for refetching its own data.
+    // This avoids ambiguity between fetching for 'recent entries' vs 'detailed reports'.
 
-  }, [hasPermission, fetchRecentProductionEntries]);
+  }, [hasPermission]);
 
   const deleteProductionEntry = React.useCallback(async (entryId: string) => {
       // This is a sensitive action, ensure only authorized users can perform it.
