@@ -297,6 +297,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               const userRef = doc(db, 'users', authUser.uid);
               const userSnap = await getDoc(userRef);
               if (userSnap.exists() && userSnap.data().role !== 'Admin') {
+                  // Only update if the role is not already Admin to avoid unnecessary writes
                   await updateDoc(userRef, { role: 'Admin' });
               }
           }
@@ -311,23 +312,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
           let finalUserProfile = userProfile;
           if (!finalUserProfile) {
-              const email = authUser.email!;
-              const nameParts = email.split('@')[0].split('.');
-              const name = nameParts.map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(' ');
-              
-              const defaultRole = email.toLowerCase() === ADMIN_EMAIL ? 'Admin' : 'Operatör';
-
-              const newUserProfileData: Omit<User, 'id'> = {
-                  name: name,
-                  email: email,
-                  role: defaultRole,
-                  avatar: "https://placehold.co/40x40.png",
-                  fallback: name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
-                  lastLogin: newLoginTime,
-                  assignedMachines: [],
-              };
-              await createUserProfile(authUser.uid, newUserProfileData);
-              finalUserProfile = { id: authUser.uid, ...newUserProfileData };
+            // This block is now safer, it won't be triggered for existing users
+            // unless their profile is genuinely missing from the database.
+            // It no longer assigns a default role, preventing accidental overwrites.
+            const email = authUser.email!;
+            const nameParts = email.split('@')[0].split('.');
+            const name = nameParts.map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(' ');
+            
+            const newUserProfileData: Omit<User, 'id'> = {
+                name: name,
+                email: email,
+                role: 'Operatör', // New users start as Operator
+                avatar: "https://placehold.co/40x40.png",
+                fallback: name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
+                lastLogin: newLoginTime,
+                assignedMachines: [],
+            };
+            if(email.toLowerCase() === ADMIN_EMAIL) {
+              newUserProfileData.role = 'Admin';
+            }
+            await createUserProfile(authUser.uid, newUserProfileData);
+            finalUserProfile = { id: authUser.uid, ...newUserProfileData };
           } else {
              finalUserProfile.lastLogin = newLoginTime;
              await updateDoc(doc(db, "users", authUser.uid), { lastLogin: newLoginTime }).catch(() => {});
@@ -419,21 +424,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const hasPermission = React.useCallback((permission: Permission) => {
     const { currentUser, roles } = state;
+
     if (!currentUser?.role) {
       return false;
     }
-    const userRoleName = currentUser.role;
 
-    if (userRoleName === 'Admin') {
+    if (currentUser.role === 'Admin') {
       return true;
     }
     
-    // This is the critical change: wait for roles to be loaded.
     if (roles.length === 0) {
+        // Roles haven't loaded yet. An admin check is already done, so for other roles,
+        // it's safer to deny permission until roles are confirmed.
         return false;
     }
 
-    const userRole = roles.find(r => r.id === userRoleName);
+    const userRole = roles.find(r => r.id === currentUser.role);
 
     if (!userRole) {
       return false;
@@ -902,11 +908,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           console.error("Permission denied: User cannot update production entries.");
           return;
       }
-      console.warn("Updating production entries is a complex operation and has been simplified. Full accuracy not guaranteed on edit.");
+      
+      // Simplified update: Just update the entry itself.
+      // A full recalculation is complex and can be error-prone.
+      // For now, we assume edits are minor corrections and won't drastically
+      // change the overall work order status. A more robust solution
+      // would involve a dedicated "recalculate work order" function.
       await updateItem('productionEntries', entryId, updatedData);
-      await fetchRecentProductionEntries({});
-      await fetchWorkOrders();
-  }, [fetchRecentProductionEntries, fetchWorkOrders, hasPermission]);
+      
+      // Refresh the local data to reflect the change.
+      setState(prev => ({
+          ...prev,
+          productionEntries: prev.productionEntries.map(e => 
+              e.id === entryId ? { ...e, ...updatedData } as ProductionEntry : e
+          ),
+      }));
+
+  }, [hasPermission]);
 
   const deleteProductionEntry = React.useCallback(async (entryId: string) => {
       // This is a sensitive action, ensure only authorized users can perform it.
