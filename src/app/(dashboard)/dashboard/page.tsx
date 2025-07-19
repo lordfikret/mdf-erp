@@ -2,126 +2,121 @@
 "use client"
 
 import * as React from "react"
-import { useStore, type Machine, type Malfunction, type Downtime } from "@/lib/store"
+import { useStore, type Machine, type Malfunction, type WorkOrder } from "@/lib/store"
 import {
   Card,
+  CardContent,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from "@/components/ui/chart"
+import { Bar, BarChart, CartesianGrid, XAxis, Pie, PieChart, Cell } from "recharts"
 import { Badge } from "@/components/ui/badge"
-import { cn } from "@/lib/utils"
+import { Progress } from "@/components/ui/progress"
+import { AlertTriangle, CheckCircle2, Wrench, Factory, Workflow } from "lucide-react"
 import { Loader2 } from "lucide-react"
+import { cn } from "@/lib/utils"
 
-type MachineStatus = 'Aktif' | 'Arızalı' | 'Planlı Duruş';
-
-const getMachineStatus = (
-    machineName: string, 
-    openMalfunctions: Map<string, Malfunction[]>, 
-    openDowntimes: Map<string, Downtime[]>
-): MachineStatus => {
-    if (openMalfunctions.has(machineName)) {
-        return 'Arızalı';
-    }
-    if (openDowntimes.has(machineName)) {
-        return 'Planlı Duruş';
-    }
-    return 'Aktif';
+const PIE_CHART_COLORS = {
+    'Aktif': 'hsl(var(--chart-2))',
+    'Arızalı': 'hsl(var(--chart-5))',
 };
 
-const statusConfig: Record<MachineStatus, { color: string; textColor: string; label: string }> = {
-    'Aktif': { color: 'bg-green-500', textColor: 'text-white', label: 'Aktif' },
-    'Arızalı': { color: 'bg-red-600', textColor: 'text-white', label: 'Arızalı' },
-    'Planlı Duruş': { color: 'bg-orange-500', textColor: 'text-white', label: 'Planlı Duruş' },
+const BAR_CHART_COLORS = {
+    'Devam Ediyor': 'hsl(var(--chart-2))',
+    'Bekliyor': 'hsl(var(--chart-3))',
+    'Tamamlandı': 'hsl(var(--chart-1))',
 };
 
+const DEPARTMENT_PROGRESS_COLORS = [
+  'bg-sky-500', 'bg-amber-500', 'bg-violet-500', 'bg-emerald-500', 'bg-rose-500', 'bg-indigo-500', 'bg-pink-500', 'bg-teal-500'
+];
 
 export default function DashboardPage() {
   const { 
     machines, 
     malfunctions, 
-    downtimes, 
-    departments, 
-    hats, 
-    categories, 
+    workOrders,
+    departments,
     dataLoaded, 
-    fetchMachines,
-    fetchMalfunctions,
-    fetchDowntimes,
-    fetchDepartments,
-    fetchHats,
-    fetchCategories
   } = useStore();
 
-  React.useEffect(() => {
-    fetchMachines();
-    fetchMalfunctions();
-    fetchDowntimes();
-    fetchDepartments();
-    fetchHats();
-    fetchCategories();
-  }, [fetchMachines, fetchMalfunctions, fetchDowntimes, fetchDepartments, fetchHats, fetchCategories]);
+  const dashboardStats = React.useMemo(() => {
+    const totalMachines = machines.length;
+    const activeMachines = machines.filter(m => m.status === 'Aktif').length;
+    const downMachines = totalMachines - activeMachines;
+    const failureRate = totalMachines > 0 ? (downMachines / totalMachines) * 100 : 0;
 
-  const openMalfunctionsByMachine = React.useMemo(() => {
-    const map = new Map<string, Malfunction[]>();
-    malfunctions.filter(m => m.status === 'Açık').forEach(m => {
-        if (!map.has(m.machine)) {
-            map.set(m.machine, []);
-        }
-        map.get(m.machine)!.push(m);
-    });
-    return map;
-  }, [malfunctions]);
+    const machineStatusData = [
+        { name: 'Aktif', value: activeMachines, fill: PIE_CHART_COLORS['Aktif'] },
+        { name: 'Arızalı', value: downMachines, fill: PIE_CHART_COLORS['Arızalı'] },
+    ];
 
-  const openDowntimesByMachine = React.useMemo(() => {
-    const map = new Map<string, Downtime[]>();
-    downtimes.filter(d => d.status === 'Açık').forEach(d => {
-        if (!map.has(d.machine)) {
-            map.set(d.machine, []);
-        }
-        map.get(d.machine)!.push(d);
-    });
-    return map;
-  }, [downtimes]);
+    const workOrderStatusCounts = workOrders.reduce((acc, order) => {
+        acc[order.status] = (acc[order.status] || 0) + 1;
+        return acc;
+    }, {} as Record<WorkOrder['status'], number>);
 
-  const groupedMachines = React.useMemo(() => {
-    const groups: { [key: string]: { [key: string]: { [key: string]: Machine[] } } } = {};
-    
-    categories.forEach(cat => {
-        groups[cat.name] = {};
-    });
+    const workOrderStatusData = [
+        { name: 'Devam Ediyor', count: workOrderStatusCounts['Devam Ediyor'] || 0, fill: BAR_CHART_COLORS['Devam Ediyor'] },
+        { name: 'Bekliyor', count: workOrderStatusCounts['Bekliyor'] || 0, fill: BAR_CHART_COLORS['Bekliyor'] },
+        { name: 'Tamamlandı', count: workOrderStatusCounts['Tamamlandı'] || 0, fill: BAR_CHART_COLORS['Tamamlandı'] },
+    ];
 
-    hats.forEach(hat => {
-        if (groups[hat.category]) {
-            if (!groups[hat.category][hat.name]) {
-                groups[hat.category][hat.name] = {};
-            }
-        }
-    });
+    const recentOpenMalfunctions = malfunctions
+        .filter(m => m.status === 'Açık')
+        .sort((a, b) => new Date(b.openDate).getTime() - new Date(a.openDate).getTime())
+        .slice(0, 5);
 
-    departments.forEach(dep => {
-        const hat = hats.find(h => h.name === dep.hat);
-        if (hat && groups[hat.category]?.[hat.name]) {
-             if (!groups[hat.category][hat.name][dep.name]) {
-                groups[hat.category][hat.name][dep.name] = [];
-            }
-        }
-    });
+    const activeWorkOrders = workOrders
+        .filter(wo => wo.status === 'Devam Ediyor')
+        .slice(0, 5)
+        .map(wo => {
+            const deptsInHat = departments
+                .filter(d => d.hat === wo.hat)
+                .sort((a, b) => a.sortOrder - b.sortOrder);
+            
+            const progressByDept = deptsInHat.map((dept, index) => {
+                const producedInDept = wo.producedByDepartment?.[dept.name] || 0;
+                const percentage = wo.target > 0 ? (producedInDept / wo.target) * 100 : 0;
+                return {
+                    name: dept.name,
+                    percentage: percentage,
+                    color: DEPARTMENT_PROGRESS_COLORS[index % DEPARTMENT_PROGRESS_COLORS.length]
+                };
+            });
 
-    machines.forEach(machine => {
-        const machineDepartment = departments.find(d => d.name === machine.department);
-        if (machineDepartment) {
-            const machineHat = hats.find(h => h.name === machineDepartment.hat);
-            if (machineHat && groups[machineHat.category]?.[machineHat.name]?.[machine.department]) {
-                groups[machineHat.category][machineHat.name][machine.department].push(machine);
-            }
-        }
-    });
-    
-    return groups;
-  }, [machines, departments, hats, categories]);
+            return {
+                ...wo,
+                progressByDept
+            };
+        });
 
-  const allDataLoaded = dataLoaded.machines && dataLoaded.malfunctions && dataLoaded.downtimes && dataLoaded.departments && dataLoaded.hats && dataLoaded.categories;
+    return {
+        totalMachines,
+        activeMachines,
+        downMachines,
+        failureRate,
+        machineStatusData,
+        workOrderStatusData,
+        recentOpenMalfunctions,
+        activeWorkOrders
+    };
+  }, [machines, malfunctions, workOrders, departments]);
+
+  const allDataLoaded = dataLoaded.machines && dataLoaded.malfunctions && dataLoaded.workOrders && dataLoaded.departments;
   
   if (!allDataLoaded) {
     return (
@@ -134,63 +129,193 @@ export default function DashboardPage() {
   return (
     <div className="flex flex-col gap-8">
        <div>
-        <h1 className="text-3xl font-bold">Makine Durum Paneli</h1>
-        <p className="text-muted-foreground">Tüm makinelerin anlık durumunu izleyin.</p>
+        <h1 className="text-3xl font-bold">Genel Durum Paneli</h1>
+        <p className="text-muted-foreground">Fabrikanın anlık performansını ve makine durumlarını izleyin.</p>
       </div>
       
-       <Accordion type="multiple" defaultValue={categories.map(c => c.name)} className="w-full space-y-6">
-            {Object.entries(groupedMachines).map(([categoryName, hatList]) => (
-                <AccordionItem value={categoryName} key={categoryName} className="border-none bg-card rounded-lg shadow-sm">
-                    <AccordionTrigger className="text-2xl font-bold p-4 hover:no-underline flex-grow text-left">
-                        {categoryName.toUpperCase()}
-                    </AccordionTrigger>
-                     <AccordionContent className="pt-0 pb-4 px-4 space-y-4">
-                      {Object.keys(hatList).length > 0 ? (
-                        <Accordion type="multiple" defaultValue={Object.keys(hatList)} className="w-full space-y-4">
-                            {Object.entries(hatList).map(([hatName, departmentList]) => (
-                                <AccordionItem value={hatName} key={hatName} className="border rounded-md bg-muted/20">
-                                    <AccordionTrigger className="px-6 py-4 text-xl font-semibold hover:no-underline flex-grow">
-                                        {hatName}
-                                    </AccordionTrigger>
-                                    <AccordionContent className="px-4 pb-4 space-y-4 border-t bg-card">
-                                        {Object.keys(departmentList).length > 0 ? (
-                                            Object.entries(departmentList).map(([departmentName, machineList]) => (
-                                               <div key={departmentName}>
-                                                   <h4 className="text-lg font-semibold my-4">{departmentName}</h4>
-                                                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-                                                       {machineList.map(machine => {
-                                                           const status = getMachineStatus(machine.name, openMalfunctionsByMachine, openDowntimesByMachine);
-                                                           const config = statusConfig[status];
-                                                           return (
-                                                                <Card key={machine.id} className="flex flex-col">
-                                                                    <CardHeader className="flex-row items-center justify-between p-3">
-                                                                        <CardTitle className="text-base font-medium">{machine.name}</CardTitle>
-                                                                        <Badge className={cn("text-xs", config.color, config.textColor)}>{config.label}</Badge>
-                                                                    </CardHeader>
-                                                                </Card>
-                                                           )
-                                                       })}
-                                                   </div>
-                                               </div>
-                                            ))
-                                        ) : (
-                                            <div className="px-2 py-4 text-sm text-center text-muted-foreground">
-                                                Bu hatta henüz bölüm eklenmedi.
-                                            </div>
-                                        )}
-                                    </AccordionContent>
-                                </AccordionItem>
-                            ))}
-                        </Accordion>
-                         ) : (
-                            <div className="px-2 py-4 text-sm text-center text-muted-foreground">
-                                Bu kategoriye henüz hat eklenmedi.
-                            </div>
-                         )}
-                  </AccordionContent>
-                </AccordionItem>
-            ))}
-        </Accordion>
+      {/* KPI Cards */}
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Toplam Makine</CardTitle>
+            <Factory className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{dashboardStats.totalMachines}</div>
+            <p className="text-xs text-muted-foreground">Sistemdeki toplam makine sayısı</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Çalışan Makineler</CardTitle>
+            <CheckCircle2 className="h-4 w-4 text-green-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{dashboardStats.activeMachines}</div>
+            <p className="text-xs text-muted-foreground">Anlık aktif makine sayısı</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Arızalı Makineler</CardTitle>
+            <Wrench className="h-4 w-4 text-red-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{dashboardStats.downMachines}</div>
+            <p className="text-xs text-muted-foreground">Bakımda veya arızalı makineler</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Arıza Oranı</CardTitle>
+            <AlertTriangle className="h-4 w-4 text-orange-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">%{dashboardStats.failureRate.toFixed(1)}</div>
+            <Progress value={dashboardStats.failureRate} className="h-2 mt-2" indicatorClassName="bg-orange-500" />
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Charts */}
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
+        <Card className="lg:col-span-3">
+          <CardHeader>
+            <CardTitle>Makine Durum Dağılımı</CardTitle>
+          </CardHeader>
+          <CardContent className="pl-2">
+            <ChartContainer config={{}} className="mx-auto aspect-square h-[250px]">
+              <PieChart>
+                <ChartTooltip content={<ChartTooltipContent nameKey="name" hideLabel />} />
+                <Pie data={dashboardStats.machineStatusData} dataKey="value" nameKey="name" innerRadius={60} strokeWidth={5}>
+                   {dashboardStats.machineStatusData.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={entry.fill} />
+                  ))}
+                </Pie>
+              </PieChart>
+            </ChartContainer>
+          </CardContent>
+        </Card>
+        <Card className="lg:col-span-4">
+          <CardHeader>
+            <CardTitle>İş Emri Durumları</CardTitle>
+          </CardHeader>
+          <CardContent>
+             <ChartContainer config={{}} className="h-[250px] w-full">
+                <BarChart data={dashboardStats.workOrderStatusData} margin={{ top: 20, right: 20, bottom: 10, left: 10 }}>
+                    <CartesianGrid vertical={false} />
+                    <XAxis
+                        dataKey="name"
+                        tickLine={false}
+                        tickMargin={10}
+                        axisLine={false}
+                    />
+                    <ChartTooltip
+                        cursor={false}
+                        content={<ChartTooltipContent indicator="dot" />}
+                    />
+                    <Bar dataKey="count" radius={8}>
+                        {dashboardStats.workOrderStatusData.map((entry, index) => (
+                            <Cell key={`cell-${index}`} fill={entry.fill} />
+                        ))}
+                    </Bar>
+                </BarChart>
+            </ChartContainer>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Detail Tables */}
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card>
+            <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                    <AlertTriangle className="h-5 w-5 text-red-500" />
+                    Son Açık Arızalar
+                </CardTitle>
+            </CardHeader>
+            <CardContent>
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>Makine</TableHead>
+                            <TableHead>Öncelik</TableHead>
+                            <TableHead>Tarih</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {dashboardStats.recentOpenMalfunctions.map(m => (
+                            <TableRow key={m.id}>
+                                <TableCell className="font-medium">{m.machine}</TableCell>
+                                <TableCell><Badge variant="destructive">{m.priority}</Badge></TableCell>
+                                <TableCell className="text-sm text-muted-foreground">{m.openDate}</TableCell>
+                            </TableRow>
+                        ))}
+                         {dashboardStats.recentOpenMalfunctions.length === 0 && (
+                            <TableRow>
+                                <TableCell colSpan={3} className="h-24 text-center">Aktif arıza bulunmuyor.</TableCell>
+                            </TableRow>
+                        )}
+                    </TableBody>
+                </Table>
+            </CardContent>
+        </Card>
+        <Card>
+            <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                    <Workflow className="h-5 w-5 text-blue-500" />
+                    Aktif İş Emirleri
+                </CardTitle>
+            </CardHeader>
+            <CardContent>
+                 <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>İş Emri No</TableHead>
+                            <TableHead>Hat</TableHead>
+                            <TableHead>İlerleme</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {dashboardStats.activeWorkOrders.map(wo => (
+                            <TableRow key={wo.id}>
+                                <TableCell className="font-medium">{wo.id_custom}</TableCell>
+                                <TableCell>{wo.hat}</TableCell>
+                                <TableCell>
+                                    <div className="flex flex-col gap-2">
+                                        <div className="flex h-3 w-full overflow-hidden rounded-full bg-muted">
+                                            {wo.progressByDept.map((dept, index) => (
+                                                <div
+                                                    key={index}
+                                                    className={cn("h-full", dept.color)}
+                                                    style={{ width: `${dept.percentage}%` }}
+                                                    title={`${dept.name}: ${dept.percentage.toFixed(1)}%`}
+                                                />
+                                            ))}
+                                        </div>
+                                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                                            {wo.progressByDept.map((dept, index) => (
+                                                <div key={index} className="flex items-center gap-1.5">
+                                                    <span className={cn("h-2 w-2 rounded-full", dept.color)} />
+                                                    <span>{dept.name}: {dept.percentage.toFixed(1)}%</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </TableCell>
+                            </TableRow>
+                        ))}
+                        {dashboardStats.activeWorkOrders.length === 0 && (
+                            <TableRow>
+                                <TableCell colSpan={3} className="h-24 text-center">Aktif iş emri bulunmuyor.</TableCell>
+                            </TableRow>
+                        )}
+                    </TableBody>
+                </Table>
+            </CardContent>
+        </Card>
+      </div>
     </div>
   )
 }
+

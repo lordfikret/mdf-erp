@@ -96,7 +96,7 @@ export type WorkOrder = {
     // For calculation
     hatHourlyCapacity?: number;
     departmentHourlyCapacities?: Record<string, number>;
-    estimatedCompletionDate?: string;
+    estimatedRemainingTime?: string;
     // custom fields
     urun?: string;
     grain?: string;

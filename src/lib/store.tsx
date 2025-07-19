@@ -67,19 +67,19 @@ const calculateDepartmentCapacities = (
     const capacities: Record<string, number> = {};
     const deptsInHat = allDepartments.filter(d => d.hat === hatName);
     const openMalfunctionMachineNames = new Set(openMalfunctions.map(m => m.machine));
-    
+
     deptsInHat.forEach(dept => {
         const machinesInDept = allMachines.filter(m => m.department === dept.name);
         const activeMachinesInDept = machinesInDept.filter(m => !openMalfunctionMachineNames.has(m.name));
 
         if (machinesInDept.length > 0 && activeMachinesInDept.length === 0) {
-            // All machines in department are malfunctioning
-            capacities[dept.name] = -1; // Special value to indicate all are down
+            capacities[dept.name] = -1; // All machines are down
         } else {
-            capacities[dept.name] = activeMachinesInDept.reduce((sum, m) => sum + (m.hourlyCapacity || 0), 0);
+            const deptCapacity = activeMachinesInDept.reduce((sum, m) => sum + (m.hourlyCapacity || 0), 0);
+            capacities[dept.name] = deptCapacity;
         }
     });
-    
+
     return capacities;
 };
 
@@ -150,7 +150,7 @@ type StoreActions = {
   addDowntime: (newDowntimeData: Omit<Downtime, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => Promise<void>;
   updateDowntimeStatus: (id: string, status: 'Açık' | 'Kapalı') => Promise<void>;
   deleteDowntime: (downtimeId: string) => Promise<void>;
-  addWorkOrder: (newOrderData: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status' | 'producedByDepartment' | 'scrapByDepartment' | 'salvagedByDepartment' | 'tertiarySalvagedByDepartment' | 'hatHourlyCapacity' | 'departmentHourlyCapacities' | 'estimatedCompletionDate'>) => Promise<void>;
+  addWorkOrder: (newOrderData: Partial<WorkOrder>) => Promise<void>;
   updateWorkOrder: (orderId: string, updates: Partial<WorkOrder>) => Promise<void>;
   updateWorkOrderStatus: (orderId: string, status: WorkOrder['status'], closeNotes?: string) => Promise<void>;
   deleteWorkOrder: (orderId: string) => Promise<{ success: boolean; error?: string }>;
@@ -201,20 +201,24 @@ const recalculateMachineStatuses = (machines: Machine[], malfunctions: Malfuncti
     }));
 };
 
-const calculateEstimatedCompletionDate = (workOrder: WorkOrder, dailyWorkHours = 16) => {
-    if (!workOrder.departmentHourlyCapacities) return 'Hesaplanamıyor';
+const calculateEstimatedRemainingTime = (workOrder: WorkOrder, dailyWorkHours = 16): string => {
+    if (!workOrder.departmentHourlyCapacities) {
+        return 'Hesaplanamıyor';
+    }
 
     let maxHours = 0;
     const depts = Object.keys(workOrder.departmentHourlyCapacities);
 
-    if (depts.length === 0) return 'Hesaplanamıyor';
+    if (depts.length === 0) {
+        return 'Hesaplanamıyor';
+    }
 
     for (const deptName of depts) {
         const produced = (workOrder.producedByDepartment?.[deptName] || 0) + (workOrder.salvagedByDepartment?.[deptName] || 0) + (workOrder.tertiarySalvagedByDepartment?.[deptName] || 0);
-        // Only calculate remaining time for departments that are not yet complete
+        
         if (produced < workOrder.target) {
             const capacity = workOrder.departmentHourlyCapacities[deptName];
-             if (capacity === -1) { // All machines are down
+            if (capacity === -1) {
                 return 'Makineler arızalı';
             }
             if (capacity > 0) {
@@ -231,18 +235,18 @@ const calculateEstimatedCompletionDate = (workOrder: WorkOrder, dailyWorkHours =
         return 'Tamamlandı';
     }
 
-    let currentDate = new Date();
-    let hoursAdded = 0;
+    const totalDays = Math.floor(maxHours / dailyWorkHours);
+    const remainingHours = Math.round(maxHours % dailyWorkHours);
 
-    while (hoursAdded < maxHours) {
-        currentDate = addDays(currentDate, 1);
-        // Only skip Sundays
-        if (!isSunday(currentDate)) {
-            hoursAdded += dailyWorkHours;
-        }
+    let result = '';
+    if (totalDays > 0) {
+        result += `${totalDays} gün `;
+    }
+    if (remainingHours > 0) {
+        result += `${remainingHours} saat`;
     }
     
-    return format(currentDate, 'd MMMM yyyy', { locale: tr });
+    return result.trim() || 'Hesaplanıyor...';
 };
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
@@ -291,44 +295,33 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       try {
         if (authUser) {
           await setupDefaultRolesIfNeeded();
-
-          // --- START: ADMIN ROLE FIX ---
-          const ADMIN_EMAIL = 'fikret.imurge@medefence.net';
-          if (authUser.email === ADMIN_EMAIL) {
-              const userRef = doc(db, 'users', authUser.uid);
-              const userSnap = await getDoc(userRef);
-              if (userSnap.exists() && userSnap.data().role !== 'Admin') {
-                  await updateDoc(userRef, { role: 'Admin' });
-              }
-          }
-          // --- END: ADMIN ROLE FIX ---
           
-          const newLoginTime = new Date().toLocaleString('tr-TR');
-          
-          const [userProfile, allRoles] = await Promise.all([
-            getUserProfile(authUser.uid),
-            getItems<Role>('roles')
-          ]);
+          const userProfile = await getUserProfile(authUser.uid);
 
-          let finalUserProfile = userProfile;
-          if (!finalUserProfile) {
-             // If user exists in Auth but not in Firestore 'users' collection, do not create a new profile.
-             // This prevents overwriting roles. New user creation is handled by the addUser function.
+          if (!userProfile) {
              console.warn(`User with UID ${authUser.uid} exists in Firebase Auth but not in Firestore. They will not be able to log in.`);
-             await signOut(auth); // Log them out to prevent a broken state.
+             await signOut(auth);
              setState(prevState => ({ ...prevState, currentUser: null, loggedInUserEmail: null, isLoading: false }));
              return;
-          } else {
-             finalUserProfile.lastLogin = newLoginTime;
-             await updateDoc(doc(db, "users", authUser.uid), { lastLogin: newLoginTime }).catch(() => {});
           }
 
-          // Fetch users again to have the most updated list
+          // ADMIN ROLE FIX: Ensure the specified admin user always has the Admin role in the database.
+          const ADMIN_EMAIL = 'fikret.imurge@medefence.net';
+          if (userProfile.email === ADMIN_EMAIL && userProfile.role !== 'Admin') {
+              await updateDoc(doc(db, 'users', authUser.uid), { role: 'Admin' });
+              userProfile.role = 'Admin'; // Update the local profile object immediately
+          }
+          
+          const newLoginTime = new Date().toLocaleString('tr-TR');
+          userProfile.lastLogin = newLoginTime;
+          await updateDoc(doc(db, "users", authUser.uid), { lastLogin: newLoginTime }).catch(() => {});
+          
+          const allRoles = await getItems<Role>('roles');
           const allUsers = await getItems<User>('users');
           
           setState(prevState => ({
             ...prevState,
-            currentUser: finalUserProfile,
+            currentUser: userProfile,
             loggedInUserEmail: authUser.email,
             roles: allRoles,
             users: allUsers,
@@ -411,13 +404,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const { currentUser, roles } = state;
     if (!currentUser) return false;
     
-    // Admin always has permission.
+    // Admin always has all permissions. This check is fast and doesn't depend on roles being loaded.
     if (currentUser.role === 'Admin') {
         return true;
     }
     
-    // If roles haven't loaded yet for a non-admin, deny permission.
-    if (roles.length === 0 && currentUser.role !== 'Admin') {
+    // If roles haven't loaded yet for a non-admin, deny permission to avoid incorrect access.
+    if (roles.length === 0) {
         console.warn(`Permission check for '${permission}' failed for user '${currentUser.email}' because roles are not loaded yet.`);
         return false;
     }
@@ -472,16 +465,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const fetchWorkOrders = React.useCallback(async () => {
       if (state.dataLoaded.workOrders) return;
       const loadedWorkOrders = await getItems<WorkOrder>('workOrders');
+      
+      const { machines, departments, malfunctions } = state;
+      const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
+
+      const processedWorkOrders = loadedWorkOrders.map(order => {
+          const departmentHourlyCapacities = calculateDepartmentCapacities(order.hat, machines, departments, openMalfunctions);
+          const estimatedRemainingTime = calculateEstimatedRemainingTime({ ...order, departmentHourlyCapacities });
+          return {
+              ...order,
+              departmentHourlyCapacities,
+              estimatedRemainingTime,
+          };
+      });
+
       setState(prev => ({
           ...prev,
-          workOrders: loadedWorkOrders.sort((a, b) => {
+          workOrders: processedWorkOrders.sort((a, b) => {
               if (a.status === 'Tamamlandı' && b.status !== 'Tamamlandı') return 1;
               if (a.status !== 'Tamamlandı' && b.status === 'Tamamlandı') return -1;
               return 0;
           }),
           dataLoaded: { ...prev.dataLoaded, workOrders: true },
       }));
-  }, [state.dataLoaded.workOrders]);
+  }, [state.dataLoaded.workOrders, state.machines, state.departments, state.malfunctions]);
 
   const fetchShipments = React.useCallback(async () => {
       if (state.dataLoaded.shipments) return;
@@ -694,15 +701,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
   }, [hasPermission]);
   
-  const addWorkOrder = React.useCallback(async (data: Omit<WorkOrder, 'id' | 'produced' | 'scrap' | 'status' | 'producedByDepartment' | 'scrapByDepartment' | 'salvagedByDepartment' | 'tertiarySalvagedByDepartment' | 'hatHourlyCapacity' | 'departmentHourlyCapacities' | 'estimatedCompletionDate'>) => {
+  const addWorkOrder = React.useCallback(async (data: Partial<WorkOrder>) => {
       if (!hasPermission('manage_work_orders')) return;
     
       const { machines, departments, malfunctions } = state;
       const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
-      const departmentHourlyCapacities = calculateDepartmentCapacities(data.hat, machines, departments, openMalfunctions);
+      const departmentHourlyCapacities = calculateDepartmentCapacities(data.hat!, machines, departments, openMalfunctions);
 
       const newOrderData: Omit<WorkOrder, 'id'> = {
-          ...data,
+          ...(data as Omit<WorkOrder, 'id'>),
           produced: 0,
           scrap: 0,
           status: 'Bekliyor' as 'Bekliyor',
@@ -712,10 +719,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           tertiarySalvagedByDepartment: {},
           departmentHourlyCapacities,
       };
+      
       const finalOrder: Omit<WorkOrder, 'id'> = {
           ...newOrderData,
-          status: newOrderData.status || 'Bekliyor', // Ensure status is always defined
-          estimatedCompletionDate: calculateEstimatedCompletionDate(newOrderData as WorkOrder),
+          status: newOrderData.status || 'Bekliyor',
+          estimatedRemainingTime: calculateEstimatedRemainingTime(newOrderData as WorkOrder),
       };
       const cleanData = removeUndefinedFields(finalOrder);
       const newOrder = await addItem<WorkOrder>('workOrders', cleanData as Omit<WorkOrder, 'id'>);
@@ -732,25 +740,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       let fullUpdatedOrder = { ...currentOrder, ...updates };
       const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
 
-      // Recalculate capacities including the check for active machines
       fullUpdatedOrder.departmentHourlyCapacities = calculateDepartmentCapacities(fullUpdatedOrder.hat, machines, departments, openMalfunctions);
+      fullUpdatedOrder.estimatedRemainingTime = calculateEstimatedRemainingTime(fullUpdatedOrder);
       
-      // Recalculate estimated completion date
-      fullUpdatedOrder.estimatedCompletionDate = calculateEstimatedCompletionDate(fullUpdatedOrder);
-      
-      const cleanUpdates = removeUndefinedFields(fullUpdatedOrder);
+      const cleanUpdates = removeUndefinedFields(updates);
+      // Ensure the calculated fields are also part of the update payload sent to Firestore
+      cleanUpdates.departmentHourlyCapacities = fullUpdatedOrder.departmentHourlyCapacities;
+      cleanUpdates.estimatedRemainingTime = fullUpdatedOrder.estimatedRemainingTime;
       
       await updateItem('workOrders', orderId, cleanUpdates);
+      
       setState(prev => ({
            ...prev,
-           workOrders: prev.workOrders.map(o => o.id === orderId ? { ...o, ...cleanUpdates } as WorkOrder : o)
+           workOrders: prev.workOrders.map(o => o.id === orderId ? fullUpdatedOrder : o)
       }));
   }, [state.machines, state.departments, state.malfunctions, state.workOrders, hasPermission]);
 
   const updateWorkOrderStatus = React.useCallback(async (orderId: string, status: WorkOrder['status'], closeNotes?: string) => {
       if (!hasPermission('manage_work_orders') || !orderId) return;
       
-      const updates: Partial<WorkOrder> = { status, closeNotes: closeNotes || "" };
+      const updates: Partial<WorkOrder> = { status };
+      if (status === 'Tamamlandı') {
+        updates.closeNotes = closeNotes;
+      } else if (status === 'Devam Ediyor') {
+        updates.closeNotes = ""; // Clear notes on reopen
+      }
       
       await updateItem('workOrders', orderId, updates);
       setState(prev => ({ ...prev, workOrders: prev.workOrders.map(o => o.id === orderId ? { ...o, ...updates } as WorkOrder : o) }));
@@ -778,10 +792,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [hasPermission]);
   
     const addProductionEntry = React.useCallback(async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => {
-    if (!hasPermission('enter_direct_production')) {
-        console.error("Permission denied: User does not have 'enter_direct_production' permission.");
-        return;
-    }
+    if (!hasPermission('enter_direct_production')) return;
 
     const { machines, departments, hats, currentUser } = state;
     if (!currentUser || !data.workOrderId) return;
@@ -840,7 +851,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         await fetchRecentProductionEntries({});
     } catch (e) {
         console.error("Transaction failed during add production entry: ", e);
-        await fetchWorkOrders(); // refetch on error to sync state
+        await fetchWorkOrders();
     }
   }, [state, fetchWorkOrders, fetchRecentProductionEntries, hasPermission]);
 
@@ -852,37 +863,32 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     
     await updateItem('productionEntries', entryId, updatedData);
     
+    // No need to recalculate totals here, just update the local state for the UI
+    // The main source of truth for totals is the work order document itself
     setState(prev => ({
         ...prev,
         productionEntries: prev.productionEntries.map(entry =>
             entry.id === entryId ? { ...entry, ...updatedData } as ProductionEntry : entry
         )
     }));
-
   }, [hasPermission]);
 
   const deleteProductionEntry = React.useCallback(async (entryId: string) => {
-      // This is a sensitive action, ensure only authorized users can perform it.
-      if (!hasPermission('manage_work_orders')) { // Assuming this permission is for managers/admins
-          console.error("Permission denied: User cannot delete production entries.");
-          return;
-      }
+      if (!hasPermission('manage_work_orders')) return;
 
       const entryToDeleteDoc = await getDoc(doc(db, 'productionEntries', entryId));
       if (!entryToDeleteDoc.exists()) return;
       const entryToDelete = entryToDeleteDoc.data() as ProductionEntry;
       const workOrderId = entryToDelete.workOrderId;
+      
       if (!workOrderId) {
           await deleteItem('productionEntries', entryId);
-          setState(prev => ({
-              ...prev,
-              productionEntries: prev.productionEntries.filter(entry => entry.id !== entryId)
-          }));
+          await fetchRecentProductionEntries({});
           return;
       }
 
       const workOrderRef = doc(db, 'workOrders', workOrderId);
-      const { machines, malfunctions, departments } = state;
+      const { machines, departments } = state;
       const machine = machines.find(m => m.name === entryToDelete.machine);
       if(!machine) return;
       const department = departments.find(d => d.name === machine.department);
@@ -890,9 +896,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       try {
           await runTransaction(db, async (transaction) => {
-              const workOrderDoc = await transaction.get(workOrderRef);
-              if (!workOrderDoc.exists()) return;
-
               transaction.delete(doc(db, 'productionEntries', entryId));
               
               const workOrderUpdates: { [key: string]: any } = {};
@@ -911,12 +914,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               }
 
               if (entryTotalProduced > 0) {
-                  workOrderUpdates['produced'] = increment(-entryTotalProduced);
                   workOrderUpdates[`producedByDepartment.${department.name}`] = increment(-entryTotalProduced);
+                  workOrderUpdates['produced'] = increment(-entryTotalProduced);
               }
               if (entryTotalScrap > 0) {
-                  workOrderUpdates['scrap'] = increment(-entryTotalScrap);
                   workOrderUpdates[`scrapByDepartment.${department.name}`] = increment(-entryTotalScrap);
+                  workOrderUpdates['scrap'] = increment(-entryTotalScrap);
               }
               if (entryTotalSalvaged > 0) {
                   workOrderUpdates[`salvagedByDepartment.${department.name}`] = increment(-entryTotalSalvaged);
@@ -928,15 +931,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
           });
           await fetchWorkOrders();
-          setState(prev => ({
-              ...prev,
-              productionEntries: prev.productionEntries.filter(entry => entry.id !== entryId)
-          }));
+          await fetchRecentProductionEntries({});
       } catch (e) {
           console.error("Transaction failed during delete entry: ", e);
           await fetchWorkOrders();
       }
-  }, [state, fetchWorkOrders, hasPermission]);
+  }, [state.machines, state.departments, fetchWorkOrders, fetchRecentProductionEntries, hasPermission]);
 
   const addMachine = React.useCallback(async (data: Omit<Machine, 'id' | 'status'>) => {
     if (!hasPermission('manage_machines')) return;
@@ -1041,13 +1041,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const updateUser = React.useCallback(async (uid: string, updatedData: { name: string; role: User['role'] }) => {
     if (!hasPermission('manage_users')) return;
 
-    // Find the user being updated to check their current role.
     const userToUpdate = state.users.find(u => u.id === uid);
-
-    // SUPERUSER GUARD: Prevent an Admin's role from being changed.
     if (userToUpdate && userToUpdate.role === 'Admin' && updatedData.role !== 'Admin') {
         console.error("SECURITY: Attempted to change the role of an Admin user, which is not allowed.");
-        return; // Stop the execution.
+        return;
     }
 
     const updates: Partial<User> = {
@@ -1112,14 +1109,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!categoryToDelete) return { success: false, error: "Kategori bulunamadı." };
 
       const hatsInCategory = state.hats.filter(h => h.category === categoryToDelete.name);
-      if (hatsInCategory.length > 0) {
-          const departmentsInHats = state.departments.filter(d => hatsInCategory.some(h => h.name === d.hat));
-          if (departmentsInHats.length > 0) {
-              const machinesInDepartments = state.machines.filter(m => departmentsInHats.some(d => d.name === m.department));
-              if (machinesInDepartments.length > 0) {
-                  return { success: false, error: "Bu kategoriye bağlı makineler bulunduğu için silinemez." };
-              }
-          }
+      if (hatsInCategory.some(hat => state.departments.some(dept => dept.hat === hat.name))) {
+        return { success: false, error: "Bu kategoriye bağlı bölümler bulunduğu için silinemez." };
       }
       
       const batch = writeBatch(db);
@@ -1146,22 +1137,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!hasPermission('manage_hierarchy')) return { success: false, error: "Yetkiniz yok." };
       const hatToDelete = state.hats.find(h => h.id === hatId);
       if (hatToDelete) {
-          const deptsInHat = state.departments.filter(d => d.hat === hatToDelete.name);
-          if (deptsInHat.length > 0) {
-              const machinesInDepts = state.machines.filter(m => deptsInHat.some(d => d.name === m.department));
-              if (machinesInDepts.length > 0) {
-                  return { success: false, error: "Bu hatta bağlı makineler bulunduğu için silinemez." };
-              }
+          if (state.departments.some(d => d.hat === hatToDelete.name)) {
+              return { success: false, error: "Bu hatta bağlı bölümler bulunduğu için silinemez." };
           }
-           const batch = writeBatch(db);
-           batch.delete(doc(db, 'hats', hatId));
-           deptsInHat.forEach(dept => batch.delete(doc(db, 'departments', dept.id)));
-           await batch.commit();
-
+           await deleteItem('hats', hatId);
            setState(prev => ({
               ...prev,
-              hats: prev.hats.filter(h => h.id !== hatId),
-              departments: prev.departments.filter(d => d.hat !== hatToDelete.name)
+              hats: prev.hats.filter(h => h.id !== hatId)
            }));
            return { success: true };
       }

@@ -16,6 +16,7 @@ import {
 import { UserNav } from "@/components/user-nav";
 import { useStore } from "@/lib/store";
 import { Loader2 } from "lucide-react";
+import { GlobalDataLoader } from "@/components/global-data-loader";
 
 export default function DashboardLayout({
   children,
@@ -59,6 +60,7 @@ export default function DashboardLayout({
 
   return (
     <SidebarProvider>
+      <GlobalDataLoader />
       <Sidebar>{sidebarContent}</Sidebar>
       <div className="flex-1 flex flex-col">
         <header className="sticky top-0 z-10 w-full bg-background/95 backdrop-blur-sm">

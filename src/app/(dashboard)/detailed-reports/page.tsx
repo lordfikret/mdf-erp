@@ -232,10 +232,6 @@ export default function DetailedReportsPage() {
   };
   
   React.useEffect(() => {
-    fetchWorkOrders();
-  }, [fetchWorkOrders]);
-  
-  React.useEffect(() => {
     setSelectedHat("all");
     setSelectedDepartment("all");
     setSelectedMachine("all");

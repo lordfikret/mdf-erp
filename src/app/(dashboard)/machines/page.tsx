@@ -126,10 +126,6 @@ export default function MachinesPage() {
   // Local state for department ordering
   const [orderedDepartments, setOrderedDepartments] = React.useState<Record<string, Department[]>>({});
   const [hasOrderChanged, setHasOrderChanged] = React.useState<Record<string, boolean>>({});
-
-  React.useEffect(() => {
-    store.fetchAll();
-  }, [store.fetchAll]);
   
   // When departments from store change, update the local ordered state
   React.useEffect(() => {

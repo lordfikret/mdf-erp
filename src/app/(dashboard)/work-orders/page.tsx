@@ -121,7 +121,7 @@ const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrde
                 <div><span className="font-semibold">Başlama Tarihi:</span> {formatDate(order.uretimBaslamaTarihi)}</div>
                 <div><span className="font-semibold">Bitiş Tarihi:</span> {formatDate(order.uretimBitisTarihi)}</div>
                 <div><span className="font-semibold">Termin Tarihi:</span> {formatDate(order.terminTarihi) || '—'}</div>
-                <div><span className="font-semibold">Tahmini Bitiş Tarihi:</span> {order.estimatedCompletionDate || '—'}</div>
+                <div><span className="font-semibold">Tahmini Kalan Süre:</span> {order.estimatedRemainingTime || '—'}</div>
             </div>
             {order.description && (
                 <div className="text-sm mb-4">
@@ -529,7 +529,7 @@ export default function WorkOrdersPage() {
                                             <div><span className="font-semibold text-muted-foreground">Başlama Tarihi:</span> {order.uretimBaslamaTarihi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Bitiş Tarihi:</span> {order.uretimBitisTarihi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Termin Tarihi:</span> {order.terminTarihi || '—'}</div>
-                                            <div><span className="font-semibold text-muted-foreground">Tahmini Bitiş Tarihi:</span> {order.estimatedCompletionDate || '—'}</div>
+                                            <div><span className="font-semibold text-muted-foreground">Tahmini Kalan Süre:</span> {order.estimatedRemainingTime || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Ürün:</span> {order.urun || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Grain:</span> {order.grain || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Ceket Malzeme:</span> {order.ceketMalzeme || '—'}</div>
@@ -592,7 +592,7 @@ export default function WorkOrdersPage() {
                                                             <Progress value={scrapPercentage} className="w-full border mt-1 h-2" indicatorClassName="bg-destructive"/>
                                                             
                                                             <div className="text-right text-xs mt-2 tabular-nums font-medium text-blue-600">
-                                                                <span>Tahmini Kalan Süre: {order.estimatedCompletionDate || 'Hesaplanamıyor'}</span>
+                                                                <span>Tahmini Kalan Süre: {order.estimatedRemainingTime || 'Hesaplanamıyor'}</span>
                                                             </div>
                                                             <Progress value={deptProgress} className="w-full border mt-1 h-2" indicatorClassName="bg-blue-600"/>
                                                         </div>

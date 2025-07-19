@@ -1,0 +1,54 @@
+"use client"
+
+import * as React from "react"
+import { useStore } from "@/lib/store"
+
+// This component is responsible for triggering all the initial data fetches.
+// It should be placed in a layout component that wraps all pages
+// requiring this global data. It renders nothing to the DOM.
+
+export function GlobalDataLoader() {
+  const {
+    fetchMachines,
+    fetchMalfunctions,
+    fetchDowntimes,
+    fetchWorkOrders,
+    fetchShipments,
+    fetchUsers,
+    fetchRoles,
+    fetchDepartments,
+    fetchHats,
+    fetchCategories,
+    fetchAnnouncements,
+  } = useStore()
+
+  React.useEffect(() => {
+    // Fire-and-forget all fetch actions.
+    // The store prevents re-fetching if data is already loaded.
+    fetchMachines()
+    fetchMalfunctions()
+    fetchDowntimes()
+    fetchWorkOrders()
+    fetchShipments()
+    fetchUsers()
+    fetchRoles()
+    fetchDepartments()
+    fetchHats()
+    fetchCategories()
+    fetchAnnouncements()
+  }, [
+    fetchMachines,
+    fetchMalfunctions,
+    fetchDowntimes,
+    fetchWorkOrders,
+    fetchShipments,
+    fetchUsers,
+    fetchRoles,
+    fetchDepartments,
+    fetchHats,
+    fetchCategories,
+    fetchAnnouncements,
+  ])
+
+  return null // This component does not render anything.
+}

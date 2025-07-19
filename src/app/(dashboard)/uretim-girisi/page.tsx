@@ -121,14 +121,6 @@ export default function UretimGirisiPage() {
     const canManage = hasPermission('manage_work_orders');
     
     React.useEffect(() => {
-        fetchMachines();
-        fetchWorkOrders();
-        fetchDepartments();
-        fetchHats();
-        fetchCategories();
-    }, [fetchMachines, fetchWorkOrders, fetchDepartments, fetchHats, fetchCategories]);
-
-    React.useEffect(() => {
         fetchRecentProductionEntries({
             category: filterCategory,
             hat: filterHat,
