@@ -588,22 +588,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
   }, []);
   
-  const fetchRecentProductionEntries = React.useCallback(async (filters: { category?: string; hat?: string; department?: string; machine?: string; }) => {
+  const fetchRecentProductionEntries = React.useCallback((filters: { category?: string; hat?: string; department?: string; machine?: string; }) => {
       if (!state.currentUser) return;
       
       const { category, hat, department, machine } = filters;
       
       const q = query(collection(db, 'productionEntries'), orderBy('queryTimestamp', 'desc'), limit(100));
       
-      const querySnapshot = await getDocs(q);
-      let entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
+      onSnapshot(q, (querySnapshot) => {
+        let entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
+        
+        if (machine && machine !== 'all') entries = entries.filter(e => e.machine === machine);
+        else if (department && department !== 'all') entries = entries.filter(e => e.department === department);
+        else if (hat && hat !== 'all') entries = entries.filter(e => e.hat === hat);
+        else if (category && category !== 'all') entries = entries.filter(e => e.category === category);
+        
+        setState(prev => ({ ...prev, productionEntries: entries.slice(0, 10) }));
+      }, (error) => {
+        console.error("Error fetching recent production entries with snapshot listener:", error);
+      });
       
-      if (machine && machine !== 'all') entries = entries.filter(e => e.machine === machine);
-      else if (department && department !== 'all') entries = entries.filter(e => e.department === department);
-      else if (hat && hat !== 'all') entries = entries.filter(e => e.hat === hat);
-      else if (category && category !== 'all') entries = entries.filter(e => e.category === category);
-      
-      setState(prev => ({ ...prev, productionEntries: entries.slice(0, 10) }));
   }, [state.currentUser]);
   
   const addMalfunction = React.useCallback(async (data: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
@@ -848,12 +852,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         });
         
         await fetchWorkOrders();
-        await fetchRecentProductionEntries({});
+        // No need to call fetchRecentProductionEntries here, the snapshot listener will update the UI
     } catch (e) {
         console.error("Transaction failed during add production entry: ", e);
+        // Refetch to ensure data consistency after a failed transaction
         await fetchWorkOrders();
     }
-  }, [state, fetchWorkOrders, fetchRecentProductionEntries, hasPermission]);
+  }, [state.machines, state.departments, state.hats, state.currentUser, fetchWorkOrders, hasPermission]);
 
   const updateProductionEntry = React.useCallback(async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {
     if (!hasPermission('manage_work_orders')) {
@@ -863,8 +868,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     
     await updateItem('productionEntries', entryId, updatedData);
     
-    // No need to recalculate totals here, just update the local state for the UI
-    // The main source of truth for totals is the work order document itself
+    // No need to trigger a full refetch, just update local state.
+    // The snapshot listener in `fetchRecentProductionEntries` will handle UI updates.
     setState(prev => ({
         ...prev,
         productionEntries: prev.productionEntries.map(entry =>
@@ -883,7 +888,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       
       if (!workOrderId) {
           await deleteItem('productionEntries', entryId);
-          await fetchRecentProductionEntries({});
+          // Snapshot listener will update UI
           return;
       }
 
@@ -931,12 +936,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
           });
           await fetchWorkOrders();
-          await fetchRecentProductionEntries({});
+          // Snapshot listener will update recent entries
       } catch (e) {
           console.error("Transaction failed during delete entry: ", e);
           await fetchWorkOrders();
       }
-  }, [state.machines, state.departments, fetchWorkOrders, fetchRecentProductionEntries, hasPermission]);
+  }, [state.machines, state.departments, fetchWorkOrders, hasPermission]);
 
   const addMachine = React.useCallback(async (data: Omit<Machine, 'id' | 'status'>) => {
     if (!hasPermission('manage_machines')) return;

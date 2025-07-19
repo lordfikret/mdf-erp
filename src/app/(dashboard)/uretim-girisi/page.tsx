@@ -120,6 +120,16 @@ export default function UretimGirisiPage() {
 
     const canManage = hasPermission('manage_work_orders');
     
+    // Initial data fetch
+    React.useEffect(() => {
+        fetchMachines();
+        fetchWorkOrders();
+        fetchDepartments();
+        fetchHats();
+        fetchCategories();
+    }, [fetchMachines, fetchWorkOrders, fetchDepartments, fetchHats, fetchCategories]);
+    
+    // Fetch recent entries when filters change
     React.useEffect(() => {
         fetchRecentProductionEntries({
             category: filterCategory,
@@ -295,8 +305,10 @@ export default function UretimGirisiPage() {
             setIsSaving(false);
         }
     };
+    
+    const allDataLoaded = dataLoaded.machines && dataLoaded.workOrders && dataLoaded.departments && dataLoaded.hats && dataLoaded.categories;
 
-    if (!dataLoaded.machines || !dataLoaded.workOrders || !dataLoaded.departments || !dataLoaded.hats || !dataLoaded.categories) {
+    if (!allDataLoaded) {
          return (
             <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin" />

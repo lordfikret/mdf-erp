@@ -121,6 +121,11 @@ export default function DetailedReportsPage() {
     updateProductionEntry,
     hasPermission,
     fetchWorkOrders,
+    fetchMachines,
+    fetchDepartments,
+    fetchHats,
+    fetchCategories,
+    dataLoaded
   } = useStore();
   const { toast } = useToast();
   const machinesByName = React.useMemo(() => new Map(machines.map(m => [m.name, m])), [machines]);
@@ -157,6 +162,16 @@ export default function DetailedReportsPage() {
   const [isSaving, setIsSaving] = React.useState(false);
   
   const canManage = hasPermission('manage_work_orders'); // Using this as proxy for editing permission
+  
+  // Initial data fetch
+  React.useEffect(() => {
+    fetchMachines();
+    fetchWorkOrders();
+    fetchDepartments();
+    fetchHats();
+    fetchCategories();
+  }, [fetchMachines, fetchWorkOrders, fetchDepartments, fetchHats, fetchCategories]);
+
 
   const handleDeleteEntry = async (entryId: string) => {
     try {
@@ -583,6 +598,16 @@ export default function DetailedReportsPage() {
     
         XLSX.writeFile(workbook, `DetayliRapor_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
     };
+
+    const allDataLoaded = dataLoaded.machines && dataLoaded.workOrders && dataLoaded.departments && dataLoaded.hats && dataLoaded.categories;
+
+    if (!allDataLoaded) {
+      return (
+        <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
+            <Loader2 className="h-8 w-8 animate-spin" />
+        </div>
+      );
+    }
 
   return (
     <>
