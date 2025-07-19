@@ -66,8 +66,8 @@ const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefin
         Toplam: 'bg-green-50 dark:bg-green-900/30 border-green-500/30 focus-visible:ring-green-400',
         scrap: 'bg-red-50 dark:bg-red-900/30 border-red-500/30 focus-visible:ring-red-400',
         secondary_scrap: 'bg-red-50 dark:bg-red-900/30 border-red-500/30 focus-visible:ring-red-400',
-        salvage: '',
-        tertiary_salvage: '',
+        salvage: 'bg-blue-50 dark:bg-blue-900/30 border-blue-500/30 focus-visible:ring-blue-400',
+        tertiary_salvage: 'bg-purple-50 dark:bg-purple-900/30 border-purple-500/30 focus-visible:ring-purple-400',
         info: '', // default style
     };
     const className = roleClasses[metric.role];
@@ -200,6 +200,13 @@ export default function WorkOrdersPage() {
     const printRef = React.useRef<HTMLDivElement>(null);
     const [orderToPrint, setOrderToPrint] = React.useState<WorkOrder | null>(null);
 
+    React.useEffect(() => {
+        fetchWorkOrders();
+        fetchDepartments();
+        fetchHats();
+        fetchMachines();
+    }, [fetchWorkOrders, fetchDepartments, fetchHats, fetchMachines]);
+
     const printContent = React.useCallback(() => {
         return printRef.current;
     }, []);
@@ -212,13 +219,6 @@ export default function WorkOrdersPage() {
         content: printContent,
         onAfterPrint: onAfterPrint,
     });
-
-    React.useEffect(() => {
-        fetchWorkOrders();
-        fetchDepartments();
-        fetchHats();
-        fetchMachines();
-    }, [fetchWorkOrders, fetchDepartments, fetchHats, fetchMachines]);
 
     React.useEffect(() => {
         if (orderToPrint) {

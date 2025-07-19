@@ -59,8 +59,8 @@ export type Role = RoleType;
 export type MetricDefinition = MetricDefinitionType;
 
 const calculateDepartmentCapacities = (
-    hatName: string, 
-    allMachines: Machine[], 
+    hatName: string,
+    allMachines: Machine[],
     allDepartments: Department[],
     openMalfunctions: Malfunction[]
 ): Record<string, number> => {
@@ -305,11 +305,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
              return;
           }
 
-          // ADMIN ROLE FIX: Ensure the specified admin user always has the Admin role in the database.
           const ADMIN_EMAIL = 'fikret.imurge@medefence.net';
           if (userProfile.email === ADMIN_EMAIL && userProfile.role !== 'Admin') {
               await updateDoc(doc(db, 'users', authUser.uid), { role: 'Admin' });
-              userProfile.role = 'Admin'; // Update the local profile object immediately
+              userProfile.role = 'Admin';
           }
           
           const newLoginTime = new Date().toLocaleString('tr-TR');
@@ -404,12 +403,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const { currentUser, roles } = state;
     if (!currentUser) return false;
     
-    // Admin always has all permissions. This check is fast and doesn't depend on roles being loaded.
     if (currentUser.role === 'Admin') {
         return true;
     }
     
-    // If roles haven't loaded yet for a non-admin, deny permission to avoid incorrect access.
     if (roles.length === 0) {
         console.warn(`Permission check for '${permission}' failed for user '${currentUser.email}' because roles are not loaded yet.`);
         return false;
@@ -465,30 +462,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const fetchWorkOrders = React.useCallback(async () => {
       if (state.dataLoaded.workOrders) return;
       const loadedWorkOrders = await getItems<WorkOrder>('workOrders');
-      
-      const { machines, departments, malfunctions } = state;
-      const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
-
-      const processedWorkOrders = loadedWorkOrders.map(order => {
-          const departmentHourlyCapacities = calculateDepartmentCapacities(order.hat, machines, departments, openMalfunctions);
-          const estimatedRemainingTime = calculateEstimatedRemainingTime({ ...order, departmentHourlyCapacities });
-          return {
-              ...order,
-              departmentHourlyCapacities,
-              estimatedRemainingTime,
-          };
-      });
-
       setState(prev => ({
           ...prev,
-          workOrders: processedWorkOrders.sort((a, b) => {
+          workOrders: loadedWorkOrders.sort((a, b) => {
               if (a.status === 'Tamamlandı' && b.status !== 'Tamamlandı') return 1;
               if (a.status !== 'Tamamlandı' && b.status === 'Tamamlandı') return -1;
               return 0;
           }),
           dataLoaded: { ...prev.dataLoaded, workOrders: true },
       }));
-  }, [state.dataLoaded.workOrders, state.machines, state.departments, state.malfunctions]);
+  }, [state.dataLoaded.workOrders]);
 
   const fetchShipments = React.useCallback(async () => {
       if (state.dataLoaded.shipments) return;
@@ -552,12 +535,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }) => {
       setState(prev => ({ ...prev, isFetchingProductionEntries: true }));
       try {
-          // Fetch all entries without index-based filtering first
           const q = query(collection(db, 'productionEntries'), orderBy('queryTimestamp', 'desc'), limit(2000));
           const querySnapshot = await getDocs(q);
           let entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
           
-          // Apply filtering in client-side code
           const { date, selectedCategory, selectedHat, selectedDepartment, selectedMachine, selectedWorkOrder } = filters;
           if (date?.from) {
               const from = new Date(date.from);
@@ -609,7 +590,41 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       });
       
   }, [state.currentUser]);
-  
+
+  const _recalculateAndSaveWorkOrder = React.useCallback(async (orderId: string, transaction?: any) => {
+    const { machines, departments, malfunctions } = state;
+    const workOrderDocRef = doc(db, 'workOrders', orderId);
+    
+    const workOrderDoc = await (transaction ? transaction.get(workOrderDocRef) : getDoc(workOrderDocRef));
+    if (!workOrderDoc.exists()) {
+        console.error("Work order not found for recalculation.");
+        return;
+    }
+    const currentOrder = workOrderDoc.data() as WorkOrder;
+    
+    const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
+    const departmentHourlyCapacities = calculateDepartmentCapacities(currentOrder.hat, machines, departments, openMalfunctions);
+    const estimatedRemainingTime = calculateEstimatedRemainingTime({ ...currentOrder, departmentHourlyCapacities });
+    
+    const updates = {
+      departmentHourlyCapacities,
+      estimatedRemainingTime,
+    };
+
+    if (transaction) {
+      transaction.update(workOrderDocRef, updates);
+    } else {
+      await updateDoc(workOrderDocRef, updates);
+    }
+    
+    // Update local state immediately
+    setState(prev => ({
+        ...prev,
+        workOrders: prev.workOrders.map(wo => wo.id === orderId ? { ...wo, ...updates } : wo),
+    }));
+
+  }, [state.machines, state.departments, state.malfunctions]);
+
   const addMalfunction = React.useCallback(async (data: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
     const currentUser = state.currentUser;
     if (!currentUser) return;
@@ -622,16 +637,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       closeDate: null,
     };
     const newMalfunction = await addItem<Malfunction>('malfunctions', newMalfunctionData);
-    setState(prev => {
-      const updatedMalfunctions = [newMalfunction, ...prev.malfunctions].sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
-      const updatedMachines = recalculateMachineStatuses(prev.machines, updatedMalfunctions);
-      return {
-        ...prev,
-        malfunctions: updatedMalfunctions,
-        machines: updatedMachines,
-      };
-    });
-  }, [state.currentUser, state.machines, hasPermission]);
+    
+    const updatedMalfunctions = [newMalfunction, ...state.malfunctions].sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
+    const updatedMachines = recalculateMachineStatuses(state.machines, updatedMalfunctions);
+
+    setState(prev => ({
+      ...prev,
+      malfunctions: updatedMalfunctions,
+      machines: updatedMachines,
+    }));
+    
+    // Recalculate related work orders
+    const affectedWorkOrders = state.workOrders.filter(wo => wo.hat === state.departments.find(d => d.name === state.machines.find(m => m.name === data.machine)?.department)?.hat);
+    for (const wo of affectedWorkOrders) {
+      await _recalculateAndSaveWorkOrder(wo.id);
+    }
+  }, [state.currentUser, state.machines, state.departments, state.hats, state.workOrders, hasPermission, _recalculateAndSaveWorkOrder]);
 
   const updateMalfunction = React.useCallback(async (id: string, updates: Partial<Omit<Malfunction, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => {
     if (!hasPermission('manage_malfunctions')) return;
@@ -643,30 +664,46 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!hasPermission('manage_malfunctions')) return;
     const updates = { status, closeDate: status === 'Kapalı' ? new Date().toLocaleString('tr-TR') : null };
     await updateItem('malfunctions', id, updates);
-    setState(prev => {
-        const updatedMalfunctions = prev.malfunctions.map(m => m.id === id ? { ...m, ...updates } : m);
-        const updatedMachines = recalculateMachineStatuses(prev.machines, updatedMalfunctions);
-        return {
-            ...prev,
-            malfunctions: updatedMalfunctions,
-            machines: updatedMachines,
-        };
-    });
-  }, [hasPermission, state.machines]);
+    const mal = state.malfunctions.find(m => m.id === id);
+    if (!mal) return;
+
+    const updatedMalfunctions = state.malfunctions.map(m => m.id === id ? { ...m, ...updates } : m);
+    const updatedMachines = recalculateMachineStatuses(state.machines, updatedMalfunctions);
+
+    setState(prev => ({
+        ...prev,
+        malfunctions: updatedMalfunctions,
+        machines: updatedMachines,
+    }));
+    
+    // Recalculate related work orders
+    const affectedWorkOrders = state.workOrders.filter(wo => wo.hat === state.departments.find(d => d.name === state.machines.find(m => m.name === mal.machine)?.department)?.hat);
+    for (const wo of affectedWorkOrders) {
+      await _recalculateAndSaveWorkOrder(wo.id);
+    }
+  }, [hasPermission, state.malfunctions, state.machines, state.departments, state.workOrders, _recalculateAndSaveWorkOrder]);
 
   const deleteMalfunction = React.useCallback(async (malfunctionId: string) => {
       if (!hasPermission('manage_malfunctions')) return;
       await deleteItem('malfunctions', malfunctionId);
-      setState(prev => {
-        const updatedMalfunctions = prev.malfunctions.filter(m => m.id !== malfunctionId);
-        const updatedMachines = recalculateMachineStatuses(prev.machines, updatedMalfunctions);
-        return {
-          ...prev,
-          malfunctions: updatedMalfunctions,
-          machines: updatedMachines,
-        };
-      });
-  }, [hasPermission, state.machines]);
+      const mal = state.malfunctions.find(m => m.id === malfunctionId);
+      if (!mal) return;
+
+      const updatedMalfunctions = state.malfunctions.filter(m => m.id !== malfunctionId);
+      const updatedMachines = recalculateMachineStatuses(state.machines, updatedMalfunctions);
+
+      setState(prev => ({
+        ...prev,
+        malfunctions: updatedMalfunctions,
+        machines: updatedMachines,
+      }));
+
+      // Recalculate related work orders
+      const affectedWorkOrders = state.workOrders.filter(wo => wo.hat === state.departments.find(d => d.name === state.machines.find(m => m.name === mal.machine)?.department)?.hat);
+      for (const wo of affectedWorkOrders) {
+        await _recalculateAndSaveWorkOrder(wo.id);
+      }
+  }, [hasPermission, state.malfunctions, state.machines, state.departments, state.workOrders, _recalculateAndSaveWorkOrder]);
 
   const addDowntime = React.useCallback(async (data: Omit<Downtime, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
     const currentUser = state.currentUser;
@@ -706,11 +743,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [hasPermission]);
   
   const addWorkOrder = React.useCallback(async (data: Partial<WorkOrder>) => {
-      if (!hasPermission('manage_work_orders')) return;
+      if (!hasPermission('manage_work_orders') || !data.hat) return;
     
       const { machines, departments, malfunctions } = state;
       const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
-      const departmentHourlyCapacities = calculateDepartmentCapacities(data.hat!, machines, departments, openMalfunctions);
+      const departmentHourlyCapacities = calculateDepartmentCapacities(data.hat, machines, departments, openMalfunctions);
 
       const newOrderData: Omit<WorkOrder, 'id'> = {
           ...(data as Omit<WorkOrder, 'id'>),
@@ -736,29 +773,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const updateWorkOrder = React.useCallback(async (orderId: string, updates: Partial<WorkOrder>) => {
       if (!hasPermission('manage_work_orders')) return;
-
-      const { machines, departments, malfunctions, workOrders } = state;
-      const currentOrder = workOrders.find(wo => wo.id === orderId);
-      if (!currentOrder) return;
-      
-      let fullUpdatedOrder = { ...currentOrder, ...updates };
-      const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
-
-      fullUpdatedOrder.departmentHourlyCapacities = calculateDepartmentCapacities(fullUpdatedOrder.hat, machines, departments, openMalfunctions);
-      fullUpdatedOrder.estimatedRemainingTime = calculateEstimatedRemainingTime(fullUpdatedOrder);
-      
       const cleanUpdates = removeUndefinedFields(updates);
-      // Ensure the calculated fields are also part of the update payload sent to Firestore
-      cleanUpdates.departmentHourlyCapacities = fullUpdatedOrder.departmentHourlyCapacities;
-      cleanUpdates.estimatedRemainingTime = fullUpdatedOrder.estimatedRemainingTime;
-      
       await updateItem('workOrders', orderId, cleanUpdates);
-      
-      setState(prev => ({
-           ...prev,
-           workOrders: prev.workOrders.map(o => o.id === orderId ? fullUpdatedOrder : o)
-      }));
-  }, [state.machines, state.departments, state.malfunctions, state.workOrders, hasPermission]);
+      await _recalculateAndSaveWorkOrder(orderId);
+  }, [hasPermission, _recalculateAndSaveWorkOrder]);
 
   const updateWorkOrderStatus = React.useCallback(async (orderId: string, status: WorkOrder['status'], closeNotes?: string) => {
       if (!hasPermission('manage_work_orders') || !orderId) return;
@@ -767,12 +785,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (status === 'Tamamlandı') {
         updates.closeNotes = closeNotes;
       } else if (status === 'Devam Ediyor') {
-        updates.closeNotes = ""; // Clear notes on reopen
+        updates.closeNotes = "";
       }
       
       await updateItem('workOrders', orderId, updates);
-      setState(prev => ({ ...prev, workOrders: prev.workOrders.map(o => o.id === orderId ? { ...o, ...updates } as WorkOrder : o) }));
-  }, [hasPermission]);
+      await _recalculateAndSaveWorkOrder(orderId);
+  }, [hasPermission, _recalculateAndSaveWorkOrder]);
 
   const deleteWorkOrder = React.useCallback(async (orderId: string): Promise<{ success: boolean; error?: string }> => {
       if (!hasPermission('manage_work_orders')) return { success: false, error: "Yetkiniz yok." };
@@ -798,7 +816,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const addProductionEntry = React.useCallback(async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => {
     if (!hasPermission('enter_direct_production')) return;
 
-    const { machines, departments, hats, currentUser, malfunctions } = state;
+    const { machines, departments, hats, currentUser } = state;
     if (!currentUser || !data.workOrderId) return;
 
     const workOrderRef = doc(db, 'workOrders', data.workOrderId);
@@ -811,12 +829,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     try {
         await runTransaction(db, async (transaction) => {
-            const workOrderDoc = await transaction.get(workOrderRef);
-            if (!workOrderDoc.exists()) {
-                throw "Work order does not exist!";
-            }
-            const currentWorkOrder = workOrderDoc.data() as WorkOrder;
-
             const now = new Date();
             const newEntryData: Omit<ProductionEntry, 'id'> = {
                 ...data,
@@ -854,32 +866,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     workOrderUpdates[tertiarySalvageFieldKey] = increment(value);
                 }
             }
-
-            const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
-            const newDepartmentCaps = calculateDepartmentCapacities(hat.name, machines, departments, openMalfunctions);
-            
-            // Create a temporary updated order to calculate the new remaining time
-            const tempUpdatedOrder = { ...currentWorkOrder, ...workOrderUpdates };
-            
-            const newEstimatedTime = calculateEstimatedRemainingTime({
-                ...tempUpdatedOrder,
-                departmentHourlyCapacities: newDepartmentCaps
-            });
-            
-            workOrderUpdates.estimatedRemainingTime = newEstimatedTime;
-            workOrderUpdates.departmentHourlyCapacities = newDepartmentCaps;
-
             transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
         });
         
-        await fetchWorkOrders();
-        // No need to call fetchRecentProductionEntries here, the snapshot listener will update the UI
+        await _recalculateAndSaveWorkOrder(data.workOrderId);
     } catch (e) {
         console.error("Transaction failed during add production entry: ", e);
-        // Refetch to ensure data consistency after a failed transaction
         await fetchWorkOrders();
     }
-  }, [state, hasPermission, fetchWorkOrders]);
+  }, [state, hasPermission, fetchWorkOrders, _recalculateAndSaveWorkOrder]);
 
   const updateProductionEntry = React.useCallback(async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {
     if (!hasPermission('manage_work_orders')) {
@@ -889,8 +884,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     
     await updateItem('productionEntries', entryId, updatedData);
     
-    // No need to trigger a full refetch, just update local state.
-    // The snapshot listener in `fetchRecentProductionEntries` will handle UI updates.
     setState(prev => ({
         ...prev,
         productionEntries: prev.productionEntries.map(entry =>
@@ -909,7 +902,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       
       if (!workOrderId) {
           await deleteItem('productionEntries', entryId);
-          // Snapshot listener will update UI
           return;
       }
 
@@ -956,13 +948,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               
               transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
           });
-          await fetchWorkOrders();
-          // Snapshot listener will update recent entries
+          await _recalculateAndSaveWorkOrder(workOrderId);
       } catch (e) {
           console.error("Transaction failed during delete entry: ", e);
           await fetchWorkOrders();
       }
-  }, [state.machines, state.departments, fetchWorkOrders, hasPermission]);
+  }, [state.machines, state.departments, fetchWorkOrders, hasPermission, _recalculateAndSaveWorkOrder]);
 
   const addMachine = React.useCallback(async (data: Omit<Machine, 'id' | 'status'>) => {
     if (!hasPermission('manage_machines')) return;
