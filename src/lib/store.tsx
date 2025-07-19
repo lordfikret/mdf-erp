@@ -798,7 +798,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const addProductionEntry = React.useCallback(async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => {
     if (!hasPermission('enter_direct_production')) return;
 
-    const { machines, departments, hats, currentUser } = state;
+    const { machines, departments, hats, currentUser, malfunctions } = state;
     if (!currentUser || !data.workOrderId) return;
 
     const workOrderRef = doc(db, 'workOrders', data.workOrderId);
@@ -811,6 +811,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     try {
         await runTransaction(db, async (transaction) => {
+            const workOrderDoc = await transaction.get(workOrderRef);
+            if (!workOrderDoc.exists()) {
+                throw "Work order does not exist!";
+            }
+            const currentWorkOrder = workOrderDoc.data() as WorkOrder;
+
             const now = new Date();
             const newEntryData: Omit<ProductionEntry, 'id'> = {
                 ...data,
@@ -848,6 +854,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     workOrderUpdates[tertiarySalvageFieldKey] = increment(value);
                 }
             }
+
+            const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
+            const newDepartmentCaps = calculateDepartmentCapacities(hat.name, machines, departments, openMalfunctions);
+            
+            // Create a temporary updated order to calculate the new remaining time
+            const tempUpdatedOrder = { ...currentWorkOrder, ...workOrderUpdates };
+            
+            const newEstimatedTime = calculateEstimatedRemainingTime({
+                ...tempUpdatedOrder,
+                departmentHourlyCapacities: newDepartmentCaps
+            });
+            
+            workOrderUpdates.estimatedRemainingTime = newEstimatedTime;
+            workOrderUpdates.departmentHourlyCapacities = newDepartmentCaps;
+
             transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
         });
         
@@ -858,7 +879,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // Refetch to ensure data consistency after a failed transaction
         await fetchWorkOrders();
     }
-  }, [state.machines, state.departments, state.hats, state.currentUser, fetchWorkOrders, hasPermission]);
+  }, [state, hasPermission, fetchWorkOrders]);
 
   const updateProductionEntry = React.useCallback(async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {
     if (!hasPermission('manage_work_orders')) {
@@ -1398,3 +1419,4 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
