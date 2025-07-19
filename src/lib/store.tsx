@@ -852,8 +852,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     
     await updateItem('productionEntries', entryId, updatedData);
     
-    // The component that calls this function is now responsible for refetching its own data.
-    // This avoids ambiguity between fetching for 'recent entries' vs 'detailed reports'.
+    setState(prev => ({
+        ...prev,
+        productionEntries: prev.productionEntries.map(entry =>
+            entry.id === entryId ? { ...entry, ...updatedData } as ProductionEntry : entry
+        )
+    }));
 
   }, [hasPermission]);
 
@@ -870,7 +874,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const workOrderId = entryToDelete.workOrderId;
       if (!workOrderId) {
           await deleteItem('productionEntries', entryId);
-          await fetchRecentProductionEntries({});
+          setState(prev => ({
+              ...prev,
+              productionEntries: prev.productionEntries.filter(entry => entry.id !== entryId)
+          }));
           return;
       }
 
@@ -921,12 +928,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
           });
           await fetchWorkOrders();
-          await fetchRecentProductionEntries({});
+          setState(prev => ({
+              ...prev,
+              productionEntries: prev.productionEntries.filter(entry => entry.id !== entryId)
+          }));
       } catch (e) {
           console.error("Transaction failed during delete entry: ", e);
           await fetchWorkOrders();
       }
-  }, [state, fetchWorkOrders, fetchRecentProductionEntries, hasPermission]);
+  }, [state, fetchWorkOrders, hasPermission]);
 
   const addMachine = React.useCallback(async (data: Omit<Machine, 'id' | 'status'>) => {
     if (!hasPermission('manage_machines')) return;

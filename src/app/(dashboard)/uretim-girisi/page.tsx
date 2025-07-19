@@ -285,13 +285,6 @@ export default function UretimGirisiPage() {
                 timestamp: editTimestamp,
             });
 
-            await fetchRecentProductionEntries({
-                category: filterCategory,
-                hat: filterHat,
-                department: filterDepartment,
-                machine: filterMachine
-            });
-
             toast({
                 title: "Güncellendi",
                 description: "Giriş başarıyla güncellendi.",
