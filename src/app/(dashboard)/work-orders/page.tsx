@@ -146,6 +146,8 @@ const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrde
                         const deptTertiarySalvaged = order.tertiarySalvagedByDepartment?.[dept.name] || 0;
                         const netProduction = deptProduced + deptSalvaged + deptTertiarySalvaged;
                         const deptProgress = order.target > 0 ? (netProduction / order.target) * 100 : 0;
+                        const isOptical = dept.name.toLowerCase().includes('optik');
+                        const scrapLabel = isOptical ? '2. Seçime Girecek' : 'Hurda';
                         
                         return (
                         <div key={dept.id} className="p-3 bg-gray-50 rounded-md border text-xs">
@@ -158,7 +160,7 @@ const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrde
                                 <div className="bg-blue-600 h-2.5 rounded-full" style={{ width: `${deptProgress}%` }}></div>
                             </div>
                             <div className="flex justify-between mt-1 text-red-600">
-                                <span>Hurda:</span>
+                                <span>{scrapLabel}:</span>
                                 <span className="font-mono">{deptScrap.toLocaleString()} adet</span>
                             </div>
                              {deptSalvaged > 0 && (
@@ -567,6 +569,9 @@ export default function WorkOrdersPage() {
                                                     // Optik bölümü için ek seçimleri göster
                                                     const hasExtraSalvage = deptSalvaged > 0 || deptTertiarySalvaged > 0;
 
+                                                    const isOptical = dept.name.toLowerCase().includes('optik');
+                                                    const scrapLabel = isOptical ? '2. Seçime Girecek' : 'Hurda';
+
                                                     return (
                                                     <div key={dept.id} className="p-3 bg-background rounded-md border space-y-3">
                                                         <div>
@@ -577,7 +582,7 @@ export default function WorkOrdersPage() {
                                                             <Progress value={deptProgress} className="w-full border mt-2" />
                                                             
                                                             <div className="text-right text-xs mt-2 tabular-nums">
-                                                                <span className="text-red-600">Hurda: {deptScrap.toLocaleString()} ad. ({scrapPercentage.toFixed(2).replace('.', ',')}%)</span>
+                                                                <span className="text-red-600">{scrapLabel}: {deptScrap.toLocaleString()} ad. ({scrapPercentage.toFixed(2).replace('.', ',')}%)</span>
                                                             </div>
                                                             <Progress value={scrapPercentage} className="w-full border mt-1 h-2" indicatorClassName="bg-destructive"/>
                                                             
@@ -967,3 +972,6 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
         </>
     );
 }
+
+
+    
