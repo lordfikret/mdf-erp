@@ -297,7 +297,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           if (authUser.email === ADMIN_EMAIL) {
               const userRef = doc(db, 'users', authUser.uid);
               const userSnap = await getDoc(userRef);
-              // If the admin user exists but their role is NOT 'Admin', fix it.
               if (userSnap.exists() && userSnap.data().role !== 'Admin') {
                   await updateDoc(userRef, { role: 'Admin' });
               }
@@ -312,9 +311,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           ]);
 
           let finalUserProfile = userProfile;
-          // IMPORTANT: Removed logic that creates a new user profile automatically if one is not found.
-          // This prevents accidental role overwrites. New user creation should be explicit.
-          if (finalUserProfile) {
+          if (!finalUserProfile) {
+             // If user exists in Auth but not in Firestore 'users' collection, do not create a new profile.
+             // This prevents overwriting roles. New user creation is handled by the addUser function.
+             console.warn(`User with UID ${authUser.uid} exists in Firebase Auth but not in Firestore. They will not be able to log in.`);
+             await signOut(auth); // Log them out to prevent a broken state.
+             setState(prevState => ({ ...prevState, currentUser: null, loggedInUserEmail: null, isLoading: false }));
+             return;
+          } else {
              finalUserProfile.lastLogin = newLoginTime;
              await updateDoc(doc(db, "users", authUser.uid), { lastLogin: newLoginTime }).catch(() => {});
           }
@@ -407,13 +411,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const { currentUser, roles } = state;
     if (!currentUser) return false;
     
-    // Admin always has permission, regardless of roles loading state.
+    // Admin always has permission.
     if (currentUser.role === 'Admin') {
         return true;
     }
     
     // If roles haven't loaded yet for a non-admin, deny permission.
-    if (roles.length === 0) {
+    if (roles.length === 0 && currentUser.role !== 'Admin') {
+        console.warn(`Permission check for '${permission}' failed for user '${currentUser.email}' because roles are not loaded yet.`);
         return false;
     }
 
@@ -578,7 +583,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const fetchRecentProductionEntries = React.useCallback(async (filters: { category?: string; hat?: string; department?: string; machine?: string; }) => {
       if (!state.currentUser) return;
-      setState(prev => ({ ...prev, productionEntries: [] }));
       
       const { category, hat, department, machine } = filters;
       
@@ -773,13 +777,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
   }, [hasPermission]);
   
-  const addProductionEntry = React.useCallback(async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => {
+    const addProductionEntry = React.useCallback(async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => {
     if (!hasPermission('enter_direct_production')) {
         console.error("Permission denied: User does not have 'enter_direct_production' permission.");
         return;
     }
 
-    const { machines, departments, hats, currentUser, malfunctions } = state;
+    const { machines, departments, hats, currentUser } = state;
     if (!currentUser || !data.workOrderId) return;
 
     const workOrderRef = doc(db, 'workOrders', data.workOrderId);
@@ -792,9 +796,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     try {
         await runTransaction(db, async (transaction) => {
-            const workOrderDoc = await transaction.get(workOrderRef);
-            if (!workOrderDoc.exists()) throw new Error("Work order not found!");
-
             const now = new Date();
             const newEntryData: Omit<ProductionEntry, 'id'> = {
                 ...data,
@@ -809,10 +810,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             const newEntryRef = doc(collection(db, 'productionEntries'));
             transaction.set(newEntryRef, newEntryData);
             
-            const workOrderData = workOrderDoc.data() as WorkOrder;
             const workOrderUpdates: { [key: string]: any } = {};
-
-            let newTotalProduced = 0;
 
             for (const def of machine.metricDefinitions) {
                 const value = Number(data.metrics[def.name]) || 0;
@@ -826,7 +824,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 if (['primary', 'secondary', 'Toplam'].includes(def.role)) {
                     workOrderUpdates['produced'] = increment(value);
                     workOrderUpdates[deptFieldKey] = increment(value);
-                    newTotalProduced += value;
                 } else if (['scrap', 'secondary_scrap'].includes(def.role)) {
                     workOrderUpdates['scrap'] = increment(value);
                     workOrderUpdates[scrapFieldKey] = increment(value);
@@ -836,27 +833,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     workOrderUpdates[tertiarySalvageFieldKey] = increment(value);
                 }
             }
-
-            // If the work order was 'Bekliyor', change it to 'Devam Ediyor'
-            if (workOrderData.status === 'Bekliyor' && newTotalProduced > 0) {
-                workOrderUpdates['status'] = 'Devam Ediyor';
-            }
-            
-            // Recalculate and update the estimated completion date
-            const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
-            workOrderUpdates['departmentHourlyCapacities'] = calculateDepartmentCapacities(workOrderData.hat, machines, departments, openMalfunctions);
-            
-            const tempUpdatedOrder = {
-              ...workOrderData,
-              produced: (workOrderData.produced || 0) + newTotalProduced,
-              producedByDepartment: {
-                ...workOrderData.producedByDepartment,
-                [department.name]: (workOrderData.producedByDepartment?.[department.name] || 0) + newTotalProduced
-              },
-              departmentHourlyCapacities: workOrderUpdates['departmentHourlyCapacities']
-            }
-            workOrderUpdates['estimatedCompletionDate'] = calculateEstimatedCompletionDate(tempUpdatedOrder as WorkOrder);
-
             transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
         });
         
@@ -864,7 +840,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         await fetchRecentProductionEntries({});
     } catch (e) {
         console.error("Transaction failed during add production entry: ", e);
-        await fetchWorkOrders();
+        await fetchWorkOrders(); // refetch on error to sync state
     }
   }, [state, fetchWorkOrders, fetchRecentProductionEntries, hasPermission]);
 
@@ -874,19 +850,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return;
     }
     
-    // Simple update without recalculating work order totals to prevent race conditions and loops.
-    // The responsibility of correctness is on the user for edits. Major changes should be done by deleting and re-adding.
     await updateItem('productionEntries', entryId, updatedData);
     
-    // Update local state to reflect the change immediately
-    setState(prev => ({
+    // Refresh the recent entries to show the update.
+    await fetchRecentProductionEntries({});
+    // Also refresh the detailed report data if it's open, this requires knowing the current filters...
+    // For simplicity, we'll just update the local state for now, but a full refetch of reports would be better.
+     setState(prev => ({
         ...prev,
         productionEntries: prev.productionEntries.map(e => 
             e.id === entryId ? { ...e, ...updatedData } as ProductionEntry : e
         ),
     }));
 
-  }, [hasPermission]);
+  }, [hasPermission, fetchRecentProductionEntries]);
 
   const deleteProductionEntry = React.useCallback(async (entryId: string) => {
       // This is a sensitive action, ensure only authorized users can perform it.
@@ -919,7 +896,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
               transaction.delete(doc(db, 'productionEntries', entryId));
               
-              const workOrderData = workOrderDoc.data() as WorkOrder;
               const workOrderUpdates: { [key: string]: any } = {};
 
               let entryTotalProduced = 0;
@@ -950,12 +926,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                   workOrderUpdates[`tertiarySalvagedByDepartment.${department.name}`] = increment(-entryTotalTertiarySalvaged);
               }
               
-              // Remove automatic status changes
-              const currentTotalProduction = (workOrderData.produced || 0) - entryTotalProduced;
-              if (workOrderData.status === 'Devam Ediyor' && currentTotalProduction <= 0) {
-                  workOrderUpdates['status'] = 'Bekliyor';
-              }
-
               transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
           });
           await fetchWorkOrders();
