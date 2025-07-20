@@ -51,7 +51,18 @@ export default function DashboardPage() {
     workOrders,
     departments,
     dataLoaded, 
+    fetchMachines,
+    fetchMalfunctions,
+    fetchWorkOrders,
+    fetchDepartments,
   } = useStore();
+
+  React.useEffect(() => {
+    fetchMachines();
+    fetchMalfunctions();
+    fetchWorkOrders();
+    fetchDepartments();
+  }, [fetchMachines, fetchMalfunctions, fetchWorkOrders, fetchDepartments]);
 
   const dashboardStats = React.useMemo(() => {
     const totalMachines = machines.length;
@@ -130,7 +141,7 @@ export default function DashboardPage() {
     <div className="flex flex-col gap-8">
        <div>
         <h1 className="text-3xl font-bold">Genel Durum Paneli</h1>
-        <p className="text-muted-foreground">Fabrikanın anlık performansını ve makine durumlarını izleyin.</p>
+        <p className="text-muted-foreground">Medef Defence Rapor Sayfası</p>
       </div>
       
       {/* KPI Cards */}
@@ -318,4 +329,3 @@ export default function DashboardPage() {
     </div>
   )
 }
-
