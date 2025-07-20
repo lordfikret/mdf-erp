@@ -198,7 +198,7 @@ export default function DashboardPage() {
             <ChartContainer config={{}} className="mx-auto aspect-square h-[250px]">
               <PieChart>
                 <ChartTooltip content={<ChartTooltipContent nameKey="name" hideLabel />} />
-                <Pie data={dashboardStats.machineStatusData} dataKey="value" nameKey="name" innerRadius={60} strokeWidth={5}>
+                <Pie data={dashboardStats.machineStatusData} dataKey="value" nameKey="name" innerRadius={60} strokeWidth={5} label>
                    {dashboardStats.machineStatusData.map((entry, index) => (
                     <Cell key={`cell-${index}`} fill={entry.fill} />
                   ))}
