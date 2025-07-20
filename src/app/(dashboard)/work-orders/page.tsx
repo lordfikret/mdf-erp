@@ -20,7 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, PlusCircle, Trash2, Loader2, ChevronDown, Calendar as CalendarIcon, Printer } from "lucide-react"
+import { MoreHorizontal, PlusCircle, Trash2, Loader2, ChevronDown, Calendar as CalendarIcon, Printer, BrainCircuit } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -57,6 +57,8 @@ import { Calendar } from "@/components/ui/calendar"
 import { format } from "date-fns"
 import { tr } from "date-fns/locale"
 import { useReactToPrint } from 'react-to-print';
+import { analyzeWorkOrder, type WorkOrderAnalysisInput, type WorkOrderAnalysisOutput } from "@/ai/flows/analyze-work-order-flow"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 
 
 const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefinitions'][0], value: string, onChange: (value: string) => void }) => {
@@ -231,6 +233,9 @@ export default function WorkOrdersPage() {
     const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);
     const [isEnterCountDialogOpen, setEnterCountDialogOpen] = React.useState(false);
     const [isCloseOrderDialogOpen, setCloseOrderDialogOpen] = React.useState(false);
+    const [isAnalysisDialogOpen, setAnalysisDialogOpen] = React.useState(false);
+    const [isAnalyzing, setIsAnalyzing] = React.useState(false);
+    const [analysisResult, setAnalysisResult] = React.useState<WorkOrderAnalysisOutput | null>(null);
 
     const [openWorkOrderId, setOpenWorkOrderId] = React.useState<string | null>(null);
     
@@ -355,6 +360,29 @@ export default function WorkOrdersPage() {
         toast({ title: "Başarılı", description: "Yeni iş emri oluşturuldu." });
     }
 
+    const handleAnalyzeWorkOrder = async (order: WorkOrder) => {
+        if (!order) return;
+        setSelectedOrder(order);
+        setIsAnalyzing(true);
+        setAnalysisResult(null);
+        setAnalysisDialogOpen(true);
+
+        try {
+            const result = await analyzeWorkOrder({ workOrder: order });
+            setAnalysisResult(result);
+        } catch (error) {
+            console.error("AI analysis failed:", error);
+            toast({
+                title: "Analiz Başarısız",
+                description: "Yapay zeka analizi sırasında bir hata oluştu.",
+                variant: "destructive",
+            });
+            setAnalysisDialogOpen(false);
+        } finally {
+            setIsAnalyzing(false);
+        }
+    };
+
     if (!dataLoaded.machines || !dataLoaded.workOrders || !dataLoaded.departments || !dataLoaded.hats) {
         return (
             <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
@@ -364,7 +392,7 @@ export default function WorkOrdersPage() {
     }
     
   return (
-    <>
+    <TooltipProvider>
       <div className="flex flex-col gap-8">
         <div className="flex items-center justify-between">
           <div>
@@ -431,6 +459,14 @@ export default function WorkOrdersPage() {
                     const scrapPercentage = firstMachineProduction > 0 ? (totalNetScrap / firstMachineProduction) * 100 : 0;
                     const totalLoss = firstMachineProduction - lastMachineProduction - totalNetScrap;
 
+                    const summaryTooltipContent = (
+                        <div className="text-xs space-y-1">
+                            <p><b>İlk Makine Üretimi:</b> {firstDept?.name ? `(${firstDept.name})` : ''}</p>
+                            <p><b>Son Makine Üretimi:</b> {lastDept?.name ? `(${lastDept.name})` : ''}</p>
+                            <p><b>Net Hurda:</b> Tüm Hurda - (2. Seçim + 3. Seçim)</p>
+                        </div>
+                    );
+
                   return (
                   <Collapsible asChild key={order.id} open={isOpen} onOpenChange={() => setOpenWorkOrderId(isOpen ? null : order.id)}>
                     <TableBody>
@@ -472,6 +508,9 @@ export default function WorkOrdersPage() {
                                 <DropdownMenuContent align="end">
                                     <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
                                     <DropdownMenuItem onSelect={() => handleEnterCountClick(order)} disabled={order.status === 'Tamamlandı'}>Adet Gir</DropdownMenuItem>
+                                     <DropdownMenuItem onSelect={() => handleAnalyzeWorkOrder(order)}>
+                                        <BrainCircuit className="mr-2 h-4 w-4" /> Yapay Zeka ile Analiz Et
+                                    </DropdownMenuItem>
                                     {canManage && (
                                     <>
                                         <DropdownMenuItem onSelect={() => handleOpenEditDialog(order)}>Düzenle</DropdownMenuItem>
@@ -529,7 +568,14 @@ export default function WorkOrdersPage() {
                                             <div><span className="font-semibold text-muted-foreground">Başlama Tarihi:</span> {order.uretimBaslamaTarihi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Bitiş Tarihi:</span> {order.uretimBitisTarihi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Termin Tarihi:</span> {order.terminTarihi || '—'}</div>
-                                            <div><span className="font-semibold text-muted-foreground">Tahmini Kalan Süre:</span> {order.estimatedRemainingTime || '—'}</div>
+                                            <Tooltip>
+                                                <TooltipTrigger asChild>
+                                                    <div className="cursor-help"><span className="font-semibold text-muted-foreground">Tahmini Kalan Süre:</span> {order.estimatedRemainingTime || '—'}</div>
+                                                </TooltipTrigger>
+                                                <TooltipContent>
+                                                    <p className="text-xs">Günlük 16 saat çalışma ve aktif/arızalı makine kapasitelerine göre hesaplanır.</p>
+                                                </TooltipContent>
+                                            </Tooltip>
                                             <div><span className="font-semibold text-muted-foreground">Ürün:</span> {order.urun || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Grain:</span> {order.grain || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Ceket Malzeme:</span> {order.ceketMalzeme || '—'}</div>
@@ -567,11 +613,9 @@ export default function WorkOrdersPage() {
                                                     const scrapTotalInput = netProduction + deptScrap;
                                                     const scrapPercentage = scrapTotalInput > 0 ? (deptScrap / scrapTotalInput) * 100 : 0;
                                                     
-                                                    // Fark ve Kayıp Hesaplamaları
                                                     const productionDifference = order.target - netProduction;
                                                     const unexplainedLoss = productionDifference - deptScrap;
 
-                                                    // Optik bölümü için ek seçimleri göster
                                                     const hasExtraSalvage = deptSalvaged > 0 || deptTertiarySalvaged > 0;
 
                                                     const isOptical = dept.name.toLowerCase().includes('optik');
@@ -590,11 +634,6 @@ export default function WorkOrdersPage() {
                                                                 <span className="text-red-600">{scrapLabel}: {deptScrap.toLocaleString()} ad. ({scrapPercentage.toFixed(2).replace('.', ',')}%)</span>
                                                             </div>
                                                             <Progress value={scrapPercentage} className="w-full border mt-1 h-2" indicatorClassName="bg-destructive"/>
-                                                            
-                                                            <div className="text-right text-xs mt-2 tabular-nums font-medium text-blue-600">
-                                                                <span>Tahmini Kalan Süre: {order.estimatedRemainingTime || 'Hesaplanamıyor'}</span>
-                                                            </div>
-                                                            <Progress value={deptProgress} className="w-full border mt-1 h-2" indicatorClassName="bg-blue-600"/>
                                                         </div>
 
                                                         <div className="p-2 bg-muted/50 rounded-md text-xs space-y-1">
@@ -635,7 +674,14 @@ export default function WorkOrdersPage() {
                                             )}
                                         </div>
                                         <div className="border bg-background p-4 rounded-lg mt-4">
-                                            <h4 className="font-semibold text-base mb-3 text-center">Üretim Sonucu Özeti</h4>
+                                             <Tooltip>
+                                                <TooltipTrigger asChild>
+                                                    <h4 className="font-semibold text-base mb-3 text-center cursor-help">Üretim Sonucu Özeti</h4>
+                                                </TooltipTrigger>
+                                                <TooltipContent side="bottom">
+                                                    {summaryTooltipContent}
+                                                </TooltipContent>
+                                            </Tooltip>
                                             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 text-sm">
                                                 <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
                                                     <span className="text-xs text-muted-foreground">İlk Makine Üretimi</span>
@@ -752,10 +798,68 @@ export default function WorkOrdersPage() {
         </DialogContent>
       </Dialog>
 
+       <Dialog open={isAnalysisDialogOpen} onOpenChange={setAnalysisDialogOpen}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+                <BrainCircuit /> Yapay Zeka İş Emri Analizi ({selectedOrder?.id_custom})
+            </DialogTitle>
+            <DialogDescription>
+              {isAnalyzing
+                ? "Yapay zeka, seçilen iş emrinin verilerini analiz ediyor..."
+                : "Yapay zeka, iş emri verilerini analiz etti."}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4 space-y-6 max-h-[60vh] overflow-y-auto pr-4">
+            {isAnalyzing && (
+              <div className="flex flex-col items-center justify-center gap-4 p-8">
+                <Loader2 className="h-10 w-10 animate-spin text-primary" />
+                <p className="text-muted-foreground">Analiz ediliyor, lütfen bekleyin...</p>
+              </div>
+            )}
+            {analysisResult && (
+              <div className="space-y-4">
+                <div>
+                    <h3 className="font-semibold mb-2 text-lg">Genel Değerlendirme</h3>
+                    <p className="text-sm text-muted-foreground bg-muted/50 p-4 rounded-md whitespace-pre-wrap">{analysisResult.overallAssessment}</p>
+                </div>
+                 <div>
+                    <h3 className="font-semibold mb-2 text-lg text-green-600">Olumlu Yönler</h3>
+                    <ul className="space-y-2 list-disc list-inside">
+                        {analysisResult.positives.map((item, index) => (
+                            <li key={index} className="text-sm text-muted-foreground">{item}</li>
+                        ))}
+                    </ul>
+                </div>
+                <div>
+                    <h3 className="font-semibold mb-2 text-lg text-destructive">Geliştirilecek Alanlar ve Riskler</h3>
+                    <ul className="space-y-2 list-disc list-inside">
+                        {analysisResult.risks.map((item, index) => (
+                            <li key={index} className="text-sm text-muted-foreground">{item}</li>
+                        ))}
+                    </ul>
+                </div>
+                 <div>
+                    <h3 className="font-semibold mb-2 text-lg text-blue-600">Önerilen Aksiyonlar</h3>
+                    <ul className="space-y-2 list-disc list-inside">
+                        {analysisResult.suggestions.map((item, index) => (
+                            <li key={index} className="text-sm text-muted-foreground">{item}</li>
+                        ))}
+                    </ul>
+                </div>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAnalysisDialogOpen(false)}>Kapat</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <div className="hidden">
         <WorkOrderPrintContent ref={printRef} order={orderToPrint} />
       </div>
-    </>
+    </TooltipProvider>
   )
 }
 

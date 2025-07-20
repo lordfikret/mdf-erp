@@ -63,7 +63,7 @@ export default function DashboardLayout({
     <SidebarProvider>
       <GlobalDataLoader />
       <Sidebar>{sidebarContent}</Sidebar>
-      <div className="flex-1 flex flex-col">
+      <div className="flex-1 flex flex-col bg-background">
         <header className="sticky top-0 z-10 w-full bg-background/95 backdrop-blur-sm">
           <div className="flex items-center p-4 border-b">
             <SidebarTrigger />
