@@ -17,6 +17,7 @@ import { UserNav } from "@/components/user-nav";
 import { useStore } from "@/lib/store";
 import { Loader2 } from "lucide-react";
 import { GlobalDataLoader } from "@/components/global-data-loader";
+import { Badge } from "@/components/ui/badge";
 
 export default function DashboardLayout({
   children,
@@ -68,6 +69,7 @@ export default function DashboardLayout({
             <SidebarTrigger />
             <div className="flex-1" />
             <div className="flex items-center gap-4">
+               {currentUser.role && <Badge variant="outline">{currentUser.role}</Badge>}
               <ThemeToggle />
               <UserNav />
             </div>
