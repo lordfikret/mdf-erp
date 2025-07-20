@@ -17,6 +17,7 @@ import {
   Hammer,
   UserCog,
   FileSpreadsheet,
+  Package as PackageIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton } from "@/components/ui/sidebar";
@@ -60,6 +61,12 @@ const allLinks: NavLink[] = [
     name: "Cup-Örs Sevkiyat",
     href: "/cup-ors-sevkiyat",
     icon: Truck,
+    permission: 'view_shipments',
+  },
+  {
+    name: "Sevkiyatlar",
+    href: "/shipments",
+    icon: PackageIcon,
     permission: 'view_shipments',
   },
   {

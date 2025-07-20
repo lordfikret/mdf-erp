@@ -58,32 +58,6 @@ export type Downtime = DowntimeType;
 export type Role = RoleType;
 export type MetricDefinition = MetricDefinitionType;
 
-const calculateDepartmentCapacities = (
-    hatName: string,
-    allMachines: Machine[],
-    allDepartments: Department[],
-    openMalfunctions: Malfunction[]
-): Record<string, number> => {
-    const capacities: Record<string, number> = {};
-    const deptsInHat = allDepartments.filter(d => d.hat === hatName);
-    const openMalfunctionMachineNames = new Set(openMalfunctions.map(m => m.machine));
-
-    deptsInHat.forEach(dept => {
-        const machinesInDept = allMachines.filter(m => m.department === dept.name);
-        const activeMachinesInDept = machinesInDept.filter(m => !openMalfunctionMachineNames.has(m.name));
-
-        if (machinesInDept.length > 0 && activeMachinesInDept.length === 0) {
-            capacities[dept.name] = -1; // All machines are down
-        } else {
-            const deptCapacity = activeMachinesInDept.reduce((sum, m) => sum + (m.hourlyCapacity || 0), 0);
-            capacities[dept.name] = deptCapacity;
-        }
-    });
-
-    return capacities;
-};
-
-
 // Store context
 type StoreState = {
   malfunctions: Malfunction[];
@@ -200,6 +174,32 @@ const recalculateMachineStatuses = (machines: Machine[], malfunctions: Malfuncti
         status: malfunctioningMachineNames.has(m.name) ? "Bakımda" : "Aktif",
     }));
 };
+
+const calculateDepartmentCapacities = (
+    hatName: string,
+    allMachines: Machine[],
+    allDepartments: Department[],
+    openMalfunctions: Malfunction[]
+): Record<string, number> => {
+    const capacities: Record<string, number> = {};
+    const deptsInHat = allDepartments.filter(d => d.hat === hatName);
+    const openMalfunctionMachineNames = new Set(openMalfunctions.map(m => m.machine));
+
+    deptsInHat.forEach(dept => {
+        const machinesInDept = allMachines.filter(m => m.department === dept.name);
+        const activeMachinesInDept = machinesInDept.filter(m => !openMalfunctionMachineNames.has(m.name));
+
+        if (machinesInDept.length > 0 && activeMachinesInDept.length === 0) {
+            capacities[dept.name] = -1; // All machines are down
+        } else {
+            const deptCapacity = activeMachinesInDept.reduce((sum, m) => sum + (m.hourlyCapacity || 0), 0);
+            capacities[dept.name] = deptCapacity;
+        }
+    });
+
+    return capacities;
+};
+
 
 const calculateEstimatedRemainingTime = (workOrder: WorkOrder, dailyWorkHours = 16): string => {
     if (!workOrder.departmentHourlyCapacities) {
@@ -714,9 +714,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const deleteMalfunction = React.useCallback(async (malfunctionId: string) => {
       if (!hasPermission('manage_malfunctions')) return;
-      await deleteItem('malfunctions', malfunctionId);
       const mal = state.malfunctions.find(m => m.id === malfunctionId);
       if (!mal) return;
+      await deleteItem('malfunctions', malfunctionId);
 
       let updatedMalfunctions: Malfunction[];
       let updatedMachines: Machine[];
@@ -803,9 +803,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const updateWorkOrder = React.useCallback(async (orderId: string, updates: Partial<WorkOrder>) => {
       if (!hasPermission('manage_work_orders')) return;
+      await _recalculateAndSaveWorkOrder(orderId, state.machines, state.departments, state.malfunctions);
       const cleanUpdates = removeUndefinedFields(updates);
       await updateItem('workOrders', orderId, cleanUpdates);
-      await _recalculateAndSaveWorkOrder(orderId, state.machines, state.departments, state.malfunctions);
+      const updatedDoc = await getDoc(doc(db, 'workOrders', orderId));
+      if (updatedDoc.exists()) {
+        const updatedWorkOrder = { id: updatedDoc.id, ...updatedDoc.data() } as WorkOrder;
+        setState(prev => ({
+          ...prev,
+          workOrders: prev.workOrders.map(wo => wo.id === orderId ? updatedWorkOrder : wo)
+        }));
+      }
   }, [hasPermission, state.machines, state.departments, state.malfunctions, _recalculateAndSaveWorkOrder]);
 
   const updateWorkOrderStatus = React.useCallback(async (orderId: string, status: WorkOrder['status'], closeNotes?: string) => {
@@ -1444,4 +1452,3 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
-
