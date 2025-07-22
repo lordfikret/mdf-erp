@@ -274,6 +274,10 @@ export default function SevkiyatPage() {
     const [qcNotes, setQcNotes] = React.useState("")
     const [reviewDecision, setReviewDecision] = React.useState<'Onaylandı' | 'Reddedildi' | null>(null)
     
+    // Delete dialog state
+    const [isDeleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
+    const [shipmentToDelete, setShipmentToDelete] = React.useState<string | null>(null);
+
     // Date filter state
     const [date, setDate] = React.useState<DateRange | undefined>({
       from: new Date(new Date().setDate(new Date().getDate() - 30)),
@@ -350,8 +354,16 @@ export default function SevkiyatPage() {
         toast({ title: "Başarılı", description: "Kayıt başarıyla güncellendi." })
     }
     
-    const handleDeleteShipment = async (shipmentId: string) => {
-        await deleteCupShipment(shipmentId);
+    const handleDeleteShipment = (shipmentId: string) => {
+        setShipmentToDelete(shipmentId);
+        setDeleteDialogOpen(true);
+    };
+
+    const confirmDeleteShipment = async () => {
+        if (!shipmentToDelete) return;
+        await deleteCupShipment(shipmentToDelete);
+        setShipmentToDelete(null);
+        setDeleteDialogOpen(false);
         toast({
             title: "Başarılı",
             description: "Sevkiyat kaydı başarıyla silindi.",
@@ -611,73 +623,45 @@ export default function SevkiyatPage() {
                                         <TableCell className="text-right">
                                         <div className="flex items-center justify-end gap-2">
                                             {(showReviewActions || showManagerActions || isAdminOrManager) && (
-                                                <AlertDialog>
-                                                    <DropdownMenu>
-                                                        <DropdownMenuTrigger asChild>
-                                                            <Button aria-haspopup="true" size="icon" variant="ghost" className="h-8 w-8">
-                                                                <MoreHorizontal className="h-4 w-4" />
-                                                                <span className="sr-only">Menüyü aç</span>
-                                                            </Button>
-                                                        </DropdownMenuTrigger>
-                                                        <DropdownMenuContent align="end">
-                                                            <DropdownMenuLabel>İşlemler</DropdownMenuLabel>
-                                                            {showReviewActions && (
-                                                                <>
-                                                                    <DropdownMenuItem onSelect={() => handleOpenReviewDialog(shipment, 'Onaylandı')}>
-                                                                        Onayla
-                                                                    </DropdownMenuItem>
-                                                                    <DropdownMenuItem onSelect={() => handleOpenReviewDialog(shipment, 'Reddedildi')} className="text-destructive">
-                                                                        Reddet
-                                                                    </DropdownMenuItem>
-                                                                </>
-                                                            )}
-                                                            {showManagerActions && (
-                                                                <>
-                                                                    <DropdownMenuItem onSelect={() => handleOpenReviewDialog(shipment, 'Onaylandı')}>
-                                                                        Şartlı Kabulü Onayla
-                                                                    </DropdownMenuItem>
-                                                                    <DropdownMenuItem onSelect={() => handleOpenReviewDialog(shipment, 'Reddedildi')} className="text-destructive">
-                                                                        Kesin Olarak Reddet
-                                                                    </DropdownMenuItem>
-                                                                </>
-                                                            )}
-                                                            {isAdminOrManager && !showReviewActions && !showManagerActions && (
-                                                                <AlertDialogTrigger asChild>
-                                                                    <DropdownMenuItem className="text-destructive">
-                                                                        <Trash2 className="mr-2 h-4 w-4" /> Sil
-                                                                    </DropdownMenuItem>
-                                                                </AlertDialogTrigger>
-                                                            )}
-                                                            {isAdminOrManager && (showReviewActions || showManagerActions) && (
-                                                                <>
-                                                                    <DropdownMenuSeparator />
-                                                                    <AlertDialogTrigger asChild>
-                                                                        <DropdownMenuItem className="text-destructive">
-                                                                            <Trash2 className="mr-2 h-4 w-4" /> Sil
-                                                                        </DropdownMenuItem>
-                                                                    </AlertDialogTrigger>
-                                                                </>
-                                                            )}
-                                                        </DropdownMenuContent>
-                                                    </DropdownMenu>
-                                                     <AlertDialogContent>
-                                                        <AlertDialogHeader>
-                                                            <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
-                                                            <AlertDialogDescription>
-                                                                Bu eylem geri alınamaz. Bu sevkiyat kaydını kalıcı olarak silecektir.
-                                                            </AlertDialogDescription>
-                                                        </AlertDialogHeader>
-                                                        <AlertDialogFooter>
-                                                            <AlertDialogCancel>İptal</AlertDialogCancel>
-                                                            <AlertDialogAction
-                                                                onClick={() => handleDeleteShipment(shipment.id)}
-                                                                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                                                            >
-                                                                Sil
-                                                            </AlertDialogAction>
-                                                        </AlertDialogFooter>
-                                                    </AlertDialogContent>
-                                                </AlertDialog>
+                                                <DropdownMenu>
+                                                    <DropdownMenuTrigger asChild>
+                                                        <Button aria-haspopup="true" size="icon" variant="ghost" className="h-8 w-8">
+                                                            <MoreHorizontal className="h-4 w-4" />
+                                                            <span className="sr-only">Menüyü aç</span>
+                                                        </Button>
+                                                    </DropdownMenuTrigger>
+                                                    <DropdownMenuContent align="end">
+                                                        <DropdownMenuLabel>İşlemler</DropdownMenuLabel>
+                                                        {showReviewActions && (
+                                                            <>
+                                                                <DropdownMenuItem onSelect={() => handleOpenReviewDialog(shipment, 'Onaylandı')}>
+                                                                    Onayla
+                                                                </DropdownMenuItem>
+                                                                <DropdownMenuItem onSelect={() => handleOpenReviewDialog(shipment, 'Reddedildi')} className="text-destructive">
+                                                                    Reddet
+                                                                </DropdownMenuItem>
+                                                            </>
+                                                        )}
+                                                        {showManagerActions && (
+                                                            <>
+                                                                <DropdownMenuItem onSelect={() => handleOpenReviewDialog(shipment, 'Onaylandı')}>
+                                                                    Şartlı Kabulü Onayla
+                                                                </DropdownMenuItem>
+                                                                <DropdownMenuItem onSelect={() => handleOpenReviewDialog(shipment, 'Reddedildi')} className="text-destructive">
+                                                                    Kesin Olarak Reddet
+                                                                </DropdownMenuItem>
+                                                            </>
+                                                        )}
+                                                        {isAdminOrManager && (
+                                                            <>
+                                                                <DropdownMenuSeparator />
+                                                                <DropdownMenuItem onSelect={() => handleDeleteShipment(shipment.id)} className="text-destructive">
+                                                                    <Trash2 className="mr-2 h-4 w-4" /> Sil
+                                                                </DropdownMenuItem>
+                                                            </>
+                                                        )}
+                                                    </DropdownMenuContent>
+                                                </DropdownMenu>
                                             )}
                                         </div>
                                         </TableCell>
@@ -719,7 +703,26 @@ export default function SevkiyatPage() {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            <AlertDialog open={isDeleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Bu eylem geri alınamaz. Bu sevkiyat kaydını kalıcı olarak silecektir.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>İptal</AlertDialogCancel>
+                        <AlertDialogAction
+                            onClick={confirmDeleteShipment}
+                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                        >
+                            Sil
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </>
     )
 }
-

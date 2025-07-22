@@ -118,6 +118,10 @@ export default function UretimGirisiPage() {
     const [editWorkOrder, setEditWorkOrder] = React.useState<WorkOrder | null>(null);
     const [isSaving, setIsSaving] = React.useState(false);
 
+    // Delete state
+    const [isDeleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
+    const [entryToDelete, setEntryToDelete] = React.useState<string | null>(null);
+
     const canManage = hasPermission('manage_work_orders');
     
     // Initial data fetch
@@ -257,14 +261,22 @@ export default function UretimGirisiPage() {
         setEditDialogOpen(true);
     };
 
-    const handleDeleteClick = async (entryId: string) => {
-        await deleteProductionEntry(entryId);
+    const handleDeleteClick = (entryId: string) => {
+        setEntryToDelete(entryId);
+        setDeleteDialogOpen(true);
+    }
+    
+    const confirmDelete = async () => {
+        if (!entryToDelete) return;
+        await deleteProductionEntry(entryToDelete);
+        setEntryToDelete(null);
+        setDeleteDialogOpen(false);
         toast({
             title: "Silindi",
             description: "Üretim girişi başarıyla silindi.",
         });
     }
-    
+
     const handleSaveChanges = async () => {
         if (!selectedEntry || !selectedEntry.id) return;
 
@@ -491,44 +503,23 @@ export default function UretimGirisiPage() {
                                   <TableCell className="text-muted-foreground text-xs">{entry.timestamp}</TableCell>
                                   {canManage && (
                                       <TableCell className="text-right">
-                                          <AlertDialog>
-                                            <DropdownMenu>
-                                                <DropdownMenuTrigger asChild>
-                                                    <Button variant="ghost" size="icon" className="h-8 w-8">
-                                                        <MoreHorizontal className="h-4 w-4" />
-                                                        <span className="sr-only">Menüyü aç</span>
-                                                    </Button>
-                                                </DropdownMenuTrigger>
-                                                <DropdownMenuContent align="end">
-                                                    <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
-                                                    <DropdownMenuItem onSelect={() => handleEditClick(entry)}>
-                                                        Düzenle
-                                                    </DropdownMenuItem>
-                                                    <AlertDialogTrigger asChild>
-                                                        <DropdownMenuItem className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground">
-                                                            Sil
-                                                        </DropdownMenuItem>
-                                                    </AlertDialogTrigger>
-                                                </DropdownMenuContent>
-                                            </DropdownMenu>
-                                            <AlertDialogContent>
-                                                <AlertDialogHeader>
-                                                    <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
-                                                    <AlertDialogDescription>
-                                                        Bu eylem geri alınamaz. Bu, üretim girişini kalıcı olarak silecektir. Bu işlem, ilişkili iş emrinin ilerlemesini de güncelleyecektir.
-                                                    </AlertDialogDescription>
-                                                </AlertDialogHeader>
-                                                <AlertDialogFooter>
-                                                    <AlertDialogCancel>İptal</AlertDialogCancel>
-                                                    <AlertDialogAction
-                                                        onClick={() => handleDeleteClick(entry.id)}
-                                                        className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                                                    >
-                                                        Sil
-                                                    </AlertDialogAction>
-                                                </AlertDialogFooter>
-                                            </AlertDialogContent>
-                                          </AlertDialog>
+                                        <DropdownMenu>
+                                            <DropdownMenuTrigger asChild>
+                                                <Button variant="ghost" size="icon" className="h-8 w-8">
+                                                    <MoreHorizontal className="h-4 w-4" />
+                                                    <span className="sr-only">Menüyü aç</span>
+                                                </Button>
+                                            </DropdownMenuTrigger>
+                                            <DropdownMenuContent align="end">
+                                                <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                                                <DropdownMenuItem onSelect={() => handleEditClick(entry)}>
+                                                    Düzenle
+                                                </DropdownMenuItem>
+                                                <DropdownMenuItem className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground" onSelect={() => handleDeleteClick(entry.id)}>
+                                                    Sil
+                                                </DropdownMenuItem>
+                                            </DropdownMenuContent>
+                                        </DropdownMenu>
                                       </TableCell>
                                   )}
                               </TableRow>
@@ -604,6 +595,26 @@ export default function UretimGirisiPage() {
               </DialogFooter>
           </DialogContent>
       </Dialog>
+
+      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+            <AlertDialogHeader>
+                <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+                <AlertDialogDescription>
+                    Bu eylem geri alınamaz. Bu, üretim girişini kalıcı olarak silecektir. Bu işlem, ilişkili iş emrinin ilerlemesini de güncelleyecektir.
+                </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+                <AlertDialogCancel>İptal</AlertDialogCancel>
+                <AlertDialogAction
+                    onClick={confirmDelete}
+                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                >
+                    Sil
+                </AlertDialogAction>
+            </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   )
 }

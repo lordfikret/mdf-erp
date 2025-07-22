@@ -36,7 +36,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 
 import { Label } from "@/components/ui/label"
 import {
@@ -101,6 +101,10 @@ export default function DurusBakimPage() {
     const [newDowntimeMachine, setNewDowntimeMachine] = React.useState("");
     const [newDowntimeDescription, setNewDowntimeDescription] = React.useState("");
     
+    // State for delete dialog
+    const [isDeleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
+    const [downtimeToDelete, setDowntimeToDelete] = React.useState<string | null>(null);
+    
     const canManage = hasPermission('manage_downtime');
 
     const handleCloseDowntime = (id: string) => {
@@ -108,8 +112,17 @@ export default function DurusBakimPage() {
     };
 
     const handleDeleteDowntime = (id: string) => {
-        deleteDowntime(id);
+        setDowntimeToDelete(id);
+        setDeleteDialogOpen(true);
     };
+
+    const confirmDelete = () => {
+        if(downtimeToDelete) {
+            deleteDowntime(downtimeToDelete);
+        }
+        setDeleteDialogOpen(false);
+        setDowntimeToDelete(null);
+    }
 
     const handleCreateDowntime = async () => {
         if (!newDowntimeMachine || !newDowntimeDescription.trim()) {
@@ -216,35 +229,19 @@ export default function DurusBakimPage() {
                         <TableCell className="text-xs font-medium">{calculateDuration(downtime.openDate, downtime.closeDate)}</TableCell>
                         <TableCell>
                         {canManage && (
-                            <AlertDialog>
-                                <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button aria-haspopup="true" size="icon" variant="ghost">
-                                    <MoreHorizontal className="h-4 w-4" />
-                                    <span className="sr-only">Menüyü aç</span>
-                                    </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                    <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
-                                    <DropdownMenuItem onSelect={() => handleCloseDowntime(downtime.id)} disabled={downtime.status === 'Kapalı'}>Duruşu Kapat</DropdownMenuItem>
-                                    <AlertDialogTrigger asChild>
-                                    <DropdownMenuItem className="text-destructive">Sil</DropdownMenuItem>
-                                    </AlertDialogTrigger>
-                                </DropdownMenuContent>
-                                </DropdownMenu>
-                                <AlertDialogContent>
-                                    <AlertDialogHeader>
-                                        <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
-                                        <AlertDialogDescription>
-                                        Bu eylem geri alınamaz. Duruş kaydı kalıcı olarak silinecektir.
-                                        </AlertDialogDescription>
-                                    </AlertDialogHeader>
-                                    <AlertDialogFooter>
-                                        <AlertDialogCancel>İptal</AlertDialogCancel>
-                                        <AlertDialogAction onClick={() => handleDeleteDowntime(downtime.id)}>Sil</AlertDialogAction>
-                                    </AlertDialogFooter>
-                                </AlertDialogContent>
-                            </AlertDialog>
+                            <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button aria-haspopup="true" size="icon" variant="ghost">
+                                <MoreHorizontal className="h-4 w-4" />
+                                <span className="sr-only">Menüyü aç</span>
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                                <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                                <DropdownMenuItem onSelect={() => handleCloseDowntime(downtime.id)} disabled={downtime.status === 'Kapalı'}>Duruşu Kapat</DropdownMenuItem>
+                                <DropdownMenuItem className="text-destructive" onSelect={() => handleDeleteDowntime(downtime.id)}>Sil</DropdownMenuItem>
+                            </DropdownMenuContent>
+                            </DropdownMenu>
                         )}
                         </TableCell>
                     </TableRow>
@@ -300,6 +297,20 @@ export default function DurusBakimPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+            <AlertDialogHeader>
+                <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+                <AlertDialogDescription>
+                Bu eylem geri alınamaz. Duruş kaydı kalıcı olarak silinecektir.
+                </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+                <AlertDialogCancel>İptal</AlertDialogCancel>
+                <AlertDialogAction onClick={confirmDelete}>Sil</AlertDialogAction>
+            </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   )
 }
