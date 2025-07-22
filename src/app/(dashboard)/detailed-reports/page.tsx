@@ -47,7 +47,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { parseTurkishDate, cn } from "@/lib/utils"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -161,6 +160,10 @@ export default function DetailedReportsPage() {
   const [editTimestamp, setEditTimestamp] = React.useState("");
   const [isSaving, setIsSaving] = React.useState(false);
   
+  // State for deleting
+  const [isDeleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
+  const [entryToDelete, setEntryToDelete] = React.useState<string | null>(null);
+
   const canManage = hasPermission('manage_work_orders'); // Using this as proxy for editing permission
   
   // Initial data fetch
@@ -173,9 +176,15 @@ export default function DetailedReportsPage() {
   }, [fetchMachines, fetchWorkOrders, fetchDepartments, fetchHats, fetchCategories]);
 
 
-  const handleDeleteEntry = async (entryId: string) => {
+  const handleDeleteClick = (entryId: string) => {
+    setEntryToDelete(entryId);
+    setDeleteDialogOpen(true);
+  };
+
+  const confirmDelete = async () => {
+    if (!entryToDelete) return;
     try {
-      await deleteProductionEntry(entryId);
+      await deleteProductionEntry(entryToDelete);
       toast({
         title: "Başarılı",
         description: "Üretim girdisi başarıyla silindi.",
@@ -189,6 +198,9 @@ export default function DetailedReportsPage() {
         description: "Üretim girdisi silinirken bir hata oluştu.",
         variant: "destructive",
       });
+    } finally {
+        setEntryToDelete(null);
+        setDeleteDialogOpen(false);
     }
   };
 
@@ -924,7 +936,6 @@ export default function DetailedReportsPage() {
                                     return (
                                       <TableCell key={column.id} className="text-right">
                                         {canManage && (
-                                          <AlertDialog>
                                             <DropdownMenu>
                                               <DropdownMenuTrigger asChild>
                                                 <Button aria-haspopup="true" size="icon" variant="ghost">
@@ -942,32 +953,14 @@ export default function DetailedReportsPage() {
                                                 }}>
                                                     Düzenle
                                                 </DropdownMenuItem>
-                                                <AlertDialogTrigger asChild>
-                                                  <DropdownMenuItem className="text-destructive focus:text-destructive-foreground">
+                                                <DropdownMenuItem 
+                                                  onSelect={() => handleDeleteClick(row.id)}
+                                                  className="text-destructive focus:text-destructive-foreground">
                                                     <Trash2 className="mr-2 h-4 w-4" />
                                                     Sil
-                                                  </DropdownMenuItem>
-                                                </AlertDialogTrigger>
+                                                </DropdownMenuItem>
                                               </DropdownMenuContent>
                                             </DropdownMenu>
-                                            <AlertDialogContent>
-                                              <AlertDialogHeader>
-                                                <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
-                                                <AlertDialogDescription>
-                                                  Bu eylem geri alınamaz. Bu üretim girdisini kalıcı olarak silecektir ve ilgili iş emrindeki toplam üretim miktarları yeniden hesaplanacaktır.
-                                                </AlertDialogDescription>
-                                              </AlertDialogHeader>
-                                              <AlertDialogFooter>
-                                                <AlertDialogCancel>İptal</AlertDialogCancel>
-                                                <AlertDialogAction
-                                                  onClick={() => handleDeleteEntry(row.id)}
-                                                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                                                >
-                                                  Sil
-                                                </AlertDialogAction>
-                                              </AlertDialogFooter>
-                                            </AlertDialogContent>
-                                          </AlertDialog>
                                         )}
                                       </TableCell>
                                     );
@@ -1111,6 +1104,26 @@ export default function DetailedReportsPage() {
               </DialogFooter>
           </DialogContent>
       </Dialog>
+
+      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Bu eylem geri alınamaz. Bu üretim girdisini kalıcı olarak silecektir ve ilgili iş emrindeki toplam üretim miktarları yeniden hesaplanacaktır.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>İptal</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmDelete}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Sil
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   )
 }

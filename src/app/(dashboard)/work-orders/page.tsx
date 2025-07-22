@@ -421,12 +421,14 @@ export default function WorkOrdersPage() {
     
     const handleOpenEditDialog = (order: WorkOrder) => {
         setEditingOrder(order);
+        setCreateDialogOpen(true);
     }
 
     const handleUpdateWorkOrder = async (updatedOrderData: Partial<WorkOrder>) => {
         if (!editingOrder) return;
         await updateWorkOrder(editingOrder.id, updatedOrderData);
         setEditingOrder(null);
+        setCreateDialogOpen(false);
         toast({ title: "Başarılı", description: "İş emri güncellendi." });
     }
 
@@ -871,13 +873,14 @@ export default function WorkOrdersPage() {
         </Card>
       </div>
 
-       <Dialog open={isCreateDialogOpen || !!editingOrder} onOpenChange={isCreateDialogOpen ? setCreateDialogOpen : () => setEditingOrder(null)}>
+       <Dialog open={isCreateDialogOpen} onOpenChange={setCreateDialogOpen}>
         <WorkOrderDialogContent
             key={editingOrder?.id || 'new'}
             editingOrder={editingOrder}
             hats={hats}
             onAddWorkOrder={handleAddWorkOrder}
             onUpdateWorkOrder={handleUpdateWorkOrder}
+            onClose={() => { setCreateDialogOpen(false); setEditingOrder(null); }}
         />
       </Dialog>
       
@@ -1041,9 +1044,10 @@ type WorkOrderDialogContentProps = {
     hats: Hat[];
     onUpdateWorkOrder: (data: Partial<WorkOrder>) => void;
     onAddWorkOrder: (data: Partial<WorkOrder>) => void;
+    onClose: () => void;
 };
 
-function WorkOrderDialogContent({ editingOrder, hats, onUpdateWorkOrder, onAddWorkOrder }: WorkOrderDialogContentProps) {
+function WorkOrderDialogContent({ editingOrder, hats, onUpdateWorkOrder, onAddWorkOrder, onClose }: WorkOrderDialogContentProps) {
     const onSave = editingOrder ? onUpdateWorkOrder : onAddWorkOrder;
 
     return (
@@ -1264,6 +1268,7 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
 
 
     
+
 
 
 
