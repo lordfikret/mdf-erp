@@ -524,7 +524,12 @@ export default function UretimGirisiPage() {
         </div>
       </div>
       
-      <Dialog open={isEditDialogOpen} onOpenChange={setEditDialogOpen}>
+      <Dialog open={isEditDialogOpen} onOpenChange={(open) => {
+          if (!open) {
+              setSelectedEntry(null); // Reset state on close
+          }
+          setEditDialogOpen(open);
+      }}>
           <DialogContent className="sm:max-w-md">
               <DialogHeader>
                   <DialogTitle>Girişi Düzenle</DialogTitle>

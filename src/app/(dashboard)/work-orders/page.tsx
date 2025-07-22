@@ -862,19 +862,28 @@ export default function WorkOrdersPage() {
         </Card>
       </div>
 
-       <Dialog open={isCreateDialogOpen} onOpenChange={setCreateDialogOpen}>
+       <Dialog open={isCreateDialogOpen} onOpenChange={(open) => {
+        if (!open) {
+            setEditingOrder(null);
+        }
+        setCreateDialogOpen(open);
+       }}>
         <WorkOrderDialogContent
             key={editingOrder?.id || 'new'}
             editingOrder={editingOrder}
             hats={hats}
             onAddWorkOrder={handleAddWorkOrder}
             onUpdateWorkOrder={handleUpdateWorkOrder}
-            onClose={() => { setCreateDialogOpen(false); setEditingOrder(null); }}
         />
       </Dialog>
       
       {/* Enter Count Dialog */}
-      <Dialog open={isEnterCountDialogOpen} onOpenChange={setEnterCountDialogOpen}>
+      <Dialog open={isEnterCountDialogOpen} onOpenChange={(open) => {
+        if (!open) {
+            setSelectedOrder(null);
+        }
+        setEnterCountDialogOpen(open);
+      }}>
         <DialogContent className="sm:max-w-md">
             <DialogHeader>
                 <DialogTitle>Üretim Verisi Gir</DialogTitle>
@@ -920,7 +929,12 @@ export default function WorkOrdersPage() {
       </Dialog>
       
       {/* Close Order Dialog */}
-      <Dialog open={isCloseOrderDialogOpen} onOpenChange={setCloseOrderDialogOpen}>
+      <Dialog open={isCloseOrderDialogOpen} onOpenChange={(open) => {
+        if (!open) {
+            setOrderToClose(null);
+        }
+        setCloseOrderDialogOpen(open);
+      }}>
         <DialogContent>
             <DialogHeader>
                 <DialogTitle>İş Emrini Kapat: {orderToClose?.id_custom}</DialogTitle>
@@ -942,7 +956,12 @@ export default function WorkOrdersPage() {
         </DialogContent>
       </Dialog>
 
-       <Dialog open={isAnalysisDialogOpen} onOpenChange={setAnalysisDialogOpen}>
+       <Dialog open={isAnalysisDialogOpen} onOpenChange={(open) => {
+        if (!open) {
+            setSelectedOrder(null);
+        }
+        setAnalysisDialogOpen(open);
+       }}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -1012,10 +1031,9 @@ type WorkOrderDialogContentProps = {
     hats: Hat[];
     onUpdateWorkOrder: (data: Partial<WorkOrder>) => void;
     onAddWorkOrder: (data: Partial<WorkOrder>) => void;
-    onClose: () => void;
 };
 
-function WorkOrderDialogContent({ editingOrder, hats, onUpdateWorkOrder, onAddWorkOrder, onClose }: WorkOrderDialogContentProps) {
+function WorkOrderDialogContent({ editingOrder, hats, onUpdateWorkOrder, onAddWorkOrder }: WorkOrderDialogContentProps) {
     const onSave = editingOrder ? onUpdateWorkOrder : onAddWorkOrder;
 
     return (
