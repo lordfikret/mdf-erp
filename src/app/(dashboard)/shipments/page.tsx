@@ -224,8 +224,14 @@ export default function ShipmentsPage() {
                                     </DropdownMenuSubContent>
                                 </DropdownMenuPortal>
                               </DropdownMenuSub>
-                              <DropdownMenuItem onSelect={() => handleOpenDialog(shipment)}>Detayları Düzenle</DropdownMenuItem>
-                                <DropdownMenuItem onSelect={() => handleDeleteClick(shipment.id)} className="text-destructive focus:text-destructive-foreground">
+                              <DropdownMenuItem onSelect={(e) => {
+                                  e.preventDefault();
+                                  handleOpenDialog(shipment);
+                              }}>Detayları Düzenle</DropdownMenuItem>
+                                <DropdownMenuItem onSelect={(e) => {
+                                    e.preventDefault();
+                                    handleDeleteClick(shipment.id);
+                                }} className="text-destructive focus:text-destructive-foreground">
                                     <Trash2 className="mr-2 h-4 w-4" />
                                     Sil
                                 </DropdownMenuItem>

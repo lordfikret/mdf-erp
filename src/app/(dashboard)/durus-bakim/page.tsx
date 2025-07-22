@@ -251,7 +251,10 @@ export default function DurusBakimPage() {
                             <DropdownMenuContent align="end">
                                 <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
                                 <DropdownMenuItem onSelect={() => handleCloseDowntime(downtime.id)} disabled={downtime.status === 'Kapalı'}>Duruşu Kapat</DropdownMenuItem>
-                                <DropdownMenuItem onSelect={() => handleDeleteClick(downtime.id)} className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground">
+                                <DropdownMenuItem onSelect={(e) => {
+                                    e.preventDefault();
+                                    handleDeleteClick(downtime.id)
+                                }} className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground">
                                     <Trash2 className="mr-2 h-4 w-4" /> Sil
                                 </DropdownMenuItem>
                             </DropdownMenuContent>

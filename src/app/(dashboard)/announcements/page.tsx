@@ -32,10 +32,9 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { Megaphone, PlusCircle, Trash2, Loader2 } from "lucide-react"
+import { Megaphone, PlusCircle, Trash2, Loader2, MoreHorizontal } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { MoreHorizontal } from "lucide-react"
 
 export default function AnnouncementsPage() {
   const { announcements, addAnnouncement, deleteAnnouncement, currentUser, users, unreadAnnouncementsCount, markAnnouncementsAsRead, dataLoaded, fetchAnnouncements, fetchUsers } = useStore();

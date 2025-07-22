@@ -578,9 +578,18 @@ export default function MachinesPage() {
                                                                         <DropdownMenuItem onSelect={handleReportMalfunction}>Arıza Bildir</DropdownMenuItem>
                                                                         {isAdminOrManager && (
                                                                             <>
-                                                                            <DropdownMenuItem onSelect={() => handleOpenEditDialog(machine)}>Düzenle</DropdownMenuItem>
-                                                                            <DropdownMenuItem onSelect={() => handleOpenCopyDialog(machine)}>Kopyala</DropdownMenuItem>
-                                                                            <DropdownMenuItem onSelect={() => handleDeleteClick('machine', machine)} className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground">
+                                                                            <DropdownMenuItem onSelect={(e) => {
+                                                                                e.preventDefault();
+                                                                                handleOpenEditDialog(machine);
+                                                                            }}>Düzenle</DropdownMenuItem>
+                                                                            <DropdownMenuItem onSelect={(e) => {
+                                                                                e.preventDefault();
+                                                                                handleOpenCopyDialog(machine);
+                                                                            }}>Kopyala</DropdownMenuItem>
+                                                                            <DropdownMenuItem onSelect={(e) => {
+                                                                                e.preventDefault();
+                                                                                handleDeleteClick('machine', machine);
+                                                                            }} className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground">
                                                                                  <Trash2 className="mr-2 h-4 w-4" /> Sil
                                                                             </DropdownMenuItem>
                                                                             </>

@@ -945,7 +945,8 @@ export default function DetailedReportsPage() {
                                               </DropdownMenuTrigger>
                                               <DropdownMenuContent align="end">
                                                 <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
-                                                <DropdownMenuItem onSelect={() => {
+                                                <DropdownMenuItem onSelect={(e) => {
+                                                    e.preventDefault();
                                                     const originalEntry = productionEntries.find(p => p.id === row.id);
                                                     if (originalEntry) {
                                                         handleEditClick(originalEntry);
@@ -954,7 +955,10 @@ export default function DetailedReportsPage() {
                                                     Düzenle
                                                 </DropdownMenuItem>
                                                 <DropdownMenuItem 
-                                                  onSelect={() => handleDeleteClick(row.id)}
+                                                  onSelect={(e) => {
+                                                      e.preventDefault();
+                                                      handleDeleteClick(row.id);
+                                                  }}
                                                   className="text-destructive focus:text-destructive-foreground">
                                                   <Trash2 className="mr-2 h-4 w-4" />
                                                     Sil

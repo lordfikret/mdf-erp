@@ -375,10 +375,16 @@ export default function PermissionsPage() {
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent align="end">
                                         <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
-                                        <DropdownMenuItem onSelect={() => handleOpenEditDialog(user)}>
+                                        <DropdownMenuItem onSelect={(e) => {
+                                            e.preventDefault();
+                                            handleOpenEditDialog(user);
+                                        }}>
                                             Düzenle
                                         </DropdownMenuItem>
-                                        <DropdownMenuItem onSelect={() => handleOpenAuthDialog(user)}>
+                                        <DropdownMenuItem onSelect={(e) => {
+                                            e.preventDefault();
+                                            handleOpenAuthDialog(user);
+                                        }}>
                                             Makine Yetkisi Ver
                                         </DropdownMenuItem>
                                     </DropdownMenuContent>

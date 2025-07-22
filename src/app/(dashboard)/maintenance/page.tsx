@@ -286,8 +286,14 @@ export default function MaintenancePage() {
                                 <DropdownMenuContent align="end">
                                     <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
                                     <DropdownMenuItem onSelect={() => handleCloseMalfunction(malfunction.id)} disabled={malfunction.status === 'Kapalı'}>Arızayı Kapat</DropdownMenuItem>
-                                    <DropdownMenuItem onSelect={() => handleOpenEditDialog(malfunction)} disabled={malfunction.status === 'Kapalı'}>Düzenle</DropdownMenuItem>
-                                    <DropdownMenuItem onSelect={() => handleDeleteClick(malfunction.id)} className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground">
+                                    <DropdownMenuItem onSelect={(e) => {
+                                        e.preventDefault();
+                                        handleOpenEditDialog(malfunction);
+                                    }} disabled={malfunction.status === 'Kapalı'}>Düzenle</DropdownMenuItem>
+                                    <DropdownMenuItem onSelect={(e) => {
+                                        e.preventDefault();
+                                        handleDeleteClick(malfunction.id);
+                                    }} className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground">
                                         <Trash2 className="mr-2 h-4 w-4" /> Sil
                                     </DropdownMenuItem>
                                 </DropdownMenuContent>
