@@ -38,7 +38,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import {
@@ -302,9 +301,7 @@ export default function WorkOrdersPage() {
     const [isAnalysisDialogOpen, setAnalysisDialogOpen] = React.useState(false);
     const [isAnalyzing, setIsAnalyzing] = React.useState(false);
     const [analysisResult, setAnalysisResult] = React.useState<WorkOrderAnalysisOutput | null>(null);
-    const [isDeleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
-    const [orderToDelete, setOrderToDelete] = React.useState<string | null>(null);
-
+    
     const [openWorkOrderId, setOpenWorkOrderId] = React.useState<string | null>(null);
     
     // State for count entry
@@ -395,14 +392,8 @@ export default function WorkOrdersPage() {
         await updateWorkOrderStatus(orderId, 'Devam Ediyor', ''); // Clear close notes on reopen
     };
 
-    const handleDeleteClick = (orderId: string) => {
-      setOrderToDelete(orderId);
-      setDeleteDialogOpen(true);
-    };
-    
-    const confirmDelete = async () => {
-        if (!orderToDelete) return;
-        const result = await deleteWorkOrder(orderToDelete);
+    const handleDeleteClick = async (orderId: string) => {
+        const result = await deleteWorkOrder(orderId);
         if (result.success) {
             toast({
                 title: "Başarılı",
@@ -415,8 +406,6 @@ export default function WorkOrdersPage() {
                 variant: "destructive",
             });
         }
-        setOrderToDelete(null);
-        setDeleteDialogOpen(false);
     };
     
     const handleOpenEditDialog = (order: WorkOrder) => {
@@ -1010,27 +999,6 @@ export default function WorkOrdersPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      
-      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-            <AlertDialogContent>
-                <AlertDialogHeader>
-                    <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                        Bu eylem geri alınamaz. Bu iş emrini kalıcı olarak silecektir. <br/><br/>
-                        <strong className="text-destructive">Not:</strong> Yalnızca hiç üretim verisi girilmemiş iş emirleri silinebilir.
-                    </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                    <AlertDialogCancel>İptal</AlertDialogCancel>
-                    <AlertDialogAction
-                        onClick={confirmDelete}
-                        className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                    >
-                        Sil
-                    </AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-        </AlertDialog>
 
       <div className="hidden">
         <WorkOrderPrintContent ref={printRef} order={orderToPrint} />
@@ -1268,6 +1236,7 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
 
 
     
+
 
 
 

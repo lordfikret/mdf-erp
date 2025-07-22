@@ -20,7 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, PlusCircle, Loader2 } from "lucide-react"
+import { MoreHorizontal, PlusCircle, Loader2, Trash2 } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,8 +35,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog"
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 
 import { Label } from "@/components/ui/label"
 import {
@@ -101,10 +101,6 @@ export default function DurusBakimPage() {
     const [newDowntimeMachine, setNewDowntimeMachine] = React.useState("");
     const [newDowntimeDescription, setNewDowntimeDescription] = React.useState("");
     
-    // State for delete dialog
-    const [isDeleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
-    const [downtimeToDelete, setDowntimeToDelete] = React.useState<string | null>(null);
-    
     const canManage = hasPermission('manage_downtime');
 
     const handleCloseDowntime = (id: string) => {
@@ -112,17 +108,12 @@ export default function DurusBakimPage() {
     };
 
     const handleDeleteClick = (id: string) => {
-        setDowntimeToDelete(id);
-        setDeleteDialogOpen(true);
+        deleteDowntime(id);
+        toast({
+            title: "Duruş Kaydı Silindi",
+            description: "Duruş kaydı başarıyla kalıcı olarak silindi.",
+        });
     };
-
-    const confirmDelete = () => {
-        if(downtimeToDelete) {
-            deleteDowntime(downtimeToDelete);
-        }
-        setDowntimeToDelete(null);
-        setDeleteDialogOpen(false);
-    }
 
     const handleCreateDowntime = async () => {
         if (!newDowntimeMachine || !newDowntimeDescription.trim()) {
@@ -167,10 +158,50 @@ export default function DurusBakimPage() {
             </p>
           </div>
           {canManage && (
-            <Button onClick={() => setCreateDialogOpen(true)}>
-                <PlusCircle className="h-4 w-4 mr-2" />
-                Yeni Duruş Bildirimi
-            </Button>
+            <Dialog open={isCreateDialogOpen} onOpenChange={setCreateDialogOpen}>
+              <DialogTrigger asChild>
+                <Button>
+                    <PlusCircle className="h-4 w-4 mr-2" />
+                    Yeni Duruş Bildirimi
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="sm:max-w-[525px]">
+                <DialogHeader>
+                    <DialogTitle>Yeni Duruş Bildirimi</DialogTitle>
+                    <DialogDescription>
+                    Duruş yapılacak makineyi seçin ve açıklama girin.
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-4 py-4">
+                    <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="machine" className="text-right">
+                        Makine
+                    </Label>
+                    <Select value={newDowntimeMachine} onValueChange={setNewDowntimeMachine}>
+                        <SelectTrigger className="col-span-3">
+                            <SelectValue placeholder="Makine Seçin" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {machineNameList.map((machine) => (
+                                <SelectItem key={machine} value={machine}>
+                                    {machine}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                    </div>
+                    <div className="grid grid-cols-4 items-start gap-4">
+                    <Label htmlFor="description" className="text-right pt-2">
+                        Açıklama <span className="text-red-500">*</span>
+                    </Label>
+                    <Textarea id="description" value={newDowntimeDescription} onChange={(e) => setNewDowntimeDescription(e.target.value)} placeholder="Duruş veya bakımla ilgili detayları buraya yazın..." className="col-span-3" rows={4} />
+                    </div>
+                </div>
+                <DialogFooter>
+                    <Button type="submit" onClick={handleCreateDowntime}>Bildirimi Oluştur</Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
           )}
         </div>
 
@@ -239,7 +270,9 @@ export default function DurusBakimPage() {
                             <DropdownMenuContent align="end">
                                 <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
                                 <DropdownMenuItem onSelect={() => handleCloseDowntime(downtime.id)} disabled={downtime.status === 'Kapalı'}>Duruşu Kapat</DropdownMenuItem>
-                                <DropdownMenuItem className="text-destructive" onSelect={() => handleDeleteClick(downtime.id)}>Sil</DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => handleDeleteClick(downtime.id)} className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground">
+                                    <Trash2 className="mr-2 h-4 w-4" /> Sil
+                                </DropdownMenuItem>
                             </DropdownMenuContent>
                             </DropdownMenu>
                         )}
@@ -258,59 +291,6 @@ export default function DurusBakimPage() {
           </CardContent>
         </Card>
       </div>
-
-       <Dialog open={isCreateDialogOpen} onOpenChange={setCreateDialogOpen}>
-        <DialogContent className="sm:max-w-[525px]">
-          <DialogHeader>
-            <DialogTitle>Yeni Duruş Bildirimi</DialogTitle>
-            <DialogDescription>
-              Duruş yapılacak makineyi seçin ve açıklama girin.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="machine" className="text-right">
-                Makine
-              </Label>
-              <Select value={newDowntimeMachine} onValueChange={setNewDowntimeMachine}>
-                  <SelectTrigger className="col-span-3">
-                      <SelectValue placeholder="Makine Seçin" />
-                  </SelectTrigger>
-                  <SelectContent>
-                      {machineNameList.map((machine) => (
-                          <SelectItem key={machine} value={machine}>
-                              {machine}
-                          </SelectItem>
-                      ))}
-                  </SelectContent>
-              </Select>
-            </div>
-            <div className="grid grid-cols-4 items-start gap-4">
-              <Label htmlFor="description" className="text-right pt-2">
-                Açıklama <span className="text-red-500">*</span>
-              </Label>
-              <Textarea id="description" value={newDowntimeDescription} onChange={(e) => setNewDowntimeDescription(e.target.value)} placeholder="Duruş veya bakımla ilgili detayları buraya yazın..." className="col-span-3" rows={4} />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button type="submit" onClick={handleCreateDowntime}>Bildirimi Oluştur</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent>
-            <AlertDialogHeader>
-                <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
-                <AlertDialogDescription>
-                Bu eylem geri alınamaz. Duruş kaydı kalıcı olarak silinecektir.
-                </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-                <AlertDialogCancel>İptal</AlertDialogCancel>
-                <AlertDialogAction onClick={confirmDelete} className="bg-destructive hover:bg-destructive/90 text-destructive-foreground">Sil</AlertDialogAction>
-            </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </>
   )
 }

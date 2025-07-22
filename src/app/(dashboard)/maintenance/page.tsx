@@ -20,7 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, PlusCircle, Loader2 } from "lucide-react"
+import { MoreHorizontal, PlusCircle, Loader2, Trash2 } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,8 +35,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog"
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 
 import { Label } from "@/components/ui/label"
 import {
@@ -108,10 +108,6 @@ export default function MaintenancePage() {
     const [editMalfunctionPriority, setEditMalfunctionPriority] = React.useState<Malfunction['priority'] | "">("");
     const [editMalfunctionDescription, setEditMalfunctionDescription] = React.useState("");
     
-    // State for delete dialog
-    const [isDeleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
-    const [malfunctionToDelete, setMalfunctionToDelete] = React.useState<string | null>(null);
-
     const canManage = hasPermission('manage_malfunctions');
 
     const handleCloseMalfunction = (id: string) => {
@@ -119,18 +115,13 @@ export default function MaintenancePage() {
     }
 
     const handleDeleteClick = (id: string) => {
-        setMalfunctionToDelete(id);
-        setDeleteDialogOpen(true);
+        deleteMalfunction(id);
+        toast({
+            title: "Arıza Kaydı Silindi",
+            description: "Arıza kaydı başarıyla kalıcı olarak silindi.",
+        });
     }
     
-    const confirmDelete = () => {
-        if (malfunctionToDelete) {
-            deleteMalfunction(malfunctionToDelete);
-        }
-        setMalfunctionToDelete(null);
-        setDeleteDialogOpen(false);
-    }
-
     const handleCreateMalfunction = async () => {
         if (!newMalfunctionMachine || !newMalfunctionPriority || !newMalfunctionDescription) {
             toast({ title: "Hata", description: "Lütfen tüm alanları doldurun.", variant: "destructive" });
@@ -197,10 +188,65 @@ export default function MaintenancePage() {
             </p>
           </div>
           {canManage && (
-            <Button onClick={() => setCreateDialogOpen(true)}>
-                <PlusCircle className="h-4 w-4 mr-2" />
-                Yeni Arıza Bildirimi
-            </Button>
+            <Dialog open={isCreateDialogOpen} onOpenChange={setCreateDialogOpen}>
+                <DialogTrigger asChild>
+                    <Button>
+                        <PlusCircle className="h-4 w-4 mr-2" />
+                        Yeni Arıza Bildirimi
+                    </Button>
+                </DialogTrigger>
+                <DialogContent className="sm:max-w-[525px]">
+                    <DialogHeader>
+                        <DialogTitle>Yeni Arıza Bildirimi</DialogTitle>
+                        <DialogDescription>
+                        Arızalı makineyi seçin ve sorunla ilgili detayları girin.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="grid gap-4 py-4">
+                        <div className="grid grid-cols-4 items-center gap-4">
+                        <Label htmlFor="machine" className="text-right">
+                            Makine
+                        </Label>
+                        <Select value={newMalfunctionMachine} onValueChange={setNewMalfunctionMachine}>
+                            <SelectTrigger className="col-span-3">
+                                <SelectValue placeholder="Makine Seçin" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {machineNameList.map((machine) => (
+                                    <SelectItem key={machine} value={machine}>
+                                        {machine}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        </div>
+                        <div className="grid grid-cols-4 items-center gap-4">
+                        <Label htmlFor="priority" className="text-right">
+                            Öncelik
+                        </Label>
+                        <Select value={newMalfunctionPriority} onValueChange={(value) => setNewMalfunctionPriority(value as Malfunction['priority'])}>
+                            <SelectTrigger className="col-span-3">
+                                <SelectValue placeholder="Öncelik Seviyesi Seçin" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="Düşük">Düşük</SelectItem>
+                                <SelectItem value="Orta">Orta</SelectItem>
+                                <SelectItem value="Yüksek">Yüksek</SelectItem>
+                            </SelectContent>
+                        </Select>
+                        </div>
+                        <div className="grid grid-cols-4 items-start gap-4">
+                        <Label htmlFor="description" className="text-right pt-2">
+                            Açıklama
+                        </Label>
+                        <Textarea id="description" value={newMalfunctionDescription} onChange={(e) => setNewMalfunctionDescription(e.target.value)} placeholder="Arıza ile ilgili detayları buraya yazın..." className="col-span-3" rows={4} />
+                        </div>
+                    </div>
+                    <DialogFooter>
+                        <Button type="submit" onClick={handleCreateMalfunction}>Bildirimi Oluştur</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
           )}
         </div>
 
@@ -276,7 +322,9 @@ export default function MaintenancePage() {
                                     <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
                                     <DropdownMenuItem onSelect={() => handleCloseMalfunction(malfunction.id)} disabled={malfunction.status === 'Kapalı'}>Arızayı Kapat</DropdownMenuItem>
                                     <DropdownMenuItem onSelect={() => handleOpenEditDialog(malfunction)} disabled={malfunction.status === 'Kapalı'}>Düzenle</DropdownMenuItem>
-                                    <DropdownMenuItem className="text-destructive" onSelect={() => handleDeleteClick(malfunction.id)}>Sil</DropdownMenuItem>
+                                    <DropdownMenuItem onSelect={() => handleDeleteClick(malfunction.id)} className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground">
+                                        <Trash2 className="mr-2 h-4 w-4" /> Sil
+                                    </DropdownMenuItem>
                                 </DropdownMenuContent>
                                 </DropdownMenu>
                             )}
@@ -295,60 +343,6 @@ export default function MaintenancePage() {
           </CardContent>
         </Card>
       </div>
-
-       <Dialog open={isCreateDialogOpen} onOpenChange={setCreateDialogOpen}>
-        <DialogContent className="sm:max-w-[525px]">
-          <DialogHeader>
-            <DialogTitle>Yeni Arıza Bildirimi</DialogTitle>
-            <DialogDescription>
-              Arızalı makineyi seçin ve sorunla ilgili detayları girin.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="machine" className="text-right">
-                Makine
-              </Label>
-              <Select value={newMalfunctionMachine} onValueChange={setNewMalfunctionMachine}>
-                  <SelectTrigger className="col-span-3">
-                      <SelectValue placeholder="Makine Seçin" />
-                  </SelectTrigger>
-                  <SelectContent>
-                      {machineNameList.map((machine) => (
-                          <SelectItem key={machine} value={machine}>
-                              {machine}
-                          </SelectItem>
-                      ))}
-                  </SelectContent>
-              </Select>
-            </div>
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="priority" className="text-right">
-                Öncelik
-              </Label>
-              <Select value={newMalfunctionPriority} onValueChange={(value) => setNewMalfunctionPriority(value as Malfunction['priority'])}>
-                  <SelectTrigger className="col-span-3">
-                      <SelectValue placeholder="Öncelik Seviyesi Seçin" />
-                  </SelectTrigger>
-                  <SelectContent>
-                      <SelectItem value="Düşük">Düşük</SelectItem>
-                      <SelectItem value="Orta">Orta</SelectItem>
-                      <SelectItem value="Yüksek">Yüksek</SelectItem>
-                  </SelectContent>
-              </Select>
-            </div>
-            <div className="grid grid-cols-4 items-start gap-4">
-              <Label htmlFor="description" className="text-right pt-2">
-                Açıklama
-              </Label>
-              <Textarea id="description" value={newMalfunctionDescription} onChange={(e) => setNewMalfunctionDescription(e.target.value)} placeholder="Arıza ile ilgili detayları buraya yazın..." className="col-span-3" rows={4} />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button type="submit" onClick={handleCreateMalfunction}>Bildirimi Oluştur</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
       
       <Dialog open={isEditDialogOpen} onOpenChange={setEditDialogOpen}>
         <DialogContent className="sm:max-w-[525px]">
@@ -387,21 +381,6 @@ export default function MaintenancePage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      
-      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent>
-            <AlertDialogHeader>
-                <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
-                <AlertDialogDescription>
-                Bu eylem geri alınamaz. Arıza kaydı kalıcı olarak silinecektir.
-                </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-                <AlertDialogCancel>İptal</AlertDialogCancel>
-                <AlertDialogAction onClick={confirmDelete} className="bg-destructive hover:bg-destructive/90 text-destructive-foreground">Sil</AlertDialogAction>
-            </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </>
   )
 }

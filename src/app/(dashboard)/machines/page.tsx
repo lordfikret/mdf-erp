@@ -38,7 +38,6 @@ import {
 } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useToast } from "@/hooks/use-toast"
@@ -209,10 +208,6 @@ export default function MachinesPage() {
   const [newDepartmentCategoryForNewDept, setNewDepartmentCategoryForNewDept] = React.useState("");
   const [newDepartmentHat, setNewDepartmentHatForNewDept] = React.useState("");
   
-  // Delete confirmation state
-  const [isDeleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
-  const [machineToDeleteId, setMachineToDeleteId] = React.useState<string | null>(null);
-
   const hatsForNewMachine = React.useMemo(() => {
     if (!newMachineCategory) return [];
     return store.hats.filter(h => h.category === newMachineCategory).sort((a,b) => a.name.localeCompare(b.name));
@@ -296,17 +291,20 @@ export default function MachinesPage() {
     setEditingMachine(null);
   };
 
-  const handleOpenDeleteDialog = (machineId: string) => {
-    setMachineToDeleteId(machineId);
-    setDeleteDialogOpen(true);
-  };
-
-  const handleConfirmDelete = () => {
-    if (machineToDeleteId) {
-        store.deleteMachine(machineToDeleteId);
+  const handleDeleteMachine = async (machineId: string) => {
+    const result = await store.deleteMachine(machineId);
+    if (result.success) {
+        toast({
+            title: "Başarılı",
+            description: "Makine silindi.",
+        });
+    } else {
+        toast({
+            title: "Hata",
+            description: result.error,
+            variant: "destructive",
+        });
     }
-    setDeleteDialogOpen(false);
-    setMachineToDeleteId(null);
   };
   
   const handleReportMalfunction = () => {
@@ -695,34 +693,13 @@ export default function MachinesPage() {
                         </AccordionTrigger>
                          {isAdminOrManager && (
                           <div className="pr-4">
-                              <AlertDialog>
-                                  <AlertDialogTrigger asChild>
-                                      <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive h-8 w-8">
-                                          <Trash2 className="h-4 w-4" />
-                                          <span className="sr-only">{categoryName} Kategorisini Sil</span>
-                                      </Button>
-                                  </AlertDialogTrigger>
-                                  <AlertDialogContent>
-                                      <AlertDialogHeader>
-                                          <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
-                                          <AlertDialogDescription>
-                                            Bu eylem geri alınamaz. "{categoryName}" kategorisini kalıcı olarak silecektir. Bu kategoriye ait tüm boş hatlar ve bölümler de silinecektir. Eğer altında herhangi bir makine varsa, silme işlemi başarısız olacaktır.
-                                          </AlertDialogDescription>
-                                      </AlertDialogHeader>
-                                      <AlertDialogFooter>
-                                          <AlertDialogCancel>İptal</AlertDialogCancel>
-                                          <AlertDialogAction
-                                              className={buttonVariants({ variant: "destructive" })}
-                                              onClick={() => {
-                                                  const category = store.categories.find(c => c.name === categoryName);
-                                                  if(category) handleDeleteCategory(category);
-                                              }}
-                                          >
-                                              Sil
-                                          </AlertDialogAction>
-                                      </AlertDialogFooter>
-                                  </AlertDialogContent>
-                              </AlertDialog>
+                              <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive h-8 w-8" onClick={() => {
+                                const category = store.categories.find(c => c.name === categoryName);
+                                if(category) handleDeleteCategory(category);
+                              }}>
+                                  <Trash2 className="h-4 w-4" />
+                                  <span className="sr-only">{categoryName} Kategorisini Sil</span>
+                              </Button>
                           </div>
                       )}
                     </div>
@@ -742,31 +719,10 @@ export default function MachinesPage() {
                                                 <Button size="sm" onClick={() => handleSaveOrder(hatName)}>Sıralamayı Kaydet</Button>
                                             )}
                                             {isAdminOrManager && hat && (
-                                                <AlertDialog>
-                                                    <AlertDialogTrigger asChild>
-                                                        <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive h-8 w-8">
-                                                            <Trash2 className="h-4 w-4" />
-                                                            <span className="sr-only">{hatName} Hattını Sil</span>
-                                                        </Button>
-                                                    </AlertDialogTrigger>
-                                                    <AlertDialogContent>
-                                                        <AlertDialogHeader>
-                                                            <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
-                                                            <AlertDialogDescription>
-                                                                Bu eylem geri alınamaz. "{hatName}" hattını kalıcı olarak silecektir. Bu hatta ait tüm boş bölümler de silinecektir. Eğer hat altında herhangi bir makine varsa, silme işlemi başarısız olacaktır.
-                                                            </AlertDialogDescription>
-                                                        </AlertDialogHeader>
-                                                        <AlertDialogFooter>
-                                                            <AlertDialogCancel>İptal</AlertDialogCancel>
-                                                            <AlertDialogAction
-                                                                className={buttonVariants({ variant: "destructive" })}
-                                                                onClick={() => handleDeleteHat(hat)}
-                                                            >
-                                                                Sil
-                                                            </AlertDialogAction>
-                                                        </AlertDialogFooter>
-                                                    </AlertDialogContent>
-                                                </AlertDialog>
+                                                <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive h-8 w-8" onClick={() => handleDeleteHat(hat)}>
+                                                    <Trash2 className="h-4 w-4" />
+                                                    <span className="sr-only">{hatName} Hattını Sil</span>
+                                                </Button>
                                             )}
                                         </div>
                                     </div>
@@ -789,31 +745,10 @@ export default function MachinesPage() {
                                                             <ArrowDown className="h-4 w-4" />
                                                         </Button>
                                                         {isAdminOrManager && (
-                                                            <AlertDialog>
-                                                                <AlertDialogTrigger asChild>
-                                                                    <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive h-8 w-8">
-                                                                        <Trash2 className="h-4 w-4" />
-                                                                        <span className="sr-only">{department.name} Bölümünü Sil</span>
-                                                                    </Button>
-                                                                </AlertDialogTrigger>
-                                                                <AlertDialogContent>
-                                                                    <AlertDialogHeader>
-                                                                        <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
-                                                                        <AlertDialogDescription>
-                                                                            Bu eylem geri alınamaz. "{department.name}" bölümünü kalıcı olarak silecektir. Bu işlem yalnızca bölüme atanmış makine yoksa gerçekleştirilebilir.
-                                                                        </AlertDialogDescription>
-                                                                    </AlertDialogHeader>
-                                                                    <AlertDialogFooter>
-                                                                        <AlertDialogCancel>İptal</AlertDialogCancel>
-                                                                        <AlertDialogAction
-                                                                            className={buttonVariants({ variant: "destructive" })}
-                                                                            onClick={() => handleDeleteDepartment(department)}
-                                                                        >
-                                                                            Sil
-                                                                        </AlertDialogAction>
-                                                                    </AlertDialogFooter>
-                                                                </AlertDialogContent>
-                                                            </AlertDialog>
+                                                            <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive h-8 w-8" onClick={() => handleDeleteDepartment(department)}>
+                                                                <Trash2 className="h-4 w-4" />
+                                                                <span className="sr-only">{department.name} Bölümünü Sil</span>
+                                                            </Button>
                                                         )}
                                                     </div>
                                                     </div>
@@ -851,8 +786,8 @@ export default function MachinesPage() {
                                                                             <>
                                                                             <DropdownMenuItem onSelect={() => handleOpenEditDialog(machine)}>Düzenle</DropdownMenuItem>
                                                                             <DropdownMenuItem onSelect={() => handleOpenCopyDialog(machine)}>Kopyala</DropdownMenuItem>
-                                                                            <DropdownMenuItem onSelect={() => handleOpenDeleteDialog(machine.id)} className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground">
-                                                                                Sil
+                                                                            <DropdownMenuItem onSelect={() => handleDeleteMachine(machine.id)} className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground">
+                                                                                 <Trash2 className="mr-2 h-4 w-4" /> Sil
                                                                             </DropdownMenuItem>
                                                                             </>
                                                                         )}
@@ -966,21 +901,6 @@ export default function MachinesPage() {
         </DialogContent>
       </Dialog>
       
-      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent>
-            <AlertDialogHeader>
-                <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
-                <AlertDialogDescription>
-                Bu eylem geri alınamaz. Bu, makineyi kalıcı olarak silecek.
-                </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-                <AlertDialogCancel>İptal</AlertDialogCancel>
-                <AlertDialogAction onClick={handleConfirmDelete} className={buttonVariants({ variant: "destructive" })}>Sil</AlertDialogAction>
-            </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
       <Dialog open={isCopyDialogOpen} onOpenChange={setCopyDialogOpen}>
         <DialogContent>
             <DialogHeader>

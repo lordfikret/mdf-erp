@@ -22,17 +22,15 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Megaphone, PlusCircle, Trash2, Loader2 } from "lucide-react"
+import { useToast } from "@/hooks/use-toast"
 
 export default function AnnouncementsPage() {
   const { announcements, addAnnouncement, deleteAnnouncement, currentUser, users, unreadAnnouncementsCount, markAnnouncementsAsRead, dataLoaded, fetchAnnouncements, fetchUsers } = useStore();
+  const { toast } = useToast()
   const [isDialogOpen, setDialogOpen] = React.useState(false);
   const [newAnnouncementText, setNewAnnouncementText] = React.useState("");
-  const [isDeleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
-  const [announcementToDelete, setAnnouncementToDelete] = React.useState<string | null>(null);
-
 
   React.useEffect(() => {
     fetchAnnouncements();
@@ -55,18 +53,14 @@ export default function AnnouncementsPage() {
     }
   };
   
-  const openDeleteDialog = (id: string) => {
-    setAnnouncementToDelete(id);
-    setDeleteDialogOpen(true);
+  const handleDelete = (id: string) => {
+    deleteAnnouncement(id);
+    toast({
+        title: "Duyuru Silindi",
+        description: "Duyuru başarıyla kalıcı olarak silindi.",
+    });
   };
 
-  const confirmDelete = () => {
-    if (announcementToDelete) {
-        deleteAnnouncement(announcementToDelete);
-    }
-    setAnnouncementToDelete(null);
-    setDeleteDialogOpen(false);
-  };
 
   if (!dataLoaded.announcements || !dataLoaded.users) {
     return (
@@ -142,7 +136,7 @@ export default function AnnouncementsPage() {
                       </p>
                   </div>
                   {canManageAnnouncements && (
-                    <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive h-8 w-8" onClick={() => openDeleteDialog(announcement.id)}>
+                    <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive h-8 w-8" onClick={() => handleDelete(announcement.id)}>
                         <Trash2 className="h-4 w-4" />
                         <span className="sr-only">Duyuruyu Sil</span>
                     </Button>
@@ -164,26 +158,6 @@ export default function AnnouncementsPage() {
           )}
         </div>
       </div>
-      
-       <AlertDialog open={isDeleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-            <AlertDialogContent>
-            <AlertDialogHeader>
-                <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
-                <AlertDialogDescription>
-                Bu eylem geri alınamaz. Bu duyuruyu kalıcı olarak silecektir.
-                </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-                <AlertDialogCancel>İptal</AlertDialogCancel>
-                <AlertDialogAction
-                onClick={confirmDelete}
-                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                >
-                Sil
-                </AlertDialogAction>
-            </AlertDialogFooter>
-            </AlertDialogContent>
-      </AlertDialog>
     </>
   )
 }

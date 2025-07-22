@@ -38,7 +38,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { MoreHorizontal, Loader2 } from "lucide-react"
+import { MoreHorizontal, Loader2, Trash2 } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -46,7 +46,6 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 
@@ -117,10 +116,6 @@ export default function UretimGirisiPage() {
     const [editTimestamp, setEditTimestamp] = React.useState("");
     const [editWorkOrder, setEditWorkOrder] = React.useState<WorkOrder | null>(null);
     const [isSaving, setIsSaving] = React.useState(false);
-
-    // Delete state
-    const [isDeleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
-    const [entryToDelete, setEntryToDelete] = React.useState<string | null>(null);
 
     const canManage = hasPermission('manage_work_orders');
     
@@ -261,22 +256,14 @@ export default function UretimGirisiPage() {
         setEditDialogOpen(true);
     };
 
-    const handleDeleteClick = (entryId: string) => {
-        setEntryToDelete(entryId);
-        setDeleteDialogOpen(true);
-    }
-    
-    const confirmDelete = async () => {
-        if (!entryToDelete) return;
-        await deleteProductionEntry(entryToDelete);
-        setEntryToDelete(null);
-        setDeleteDialogOpen(false);
+    const handleDeleteClick = async (entryId: string) => {
+        await deleteProductionEntry(entryId);
         toast({
             title: "Silindi",
             description: "Üretim girişi başarıyla silindi.",
         });
     }
-
+    
     const handleSaveChanges = async () => {
         if (!selectedEntry || !selectedEntry.id) return;
 
@@ -516,7 +503,7 @@ export default function UretimGirisiPage() {
                                                     Düzenle
                                                 </DropdownMenuItem>
                                                 <DropdownMenuItem className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground" onSelect={() => handleDeleteClick(entry.id)}>
-                                                    Sil
+                                                    <Trash2 className="mr-2 h-4 w-4" /> Sil
                                                 </DropdownMenuItem>
                                             </DropdownMenuContent>
                                         </DropdownMenu>
@@ -595,26 +582,6 @@ export default function UretimGirisiPage() {
               </DialogFooter>
           </DialogContent>
       </Dialog>
-
-      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent>
-            <AlertDialogHeader>
-                <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
-                <AlertDialogDescription>
-                    Bu eylem geri alınamaz. Bu, üretim girişini kalıcı olarak silecektir. Bu işlem, ilişkili iş emrinin ilerlemesini de güncelleyecektir.
-                </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-                <AlertDialogCancel>İptal</AlertDialogCancel>
-                <AlertDialogAction
-                    onClick={confirmDelete}
-                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                >
-                    Sil
-                </AlertDialogAction>
-            </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </>
   )
 }

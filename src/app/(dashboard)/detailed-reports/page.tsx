@@ -38,16 +38,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { ArrowUpDown, ChevronDown, ChevronUp, Calendar as CalendarIcon, BrainCircuit, Loader2, Download, Search, MoreHorizontal, Trash2 } from "lucide-react"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
 import { parseTurkishDate, cn } from "@/lib/utils"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Calendar } from "@/components/ui/calendar"
@@ -160,10 +150,6 @@ export default function DetailedReportsPage() {
   const [editTimestamp, setEditTimestamp] = React.useState("");
   const [isSaving, setIsSaving] = React.useState(false);
   
-  // State for deleting
-  const [isDeleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
-  const [entryToDelete, setEntryToDelete] = React.useState<string | null>(null);
-
   const canManage = hasPermission('manage_work_orders'); // Using this as proxy for editing permission
   
   // Initial data fetch
@@ -176,15 +162,9 @@ export default function DetailedReportsPage() {
   }, [fetchMachines, fetchWorkOrders, fetchDepartments, fetchHats, fetchCategories]);
 
 
-  const handleDeleteClick = (entryId: string) => {
-    setEntryToDelete(entryId);
-    setDeleteDialogOpen(true);
-  };
-
-  const confirmDelete = async () => {
-    if (!entryToDelete) return;
+  const handleDeleteClick = async (entryId: string) => {
     try {
-      await deleteProductionEntry(entryToDelete);
+      await deleteProductionEntry(entryId);
       toast({
         title: "Başarılı",
         description: "Üretim girdisi başarıyla silindi.",
@@ -198,9 +178,6 @@ export default function DetailedReportsPage() {
         description: "Üretim girdisi silinirken bir hata oluştu.",
         variant: "destructive",
       });
-    } finally {
-        setEntryToDelete(null);
-        setDeleteDialogOpen(false);
     }
   };
 
@@ -1104,26 +1081,6 @@ export default function DetailedReportsPage() {
               </DialogFooter>
           </DialogContent>
       </Dialog>
-
-      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Bu eylem geri alınamaz. Bu üretim girdisini kalıcı olarak silecektir ve ilgili iş emrindeki toplam üretim miktarları yeniden hesaplanacaktır.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>İptal</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={confirmDelete}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              Sil
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </>
   )
 }
