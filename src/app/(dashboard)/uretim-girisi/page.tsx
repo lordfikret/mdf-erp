@@ -38,6 +38,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { MoreHorizontal, Loader2, Trash2 } from "lucide-react"
 import {
   DropdownMenu,
@@ -116,6 +126,10 @@ export default function UretimGirisiPage() {
     const [editTimestamp, setEditTimestamp] = React.useState("");
     const [editWorkOrder, setEditWorkOrder] = React.useState<WorkOrder | null>(null);
     const [isSaving, setIsSaving] = React.useState(false);
+
+    // Delete state
+    const [isAlertOpen, setIsAlertOpen] = React.useState(false);
+    const [entryToDelete, setEntryToDelete] = React.useState<string | null>(null);
 
     const canManage = hasPermission('manage_work_orders');
     
@@ -257,11 +271,19 @@ export default function UretimGirisiPage() {
     };
 
     const handleDeleteClick = async (entryId: string) => {
-        await deleteProductionEntry(entryId);
+        setEntryToDelete(entryId);
+        setIsAlertOpen(true);
+    }
+
+    const handleConfirmDelete = async () => {
+        if (!entryToDelete) return;
+        await deleteProductionEntry(entryToDelete);
         toast({
             title: "Silindi",
             description: "Üretim girişi başarıyla silindi.",
         });
+        setIsAlertOpen(false);
+        setEntryToDelete(null);
     }
     
     const handleSaveChanges = async () => {
@@ -524,69 +546,79 @@ export default function UretimGirisiPage() {
         </div>
       </div>
       
-      <Dialog open={isEditDialogOpen} onOpenChange={(open) => {
-          if (!open) {
-              setSelectedEntry(null); // Reset state on close
-          }
-          setEditDialogOpen(open);
-      }}>
-          <DialogContent className="sm:max-w-md">
-              <DialogHeader>
-                  <DialogTitle>Girişi Düzenle</DialogTitle>
-                  <DialogDescription>
-                      {selectedEntry?.machine} için üretim verilerini güncelleyin.
-                  </DialogDescription>
-              </DialogHeader>
-              <div className="grid gap-4 py-4">
+      <Dialog open={isEditDialogOpen} onOpenChange={setEditDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+                <DialogTitle>Girişi Düzenle</DialogTitle>
+                <DialogDescription>
+                    {selectedEntry?.machine} için üretim verilerini güncelleyin.
+                </DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-4 py-4">
+                <div className="grid grid-cols-4 items-center gap-4">
+                      <Label htmlFor="edit-work-order" className="text-right">
+                          İş Emri
+                      </Label>
+                      <Input
+                          id="edit-work-order"
+                          value={editWorkOrder ? `${editWorkOrder.id_custom} - ${editWorkOrder.markalama}` : "İlişkili değil"}
+                          className="col-span-3"
+                          disabled
+                      />
+                  </div>
+                {selectedEntry && machines.find(m => m.name === selectedEntry.machine)?.metricDefinitions.map(metric => (
+                    <div key={metric.name} className="grid grid-cols-4 items-center gap-4">
+                        <Label htmlFor={`edit-metric-${metric.name}`} className="text-right">
+                            {metric.name}
+                        </Label>
+                        <div className="col-span-3">
+                          <MetricInput 
+                              metric={metric}
+                              value={editMetricValues[metric.name] || ""}
+                              onChange={value => setEditMetricValues(prev => ({...prev, [metric.name]: value}))}
+                          />
+                        </div>
+                    </div>
+                ))}
+                {canManage && (
                   <div className="grid grid-cols-4 items-center gap-4">
-                        <Label htmlFor="edit-work-order" className="text-right">
-                            İş Emri
-                        </Label>
-                        <Input
-                            id="edit-work-order"
-                            value={editWorkOrder ? `${editWorkOrder.id_custom} - ${editWorkOrder.markalama}` : "İlişkili değil"}
-                            className="col-span-3"
-                            disabled
-                        />
-                    </div>
-                  {selectedEntry && machines.find(m => m.name === selectedEntry.machine)?.metricDefinitions.map(metric => (
-                      <div key={metric.name} className="grid grid-cols-4 items-center gap-4">
-                          <Label htmlFor={`edit-metric-${metric.name}`} className="text-right">
-                              {metric.name}
-                          </Label>
-                          <div className="col-span-3">
-                            <MetricInput 
-                                metric={metric}
-                                value={editMetricValues[metric.name] || ""}
-                                onChange={value => setEditMetricValues(prev => ({...prev, [metric.name]: value}))}
-                            />
-                          </div>
-                      </div>
-                  ))}
-                  {canManage && (
-                    <div className="grid grid-cols-4 items-center gap-4">
-                        <Label htmlFor="edit-timestamp" className="text-right">
-                            Zaman
-                        </Label>
-                        <Input 
-                            id="edit-timestamp" 
-                            type="text"
-                            value={editTimestamp}
-                            onChange={(e) => setEditTimestamp(e.target.value)}
-                            className="col-span-3"
-                        />
-                    </div>
-                  )}
-              </div>
-              <DialogFooter>
-                  <Button variant="outline" onClick={() => setEditDialogOpen(false)}>İptal</Button>
-                  <Button onClick={handleSaveChanges} disabled={isSaving}>
-                    {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    Değişiklikleri Kaydet
-                  </Button>
-              </DialogFooter>
-          </DialogContent>
+                      <Label htmlFor="edit-timestamp" className="text-right">
+                          Zaman
+                      </Label>
+                      <Input 
+                          id="edit-timestamp" 
+                          type="text"
+                          value={editTimestamp}
+                          onChange={(e) => setEditTimestamp(e.target.value)}
+                          className="col-span-3"
+                      />
+                  </div>
+                )}
+            </div>
+            <DialogFooter>
+                <Button variant="outline" onClick={() => setEditDialogOpen(false)}>İptal</Button>
+                <Button onClick={handleSaveChanges} disabled={isSaving}>
+                  {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  Değişiklikleri Kaydet
+                </Button>
+            </DialogFooter>
+        </DialogContent>
       </Dialog>
+
+      <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Bu üretim girişi kalıcı olarak silinecektir. Bu işlem geri alınamaz ve ilişkili iş emrindeki üretim adetlerini etkileyebilir.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>İptal</AlertDialogCancel>
+            <AlertDialogAction onClick={handleConfirmDelete}>Sil</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   )
 }

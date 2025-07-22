@@ -36,6 +36,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 
 import { Label } from "@/components/ui/label"
 import {
@@ -100,6 +110,10 @@ export default function DurusBakimPage() {
     const [newDowntimeMachine, setNewDowntimeMachine] = React.useState("");
     const [newDowntimeDescription, setNewDowntimeDescription] = React.useState("");
     
+    // State for deletion
+    const [downtimeToDelete, setDowntimeToDelete] = React.useState<string | null>(null);
+    const [isAlertOpen, setIsAlertOpen] = React.useState(false);
+    
     const canManage = hasPermission('manage_downtime');
 
     const handleCloseDowntime = (id: string) => {
@@ -107,11 +121,19 @@ export default function DurusBakimPage() {
     };
 
     const handleDeleteClick = (id: string) => {
-        deleteDowntime(id);
+        setDowntimeToDelete(id);
+        setIsAlertOpen(true);
+    };
+
+    const handleConfirmDelete = async () => {
+        if (!downtimeToDelete) return;
+        await deleteDowntime(downtimeToDelete);
         toast({
             title: "Duruş Kaydı Silindi",
             description: "Duruş kaydı başarıyla kalıcı olarak silindi.",
         });
+        setIsAlertOpen(false);
+        setDowntimeToDelete(null);
     };
 
     const handleCreateDowntime = async () => {
@@ -289,6 +311,21 @@ export default function DurusBakimPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Bu duruş kaydı kalıcı olarak silinecektir. Bu işlem geri alınamaz.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>İptal</AlertDialogCancel>
+            <AlertDialogAction onClick={handleConfirmDelete}>Sil</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   )
 }

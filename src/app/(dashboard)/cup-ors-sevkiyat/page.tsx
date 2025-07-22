@@ -36,6 +36,16 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -272,7 +282,11 @@ export default function SevkiyatPage() {
     const [selectedShipment, setSelectedShipment] = React.useState<CupShipment | null>(null)
     const [qcNotes, setQcNotes] = React.useState("")
     const [reviewDecision, setReviewDecision] = React.useState<'Onaylandı' | 'Reddedildi' | null>(null)
-    
+
+    // Delete dialog state
+    const [shipmentToDelete, setShipmentToDelete] = React.useState<string | null>(null);
+    const [isAlertOpen, setIsAlertOpen] = React.useState(false);
+
     // Date filter state
     const [date, setDate] = React.useState<DateRange | undefined>({
       from: new Date(new Date().setDate(new Date().getDate() - 30)),
@@ -350,11 +364,20 @@ export default function SevkiyatPage() {
     }
     
     const handleDeleteClick = async (shipmentId: string) => {
-        await deleteCupShipment(shipmentId);
-        toast({
-            title: "Başarılı",
-            description: "Sevkiyat kaydı başarıyla silindi.",
-        });
+        setShipmentToDelete(shipmentId);
+        setIsAlertOpen(true);
+    };
+
+    const handleConfirmDelete = async () => {
+        if (shipmentToDelete) {
+            await deleteCupShipment(shipmentToDelete);
+            toast({
+                title: "Başarılı",
+                description: "Sevkiyat kaydı başarıyla silindi.",
+            });
+        }
+        setIsAlertOpen(false);
+        setShipmentToDelete(null);
     };
 
     const getDialogTitle = () => {
@@ -691,6 +714,20 @@ export default function SevkiyatPage() {
                 </DialogContent>
             </Dialog>
 
+             <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      Bu sevkiyat kaydı kalıcı olarak silinecektir. Bu işlem geri alınamaz.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>İptal</AlertDialogCancel>
+                    <AlertDialogAction onClick={handleConfirmDelete}>Sil</AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
         </>
     )
 }

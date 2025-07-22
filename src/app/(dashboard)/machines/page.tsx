@@ -35,6 +35,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
@@ -124,6 +134,10 @@ export default function MachinesPage() {
   // Local state for department ordering
   const [orderedDepartments, setOrderedDepartments] = React.useState<Record<string, Department[]>>({});
   const [hasOrderChanged, setHasOrderChanged] = React.useState<Record<string, boolean>>({});
+
+  // Dialog and Alert states
+  const [isAlertOpen, setIsAlertOpen] = React.useState(false);
+  const [itemToDelete, setItemToDelete] = React.useState<{type: 'category' | 'hat' | 'department' | 'machine', data: any} | null>(null);
   
   // When departments from store change, update the local ordered state
   React.useEffect(() => {
@@ -290,20 +304,39 @@ export default function MachinesPage() {
     setEditingMachine(null);
   };
 
-  const handleDeleteMachine = async (machineId: string) => {
-    const result = await store.deleteMachine(machineId);
-    if (result.success) {
-        toast({
-            title: "Başarılı",
-            description: "Makine silindi.",
-        });
-    } else {
-        toast({
-            title: "Hata",
-            description: result.error,
-            variant: "destructive",
-        });
+  const handleDeleteClick = (type: 'category' | 'hat' | 'department' | 'machine', data: any) => {
+    setItemToDelete({ type, data });
+    setIsAlertOpen(true);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!itemToDelete) return;
+    
+    let result: { success: boolean; error?: string } | undefined;
+    
+    switch (itemToDelete.type) {
+      case 'category':
+        result = await store.deleteCategory(itemToDelete.data.id);
+        break;
+      case 'hat':
+        result = await store.deleteHat(itemToDelete.data.id);
+        break;
+      case 'department':
+        result = await store.deleteDepartment(itemToDelete.data.id);
+        break;
+      case 'machine':
+        result = await store.deleteMachine(itemToDelete.data.id);
+        break;
     }
+
+    if (result && result.success) {
+      toast({ title: "Başarılı", description: `"${itemToDelete.data.name}" başarıyla silindi.` });
+    } else if (result) {
+      toast({ title: "Hata", description: result.error, variant: "destructive" });
+    }
+    
+    setIsAlertOpen(false);
+    setItemToDelete(null);
   };
   
   const handleReportMalfunction = () => {
@@ -342,54 +375,6 @@ export default function MachinesPage() {
     setNewDepartmentCategoryForNewDept("");
     setNewDepartmentHatForNewDept("");
   };
-
-  const handleDeleteCategory = async (category: Category) => {
-    const result = await store.deleteCategory(category.id);
-    if (result.success) {
-        toast({
-            title: "Başarılı",
-            description: `"${category.name}" kategorisi silindi.`,
-        });
-    } else {
-        toast({
-            title: "Hata",
-            description: result.error,
-            variant: "destructive",
-        });
-    }
-  };
-
-    const handleDeleteHat = async (hat: Hat) => {
-        const result = await store.deleteHat(hat.id);
-        if (result.success) {
-            toast({
-                title: "Başarılı",
-                description: `"${hat.name}" hattı silindi.`,
-            });
-        } else {
-            toast({
-                title: "Hata",
-                description: result.error,
-                variant: "destructive",
-            });
-        }
-    };
-    
-    const handleDeleteDepartment = async (department: Department) => {
-        const result = await store.deleteDepartment(department.id);
-        if (result.success) {
-            toast({
-                title: "Başarılı",
-                description: `"${department.name}" bölümü silindi.`,
-            });
-        } else {
-            toast({
-                title: "Hata",
-                description: result.error,
-                variant: "destructive",
-            });
-        }
-    };
 
     const handleOpenCopyDialog = (machine: Machine) => {
         setMachineToCopy(machine);
@@ -504,7 +489,7 @@ export default function MachinesPage() {
                           <div className="pr-4">
                               <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive h-8 w-8" onClick={() => {
                                 const category = store.categories.find(c => c.name === categoryName);
-                                if(category) handleDeleteCategory(category);
+                                if(category) handleDeleteClick('category', category);
                               }}>
                                   <Trash2 className="h-4 w-4" />
                                   <span className="sr-only">{categoryName} Kategorisini Sil</span>
@@ -528,7 +513,7 @@ export default function MachinesPage() {
                                                 <Button size="sm" onClick={() => handleSaveOrder(hatName)}>Sıralamayı Kaydet</Button>
                                             )}
                                             {isAdminOrManager && hat && (
-                                                <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive h-8 w-8" onClick={() => handleDeleteHat(hat)}>
+                                                <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive h-8 w-8" onClick={() => handleDeleteClick('hat', hat)}>
                                                     <Trash2 className="h-4 w-4" />
                                                     <span className="sr-only">{hatName} Hattını Sil</span>
                                                 </Button>
@@ -554,7 +539,7 @@ export default function MachinesPage() {
                                                             <ArrowDown className="h-4 w-4" />
                                                         </Button>
                                                         {isAdminOrManager && (
-                                                            <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive h-8 w-8" onClick={() => handleDeleteDepartment(department)}>
+                                                            <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive h-8 w-8" onClick={() => handleDeleteClick('department', department)}>
                                                                 <Trash2 className="h-4 w-4" />
                                                                 <span className="sr-only">{department.name} Bölümünü Sil</span>
                                                             </Button>
@@ -595,7 +580,7 @@ export default function MachinesPage() {
                                                                             <>
                                                                             <DropdownMenuItem onSelect={() => handleOpenEditDialog(machine)}>Düzenle</DropdownMenuItem>
                                                                             <DropdownMenuItem onSelect={() => handleOpenCopyDialog(machine)}>Kopyala</DropdownMenuItem>
-                                                                            <DropdownMenuItem onSelect={() => handleDeleteMachine(machine.id)} className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground">
+                                                                            <DropdownMenuItem onSelect={() => handleDeleteClick('machine', machine)} className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground">
                                                                                  <Trash2 className="mr-2 h-4 w-4" /> Sil
                                                                             </DropdownMenuItem>
                                                                             </>
@@ -923,6 +908,20 @@ export default function MachinesPage() {
             </DialogFooter>
         </DialogContent>
       </Dialog>
+      <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Bu işlem geri alınamaz. "{itemToDelete?.data.name}" kalıcı olarak silinecektir. Buna bağlı diğer öğeler (eğer varsa) silinemezse bu işlem başarısız olabilir.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>İptal</AlertDialogCancel>
+            <AlertDialogAction onClick={handleConfirmDelete}>Sil</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   )
 }

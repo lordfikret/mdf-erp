@@ -36,6 +36,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 
 import { Label } from "@/components/ui/label"
 import {
@@ -95,6 +105,8 @@ export default function MaintenancePage() {
 
     const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);
     const [isEditDialogOpen, setEditDialogOpen] = React.useState(false);
+    const [isAlertOpen, setIsAlertOpen] = React.useState(false);
+
     const [selectedMachine, setSelectedMachine] = React.useState("all");
 
     // State for new malfunction form
@@ -106,6 +118,7 @@ export default function MaintenancePage() {
     const [editingMalfunction, setEditingMalfunction] = React.useState<Malfunction | null>(null);
     const [editMalfunctionPriority, setEditMalfunctionPriority] = React.useState<Malfunction['priority'] | "">("");
     const [editMalfunctionDescription, setEditMalfunctionDescription] = React.useState("");
+    const [malfunctionToDelete, setMalfunctionToDelete] = React.useState<string | null>(null);
     
     const canManage = hasPermission('manage_malfunctions');
 
@@ -114,11 +127,19 @@ export default function MaintenancePage() {
     }
 
     const handleDeleteClick = (id: string) => {
-        deleteMalfunction(id);
+        setMalfunctionToDelete(id);
+        setIsAlertOpen(true);
+    }
+
+    const handleConfirmDelete = async () => {
+        if (!malfunctionToDelete) return;
+        await deleteMalfunction(malfunctionToDelete);
         toast({
             title: "Arıza Kaydı Silindi",
             description: "Arıza kaydı başarıyla kalıcı olarak silindi.",
         });
+        setIsAlertOpen(false);
+        setMalfunctionToDelete(null);
     }
     
     const handleCreateMalfunction = async () => {
@@ -378,6 +399,20 @@ export default function MaintenancePage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Bu arıza kaydı kalıcı olarak silinecektir. Bu işlem geri alınamaz.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>İptal</AlertDialogCancel>
+            <AlertDialogAction onClick={handleConfirmDelete}>Sil</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   )
 }

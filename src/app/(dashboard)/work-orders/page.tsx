@@ -38,6 +38,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import {
@@ -299,6 +309,7 @@ export default function WorkOrdersPage() {
     const [isEnterCountDialogOpen, setEnterCountDialogOpen] = React.useState(false);
     const [isCloseOrderDialogOpen, setCloseOrderDialogOpen] = React.useState(false);
     const [isAnalysisDialogOpen, setAnalysisDialogOpen] = React.useState(false);
+    const [isAlertOpen, setIsAlertOpen] = React.useState(false);
     const [isAnalyzing, setIsAnalyzing] = React.useState(false);
     const [analysisResult, setAnalysisResult] = React.useState<WorkOrderAnalysisOutput | null>(null);
     
@@ -315,6 +326,9 @@ export default function WorkOrdersPage() {
     
     // State for editing work order
     const [editingOrder, setEditingOrder] = React.useState<WorkOrder | null>(null);
+    
+    // State for deletion
+    const [orderToDelete, setOrderToDelete] = React.useState<WorkOrder | null>(null);
 
 
     const machinesForSelectedOrderHat = React.useMemo(() => {
@@ -392,20 +406,28 @@ export default function WorkOrdersPage() {
         await updateWorkOrderStatus(orderId, 'Devam Ediyor', ''); // Clear close notes on reopen
     };
 
-    const handleDeleteClick = async (orderId: string) => {
-        const result = await deleteWorkOrder(orderId);
-        if (result.success) {
-            toast({
-                title: "Başarılı",
-                description: "İş emri başarıyla silindi.",
-            });
-        } else {
-            toast({
-                title: "Hata",
-                description: result.error,
-                variant: "destructive",
-            });
-        }
+    const handleDeleteClick = async (order: WorkOrder) => {
+        setOrderToDelete(order);
+        setIsAlertOpen(true);
+    };
+    
+    const handleConfirmDelete = async () => {
+      if (!orderToDelete) return;
+      const result = await deleteWorkOrder(orderToDelete.id);
+      if (result.success) {
+          toast({
+              title: "Başarılı",
+              description: "İş emri başarıyla silindi.",
+          });
+      } else {
+          toast({
+              title: "Hata",
+              description: result.error,
+              variant: "destructive",
+          });
+      }
+      setIsAlertOpen(false);
+      setOrderToDelete(null);
     };
     
     const handleOpenEditDialog = (order: WorkOrder) => {
@@ -627,7 +649,7 @@ export default function WorkOrdersPage() {
                                             İş Emrini Geri Aç
                                         </DropdownMenuItem>
                                         )}
-                                        <DropdownMenuItem className="text-destructive focus:text-destructive-foreground" onSelect={() => handleDeleteClick(order.id)}>
+                                        <DropdownMenuItem className="text-destructive focus:text-destructive-foreground" onSelect={() => handleDeleteClick(order)}>
                                             <Trash2 className="mr-2 h-4 w-4" />
                                             Sil
                                         </DropdownMenuItem>
@@ -878,12 +900,7 @@ export default function WorkOrdersPage() {
       </Dialog>
       
       {/* Enter Count Dialog */}
-      <Dialog open={isEnterCountDialogOpen} onOpenChange={(open) => {
-        if (!open) {
-            setSelectedOrder(null);
-        }
-        setEnterCountDialogOpen(open);
-      }}>
+      <Dialog open={isEnterCountDialogOpen} onOpenChange={setEnterCountDialogOpen}>
         <DialogContent className="sm:max-w-md">
             <DialogHeader>
                 <DialogTitle>Üretim Verisi Gir</DialogTitle>
@@ -929,12 +946,7 @@ export default function WorkOrdersPage() {
       </Dialog>
       
       {/* Close Order Dialog */}
-      <Dialog open={isCloseOrderDialogOpen} onOpenChange={(open) => {
-        if (!open) {
-            setOrderToClose(null);
-        }
-        setCloseOrderDialogOpen(open);
-      }}>
+      <Dialog open={isCloseOrderDialogOpen} onOpenChange={setCloseOrderDialogOpen}>
         <DialogContent>
             <DialogHeader>
                 <DialogTitle>İş Emrini Kapat: {orderToClose?.id_custom}</DialogTitle>
@@ -956,12 +968,7 @@ export default function WorkOrdersPage() {
         </DialogContent>
       </Dialog>
 
-       <Dialog open={isAnalysisDialogOpen} onOpenChange={(open) => {
-        if (!open) {
-            setSelectedOrder(null);
-        }
-        setAnalysisDialogOpen(open);
-       }}>
+       <Dialog open={isAnalysisDialogOpen} onOpenChange={setAnalysisDialogOpen}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -1018,6 +1025,21 @@ export default function WorkOrdersPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>İş Emrini Silmek İstediğinize Emin misiniz?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Bu işlem geri alınamaz. "{orderToDelete?.id_custom}" numaralı iş emri kalıcı olarak silinecektir. Bu iş emrine bağlı üretim verileri varsa silme işlemi başarısız olur.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>İptal</AlertDialogCancel>
+            <AlertDialogAction onClick={handleConfirmDelete}>Sil</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <div className="hidden">
         <WorkOrderPrintContent ref={printRef} order={orderToPrint} />
@@ -1254,6 +1276,7 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
 
 
     
+
 
 
 

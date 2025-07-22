@@ -40,6 +40,23 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -63,6 +80,10 @@ export default function ShipmentsPage() {
     const [isDialogOpen, setDialogOpen] = React.useState(false);
     const [editingShipment, setEditingShipment] = React.useState<Shipment | null>(null);
 
+    // Alert Dialog State
+    const [isAlertOpen, setIsAlertOpen] = React.useState(false);
+    const [shipmentToDelete, setShipmentToDelete] = React.useState<string | null>(null);
+
     React.useEffect(() => {
         fetchShipments();
     }, [fetchShipments]);
@@ -74,13 +95,21 @@ export default function ShipmentsPage() {
         setDialogOpen(true);
     };
     
-    const handleDeleteClick = async (shipmentId: string) => {
+    const handleDeleteClick = (shipmentId: string) => {
+        setShipmentToDelete(shipmentId);
+        setIsAlertOpen(true);
+    };
+    
+    const handleConfirmDelete = async () => {
+        if (!shipmentToDelete) return;
         try {
-            await deleteShipment(shipmentId);
+            await deleteShipment(shipmentToDelete);
             toast({ title: "Başarılı", description: "Sevkiyat başarıyla silindi." });
         } catch (error) {
             toast({ title: "Hata", description: "Sevkiyat silinirken bir hata oluştu.", variant: "destructive" });
         }
+        setIsAlertOpen(false);
+        setShipmentToDelete(null);
     };
 
     const handleStatusChange = async (shipmentId: string, status: Shipment['status']) => {
@@ -135,6 +164,8 @@ export default function ShipmentsPage() {
                   <TableHead>İş Emri</TableHead>
                   <TableHead>Müşteri</TableHead>
                   <TableHead>Palet Sayısı</TableHead>
+                  <TableHead>Şahit Numune</TableHead>
+                  <TableHead>Kalite Sertifikaları</TableHead>
                   <TableHead>Durum</TableHead>
                   <TableHead>Oluşturan</TableHead>
                   <TableHead>Tarih</TableHead>
@@ -147,6 +178,16 @@ export default function ShipmentsPage() {
                     <TableCell className="font-medium">{shipment.workOrderNumber}</TableCell>
                     <TableCell>{shipment.customerName}</TableCell>
                     <TableCell>{shipment.palletCount}</TableCell>
+                    <TableCell>
+                        <Badge variant={shipment.referenceSample === 'Alındı' ? 'default' : 'outline'} className={cn({'bg-green-500': shipment.referenceSample === 'Alındı'})}>
+                            {shipment.referenceSample}
+                        </Badge>
+                    </TableCell>
+                    <TableCell>
+                        <Badge variant={shipment.qualityCertificates === 'Oluşturuldu' ? 'default' : 'outline'} className={cn({'bg-green-500': shipment.qualityCertificates === 'Oluşturuldu'})}>
+                            {shipment.qualityCertificates}
+                        </Badge>
+                    </TableCell>
                     <TableCell>
                       <Badge className={cn({
                           "bg-blue-500": shipment.status === "Hazırlanıyor",
@@ -204,6 +245,20 @@ export default function ShipmentsPage() {
         setOpen={setDialogOpen} 
         shipment={editingShipment}
       />
+      <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Bu sevkiyat kalıcı olarak silinecektir. Bu işlem geri alınamaz.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>İptal</AlertDialogCancel>
+            <AlertDialogAction onClick={handleConfirmDelete}>Sil</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   )
 }
@@ -224,20 +279,27 @@ function ShipmentDialog({ isOpen, setOpen, shipment }: ShipmentDialogProps) {
     const [workOrderNumber, setWorkOrderNumber] = React.useState("");
     const [customerName, setCustomerName] = React.useState("");
     const [palletCount, setPalletCount] = React.useState("");
-    const [notes, setNotes] = React.useState("");
+    const [description, setDescription] = React.useState("");
+    const [referenceSample, setReferenceSample] = React.useState<'Alındı' | 'Alınmadı'>('Alınmadı');
+    const [qualityCertificates, setQualityCertificates] = React.useState<'Oluşturuldu' | 'Hazırlanıyor'>('Hazırlanıyor');
+
 
     React.useEffect(() => {
         if (shipment) {
             setWorkOrderNumber(shipment.workOrderNumber);
             setCustomerName(shipment.customerName);
             setPalletCount(String(shipment.palletCount));
-            setNotes(shipment.notes || "");
+            setDescription(shipment.description || "");
+            setReferenceSample(shipment.referenceSample || 'Alınmadı');
+            setQualityCertificates(shipment.qualityCertificates || 'Hazırlanıyor');
         } else {
             // Reset form for new entry
             setWorkOrderNumber("");
             setCustomerName("");
             setPalletCount("");
-            setNotes("");
+            setDescription("");
+            setReferenceSample('Alınmadı');
+            setQualityCertificates('Hazırlanıyor');
         }
     }, [shipment, isOpen]);
 
@@ -251,7 +313,9 @@ function ShipmentDialog({ isOpen, setOpen, shipment }: ShipmentDialogProps) {
             workOrderNumber,
             customerName,
             palletCount: parseInt(palletCount, 10),
-            notes,
+            description,
+            referenceSample,
+            qualityCertificates,
         };
 
         try {
@@ -290,9 +354,35 @@ function ShipmentDialog({ isOpen, setOpen, shipment }: ShipmentDialogProps) {
                     <Label htmlFor="palletCount">Palet Miktarı</Label>
                     <Input id="palletCount" type="number" value={palletCount} onChange={(e) => setPalletCount(e.target.value)} placeholder="Örn: 15"/>
                 </div>
+                 <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                        <Label htmlFor="referenceSample">Şahit Numune</Label>
+                        <Select value={referenceSample} onValueChange={(value) => setReferenceSample(value as any)}>
+                            <SelectTrigger id="referenceSample">
+                                <SelectValue placeholder="Durum Seçin" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="Alındı">Alındı</SelectItem>
+                                <SelectItem value="Alınmadı">Alınmadı</SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="qualityCertificates">Kalite Sertifikaları</Label>
+                        <Select value={qualityCertificates} onValueChange={(value) => setQualityCertificates(value as any)}>
+                            <SelectTrigger id="qualityCertificates">
+                                <SelectValue placeholder="Durum Seçin" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="Oluşturuldu">Oluşturuldu</SelectItem>
+                                <SelectItem value="Hazırlanıyor">Hazırlanıyor</SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
+                </div>
                 <div className="space-y-2">
-                    <Label htmlFor="notes">Notlar</Label>
-                    <Textarea id="notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Sevkiyat ile ilgili ek notlar..."/>
+                    <Label htmlFor="description">Açıklama</Label>
+                    <Textarea id="description" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Sevkiyat ile ilgili ek notlar..."/>
                 </div>
             </div>
             <DialogFooter>

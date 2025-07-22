@@ -1571,21 +1571,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addCupShipment,
     reviewCupShipment,
     deleteCupShipment,
-  }), [
-    state, login, logout, hasPermission, fetchMachines, fetchMalfunctions,
-    fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles,
-    fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements,
-    fetchAndSetProductionEntries, fetchRecentProductionEntries, addMalfunction,
-    updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime,
-    updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder,
-    updateWorkOrderStatus, deleteWorkOrder, addProductionEntry,
-    updateProductionEntry, deleteProductionEntry, addMachine, updateMachine,
-    deleteMachine, copyMachine, addUser, updateUser, updatePassword,
-    updateUserMachineAuth, updateRolePermissions, addCategory, deleteCategory,
-    addHat, deleteHat, addDepartment, updateDepartmentOrder, deleteDepartment,
-    addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment,
-    reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, deleteCupShipment
-  ]);
+  }), [state, hasPermission]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }

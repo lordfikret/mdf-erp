@@ -141,6 +141,9 @@ export type Shipment = {
   operatorEmail: string;
   submissionTimestamp: string;
   status: 'Onay Bekliyor' | 'Kapsül Fabrikası Onayı Bekliyor' | 'Onaylandı' | 'Reddedildi' | 'Şartlı Kabul Bekliyor' | 'Hazırlanıyor' | 'Tamamlandı' | 'Sevk Edildi';
+  description?: string;
+  referenceSample: 'Alındı' | 'Alınmadı';
+  qualityCertificates: 'Oluşturuldu' | 'Hazırlanıyor';
   qcTechnicianName: string | null;
   qcTechnicianEmail: string | null;
   qcTimestamp: string | null;
