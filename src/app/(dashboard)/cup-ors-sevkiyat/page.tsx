@@ -3,7 +3,7 @@
 
 import * as React from "react"
 import { createRoot } from "react-dom/client"
-import { useStore, type Shipment } from "@/lib/store"
+import { useStore, type CupShipment } from "@/lib/store"
 import { format } from "date-fns"
 import { tr } from "date-fns/locale"
 import { DateRange } from "react-day-picker"
@@ -74,81 +74,123 @@ const isSameDay = (dateString: string | null, otherDate: Date) => {
 type PrintType = 'operator' | 'qc' | 'factory';
 
 const CheckIcon = () => (
-    <svg className="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+    <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
         <polyline points="20 6 9 17 4 12" />
     </svg>
 );
 
 const CrossIcon = () => (
-    <svg className="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+    <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
         <line x1="18" y1="6" x2="6" y2="18" />
         <line x1="6" y1="6" x2="18" y2="18" />
     </svg>
 );
 
-const PrintTicket = ({ shipment, printType }: { shipment: Shipment, printType: PrintType }) => {
-    let approvalStatus: { text: string; color: string; icon: React.ReactNode; } | null = null;
+const ApprovalBox = ({ title, approverName, timestamp, notes, status }: { title: string, approverName: string | null, timestamp: string | null, notes: string | null, status: 'approved' | 'rejected' }) => {
+    if (!approverName) return null;
+    
+    const isApproved = status === 'approved';
+    const colorClass = isApproved ? "border-green-600 text-green-700" : "border-red-600 text-red-700";
+    const bgColor = isApproved ? "bg-green-50" : "bg-red-50";
 
-    if (printType === 'qc') {
-        if (shipment.status === 'Kapsül Fabrikası Onayı Bekliyor' || shipment.status === 'Onaylandı') {
-            approvalStatus = { text: 'QUALITY CONTROL APPROVED', color: 'border-green-600 text-green-600', icon: <CheckIcon /> };
-        } else if (shipment.status === 'Reddedildi' || shipment.status === 'Şartlı Kabul Bekliyor') {
-            approvalStatus = { text: 'QUALITY CONTROL REJECTED', color: 'border-red-600 text-red-600', icon: <CrossIcon /> };
-        }
-    } else if (printType === 'factory') {
-        if (shipment.status === 'Onaylandı') {
-            approvalStatus = { text: 'KAPSÜL FAB. APPROVED', color: 'border-green-600 text-green-600', icon: <CheckIcon /> };
-        } else if (shipment.status === 'Reddedildi' || shipment.status === 'Şartlı Kabul Bekliyor') {
-            approvalStatus = { text: 'KAPSÜL FAB. REJECTED', color: 'border-red-600 text-red-600', icon: <CrossIcon /> };
-        }
+    return (
+        <div className={`p-2 border rounded-md text-xs space-y-1 ${bgColor}`}>
+            <div className="flex justify-between items-center font-bold text-sm">
+                <div className="flex items-center gap-2">
+                    {isApproved ? <CheckIcon /> : <CrossIcon />}
+                    <span className={colorClass}>{title}</span>
+                </div>
+                <span className={colorClass}>{isApproved ? 'ONAYLANDI' : 'REDDEDİLDİ'}</span>
+            </div>
+            <div className="pl-1">
+                <p><strong>Onaylayan:</strong> {approverName}</p>
+                <p><strong>Tarih:</strong> {timestamp ? new Date(timestamp).toLocaleString('tr-TR') : '—'}</p>
+                {notes && <p><strong>Not:</strong> {notes}</p>}
+            </div>
+        </div>
+    );
+}
+
+const PrintTicket = ({ shipment, printType }: { shipment: CupShipment, printType: PrintType }) => {
+    const showQcApproval = printType === 'qc' || printType === 'factory';
+    const showFactoryApproval = printType === 'factory';
+    
+    // Determine the status of QC approval
+    let qcStatus: 'approved' | 'rejected' | null = null;
+    if (shipment.status === 'Kapsül Fabrikası Onayı Bekliyor' || shipment.status === 'Onaylandı') {
+        qcStatus = 'approved';
+    } else if (shipment.status === 'Reddedildi' || shipment.status === 'Şartlı Kabul Bekliyor') {
+        qcStatus = 'rejected';
     }
+    
+    // Determine the status of Factory/Final approval
+    let factoryStatus: 'approved' | 'rejected' | null = null;
+    if (shipment.status === 'Onaylandı') {
+        factoryStatus = 'approved';
+    } else if (shipment.status === 'Reddedildi') {
+        factoryStatus = 'rejected';
+    }
+    
+    const qcNotesOnly = shipment.qcNotes?.split('\n\n')[0];
+    const otherNotes = shipment.qcNotes?.substring(qcNotesOnly?.length || 0).trim();
 
     return (
         <div className="printable-label font-sans text-black bg-white">
-            <div className="space-y-2">
-                <div className="flex justify-between border-b border-black/80 pb-1">
+            <div className="space-y-1 text-sm">
+                <div className="flex justify-between border-b pb-1">
                     <span className="font-bold">Ürün Adı:</span>
-                    <span>{shipment.productName}</span>
+                    <span className="font-semibold">{shipment.productName}</span>
                 </div>
-                 <div className="flex justify-between border-b border-black/80 pb-1">
+                 <div className="flex justify-between border-b pb-1">
                     <span className="font-bold">Lot No:</span>
-                    <span>{shipment.lotNumber}</span>
+                    <span className="font-semibold">{shipment.lotNumber}</span>
                 </div>
                 {shipment.stripLotNumber && (
-                    <div className="flex justify-between border-b border-black/80 pb-1">
+                    <div className="flex justify-between border-b pb-1">
                         <span className="font-bold">Şerit Lot No:</span>
-                        <span>{shipment.stripLotNumber}</span>
+                        <span className="font-semibold">{shipment.stripLotNumber}</span>
                     </div>
                 )}
-                 <div className="flex justify-between border-b border-black/80 pb-1">
+                 <div className="flex justify-between border-b pb-1">
                     <span className="font-bold">Miktar:</span>
-                    <span>{shipment.quantity.toLocaleString('tr-TR')} kg</span>
+                    <span className="font-semibold">{shipment.quantity.toLocaleString('tr-TR')} kg</span>
                 </div>
-                 <div className="flex justify-between border-b border-black/80 pb-1">
+                 <div className="flex justify-between border-b pb-1">
                     <span className="font-bold">Operatör:</span>
                     <span>{shipment.operatorName}</span>
                 </div>
                  <div className="flex justify-between">
-                    <span className="font-bold">Tarih:</span>
+                    <span className="font-bold">Kayıt Tarihi:</span>
                     <span>{new Date(shipment.submissionTimestamp).toLocaleString('tr-TR')}</span>
                 </div>
             </div>
-            {approvalStatus && (
-                <div className="flex justify-end">
-                    <div 
-                        className={`border-2 font-bold p-2 flex items-center gap-2 ${approvalStatus.color}`}
-                    >
-                        {approvalStatus.icon}
-                        <span>{approvalStatus.text}</span>
-                    </div>
-                </div>
-            )}
+
+            <div className="space-y-2 mt-2">
+                {showQcApproval && qcStatus && (
+                     <ApprovalBox 
+                        title="Kalite Kontrol" 
+                        approverName={shipment.qcTechnicianName} 
+                        timestamp={shipment.qcTimestamp} 
+                        notes={qcNotesOnly || null}
+                        status={qcStatus} 
+                    />
+                )}
+                {showFactoryApproval && factoryStatus && (
+                    <ApprovalBox 
+                        title="Kapsül Fabrikası / Yönetici" 
+                        approverName={shipment.capsuleFactoryApproverName} 
+                        timestamp={shipment.capsuleFactoryApprovalTimestamp}
+                        notes={otherNotes || null}
+                        status={factoryStatus} 
+                    />
+                )}
+            </div>
         </div>
     );
 };
 PrintTicket.displayName = "PrintTicket";
 
-const handlePrintWithIframe = (shipment: Shipment, printType: PrintType) => {
+const handlePrintWithIframe = (shipment: CupShipment, printType: PrintType) => {
     const iframe = document.createElement('iframe');
     iframe.style.position = 'absolute';
     iframe.style.width = '0';
@@ -213,12 +255,12 @@ const productOptions = [
 ];
 
 export default function SevkiyatPage() {
-    const { shipments, addShipment, reviewShipment, deleteShipment, hasPermission, dataLoaded, fetchShipments } = useStore()
+    const { cupShipments, addCupShipment, reviewCupShipment, deleteCupShipment, hasPermission, dataLoaded, fetchCupShipments } = useStore()
     const { toast } = useToast()
 
     React.useEffect(() => {
-        fetchShipments();
-    }, [fetchShipments]);
+        fetchCupShipments();
+    }, [fetchCupShipments]);
 
     // Operator form state
     const [productName, setProductName] = React.useState("")
@@ -228,7 +270,7 @@ export default function SevkiyatPage() {
 
     // QC Dialog state
     const [isReviewDialogOpen, setReviewDialogOpen] = React.useState(false)
-    const [selectedShipment, setSelectedShipment] = React.useState<Shipment | null>(null)
+    const [selectedShipment, setSelectedShipment] = React.useState<CupShipment | null>(null)
     const [qcNotes, setQcNotes] = React.useState("")
     const [reviewDecision, setReviewDecision] = React.useState<'Onaylandı' | 'Reddedildi' | null>(null)
     
@@ -243,7 +285,7 @@ export default function SevkiyatPage() {
     const isAdminOrManager = hasPermission('manage_users'); // Proxy for admin/manager
 
     const filteredShipments = React.useMemo(() => {
-        if (!date?.from) return shipments;
+        if (!date?.from) return cupShipments;
         
         const fromDate = new Date(date.from);
         fromDate.setHours(0, 0, 0, 0);
@@ -251,11 +293,11 @@ export default function SevkiyatPage() {
         const toDate = date.to ? new Date(date.to) : new Date(date.from);
         toDate.setHours(23, 59, 59, 999);
 
-        return shipments.filter(shipment => {
+        return cupShipments.filter(shipment => {
             const shipmentDate = new Date(shipment.submissionTimestamp);
             return shipmentDate >= fromDate && shipmentDate <= toDate;
         });
-    }, [shipments, date]);
+    }, [cupShipments, date]);
 
     const summaryStats = React.useMemo(() => {
         return filteredShipments.reduce((acc, shipment) => {
@@ -277,7 +319,7 @@ export default function SevkiyatPage() {
             toast({ title: "Hata", description: "Lütfen ürün, lot numarası ve miktar alanlarını doldurun.", variant: "destructive" })
             return
         }
-        await addShipment({
+        await addCupShipment({
             productName,
             lotNumber,
             stripLotNumber: stripLotNumber || undefined,
@@ -290,10 +332,10 @@ export default function SevkiyatPage() {
         toast({ title: "Başarılı", description: "Sevkiyat kaydı oluşturuldu ve onaya gönderildi." })
     }
 
-    const handleOpenReviewDialog = (shipment: Shipment, decision: 'Onaylandı' | 'Reddedildi') => {
+    const handleOpenReviewDialog = (shipment: CupShipment, decision: 'Onaylandı' | 'Reddedildi') => {
         setSelectedShipment(shipment)
         setReviewDecision(decision)
-        setQcNotes(shipment.qcNotes || "") // Pre-fill notes if they exist
+        setQcNotes(""); // Always start with empty notes for a new review
         setReviewDialogOpen(true)
     }
 
@@ -303,13 +345,13 @@ export default function SevkiyatPage() {
             toast({ title: "Hata", description: "Reddetme nedenini açıklama alanına girmeniz zorunludur.", variant: "destructive" })
             return
         }
-        await reviewShipment(selectedShipment.id, reviewDecision, qcNotes)
+        await reviewCupShipment(selectedShipment.id, reviewDecision, qcNotes)
         setReviewDialogOpen(false)
         toast({ title: "Başarılı", description: "Kayıt başarıyla güncellendi." })
     }
     
     const handleDeleteShipment = async (shipmentId: string) => {
-        await deleteShipment(shipmentId);
+        await deleteCupShipment(shipmentId);
         toast({
             title: "Başarılı",
             description: "Sevkiyat kaydı başarıyla silindi.",
@@ -328,7 +370,7 @@ export default function SevkiyatPage() {
       return `Sevkiyat ${base}`;
     }
 
-    if (!dataLoaded.shipments) {
+    if (!dataLoaded.cupShipments) {
         return (
             <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin" />
@@ -555,7 +597,7 @@ export default function SevkiyatPage() {
                                             {(shipment.capsuleFactoryApproverName || shipment.status === 'Reddedildi') ? (
                                                 <div className="flex items-center justify-between">
                                                     <div>
-                                                        {shipment.capsuleFactoryApproverName || 'Değerlendirildi'}
+                                                        {shipment.capsuleFactoryApproverName || (shipment.status === 'Reddedildi' ? 'Değerlendirildi' : '—')}
                                                         {shipment.capsuleFactoryApprovalTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.capsuleFactoryApprovalTimestamp).toLocaleString('tr-TR')}</div>}
                                                     </div>
                                                     <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handlePrintWithIframe(shipment, 'factory')}>
@@ -680,3 +722,4 @@ export default function SevkiyatPage() {
         </>
     )
 }
+

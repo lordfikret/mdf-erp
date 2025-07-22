@@ -133,6 +133,25 @@ export type Announcement = {
 
 export type Shipment = {
   id: string;
+  workOrderNumber: string;
+  customerName: string;
+  palletCount: number;
+  notes?: string;
+  operatorName: string;
+  operatorEmail: string;
+  submissionTimestamp: string;
+  status: 'Onay Bekliyor' | 'Kapsül Fabrikası Onayı Bekliyor' | 'Onaylandı' | 'Reddedildi' | 'Şartlı Kabul Bekliyor' | 'Hazırlanıyor' | 'Tamamlandı' | 'Sevk Edildi';
+  qcTechnicianName: string | null;
+  qcTechnicianEmail: string | null;
+  qcTimestamp: string | null;
+  qcNotes: string | null;
+  capsuleFactoryApproverName: string | null;
+  capsuleFactoryApproverEmail: string | null;
+  capsuleFactoryApprovalTimestamp: string | null;
+};
+
+export type CupShipment = {
+  id: string;
   productName: string;
   lotNumber: string;
   stripLotNumber?: string;

@@ -1,4 +1,5 @@
 
+
 "use client"
 
 import * as React from "react"
@@ -20,7 +21,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, PlusCircle, Trash2, Loader2, ChevronDown, Calendar as CalendarIcon, Printer, BrainCircuit, Package as PackageIcon } from "lucide-react"
+import { MoreHorizontal, PlusCircle, Trash2, Loader2, ChevronDown, Calendar as CalendarIcon, Printer, BrainCircuit, Package as PackageIcon, HelpCircle } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -84,6 +85,71 @@ const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefin
             return <Input type="number" value={value} onChange={(e) => onChange(e.target.value)} placeholder="0" className={cn(className)} />
     }
 }
+
+const generateEstimationTooltip = (order: WorkOrder, machines: Machine[], departments: Department[]): React.ReactNode => {
+    if (!order.departmentHourlyCapacities) {
+        return "Hesaplama için veri bulunamadı.";
+    }
+
+    const deptsInHat = departments
+        .filter(d => d.hat === order.hat)
+        .sort((a, b) => a.sortOrder - b.sortOrder);
+
+    const dailyWorkHours = 16;
+    const workingDays = "Pazartesi - Cumartesi";
+
+    return (
+        <div className="text-xs space-y-2 p-2 max-w-sm">
+            <p className="font-bold text-center">Tahmini Süre Hesaplama Detayları</p>
+            <div className="grid grid-cols-2 gap-1 bg-muted/50 p-2 rounded-md">
+                <p className="font-semibold">Günlük Çalışma:</p>
+                <p>{dailyWorkHours} saat (2 Vardiya)</p>
+                <p className="font-semibold">Çalışma Günleri:</p>
+                <p>{workingDays}</p>
+            </div>
+            
+            {deptsInHat.map(dept => {
+                const capacity = order.departmentHourlyCapacities?.[dept.name];
+                const produced = (order.producedByDepartment?.[dept.name] || 0) + (order.salvagedByDepartment?.[dept.name] || 0) + (order.tertiarySalvagedByDepartment?.[dept.name] || 0);
+                const remaining = order.target - produced;
+                const machinesInDept = machines.filter(m => m.department === dept.name);
+                const activeMachines = machinesInDept.filter(m => m.status === 'Aktif');
+
+                let timeString: React.ReactNode = "";
+                if (capacity === -1) {
+                    timeString = <span className="text-red-500 font-bold">Tüm makineler arızalı</span>;
+                } else if (capacity && capacity > 0 && remaining > 0) {
+                    const hours = remaining / capacity;
+                    const days = Math.floor(hours / dailyWorkHours);
+                    const remainingHours = Math.round(hours % dailyWorkHours);
+                    timeString = `${days} gün ${remainingHours} saat`;
+                } else {
+                    timeString = <span className="text-green-500 font-bold">Tamamlandı</span>;
+                }
+
+                return (
+                    <div key={dept.id} className="space-y-1 p-2 border-b last:border-b-0">
+                        <p className="font-bold text-base">{dept.name}</p>
+                        <div className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1">
+                            <span className="text-muted-foreground">Kapasite:</span>
+                            <span className="font-mono text-right">{capacity?.toLocaleString() || 0} adet/saat</span>
+                            <span className="text-muted-foreground">Kalan Üretim:</span>
+                            <span className="font-mono text-right">{remaining > 0 ? remaining.toLocaleString() : 0} adet</span>
+                            <span className="text-muted-foreground">Aktif Makineler:</span>
+                            <span className="text-right">{activeMachines.map(m => m.name).join(', ') || 'Yok'}</span>
+                            <span className="font-semibold">Tahmini Süre:</span>
+                            <span className="font-semibold text-right">{timeString}</span>
+                        </div>
+                    </div>
+                )
+            })}
+            <div className="text-center pt-2 bg-muted/50 p-2 rounded-md">
+                <p className="font-bold">Genel Tahmin: {order.estimatedRemainingTime}</p>
+                <p className="text-muted-foreground text-[10px]">(En yavaş bölüme göre hesaplanır)</p>
+            </div>
+        </div>
+    );
+};
 
 const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrder | null }>(({ order }, ref) => {
     const { departments } = useStore();
@@ -383,6 +449,38 @@ export default function WorkOrdersPage() {
         }
     };
 
+    const calculateBottleneckHours = (workOrder: WorkOrder): number => {
+        if (!workOrder.departmentHourlyCapacities) {
+            return 0;
+        }
+
+        let maxHours = 0;
+        const depts = Object.keys(workOrder.departmentHourlyCapacities);
+
+        if (depts.length === 0) {
+            return 0;
+        }
+
+        for (const deptName of depts) {
+            const produced = (workOrder.producedByDepartment?.[deptName] || 0) + (workOrder.salvagedByDepartment?.[deptName] || 0) + (workOrder.tertiarySalvagedByDepartment?.[deptName] || 0);
+            
+            if (produced < workOrder.target) {
+                const capacity = workOrder.departmentHourlyCapacities[deptName];
+                if (capacity === -1) {
+                    return Infinity; // Represents a complete stop, max pressure
+                }
+                if (capacity > 0) {
+                    const remaining = workOrder.target - produced;
+                    const hours = remaining / capacity;
+                    if (hours > maxHours) {
+                        maxHours = hours;
+                    }
+                }
+            }
+        }
+        return maxHours;
+    };
+
     if (!dataLoaded.machines || !dataLoaded.workOrders || !dataLoaded.departments || !dataLoaded.hats) {
         return (
             <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
@@ -466,6 +564,8 @@ export default function WorkOrdersPage() {
                             <p><b>Net Hurda:</b> Tüm Hurda - (2. Seçim + 3. Seçim)</p>
                         </div>
                     );
+
+                    const bottleneckHours = calculateBottleneckHours(order);
 
                   return (
                   <Collapsible asChild key={order.id} open={isOpen} onOpenChange={() => setOpenWorkOrderId(isOpen ? null : order.id)}>
@@ -568,14 +668,20 @@ export default function WorkOrdersPage() {
                                             <div><span className="font-semibold text-muted-foreground">Başlama Tarihi:</span> {order.uretimBaslamaTarihi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Bitiş Tarihi:</span> {order.uretimBitisTarihi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Termin Tarihi:</span> {order.terminTarihi || '—'}</div>
-                                            <Tooltip>
-                                                <TooltipTrigger asChild>
-                                                    <div className="cursor-help"><span className="font-semibold text-muted-foreground">Tahmini Kalan Süre:</span> {order.estimatedRemainingTime || '—'}</div>
-                                                </TooltipTrigger>
-                                                <TooltipContent>
-                                                    <p className="text-xs">Günlük 16 saat çalışma ve aktif/arızalı makine kapasitelerine göre hesaplanır.</p>
-                                                </TooltipContent>
-                                            </Tooltip>
+                                            <div className="flex items-center gap-2">
+                                                <span className="font-semibold text-muted-foreground">Tahmini Kalan Süre:</span>
+                                                <span>{order.estimatedRemainingTime || '—'}</span>
+                                                <Tooltip>
+                                                    <TooltipTrigger asChild>
+                                                        <Button variant="ghost" size="icon" className="h-5 w-5">
+                                                            <HelpCircle className="h-4 w-4 text-muted-foreground" />
+                                                        </Button>
+                                                    </TooltipTrigger>
+                                                    <TooltipContent side="bottom">
+                                                        {generateEstimationTooltip(order, machines, departments)}
+                                                    </TooltipContent>
+                                                </Tooltip>
+                                            </div>
                                             <div><span className="font-semibold text-muted-foreground">Ürün:</span> {order.urun || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Grain:</span> {order.grain || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Ceket Malzeme:</span> {order.ceketMalzeme || '—'}</div>
@@ -621,6 +727,27 @@ export default function WorkOrdersPage() {
                                                     const isOptical = dept.name.toLowerCase().includes('optik');
                                                     const scrapLabel = isOptical ? '2. Seçime Girecek' : 'Hurda';
 
+                                                    const capacity = order.departmentHourlyCapacities?.[dept.name];
+                                                    let deptRemainingHours = 0;
+                                                    if (capacity === -1) {
+                                                        deptRemainingHours = Infinity;
+                                                    } else if (capacity && capacity > 0) {
+                                                        const remainingToProduce = order.target - netProduction;
+                                                        if (remainingToProduce > 0) {
+                                                            deptRemainingHours = remainingToProduce / capacity;
+                                                        }
+                                                    }
+
+                                                    let timePressurePercentage = 0;
+                                                    if (bottleneckHours > 0 && bottleneckHours !== Infinity) {
+                                                        timePressurePercentage = (deptRemainingHours / bottleneckHours) * 100;
+                                                    } else if (bottleneckHours === Infinity && deptRemainingHours === Infinity) {
+                                                        timePressurePercentage = 100;
+                                                    } else if (netProduction >= order.target) {
+                                                        timePressurePercentage = 0; // Completed
+                                                    }
+
+
                                                     return (
                                                     <div key={dept.id} className="p-3 bg-background rounded-md border space-y-3">
                                                         <div>
@@ -634,6 +761,43 @@ export default function WorkOrdersPage() {
                                                                 <span className="text-red-600">{scrapLabel}: {deptScrap.toLocaleString()} ad. ({scrapPercentage.toFixed(2).replace('.', ',')}%)</span>
                                                             </div>
                                                             <Progress value={scrapPercentage} className="w-full border mt-1 h-2" indicatorClassName="bg-destructive"/>
+
+                                                            <div className="text-right text-xs mt-2 tabular-nums">
+                                                                <span className="text-cyan-600 dark:text-cyan-400">Süre Yükü</span>
+                                                            </div>
+                                                            <Progress 
+                                                                value={timePressurePercentage} 
+                                                                className="w-full border mt-1 h-2" 
+                                                                indicatorClassName="bg-cyan-500"
+                                                                title={`Bu bölümün tamamlama süresi, hattaki en yavaş bölüme göre %${timePressurePercentage.toFixed(1)} kadar.`}
+                                                            />
+
+                                                            <div className="text-right text-xs mt-2 tabular-nums flex justify-between items-center">
+                                                                <span className="text-amber-600 dark:text-amber-400">Tahmini Kalan Süre</span>
+                                                                <span className="font-mono text-muted-foreground">
+                                                                    {(() => {
+                                                                        if (deptRemainingHours <= 0) return "Bitti";
+                                                                        if (deptRemainingHours === Infinity) return "Arızalı";
+                                                                        const dailyWorkHours = 16;
+                                                                        const days = Math.floor(deptRemainingHours / dailyWorkHours);
+                                                                        const remainingHours = Math.round(deptRemainingHours % dailyWorkHours);
+                                                                        return `${days}g ${remainingHours}s`;
+                                                                    })()}
+                                                                </span>
+                                                            </div>
+                                                            <Progress
+                                                                value={timePressurePercentage}
+                                                                className="w-full border mt-1 h-2"
+                                                                indicatorClassName="bg-amber-500"
+                                                                title={`Tahmini kalan süre: ${(() => {
+                                                                    if (deptRemainingHours <= 0) return "Tamamlandı";
+                                                                    if (deptRemainingHours === Infinity) return "Makineler arızalı olduğu için hesaplanamıyor";
+                                                                    const dailyWorkHours = 16;
+                                                                    const days = Math.floor(deptRemainingHours / dailyWorkHours);
+                                                                    const remainingHours = Math.round(deptRemainingHours % dailyWorkHours);
+                                                                    return `${days} gün ${remainingHours} saat`;
+                                                                })()}`}
+                                                            />
                                                         </div>
 
                                                         <div className="p-2 bg-muted/50 rounded-md text-xs space-y-1">
@@ -1081,6 +1245,13 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
         </>
     );
 }
+
+
+    
+
+
+
+
 
 
     

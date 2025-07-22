@@ -17,6 +17,7 @@ export type Permission =
   | 'view_shipments'
   | 'create_shipments'
   | 'review_shipments'
+  | 'manage_shipments'
   // Maintenance
   | 'view_maintenance'
   | 'manage_malfunctions'
@@ -50,8 +51,9 @@ export const allPermissions: PermissionInfo[] = [
   { id: 'manage_work_orders', label: 'İş Emirlerini Yönet (Oluştur/Kapat)' },
   { id: 'enter_direct_production', label: 'Doğrudan Üretim Girişi Yap' },
   { id: 'view_shipments', label: 'Sevkiyatları Görüntüle' },
-  { id: 'create_shipments', label: 'Sevkiyat Oluştur' },
-  { id: 'review_shipments', label: 'Sevkiyatları Onayla/Reddet' },
+  { id: 'create_shipments', label: 'Cup/Örs Sevkiyat Oluştur' },
+  { id: 'review_shipments', label: 'Cup/Örs Sevkiyatları Onayla/Reddet' },
+  { id: 'manage_shipments', label: 'Genel Sevkiyatları Yönet' },
   { id: 'view_maintenance', label: 'Arıza Yönetimini Görüntüle' },
   { id: 'manage_malfunctions', label: 'Arızaları Yönet' },
   { id: 'view_downtime', label: 'Duruş/Bakım Yönetimini Görüntüle' },
@@ -94,8 +96,9 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         label: "Kalite ve Sevkiyat",
         permissions: [
             { id: 'view_shipments', label: 'Sevkiyatları Görüntüle' },
-            { id: 'create_shipments', label: 'Sevkiyat Oluştur' },
-            { id: 'review_shipments', label: 'Sevkiyatları Onayla/Reddet' },
+            { id: 'create_shipments', label: 'Cup/Örs Sevkiyat Oluştur' },
+            { id: 'review_shipments', label: 'Cup/Örs Sevkiyatları Onayla/Reddet' },
+            { id: 'manage_shipments', label: 'Genel Sevkiyatları Yönet' },
         ]
     },
     maintenance: {

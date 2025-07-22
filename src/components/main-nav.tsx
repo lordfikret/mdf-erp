@@ -29,7 +29,7 @@ type NavLink = {
   href: string;
   icon: React.ElementType;
   permission: Permission;
-  badge?: 'announcements';
+  badge?: 'announcements' | 'pendingCupShipments';
 };
 
 const allLinks: NavLink[] = [
@@ -62,6 +62,7 @@ const allLinks: NavLink[] = [
     href: "/cup-ors-sevkiyat",
     icon: Truck,
     permission: 'view_shipments',
+    badge: 'pendingCupShipments',
   },
   {
     name: "Sevkiyatlar",
@@ -110,7 +111,7 @@ const allLinks: NavLink[] = [
 
 export function MainNav({ className }: { className?: string }) {
   const pathname = usePathname();
-  const { unreadAnnouncementsCount, hasPermission } = useStore();
+  const { unreadAnnouncementsCount, pendingCupShipmentsCount, hasPermission } = useStore();
 
   return (
     <SidebarMenu className={cn("w-full", className)}>
@@ -124,6 +125,8 @@ export function MainNav({ className }: { className?: string }) {
         let badgeCount: number = 0;
         if (link.badge === 'announcements') {
           badgeCount = unreadAnnouncementsCount;
+        } else if (link.badge === 'pendingCupShipments') {
+          badgeCount = pendingCupShipmentsCount;
         }
 
         const Icon = link.icon;
@@ -153,3 +156,4 @@ export function MainNav({ className }: { className?: string }) {
     </SidebarMenu>
   );
 }
+

@@ -21,6 +21,7 @@ import {
   type Category as CategoryType,
   type Announcement as AnnouncementType,
   type Shipment as ShipmentType,
+  type CupShipment as CupShipmentType,
   type Downtime as DowntimeType,
   type Role as RoleType,
   type MetricDefinition as MetricDefinitionType,
@@ -54,6 +55,7 @@ export type Hat = HatType;
 export type Category = CategoryType;
 export type Announcement = AnnouncementType;
 export type Shipment = ShipmentType;
+export type CupShipment = CupShipmentType;
 export type Downtime = DowntimeType;
 export type Role = RoleType;
 export type MetricDefinition = MetricDefinitionType;
@@ -72,17 +74,20 @@ type StoreState = {
   categories: Category[];
   announcements: Announcement[];
   shipments: Shipment[];
+  cupShipments: CupShipment[];
   currentUser: User | null;
   loggedInUserEmail: string | null;
   isLoading: boolean;
   isFetchingProductionEntries: boolean;
   unreadAnnouncementsCount: number;
+  pendingCupShipmentsCount: number;
   dataLoaded: {
     machines: boolean;
     malfunctions: boolean;
     downtimes: boolean;
     workOrders: boolean;
     shipments: boolean;
+    cupShipments: boolean;
     users: boolean;
     roles: boolean;
     departments: boolean;
@@ -102,6 +107,7 @@ type StoreActions = {
   fetchDowntimes: () => Promise<void>;
   fetchWorkOrders: () => Promise<void>;
   fetchShipments: () => Promise<void>;
+  fetchCupShipments: () => Promise<void>;
   fetchUsers: () => Promise<void>;
   fetchRoles: () => Promise<void>;
   fetchDepartments: () => Promise<void>;
@@ -151,8 +157,12 @@ type StoreActions = {
   deleteAnnouncement: (announcementId: string) => Promise<void>;
   markAnnouncementsAsRead: () => void;
   addShipment: (newShipmentData: Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes' | 'capsuleFactoryApproverName' | 'capsuleFactoryApproverEmail' | 'capsuleFactoryApprovalTimestamp'>) => Promise<void>;
-  reviewShipment: (shipmentId: string, decision: 'Onaylandı' | 'Reddedildi', notes: string) => Promise<void>;
+  reviewShipment: (shipmentId: string, decision: Shipment['status'], notes: string) => Promise<void>;
+  updateShipment: (shipmentId: string, updates: Partial<Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp'>>) => Promise<void>;
   deleteShipment: (shipmentId: string) => Promise<void>;
+  addCupShipment: (newShipmentData: Omit<CupShipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes' | 'capsuleFactoryApproverName' | 'capsuleFactoryApproverEmail' | 'capsuleFactoryApprovalTimestamp'>) => Promise<void>;
+  reviewCupShipment: (shipmentId: string, decision: CupShipment['status'], notes: string) => Promise<void>;
+  deleteCupShipment: (shipmentId: string) => Promise<void>;
 };
 
 const StoreContext = React.createContext<(StoreState & StoreActions) | null>(null);
@@ -263,17 +273,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     categories: [],
     announcements: [],
     shipments: [],
+    cupShipments: [],
     currentUser: null,
     loggedInUserEmail: null,
     isLoading: true,
     isFetchingProductionEntries: false,
     unreadAnnouncementsCount: 0,
+    pendingCupShipmentsCount: 0,
     dataLoaded: {
         machines: false,
         malfunctions: false,
         downtimes: false,
         workOrders: false,
         shipments: false,
+        cupShipments: false,
         users: false,
         roles: false,
         departments: false,
@@ -287,6 +300,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!user) return 0;
     const lastReadTimestamp = user.lastReadAnnouncementsTimestamp ? new Date(user.lastReadAnnouncementsTimestamp).getTime() : 0;
     return announcementsToCount.filter(a => new Date(a.timestamp).getTime() > lastReadTimestamp).length;
+  }, []);
+
+  const calculatePendingCupShipments = React.useCallback((shipmentsToCount: CupShipment[]) => {
+      const pendingStatuses: CupShipment['status'][] = ['Onay Bekliyor', 'Kapsül Fabrikası Onayı Bekliyor', 'Şartlı Kabul Bekliyor'];
+      return shipmentsToCount.filter(s => pendingStatuses.includes(s.status)).length;
   }, []);
 
   React.useEffect(() => {
@@ -347,17 +365,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             categories: [],
             announcements: [],
             shipments: [],
+            cupShipments: [],
             currentUser: null,
             loggedInUserEmail: null,
             isLoading: false,
             isFetchingProductionEntries: false,
             unreadAnnouncementsCount: 0,
+            pendingCupShipmentsCount: 0,
             dataLoaded: {
               machines: false,
               malfunctions: false,
               downtimes: false,
               workOrders: false,
               shipments: false,
+              cupShipments: false,
               users: false,
               roles: false,
               departments: false,
@@ -379,7 +400,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [calculatePendingCupShipments]);
 
   const login = React.useCallback(async (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => {
     try {
@@ -482,6 +503,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           dataLoaded: { ...prev.dataLoaded, shipments: true },
       }));
   }, [state.dataLoaded.shipments]);
+
+  const fetchCupShipments = React.useCallback(async () => {
+      if (state.dataLoaded.cupShipments) return;
+      const loadedShipments = await getItems<CupShipment>('cupShipments');
+      setState(prev => ({
+          ...prev,
+          cupShipments: loadedShipments.sort((a, b) => new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime()),
+          pendingCupShipmentsCount: calculatePendingCupShipments(loadedShipments),
+          dataLoaded: { ...prev.dataLoaded, cupShipments: true },
+      }));
+  }, [state.dataLoaded.cupShipments, calculatePendingCupShipments]);
 
   const fetchUsers = React.useCallback(async () => {
       if (state.dataLoaded.users) return;
@@ -645,32 +677,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     const newMalfunction = await addItem<Malfunction>('malfunctions', newMalfunctionData);
     
-    let updatedMalfunctions: Malfunction[];
-    let updatedMachines: Machine[];
-    let affectedWorkOrders: WorkOrder[] = [];
+    const updatedMalfunctions = [newMalfunction, ...state.malfunctions].sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
+    const updatedMachines = recalculateMachineStatuses(state.machines, updatedMalfunctions);
     
-    setState(prev => {
-        updatedMalfunctions = [newMalfunction, ...prev.malfunctions].sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
-        updatedMachines = recalculateMachineStatuses(prev.machines, updatedMalfunctions);
-        
-        const machine = prev.machines.find(m => m.name === data.machine);
-        const department = machine ? prev.departments.find(d => d.name === machine.department) : undefined;
-        const hat = department ? prev.hats.find(h => h.name === department.hat) : undefined;
-        if (hat) {
-            affectedWorkOrders = prev.workOrders.filter(wo => wo.hat === hat.name);
-        }
-        
-        return {
-          ...prev,
-          malfunctions: updatedMalfunctions,
-          machines: updatedMachines,
-        }
-    });
+    let affectedWorkOrders: WorkOrder[] = [];
+    const machine = state.machines.find(m => m.name === data.machine);
+    const department = machine ? state.departments.find(d => d.name === machine.department) : undefined;
+    const hat = department ? state.hats.find(h => h.name === department.hat) : undefined;
+    if (hat) {
+        affectedWorkOrders = state.workOrders.filter(wo => wo.hat === hat.name);
+    }
+    
+    setState(prev => ({
+      ...prev,
+      malfunctions: updatedMalfunctions,
+      machines: updatedMachines,
+    }));
     
     for (const wo of affectedWorkOrders) {
       await _recalculateAndSaveWorkOrder(wo.id, updatedMachines, state.departments, updatedMalfunctions);
     }
-  }, [state.currentUser, state.machines, state.departments, state.hats, state.workOrders, hasPermission, _recalculateAndSaveWorkOrder]);
+  }, [state, hasPermission, _recalculateAndSaveWorkOrder]);
 
   const updateMalfunction = React.useCallback(async (id: string, updates: Partial<Omit<Malfunction, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => {
     if (!hasPermission('manage_malfunctions')) return;
@@ -685,27 +712,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const mal = state.malfunctions.find(m => m.id === id);
     if (!mal) return;
 
-    let updatedMalfunctions: Malfunction[];
-    let updatedMachines: Machine[];
+    const updatedMalfunctions = state.malfunctions.map(m => m.id === id ? { ...m, ...updates } : m);
+    const updatedMachines = recalculateMachineStatuses(state.machines, updatedMalfunctions);
+
     let affectedWorkOrders: WorkOrder[] = [];
+    const machine = state.machines.find(m => m.name === mal.machine);
+    const department = machine ? state.departments.find(d => d.name === machine.department) : undefined;
+    const hat = department ? state.hats.find(h => h.name === department.hat) : undefined;
+    if (hat) {
+        affectedWorkOrders = state.workOrders.filter(wo => wo.hat === hat.name);
+    }
 
-    setState(prev => {
-        updatedMalfunctions = prev.malfunctions.map(m => m.id === id ? { ...m, ...updates } : m);
-        updatedMachines = recalculateMachineStatuses(prev.machines, updatedMalfunctions);
-
-        const machine = prev.machines.find(m => m.name === mal.machine);
-        const department = machine ? prev.departments.find(d => d.name === machine.department) : undefined;
-        const hat = department ? prev.hats.find(h => h.name === department.hat) : undefined;
-        if (hat) {
-            affectedWorkOrders = prev.workOrders.filter(wo => wo.hat === hat.name);
-        }
-
-        return {
-            ...prev,
-            malfunctions: updatedMalfunctions,
-            machines: updatedMachines,
-        };
-    });
+    setState(prev => ({
+        ...prev,
+        malfunctions: updatedMalfunctions,
+        machines: updatedMachines,
+    }));
 
     for (const wo of affectedWorkOrders) {
         await _recalculateAndSaveWorkOrder(wo.id, updatedMachines, state.departments, updatedMalfunctions);
@@ -718,27 +740,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!mal) return;
       await deleteItem('malfunctions', malfunctionId);
 
-      let updatedMalfunctions: Malfunction[];
-      let updatedMachines: Machine[];
+      const updatedMalfunctions = state.malfunctions.filter(m => m.id !== malfunctionId);
+      const updatedMachines = recalculateMachineStatuses(state.machines, updatedMalfunctions);
+      
       let affectedWorkOrders: WorkOrder[] = [];
-
-      setState(prev => {
-        updatedMalfunctions = prev.malfunctions.filter(m => m.id !== malfunctionId);
-        updatedMachines = recalculateMachineStatuses(prev.machines, updatedMalfunctions);
-        
-        const machine = prev.machines.find(m => m.name === mal.machine);
-        const department = machine ? prev.departments.find(d => d.name === machine.department) : undefined;
-        const hat = department ? prev.hats.find(h => h.name === department.hat) : undefined;
-        if (hat) {
-          affectedWorkOrders = prev.workOrders.filter(wo => wo.hat === hat.name);
-        }
-        
-        return {
-          ...prev,
-          malfunctions: updatedMalfunctions,
-          machines: updatedMachines,
-        }
-      });
+      const machine = state.machines.find(m => m.name === mal.machine);
+      const department = machine ? state.departments.find(d => d.name === machine.department) : undefined;
+      const hat = department ? state.hats.find(h => h.name === department.hat) : undefined;
+      if (hat) {
+        affectedWorkOrders = state.workOrders.filter(wo => wo.hat === hat.name);
+      }
+      
+      setState(prev => ({
+        ...prev,
+        malfunctions: updatedMalfunctions,
+        machines: updatedMachines,
+      }));
       
       for (const wo of affectedWorkOrders) {
           await _recalculateAndSaveWorkOrder(wo.id, updatedMachines, state.departments, updatedMalfunctions);
@@ -803,16 +820,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const updateWorkOrder = React.useCallback(async (orderId: string, updates: Partial<WorkOrder>) => {
       if (!hasPermission('manage_work_orders')) return;
-      await _recalculateAndSaveWorkOrder(orderId, state.machines, state.departments, state.malfunctions);
+      
       const cleanUpdates = removeUndefinedFields(updates);
       await updateItem('workOrders', orderId, cleanUpdates);
       const updatedDoc = await getDoc(doc(db, 'workOrders', orderId));
       if (updatedDoc.exists()) {
         const updatedWorkOrder = { id: updatedDoc.id, ...updatedDoc.data() } as WorkOrder;
-        setState(prev => ({
+         setState(prev => ({
           ...prev,
           workOrders: prev.workOrders.map(wo => wo.id === orderId ? updatedWorkOrder : wo)
         }));
+        await _recalculateAndSaveWorkOrder(orderId, state.machines, state.departments, state.malfunctions);
       }
   }, [hasPermission, state.machines, state.departments, state.malfunctions, _recalculateAndSaveWorkOrder]);
 
@@ -1298,13 +1316,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const addShipment = React.useCallback(async (data: Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes' | 'capsuleFactoryApproverName' | 'capsuleFactoryApproverEmail' | 'capsuleFactoryApprovalTimestamp'>) => {
     const currentUser = state.currentUser;
     if (!currentUser) return;
-    if (!hasPermission('create_shipments')) return;
+    if (!hasPermission('manage_shipments')) return; // Using a more generic permission
     const newShipmentData = {
       ...data,
       operatorName: currentUser.name,
       operatorEmail: currentUser.email,
       submissionTimestamp: new Date().toISOString(),
-      status: 'Onay Bekliyor' as const,
+      status: 'Hazırlanıyor' as const, // Default status
       qcTechnicianName: null,
       qcTechnicianEmail: null,
       qcTimestamp: null,
@@ -1320,7 +1338,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }));
   }, [state.currentUser, hasPermission]);
   
-  const reviewShipment = React.useCallback(async (shipmentId: string, decision: 'Onaylandı' | 'Reddedildi', notes: string) => {
+  const reviewShipment = React.useCallback(async (shipmentId: string, decision: Shipment['status'], notes: string) => {
       const currentUser = state.currentUser;
       if (!currentUser) return;
       if (!hasPermission('review_shipments')) return;
@@ -1329,8 +1347,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       let updates: Partial<Shipment> = {};
       const timestamp = new Date().toISOString();
+      
+      const simpleStatusChange = ['Hazırlanıyor', 'Tamamlandı', 'Sevk Edildi'].includes(decision);
 
-      if (shipment.status === 'Onay Bekliyor') {
+      if (simpleStatusChange) {
+          updates.status = decision;
+          updates.qcNotes = `${shipment.qcNotes || ''}\n\nSistem Notu: Durum ${currentUser.name} tarafından "${decision}" olarak güncellendi. Not: "${notes}"`.trim();
+      }
+      else if (shipment.status === 'Onay Bekliyor') {
           updates = {
               qcNotes: notes,
               qcTechnicianName: currentUser.name,
@@ -1342,7 +1366,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
            updates = { qcNotes: `${shipment.qcNotes || ''}\n\nKapsül Fab. Notu: ${notes}`.trim()};
           if (decision === 'Reddedildi') {
               updates.status = 'Şartlı Kabul Bekliyor';
-          } else { 
+          }
+          else { 
               updates.status = 'Onaylandı';
               updates.capsuleFactoryApproverName = currentUser.name;
               updates.capsuleFactoryApproverEmail = currentUser.email;
@@ -1361,7 +1386,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                updates.capsuleFactoryApprovalTimestamp = timestamp;
           }
       } else {
-          return;
+          // If in a final state like 'Onaylandı', 'Reddedildi', or the simple states, allow changing to another simple state.
+          if (simpleStatusChange) {
+              updates.status = decision;
+          } else {
+              console.warn(`Cannot perform complex review action on shipment with status: ${shipment.status}`);
+              return;
+          }
       }
 
       await updateItem('shipments', shipmentId, updates);
@@ -1371,14 +1402,115 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
   }, [state.currentUser, state.shipments, hasPermission]);
 
+  const updateShipment = React.useCallback(async (shipmentId: string, updates: Partial<Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp'>>) => {
+    if (!hasPermission('manage_shipments')) return;
+    await updateItem('shipments', shipmentId, updates);
+    setState(prev => ({
+        ...prev,
+        shipments: prev.shipments.map(s => s.id === shipmentId ? { ...s, ...updates } as Shipment : s)
+    }));
+  }, [hasPermission]);
+
   const deleteShipment = React.useCallback(async (shipmentId: string) => {
-      if (!hasPermission('manage_users')) return; // Assuming only admins/managers can delete
+      if (!hasPermission('manage_shipments')) return;
       await deleteItem('shipments', shipmentId);
       setState(prev => ({
           ...prev,
           shipments: prev.shipments.filter(s => s.id !== shipmentId),
       }));
   }, [hasPermission]);
+
+  const addCupShipment = React.useCallback(async (data: Omit<CupShipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes' | 'capsuleFactoryApproverName' | 'capsuleFactoryApproverEmail' | 'capsuleFactoryApprovalTimestamp'>) => {
+    const currentUser = state.currentUser;
+    if (!currentUser) return;
+    if (!hasPermission('create_shipments')) return;
+    const newShipmentData = {
+      ...data,
+      operatorName: currentUser.name,
+      operatorEmail: currentUser.email,
+      submissionTimestamp: new Date().toISOString(),
+      status: 'Onay Bekliyor' as const,
+      qcTechnicianName: null,
+      qcTechnicianEmail: null,
+      qcTimestamp: null,
+      qcNotes: null,
+      capsuleFactoryApproverName: null,
+      capsuleFactoryApproverEmail: null,
+      capsuleFactoryApprovalTimestamp: null,
+    };
+    const newShipment = await addItem<CupShipment>('cupShipments', newShipmentData);
+    setState(prev => ({
+        ...prev,
+        cupShipments: [newShipment, ...prev.cupShipments].sort((a,b) => new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime()),
+        pendingCupShipmentsCount: calculatePendingCupShipments([newShipment, ...prev.cupShipments])
+    }));
+  }, [state.currentUser, hasPermission, calculatePendingCupShipments]);
+
+  const reviewCupShipment = React.useCallback(async (shipmentId: string, decision: CupShipment['status'], notes: string) => {
+      const currentUser = state.currentUser;
+      if (!currentUser) return;
+      if (!hasPermission('review_shipments')) return;
+      const shipment = state.cupShipments.find(s => s.id === shipmentId);
+      if (!shipment) return;
+
+      let updates: Partial<CupShipment> = {};
+      const timestamp = new Date().toISOString();
+      
+      if (shipment.status === 'Onay Bekliyor') {
+          updates = {
+              qcNotes: notes,
+              qcTechnicianName: currentUser.name,
+              qcTechnicianEmail: currentUser.email,
+              qcTimestamp: timestamp,
+              status: decision === 'Onaylandı' ? 'Kapsül Fabrikası Onayı Bekliyor' : 'Şartlı Kabul Bekliyor'
+          };
+      } else if (shipment.status === 'Kapsül Fabrikası Onayı Bekliyor') {
+           updates = { qcNotes: `${shipment.qcNotes || ''}\n\nKapsül Fab. Notu: ${notes}`.trim()};
+          if (decision === 'Reddedildi') {
+              updates.status = 'Şartlı Kabul Bekliyor';
+          }
+          else { 
+              updates.status = 'Onaylandı';
+              updates.capsuleFactoryApproverName = currentUser.name;
+              updates.capsuleFactoryApproverEmail = currentUser.email;
+              updates.capsuleFactoryApprovalTimestamp = timestamp;
+          }
+      } else if (shipment.status === 'Şartlı Kabul Bekliyor') {
+          if (!(currentUser.role === 'Admin' || currentUser.role === 'Yönetici')) return;
+          
+          updates = {
+              status: decision === 'Onaylandı' ? 'Onaylandı' : 'Reddedildi', 
+              qcNotes: `${shipment.qcNotes || ''}\n\nYönetici Kararı (${decision}): ${notes}`.trim(),
+          };
+          if (decision === 'Onaylandı') {
+               updates.capsuleFactoryApproverName = currentUser.name;
+               updates.capsuleFactoryApproverEmail = currentUser.email;
+               updates.capsuleFactoryApprovalTimestamp = timestamp;
+          }
+      } else {
+          console.warn(`Cannot perform complex review action on cup shipment with status: ${shipment.status}`);
+          return;
+      }
+
+      await updateItem('cupShipments', shipmentId, updates);
+      const updatedShipments = state.cupShipments.map(s => s.id === shipmentId ? { ...s, ...updates } as CupShipment : s);
+      setState(prev => ({
+          ...prev,
+          cupShipments: updatedShipments,
+          pendingCupShipmentsCount: calculatePendingCupShipments(updatedShipments)
+      }));
+  }, [state.currentUser, state.cupShipments, hasPermission, calculatePendingCupShipments]);
+
+  const deleteCupShipment = React.useCallback(async (shipmentId: string) => {
+      if (!hasPermission('manage_users')) return;
+      await deleteItem('cupShipments', shipmentId);
+      const updatedShipments = state.cupShipments.filter(s => s.id !== shipmentId);
+      setState(prev => ({
+          ...prev,
+          cupShipments: updatedShipments,
+          pendingCupShipmentsCount: calculatePendingCupShipments(updatedShipments)
+      }));
+  }, [hasPermission, state.cupShipments, calculatePendingCupShipments]);
 
   const contextValue = React.useMemo(() => ({
     ...state,
@@ -1390,6 +1522,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fetchDowntimes,
     fetchWorkOrders,
     fetchShipments,
+    fetchCupShipments,
     fetchUsers,
     fetchRoles,
     fetchDepartments,
@@ -1433,10 +1566,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     markAnnouncementsAsRead,
     addShipment,
     reviewShipment,
+    updateShipment,
     deleteShipment,
+    addCupShipment,
+    reviewCupShipment,
+    deleteCupShipment,
   }), [
     state, login, logout, hasPermission, fetchMachines, fetchMalfunctions,
-    fetchDowntimes, fetchWorkOrders, fetchShipments, fetchUsers, fetchRoles,
+    fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles,
     fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements,
     fetchAndSetProductionEntries, fetchRecentProductionEntries, addMalfunction,
     updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime,
@@ -1447,8 +1584,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateUserMachineAuth, updateRolePermissions, addCategory, deleteCategory,
     addHat, deleteHat, addDepartment, updateDepartmentOrder, deleteDepartment,
     addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment,
-    reviewShipment, deleteShipment
+    reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, deleteCupShipment
   ]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+

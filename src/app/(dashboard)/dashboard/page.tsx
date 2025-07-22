@@ -29,16 +29,7 @@ import { AlertTriangle, CheckCircle2, Wrench, Factory, Workflow } from "lucide-r
 import { Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
-const PIE_CHART_COLORS = {
-    'Aktif': 'hsl(var(--chart-2))',
-    'Arızalı': 'hsl(var(--chart-5))',
-};
-
-const BAR_CHART_COLORS = {
-    'Devam Ediyor': 'hsl(var(--chart-2))',
-    'Bekliyor': 'hsl(var(--chart-3))',
-    'Tamamlandı': 'hsl(var(--chart-1))',
-};
+const CHART_COLORS = ["#3b82f6", "#ef4444", "#f97316", "#8b5cf6", "#10b981", "#f59e0b"];
 
 const DEPARTMENT_PROGRESS_COLORS = [
   'bg-sky-500', 'bg-amber-500', 'bg-violet-500', 'bg-emerald-500', 'bg-rose-500', 'bg-indigo-500', 'bg-pink-500', 'bg-teal-500'
@@ -71,8 +62,8 @@ export default function DashboardPage() {
     const failureRate = totalMachines > 0 ? (downMachines / totalMachines) * 100 : 0;
 
     const machineStatusData = [
-        { name: 'Aktif', value: activeMachines, fill: PIE_CHART_COLORS['Aktif'] },
-        { name: 'Arızalı', value: downMachines, fill: PIE_CHART_COLORS['Arızalı'] },
+        { name: 'Aktif', value: activeMachines, fill: CHART_COLORS[0] },
+        { name: 'Arızalı', value: downMachines, fill: CHART_COLORS[1] },
     ];
 
     const workOrderStatusCounts = workOrders.reduce((acc, order) => {
@@ -81,9 +72,9 @@ export default function DashboardPage() {
     }, {} as Record<WorkOrder['status'], number>);
 
     const workOrderStatusData = [
-        { name: 'Devam Ediyor', count: workOrderStatusCounts['Devam Ediyor'] || 0, fill: BAR_CHART_COLORS['Devam Ediyor'] },
-        { name: 'Bekliyor', count: workOrderStatusCounts['Bekliyor'] || 0, fill: BAR_CHART_COLORS['Bekliyor'] },
-        { name: 'Tamamlandı', count: workOrderStatusCounts['Tamamlandı'] || 0, fill: BAR_CHART_COLORS['Tamamlandı'] },
+        { name: 'Devam Ediyor', count: workOrderStatusCounts['Devam Ediyor'] || 0, fill: CHART_COLORS[2] },
+        { name: 'Bekliyor', count: workOrderStatusCounts['Bekliyor'] || 0, fill: CHART_COLORS[3] },
+        { name: 'Tamamlandı', count: workOrderStatusCounts['Tamamlandı'] || 0, fill: CHART_COLORS[4] },
     ];
 
     const recentOpenMalfunctions = malfunctions
