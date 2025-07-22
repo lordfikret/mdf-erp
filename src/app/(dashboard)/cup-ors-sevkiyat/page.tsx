@@ -43,7 +43,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import {
@@ -354,12 +354,12 @@ export default function SevkiyatPage() {
         toast({ title: "Başarılı", description: "Kayıt başarıyla güncellendi." })
     }
     
-    const handleDeleteShipment = (shipmentId: string) => {
+    const handleDeleteClick = (shipmentId: string) => {
         setShipmentToDelete(shipmentId);
         setDeleteDialogOpen(true);
     };
 
-    const confirmDeleteShipment = async () => {
+    const confirmDelete = async () => {
         if (!shipmentToDelete) return;
         await deleteCupShipment(shipmentToDelete);
         setShipmentToDelete(null);
@@ -655,7 +655,7 @@ export default function SevkiyatPage() {
                                                         {isAdminOrManager && (
                                                             <>
                                                                 <DropdownMenuSeparator />
-                                                                <DropdownMenuItem onSelect={() => handleDeleteShipment(shipment.id)} className="text-destructive">
+                                                                <DropdownMenuItem onSelect={() => handleDeleteClick(shipment.id)} className="text-destructive">
                                                                     <Trash2 className="mr-2 h-4 w-4" /> Sil
                                                                 </DropdownMenuItem>
                                                             </>
@@ -715,7 +715,7 @@ export default function SevkiyatPage() {
                     <AlertDialogFooter>
                         <AlertDialogCancel>İptal</AlertDialogCancel>
                         <AlertDialogAction
-                            onClick={confirmDeleteShipment}
+                            onClick={confirmDelete}
                             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                         >
                             Sil

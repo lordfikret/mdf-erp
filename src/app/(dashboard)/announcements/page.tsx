@@ -22,11 +22,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Megaphone, PlusCircle, Trash2, Loader2 } from "lucide-react"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-
 
 export default function AnnouncementsPage() {
   const { announcements, addAnnouncement, deleteAnnouncement, currentUser, users, unreadAnnouncementsCount, markAnnouncementsAsRead, dataLoaded, fetchAnnouncements, fetchUsers } = useStore();
@@ -66,8 +64,8 @@ export default function AnnouncementsPage() {
     if (announcementToDelete) {
         deleteAnnouncement(announcementToDelete);
     }
-    setDeleteDialogOpen(false);
     setAnnouncementToDelete(null);
+    setDeleteDialogOpen(false);
   };
 
   if (!dataLoaded.announcements || !dataLoaded.users) {

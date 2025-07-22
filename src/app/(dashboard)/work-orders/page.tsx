@@ -38,7 +38,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import {
@@ -302,6 +302,8 @@ export default function WorkOrdersPage() {
     const [isAnalysisDialogOpen, setAnalysisDialogOpen] = React.useState(false);
     const [isAnalyzing, setIsAnalyzing] = React.useState(false);
     const [analysisResult, setAnalysisResult] = React.useState<WorkOrderAnalysisOutput | null>(null);
+    const [isDeleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
+    const [orderToDelete, setOrderToDelete] = React.useState<string | null>(null);
 
     const [openWorkOrderId, setOpenWorkOrderId] = React.useState<string | null>(null);
     
@@ -392,9 +394,15 @@ export default function WorkOrdersPage() {
     const handleReopenOrder = async (orderId: string) => {
         await updateWorkOrderStatus(orderId, 'Devam Ediyor', ''); // Clear close notes on reopen
     };
+
+    const handleDeleteClick = (orderId: string) => {
+      setOrderToDelete(orderId);
+      setDeleteDialogOpen(true);
+    };
     
-    const handleDeleteOrder = async (orderId: string) => {
-        const result = await deleteWorkOrder(orderId);
+    const confirmDelete = async () => {
+        if (!orderToDelete) return;
+        const result = await deleteWorkOrder(orderToDelete);
         if (result.success) {
             toast({
                 title: "Başarılı",
@@ -407,6 +415,8 @@ export default function WorkOrdersPage() {
                 variant: "destructive",
             });
         }
+        setOrderToDelete(null);
+        setDeleteDialogOpen(false);
     };
     
     const handleOpenEditDialog = (order: WorkOrder) => {
@@ -597,7 +607,6 @@ export default function WorkOrdersPage() {
                             <TableCell>{order.markalama || '—'}</TableCell>
                             <TableCell className="font-medium">{order.target.toLocaleString()}</TableCell>
                             <TableCell className="text-right">
-                              <AlertDialog>
                                 <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                     <Button aria-haspopup="true" size="icon" variant="ghost">
@@ -627,35 +636,14 @@ export default function WorkOrdersPage() {
                                             İş Emrini Geri Aç
                                         </DropdownMenuItem>
                                         )}
-                                        <AlertDialogTrigger asChild>
-                                            <DropdownMenuItem className="text-destructive focus:text-destructive-foreground">
+                                        <DropdownMenuItem className="text-destructive focus:text-destructive-foreground" onSelect={() => handleDeleteClick(order.id)}>
                                             <Trash2 className="mr-2 h-4 w-4" />
                                             Sil
-                                            </DropdownMenuItem>
-                                        </AlertDialogTrigger>
+                                        </DropdownMenuItem>
                                     </>
                                     )}
                                 </DropdownMenuContent>
                                 </DropdownMenu>
-                                <AlertDialogContent>
-                                    <AlertDialogHeader>
-                                        <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
-                                        <AlertDialogDescription>
-                                            Bu eylem geri alınamaz. Bu iş emrini kalıcı olarak silecektir. <br/><br/>
-                                            <strong className="text-destructive">Not:</strong> Yalnızca hiç üretim verisi girilmemiş iş emirleri silinebilir.
-                                        </AlertDialogDescription>
-                                    </AlertDialogHeader>
-                                    <AlertDialogFooter>
-                                        <AlertDialogCancel>İptal</AlertDialogCancel>
-                                        <AlertDialogAction
-                                            onClick={() => handleDeleteOrder(order.id)}
-                                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                                        >
-                                            Sil
-                                        </AlertDialogAction>
-                                    </AlertDialogFooter>
-                                </AlertDialogContent>
-                            </AlertDialog>
                             </TableCell>
                         </TableRow>
                         <CollapsibleContent asChild>
@@ -1019,6 +1007,27 @@ export default function WorkOrdersPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      
+      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                        Bu eylem geri alınamaz. Bu iş emrini kalıcı olarak silecektir. <br/><br/>
+                        <strong className="text-destructive">Not:</strong> Yalnızca hiç üretim verisi girilmemiş iş emirleri silinebilir.
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel>İptal</AlertDialogCancel>
+                    <AlertDialogAction
+                        onClick={confirmDelete}
+                        className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                    >
+                        Sil
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
 
       <div className="hidden">
         <WorkOrderPrintContent ref={printRef} order={orderToPrint} />
@@ -1255,6 +1264,7 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
 
 
     
+
 
 
 

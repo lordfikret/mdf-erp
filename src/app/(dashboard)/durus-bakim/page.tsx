@@ -111,7 +111,7 @@ export default function DurusBakimPage() {
         updateDowntimeStatus(id, 'Kapalı');
     };
 
-    const handleDeleteDowntime = (id: string) => {
+    const handleDeleteClick = (id: string) => {
         setDowntimeToDelete(id);
         setDeleteDialogOpen(true);
     };
@@ -120,8 +120,8 @@ export default function DurusBakimPage() {
         if(downtimeToDelete) {
             deleteDowntime(downtimeToDelete);
         }
-        setDeleteDialogOpen(false);
         setDowntimeToDelete(null);
+        setDeleteDialogOpen(false);
     }
 
     const handleCreateDowntime = async () => {
@@ -239,7 +239,7 @@ export default function DurusBakimPage() {
                             <DropdownMenuContent align="end">
                                 <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
                                 <DropdownMenuItem onSelect={() => handleCloseDowntime(downtime.id)} disabled={downtime.status === 'Kapalı'}>Duruşu Kapat</DropdownMenuItem>
-                                <DropdownMenuItem className="text-destructive" onSelect={() => handleDeleteDowntime(downtime.id)}>Sil</DropdownMenuItem>
+                                <DropdownMenuItem className="text-destructive" onSelect={() => handleDeleteClick(downtime.id)}>Sil</DropdownMenuItem>
                             </DropdownMenuContent>
                             </DropdownMenu>
                         )}
@@ -307,7 +307,7 @@ export default function DurusBakimPage() {
             </AlertDialogHeader>
             <AlertDialogFooter>
                 <AlertDialogCancel>İptal</AlertDialogCancel>
-                <AlertDialogAction onClick={confirmDelete}>Sil</AlertDialogAction>
+                <AlertDialogAction onClick={confirmDelete} className="bg-destructive hover:bg-destructive/90 text-destructive-foreground">Sil</AlertDialogAction>
             </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

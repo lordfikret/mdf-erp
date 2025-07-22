@@ -118,7 +118,7 @@ export default function MaintenancePage() {
         updateMalfunctionStatus(id, 'Kapalı');
     }
 
-    const handleDeleteMalfunction = (id: string) => {
+    const handleDeleteClick = (id: string) => {
         setMalfunctionToDelete(id);
         setDeleteDialogOpen(true);
     }
@@ -127,8 +127,8 @@ export default function MaintenancePage() {
         if (malfunctionToDelete) {
             deleteMalfunction(malfunctionToDelete);
         }
-        setDeleteDialogOpen(false);
         setMalfunctionToDelete(null);
+        setDeleteDialogOpen(false);
     }
 
     const handleCreateMalfunction = async () => {
@@ -276,7 +276,7 @@ export default function MaintenancePage() {
                                     <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
                                     <DropdownMenuItem onSelect={() => handleCloseMalfunction(malfunction.id)} disabled={malfunction.status === 'Kapalı'}>Arızayı Kapat</DropdownMenuItem>
                                     <DropdownMenuItem onSelect={() => handleOpenEditDialog(malfunction)} disabled={malfunction.status === 'Kapalı'}>Düzenle</DropdownMenuItem>
-                                    <DropdownMenuItem className="text-destructive" onSelect={() => handleDeleteMalfunction(malfunction.id)}>Sil</DropdownMenuItem>
+                                    <DropdownMenuItem className="text-destructive" onSelect={() => handleDeleteClick(malfunction.id)}>Sil</DropdownMenuItem>
                                 </DropdownMenuContent>
                                 </DropdownMenu>
                             )}
@@ -398,7 +398,7 @@ export default function MaintenancePage() {
             </AlertDialogHeader>
             <AlertDialogFooter>
                 <AlertDialogCancel>İptal</AlertDialogCancel>
-                <AlertDialogAction onClick={confirmDelete}>Sil</AlertDialogAction>
+                <AlertDialogAction onClick={confirmDelete} className="bg-destructive hover:bg-destructive/90 text-destructive-foreground">Sil</AlertDialogAction>
             </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

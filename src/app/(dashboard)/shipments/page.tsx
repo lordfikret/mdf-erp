@@ -40,7 +40,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -63,6 +63,8 @@ export default function ShipmentsPage() {
 
     const [isDialogOpen, setDialogOpen] = React.useState(false);
     const [editingShipment, setEditingShipment] = React.useState<Shipment | null>(null);
+    const [isDeleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
+    const [shipmentToDelete, setShipmentToDelete] = React.useState<string | null>(null);
 
     React.useEffect(() => {
         fetchShipments();
@@ -74,14 +76,22 @@ export default function ShipmentsPage() {
         setEditingShipment(shipment);
         setDialogOpen(true);
     };
+    
+    const handleDeleteClick = (shipmentId: string) => {
+      setShipmentToDelete(shipmentId);
+      setDeleteDialogOpen(true);
+    }
 
-    const handleDelete = async (shipmentId: string) => {
+    const confirmDelete = async () => {
+        if (!shipmentToDelete) return;
         try {
-            await deleteShipment(shipmentId);
+            await deleteShipment(shipmentToDelete);
             toast({ title: "Başarılı", description: "Sevkiyat başarıyla silindi." });
         } catch (error) {
             toast({ title: "Hata", description: "Sevkiyat silinirken bir hata oluştu.", variant: "destructive" });
         }
+        setShipmentToDelete(null);
+        setDeleteDialogOpen(false);
     };
 
     const handleStatusChange = async (shipmentId: string, status: Shipment['status']) => {
@@ -163,7 +173,6 @@ export default function ShipmentsPage() {
                     <TableCell>{shipment.operatorName}</TableCell>
                     <TableCell>{new Date(shipment.submissionTimestamp).toLocaleDateString('tr-TR')}</TableCell>
                     <TableCell className="text-right">
-                       <AlertDialog>
                          <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                               <Button aria-haspopup="true" size="icon" variant="ghost" disabled={!canManage}>
@@ -186,32 +195,12 @@ export default function ShipmentsPage() {
                                 </DropdownMenuPortal>
                               </DropdownMenuSub>
                               <DropdownMenuItem onSelect={() => handleOpenDialog(shipment)}>Detayları Düzenle</DropdownMenuItem>
-                              <AlertDialogTrigger asChild>
-                                <DropdownMenuItem className="text-destructive focus:text-destructive-foreground">
+                                <DropdownMenuItem onSelect={() => handleDeleteClick(shipment.id)} className="text-destructive focus:text-destructive-foreground">
                                     <Trash2 className="mr-2 h-4 w-4" />
                                     Sil
                                 </DropdownMenuItem>
-                              </AlertDialogTrigger>
                           </DropdownMenuContent>
                          </DropdownMenu>
-                         <AlertDialogContent>
-                            <AlertDialogHeader>
-                                <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
-                                <AlertDialogDescription>
-                                    Bu eylem geri alınamaz. Bu sevkiyat kaydını kalıcı olarak silecektir.
-                                </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                                <AlertDialogCancel>İptal</AlertDialogCancel>
-                                <AlertDialogAction
-                                    onClick={() => handleDelete(shipment.id)}
-                                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                                >
-                                    Sil
-                                </AlertDialogAction>
-                            </AlertDialogFooter>
-                        </AlertDialogContent>
-                       </AlertDialog>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -220,6 +209,26 @@ export default function ShipmentsPage() {
           </CardContent>
         </Card>
       </div>
+      
+       <AlertDialog open={isDeleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+            <AlertDialogHeader>
+                <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+                <AlertDialogDescription>
+                    Bu eylem geri alınamaz. Bu sevkiyat kaydını kalıcı olarak silecektir.
+                </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+                <AlertDialogCancel>İptal</AlertDialogCancel>
+                <AlertDialogAction
+                    onClick={confirmDelete}
+                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                >
+                    Sil
+                </AlertDialogAction>
+            </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <ShipmentDialog 
         isOpen={isDialogOpen} 
@@ -325,4 +334,3 @@ function ShipmentDialog({ isOpen, setOpen, shipment }: ShipmentDialogProps) {
         </Dialog>
     );
 }
-
