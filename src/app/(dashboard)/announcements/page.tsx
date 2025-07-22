@@ -20,7 +20,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Megaphone, PlusCircle, Trash2, Loader2 } from "lucide-react"
@@ -81,37 +80,10 @@ export default function AnnouncementsPage() {
             </p>
           </div>
           {canManageAnnouncements && (
-            <Dialog open={isDialogOpen} onOpenChange={setDialogOpen}>
-              <DialogTrigger asChild>
-                <Button>
-                  <PlusCircle className="h-4 w-4 mr-2" />
-                  Yeni Duyuru Yayınla
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="sm:max-w-[525px]">
-                <DialogHeader>
-                  <DialogTitle>Yeni Duyuru Oluştur</DialogTitle>
-                  <DialogDescription>
-                    Duyurunuzu aşağıya yazın. Yayınla'ya tıkladığınızda tüm kullanıcılara gösterilecektir.
-                  </DialogDescription>
-                </DialogHeader>
-                <div className="grid gap-4 py-4">
-                  <div className="grid w-full gap-1.5">
-                    <Label htmlFor="announcement-text">Duyuru Metni</Label>
-                    <Textarea 
-                      id="announcement-text" 
-                      placeholder="Duyurunuzu buraya yazın..." 
-                      rows={6}
-                      value={newAnnouncementText}
-                      onChange={(e) => setNewAnnouncementText(e.target.value)}
-                    />
-                  </div>
-                </div>
-                <DialogFooter>
-                  <Button type="submit" onClick={handlePublish}>Yayınla</Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
+             <Button onClick={() => setDialogOpen(true)}>
+                <PlusCircle className="h-4 w-4 mr-2" />
+                Yeni Duyuru Yayınla
+            </Button>
           )}
         </div>
 
@@ -158,6 +130,31 @@ export default function AnnouncementsPage() {
           )}
         </div>
       </div>
+      <Dialog open={isDialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent className="sm:max-w-[525px]">
+          <DialogHeader>
+            <DialogTitle>Yeni Duyuru Oluştur</DialogTitle>
+            <DialogDescription>
+              Duyurunuzu aşağıya yazın. Yayınla'ya tıkladığınızda tüm kullanıcılara gösterilecektir.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid w-full gap-1.5">
+              <Label htmlFor="announcement-text">Duyuru Metni</Label>
+              <Textarea 
+                id="announcement-text" 
+                placeholder="Duyurunuzu buraya yazın..." 
+                rows={6}
+                value={newAnnouncementText}
+                onChange={(e) => setNewAnnouncementText(e.target.value)}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button type="submit" onClick={handlePublish}>Yayınla</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

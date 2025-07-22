@@ -34,7 +34,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
@@ -482,203 +481,13 @@ export default function MachinesPage() {
           <div className="flex gap-2">
             {isAdminOrManager && (
               <>
-                <Dialog open={isAddCategoryDialogOpen} onOpenChange={setAddCategoryDialogOpen}>
-                    <DialogTrigger asChild>
-                        <Button variant="outline">Yeni Kategori Ekle</Button>
-                    </DialogTrigger>
-                    <DialogContent className="sm:max-w-[425px]">
-                    <DialogHeader>
-                        <DialogTitle>Yeni Kategori Ekle</DialogTitle>
-                        <DialogDescription>
-                        Yeni bir ana kategori ekleyin (örn: 9mm, 5.56mm).
-                        </DialogDescription>
-                    </DialogHeader>
-                    <div className="grid gap-4 py-4">
-                        <div className="grid grid-cols-4 items-center gap-4">
-                        <Label htmlFor="category-name" className="text-right">
-                            Kategori Adı
-                        </Label>
-                        <Input id="category-name" value={newCategoryName} onChange={(e) => setNewCategoryName(e.target.value)} placeholder="örn: 7.62mm" className="col-span-3" />
-                        </div>
-                    </div>
-                    <DialogFooter>
-                        <Button type="submit" onClick={handleSaveNewCategory}>Kaydet</Button>
-                    </DialogFooter>
-                    </DialogContent>
-                </Dialog>
-
-                <Dialog open={isAddHatDialogOpen} onOpenChange={setAddHatDialogOpen}>
-                    <DialogTrigger asChild>
-                        <Button variant="outline">Yeni Hat Ekle</Button>
-                    </DialogTrigger>
-                    <DialogContent className="sm:max-w-[425px]">
-                    <DialogHeader>
-                        <DialogTitle>Yeni Hat Ekle</DialogTitle>
-                        <DialogDescription>
-                        Mevcut bir kategorinin altına yeni bir üretim hattı ekleyin.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <div className="grid gap-4 py-4">
-                        <div className="grid grid-cols-4 items-center gap-4">
-                            <Label htmlFor="hat-category" className="text-right">
-                                Kategori
-                            </Label>
-                            <Select value={newHatCategory} onValueChange={setNewHatCategoryForNewHat}>
-                                <SelectTrigger className="col-span-3">
-                                    <SelectValue placeholder="Kategori Seçin" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {store.categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <div className="grid grid-cols-4 items-center gap-4">
-                        <Label htmlFor="hat-name" className="text-right">
-                            Hat Adı
-                        </Label>
-                        <Input id="hat-name" value={newHatName} onChange={(e) => setNewHatName(e.target.value)} placeholder="örn: Kovan Hattı" className="col-span-3" />
-                        </div>
-                    </div>
-                    <DialogFooter>
-                        <Button type="submit" onClick={handleSaveNewHat}>Kaydet</Button>
-                    </DialogFooter>
-                    </DialogContent>
-                </Dialog>
-
-                <Dialog open={isAddDepartmentDialogOpen} onOpenChange={setAddDepartmentDialogOpen}>
-                    <DialogTrigger asChild>
-                        <Button variant="outline">Yeni Bölüm Ekle</Button>
-                    </DialogTrigger>
-                    <DialogContent className="sm:max-w-[425px]">
-                    <DialogHeader>
-                        <DialogTitle>Yeni Bölüm Ekle</DialogTitle>
-                        <DialogDescription>
-                        Mevcut bir hattın altına yeni bir bölüm ekleyin.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <div className="grid gap-4 py-4">
-                        <div className="grid grid-cols-4 items-center gap-4">
-                            <Label htmlFor="dept-category" className="text-right">
-                                Kategori
-                            </Label>
-                            <Select value={newDepartmentCategoryForNewDept} onValueChange={(v) => {
-                                setNewDepartmentCategoryForNewDept(v);
-                                setNewDepartmentHatForNewDept("");
-                            }}>
-                                <SelectTrigger className="col-span-3">
-                                    <SelectValue placeholder="Kategori Seçin" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {store.categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                         <div className="grid grid-cols-4 items-center gap-4">
-                            <Label htmlFor="dept-hat" className="text-right">
-                                Hat
-                            </Label>
-                            <Select value={newDepartmentHat} onValueChange={setNewDepartmentHatForNewDept} disabled={!newDepartmentCategoryForNewDept}>
-                                <SelectTrigger className="col-span-3">
-                                    <SelectValue placeholder={newDepartmentCategoryForNewDept ? "Hat Seçin" : "Önce Kategori Seçin"} />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {hatsForNewDepartment.map(hat => <SelectItem key={hat.id} value={hat.name}>{hat.name}</SelectItem>)}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <div className="grid grid-cols-4 items-center gap-4">
-                        <Label htmlFor="department-name" className="text-right">
-                            Bölüm Adı
-                        </Label>
-                        <Input id="department-name" value={newDepartmentName} onChange={(e) => setNewDepartmentName(e.target.value)} placeholder="örn: Kovan Pres" className="col-span-3" />
-                        </div>
-                    </div>
-                    <DialogFooter>
-                        <Button type="submit" onClick={handleSaveNewDepartment}>Kaydet</Button>
-                    </DialogFooter>
-                    </DialogContent>
-                </Dialog>
-
-                <Dialog open={isAddMachineDialogOpen} onOpenChange={setAddMachineDialogOpen}>
-                    <DialogTrigger asChild>
-                    <Button onClick={() => setAddMachineDialogOpen(true)}>
-                        <PlusCircle className="h-4 w-4 mr-2" />
-                        Yeni Makine Ekle
-                    </Button>
-                    </DialogTrigger>
-                    <DialogContent className="sm:max-w-xl">
-                    <DialogHeader>
-                        <DialogTitle>Yeni Makine Ekle</DialogTitle>
-                        <DialogDescription>
-                        Yeni makine bilgilerini buraya girin. Kaydet'e tıkladığınızda makine listeye eklenecektir.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <div className="grid gap-4 py-4">
-                        <div className="grid grid-cols-4 items-center gap-4">
-                        <Label htmlFor="name" className="text-right">
-                            Makine Adı
-                        </Label>
-                        <Input id="name" value={newMachineName} onChange={(e) => setNewMachineName(e.target.value)} placeholder="örn: CUP 9MM" className="col-span-3" />
-                        </div>
-                        <div className="grid grid-cols-4 items-center gap-4">
-                            <Label htmlFor="category" className="text-right">
-                            Kategori
-                            </Label>
-                            <Select value={newMachineCategory} onValueChange={(value) => {
-                                setNewMachineCategory(value);
-                                setNewMachineHat("");
-                                setNewMachineDepartment("");
-                            }}>
-                                <SelectTrigger className="col-span-3">
-                                    <SelectValue placeholder="Kategori Seçin" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {store.categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                         <div className="grid grid-cols-4 items-center gap-4">
-                            <Label htmlFor="hat" className="text-right">
-                                Hat
-                            </Label>
-                            <Select value={newMachineHat} onValueChange={(value) => {
-                                setNewMachineHat(value);
-                                setNewMachineDepartment("");
-                            }} disabled={!newMachineCategory}>
-                                <SelectTrigger className="col-span-3">
-                                    <SelectValue placeholder={newMachineCategory ? "Hat Seçin" : "Önce Kategori Seçin"} />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {hatsForNewMachine.map(hat => <SelectItem key={hat.id} value={hat.name}>{hat.name}</SelectItem>)}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <div className="grid grid-cols-4 items-center gap-4">
-                          <Label htmlFor="department" className="text-right">
-                              Bölüm
-                          </Label>
-                          <Select value={newMachineDepartment} onValueChange={setNewMachineDepartment} disabled={!newMachineHat}>
-                              <SelectTrigger className="col-span-3">
-                                  <SelectValue placeholder={newMachineHat ? "Bölüm Seçin" : "Önce Hat Seçin"} />
-                              </SelectTrigger>
-                              <SelectContent>
-                                  {departmentsForNewMachine.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
-                              </SelectContent>
-                          </Select>
-                        </div>
-                        <div className="grid grid-cols-4 items-center gap-4">
-                          <Label htmlFor="capacity" className="text-right">
-                              Saatlik Kapasite
-                          </Label>
-                          <Input id="capacity" type="number" value={newMachineHourlyCapacity} onChange={(e) => setNewMachineHourlyCapacity(e.target.value)} placeholder="örn: 1000" className="col-span-3" />
-                        </div>
-                        <MetricDefinitionsEditor definitions={newMachineMetricDefs} setDefinitions={setNewMachineMetricDefs} />
-                    </div>
-                    <DialogFooter>
-                        <Button type="submit" onClick={handleSaveNewMachine}>Kaydet</Button>
-                    </DialogFooter>
-                    </DialogContent>
-                </Dialog>
+                <Button variant="outline" onClick={() => setAddCategoryDialogOpen(true)}>Yeni Kategori Ekle</Button>
+                <Button variant="outline" onClick={() => setAddHatDialogOpen(true)}>Yeni Hat Ekle</Button>
+                <Button variant="outline" onClick={() => setAddDepartmentDialogOpen(true)}>Yeni Bölüm Ekle</Button>
+                <Button onClick={() => setAddMachineDialogOpen(true)}>
+                    <PlusCircle className="h-4 w-4 mr-2" />
+                    Yeni Makine Ekle
+                </Button>
               </>
             )}
           </div>
@@ -822,6 +631,185 @@ export default function MachinesPage() {
         </Accordion>
       </div>
 
+      <Dialog open={isAddCategoryDialogOpen} onOpenChange={setAddCategoryDialogOpen}>
+          <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+              <DialogTitle>Yeni Kategori Ekle</DialogTitle>
+              <DialogDescription>
+              Yeni bir ana kategori ekleyin (örn: 9mm, 5.56mm).
+              </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+              <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="category-name" className="text-right">
+                  Kategori Adı
+              </Label>
+              <Input id="category-name" value={newCategoryName} onChange={(e) => setNewCategoryName(e.target.value)} placeholder="örn: 7.62mm" className="col-span-3" />
+              </div>
+          </div>
+          <DialogFooter>
+              <Button type="submit" onClick={handleSaveNewCategory}>Kaydet</Button>
+          </DialogFooter>
+          </DialogContent>
+      </Dialog>
+      <Dialog open={isAddHatDialogOpen} onOpenChange={setAddHatDialogOpen}>
+          <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+              <DialogTitle>Yeni Hat Ekle</DialogTitle>
+              <DialogDescription>
+              Mevcut bir kategorinin altına yeni bir üretim hattı ekleyin.
+              </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+              <div className="grid grid-cols-4 items-center gap-4">
+                  <Label htmlFor="hat-category" className="text-right">
+                      Kategori
+                  </Label>
+                  <Select value={newHatCategory} onValueChange={setNewHatCategoryForNewHat}>
+                      <SelectTrigger className="col-span-3">
+                          <SelectValue placeholder="Kategori Seçin" />
+                      </SelectTrigger>
+                      <SelectContent>
+                          {store.categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
+                      </SelectContent>
+                  </Select>
+              </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="hat-name" className="text-right">
+                  Hat Adı
+              </Label>
+              <Input id="hat-name" value={newHatName} onChange={(e) => setNewHatName(e.target.value)} placeholder="örn: Kovan Hattı" className="col-span-3" />
+              </div>
+          </div>
+          <DialogFooter>
+              <Button type="submit" onClick={handleSaveNewHat}>Kaydet</Button>
+          </DialogFooter>
+          </DialogContent>
+      </Dialog>
+      <Dialog open={isAddDepartmentDialogOpen} onOpenChange={setAddDepartmentDialogOpen}>
+          <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+              <DialogTitle>Yeni Bölüm Ekle</DialogTitle>
+              <DialogDescription>
+              Mevcut bir hattın altına yeni bir bölüm ekleyin.
+              </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+              <div className="grid grid-cols-4 items-center gap-4">
+                  <Label htmlFor="dept-category" className="text-right">
+                      Kategori
+                  </Label>
+                  <Select value={newDepartmentCategoryForNewDept} onValueChange={(v) => {
+                      setNewDepartmentCategoryForNewDept(v);
+                      setNewDepartmentHatForNewDept("");
+                  }}>
+                      <SelectTrigger className="col-span-3">
+                          <SelectValue placeholder="Kategori Seçin" />
+                      </SelectTrigger>
+                      <SelectContent>
+                          {store.categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
+                      </SelectContent>
+                  </Select>
+              </div>
+                <div className="grid grid-cols-4 items-center gap-4">
+                  <Label htmlFor="dept-hat" className="text-right">
+                      Hat
+                  </Label>
+                  <Select value={newDepartmentHat} onValueChange={setNewDepartmentHatForNewDept} disabled={!newDepartmentCategoryForNewDept}>
+                      <SelectTrigger className="col-span-3">
+                          <SelectValue placeholder={newDepartmentCategoryForNewDept ? "Hat Seçin" : "Önce Kategori Seçin"} />
+                      </SelectTrigger>
+                      <SelectContent>
+                          {hatsForNewDepartment.map(hat => <SelectItem key={hat.id} value={hat.name}>{hat.name}</SelectItem>)}
+                      </SelectContent>
+                  </Select>
+              </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="department-name" className="text-right">
+                  Bölüm Adı
+              </Label>
+              <Input id="department-name" value={newDepartmentName} onChange={(e) => setNewDepartmentName(e.target.value)} placeholder="örn: Kovan Pres" className="col-span-3" />
+              </div>
+          </div>
+          <DialogFooter>
+              <Button type="submit" onClick={handleSaveNewDepartment}>Kaydet</Button>
+          </DialogFooter>
+          </DialogContent>
+      </Dialog>
+      <Dialog open={isAddMachineDialogOpen} onOpenChange={setAddMachineDialogOpen}>
+          <DialogContent className="sm:max-w-xl">
+          <DialogHeader>
+              <DialogTitle>Yeni Makine Ekle</DialogTitle>
+              <DialogDescription>
+              Yeni makine bilgilerini buraya girin. Kaydet'e tıkladığınızda makine listeye eklenecektir.
+              </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+              <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="name" className="text-right">
+                  Makine Adı
+              </Label>
+              <Input id="name" value={newMachineName} onChange={(e) => setNewMachineName(e.target.value)} placeholder="örn: CUP 9MM" className="col-span-3" />
+              </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+                  <Label htmlFor="category" className="text-right">
+                  Kategori
+                  </Label>
+                  <Select value={newMachineCategory} onValueChange={(value) => {
+                      setNewMachineCategory(value);
+                      setNewMachineHat("");
+                      setNewMachineDepartment("");
+                  }}>
+                      <SelectTrigger className="col-span-3">
+                          <SelectValue placeholder="Kategori Seçin" />
+                      </SelectTrigger>
+                      <SelectContent>
+                          {store.categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
+                      </SelectContent>
+                  </Select>
+              </div>
+                <div className="grid grid-cols-4 items-center gap-4">
+                  <Label htmlFor="hat" className="text-right">
+                      Hat
+                  </Label>
+                  <Select value={newMachineHat} onValueChange={(value) => {
+                      setNewMachineHat(value);
+                      setNewMachineDepartment("");
+                  }} disabled={!newMachineCategory}>
+                      <SelectTrigger className="col-span-3">
+                          <SelectValue placeholder={newMachineCategory ? "Hat Seçin" : "Önce Kategori Seçin"} />
+                      </SelectTrigger>
+                      <SelectContent>
+                          {hatsForNewMachine.map(hat => <SelectItem key={hat.id} value={hat.name}>{hat.name}</SelectItem>)}
+                      </SelectContent>
+                  </Select>
+              </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="department" className="text-right">
+                    Bölüm
+                </Label>
+                <Select value={newMachineDepartment} onValueChange={setNewMachineDepartment} disabled={!newMachineHat}>
+                    <SelectTrigger className="col-span-3">
+                        <SelectValue placeholder={newMachineHat ? "Bölüm Seçin" : "Önce Hat Seçin"} />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {departmentsForNewMachine.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
+                    </SelectContent>
+                </Select>
+              </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="capacity" className="text-right">
+                    Saatlik Kapasite
+                </Label>
+                <Input id="capacity" type="number" value={newMachineHourlyCapacity} onChange={(e) => setNewMachineHourlyCapacity(e.target.value)} placeholder="örn: 1000" className="col-span-3" />
+              </div>
+              <MetricDefinitionsEditor definitions={newMachineMetricDefs} setDefinitions={setNewMachineMetricDefs} />
+          </div>
+          <DialogFooter>
+              <Button type="submit" onClick={handleSaveNewMachine}>Kaydet</Button>
+          </DialogFooter>
+          </DialogContent>
+      </Dialog>
       <Dialog open={isEditMachineDialogOpen} onOpenChange={setEditMachineDialogOpen}>
         <DialogContent className="sm:max-w-xl">
             <DialogHeader>

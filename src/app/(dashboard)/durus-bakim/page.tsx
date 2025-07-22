@@ -35,7 +35,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog"
 
 import { Label } from "@/components/ui/label"
@@ -158,50 +157,10 @@ export default function DurusBakimPage() {
             </p>
           </div>
           {canManage && (
-            <Dialog open={isCreateDialogOpen} onOpenChange={setCreateDialogOpen}>
-              <DialogTrigger asChild>
-                <Button>
-                    <PlusCircle className="h-4 w-4 mr-2" />
-                    Yeni Duruş Bildirimi
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="sm:max-w-[525px]">
-                <DialogHeader>
-                    <DialogTitle>Yeni Duruş Bildirimi</DialogTitle>
-                    <DialogDescription>
-                    Duruş yapılacak makineyi seçin ve açıklama girin.
-                    </DialogDescription>
-                </DialogHeader>
-                <div className="grid gap-4 py-4">
-                    <div className="grid grid-cols-4 items-center gap-4">
-                    <Label htmlFor="machine" className="text-right">
-                        Makine
-                    </Label>
-                    <Select value={newDowntimeMachine} onValueChange={setNewDowntimeMachine}>
-                        <SelectTrigger className="col-span-3">
-                            <SelectValue placeholder="Makine Seçin" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {machineNameList.map((machine) => (
-                                <SelectItem key={machine} value={machine}>
-                                    {machine}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                    </div>
-                    <div className="grid grid-cols-4 items-start gap-4">
-                    <Label htmlFor="description" className="text-right pt-2">
-                        Açıklama <span className="text-red-500">*</span>
-                    </Label>
-                    <Textarea id="description" value={newDowntimeDescription} onChange={(e) => setNewDowntimeDescription(e.target.value)} placeholder="Duruş veya bakımla ilgili detayları buraya yazın..." className="col-span-3" rows={4} />
-                    </div>
-                </div>
-                <DialogFooter>
-                    <Button type="submit" onClick={handleCreateDowntime}>Bildirimi Oluştur</Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
+            <Button onClick={() => setCreateDialogOpen(true)}>
+                <PlusCircle className="h-4 w-4 mr-2" />
+                Yeni Duruş Bildirimi
+            </Button>
           )}
         </div>
 
@@ -291,6 +250,45 @@ export default function DurusBakimPage() {
           </CardContent>
         </Card>
       </div>
+
+      <Dialog open={isCreateDialogOpen} onOpenChange={setCreateDialogOpen}>
+        <DialogContent className="sm:max-w-[525px]">
+          <DialogHeader>
+              <DialogTitle>Yeni Duruş Bildirimi</DialogTitle>
+              <DialogDescription>
+              Duruş yapılacak makineyi seçin ve açıklama girin.
+              </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+              <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="machine" className="text-right">
+                  Makine
+              </Label>
+              <Select value={newDowntimeMachine} onValueChange={setNewDowntimeMachine}>
+                  <SelectTrigger className="col-span-3">
+                      <SelectValue placeholder="Makine Seçin" />
+                  </SelectTrigger>
+                  <SelectContent>
+                      {machineNameList.map((machine) => (
+                          <SelectItem key={machine} value={machine}>
+                              {machine}
+                          </SelectItem>
+                      ))}
+                  </SelectContent>
+              </Select>
+              </div>
+              <div className="grid grid-cols-4 items-start gap-4">
+              <Label htmlFor="description" className="text-right pt-2">
+                  Açıklama <span className="text-red-500">*</span>
+              </Label>
+              <Textarea id="description" value={newDowntimeDescription} onChange={(e) => setNewDowntimeDescription(e.target.value)} placeholder="Duruş veya bakımla ilgili detayları buraya yazın..." className="col-span-3" rows={4} />
+              </div>
+          </div>
+          <DialogFooter>
+              <Button type="submit" onClick={handleCreateDowntime}>Bildirimi Oluştur</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

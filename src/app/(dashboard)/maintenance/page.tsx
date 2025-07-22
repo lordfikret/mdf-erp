@@ -35,7 +35,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog"
 
 import { Label } from "@/components/ui/label"
@@ -188,65 +187,10 @@ export default function MaintenancePage() {
             </p>
           </div>
           {canManage && (
-            <Dialog open={isCreateDialogOpen} onOpenChange={setCreateDialogOpen}>
-                <DialogTrigger asChild>
-                    <Button>
-                        <PlusCircle className="h-4 w-4 mr-2" />
-                        Yeni Arıza Bildirimi
-                    </Button>
-                </DialogTrigger>
-                <DialogContent className="sm:max-w-[525px]">
-                    <DialogHeader>
-                        <DialogTitle>Yeni Arıza Bildirimi</DialogTitle>
-                        <DialogDescription>
-                        Arızalı makineyi seçin ve sorunla ilgili detayları girin.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <div className="grid gap-4 py-4">
-                        <div className="grid grid-cols-4 items-center gap-4">
-                        <Label htmlFor="machine" className="text-right">
-                            Makine
-                        </Label>
-                        <Select value={newMalfunctionMachine} onValueChange={setNewMalfunctionMachine}>
-                            <SelectTrigger className="col-span-3">
-                                <SelectValue placeholder="Makine Seçin" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {machineNameList.map((machine) => (
-                                    <SelectItem key={machine} value={machine}>
-                                        {machine}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                        </div>
-                        <div className="grid grid-cols-4 items-center gap-4">
-                        <Label htmlFor="priority" className="text-right">
-                            Öncelik
-                        </Label>
-                        <Select value={newMalfunctionPriority} onValueChange={(value) => setNewMalfunctionPriority(value as Malfunction['priority'])}>
-                            <SelectTrigger className="col-span-3">
-                                <SelectValue placeholder="Öncelik Seviyesi Seçin" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="Düşük">Düşük</SelectItem>
-                                <SelectItem value="Orta">Orta</SelectItem>
-                                <SelectItem value="Yüksek">Yüksek</SelectItem>
-                            </SelectContent>
-                        </Select>
-                        </div>
-                        <div className="grid grid-cols-4 items-start gap-4">
-                        <Label htmlFor="description" className="text-right pt-2">
-                            Açıklama
-                        </Label>
-                        <Textarea id="description" value={newMalfunctionDescription} onChange={(e) => setNewMalfunctionDescription(e.target.value)} placeholder="Arıza ile ilgili detayları buraya yazın..." className="col-span-3" rows={4} />
-                        </div>
-                    </div>
-                    <DialogFooter>
-                        <Button type="submit" onClick={handleCreateMalfunction}>Bildirimi Oluştur</Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+            <Button onClick={() => setCreateDialogOpen(true)}>
+                <PlusCircle className="h-4 w-4 mr-2" />
+                Yeni Arıza Bildirimi
+            </Button>
           )}
         </div>
 
@@ -344,6 +288,59 @@ export default function MaintenancePage() {
         </Card>
       </div>
       
+      <Dialog open={isCreateDialogOpen} onOpenChange={setCreateDialogOpen}>
+        <DialogContent className="sm:max-w-[525px]">
+            <DialogHeader>
+                <DialogTitle>Yeni Arıza Bildirimi</DialogTitle>
+                <DialogDescription>
+                Arızalı makineyi seçin ve sorunla ilgili detayları girin.
+                </DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-4 py-4">
+                <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="machine" className="text-right">
+                    Makine
+                </Label>
+                <Select value={newMalfunctionMachine} onValueChange={setNewMalfunctionMachine}>
+                    <SelectTrigger className="col-span-3">
+                        <SelectValue placeholder="Makine Seçin" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {machineNameList.map((machine) => (
+                            <SelectItem key={machine} value={machine}>
+                                {machine}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+                </div>
+                <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="priority" className="text-right">
+                    Öncelik
+                </Label>
+                <Select value={newMalfunctionPriority} onValueChange={(value) => setNewMalfunctionPriority(value as Malfunction['priority'])}>
+                    <SelectTrigger className="col-span-3">
+                        <SelectValue placeholder="Öncelik Seviyesi Seçin" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="Düşük">Düşük</SelectItem>
+                        <SelectItem value="Orta">Orta</SelectItem>
+                        <SelectItem value="Yüksek">Yüksek</SelectItem>
+                    </SelectContent>
+                </Select>
+                </div>
+                <div className="grid grid-cols-4 items-start gap-4">
+                <Label htmlFor="description" className="text-right pt-2">
+                    Açıklama
+                </Label>
+                <Textarea id="description" value={newMalfunctionDescription} onChange={(e) => setNewMalfunctionDescription(e.target.value)} placeholder="Arıza ile ilgili detayları buraya yazın..." className="col-span-3" rows={4} />
+                </div>
+            </div>
+            <DialogFooter>
+                <Button type="submit" onClick={handleCreateMalfunction}>Bildirimi Oluştur</Button>
+            </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={isEditDialogOpen} onOpenChange={setEditDialogOpen}>
         <DialogContent className="sm:max-w-[525px]">
           <DialogHeader>

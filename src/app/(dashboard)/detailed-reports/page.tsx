@@ -933,7 +933,7 @@ export default function DetailedReportsPage() {
                                                 <DropdownMenuItem 
                                                   onSelect={() => handleDeleteClick(row.id)}
                                                   className="text-destructive focus:text-destructive-foreground">
-                                                    <Trash2 className="mr-2 h-4 w-4" />
+                                                  <Trash2 className="mr-2 h-4 w-4" />
                                                     Sil
                                                 </DropdownMenuItem>
                                               </DropdownMenuContent>
