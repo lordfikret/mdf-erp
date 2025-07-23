@@ -363,21 +363,19 @@ export default function SevkiyatPage() {
         toast({ title: "Başarılı", description: "Kayıt başarıyla güncellendi." })
     }
     
-    const handleDeleteClick = async (shipmentId: string) => {
-        setShipmentToDelete(shipmentId);
-        setIsAlertOpen(true);
-    };
+    const handleDeleteClick = (event: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
+      const shipmentId = event.currentTarget.dataset.shipmentId;
+      if (!shipmentId) return;
 
-    const handleConfirmDelete = async () => {
-        if (shipmentToDelete) {
-            await deleteCupShipment(shipmentToDelete);
-            toast({
-                title: "Başarılı",
-                description: "Sevkiyat kaydı başarıyla silindi.",
-            });
-        }
-        setIsAlertOpen(false);
-        setShipmentToDelete(null);
+      const performDelete = async () => {
+          await deleteCupShipment(shipmentId);
+          toast({
+              title: "Başarılı",
+              description: "Sevkiyat kaydı başarıyla silindi.",
+          });
+      };
+      
+      performDelete();
     };
 
     const getDialogTitle = () => {
@@ -633,7 +631,7 @@ export default function SevkiyatPage() {
                                         <TableCell className="text-right">
                                         <div className="flex items-center justify-end gap-2">
                                             {(showReviewActions || showManagerActions || isAdminOrManager) && (
-                                                <DropdownMenu>
+                                                <DropdownMenu modal={false}>
                                                     <DropdownMenuTrigger asChild>
                                                         <Button aria-haspopup="true" size="icon" variant="ghost" className="h-8 w-8">
                                                             <MoreHorizontal className="h-4 w-4" />
@@ -665,7 +663,11 @@ export default function SevkiyatPage() {
                                                         {isAdminOrManager && (
                                                             <>
                                                                 <DropdownMenuSeparator />
-                                                                <DropdownMenuItem onSelect={() => handleDeleteClick(shipment.id)} className="text-destructive">
+                                                                <DropdownMenuItem
+                                                                    className="text-destructive focus:text-destructive-foreground"
+                                                                    data-shipment-id={shipment.id}
+                                                                    onClick={handleDeleteClick}
+                                                                >
                                                                     <Trash2 className="mr-2 h-4 w-4" /> Sil
                                                                 </DropdownMenuItem>
                                                             </>
