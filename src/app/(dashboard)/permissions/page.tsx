@@ -367,7 +367,7 @@ export default function PermissionsPage() {
                               <TableCell>{user.lastLogin}</TableCell>
                                 <TableCell className="text-right">
                                 {canManageUsers && currentUser.id !== user.id && (
-                                    <DropdownMenu>
+                                    <DropdownMenu modal={false}>
                                     <DropdownMenuTrigger asChild>
                                         <Button variant="ghost" size="icon">
                                             <MoreHorizontal className="h-4 w-4" />
