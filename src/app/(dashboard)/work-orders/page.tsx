@@ -613,13 +613,13 @@ export default function WorkOrdersPage() {
                                     </DropdownMenuItem>
                                     {canManage && (
                                     <>
-                                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenEditDialog(order); }}>Düzenle</DropdownMenuItem>
+                                        <DropdownMenuItem onSelect={() => handleOpenEditDialog(order)}>Düzenle</DropdownMenuItem>
                                         <DropdownMenuItem onSelect={() => setOrderToPrint(order)}>
                                             <Printer className="mr-2 h-4 w-4" /> Yazdır
                                         </DropdownMenuItem>
                                         <DropdownMenuSeparator />
                                         {order.status !== 'Tamamlandı' ? (
-                                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenCloseOrderDialog(order); }}>
+                                        <DropdownMenuItem onSelect={() => handleOpenCloseOrderDialog(order)}>
                                             İş Emrini Kapat
                                         </DropdownMenuItem>
                                         ) : (
@@ -1247,3 +1247,6 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
 
 
 
+
+
+    

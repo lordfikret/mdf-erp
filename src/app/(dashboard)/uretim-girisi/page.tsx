@@ -126,11 +126,7 @@ export default function UretimGirisiPage() {
     const [editTimestamp, setEditTimestamp] = React.useState("");
     const [editWorkOrder, setEditWorkOrder] = React.useState<WorkOrder | null>(null);
     const [isSaving, setIsSaving] = React.useState(false);
-
-    // Delete state
-    const [isAlertOpen, setIsAlertOpen] = React.useState(false);
-    const [entryToDelete, setEntryToDelete] = React.useState<string | null>(null);
-
+    
     const canManage = hasPermission('manage_work_orders');
     
     // Initial data fetch
@@ -271,19 +267,11 @@ export default function UretimGirisiPage() {
     };
 
     const handleDeleteClick = async (entryId: string) => {
-        setEntryToDelete(entryId);
-        setIsAlertOpen(true);
-    }
-
-    const handleConfirmDelete = async () => {
-        if (!entryToDelete) return;
-        await deleteProductionEntry(entryToDelete);
+        await deleteProductionEntry(entryId);
         toast({
             title: "Silindi",
             description: "Üretim girişi başarıyla silindi.",
         });
-        setIsAlertOpen(false);
-        setEntryToDelete(null);
     }
     
     const handleSaveChanges = async () => {
@@ -512,7 +500,7 @@ export default function UretimGirisiPage() {
                                   <TableCell className="text-muted-foreground text-xs">{entry.timestamp}</TableCell>
                                   {canManage && (
                                       <TableCell className="text-right">
-                                        <DropdownMenu>
+                                        <DropdownMenu modal={false}>
                                             <DropdownMenuTrigger asChild>
                                                 <Button variant="ghost" size="icon" className="h-8 w-8">
                                                     <MoreHorizontal className="h-4 w-4" />
@@ -604,21 +592,8 @@ export default function UretimGirisiPage() {
             </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Bu üretim girişi kalıcı olarak silinecektir. Bu işlem geri alınamaz ve ilişkili iş emrindeki üretim adetlerini etkileyebilir.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>İptal</AlertDialogCancel>
-            <AlertDialogAction onClick={handleConfirmDelete}>Sil</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </>
   )
 }
+
+    
