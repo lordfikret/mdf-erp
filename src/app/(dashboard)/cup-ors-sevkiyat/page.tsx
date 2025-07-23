@@ -363,19 +363,21 @@ export default function SevkiyatPage() {
         toast({ title: "Başarılı", description: "Kayıt başarıyla güncellendi." })
     }
     
-    const handleDeleteClick = (event: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
-      const shipmentId = event.currentTarget.dataset.shipmentId;
-      if (!shipmentId) return;
+    const handleDeleteClick = (shipmentId: string) => {
+      setShipmentToDelete(shipmentId);
+      setIsAlertOpen(true);
+    };
 
-      const performDelete = async () => {
-          await deleteCupShipment(shipmentId);
+    const handleConfirmDelete = async () => {
+        if (shipmentToDelete) {
+          await deleteCupShipment(shipmentToDelete);
           toast({
               title: "Başarılı",
               description: "Sevkiyat kaydı başarıyla silindi.",
           });
-      };
-      
-      performDelete();
+          setShipmentToDelete(null);
+          setIsAlertOpen(false);
+        }
     };
 
     const getDialogTitle = () => {
@@ -642,20 +644,20 @@ export default function SevkiyatPage() {
                                                         <DropdownMenuLabel>İşlemler</DropdownMenuLabel>
                                                         {showReviewActions && (
                                                             <>
-                                                                <DropdownMenuItem onSelect={() => handleOpenReviewDialog(shipment, 'Onaylandı')}>
+                                                                <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenReviewDialog(shipment, 'Onaylandı')}}>
                                                                     Onayla
                                                                 </DropdownMenuItem>
-                                                                <DropdownMenuItem onSelect={() => handleOpenReviewDialog(shipment, 'Reddedildi')} className="text-destructive">
+                                                                <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenReviewDialog(shipment, 'Reddedildi')}} className="text-destructive">
                                                                     Reddet
                                                                 </DropdownMenuItem>
                                                             </>
                                                         )}
                                                         {showManagerActions && (
                                                             <>
-                                                                <DropdownMenuItem onSelect={() => handleOpenReviewDialog(shipment, 'Onaylandı')}>
+                                                                <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenReviewDialog(shipment, 'Onaylandı')}}>
                                                                     Şartlı Kabulü Onayla
                                                                 </DropdownMenuItem>
-                                                                <DropdownMenuItem onSelect={() => handleOpenReviewDialog(shipment, 'Reddedildi')} className="text-destructive">
+                                                                <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenReviewDialog(shipment, 'Reddedildi')}} className="text-destructive">
                                                                     Kesin Olarak Reddet
                                                                 </DropdownMenuItem>
                                                             </>
@@ -665,8 +667,7 @@ export default function SevkiyatPage() {
                                                                 <DropdownMenuSeparator />
                                                                 <DropdownMenuItem
                                                                     className="text-destructive focus:text-destructive-foreground"
-                                                                    data-shipment-id={shipment.id}
-                                                                    onClick={handleDeleteClick}
+                                                                    onSelect={(e) => { e.preventDefault(); handleDeleteClick(shipment.id)}}
                                                                 >
                                                                     <Trash2 className="mr-2 h-4 w-4" /> Sil
                                                                 </DropdownMenuItem>
