@@ -208,7 +208,7 @@ const MovingProducts = ({ length, width }: { length: number, width: number }) =>
         if (!instancedMeshRef.current) return;
         const time = state.clock.getElapsedTime();
         for (let i = 0; i < count; i++) {
-            const x = ((time * 0.5 + i * (length / count)) % length) - length / 2;
+            const x = ((time * 0.15 + i * (length / count)) % length) - length / 2;
             dummy.position.set(x, 0.1, (Math.random() - 0.5) * (width * 0.7));
             dummy.updateMatrix();
             instancedMeshRef.current.setMatrixAt(i, dummy.matrix);
@@ -260,7 +260,13 @@ export default function FactoryViewPage() {
         .filter(d => d.hat === hat.name)
         .sort((a, b) => a.sortOrder - b.sortOrder);
       
-      let deptOffsetX = - (sortedDepartments.length * 6) / 2;
+      const hatTotalWidth = sortedDepartments.reduce((total, dept) => {
+        const machinesInDept = machines.filter(m => m.department === dept.name);
+        return total + (machinesInDept.length * 4) + (machinesInDept.length > 0 ? 4 : 0);
+      }, 0) - 4; // Subtract last spacing
+
+      let deptOffsetX = -hatTotalWidth / 2;
+
       const departmentLayouts = sortedDepartments.map(dept => {
         const machinesInDept = machines.filter(m => m.department === dept.name);
         
@@ -277,10 +283,8 @@ export default function FactoryViewPage() {
             department: dept,
             position: [deptOffsetX + (machinesInDept.length * 4 - 4) / 2, 4.5, hatOffsetZ] as [number, number, number],
             machines: machineLayouts,
-            startPos: new THREE.Vector3(deptOffsetX, 0.2, hatOffsetZ - 2),
-            endPos: new THREE.Vector3(deptOffsetX + (machinesInDept.length * 4), 0.2, hatOffsetZ - 2)
         };
-        deptOffsetX += machinesInDept.length * 4 + 4;
+        deptOffsetX += machinesInDept.length * 4 + 4; // Add spacing for next department
         return deptLayout;
       });
 
@@ -288,8 +292,6 @@ export default function FactoryViewPage() {
           hat,
           position: [0, 6, hatOffsetZ] as [number, number, number],
           departments: departmentLayouts,
-          width: deptOffsetX + (sortedDepartments.length * 6) / 2,
-          z: hatOffsetZ,
       };
       
       hatOffsetZ += hatSpacing;
@@ -300,7 +302,7 @@ export default function FactoryViewPage() {
 
   if (!allDataLoaded) {
     return (
-        <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
+        <div className="flex h-[calc(100vh-120px)] w-full items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin" />
             <p className="ml-2">Fabrika verileri yükleniyor...</p>
         </div>
