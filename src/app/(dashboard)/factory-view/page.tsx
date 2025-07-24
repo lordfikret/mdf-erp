@@ -23,17 +23,9 @@ const MachinePress = ({ position }: { position: [number, number, number] }) => (
 );
 
 const MachineComponent = ({ machine, workOrder, position }: { machine: Machine; workOrder: WorkOrder | undefined; position: [number, number, number] }) => {
-  const [hovered, setHover] = React.useState(false);
   const ref = React.useRef<THREE.Group>(null!);
 
   const color = machine.status === 'Aktif' ? '#22c55e' : '#ef4444'; // green, red
-
-  useFrame((state, delta) => {
-    if (ref.current) {
-        const scale = hovered ? 1.05 : 1;
-        ref.current.scale.lerp(new THREE.Vector3(scale, scale, scale), 0.1);
-    }
-  });
   
   const totalProduction = workOrder ? (workOrder.producedByDepartment?.[machine.department] || 0) : 0;
   
@@ -41,8 +33,6 @@ const MachineComponent = ({ machine, workOrder, position }: { machine: Machine; 
     <group 
         position={position} 
         ref={ref}
-        onPointerOver={(e) => { e.stopPropagation(); setHover(true); }}
-        onPointerOut={() => setHover(false)}
     >
         {/* Base of the machine */}
         <mesh position={[0, 0.1, 0]}>
@@ -57,53 +47,49 @@ const MachineComponent = ({ machine, workOrder, position }: { machine: Machine; 
         <MachinePress position={[0, 2.5, 0]} />
 
         {/* Info Billboard */}
-        <Billboard position={[0, 3.5, 0]}>
+        <Billboard position={[0, 3.8, 0]}>
+            <Plane args={[3, 1.5]} material-color="#1e293b" material-opacity={0.8} material-transparent />
             <Text
+                position={[0, 0.5, 0.01]}
                 fontSize={0.25}
                 color="white"
                 anchorX="center"
-                outlineWidth={0.02}
+                outlineWidth={0.01}
                 outlineColor="#000"
             >
                 {machine.name}
             </Text>
-            <group position={[0, -0.6, 0]}>
-                <mesh>
-                    <planeGeometry args={[2, 0.8]} />
-                    <meshBasicMaterial color="#27272a" transparent opacity={0.7} />
-                </mesh>
-                <Text
-                    position={[0, 0.25, 0.01]}
-                    fontSize={0.15}
-                    color="white"
-                    anchorX="center"
-                    anchorY="top"
-                >
-                    {workOrder?.id_custom || "İş Emri Yok"}
-                </Text>
-                <Text
-                    position={[0, -0.1, 0.01]}
-                    fontSize={0.2}
-                    color="#38bdf8" // sky-400
-                    anchorX="center"
-                    anchorY="middle"
-                >
-                    {totalProduction.toLocaleString()} adet
-                </Text>
-            </group>
+             <Text
+                position={[0, 0.1, 0.01]}
+                fontSize={0.18}
+                color="#e2e8f0" // slate-200
+                anchorX="center"
+                anchorY="top"
+            >
+                {workOrder?.id_custom || "İş Emri Yok"}
+            </Text>
+            <Text
+                position={[0, -0.3, 0.01]}
+                fontSize={0.25}
+                color="#38bdf8" // sky-400
+                anchorX="center"
+                anchorY="middle"
+            >
+                {totalProduction.toLocaleString()} adet
+            </Text>
         </Billboard>
     </group>
   )
 }
 
-function HumanFigure({ path }: { path: THREE.Vector3[] }) {
+function HumanFigure({ path, speed }: { path: THREE.Vector3[], speed: number }) {
     const ref = React.useRef<THREE.Group>(null!);
     const time = React.useRef(Math.random() * 100);
 
     const curve = React.useMemo(() => new THREE.CatmullRomCurve3(path, true), [path]);
 
     useFrame((state, delta) => {
-        time.current += delta * 0.1; // Adjust speed here
+        time.current += delta * speed;
         const t = time.current % 1;
         const position = curve.getPointAt(t);
         const tangent = curve.getTangentAt(t).normalize();
@@ -116,14 +102,54 @@ function HumanFigure({ path }: { path: THREE.Vector3[] }) {
     });
 
     return (
-        <group ref={ref}>
-            <mesh>
+        <group ref={ref} scale={[0.8, 0.8, 0.8]}>
+            <mesh position={[0, 0.85, 0]}>
                 <boxGeometry args={[0.4, 1.7, 0.3]} />
                 <meshStandardMaterial color="#64748b" /> 
             </mesh>
         </group>
     );
 }
+
+function Forklift({ path, speed, color }: { path: THREE.Vector3[], speed: number, color: string }) {
+    const ref = React.useRef<THREE.Group>(null!);
+    const time = React.useRef(Math.random() * 100);
+    const curve = React.useMemo(() => new THREE.CatmullRomCurve3(path, true), [path]);
+
+    useFrame((state, delta) => {
+        time.current += delta * speed;
+        const t = time.current % 1;
+        const position = curve.getPointAt(t);
+        const tangent = curve.getTangentAt(t).normalize();
+        
+        if (ref.current) {
+            ref.current.position.copy(position);
+            const lookAtPosition = position.clone().add(tangent);
+            ref.current.lookAt(lookAtPosition);
+        }
+    });
+    
+    return (
+        <group ref={ref}>
+            {/* Body */}
+            <mesh position={[0, 0.5, 0]}>
+                <boxGeometry args={[1, 1, 1.5]} />
+                <meshStandardMaterial color={color} />
+            </mesh>
+            {/* Cabin */}
+            <mesh position={[0, 1.25, -0.25]}>
+                <boxGeometry args={[0.8, 0.5, 0.8]} />
+                <meshStandardMaterial color="#a1a1aa" transparent opacity={0.5} />
+            </mesh>
+             {/* Forks */}
+            <mesh position={[0, 0.25, 1.25]}>
+                <boxGeometry args={[0.6, 0.1, 1]} />
+                <meshStandardMaterial color="#475569" />
+            </mesh>
+        </group>
+    )
+}
+
 
 export default function FactoryViewPage() {
   const { 
@@ -205,18 +231,26 @@ export default function FactoryViewPage() {
   }
 
   const humanPaths = [
-      [new THREE.Vector3(-20, 0, 5), new THREE.Vector3(20, 0, 5), new THREE.Vector3(20, 0, 20), new THREE.Vector3(-20, 0, 20)],
-      [new THREE.Vector3(-15, 0, 2), new THREE.Vector3(15, 0, 2), new THREE.Vector3(15, 0, 18), new THREE.Vector3(-15, 0, 18)],
+      [new THREE.Vector3(-20, 0, 5), new THREE.Vector3(20, 0, 5), new THREE.Vector3(20, 0, 8), new THREE.Vector3(-20, 0, 8)],
+      [new THREE.Vector3(-18, 0, 20), new THREE.Vector3(18, 0, 20), new THREE.Vector3(18, 0, 23), new THREE.Vector3(-18, 0, 23)],
+      [new THREE.Vector3(-22, 0, 35), new THREE.Vector3(22, 0, 35), new THREE.Vector3(22, 0, 38), new THREE.Vector3(-22, 0, 38)],
+      [new THREE.Vector3(25, 0, 0), new THREE.Vector3(25, 0, 40)],
+      [new THREE.Vector3(-25, 0, 40), new THREE.Vector3(-25, 0, 0)],
+  ];
+  
+  const forkliftPaths = [
+      [new THREE.Vector3(30, 0, 0), new THREE.Vector3(30, 0, 45), new THREE.Vector3(-30, 0, 45), new THREE.Vector3(-30, 0, 0)],
+      [new THREE.Vector3(0, 0, -5), new THREE.Vector3(35, 0, -5), new THREE.Vector3(35, 0, 50), new THREE.Vector3(0, 0, 50)],
   ];
 
   return (
     <div className="h-[calc(100vh-120px)] w-full rounded-lg border bg-slate-800">
-      <Canvas camera={{ position: [0, 25, 40], fov: 50 }}>
-        <ambientLight intensity={1.2} />
-        <directionalLight position={[10, 20, 5]} intensity={1.5} castShadow />
-        <directionalLight position={[-10, 20, -5]} intensity={0.8} />
+      <Canvas camera={{ position: [0, 25, 45], fov: 55 }} shadows>
+        <ambientLight intensity={1.5} />
+        <directionalLight position={[10, 20, 5]} intensity={2} castShadow shadow-mapSize={[2048, 2048]} />
+        <directionalLight position={[-10, 20, -5]} intensity={1} />
         
-        <Plane args={[100, 100]} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, 0]}>
+        <Plane args={[100, 100]} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, 0]} receiveShadow>
             <meshStandardMaterial color="#334155" />
         </Plane>
         
@@ -259,10 +293,18 @@ export default function FactoryViewPage() {
             </React.Fragment>
         ))}
 
-        <HumanFigure path={humanPaths[0]}/>
-        <HumanFigure path={humanPaths[1]}/>
+        {/* Generate People */}
+        {Array.from({ length: 25 }).map((_, i) => (
+            <HumanFigure key={`human-${i}`} path={humanPaths[i % humanPaths.length]} speed={0.05 + Math.random() * 0.05} />
+        ))}
+        
+        {/* Generate Forklifts */}
+        <Forklift path={forkliftPaths[0]} speed={0.03} color="#f59e0b" />
+        <Forklift path={forkliftPaths[1]} speed={0.04} color="#ef4444" />
 
       </Canvas>
     </div>
   )
 }
+
+    
