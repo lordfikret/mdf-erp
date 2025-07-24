@@ -3,82 +3,107 @@
 
 import * as React from "react"
 import { Canvas, useFrame } from "@react-three/fiber"
-import { OrbitControls, Box, Text, Plane, Billboard } from "@react-three/drei"
-import { useStore, type Machine, type WorkOrder, type Department, type Hat, type Category } from "@/lib/store"
+import { Text, Billboard, Plane } from "@react-three/drei"
+import { useStore, type Machine, type WorkOrder } from "@/lib/store"
 import { Loader2 } from "lucide-react"
 import * as THREE from 'three';
 
+const MachineBody = ({ position, color }: { position: [number, number, number], color: string }) => (
+    <mesh position={position}>
+        <boxGeometry args={[1.5, 2, 2.5]} />
+        <meshStandardMaterial color={color} metalness={0.6} roughness={0.4} />
+    </mesh>
+);
+
+const MachinePress = ({ position }: { position: [number, number, number] }) => (
+    <mesh position={position}>
+        <cylinderGeometry args={[0.2, 0.2, 1, 32]} />
+        <meshStandardMaterial color="#64748b" metalness={0.8} roughness={0.2} />
+    </mesh>
+);
+
 const MachineComponent = ({ machine, workOrder, position }: { machine: Machine; workOrder: WorkOrder | undefined; position: [number, number, number] }) => {
-  const [hovered, setHover] = React.useState(false)
-  const ref = React.useRef<THREE.Mesh>(null!);
+  const [hovered, setHover] = React.useState(false);
+  const ref = React.useRef<THREE.Group>(null!);
 
   const color = machine.status === 'Aktif' ? '#22c55e' : '#ef4444'; // green, red
 
   useFrame((state, delta) => {
     if (ref.current) {
-        ref.current.scale.x = THREE.MathUtils.lerp(ref.current.scale.x, hovered ? 1.1 : 1, 0.1);
-        ref.current.scale.y = THREE.MathUtils.lerp(ref.current.scale.y, hovered ? 1.1 : 1, 0.1);
-        ref.current.scale.z = THREE.MathUtils.lerp(ref.current.scale.z, hovered ? 1.1 : 1, 0.1);
+        const scale = hovered ? 1.05 : 1;
+        ref.current.scale.lerp(new THREE.Vector3(scale, scale, scale), 0.1);
     }
   });
   
   const totalProduction = workOrder ? (workOrder.producedByDepartment?.[machine.department] || 0) : 0;
   
   return (
-    <group position={position}>
-      <Box
+    <group 
+        position={position} 
         ref={ref}
-        args={[2, 2, 3]}
         onPointerOver={(e) => { e.stopPropagation(); setHover(true); }}
         onPointerOut={() => setHover(false)}
-      >
-        <meshStandardMaterial color={color} roughness={0.5} metalness={0.5} />
-      </Box>
-       <Billboard>
-        <Text
-            position={[0, 1.8, 0]}
-            fontSize={0.25}
-            color="white"
-            anchorX="center"
-          >
-            {machine.name}
-          </Text>
-         <group>
-            <Box args={[1.8, 0.8, 0.1]} position={[0, 2.7, 0]}>
-                <meshStandardMaterial color="#333" />
-            </Box>
+    >
+        {/* Base of the machine */}
+        <mesh position={[0, 0.1, 0]}>
+            <boxGeometry args={[2, 0.2, 3]} />
+            <meshStandardMaterial color="#475569" />
+        </mesh>
+
+        {/* Main body */}
+        <MachineBody position={[0, 1.1, 0]} color={color} />
+        
+        {/* Press mechanism */}
+        <MachinePress position={[0, 2.5, 0]} />
+
+        {/* Info Billboard */}
+        <Billboard position={[0, 3.5, 0]}>
             <Text
-              position={[0, 2.9, 0.1]}
-              fontSize={0.15}
-              color="white"
-              anchorX="center"
-              anchorY="top"
+                fontSize={0.25}
+                color="white"
+                anchorX="center"
+                outlineWidth={0.02}
+                outlineColor="#000"
             >
-              {workOrder?.id_custom || "İş Emri Yok"}
+                {machine.name}
             </Text>
-             <Text
-              position={[0, 2.6, 0.1]}
-              fontSize={0.2}
-              color="#0ea5e9" // blue
-              anchorX="center"
-              anchorY="middle"
-            >
-              {totalProduction.toLocaleString()} adet
-            </Text>
-        </group>
-      </Billboard>
+            <group position={[0, -0.6, 0]}>
+                <mesh>
+                    <planeGeometry args={[2, 0.8]} />
+                    <meshBasicMaterial color="#27272a" transparent opacity={0.7} />
+                </mesh>
+                <Text
+                    position={[0, 0.25, 0.01]}
+                    fontSize={0.15}
+                    color="white"
+                    anchorX="center"
+                    anchorY="top"
+                >
+                    {workOrder?.id_custom || "İş Emri Yok"}
+                </Text>
+                <Text
+                    position={[0, -0.1, 0.01]}
+                    fontSize={0.2}
+                    color="#38bdf8" // sky-400
+                    anchorX="center"
+                    anchorY="middle"
+                >
+                    {totalProduction.toLocaleString()} adet
+                </Text>
+            </group>
+        </Billboard>
     </group>
   )
 }
 
-function HumanFigure({ initialPosition, path }: { initialPosition: [number, number, number], path: THREE.Vector3[] }) {
+function HumanFigure({ path }: { path: THREE.Vector3[] }) {
     const ref = React.useRef<THREE.Group>(null!);
     const time = React.useRef(Math.random() * 100);
 
     const curve = React.useMemo(() => new THREE.CatmullRomCurve3(path, true), [path]);
 
     useFrame((state, delta) => {
-        time.current += delta * 0.05; // Adjust speed here
+        time.current += delta * 0.1; // Adjust speed here
         const t = time.current % 1;
         const position = curve.getPointAt(t);
         const tangent = curve.getTangentAt(t).normalize();
@@ -91,10 +116,11 @@ function HumanFigure({ initialPosition, path }: { initialPosition: [number, numb
     });
 
     return (
-        <group ref={ref} position={initialPosition}>
-            <Box args={[0.4, 1.7, 0.3]}>
+        <group ref={ref}>
+            <mesh>
+                <boxGeometry args={[0.4, 1.7, 0.3]} />
                 <meshStandardMaterial color="#64748b" /> 
-            </Box>
+            </mesh>
         </group>
     );
 }
@@ -103,14 +129,12 @@ export default function FactoryViewPage() {
   const { 
       machines, 
       departments, 
-      hats, 
-      categories,
+      hats,
       workOrders,
       dataLoaded, 
       fetchMachines,
       fetchDepartments,
       fetchHats,
-      fetchCategories,
       fetchWorkOrders,
   } = useStore();
 
@@ -118,11 +142,10 @@ export default function FactoryViewPage() {
     fetchMachines();
     fetchDepartments();
     fetchHats();
-    fetchCategories();
     fetchWorkOrders();
-  }, [fetchMachines, fetchDepartments, fetchHats, fetchCategories, fetchWorkOrders]);
+  }, [fetchMachines, fetchDepartments, fetchHats, fetchWorkOrders]);
 
-  const allDataLoaded = dataLoaded.machines && dataLoaded.departments && dataLoaded.hats && dataLoaded.categories && dataLoaded.workOrders;
+  const allDataLoaded = dataLoaded.machines && dataLoaded.departments && dataLoaded.hats && dataLoaded.workOrders;
 
   const layout = React.useMemo(() => {
     if (!allDataLoaded) return [];
@@ -146,13 +169,13 @@ export default function FactoryViewPage() {
             return {
                 machine,
                 workOrder: activeWorkOrder,
-                position: [deptOffsetX + machineIndex * 4, 1, hatOffsetZ] as [number, number, number]
+                position: [deptOffsetX + machineIndex * 4, 0, hatOffsetZ] as [number, number, number]
             }
         });
 
         const deptLayout = {
             department: dept,
-            position: [deptOffsetX + (machinesInDept.length * 4 - 4) / 2, 4, hatOffsetZ] as [number, number, number],
+            position: [deptOffsetX + (machinesInDept.length * 4 - 4) / 2, 4.5, hatOffsetZ] as [number, number, number],
             machines: machineLayouts,
         };
         deptOffsetX += machinesInDept.length * 4 + 4;
@@ -187,24 +210,26 @@ export default function FactoryViewPage() {
   ];
 
   return (
-    <div className="h-[calc(100vh-120px)] w-full rounded-lg border">
-      <Canvas camera={{ position: [0, 20, 35], fov: 50 }}>
-        <ambientLight intensity={1.5} />
-        <directionalLight position={[10, 20, 5]} intensity={1} castShadow />
-        <directionalLight position={[-10, 20, -5]} intensity={0.5} />
+    <div className="h-[calc(100vh-120px)] w-full rounded-lg border bg-slate-800">
+      <Canvas camera={{ position: [0, 25, 40], fov: 50 }}>
+        <ambientLight intensity={1.2} />
+        <directionalLight position={[10, 20, 5]} intensity={1.5} castShadow />
+        <directionalLight position={[-10, 20, -5]} intensity={0.8} />
         
         <Plane args={[100, 100]} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, 0]}>
-            <meshStandardMaterial color="#444" />
+            <meshStandardMaterial color="#334155" />
         </Plane>
         
         {layout.map((hatLayout) => (
             <React.Fragment key={hatLayout.hat.id}>
                 <Text
-                    position={hatLayout.position}
+                    position={[hatLayout.position[0], 6, hatLayout.position[2] + 4]}
                     fontSize={1.2}
-                    color="#fff"
+                    color="#94a3b8"
                     anchorX="center"
                     rotation={[-Math.PI / 2, 0, 0]}
+                    outlineWidth={0.05}
+                    outlineColor="#1e293b"
                 >
                     {hatLayout.hat.name.toUpperCase()}
                 </Text>
@@ -213,9 +238,11 @@ export default function FactoryViewPage() {
                          <Text
                             position={deptLayout.position}
                             fontSize={0.6}
-                            color="#94a3b8" // slate-400
+                            color="#e2e8f0" // slate-200
                             anchorX="center"
                             anchorY="middle"
+                            outlineWidth={0.03}
+                            outlineColor="#1e293b"
                         >
                             {deptLayout.department.name}
                         </Text>
@@ -232,15 +259,9 @@ export default function FactoryViewPage() {
             </React.Fragment>
         ))}
 
-        <HumanFigure initialPosition={[-20, 0, 5]} path={humanPaths[0]}/>
-        <HumanFigure initialPosition={[15, 0, 18]} path={humanPaths[1]}/>
+        <HumanFigure path={humanPaths[0]}/>
+        <HumanFigure path={humanPaths[1]}/>
 
-        <OrbitControls 
-            target={[0, 0, 15]}
-            maxPolarAngle={Math.PI / 2 - 0.1} // Prevent looking from below
-            minDistance={10}
-            maxDistance={80}
-        />
       </Canvas>
     </div>
   )
