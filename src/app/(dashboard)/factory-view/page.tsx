@@ -19,55 +19,32 @@ export default function FactoryViewPage() {
   const { machines, departments, hats, categories, dataLoaded } = useStore()
 
   const groupedLayout = React.useMemo(() => {
-    const layout: Record<string, {
-      id: string;
-      departments: Record<string, {
-        id: string;
-        machines: typeof machines;
-      }>
-    }> = {};
+    // 1. Sort all items based on their sortOrder
+    const sortedCategories = [...categories].sort((a, b) => a.sortOrder - b.sortOrder);
+    const sortedHats = [...hats].sort((a, b) => a.sortOrder - b.sortOrder);
+    const sortedDepartments = [...departments].sort((a, b) => a.sortOrder - b.sortOrder);
+    const sortedMachines = [...machines].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
 
-    hats.forEach(hat => {
-      layout[hat.name] = {
-        id: hat.id,
-        departments: {}
-      };
-    });
-
-    departments.forEach(department => {
-      if (layout[department.hat]) {
-        layout[department.hat].departments[department.name] = {
-          id: department.id,
-          machines: []
-        };
-      }
-    });
-
-    machines.forEach(machine => {
-      const dept = departments.find(d => d.name === machine.department);
-      if (dept && layout[dept.hat]?.departments[dept.name]) {
-        layout[dept.hat].departments[dept.name].machines.push(machine);
-      }
-    });
-    
-    // Sort departments within each hat by sortOrder
-    Object.values(layout).forEach(hatData => {
-        const sortedDepartments: typeof hatData.departments = {};
-        const deptsToSort = Object.entries(hatData.departments).map(([name, data]) => {
-            const originalDept = departments.find(d => d.id === data.id);
-            return { name, data, sortOrder: originalDept?.sortOrder || 99 };
+    // 2. Build the layout in a structured way, respecting the new sort order.
+    const layout = sortedCategories.map(category => {
+      const hatsInCategory = sortedHats
+        .filter(hat => hat.category === category.name)
+        .map(hat => {
+          const departmentsInHat = sortedDepartments
+            .filter(department => department.hat === hat.name)
+            .map(department => {
+              const machinesInDepartment = sortedMachines.filter(
+                machine => machine.department === department.name
+              );
+              return { ...department, machines: machinesInDepartment };
+            });
+          return { ...hat, departments: departmentsInHat };
         });
-
-        deptsToSort.sort((a, b) => a.sortOrder - b.sortOrder);
-        
-        deptsToSort.forEach(({ name, data }) => {
-            sortedDepartments[name] = data;
-        });
-        hatData.departments = sortedDepartments;
+      return { ...category, hats: hatsInCategory };
     });
 
     return layout;
-  }, [machines, departments, hats]);
+  }, [machines, departments, hats, categories]);
   
   const allDataLoaded = dataLoaded.machines && dataLoaded.departments && dataLoaded.hats && dataLoaded.categories;
 
@@ -89,43 +66,56 @@ export default function FactoryViewPage() {
       </div>
 
       <div className="space-y-8">
-        {Object.entries(groupedLayout).length > 0 ? Object.entries(groupedLayout).map(([hatName, hatData]) => (
-          <Card key={hatData.id}>
-            <CardHeader>
-              <CardTitle className="text-2xl">{hatName} Hattı</CardTitle>
-            </CardHeader>
-            <CardContent className="flex gap-6 overflow-x-auto pb-4">
-              {Object.entries(hatData.departments).map(([departmentName, departmentData]) => (
-                <div key={departmentData.id} className="p-4 border rounded-lg min-w-[300px] md:min-w-[400px]">
-                  <h3 className="text-lg font-semibold mb-4 border-b pb-2">{departmentName}</h3>
-                  {departmentData.machines.length > 0 ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      {departmentData.machines.map(machine => (
-                        <div key={machine.id} className="flex flex-col items-center gap-2 p-2 border rounded-md shadow-sm bg-muted/20">
-                          <Image
-                            src="https://placehold.co/150x150.png"
-                            data-ai-hint="industrial machine"
-                            alt={machine.name}
-                            width={150}
-                            height={150}
-                            className="rounded-md object-cover"
-                          />
-                          <div className="text-center">
-                            <p className="font-semibold text-sm">{machine.name}</p>
-                            <Badge variant={machine.status === 'Aktif' ? 'default' : 'destructive'} className={cn({'bg-green-600': machine.status === 'Aktif'})}>
-                              {machine.status}
-                            </Badge>
-                          </div>
+        {groupedLayout.length > 0 ? groupedLayout.map(category => (
+          <div key={category.id}>
+             <h2 className="text-2xl font-semibold mb-4 border-b pb-2">{category.name}</h2>
+             <div className="space-y-6">
+              {category.hats.map(hat => (
+                 <Card key={hat.id}>
+                    <CardHeader>
+                      <CardTitle className="text-xl">{hat.name} Hattı</CardTitle>
+                    </CardHeader>
+                    <CardContent className="flex gap-6 overflow-x-auto pb-4">
+                      {hat.departments.map(department => (
+                        <div key={department.id} className="p-4 border rounded-lg min-w-[300px] md:min-w-[400px] bg-muted/20">
+                          <h3 className="text-lg font-semibold mb-4 border-b pb-2">{department.name}</h3>
+                          {department.machines.length > 0 ? (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                              {department.machines.map(machine => (
+                                <div key={machine.id} className="flex flex-col items-center gap-2 p-2 border rounded-md shadow-sm bg-background">
+                                  <Image
+                                    src="https://placehold.co/150x150.png"
+                                    data-ai-hint="industrial machine"
+                                    alt={machine.name}
+                                    width={150}
+                                    height={150}
+                                    className="rounded-md object-cover"
+                                  />
+                                  <div className="text-center">
+                                    <p className="font-semibold text-sm">{machine.name}</p>
+                                    <Badge variant={machine.status === 'Aktif' ? 'default' : 'destructive'} className={cn({'bg-green-600': machine.status === 'Aktif'})}>
+                                      {machine.status}
+                                    </Badge>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="text-sm text-muted-foreground text-center py-4">Bu bölümde makine bulunmuyor.</p>
+                          )}
                         </div>
                       ))}
-                    </div>
-                  ) : (
-                    <p className="text-sm text-muted-foreground text-center py-4">Bu bölümde makine bulunmuyor.</p>
-                  )}
-                </div>
+                      {hat.departments.length === 0 && (
+                          <p className="text-sm text-muted-foreground text-center py-4 px-6">Bu hatta bölüm bulunmuyor.</p>
+                      )}
+                    </CardContent>
+                  </Card>
               ))}
-            </CardContent>
-          </Card>
+              {category.hats.length === 0 && (
+                 <p className="text-sm text-muted-foreground text-center py-4">Bu kategoride hat bulunmuyor.</p>
+              )}
+             </div>
+          </div>
         )) : (
             <div className="flex flex-col items-center justify-center rounded-lg border border-dashed p-12 text-center">
                 <h3 className="mt-4 text-lg font-semibold">Görselleştirilecek Veri Yok</h3>
