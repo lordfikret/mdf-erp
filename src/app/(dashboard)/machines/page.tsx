@@ -121,51 +121,105 @@ export default function MachinesPage() {
   const store = useStore();
   const { toast } = useToast();
   
-  // Local state for department ordering
+  // Local state for ordering
+  const [orderedCategories, setOrderedCategories] = React.useState<Category[]>([]);
+  const [orderedHats, setOrderedHats] = React.useState<Record<string, Hat[]>>({});
   const [orderedDepartments, setOrderedDepartments] = React.useState<Record<string, Department[]>>({});
-  const [hasOrderChanged, setHasOrderChanged] = React.useState<Record<string, boolean>>({});
-  
-  // When departments from store change, update the local ordered state
+  const [orderedMachines, setOrderedMachines] = React.useState<Record<string, Machine[]>>({});
+
+  const [hasCategoryOrderChanged, setHasCategoryOrderChanged] = React.useState(false);
+  const [hasHatOrderChanged, setHasHatOrderChanged] = React.useState<Record<string, boolean>>({});
+  const [hasDepartmentOrderChanged, setHasDepartmentOrderChanged] = React.useState<Record<string, boolean>>({});
+  const [hasMachineOrderChanged, setHasMachineOrderChanged] = React.useState<Record<string, boolean>>({});
+
   React.useEffect(() => {
+    if (store.categories.length > 0) setOrderedCategories(store.categories.sort((a,b) => a.sortOrder - b.sortOrder));
+    if (store.hats.length > 0) {
+        const grouped = store.categories.reduce((acc, cat) => {
+            acc[cat.name] = store.hats.filter(h => h.category === cat.name).sort((a,b) => a.sortOrder - b.sortOrder);
+            return acc;
+        }, {} as Record<string, Hat[]>);
+        setOrderedHats(grouped);
+    }
     if (store.departments.length > 0) {
-      const groupedByHat: Record<string, Department[]> = store.hats.reduce((acc, hat) => {
-        acc[hat.name] = store.departments
-          .filter(dep => dep.hat === hat.name)
-          .sort((a, b) => a.sortOrder - b.sortOrder);
+      const grouped = store.hats.reduce((acc, hat) => {
+        acc[hat.name] = store.departments.filter(d => d.hat === hat.name).sort((a,b) => a.sortOrder - b.sortOrder);
         return acc;
       }, {} as Record<string, Department[]>);
-      setOrderedDepartments(groupedByHat);
+      setOrderedDepartments(grouped);
     }
-  }, [store.departments, store.hats]);
+    if (store.machines.length > 0) {
+        const grouped = store.departments.reduce((acc, dept) => {
+            acc[dept.name] = store.machines.filter(m => m.department === dept.name).sort((a,b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+            return acc;
+        }, {} as Record<string, Machine[]>);
+        setOrderedMachines(grouped);
+    }
+  }, [store.categories, store.hats, store.departments, store.machines]);
 
-  const handleMoveDepartment = (hatName: string, index: number, direction: 'up' | 'down') => {
-    setOrderedDepartments(prev => {
-      const newDepartments = [...(prev[hatName] || [])];
-      const newIndex = direction === 'up' ? index - 1 : index + 1;
-
-      if (newIndex < 0 || newIndex >= newDepartments.length) {
-        return prev; // Invalid move
-      }
-
-      // Swap elements
-      [newDepartments[index], newDepartments[newIndex]] = [newDepartments[newIndex], newDepartments[index]];
-
-      setHasOrderChanged(prevChanged => ({ ...prevChanged, [hatName]: true }));
-      
-      return { ...prev, [hatName]: newDepartments };
-    });
+  const handleMoveItem = (
+      list: any[], 
+      setList: (newList: any[]) => void, 
+      index: number, 
+      direction: 'up' | 'down', 
+      setChanged: (val: boolean) => void
+    ) => {
+    const newList = [...list];
+    const newIndex = direction === 'up' ? index - 1 : index + 1;
+    if (newIndex < 0 || newIndex >= newList.length) return;
+    [newList[index], newList[newIndex]] = [newList[newIndex], newList[index]];
+    setList(newList);
+    setChanged(true);
   };
+  
+  const handleMoveGroupedItem = (
+    groupedList: Record<string, any[]>,
+    setGroupedList: (newGroupedList: Record<string, any[]>) => void,
+    groupKey: string,
+    index: number,
+    direction: 'up' | 'down',
+    setChanged: (key: string, val: boolean) => void
+  ) => {
+    const list = groupedList[groupKey] || [];
+    const newList = [...list];
+    const newIndex = direction === 'up' ? index - 1 : index + 1;
+    if (newIndex < 0 || newIndex >= newList.length) return;
+    [newList[index], newList[newIndex]] = [newList[newIndex], newList[index]];
+    setGroupedList({ ...groupedList, [groupKey]: newList });
+    setChanged(groupKey, true);
+  }
 
-  const handleSaveOrder = async (hatName: string) => {
-    const departmentsToUpdate = orderedDepartments[hatName];
-    if (!departmentsToUpdate) return;
-    
-    await store.updateDepartmentOrder(departmentsToUpdate);
-    setHasOrderChanged(prevChanged => ({ ...prevChanged, [hatName]: false }));
-    toast({
-      title: "Başarılı",
-      description: `"${hatName}" hattının sıralaması güncellendi.`,
-    });
+  const handleSaveOrder = async (type: 'category' | 'hat' | 'department' | 'machine', key?: string) => {
+    let toastMessage = "";
+    switch(type) {
+        case 'category':
+            await store.updateCategoryOrder(orderedCategories);
+            setHasCategoryOrderChanged(false);
+            toastMessage = "Kategori sıralaması güncellendi.";
+            break;
+        case 'hat':
+            if (key) {
+                await store.updateHatOrder(orderedHats[key]);
+                setHasHatOrderChanged(prev => ({...prev, [key]: false}));
+                toastMessage = `"${key}" kategorisindeki hatların sıralaması güncellendi.`;
+            }
+            break;
+        case 'department':
+             if (key) {
+                await store.updateDepartmentOrder(orderedDepartments[key]);
+                setHasDepartmentOrderChanged(prev => ({...prev, [key]: false}));
+                toastMessage = `"${key}" hattındaki bölümlerin sıralaması güncellendi.`;
+            }
+            break;
+        case 'machine':
+            if(key) {
+                await store.updateMachineOrder(orderedMachines[key]);
+                setHasMachineOrderChanged(prev => ({...prev, [key]: false}));
+                toastMessage = `"${key}" bölümündeki makinelerin sıralaması güncellendi.`;
+            }
+            break;
+    }
+    toast({ title: "Başarılı", description: toastMessage });
   };
 
   const isAdminOrManager = store.currentUser?.role === 'Admin' || store.currentUser?.role === 'Yönetici';
@@ -324,7 +378,7 @@ export default function MachinesPage() {
         toast({ title: "Hata", description: "Lütfen başlık adını girin.", variant: "destructive" });
         return;
     }
-    await store.addCategory({ name: newCategoryName });
+    await store.addCategory({ name: newCategoryName, sortOrder: 999 });
     setAddCategoryDialogOpen(false);
     setNewCategoryName("");
   };
@@ -334,7 +388,7 @@ export default function MachinesPage() {
         toast({ title: "Hata", description: "Lütfen tüm alanları doldurun.", variant: "destructive" });
         return;
     }
-    await store.addHat({ name: newHatName, category: newHatCategory });
+    await store.addHat({ name: newHatName, category: newHatCategory, sortOrder: 999 });
     setAddHatDialogOpen(false);
     setNewHatName("");
     setNewHatCategoryForNewHat("");
@@ -379,43 +433,6 @@ export default function MachinesPage() {
             toast({ title: "Hata", description: result.error, variant: "destructive" });
         }
     };
-  
-  const groupedMachines = React.useMemo(() => {
-    const groups: { [key: string]: { [key: string]: { [key: string]: Machine[] } } } = {};
-    
-    store.categories.forEach(cat => {
-        groups[cat.name] = {};
-    });
-
-    store.hats.forEach(hat => {
-        if (groups[hat.category]) {
-            if (!groups[hat.category][hat.name]) {
-                groups[hat.category][hat.name] = {};
-            }
-        }
-    });
-
-    Object.values(orderedDepartments).flat().forEach(dep => {
-        const hat = store.hats.find(h => h.name === dep.hat);
-        if (hat && groups[hat.category]?.[hat.name]) {
-             if (!groups[hat.category][hat.name][dep.name]) {
-                groups[hat.category][hat.name][dep.name] = [];
-            }
-        }
-    });
-
-    store.machines.forEach(machine => {
-        const machineDepartment = store.departments.find(d => d.name === machine.department);
-        if (machineDepartment) {
-            const machineHat = store.hats.find(h => h.name === machineDepartment.hat);
-            if (machineHat && groups[machineHat.category]?.[machineHat.name]?.[machine.department]) {
-                groups[machineHat.category][machineHat.name][machine.department].push(machine);
-            }
-        }
-    });
-    
-    return groups;
-  }, [store.machines, store.departments, store.hats, store.categories, orderedDepartments]);
 
   const allDataLoaded = store.dataLoaded.machines && store.dataLoaded.departments && store.dataLoaded.hats && store.dataLoaded.categories && store.currentUser;
 
@@ -426,8 +443,6 @@ export default function MachinesPage() {
         </div>
     );
   }
-
-  const sortedCategories = [...store.categories].sort((a,b) => a.name.localeCompare(b.name));
 
   return (
     <>
@@ -454,64 +469,92 @@ export default function MachinesPage() {
           </div>
         </div>
 
-        <Accordion type="multiple" defaultValue={store.categories.map(c => c.name)} className="w-full space-y-6">
-            {Object.entries(groupedMachines).sort(([a], [b]) => a.localeCompare(b)).map(([categoryName, hatList]) => (
-                <AccordionItem value={categoryName} key={categoryName} className="border-none bg-card rounded-lg shadow-sm">
-                    <div className="flex items-center gap-2">
-                        <AccordionTrigger className="text-2xl font-bold p-4 hover:no-underline flex-grow text-left">
-                            {categoryName.toUpperCase()}
-                        </AccordionTrigger>
-                         {isAdminOrManager && (
-                          <div className="pr-4">
-                              <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive h-8 w-8" onClick={() => {
-                                const category = store.categories.find(c => c.name === categoryName);
-                                if(category) handleDelete('category', category);
-                              }}>
-                                  <Trash2 className="h-4 w-4" />
-                                  <span className="sr-only">{categoryName} Kategorisini Sil</span>
-                              </Button>
-                          </div>
-                      )}
+        <div className="space-y-2">
+            {hasCategoryOrderChanged && (
+                <Card className="p-2 bg-yellow-100 dark:bg-yellow-900/30">
+                    <div className="flex items-center justify-between">
+                        <p className="text-sm font-medium">Kategori sıralamasını kaydetmediniz.</p>
+                        <Button size="sm" onClick={() => handleSaveOrder('category')}>Sıralamayı Kaydet</Button>
                     </div>
-                     <AccordionContent className="pt-0 pb-4 px-4 space-y-4">
-                      {Object.keys(hatList).length > 0 ? (
-                        <Accordion type="multiple" defaultValue={Object.keys(hatList)} className="w-full space-y-4">
-                            {Object.entries(hatList).sort(([a], [b]) => a.localeCompare(b)).map(([hatName, departmentList]) => {
-                                const hat = store.hats.find(h => h.name === hatName);
-                                return (
-                                <AccordionItem value={hatName} key={hatName} className="border rounded-md bg-muted/20">
-                                    <div className="flex items-center">
-                                        <AccordionTrigger className="px-6 py-4 text-xl font-semibold hover:no-underline flex-grow">
-                                            {hatName}
-                                        </AccordionTrigger>
-                                        <div className="flex items-center pr-4 gap-2">
-                                            {hasOrderChanged[hatName] && (
-                                                <Button size="sm" onClick={() => handleSaveOrder(hatName)}>Sıralamayı Kaydet</Button>
-                                            )}
-                                            {isAdminOrManager && hat && (
-                                                <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive h-8 w-8" onClick={() => handleDelete('hat', hat)}>
-                                                    <Trash2 className="h-4 w-4" />
-                                                    <span className="sr-only">{hatName} Hattını Sil</span>
-                                                </Button>
-                                            )}
-                                        </div>
+                </Card>
+            )}
+            {orderedCategories.map((category, index) => (
+                <Accordion type="single" collapsible key={category.id} className="w-full bg-card rounded-lg shadow-sm border">
+                    <AccordionItem value={category.name} className="border-none">
+                        <div className="flex items-center gap-2">
+                            <AccordionTrigger className="text-2xl font-bold p-4 hover:no-underline flex-grow text-left">
+                                {category.name.toUpperCase()}
+                            </AccordionTrigger>
+                            <div className="flex items-center gap-1 pr-2">
+                                <Button variant="ghost" size="icon" onClick={() => handleMoveItem(orderedCategories, setOrderedCategories, index, 'up', setHasCategoryOrderChanged)} disabled={index === 0}>
+                                    <ArrowUp className="h-4 w-4" />
+                                </Button>
+                                <Button variant="ghost" size="icon" onClick={() => handleMoveItem(orderedCategories, setOrderedCategories, index, 'down', setHasCategoryOrderChanged)} disabled={index === orderedCategories.length - 1}>
+                                    <ArrowDown className="h-4 w-4" />
+                                </Button>
+                                {isAdminOrManager && (
+                                <div className="pr-4">
+                                    <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive h-8 w-8" onClick={() => handleDelete('category', category)}>
+                                        <Trash2 className="h-4 w-4" />
+                                        <span className="sr-only">{category.name} Kategorisini Sil</span>
+                                    </Button>
+                                </div>
+                                )}
+                            </div>
+                        </div>
+                        <AccordionContent className="pt-0 pb-4 px-4 space-y-4">
+                            {hasHatOrderChanged[category.name] && (
+                                 <Card className="p-2 bg-yellow-100 dark:bg-yellow-900/30">
+                                    <div className="flex items-center justify-between">
+                                        <p className="text-sm font-medium">"{category.name}" kategorisindeki hat sıralamasını kaydetmediniz.</p>
+                                        <Button size="sm" onClick={() => handleSaveOrder('hat', category.name)}>Sıralamayı Kaydet</Button>
                                     </div>
-                                    <AccordionContent className="px-4 pb-4 space-y-4 border-t bg-card">
-                                        {(orderedDepartments[hatName] || []).map((department, index) => {
-                                            const machineList = groupedMachines[categoryName]?.[hatName]?.[department.name] || [];
-                                            return (
+                                </Card>
+                            )}
+                            {(orderedHats[category.name] || []).map((hat, hatIndex) => (
+                                <Accordion type="single" collapsible key={hat.id} className="w-full border rounded-md bg-muted/20">
+                                    <AccordionItem value={hat.name} className="border-b-0">
+                                        <div className="flex items-center">
+                                            <AccordionTrigger className="px-6 py-4 text-xl font-semibold hover:no-underline flex-grow">
+                                                {hat.name}
+                                            </AccordionTrigger>
+                                            <div className="flex items-center pr-4 gap-2">
+                                                <Button variant="ghost" size="icon" onClick={() => handleMoveGroupedItem(orderedHats, setOrderedHats, category.name, hatIndex, 'up', (k,v) => setHasHatOrderChanged(prev=>({...prev, [k]:v})))} disabled={hatIndex === 0}>
+                                                    <ArrowUp className="h-4 w-4" />
+                                                </Button>
+                                                <Button variant="ghost" size="icon" onClick={() => handleMoveGroupedItem(orderedHats, setOrderedHats, category.name, hatIndex, 'down', (k,v) => setHasHatOrderChanged(prev=>({...prev, [k]:v})))} disabled={hatIndex === (orderedHats[category.name] || []).length - 1}>
+                                                    <ArrowDown className="h-4 w-4" />
+                                                </Button>
+                                                {isAdminOrManager && (
+                                                    <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive h-8 w-8" onClick={() => handleDelete('hat', hat)}>
+                                                        <Trash2 className="h-4 w-4" />
+                                                        <span className="sr-only">{hat.name} Hattını Sil</span>
+                                                    </Button>
+                                                )}
+                                            </div>
+                                        </div>
+                                        <AccordionContent className="px-4 pb-4 space-y-4 border-t bg-card">
+                                             {hasDepartmentOrderChanged[hat.name] && (
+                                                <Card className="p-2 bg-yellow-100 dark:bg-yellow-900/30">
+                                                    <div className="flex items-center justify-between">
+                                                        <p className="text-sm font-medium">"{hat.name}" hattındaki bölüm sıralamasını kaydetmediniz.</p>
+                                                        <Button size="sm" onClick={() => handleSaveOrder('department', hat.name)}>Sıralamayı Kaydet</Button>
+                                                    </div>
+                                                </Card>
+                                            )}
+                                            {(orderedDepartments[hat.name] || []).map((department, deptIndex) => (
                                                 <AccordionItem value={department.name} key={department.id} className="border rounded-md">
                                                     <div className="flex items-center">
                                                     <AccordionTrigger className="px-6 py-4 text-lg font-semibold hover:no-underline flex-grow">
                                                         <div className="flex items-center gap-3">
-                                                        {department.name} <Badge variant="secondary">{machineList.length}</Badge>
+                                                        {department.name} <Badge variant="secondary">{(orderedMachines[department.name] || []).length}</Badge>
                                                         </div>
                                                     </AccordionTrigger>
                                                     <div className="flex items-center gap-1 pr-2">
-                                                        <Button variant="ghost" size="icon" onClick={() => handleMoveDepartment(hatName, index, 'up')} disabled={index === 0}>
+                                                        <Button variant="ghost" size="icon" onClick={() => handleMoveGroupedItem(orderedDepartments, setOrderedDepartments, hat.name, deptIndex, 'up', (k,v)=>setHasDepartmentOrderChanged(prev=>({...prev,[k]:v})))} disabled={deptIndex === 0}>
                                                             <ArrowUp className="h-4 w-4" />
                                                         </Button>
-                                                        <Button variant="ghost" size="icon" onClick={() => handleMoveDepartment(hatName, index, 'down')} disabled={index === (orderedDepartments[hatName] || []).length - 1}>
+                                                        <Button variant="ghost" size="icon" onClick={() => handleMoveGroupedItem(orderedDepartments, setOrderedDepartments, hat.name, deptIndex, 'down', (k,v)=>setHasDepartmentOrderChanged(prev=>({...prev,[k]:v})))} disabled={deptIndex === (orderedDepartments[hat.name] || []).length - 1}>
                                                             <ArrowDown className="h-4 w-4" />
                                                         </Button>
                                                         {isAdminOrManager && (
@@ -523,19 +566,38 @@ export default function MachinesPage() {
                                                     </div>
                                                     </div>
                                                     <AccordionContent className="px-0 pb-0 border-t">
-                                                    {machineList.length > 0 ? (
+                                                        {hasMachineOrderChanged[department.name] && (
+                                                            <div className="p-2 bg-yellow-100 dark:bg-yellow-900/30 border-b">
+                                                                <div className="flex items-center justify-between">
+                                                                    <p className="text-sm font-medium">"{department.name}" bölümündeki makine sıralamasını kaydetmediniz.</p>
+                                                                    <Button size="sm" onClick={() => handleSaveOrder('machine', department.name)}>Sıralamayı Kaydet</Button>
+                                                                </div>
+                                                            </div>
+                                                        )}
+                                                        {(orderedMachines[department.name] || []).length > 0 ? (
                                                         <Table>
                                                             <TableHeader>
                                                             <TableRow>
-                                                                <TableHead className="pl-6">Makine Adı</TableHead>
+                                                                <TableHead className="pl-6 w-[80px]">Sıra</TableHead>
+                                                                <TableHead>Makine Adı</TableHead>
                                                                 <TableHead>Durum</TableHead>
                                                                 <TableHead className="pr-6 text-right">Eylemler</TableHead>
                                                             </TableRow>
                                                             </TableHeader>
                                                             <TableBody>
-                                                            {machineList.map((machine) => (
+                                                            {(orderedMachines[department.name] || []).map((machine, machineIndex) => (
                                                                 <TableRow key={machine.id}>
-                                                                <TableCell className="font-medium pl-6">{machine.name}</TableCell>
+                                                                <TableCell className="pl-6">
+                                                                    <div className="flex items-center gap-1">
+                                                                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleMoveGroupedItem(orderedMachines, setOrderedMachines, department.name, machineIndex, 'up', (k,v)=>setHasMachineOrderChanged(prev=>({...prev,[k]:v})))} disabled={machineIndex === 0}>
+                                                                            <ArrowUp className="h-3 w-3" />
+                                                                        </Button>
+                                                                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleMoveGroupedItem(orderedMachines, setOrderedMachines, department.name, machineIndex, 'down', (k,v)=>setHasMachineOrderChanged(prev=>({...prev,[k]:v})))} disabled={machineIndex === (orderedMachines[department.name] || []).length - 1}>
+                                                                            <ArrowDown className="h-3 w-3" />
+                                                                        </Button>
+                                                                    </div>
+                                                                </TableCell>
+                                                                <TableCell className="font-medium">{machine.name}</TableCell>
                                                                 <TableCell>
                                                                     <Badge variant={machine.status === "Bakımda" ? "destructive" : "default"}>
                                                                     {machine.status}
@@ -575,21 +637,16 @@ export default function MachinesPage() {
                                                         )}
                                                     </AccordionContent>
                                                 </AccordionItem>
-                                            )
-                                        })}
-                                    </AccordionContent>
-                                </AccordionItem>
-                            )})}
-                        </Accordion>
-                      ) : (
-                         <div className="px-2 py-4 text-sm text-center text-muted-foreground">
-                            Bu kategoriye henüz hat eklenmedi.
-                        </div>
-                      )}
-                  </AccordionContent>
-                </AccordionItem>
+                                            ))}
+                                        </AccordionContent>
+                                    </AccordionItem>
+                                </Accordion>
+                            ))}
+                        </AccordionContent>
+                    </AccordionItem>
+                </Accordion>
             ))}
-        </Accordion>
+        </div>
       </div>
 
       <Dialog open={isAddCategoryDialogOpen} onOpenChange={setAddCategoryDialogOpen}>
@@ -887,5 +944,3 @@ export default function MachinesPage() {
     </>
   )
 }
-
-    

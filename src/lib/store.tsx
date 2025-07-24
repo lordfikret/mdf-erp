@@ -139,6 +139,7 @@ type StoreActions = {
   deleteProductionEntry: (entryId: string) => Promise<void>;
   addMachine: (newMachineData: Omit<Machine, 'id' | 'status'>) => Promise<void>;
   updateMachine: (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => Promise<void>;
+  updateMachineOrder: (machines: Machine[]) => Promise<void>;
   deleteMachine: (machineId: string) => Promise<{ success: boolean; error?: string }>;
   copyMachine: (originalMachineId: string, newMachineName: string) => Promise<{ success: boolean; error?: string }>;
   addUser: (newUserData: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => Promise<{ success: boolean; error?: string }>;
@@ -147,8 +148,10 @@ type StoreActions = {
   updateUserMachineAuth: (userId: string, assignedMachines: string[]) => Promise<void>;
   updateRolePermissions: (roleId: string, permissions: Role['permissions']) => Promise<void>;
   addCategory: (newCategoryData: Omit<Category, 'id'>) => Promise<void>;
+  updateCategoryOrder: (categories: Category[]) => Promise<void>;
   deleteCategory: (categoryId: string) => Promise<{ success: boolean; error?: string }>;
   addHat: (newHatData: Omit<Hat, 'id'>) => Promise<void>;
+  updateHatOrder: (hats: Hat[]) => Promise<void>;
   deleteHat: (hatId: string) => Promise<{ success: boolean; error?: string }>;
   addDepartment: (newDepartmentData: Omit<Department, 'id'>) => Promise<void>;
   updateDepartmentOrder: (departments: Department[]) => Promise<void>;
@@ -536,13 +539,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const fetchHats = React.useCallback(async () => {
       if (state.dataLoaded.hats) return;
       const loaded = await getItems<Hat>('hats');
-      setState(prev => ({ ...prev, hats: loaded.sort((a, b) => a.name.localeCompare(b.name)), dataLoaded: { ...prev.dataLoaded, hats: true }}));
+      setState(prev => ({ ...prev, hats: loaded.sort((a, b) => a.sortOrder - b.sortOrder), dataLoaded: { ...prev.dataLoaded, hats: true }}));
   }, [state.dataLoaded.hats]);
   
   const fetchCategories = React.useCallback(async () => {
       if (state.dataLoaded.categories) return;
       const loaded = await getItems<Category>('categories');
-      setState(prev => ({ ...prev, categories: loaded.sort((a, b) => a.name.localeCompare(b.name)), dataLoaded: { ...prev.dataLoaded, categories: true }}));
+      setState(prev => ({ ...prev, categories: loaded.sort((a, b) => a.sortOrder - b.sortOrder), dataLoaded: { ...prev.dataLoaded, categories: true }}));
   }, [state.dataLoaded.categories]);
   
   const fetchAnnouncements = React.useCallback(async () => {
@@ -1023,16 +1026,34 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       metricDefinitions: data.metricDefinitions,
       hourlyCapacity: data.hourlyCapacity,
       status: 'Aktif' as const,
+      sortOrder: data.sortOrder || 999,
     };
     const newMachineFromDb = await addItem<Machine>('machines', newMachineData);
 
-    setState(prev => ({ ...prev, machines: [newMachineFromDb, ...prev.machines]}));
+    setState(prev => ({ ...prev, machines: [...prev.machines, newMachineFromDb]}));
   }, [hasPermission]);
   
   const updateMachine = React.useCallback(async (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => {
     if (!hasPermission('manage_machines')) return;
     await updateItem('machines', machineId, updates);
     setState(prev => ({ ...prev, machines: prev.machines.map(m => m.id === machineId ? { ...m, ...updates } as Machine : m) }));
+  }, [hasPermission]);
+
+  const updateMachineOrder = React.useCallback(async (machines: Machine[]) => {
+    if (!hasPermission('manage_hierarchy')) return;
+    const batch = writeBatch(db);
+    machines.forEach((machine, index) => {
+      const machineRef = doc(db, 'machines', machine.id);
+      batch.update(machineRef, { sortOrder: index });
+    });
+    await batch.commit();
+    setState(prev => {
+        const updatedMachines = prev.machines.map(m => {
+            const foundIndex = machines.findIndex(updated => updated.id === m.id);
+            return foundIndex !== -1 ? { ...m, sortOrder: foundIndex } : m;
+        });
+        return { ...prev, machines: updatedMachines };
+    });
   }, [hasPermission]);
 
   const deleteMachine = React.useCallback(async (machineId: string): Promise<{ success: boolean; error?: string }> => {
@@ -1063,6 +1084,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           metricDefinitions: originalMachine.metricDefinitions || [],
           hourlyCapacity: originalMachine.hourlyCapacity,
           status: 'Aktif',
+          sortOrder: (originalMachine.sortOrder || 998) + 1,
       };
 
       try {
@@ -1177,7 +1199,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const addCategory = React.useCallback(async (data: Omit<Category, 'id'>) => {
     if (!hasPermission('manage_hierarchy')) return;
     const newCategory = await addItem<Category>('categories', data);
-    setState(prev => ({ ...prev, categories: [...prev.categories, newCategory].sort((a, b) => a.name.localeCompare(b.name)) }));
+    setState(prev => ({ ...prev, categories: [...prev.categories, newCategory].sort((a, b) => a.sortOrder - b.sortOrder) }));
+  }, [hasPermission]);
+
+  const updateCategoryOrder = React.useCallback(async (categories: Category[]) => {
+    if (!hasPermission('manage_hierarchy')) return;
+    const batch = writeBatch(db);
+    categories.forEach((cat, index) => {
+      const catRef = doc(db, 'categories', cat.id);
+      batch.update(catRef, { sortOrder: index });
+    });
+    await batch.commit();
+    setState(prev => ({...prev, categories: categories.map((c, i) => ({...c, sortOrder: i})) }));
   }, [hasPermission]);
 
   const deleteCategory = React.useCallback(async (categoryId: string) => {
@@ -1207,7 +1240,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const addHat = React.useCallback(async (data: Omit<Hat, 'id'>) => {
     if (!hasPermission('manage_hierarchy')) return;
     const newHat = await addItem<Hat>('hats', data);
-    setState(prev => ({ ...prev, hats: [...prev.hats, newHat].sort((a,b) => a.name.localeCompare(b.name)) }));
+    setState(prev => ({ ...prev, hats: [...prev.hats, newHat].sort((a,b) => a.sortOrder - b.sortOrder) }));
+  }, [hasPermission]);
+  
+  const updateHatOrder = React.useCallback(async (hats: Hat[]) => {
+    if (!hasPermission('manage_hierarchy')) return;
+    const batch = writeBatch(db);
+    hats.forEach((hat, index) => {
+        const hatRef = doc(db, 'hats', hat.id);
+        batch.update(hatRef, { sortOrder: index });
+    });
+    await batch.commit();
+    setState(prev => {
+        const updatedHats = prev.hats.map(h => {
+            const foundIndex = hats.findIndex(updated => updated.id === h.id);
+            return foundIndex !== -1 ? { ...h, sortOrder: foundIndex } : h;
+        });
+        return { ...prev, hats: updatedHats };
+    });
   }, [hasPermission]);
 
   const deleteHat = React.useCallback(async (hatId: string) => {
@@ -1547,6 +1597,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     deleteProductionEntry,
     addMachine,
     updateMachine,
+    updateMachineOrder,
     deleteMachine,
     copyMachine,
     addUser,
@@ -1555,8 +1606,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateUserMachineAuth,
     updateRolePermissions,
     addCategory,
+    updateCategoryOrder,
     deleteCategory,
     addHat,
+    updateHatOrder,
     deleteHat,
     addDepartment,
     updateDepartmentOrder,
@@ -1575,4 +1628,3 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
-

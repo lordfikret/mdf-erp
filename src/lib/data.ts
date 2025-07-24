@@ -31,6 +31,7 @@ export type Machine = {
   status: 'Aktif' | 'Bakımda';
   metricDefinitions: MetricDefinition[];
   hourlyCapacity?: number;
+  sortOrder: number;
 };
 
 export type Department = {
@@ -44,11 +45,13 @@ export type Hat = {
     id: string;
     name: string;
     category: string;
+    sortOrder: number;
 };
 
 export type Category = {
     id: string;
     name: string;
+    sortOrder: number;
 };
 
 export type Malfunction = {
