@@ -2,6 +2,7 @@
 "use client"
 
 import * as React from "react"
+import Image from "next/image"
 import { useRouter } from "next/navigation"
 import { MoreHorizontal, PlusCircle, Trash2, GripVertical, X, Loader2, ArrowDown, ArrowUp } from "lucide-react"
 import { useStore, type Machine, type Department, type Category, type Hat, type MetricDefinition } from "@/lib/store"
@@ -232,7 +233,7 @@ export default function MachinesPage() {
   const [newMachineDepartment, setNewMachineDepartment] = React.useState("");
   const [newMachineMetricDefs, setNewMachineMetricDefs] = React.useState<MetricDefinition[]>([]);
   const [newMachineHourlyCapacity, setNewMachineHourlyCapacity] = React.useState("");
-  const [newMachineImageUrl, setNewMachineImageUrl] = React.useState("");
+  const [newMachineImageFile, setNewMachineImageFile] = React.useState<File | null>(null);
 
   // Edit Machine Dialog State
   const [isEditMachineDialogOpen, setEditMachineDialogOpen] = React.useState(false);
@@ -243,7 +244,8 @@ export default function MachinesPage() {
   const [editedMachineDepartment, setEditedMachineDepartment] = React.useState("");
   const [editedMachineMetricDefs, setEditedMachineMetricDefs] = React.useState<MetricDefinition[]>([]);
   const [editedMachineHourlyCapacity, setEditedMachineHourlyCapacity] = React.useState("");
-  const [editedMachineImageUrl, setEditedMachineImageUrl] = React.useState("");
+  const [editedMachineImageFile, setEditedMachineImageFile] = React.useState<File | null>(null);
+  const [editedMachineImageUrl, setEditedMachineImageUrl] = React.useState<string | null>(null);
 
   // Copy Machine Dialog State
   const [isCopyDialogOpen, setCopyDialogOpen] = React.useState(false);
@@ -298,12 +300,17 @@ export default function MachinesPage() {
         return;
     }
 
+    let imageUrl;
+    if (newMachineImageFile) {
+        imageUrl = await store.uploadMachineImage(newMachineImageFile, newMachineName);
+    }
+
     const newMachine: Omit<Machine, 'id' | 'status'> = {
         name: newMachineName,
         department: newMachineDepartment,
         metricDefinitions: newMachineMetricDefs,
         hourlyCapacity: newMachineHourlyCapacity ? parseInt(newMachineHourlyCapacity, 10) : undefined,
-        imageUrl: newMachineImageUrl || undefined,
+        imageUrl: imageUrl,
         sortOrder: 999
     };
     await store.addMachine(newMachine);
@@ -314,7 +321,7 @@ export default function MachinesPage() {
     setNewMachineDepartment("");
     setNewMachineMetricDefs([]);
     setNewMachineHourlyCapacity("");
-    setNewMachineImageUrl("");
+    setNewMachineImageFile(null);
   };
 
   const handleOpenEditDialog = (machine: Machine) => {
@@ -328,7 +335,8 @@ export default function MachinesPage() {
     setEditedMachineDepartment(machine.department);
     setEditedMachineMetricDefs(machine.metricDefinitions || []);
     setEditedMachineHourlyCapacity(String(machine.hourlyCapacity || ""));
-    setEditedMachineImageUrl(machine.imageUrl || "");
+    setEditedMachineImageUrl(machine.imageUrl || null);
+    setEditedMachineImageFile(null);
     setEditMachineDialogOpen(true);
   };
 
@@ -341,11 +349,17 @@ export default function MachinesPage() {
       toast({ title: "Hata", description: "Lütfen tüm metrik tanımlarına bir ad verin.", variant: "destructive" });
       return;
     }
+
+    let imageUrl = editedMachineImageUrl;
+    if (editedMachineImageFile) {
+        imageUrl = await store.uploadMachineImage(editedMachineImageFile, editingMachine.id);
+    }
+    
     await store.updateMachine(editingMachine.id!, {
       department: editedMachineDepartment,
       metricDefinitions: editedMachineMetricDefs,
       hourlyCapacity: editedMachineHourlyCapacity ? parseInt(editedMachineHourlyCapacity, 10) : undefined,
-      imageUrl: editedMachineImageUrl || undefined,
+      imageUrl: imageUrl,
     });
     setEditMachineDialogOpen(false);
     setEditingMachine(null);
@@ -830,11 +844,22 @@ export default function MachinesPage() {
                 </Label>
                 <Input id="capacity" type="number" value={newMachineHourlyCapacity} onChange={(e) => setNewMachineHourlyCapacity(e.target.value)} placeholder="örn: 1000" className="col-span-3" />
               </div>
-              <div className="grid grid-cols-4 items-center gap-4">
-                  <Label htmlFor="imageUrl" className="text-right">
-                      Resim URL'si
+              <div className="grid grid-cols-4 items-start gap-4">
+                  <Label htmlFor="imageFile" className="text-right pt-2">
+                      Resim
                   </Label>
-                  <Input id="imageUrl" value={newMachineImageUrl} onChange={(e) => setNewMachineImageUrl(e.target.value)} placeholder="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9Gc..." className="col-span-3" />
+                   <div className="col-span-3 flex items-center gap-4">
+                      {newMachineImageFile && (
+                        <Image
+                            src={URL.createObjectURL(newMachineImageFile)}
+                            alt="Seçilen resim önizlemesi"
+                            width={80}
+                            height={80}
+                            className="rounded-md object-cover aspect-square"
+                        />
+                      )}
+                      <Input id="imageFile" type="file" accept="image/*" onChange={(e) => setNewMachineImageFile(e.target.files?.[0] || null)} className="col-span-3" />
+                  </div>
               </div>
               <MetricDefinitionsEditor definitions={newMachineMetricDefs} setDefinitions={setNewMachineMetricDefs} />
           </div>
@@ -913,12 +938,31 @@ export default function MachinesPage() {
                     </Label>
                     <Input id="edit-capacity" type="number" value={editedMachineHourlyCapacity} onChange={(e) => setEditedMachineHourlyCapacity(e.target.value)} placeholder="örn: 1000" className="col-span-3" />
                 </div>
-                <div className="grid grid-cols-4 items-center gap-4">
-                    <Label htmlFor="edit-imageUrl" className="text-right">
-                        Resim URL'si
-                    </Label>
-                    <Input id="edit-imageUrl" value={editedMachineImageUrl} onChange={(e) => setEditedMachineImageUrl(e.target.value)} placeholder="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9Gc..." className="col-span-3" />
-                </div>
+                <div className="grid grid-cols-4 items-start gap-4">
+                  <Label htmlFor="edit-imageFile" className="text-right pt-2">
+                      Yeni Resim
+                  </Label>
+                  <div className="col-span-3 flex items-center gap-4">
+                      {editedMachineImageFile ? (
+                        <Image
+                            src={URL.createObjectURL(editedMachineImageFile)}
+                            alt="Seçilen resim önizlemesi"
+                            width={80}
+                            height={80}
+                            className="rounded-md object-cover aspect-square"
+                        />
+                      ) : editedMachineImageUrl && (
+                        <Image
+                            src={editedMachineImageUrl}
+                            alt="Mevcut resim"
+                            width={80}
+                            height={80}
+                            className="rounded-md object-cover aspect-square"
+                        />
+                      )}
+                      <Input id="edit-imageFile" type="file" accept="image/*" onChange={(e) => setEditedMachineImageFile(e.target.files?.[0] || null)} className="col-span-3" />
+                  </div>
+              </div>
                 <MetricDefinitionsEditor definitions={editedMachineMetricDefs} setDefinitions={setEditedMachineMetricDefs} />
             </div>
             <DialogFooter>
@@ -965,3 +1009,5 @@ export default function MachinesPage() {
     </>
   )
 }
+
+    

@@ -35,8 +35,9 @@ import {
   createUserProfile,
   setupDefaultRolesIfNeeded,
 } from '@/lib/firebase/firestore';
-import { auth, db } from './firebase/config';
+import { auth, db, storage } from './firebase/config';
 import { collection, doc, writeBatch, query, orderBy, onSnapshot, updateDoc, getDocs, where, limit, getDoc, QueryConstraint, runTransaction, Timestamp, increment } from 'firebase/firestore';
+import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { parseTurkishDate, removeUndefinedFields } from './utils';
 import { type Permission } from './permissions';
 import { type DateRange } from 'react-day-picker';
@@ -142,6 +143,7 @@ type StoreActions = {
   updateMachineOrder: (machines: Machine[]) => Promise<void>;
   deleteMachine: (machineId: string) => Promise<{ success: boolean; error?: string }>;
   copyMachine: (originalMachineId: string, newMachineName: string) => Promise<{ success: boolean; error?: string }>;
+  uploadMachineImage: (file: File, machineIdOrName: string) => Promise<string>;
   addUser: (newUserData: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => Promise<{ success: boolean; error?: string }>;
   updateUser: (uid: string, updatedData: { name: string; role: User['role'] }) => Promise<void>;
   updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string }>;
@@ -1018,6 +1020,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
   }, [state, hasPermission, fetchWorkOrders, fetchRecentProductionEntries, _recalculateAndSaveWorkOrder]);
 
+  const uploadMachineImage = React.useCallback(async (file: File, machineIdOrName: string): Promise<string> => {
+    const storageRef = ref(storage, `machine-images/${machineIdOrName}/${file.name}`);
+    const snapshot = await uploadBytes(storageRef, file);
+    const downloadURL = await getDownloadURL(snapshot.ref);
+    return downloadURL;
+  }, []);
+
   const addMachine = React.useCallback(async (data: Omit<Machine, 'id' | 'status'>) => {
     if (!hasPermission('manage_machines')) return;
     const newMachineData = {
@@ -1602,6 +1611,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateMachineOrder,
     deleteMachine,
     copyMachine,
+    uploadMachineImage,
     addUser,
     updateUser,
     updatePassword,
@@ -1626,7 +1636,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addCupShipment,
     reviewCupShipment,
     deleteCupShipment,
-  }), [state, hasPermission]);
+  }), [state, hasPermission, uploadMachineImage]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
+    
