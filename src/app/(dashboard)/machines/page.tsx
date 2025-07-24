@@ -543,100 +543,102 @@ export default function MachinesPage() {
                                                 </Card>
                                             )}
                                             {(orderedDepartments[hat.name] || []).map((department, deptIndex) => (
-                                                <AccordionItem value={department.name} key={department.id} className="border rounded-md">
-                                                    <div className="flex items-center">
-                                                    <AccordionTrigger className="px-6 py-4 text-lg font-semibold hover:no-underline flex-grow">
-                                                        <div className="flex items-center gap-3">
-                                                        {department.name} <Badge variant="secondary">{(orderedMachines[department.name] || []).length}</Badge>
-                                                        </div>
-                                                    </AccordionTrigger>
-                                                    <div className="flex items-center gap-1 pr-2">
-                                                        <Button variant="ghost" size="icon" onClick={() => handleMoveGroupedItem(orderedDepartments, setOrderedDepartments, hat.name, deptIndex, 'up', (k,v)=>setHasDepartmentOrderChanged(prev=>({...prev,[k]:v})))} disabled={deptIndex === 0}>
-                                                            <ArrowUp className="h-4 w-4" />
-                                                        </Button>
-                                                        <Button variant="ghost" size="icon" onClick={() => handleMoveGroupedItem(orderedDepartments, setOrderedDepartments, hat.name, deptIndex, 'down', (k,v)=>setHasDepartmentOrderChanged(prev=>({...prev,[k]:v})))} disabled={deptIndex === (orderedDepartments[hat.name] || []).length - 1}>
-                                                            <ArrowDown className="h-4 w-4" />
-                                                        </Button>
-                                                        {isAdminOrManager && (
-                                                            <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive h-8 w-8" onClick={() => handleDelete('department', department)}>
-                                                                <Trash2 className="h-4 w-4" />
-                                                                <span className="sr-only">{department.name} Bölümünü Sil</span>
+                                                <Accordion type="single" collapsible key={department.id} className="w-full">
+                                                    <AccordionItem value={department.name} className="border rounded-md">
+                                                        <div className="flex items-center">
+                                                        <AccordionTrigger className="px-6 py-4 text-lg font-semibold hover:no-underline flex-grow">
+                                                            <div className="flex items-center gap-3">
+                                                            {department.name} <Badge variant="secondary">{(orderedMachines[department.name] || []).length}</Badge>
+                                                            </div>
+                                                        </AccordionTrigger>
+                                                        <div className="flex items-center gap-1 pr-2">
+                                                            <Button variant="ghost" size="icon" onClick={() => handleMoveGroupedItem(orderedDepartments, setOrderedDepartments, hat.name, deptIndex, 'up', (k,v)=>setHasDepartmentOrderChanged(prev=>({...prev,[k]:v})))} disabled={deptIndex === 0}>
+                                                                <ArrowUp className="h-4 w-4" />
                                                             </Button>
-                                                        )}
-                                                    </div>
-                                                    </div>
-                                                    <AccordionContent className="px-0 pb-0 border-t">
-                                                        {hasMachineOrderChanged[department.name] && (
-                                                            <div className="p-2 bg-yellow-100 dark:bg-yellow-900/30 border-b">
-                                                                <div className="flex items-center justify-between">
-                                                                    <p className="text-sm font-medium">"{department.name}" bölümündeki makine sıralamasını kaydetmediniz.</p>
-                                                                    <Button size="sm" onClick={() => handleSaveOrder('machine', department.name)}>Sıralamayı Kaydet</Button>
-                                                                </div>
-                                                            </div>
-                                                        )}
-                                                        {(orderedMachines[department.name] || []).length > 0 ? (
-                                                        <Table>
-                                                            <TableHeader>
-                                                            <TableRow>
-                                                                <TableHead className="pl-6 w-[80px]">Sıra</TableHead>
-                                                                <TableHead>Makine Adı</TableHead>
-                                                                <TableHead>Durum</TableHead>
-                                                                <TableHead className="pr-6 text-right">Eylemler</TableHead>
-                                                            </TableRow>
-                                                            </TableHeader>
-                                                            <TableBody>
-                                                            {(orderedMachines[department.name] || []).map((machine, machineIndex) => (
-                                                                <TableRow key={machine.id}>
-                                                                <TableCell className="pl-6">
-                                                                    <div className="flex items-center gap-1">
-                                                                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleMoveGroupedItem(orderedMachines, setOrderedMachines, department.name, machineIndex, 'up', (k,v)=>setHasMachineOrderChanged(prev=>({...prev,[k]:v})))} disabled={machineIndex === 0}>
-                                                                            <ArrowUp className="h-3 w-3" />
-                                                                        </Button>
-                                                                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleMoveGroupedItem(orderedMachines, setOrderedMachines, department.name, machineIndex, 'down', (k,v)=>setHasMachineOrderChanged(prev=>({...prev,[k]:v})))} disabled={machineIndex === (orderedMachines[department.name] || []).length - 1}>
-                                                                            <ArrowDown className="h-3 w-3" />
-                                                                        </Button>
+                                                            <Button variant="ghost" size="icon" onClick={() => handleMoveGroupedItem(orderedDepartments, setOrderedDepartments, hat.name, deptIndex, 'down', (k,v)=>setHasDepartmentOrderChanged(prev=>({...prev,[k]:v})))} disabled={deptIndex === (orderedDepartments[hat.name] || []).length - 1}>
+                                                                <ArrowDown className="h-4 w-4" />
+                                                            </Button>
+                                                            {isAdminOrManager && (
+                                                                <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive h-8 w-8" onClick={() => handleDelete('department', department)}>
+                                                                    <Trash2 className="h-4 w-4" />
+                                                                    <span className="sr-only">{department.name} Bölümünü Sil</span>
+                                                                </Button>
+                                                            )}
+                                                        </div>
+                                                        </div>
+                                                        <AccordionContent className="px-0 pb-0 border-t">
+                                                            {hasMachineOrderChanged[department.name] && (
+                                                                <div className="p-2 bg-yellow-100 dark:bg-yellow-900/30 border-b">
+                                                                    <div className="flex items-center justify-between">
+                                                                        <p className="text-sm font-medium">"{department.name}" bölümündeki makine sıralamasını kaydetmediniz.</p>
+                                                                        <Button size="sm" onClick={() => handleSaveOrder('machine', department.name)}>Sıralamayı Kaydet</Button>
                                                                     </div>
-                                                                </TableCell>
-                                                                <TableCell className="font-medium">{machine.name}</TableCell>
-                                                                <TableCell>
-                                                                    <Badge variant={machine.status === "Bakımda" ? "destructive" : "default"}>
-                                                                    {machine.status}
-                                                                    </Badge>
-                                                                </TableCell>
-                                                                <TableCell className="text-right pr-6">
-                                                                    <DropdownMenu modal={false}>
-                                                                        <DropdownMenuTrigger asChild>
-                                                                        <Button aria-haspopup="true" size="icon" variant="ghost">
-                                                                            <MoreHorizontal className="h-4 w-4" />
-                                                                            <span className="sr-only">Menüyü aç</span>
-                                                                        </Button>
-                                                                        </DropdownMenuTrigger>
-                                                                        <DropdownMenuContent align="end">
-                                                                        <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
-                                                                        <DropdownMenuItem onSelect={handleReportMalfunction}>Arıza Bildir</DropdownMenuItem>
-                                                                        {isAdminOrManager && (
-                                                                            <>
-                                                                            <DropdownMenuItem onSelect={() => handleOpenEditDialog(machine)}>Düzenle</DropdownMenuItem>
-                                                                            <DropdownMenuItem onSelect={() => handleOpenCopyDialog(machine)}>Kopyala</DropdownMenuItem>
-                                                                            <DropdownMenuItem onSelect={() => handleDelete('machine', machine)} className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground">
-                                                                                 <Trash2 className="mr-2 h-4 w-4" /> Sil
-                                                                            </DropdownMenuItem>
-                                                                            </>
-                                                                        )}
-                                                                        </DropdownMenuContent>
-                                                                    </DropdownMenu>
-                                                                </TableCell>
+                                                                </div>
+                                                            )}
+                                                            {(orderedMachines[department.name] || []).length > 0 ? (
+                                                            <Table>
+                                                                <TableHeader>
+                                                                <TableRow>
+                                                                    <TableHead className="pl-6 w-[80px]">Sıra</TableHead>
+                                                                    <TableHead>Makine Adı</TableHead>
+                                                                    <TableHead>Durum</TableHead>
+                                                                    <TableHead className="pr-6 text-right">Eylemler</TableHead>
                                                                 </TableRow>
-                                                            ))}
-                                                            </TableBody>
-                                                        </Table>
-                                                        ) : (
-                                                            <div className="px-6 py-4 text-sm text-center text-muted-foreground">
-                                                                Bu bölümde henüz makine eklenmedi.
-                                                            </div>
-                                                        )}
-                                                    </AccordionContent>
-                                                </AccordionItem>
+                                                                </TableHeader>
+                                                                <TableBody>
+                                                                {(orderedMachines[department.name] || []).map((machine, machineIndex) => (
+                                                                    <TableRow key={machine.id}>
+                                                                    <TableCell className="pl-6">
+                                                                        <div className="flex items-center gap-1">
+                                                                            <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleMoveGroupedItem(orderedMachines, setOrderedMachines, department.name, machineIndex, 'up', (k,v)=>setHasMachineOrderChanged(prev=>({...prev,[k]:v})))} disabled={machineIndex === 0}>
+                                                                                <ArrowUp className="h-3 w-3" />
+                                                                            </Button>
+                                                                            <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleMoveGroupedItem(orderedMachines, setOrderedMachines, department.name, machineIndex, 'down', (k,v)=>setHasMachineOrderChanged(prev=>({...prev,[k]:v})))} disabled={machineIndex === (orderedMachines[department.name] || []).length - 1}>
+                                                                                <ArrowDown className="h-3 w-3" />
+                                                                            </Button>
+                                                                        </div>
+                                                                    </TableCell>
+                                                                    <TableCell className="font-medium">{machine.name}</TableCell>
+                                                                    <TableCell>
+                                                                        <Badge variant={machine.status === "Bakımda" ? "destructive" : "default"}>
+                                                                        {machine.status}
+                                                                        </Badge>
+                                                                    </TableCell>
+                                                                    <TableCell className="text-right pr-6">
+                                                                        <DropdownMenu modal={false}>
+                                                                            <DropdownMenuTrigger asChild>
+                                                                            <Button aria-haspopup="true" size="icon" variant="ghost">
+                                                                                <MoreHorizontal className="h-4 w-4" />
+                                                                                <span className="sr-only">Menüyü aç</span>
+                                                                            </Button>
+                                                                            </DropdownMenuTrigger>
+                                                                            <DropdownMenuContent align="end">
+                                                                            <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                                                                            <DropdownMenuItem onSelect={handleReportMalfunction}>Arıza Bildir</DropdownMenuItem>
+                                                                            {isAdminOrManager && (
+                                                                                <>
+                                                                                <DropdownMenuItem onSelect={() => handleOpenEditDialog(machine)}>Düzenle</DropdownMenuItem>
+                                                                                <DropdownMenuItem onSelect={() => handleOpenCopyDialog(machine)}>Kopyala</DropdownMenuItem>
+                                                                                <DropdownMenuItem onSelect={() => handleDelete('machine', machine)} className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground">
+                                                                                    <Trash2 className="mr-2 h-4 w-4" /> Sil
+                                                                                </DropdownMenuItem>
+                                                                                </>
+                                                                            )}
+                                                                            </DropdownMenuContent>
+                                                                        </DropdownMenu>
+                                                                    </TableCell>
+                                                                    </TableRow>
+                                                                ))}
+                                                                </TableBody>
+                                                            </Table>
+                                                            ) : (
+                                                                <div className="px-6 py-4 text-sm text-center text-muted-foreground">
+                                                                    Bu bölümde henüz makine eklenmedi.
+                                                                </div>
+                                                            )}
+                                                        </AccordionContent>
+                                                    </AccordionItem>
+                                                </Accordion>
                                             ))}
                                         </AccordionContent>
                                     </AccordionItem>
