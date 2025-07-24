@@ -94,12 +94,12 @@ export default function FactoryViewPage() {
             <CardHeader>
               <CardTitle className="text-2xl">{hatName} Hattı</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-6">
+            <CardContent className="flex gap-6 overflow-x-auto pb-4">
               {Object.entries(hatData.departments).map(([departmentName, departmentData]) => (
-                <div key={departmentData.id} className="p-4 border rounded-lg">
+                <div key={departmentData.id} className="p-4 border rounded-lg min-w-[300px] md:min-w-[400px]">
                   <h3 className="text-lg font-semibold mb-4 border-b pb-2">{departmentName}</h3>
                   {departmentData.machines.length > 0 ? (
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       {departmentData.machines.map(machine => (
                         <div key={machine.id} className="flex flex-col items-center gap-2 p-2 border rounded-md shadow-sm bg-muted/20">
                           <Image
