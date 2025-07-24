@@ -68,19 +68,19 @@ export default function FactoryViewPage() {
       <div className="space-y-8">
         {groupedLayout.length > 0 ? groupedLayout.map(category => (
           <div key={category.id}>
-             <h2 className="text-2xl font-semibold mb-4 border-b pb-2">{category.name}</h2>
+             <h2 className="text-xl font-semibold mb-4 border-b pb-2">{category.name}</h2>
              <div className="flex gap-6 overflow-x-auto pb-4">
               {category.hats.map(hat => (
                  <Card key={hat.id} className="min-w-[400px] md:min-w-[500px] flex-shrink-0">
                     <CardHeader>
-                      <CardTitle className="text-xl">{hat.name} Hattı</CardTitle>
+                      <CardTitle className="text-lg">{hat.name} Hattı</CardTitle>
                     </CardHeader>
                     <CardContent className="flex flex-col gap-4">
                       {hat.departments.map(department => (
                         <div key={department.id} className="p-4 border rounded-lg bg-muted/20">
-                          <h3 className="text-lg font-semibold mb-4 border-b pb-2">{department.name}</h3>
+                          <h3 className="text-base font-semibold mb-4 border-b pb-2">{department.name}</h3>
                           {department.machines.length > 0 ? (
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-3 gap-4">
                               {department.machines.map(machine => (
                                 <div key={machine.id} className="flex flex-col items-center gap-2 p-2 border rounded-md shadow-sm bg-background">
                                   <Image
