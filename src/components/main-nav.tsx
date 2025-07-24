@@ -18,6 +18,7 @@ import {
   UserCog,
   FileSpreadsheet,
   Package as PackageIcon,
+  Factory,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton } from "@/components/ui/sidebar";
@@ -38,6 +39,12 @@ const allLinks: NavLink[] = [
     href: "/dashboard",
     icon: LayoutDashboard,
     permission: 'view_dashboard',
+  },
+  {
+    name: "Fabrika Görünümü",
+    href: "/factory-view",
+    icon: Factory,
+    permission: 'view_dashboard', // Same as dashboard for now
   },
   {
     name: "Makineler",
@@ -156,4 +163,3 @@ export function MainNav({ className }: { className?: string }) {
     </SidebarMenu>
   );
 }
-
