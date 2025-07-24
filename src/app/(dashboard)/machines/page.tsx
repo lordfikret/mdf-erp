@@ -834,7 +834,7 @@ export default function MachinesPage() {
                   <Label htmlFor="imageUrl" className="text-right">
                       Resim URL'si
                   </Label>
-                  <Input id="imageUrl" value={newMachineImageUrl} onChange={(e) => setNewMachineImageUrl(e.target.value)} placeholder="https://encrypted-tbn0.gstatic.com/..." className="col-span-3" />
+                  <Input id="imageUrl" value={newMachineImageUrl} onChange={(e) => setNewMachineImageUrl(e.target.value)} placeholder="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9Gc..." className="col-span-3" />
               </div>
               <MetricDefinitionsEditor definitions={newMachineMetricDefs} setDefinitions={setNewMachineMetricDefs} />
           </div>
@@ -917,7 +917,7 @@ export default function MachinesPage() {
                     <Label htmlFor="edit-imageUrl" className="text-right">
                         Resim URL'si
                     </Label>
-                    <Input id="edit-imageUrl" value={editedMachineImageUrl} onChange={(e) => setEditedMachineImageUrl(e.target.value)} placeholder="https://encrypted-tbn0.gstatic.com/..." className="col-span-3" />
+                    <Input id="edit-imageUrl" value={editedMachineImageUrl} onChange={(e) => setEditedMachineImageUrl(e.target.value)} placeholder="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9Gc..." className="col-span-3" />
                 </div>
                 <MetricDefinitionsEditor definitions={editedMachineMetricDefs} setDefinitions={setEditedMachineMetricDefs} />
             </div>
