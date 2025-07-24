@@ -208,7 +208,7 @@ const MovingProducts = ({ length, width }: { length: number, width: number }) =>
         if (!instancedMeshRef.current) return;
         const time = state.clock.getElapsedTime();
         for (let i = 0; i < count; i++) {
-            const x = ((time * 2 + i * (length / count)) % length) - length / 2;
+            const x = ((time * 0.5 + i * (length / count)) % length) - length / 2;
             dummy.position.set(x, 0.1, (Math.random() - 0.5) * (width * 0.7));
             dummy.updateMatrix();
             instancedMeshRef.current.setMatrixAt(i, dummy.matrix);
@@ -322,7 +322,7 @@ export default function FactoryViewPage() {
 
   return (
     <div className="h-[calc(100vh-120px)] w-full rounded-lg border bg-slate-800">
-      <Canvas camera={{ position: [0, 25, 45], fov: 55 }} shadows>
+      <Canvas camera={{ position: [0, 30, 50], fov: 60 }} shadows>
         <ambientLight intensity={1.5} />
         <directionalLight position={[10, 20, 5]} intensity={2} castShadow shadow-mapSize={[2048, 2048]} />
         <directionalLight position={[-10, 20, -5]} intensity={1} />
@@ -386,5 +386,3 @@ export default function FactoryViewPage() {
     </div>
   )
 }
-
-    
