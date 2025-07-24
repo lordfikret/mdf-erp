@@ -37,5 +37,3 @@ const nextConfig = {
 };
 
 module.exports = nextConfig;
-
-// This comment is updated to trigger a cache rebuild and fix the ChunkLoadError.
