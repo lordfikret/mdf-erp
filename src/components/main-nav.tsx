@@ -44,7 +44,7 @@ const allLinks: NavLink[] = [
     name: "Fabrika Görünümü",
     href: "/factory-view",
     icon: Factory,
-    permission: 'view_dashboard', // Same as dashboard for now
+    permission: 'view_machines',
   },
   {
     name: "Makineler",
