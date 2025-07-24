@@ -232,6 +232,7 @@ export default function MachinesPage() {
   const [newMachineDepartment, setNewMachineDepartment] = React.useState("");
   const [newMachineMetricDefs, setNewMachineMetricDefs] = React.useState<MetricDefinition[]>([]);
   const [newMachineHourlyCapacity, setNewMachineHourlyCapacity] = React.useState("");
+  const [newMachineImageUrl, setNewMachineImageUrl] = React.useState("");
 
   // Edit Machine Dialog State
   const [isEditMachineDialogOpen, setEditMachineDialogOpen] = React.useState(false);
@@ -242,6 +243,7 @@ export default function MachinesPage() {
   const [editedMachineDepartment, setEditedMachineDepartment] = React.useState("");
   const [editedMachineMetricDefs, setEditedMachineMetricDefs] = React.useState<MetricDefinition[]>([]);
   const [editedMachineHourlyCapacity, setEditedMachineHourlyCapacity] = React.useState("");
+  const [editedMachineImageUrl, setEditedMachineImageUrl] = React.useState("");
 
   // Copy Machine Dialog State
   const [isCopyDialogOpen, setCopyDialogOpen] = React.useState(false);
@@ -301,6 +303,7 @@ export default function MachinesPage() {
         department: newMachineDepartment,
         metricDefinitions: newMachineMetricDefs,
         hourlyCapacity: newMachineHourlyCapacity ? parseInt(newMachineHourlyCapacity, 10) : undefined,
+        imageUrl: newMachineImageUrl || undefined,
     };
     await store.addMachine(newMachine);
     setAddMachineDialogOpen(false);
@@ -310,6 +313,7 @@ export default function MachinesPage() {
     setNewMachineDepartment("");
     setNewMachineMetricDefs([]);
     setNewMachineHourlyCapacity("");
+    setNewMachineImageUrl("");
   };
 
   const handleOpenEditDialog = (machine: Machine) => {
@@ -323,6 +327,7 @@ export default function MachinesPage() {
     setEditedMachineDepartment(machine.department);
     setEditedMachineMetricDefs(machine.metricDefinitions || []);
     setEditedMachineHourlyCapacity(String(machine.hourlyCapacity || ""));
+    setEditedMachineImageUrl(machine.imageUrl || "");
     setEditMachineDialogOpen(true);
   };
 
@@ -339,6 +344,7 @@ export default function MachinesPage() {
       department: editedMachineDepartment,
       metricDefinitions: editedMachineMetricDefs,
       hourlyCapacity: editedMachineHourlyCapacity ? parseInt(editedMachineHourlyCapacity, 10) : undefined,
+      imageUrl: editedMachineImageUrl || undefined,
     });
     setEditMachineDialogOpen(false);
     setEditingMachine(null);
@@ -823,6 +829,12 @@ export default function MachinesPage() {
                 </Label>
                 <Input id="capacity" type="number" value={newMachineHourlyCapacity} onChange={(e) => setNewMachineHourlyCapacity(e.target.value)} placeholder="örn: 1000" className="col-span-3" />
               </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+                  <Label htmlFor="imageUrl" className="text-right">
+                      Resim URL'si
+                  </Label>
+                  <Input id="imageUrl" value={newMachineImageUrl} onChange={(e) => setNewMachineImageUrl(e.target.value)} placeholder="https://ornek.com/resim.png" className="col-span-3" />
+              </div>
               <MetricDefinitionsEditor definitions={newMachineMetricDefs} setDefinitions={setNewMachineMetricDefs} />
           </div>
           <DialogFooter>
@@ -899,6 +911,12 @@ export default function MachinesPage() {
                         Saatlik Kapasite
                     </Label>
                     <Input id="edit-capacity" type="number" value={editedMachineHourlyCapacity} onChange={(e) => setEditedMachineHourlyCapacity(e.target.value)} placeholder="örn: 1000" className="col-span-3" />
+                </div>
+                <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="edit-imageUrl" className="text-right">
+                        Resim URL'si
+                    </Label>
+                    <Input id="edit-imageUrl" value={editedMachineImageUrl} onChange={(e) => setEditedMachineImageUrl(e.target.value)} placeholder="https://ornek.com/resim.png" className="col-span-3" />
                 </div>
                 <MetricDefinitionsEditor definitions={editedMachineMetricDefs} setDefinitions={setEditedMachineMetricDefs} />
             </div>

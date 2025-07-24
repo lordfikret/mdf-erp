@@ -1025,6 +1025,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       department: data.department,
       metricDefinitions: data.metricDefinitions,
       hourlyCapacity: data.hourlyCapacity,
+      imageUrl: data.imageUrl,
       status: 'Aktif' as const,
       sortOrder: data.sortOrder || 999,
     };
@@ -1083,6 +1084,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           department: originalMachine.department,
           metricDefinitions: originalMachine.metricDefinitions || [],
           hourlyCapacity: originalMachine.hourlyCapacity,
+          imageUrl: originalMachine.imageUrl,
           status: 'Aktif',
           sortOrder: (originalMachine.sortOrder || 998) + 1,
       };

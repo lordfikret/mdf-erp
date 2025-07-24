@@ -84,7 +84,7 @@ export default function FactoryViewPage() {
                               {department.machines.map(machine => (
                                 <div key={machine.id} className="flex flex-col items-center gap-2 p-2 border rounded-md shadow-sm bg-background">
                                   <Image
-                                    src="https://placehold.co/150x150.png"
+                                    src={machine.imageUrl || "https://placehold.co/150x150.png"}
                                     data-ai-hint="industrial machine"
                                     alt={machine.name}
                                     width={150}

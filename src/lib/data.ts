@@ -32,6 +32,7 @@ export type Machine = {
   metricDefinitions: MetricDefinition[];
   hourlyCapacity?: number;
   sortOrder: number;
+  imageUrl?: string;
 };
 
 export type Department = {
