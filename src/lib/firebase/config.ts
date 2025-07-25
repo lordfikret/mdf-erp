@@ -4,7 +4,7 @@ import { getFirestore } from "firebase/firestore";
 import { getAuth } from "firebase/auth";
 import { getStorage } from "firebase/storage";
 
-// TODO: Add your own Firebase configuration from your Firebase project settings
+// Your web app's Firebase configuration
 const firebaseConfig = {
   apiKey: "AIzaSyBDgh27atN6Yghy99lTEjvtK7zND1glyeo",
   authDomain: "retim-takip.firebaseapp.com",
