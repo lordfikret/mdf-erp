@@ -289,7 +289,7 @@ export default function MachinesPage() {
     return store.hats.filter(h => h.category === newDepartmentCategoryForNewDept).sort((a,b) => a.name.localeCompare(b.name));
   }, [store.hats, newDepartmentCategoryForNewDept]);
 
-  const handleSaveNewMachine = async (e: React.FormEvent) => {
+  const handleSaveNewMachine = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newMachineName || !newMachineDepartment || newMachineMetricDefs.length === 0) {
         toast({ title: "Hata", description: "Lütfen makine adı, bölüm ve en az bir metrik tanımı girin.", variant: "destructive" });
@@ -300,7 +300,7 @@ export default function MachinesPage() {
         return;
     }
 
-    await store.addMachine({
+    store.addMachine({
         name: newMachineName,
         department: newMachineDepartment,
         metricDefinitions: newMachineMetricDefs,
@@ -334,7 +334,7 @@ export default function MachinesPage() {
     setEditMachineDialogOpen(true);
   };
 
-  const handleUpdateMachine = async () => {
+  const handleUpdateMachine = () => {
     if (!editingMachine || !editedMachineName || !editedMachineDepartment || editedMachineMetricDefs.length === 0) {
       toast({ title: "Hata", description: "Lütfen tüm zorunlu alanları doldurun ve en az bir metrik tanımı olduğundan emin olun.", variant: "destructive" });
       return;
@@ -344,7 +344,7 @@ export default function MachinesPage() {
       return;
     }
     
-    await store.updateMachine(editingMachine.id!, {
+    store.updateMachine(editingMachine.id!, {
       department: editedMachineDepartment,
       metricDefinitions: editedMachineMetricDefs,
       hourlyCapacity: editedMachineHourlyCapacity ? parseInt(editedMachineHourlyCapacity, 10) : undefined,

@@ -1022,31 +1022,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const addMachine = React.useCallback(async (data: Omit<Machine, 'id' | 'status'>) => {
     if (!hasPermission('manage_machines')) return;
     const newMachineData: Omit<Machine, 'id'> = {
-      name: data.name,
-      department: data.department,
-      metricDefinitions: data.metricDefinitions,
-      hourlyCapacity: data.hourlyCapacity,
-      imageUrl: data.imageUrl,
-      status: 'Aktif' as const,
-      sortOrder: data.sortOrder || 999,
+        name: data.name,
+        department: data.department,
+        metricDefinitions: data.metricDefinitions,
+        hourlyCapacity: data.hourlyCapacity,
+        imageUrl: data.imageUrl,
+        status: 'Aktif' as const,
+        sortOrder: data.sortOrder || 999,
     };
     const newMachineFromDb = await addItem<Machine>('machines', newMachineData);
-
     setState(prev => ({ ...prev, machines: [...prev.machines, newMachineFromDb]}));
   }, [hasPermission]);
   
   const updateMachine = React.useCallback(async (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => {
     if (!hasPermission('manage_machines')) return;
-
     const cleanUpdates = removeUndefinedFields(updates);
-    
     await updateItem('machines', machineId, cleanUpdates);
     const machineDoc = await getDoc(doc(db, 'machines', machineId));
     if (machineDoc.exists()){
       const updatedMachine = { id: machineDoc.id, ...machineDoc.data() } as Machine;
       setState(prev => ({ ...prev, machines: prev.machines.map(m => m.id === machineId ? updatedMachine : m) }));
     }
-
   }, [hasPermission]);
 
   const updateMachineOrder = React.useCallback(async (machines: Machine[]) => {
