@@ -153,18 +153,24 @@ export default function FactoryViewPage() {
     );
   }
 
-  const ResponsiblePerson = ({ userId }: { userId?: string }) => {
-      if (!userId) return <span className="text-xs text-muted-foreground">Atanmamış</span>;
-      const user = userMap.get(userId);
-      if (!user) return <span className="text-xs text-muted-foreground">Bilinmiyor</span>;
+  const ResponsiblePerson = ({ userId, label }: { userId?: string, label: string }) => {
+      const user = userId ? userMap.get(userId) : null;
+      
       return (
-          <div className="flex items-center gap-2">
-              <Avatar className="h-6 w-6">
-                  <AvatarImage src={user.avatar} data-ai-hint="person" />
-                  <AvatarFallback>{user.fallback}</AvatarFallback>
-              </Avatar>
-              <span className="text-sm font-medium">{user.name}</span>
-          </div>
+        <div className="flex items-center gap-2">
+            <span className="text-sm font-semibold text-muted-foreground">{label}:</span>
+            {user ? (
+                <div className="flex items-center gap-2">
+                    <Avatar className="h-8 w-8">
+                        <AvatarImage src={user.avatar} data-ai-hint="person" />
+                        <AvatarFallback>{user.fallback}</AvatarFallback>
+                    </Avatar>
+                    <span className="text-sm font-medium">{user.name}</span>
+                </div>
+            ) : (
+                <span className="text-sm text-muted-foreground">Atanmamış</span>
+            )}
+        </div>
       );
   };
   
@@ -208,10 +214,7 @@ export default function FactoryViewPage() {
             <Card className="p-4 border rounded-lg bg-card/95 shadow-lg backdrop-blur-sm w-full">
              <div className="flex justify-between items-center mb-4 border-b pb-2">
                 <h2 className="text-xl font-semibold">{category.name}</h2>
-                <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-muted-foreground">Üretim Sorumlusu:</span>
-                    <ResponsiblePerson userId={category.responsibleUserId} />
-                </div>
+                <ResponsiblePerson userId={category.responsibleUserId} label="Üretim Sorumlusu" />
              </div>
              <div className="flex gap-6 overflow-x-auto pb-4">
               {category.hats.map((hat, hatIndex) => (
@@ -221,10 +224,7 @@ export default function FactoryViewPage() {
                         <CardHeader>
                             <div className="flex justify-between items-center">
                                 <CardTitle className="text-lg">{hat.name} Hattı</CardTitle>
-                                <div className="flex items-center gap-2">
-                                    <span className="text-sm text-muted-foreground">Hat Sorumlusu:</span>
-                                    <ResponsiblePerson userId={hat.responsibleUserId} />
-                                </div>
+                                <ResponsiblePerson userId={hat.responsibleUserId} label="Hat Sorumlusu" />
                             </div>
                         </CardHeader>
                         <CardContent className="flex flex-col gap-4">
@@ -232,10 +232,7 @@ export default function FactoryViewPage() {
                             <div key={department.id} className="p-4 border rounded-lg bg-card">
                             <div className="flex justify-between items-center mb-4 border-b pb-2">
                                 <h3 className="text-base font-semibold">{department.name}</h3>
-                                <div className="flex items-center gap-2">
-                                    <span className="text-xs text-muted-foreground">Bölüm Sorumlusu:</span>
-                                    <span className="text-xs font-medium">{userMap.get(department.responsibleUserId || '')?.name || 'Atanmamış'}</span>
-                                </div>
+                                <ResponsiblePerson userId={department.responsibleUserId} label="Bölüm Sorumlusu" />
                             </div>
                             {department.machines.length > 0 ? (
                                 <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
