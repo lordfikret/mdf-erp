@@ -342,7 +342,7 @@ export default function PermissionsPage() {
                           <TableRow key={user.id}>
                               <TableCell>
                                   <div className="flex items-center gap-3">
-                                      <Avatar>
+                                      <Avatar className="h-12 w-12">
                                           <AvatarImage src={user.avatar} data-ai-hint="person" />
                                           <AvatarFallback>{user.fallback}</AvatarFallback>
                                       </Avatar>
@@ -588,5 +588,3 @@ export default function PermissionsPage() {
     </>
   )
 }
-
-    
