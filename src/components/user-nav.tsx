@@ -36,9 +36,9 @@ export function UserNav() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="relative h-16 rounded-full p-2">
+        <Button variant="ghost" className="relative h-20 rounded-full p-2">
           <div className="flex items-center gap-2">
-            <Avatar className="h-12 w-12">
+            <Avatar className="h-16 w-16">
               <AvatarImage src={currentUser.avatar} alt={currentUser.name} />
               <AvatarFallback>{currentUser.fallback}</AvatarFallback>
             </Avatar>
