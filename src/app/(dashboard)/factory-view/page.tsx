@@ -117,7 +117,7 @@ export default function FactoryViewPage() {
                         <div className="flex justify-between items-center">
                             <CardTitle className="text-lg">{hat.name} Hattı</CardTitle>
                              <div className="flex items-center gap-2">
-                                <span className="text-sm text-muted-foreground">Üretim Sorumlusu:</span>
+                                <span className="text-sm text-muted-foreground">Hat Sorumlusu:</span>
                                 <ResponsiblePerson userId={hat.responsibleUserId} />
                             </div>
                         </div>
@@ -128,7 +128,7 @@ export default function FactoryViewPage() {
                           <div className="flex justify-between items-center mb-4 border-b pb-2">
                             <h3 className="text-base font-semibold">{department.name}</h3>
                             <div className="flex items-center gap-2">
-                                <span className="text-xs text-muted-foreground">Üretim Sorumlusu:</span>
+                                <span className="text-xs text-muted-foreground">Bölüm Sorumlusu:</span>
                                 <span className="text-xs font-medium">{userMap.get(department.responsibleUserId || '')?.name || 'Atanmamış'}</span>
                             </div>
                           </div>
