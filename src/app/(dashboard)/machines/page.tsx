@@ -314,20 +314,15 @@ export default function MachinesPage() {
         return;
     }
 
-    let imageUrl = undefined;
-    if (newMachineImageFile) {
-        imageUrl = await store.uploadMachineImage(newMachineImageFile, newMachineName);
-    }
-
-    const newMachine: Omit<Machine, 'id' | 'status'> = {
+    await store.addMachine({
         name: newMachineName,
         department: newMachineDepartment,
         metricDefinitions: newMachineMetricDefs,
         hourlyCapacity: newMachineHourlyCapacity ? parseInt(newMachineHourlyCapacity, 10) : undefined,
-        imageUrl: imageUrl,
+        imageFile: newMachineImageFile,
         sortOrder: 999
-    };
-    await store.addMachine(newMachine);
+    });
+    
     setAddMachineDialogOpen(false);
     setNewMachineName("");
     setNewMachineCategory("");
@@ -351,7 +346,7 @@ export default function MachinesPage() {
     setEditedMachineMetricDefs(machine.metricDefinitions || []);
     setEditedMachineHourlyCapacity(String(machine.hourlyCapacity || ""));
     setEditedMachineImageFile(null);
-    setEditedMachineImagePreview(machine.imageUrl || "");
+    setEditedMachineImagePreview(machine.imageUrl || null);
     setEditMachineDialogOpen(true);
   };
 
@@ -365,19 +360,13 @@ export default function MachinesPage() {
       return;
     }
     
-    let finalImageUrl = editingMachine.imageUrl;
-    if (editedMachineImageFile) {
-        finalImageUrl = await store.uploadMachineImage(editedMachineImageFile, editingMachine.id);
-    } else if (editedMachineImagePreview === null) {
-        finalImageUrl = undefined;
-    }
-    
     await store.updateMachine(editingMachine.id!, {
       department: editedMachineDepartment,
       metricDefinitions: editedMachineMetricDefs,
       hourlyCapacity: editedMachineHourlyCapacity ? parseInt(editedMachineHourlyCapacity, 10) : undefined,
-      imageUrl: finalImageUrl,
+      imageFile: editedMachineImageFile,
     });
+
     setEditMachineDialogOpen(false);
     setEditingMachine(null);
   };
@@ -962,7 +951,11 @@ export default function MachinesPage() {
                                     variant="destructive" 
                                     size="icon" 
                                     className="absolute -top-2 -right-2 h-6 w-6 rounded-full"
-                                    onClick={() => setEditedMachineImagePreview(null)}
+                                    onClick={() => {
+                                        setEditedMachineImagePreview(null);
+                                        setEditedMachineImageFile(null); // Explicitly clear file
+                                        store.updateMachine(editingMachine!.id!, { imageUrl: undefined });
+                                    }}
                                 >
                                     <X className="h-4 w-4" />
                                 </Button>

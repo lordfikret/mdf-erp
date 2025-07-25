@@ -138,12 +138,12 @@ type StoreActions = {
   addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => Promise<void>;
   updateProductionEntry: (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => Promise<void>;
   deleteProductionEntry: (entryId: string) => Promise<void>;
-  addMachine: (newMachineData: Omit<Machine, 'id' | 'status'>) => Promise<void>;
-  updateMachine: (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => Promise<void>;
+  addMachine: (newMachineData: Omit<Machine, 'id' | 'status' | 'imageUrl'> & { imageFile: File | null }) => Promise<void>;
+  updateMachine: (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>> & { imageFile?: File | null }) => Promise<void>;
   updateMachineOrder: (machines: Machine[]) => Promise<void>;
   deleteMachine: (machineId: string) => Promise<{ success: boolean; error?: string }>;
   copyMachine: (originalMachineId: string, newMachineName: string) => Promise<{ success: boolean; error?: string }>;
-  uploadMachineImage: (file: File, machineIdOrName: string) => Promise<string>;
+  uploadMachineImage: (file: File) => Promise<string>;
   addUser: (newUserData: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => Promise<{ success: boolean; error?: string }>;
   updateUser: (uid: string, updatedData: { name: string; role: User['role'] }) => Promise<void>;
   updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string }>;
@@ -1020,36 +1020,57 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
   }, [state, hasPermission, fetchWorkOrders, fetchRecentProductionEntries, _recalculateAndSaveWorkOrder]);
 
-  const uploadMachineImage = React.useCallback(async (file: File, machineIdOrName: string): Promise<string> => {
+  const uploadMachineImage = React.useCallback(async (file: File): Promise<string> => {
     const randomId = Math.random().toString(36).substring(2);
     const fileName = `${randomId}-${file.name}`;
-    const storageRef = ref(storage, `machine-images/${machineIdOrName}/${fileName}`);
+    const storageRef = ref(storage, `machine-images/${fileName}`);
     const snapshot = await uploadBytes(storageRef, file);
     const downloadURL = await getDownloadURL(snapshot.ref);
     return downloadURL;
   }, []);
 
-  const addMachine = React.useCallback(async (data: Omit<Machine, 'id' | 'status'>) => {
+  const addMachine = React.useCallback(async (data: Omit<Machine, 'id' | 'status' | 'imageUrl'> & { imageFile: File | null }) => {
     if (!hasPermission('manage_machines')) return;
-    const newMachineData = {
+    
+    let imageUrl: string | undefined = undefined;
+    if (data.imageFile) {
+        imageUrl = await uploadMachineImage(data.imageFile);
+    }
+    
+    const newMachineData: Omit<Machine, 'id'> = {
       name: data.name,
       department: data.department,
       metricDefinitions: data.metricDefinitions,
       hourlyCapacity: data.hourlyCapacity,
-      imageUrl: data.imageUrl,
+      imageUrl: imageUrl,
       status: 'Aktif' as const,
       sortOrder: data.sortOrder || 999,
     };
     const newMachineFromDb = await addItem<Machine>('machines', newMachineData);
 
     setState(prev => ({ ...prev, machines: [...prev.machines, newMachineFromDb]}));
-  }, [hasPermission]);
+  }, [hasPermission, uploadMachineImage]);
   
-  const updateMachine = React.useCallback(async (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => {
+  const updateMachine = React.useCallback(async (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>> & { imageFile?: File | null }) => {
     if (!hasPermission('manage_machines')) return;
-    await updateItem('machines', machineId, updates);
-    setState(prev => ({ ...prev, machines: prev.machines.map(m => m.id === machineId ? { ...m, ...updates } as Machine : m) }));
-  }, [hasPermission]);
+
+    let finalUpdates = { ...updates };
+
+    if (updates.imageFile) {
+        finalUpdates.imageUrl = await uploadMachineImage(updates.imageFile);
+        delete finalUpdates.imageFile;
+    } else if (updates.hasOwnProperty('imageUrl') && updates.imageUrl === undefined) {
+        finalUpdates.imageUrl = undefined;
+    }
+    
+    await updateItem('machines', machineId, finalUpdates);
+    const machineDoc = await getDoc(doc(db, 'machines', machineId));
+    if (machineDoc.exists()){
+      const updatedMachine = { id: machineDoc.id, ...machineDoc.data() } as Machine;
+      setState(prev => ({ ...prev, machines: prev.machines.map(m => m.id === machineId ? updatedMachine : m) }));
+    }
+
+  }, [hasPermission, uploadMachineImage]);
 
   const updateMachineOrder = React.useCallback(async (machines: Machine[]) => {
     if (!hasPermission('manage_hierarchy')) return;
