@@ -4,7 +4,7 @@
 import * as React from "react"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
-import { MoreHorizontal, PlusCircle, Trash2, GripVertical, X, Loader2, ArrowDown, ArrowUp } from "lucide-react"
+import { MoreHorizontal, PlusCircle, Trash2, GripVertical, X, Loader2, ArrowDown, ArrowUp, Upload, Trash } from "lucide-react"
 import { useStore, type Machine, type Department, type Category, type Hat, type MetricDefinition, type User } from "@/lib/store"
 
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -132,8 +132,6 @@ export default function MachinesPage() {
   const [hasHatOrderChanged, setHasHatOrderChanged] = React.useState<Record<string, boolean>>({});
   const [hasDepartmentOrderChanged, setHasDepartmentOrderChanged] = React.useState<Record<string, boolean>>({});
   const [hasMachineOrderChanged, setHasMachineOrderChanged] = React.useState<Record<string, boolean>>({});
-  
-  const usersWithUstaRole = React.useMemo(() => store.users.filter(u => u.role === 'Usta'), [store.users]);
 
 
   React.useEffect(() => {
@@ -575,16 +573,16 @@ export default function MachinesPage() {
                                                 {hat.name}
                                             </AccordionTrigger>
                                             <div className="flex items-center gap-2">
-                                                <Label htmlFor={`sorumlu-hat-${hat.id}`} className="text-sm text-muted-foreground">Sorumlu Usta:</Label>
+                                                <Label htmlFor={`sorumlu-hat-${hat.id}`} className="text-sm text-muted-foreground">Sorumlu:</Label>
                                                 <Select
                                                     defaultValue={hat.responsibleUserId}
                                                      onValueChange={(userId) => handleResponsibilityChange('hat', hat.id, userId)}
                                                 >
                                                     <SelectTrigger className="w-[180px]">
-                                                        <SelectValue placeholder="Usta Seç" />
+                                                        <SelectValue placeholder="Personel Seç" />
                                                     </SelectTrigger>
                                                     <SelectContent>
-                                                        {usersWithUstaRole.map(user => <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>)}
+                                                        {store.users.map(user => <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>)}
                                                     </SelectContent>
                                                 </Select>
                                             </div>
