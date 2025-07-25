@@ -1021,7 +1021,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [state, hasPermission, fetchWorkOrders, fetchRecentProductionEntries, _recalculateAndSaveWorkOrder]);
 
   const uploadMachineImage = React.useCallback(async (file: File, machineIdOrName: string): Promise<string> => {
-    const storageRef = ref(storage, `machine-images/${machineIdOrName}/${file.name}`);
+    const randomId = Math.random().toString(36).substring(2);
+    const fileName = `${randomId}-${file.name}`;
+    const storageRef = ref(storage, `machine-images/${machineIdOrName}/${fileName}`);
     const snapshot = await uploadBytes(storageRef, file);
     const downloadURL = await getDownloadURL(snapshot.ref);
     return downloadURL;
@@ -1636,9 +1638,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addCupShipment,
     reviewCupShipment,
     deleteCupShipment,
-  }), [state, hasPermission, uploadMachineImage]);
+  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchAndSetProductionEntries, fetchRecentProductionEntries, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, uploadMachineImage, addUser, updateUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategoryOrder, deleteCategory, addHat, updateHatOrder, deleteHat, addDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, deleteCupShipment]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
-
-    
