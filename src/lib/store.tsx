@@ -138,12 +138,11 @@ type StoreActions = {
   addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => Promise<void>;
   updateProductionEntry: (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => Promise<void>;
   deleteProductionEntry: (entryId: string) => Promise<void>;
-  addMachine: (newMachineData: Omit<Machine, 'id' | 'status' | 'imageUrl'> & { imageFile: File | null }) => Promise<void>;
-  updateMachine: (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>> & { imageFile?: File | null }) => Promise<void>;
+  addMachine: (newMachineData: Omit<Machine, 'id' | 'status'>) => Promise<void>;
+  updateMachine: (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => Promise<void>;
   updateMachineOrder: (machines: Machine[]) => Promise<void>;
   deleteMachine: (machineId: string) => Promise<{ success: boolean; error?: string }>;
   copyMachine: (originalMachineId: string, newMachineName: string) => Promise<{ success: boolean; error?: string }>;
-  uploadMachineImage: (file: File) => Promise<string>;
   addUser: (newUserData: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => Promise<{ success: boolean; error?: string }>;
   updateUser: (uid: string, updatedData: { name: string; role: User['role'] }) => Promise<void>;
   updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string }>;
@@ -1020,57 +1019,35 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
   }, [state, hasPermission, fetchWorkOrders, fetchRecentProductionEntries, _recalculateAndSaveWorkOrder]);
 
-  const uploadMachineImage = React.useCallback(async (file: File): Promise<string> => {
-    const randomId = Math.random().toString(36).substring(2);
-    const fileName = `${randomId}-${file.name}`;
-    const storageRef = ref(storage, `machine-images/${fileName}`);
-    const snapshot = await uploadBytes(storageRef, file);
-    const downloadURL = await getDownloadURL(snapshot.ref);
-    return downloadURL;
-  }, []);
-
-  const addMachine = React.useCallback(async (data: Omit<Machine, 'id' | 'status' | 'imageUrl'> & { imageFile: File | null }) => {
+  const addMachine = React.useCallback(async (data: Omit<Machine, 'id' | 'status'>) => {
     if (!hasPermission('manage_machines')) return;
-    
-    let imageUrl: string | undefined = undefined;
-    if (data.imageFile) {
-        imageUrl = await uploadMachineImage(data.imageFile);
-    }
-    
     const newMachineData: Omit<Machine, 'id'> = {
       name: data.name,
       department: data.department,
       metricDefinitions: data.metricDefinitions,
       hourlyCapacity: data.hourlyCapacity,
-      imageUrl: imageUrl,
+      imageUrl: data.imageUrl,
       status: 'Aktif' as const,
       sortOrder: data.sortOrder || 999,
     };
     const newMachineFromDb = await addItem<Machine>('machines', newMachineData);
 
     setState(prev => ({ ...prev, machines: [...prev.machines, newMachineFromDb]}));
-  }, [hasPermission, uploadMachineImage]);
+  }, [hasPermission]);
   
-  const updateMachine = React.useCallback(async (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>> & { imageFile?: File | null }) => {
+  const updateMachine = React.useCallback(async (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => {
     if (!hasPermission('manage_machines')) return;
 
-    let finalUpdates = { ...updates };
-
-    if (updates.imageFile) {
-        finalUpdates.imageUrl = await uploadMachineImage(updates.imageFile);
-        delete finalUpdates.imageFile;
-    } else if (updates.hasOwnProperty('imageUrl') && updates.imageUrl === undefined) {
-        finalUpdates.imageUrl = undefined;
-    }
+    const cleanUpdates = removeUndefinedFields(updates);
     
-    await updateItem('machines', machineId, finalUpdates);
+    await updateItem('machines', machineId, cleanUpdates);
     const machineDoc = await getDoc(doc(db, 'machines', machineId));
     if (machineDoc.exists()){
       const updatedMachine = { id: machineDoc.id, ...machineDoc.data() } as Machine;
       setState(prev => ({ ...prev, machines: prev.machines.map(m => m.id === machineId ? updatedMachine : m) }));
     }
 
-  }, [hasPermission, uploadMachineImage]);
+  }, [hasPermission]);
 
   const updateMachineOrder = React.useCallback(async (machines: Machine[]) => {
     if (!hasPermission('manage_hierarchy')) return;
@@ -1634,7 +1611,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateMachineOrder,
     deleteMachine,
     copyMachine,
-    uploadMachineImage,
     addUser,
     updateUser,
     updatePassword,
@@ -1659,7 +1635,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addCupShipment,
     reviewCupShipment,
     deleteCupShipment,
-  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchAndSetProductionEntries, fetchRecentProductionEntries, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, uploadMachineImage, addUser, updateUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategoryOrder, deleteCategory, addHat, updateHatOrder, deleteHat, addDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, deleteCupShipment]);
+  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchAndSetProductionEntries, fetchRecentProductionEntries, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategoryOrder, deleteCategory, addHat, updateHatOrder, deleteHat, addDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, deleteCupShipment]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }

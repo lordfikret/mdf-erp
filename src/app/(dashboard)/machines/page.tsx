@@ -233,8 +233,7 @@ export default function MachinesPage() {
   const [newMachineDepartment, setNewMachineDepartment] = React.useState("");
   const [newMachineMetricDefs, setNewMachineMetricDefs] = React.useState<MetricDefinition[]>([]);
   const [newMachineHourlyCapacity, setNewMachineHourlyCapacity] = React.useState("");
-  const [newMachineImageFile, setNewMachineImageFile] = React.useState<File | null>(null);
-  const [newMachineImagePreview, setNewMachineImagePreview] = React.useState<string | null>(null);
+  const [newMachineImageUrl, setNewMachineImageUrl] = React.useState("");
 
   // Edit Machine Dialog State
   const [isEditMachineDialogOpen, setEditMachineDialogOpen] = React.useState(false);
@@ -245,8 +244,7 @@ export default function MachinesPage() {
   const [editedMachineDepartment, setEditedMachineDepartment] = React.useState("");
   const [editedMachineMetricDefs, setEditedMachineMetricDefs] = React.useState<MetricDefinition[]>([]);
   const [editedMachineHourlyCapacity, setEditedMachineHourlyCapacity] = React.useState("");
-  const [editedMachineImageFile, setEditedMachineImageFile] = React.useState<File | null>(null);
-  const [editedMachineImagePreview, setEditedMachineImagePreview] = React.useState<string | null>("");
+  const [editedMachineImageUrl, setEditedMachineImageUrl] = React.useState("");
 
   // Copy Machine Dialog State
   const [isCopyDialogOpen, setCopyDialogOpen] = React.useState(false);
@@ -291,19 +289,6 @@ export default function MachinesPage() {
     return store.hats.filter(h => h.category === newDepartmentCategoryForNewDept).sort((a,b) => a.name.localeCompare(b.name));
   }, [store.hats, newDepartmentCategoryForNewDept]);
 
-  const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>, isEditing: boolean) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (isEditing) {
-        setEditedMachineImageFile(file);
-        setEditedMachineImagePreview(URL.createObjectURL(file));
-      } else {
-        setNewMachineImageFile(file);
-        setNewMachineImagePreview(URL.createObjectURL(file));
-      }
-    }
-  };
-  
   const handleSaveNewMachine = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newMachineName || !newMachineDepartment || newMachineMetricDefs.length === 0) {
@@ -320,7 +305,7 @@ export default function MachinesPage() {
         department: newMachineDepartment,
         metricDefinitions: newMachineMetricDefs,
         hourlyCapacity: newMachineHourlyCapacity ? parseInt(newMachineHourlyCapacity, 10) : undefined,
-        imageFile: newMachineImageFile,
+        imageUrl: newMachineImageUrl || undefined,
         sortOrder: 999
     });
     
@@ -331,8 +316,7 @@ export default function MachinesPage() {
     setNewMachineDepartment("");
     setNewMachineMetricDefs([]);
     setNewMachineHourlyCapacity("");
-    setNewMachineImageFile(null);
-    setNewMachineImagePreview(null);
+    setNewMachineImageUrl("");
   };
 
   const handleOpenEditDialog = (machine: Machine) => {
@@ -346,8 +330,7 @@ export default function MachinesPage() {
     setEditedMachineDepartment(machine.department);
     setEditedMachineMetricDefs(machine.metricDefinitions || []);
     setEditedMachineHourlyCapacity(String(machine.hourlyCapacity || ""));
-    setEditedMachineImageFile(null);
-    setEditedMachineImagePreview(machine.imageUrl || null);
+    setEditedMachineImageUrl(machine.imageUrl || "");
     setEditMachineDialogOpen(true);
   };
 
@@ -365,8 +348,7 @@ export default function MachinesPage() {
       department: editedMachineDepartment,
       metricDefinitions: editedMachineMetricDefs,
       hourlyCapacity: editedMachineHourlyCapacity ? parseInt(editedMachineHourlyCapacity, 10) : undefined,
-      imageFile: editedMachineImageFile,
-      imageUrl: editedMachineImageFile ? undefined : editedMachineImagePreview || undefined, // Keep existing if no new file
+      imageUrl: editedMachineImageUrl || undefined,
     });
 
     setEditMachineDialogOpen(false);
@@ -786,8 +768,8 @@ export default function MachinesPage() {
           </DialogContent>
       </Dialog>
       <Dialog open={isAddMachineDialogOpen} onOpenChange={setAddMachineDialogOpen}>
+        <form onSubmit={handleSaveNewMachine}>
           <DialogContent className="sm:max-w-xl">
-            <form onSubmit={handleSaveNewMachine}>
               <DialogHeader>
                   <DialogTitle>Yeni Makine Ekle</DialogTitle>
                   <DialogDescription>
@@ -853,24 +835,26 @@ export default function MachinesPage() {
                     </Label>
                     <Input id="capacity" type="number" value={newMachineHourlyCapacity} onChange={(e) => setNewMachineHourlyCapacity(e.target.value)} placeholder="örn: 1000" className="col-span-3" />
                   </div>
-                  <div className="grid grid-cols-4 items-start gap-4">
-                        <Label htmlFor="image-upload" className="text-right pt-2">
-                            Resim
-                        </Label>
-                        <div className="col-span-3 space-y-2">
-                            <Input id="image-upload" type="file" accept="image/png, image/jpeg" onChange={(e) => handleImageFileChange(e, false)} className="col-span-3" />
-                            {newMachineImagePreview && (
-                                <Image src={newMachineImagePreview} alt="Seçilen resim önizlemesi" width={100} height={100} className="rounded-md border object-cover" />
-                            )}
+                  <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="image-url" className="text-right">
+                        Resim URL'si
+                    </Label>
+                    <Input id="image-url" value={newMachineImageUrl} onChange={(e) => setNewMachineImageUrl(e.target.value)} placeholder="https://i.hizliresim.com/4p5gs1q.png" className="col-span-3" />
+                  </div>
+                  {newMachineImageUrl && (
+                      <div className="grid grid-cols-4 items-start gap-4">
+                        <div className="col-start-2 col-span-3">
+                            <Image src={newMachineImageUrl} alt="Resim Önizlemesi" width={100} height={100} className="rounded-md border object-cover" />
                         </div>
                     </div>
+                  )}
                   <MetricDefinitionsEditor definitions={newMachineMetricDefs} setDefinitions={setNewMachineMetricDefs} />
               </div>
               <DialogFooter>
                   <Button type="submit">Kaydet</Button>
               </DialogFooter>
-            </form>
           </DialogContent>
+        </form>
       </Dialog>
       <Dialog open={isEditMachineDialogOpen} onOpenChange={setEditMachineDialogOpen}>
         <DialogContent className="sm:max-w-xl">
@@ -942,31 +926,19 @@ export default function MachinesPage() {
                     </Label>
                     <Input id="edit-capacity" type="number" value={editedMachineHourlyCapacity} onChange={(e) => setEditedMachineHourlyCapacity(e.target.value)} placeholder="örn: 1000" className="col-span-3" />
                 </div>
-                 <div className="grid grid-cols-4 items-start gap-4">
-                    <Label htmlFor="edit-image-upload" className="text-right pt-2">
-                        Resim
+                 <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="edit-image-url" className="text-right">
+                        Resim URL'si
                     </Label>
-                    <div className="col-span-3 space-y-2">
-                        <Input id="edit-image-upload" type="file" accept="image/png, image/jpeg" onChange={(e) => handleImageFileChange(e, true)} className="col-span-3" />
-                        {editedMachineImagePreview && (
-                            <div className="relative w-24 h-24">
-                                <Image src={editedMachineImagePreview} alt="Mevcut resim" layout="fill" className="rounded-md border object-cover" />
-                                <Button 
-                                    type="button"
-                                    variant="destructive" 
-                                    size="icon" 
-                                    className="absolute -top-2 -right-2 h-6 w-6 rounded-full"
-                                    onClick={() => {
-                                        setEditedMachineImagePreview(null);
-                                        setEditedMachineImageFile(null); // Explicitly clear file
-                                    }}
-                                >
-                                    <X className="h-4 w-4" />
-                                </Button>
-                            </div>
-                        )}
+                    <Input id="edit-image-url" value={editedMachineImageUrl} onChange={(e) => setEditedMachineImageUrl(e.target.value)} placeholder="https://i.hizliresim.com/4p5gs1q.png" className="col-span-3" />
+                 </div>
+                 {editedMachineImageUrl && (
+                      <div className="grid grid-cols-4 items-start gap-4">
+                        <div className="col-start-2 col-span-3">
+                            <Image src={editedMachineImageUrl} alt="Resim Önizlemesi" width={100} height={100} className="rounded-md border object-cover" />
+                        </div>
                     </div>
-                </div>
+                  )}
                 <MetricDefinitionsEditor definitions={editedMachineMetricDefs} setDefinitions={setEditedMachineMetricDefs} />
             </div>
             <DialogFooter>
