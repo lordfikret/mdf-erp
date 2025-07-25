@@ -136,14 +136,14 @@ export default function FactoryViewPage() {
                             <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
                               {department.machines.map(machine => (
                                 <Card key={machine.id} className="overflow-hidden shadow-sm">
-                                  <CardContent className="p-0">
+                                  <CardContent className="p-0 bg-muted/20">
                                     <Image
                                       src={machine.imageUrl || "https://placehold.co/150x150.png"}
                                       data-ai-hint="industrial machine"
                                       alt={machine.name}
                                       width={150}
                                       height={150}
-                                      className="w-full h-24 object-cover"
+                                      className="aspect-square w-full object-contain"
                                     />
                                   </CardContent>
                                   <CardFooter className="flex-col items-start p-3">
