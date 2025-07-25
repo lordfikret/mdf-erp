@@ -5,7 +5,7 @@ import * as React from "react"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
 import { MoreHorizontal, PlusCircle, Trash2, GripVertical, X, Loader2, ArrowDown, ArrowUp } from "lucide-react"
-import { useStore, type Machine, type Department, type Category, type Hat, type MetricDefinition } from "@/lib/store"
+import { useStore, type Machine, type Department, type Category, type Hat, type MetricDefinition, type User } from "@/lib/store"
 
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
@@ -132,6 +132,9 @@ export default function MachinesPage() {
   const [hasHatOrderChanged, setHasHatOrderChanged] = React.useState<Record<string, boolean>>({});
   const [hasDepartmentOrderChanged, setHasDepartmentOrderChanged] = React.useState<Record<string, boolean>>({});
   const [hasMachineOrderChanged, setHasMachineOrderChanged] = React.useState<Record<string, boolean>>({});
+  
+  const usersWithUstaRole = React.useMemo(() => store.users.filter(u => u.role === 'Usta'), [store.users]);
+
 
   React.useEffect(() => {
     if (store.categories.length > 0) setOrderedCategories(store.categories.sort((a,b) => a.sortOrder - b.sortOrder));
@@ -222,6 +225,34 @@ export default function MachinesPage() {
     }
     toast({ title: "Başarılı", description: toastMessage });
   };
+  
+  const handleResponsibilityChange = async (type: 'category' | 'hat' | 'department' | 'machine', id: string, userId: string) => {
+      let itemName = '';
+      try {
+        switch(type) {
+            case 'category':
+                await store.updateCategory(id, { responsibleUserId: userId });
+                itemName = store.categories.find(c => c.id === id)?.name || '';
+                break;
+            case 'hat':
+                await store.updateHat(id, { responsibleUserId: userId });
+                itemName = store.hats.find(h => h.id === id)?.name || '';
+                break;
+            case 'department':
+                await store.updateDepartment(id, { responsibleUserId: userId });
+                itemName = store.departments.find(d => d.id === id)?.name || '';
+                break;
+            case 'machine':
+                await store.updateMachine(id, { responsibleUserId: userId });
+                itemName = store.machines.find(m => m.id === id)?.name || '';
+                break;
+        }
+        toast({ title: "Atama Başarılı", description: `"${itemName}" için sorumlu personel güncellendi.` });
+      } catch (error) {
+        toast({ title: "Hata", description: "Sorumlu personel güncellenirken bir hata oluştu.", variant: "destructive" });
+      }
+  };
+
 
   const isAdminOrManager = store.currentUser?.role === 'Admin' || store.currentUser?.role === 'Yönetici';
   
@@ -460,20 +491,20 @@ export default function MachinesPage() {
       <div className="flex flex-col gap-8">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold">Makineler</h1>
+            <h1 className="text-3xl font-bold">Makineler & Sorumlular</h1>
             <p className="text-muted-foreground">
-              Üretimdeki makineleri hiyerarşik olarak yönetin.
+              Fabrika hiyerarşisini yönetin ve her seviye için sorumlu personel atayın.
             </p>
           </div>
           <div className="flex gap-2">
             {isAdminOrManager && (
               <>
-                <Button variant="outline" onClick={() => setAddCategoryDialogOpen(true)}>Yeni Kategori Ekle</Button>
-                <Button variant="outline" onClick={() => setAddHatDialogOpen(true)}>Yeni Hat Ekle</Button>
-                <Button variant="outline" onClick={() => setAddDepartmentDialogOpen(true)}>Yeni Bölüm Ekle</Button>
+                <Button variant="outline" onClick={() => setAddCategoryDialogOpen(true)}>Yeni Kategori</Button>
+                <Button variant="outline" onClick={() => setAddHatDialogOpen(true)}>Yeni Hat</Button>
+                <Button variant="outline" onClick={() => setAddDepartmentDialogOpen(true)}>Yeni Bölüm</Button>
                 <Button onClick={() => setAddMachineDialogOpen(true)}>
                     <PlusCircle className="h-4 w-4 mr-2" />
-                    Yeni Makine Ekle
+                    Yeni Makine
                 </Button>
               </>
             )}
@@ -492,11 +523,25 @@ export default function MachinesPage() {
             {orderedCategories.map((category, index) => (
                 <Accordion type="single" collapsible key={category.id} className="w-full bg-card rounded-lg shadow-sm border">
                     <AccordionItem value={category.name} className="border-none">
-                        <div className="flex items-center gap-2">
-                            <AccordionTrigger className="text-2xl font-bold p-4 hover:no-underline flex-grow text-left">
+                        <div className="flex items-center gap-2 p-4">
+                            <AccordionTrigger className="text-2xl font-bold p-0 hover:no-underline flex-grow text-left">
                                 {category.name.toUpperCase()}
                             </AccordionTrigger>
-                            <div className="flex items-center gap-1 pr-2">
+                             <div className="flex items-center gap-2">
+                                <Label htmlFor={`sorumlu-cat-${category.id}`} className="text-sm text-muted-foreground">Sorumlu:</Label>
+                                <Select
+                                    defaultValue={category.responsibleUserId}
+                                    onValueChange={(userId) => handleResponsibilityChange('category', category.id, userId)}
+                                >
+                                    <SelectTrigger className="w-[180px]">
+                                        <SelectValue placeholder="Personel Seç" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {store.users.map(user => <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>)}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                            <div className="flex items-center gap-1">
                                 <Button variant="ghost" size="icon" onClick={() => handleMoveItem(orderedCategories, setOrderedCategories, index, 'up', setHasCategoryOrderChanged)} disabled={index === 0}>
                                     <ArrowUp className="h-4 w-4" />
                                 </Button>
@@ -504,7 +549,7 @@ export default function MachinesPage() {
                                     <ArrowDown className="h-4 w-4" />
                                 </Button>
                                 {isAdminOrManager && (
-                                <div className="pr-4">
+                                <div className="pr-2">
                                     <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive h-8 w-8" onClick={() => handleDelete('category', category)}>
                                         <Trash2 className="h-4 w-4" />
                                         <span className="sr-only">{category.name} Kategorisini Sil</span>
@@ -525,11 +570,25 @@ export default function MachinesPage() {
                             {(orderedHats[category.name] || []).map((hat, hatIndex) => (
                                 <Accordion type="single" collapsible key={hat.id} className="w-full border rounded-md bg-muted/20">
                                     <AccordionItem value={hat.name} className="border-b-0">
-                                        <div className="flex items-center">
-                                            <AccordionTrigger className="px-6 py-4 text-xl font-semibold hover:no-underline flex-grow">
+                                        <div className="flex items-center p-2">
+                                            <AccordionTrigger className="px-4 py-2 text-xl font-semibold hover:no-underline flex-grow">
                                                 {hat.name}
                                             </AccordionTrigger>
-                                            <div className="flex items-center pr-4 gap-2">
+                                            <div className="flex items-center gap-2">
+                                                <Label htmlFor={`sorumlu-hat-${hat.id}`} className="text-sm text-muted-foreground">Sorumlu Usta:</Label>
+                                                <Select
+                                                    defaultValue={hat.responsibleUserId}
+                                                     onValueChange={(userId) => handleResponsibilityChange('hat', hat.id, userId)}
+                                                >
+                                                    <SelectTrigger className="w-[180px]">
+                                                        <SelectValue placeholder="Usta Seç" />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                        {usersWithUstaRole.map(user => <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>)}
+                                                    </SelectContent>
+                                                </Select>
+                                            </div>
+                                            <div className="flex items-center pr-4 gap-1 ml-4">
                                                 <Button variant="ghost" size="icon" onClick={() => handleMoveGroupedItem(orderedHats, setOrderedHats, category.name, hatIndex, 'up', (k,v) => setHasHatOrderChanged(prev=>({...prev, [k]:v})))} disabled={hatIndex === 0}>
                                                     <ArrowUp className="h-4 w-4" />
                                                 </Button>
@@ -556,13 +615,27 @@ export default function MachinesPage() {
                                             {(orderedDepartments[hat.name] || []).map((department, deptIndex) => (
                                                 <Accordion type="single" collapsible key={department.id}>
                                                     <AccordionItem value={department.name} className="border rounded-md">
-                                                        <div className="flex items-center">
-                                                        <AccordionTrigger className="px-6 py-4 text-lg font-semibold hover:no-underline flex-grow">
+                                                        <div className="flex items-center p-2">
+                                                        <AccordionTrigger className="px-4 py-2 text-lg font-semibold hover:no-underline flex-grow">
                                                             <div className="flex items-center gap-3">
                                                             {department.name} <Badge variant="secondary">{(orderedMachines[department.name] || []).length}</Badge>
                                                             </div>
                                                         </AccordionTrigger>
-                                                        <div className="flex items-center gap-1 pr-2">
+                                                        <div className="flex items-center gap-2">
+                                                            <Label htmlFor={`sorumlu-dept-${department.id}`} className="text-sm text-muted-foreground">Sorumlu:</Label>
+                                                            <Select
+                                                                defaultValue={department.responsibleUserId}
+                                                                onValueChange={(userId) => handleResponsibilityChange('department', department.id, userId)}
+                                                            >
+                                                                <SelectTrigger className="w-[180px]">
+                                                                    <SelectValue placeholder="Personel Seç" />
+                                                                </SelectTrigger>
+                                                                <SelectContent>
+                                                                    {store.users.map(user => <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>)}
+                                                                </SelectContent>
+                                                            </Select>
+                                                        </div>
+                                                        <div className="flex items-center gap-1 pr-2 ml-4">
                                                             <Button variant="ghost" size="icon" onClick={() => handleMoveGroupedItem(orderedDepartments, setOrderedDepartments, hat.name, deptIndex, 'up', (k,v)=>setHasDepartmentOrderChanged(prev=>({...prev,[k]:v})))} disabled={deptIndex === 0}>
                                                                 <ArrowUp className="h-4 w-4" />
                                                             </Button>
@@ -592,6 +665,7 @@ export default function MachinesPage() {
                                                                 <TableRow>
                                                                     <TableHead className="pl-6 w-[80px]">Sıra</TableHead>
                                                                     <TableHead>Makine Adı</TableHead>
+                                                                    <TableHead>Sorumlu Operatör</TableHead>
                                                                     <TableHead>Durum</TableHead>
                                                                     <TableHead className="pr-6 text-right">Eylemler</TableHead>
                                                                 </TableRow>
@@ -610,6 +684,19 @@ export default function MachinesPage() {
                                                                         </div>
                                                                     </TableCell>
                                                                     <TableCell className="font-medium">{machine.name}</TableCell>
+                                                                    <TableCell>
+                                                                        <Select
+                                                                            defaultValue={machine.responsibleUserId}
+                                                                            onValueChange={(userId) => handleResponsibilityChange('machine', machine.id, userId)}
+                                                                        >
+                                                                            <SelectTrigger className="w-[180px]">
+                                                                                <SelectValue placeholder="Operatör Seç" />
+                                                                            </SelectTrigger>
+                                                                            <SelectContent>
+                                                                                {store.users.map(user => <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>)}
+                                                                            </SelectContent>
+                                                                        </Select>
+                                                                    </TableCell>
                                                                     <TableCell>
                                                                         <Badge variant={machine.status === "Bakımda" ? "destructive" : "default"}>
                                                                         {machine.status}

@@ -33,6 +33,7 @@ export type Machine = {
   hourlyCapacity?: number;
   sortOrder: number;
   imageUrl?: string;
+  responsibleUserId?: string;
 };
 
 export type Department = {
@@ -40,6 +41,7 @@ export type Department = {
     name: string;
     hat: string;
     sortOrder: number;
+    responsibleUserId?: string;
 };
 
 export type Hat = {
@@ -47,12 +49,14 @@ export type Hat = {
     name: string;
     category: string;
     sortOrder: number;
+    responsibleUserId?: string;
 };
 
 export type Category = {
     id: string;
     name: string;
     sortOrder: number;
+    responsibleUserId?: string;
 };
 
 export type Malfunction = {

@@ -1,5 +1,6 @@
 
 
+
 'use client';
 
 import * as React from 'react';
@@ -149,12 +150,15 @@ type StoreActions = {
   updateUserMachineAuth: (userId: string, assignedMachines: string[]) => Promise<void>;
   updateRolePermissions: (roleId: string, permissions: Role['permissions']) => Promise<void>;
   addCategory: (newCategoryData: Omit<Category, 'id'>) => Promise<void>;
+  updateCategory: (categoryId: string, updates: Partial<Category>) => Promise<void>;
   updateCategoryOrder: (categories: Category[]) => Promise<void>;
   deleteCategory: (categoryId: string) => Promise<{ success: boolean; error?: string }>;
   addHat: (newHatData: Omit<Hat, 'id'>) => Promise<void>;
+  updateHat: (hatId: string, updates: Partial<Hat>) => Promise<void>;
   updateHatOrder: (hats: Hat[]) => Promise<void>;
   deleteHat: (hatId: string) => Promise<{ success: boolean; error?: string }>;
   addDepartment: (newDepartmentData: Omit<Department, 'id'>) => Promise<void>;
+  updateDepartment: (departmentId: string, updates: Partial<Department>) => Promise<void>;
   updateDepartmentOrder: (departments: Department[]) => Promise<void>;
   deleteDepartment: (departmentId: string) => Promise<{ success: boolean; error?: string }>;
   addAnnouncement: (text: string) => Promise<void>;
@@ -1208,6 +1212,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const newCategory = await addItem<Category>('categories', data);
     setState(prev => ({ ...prev, categories: [...prev.categories, newCategory].sort((a, b) => a.sortOrder - b.sortOrder) }));
   }, [hasPermission]);
+  
+  const updateCategory = React.useCallback(async (categoryId: string, updates: Partial<Category>) => {
+    if (!hasPermission('manage_hierarchy')) return;
+    await updateItem('categories', categoryId, updates);
+    setState(prev => ({
+      ...prev,
+      categories: prev.categories.map(c => c.id === categoryId ? { ...c, ...updates } as Category : c)
+    }));
+  }, [hasPermission]);
 
   const updateCategoryOrder = React.useCallback(async (categories: Category[]) => {
     if (!hasPermission('manage_hierarchy')) return;
@@ -1250,6 +1263,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setState(prev => ({ ...prev, hats: [...prev.hats, newHat].sort((a,b) => a.sortOrder - b.sortOrder) }));
   }, [hasPermission]);
   
+  const updateHat = React.useCallback(async (hatId: string, updates: Partial<Hat>) => {
+    if (!hasPermission('manage_hierarchy')) return;
+    await updateItem('hats', hatId, updates);
+    setState(prev => ({
+      ...prev,
+      hats: prev.hats.map(h => h.id === hatId ? { ...h, ...updates } as Hat : h)
+    }));
+  }, [hasPermission]);
+  
   const updateHatOrder = React.useCallback(async (hats: Hat[]) => {
     if (!hasPermission('manage_hierarchy')) return;
     const batch = writeBatch(db);
@@ -1290,6 +1312,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setState(prev => ({ ...prev, departments: [...prev.departments, newDepartment]}));
   }, [hasPermission]);
   
+  const updateDepartment = React.useCallback(async (departmentId: string, updates: Partial<Department>) => {
+    if (!hasPermission('manage_hierarchy')) return;
+    await updateItem('departments', departmentId, updates);
+    setState(prev => ({
+      ...prev,
+      departments: prev.departments.map(d => d.id === departmentId ? { ...d, ...updates } as Department : d)
+    }));
+  }, [hasPermission]);
+
   const updateDepartmentOrder = React.useCallback(async (departments: Department[]) => {
     if (!hasPermission('manage_hierarchy')) return;
     const batch = writeBatch(db);
@@ -1613,12 +1644,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateUserMachineAuth,
     updateRolePermissions,
     addCategory,
+    updateCategory,
     updateCategoryOrder,
     deleteCategory,
     addHat,
+    updateHat,
     updateHatOrder,
     deleteHat,
     addDepartment,
+    updateDepartment,
     updateDepartmentOrder,
     deleteDepartment,
     addAnnouncement,
@@ -1631,7 +1665,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addCupShipment,
     reviewCupShipment,
     deleteCupShipment,
-  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchAndSetProductionEntries, fetchRecentProductionEntries, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategoryOrder, deleteCategory, addHat, updateHatOrder, deleteHat, addDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, deleteCupShipment]);
+  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchAndSetProductionEntries, fetchRecentProductionEntries, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, deleteCupShipment]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
