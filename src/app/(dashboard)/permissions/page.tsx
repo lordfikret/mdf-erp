@@ -356,10 +356,10 @@ export default function PermissionsPage() {
                                 <Badge className={cn({
                                     "bg-yellow-500 text-black hover:bg-yellow-400 border-yellow-600": user.role === 'CEO',
                                     "bg-purple-600 text-white hover:bg-purple-500 border-purple-700": user.role === 'ÜRETİM DİREKTÖRÜ',
-                                    "bg-red-600 text-white hover:bg-red-500 border-red-700": user.role === 'Admin',
-                                    "bg-blue-600 text-white hover:bg-blue-500 border-blue-700": user.role === 'Yönetici',
-                                    "bg-green-600 text-white hover:bg-green-500 border-green-700": user.role === 'Usta',
-                                    "bg-cyan-500 text-white hover:bg-cyan-400 border-cyan-600": user.role === 'Kalite Kontrol Teknisyeni',
+                                    "bg-gray-900 text-white hover:bg-gray-800 border-gray-950": user.role === 'Admin',
+                                    "bg-blue-800 text-white hover:bg-blue-700 border-blue-900": user.role === 'Yönetici',
+                                    "bg-gray-900 text-white hover:bg-gray-800 border-gray-950": user.role === 'Usta',
+                                    "bg-rose-800 text-white hover:bg-rose-700 border-rose-900": user.role === 'Kalite Kontrol Teknisyeni',
                                     "bg-gray-200 text-gray-800 border-gray-400 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-500": user.role === 'Operatör',
                                 })}>
                                     {user.role}
