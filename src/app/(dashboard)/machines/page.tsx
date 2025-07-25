@@ -350,16 +350,16 @@ export default function MachinesPage() {
       return;
     }
 
-    let imageUrl = editedMachineImageUrl;
+    let finalImageUrl = editedMachineImageUrl;
     if (editedMachineImageFile) {
-        imageUrl = await store.uploadMachineImage(editedMachineImageFile, editingMachine.id);
+        finalImageUrl = await store.uploadMachineImage(editedMachineImageFile, editingMachine.id);
     }
     
     await store.updateMachine(editingMachine.id!, {
       department: editedMachineDepartment,
       metricDefinitions: editedMachineMetricDefs,
       hourlyCapacity: editedMachineHourlyCapacity ? parseInt(editedMachineHourlyCapacity, 10) : undefined,
-      imageUrl: imageUrl,
+      imageUrl: finalImageUrl,
     });
     setEditMachineDialogOpen(false);
     setEditingMachine(null);
@@ -564,7 +564,7 @@ export default function MachinesPage() {
                                                 </Card>
                                             )}
                                             {(orderedDepartments[hat.name] || []).map((department, deptIndex) => (
-                                                <Accordion type="single" collapsible key={department.id} className="w-full">
+                                                <Accordion type="single" collapsible key={department.id}>
                                                     <AccordionItem value={department.name} className="border rounded-md">
                                                         <div className="flex items-center">
                                                         <AccordionTrigger className="px-6 py-4 text-lg font-semibold hover:no-underline flex-grow">
@@ -1009,5 +1009,3 @@ export default function MachinesPage() {
     </>
   )
 }
-
-    
