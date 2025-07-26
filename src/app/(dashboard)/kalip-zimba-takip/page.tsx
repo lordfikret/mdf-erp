@@ -1,7 +1,8 @@
+
 "use client"
 
 import * as React from "react"
-import { useStore, type MoldLog } from "@/lib/store"
+import { useStore, type MoldLog, type Machine } from "@/lib/store"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -56,6 +57,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  SelectGroup,
+  SelectLabel,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
@@ -110,8 +113,9 @@ const PrintableTable = React.forwardRef<HTMLDivElement, { data: MoldLog[] }>(({ 
 ));
 PrintableTable.displayName = 'PrintableTable';
 
-const CreateLogDialog = ({ machines, onSave }: { machines: any[], onSave: (data: any) => Promise<void> }) => {
+const CreateLogDialog = ({ machines, onSave }: { machines: Machine[], onSave: (data: any) => Promise<void> }) => {
     const { toast } = useToast();
+    const { categories, hats, departments } = useStore();
     const [isOpen, setIsOpen] = React.useState(false);
 
     const [machineName, setMachineName] = React.useState("")
@@ -124,6 +128,27 @@ const CreateLogDialog = ({ machines, onSave }: { machines: any[], onSave: (data:
     const [removalCycle, setRemovalCycle] = React.useState("")
     const [removalReason, setRemovalReason] = React.useState("")
     const [totalProductionCount, setTotalProductionCount] = React.useState("")
+    
+    const sortedCategories = React.useMemo(() => [...categories].sort((a,b) => a.sortOrder - b.sortOrder), [categories]);
+
+    const groupedMachines = React.useMemo(() => {
+        return sortedCategories.map(category => {
+            const hatsInCategory = hats.filter(h => h.category === category.name).sort((a,b) => a.sortOrder - b.sortOrder);
+            return {
+                ...category,
+                hats: hatsInCategory.map(hat => {
+                    const departmentsInHat = departments.filter(d => d.hat === hat.name).sort((a,b) => a.sortOrder - b.sortOrder);
+                    return {
+                        ...hat,
+                        departments: departmentsInHat.map(department => {
+                            const machinesInDepartment = machines.filter(m => m.department === department.name).sort((a,b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+                            return { ...department, machines: machinesInDepartment };
+                        })
+                    }
+                })
+            }
+        });
+    }, [machines, categories, hats, departments, sortedCategories]);
 
     const resetForm = () => {
         setMachineName("");
@@ -184,7 +209,16 @@ const CreateLogDialog = ({ machines, onSave }: { machines: any[], onSave: (data:
                                 <Select value={machineName} onValueChange={setMachineName}>
                                     <SelectTrigger id="machineName"><SelectValue placeholder="Makine Seçin" /></SelectTrigger>
                                     <SelectContent>
-                                        {machines.map(m => <SelectItem key={m.id} value={m.name}>{m.name}</SelectItem>)}
+                                    {groupedMachines.map(category => (
+                                        <SelectGroup key={category.id}>
+                                            <SelectLabel>{category.name}</SelectLabel>
+                                            {category.hats.map(hat => hat.departments.map(dept => dept.machines.map(machine => (
+                                                <SelectItem key={machine.id} value={machine.name}>
+                                                    {machine.name}
+                                                </SelectItem>
+                                            ))))}
+                                        </SelectGroup>
+                                    ))}
                                     </SelectContent>
                                 </Select>
                             </div>
@@ -440,7 +474,7 @@ export default function KalipZimbaTakipPage() {
                                         }
                                     </TableCell>
                                      <TableCell>
-                                        {log.scrapCycle?.toLocaleString() || '—'}
+                                        {log.scrapCycle ? log.scrapCycle.toLocaleString() : '—'}
                                         {log.scrapCycle && (log.scrapSignature ? 
                                             <div className="text-xs text-green-600 flex items-center gap-1 mt-1">
                                                 <Check className="h-3 w-3" /> {log.scrapSignature.userName}
@@ -451,7 +485,7 @@ export default function KalipZimbaTakipPage() {
                                         )}
                                     </TableCell>
                                     <TableCell>
-                                        {log.removalCycle?.toLocaleString() || '—'}
+                                        {log.removalCycle ? log.removalCycle.toLocaleString() : '—'}
                                         {log.removalCycle && (log.removalSignature ? 
                                             <div className="text-xs text-green-600 flex items-center gap-1 mt-1">
                                                 <Check className="h-3 w-3" /> {log.removalSignature.userName}
