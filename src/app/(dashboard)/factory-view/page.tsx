@@ -228,9 +228,16 @@ export default function FactoryViewPage() {
       );
   };
 
+  const AnimatedArrow = () => (
+    <svg width="24" height="48" viewBox="0 0 24 48" className="absolute animate-[pulse_2s_ease-in-out_infinite]">
+        <path d="M12 0 L24 12 L12 24 L0 12 Z" fill="#facc15" />
+        <path d="M12 24 L24 36 L12 48 L0 36 Z" fill="#facc15" fillOpacity="0.5"/>
+    </svg>
+  );
+
 
   return (
-    <div className="relative flex flex-col gap-8 min-h-full">
+    <div className="relative flex flex-col gap-8 min-h-full overflow-hidden">
         <div 
           className="absolute inset-x-0 bottom-0 h-1/3 z-[-1] bg-[url('/metal.jpg')] bg-repeat"
           style={{ 
@@ -241,17 +248,35 @@ export default function FactoryViewPage() {
         <div 
           className="absolute inset-0 z-[-2] bg-[url('/wall.jpg')] bg-repeat opacity-40"
         />
-      <div>
+
+        {/* Forklift and Pedestrian Path */}
+        <div className="absolute inset-0 z-0 pointer-events-none">
+            <div className="absolute inset-x-8 top-44 bottom-8 bg-gray-600/50 rounded-lg shadow-inner">
+                {/* Pedestrian Lines */}
+                <div className="absolute inset-y-0 left-4 w-1 bg-[repeating-linear-gradient(to_bottom,theme(colors.yellow.400)_0,theme(colors.yellow.400)_20px,transparent_20px,transparent_40px)]"></div>
+                <div className="absolute inset-y-0 right-4 w-1 bg-[repeating-linear-gradient(to_bottom,theme(colors.yellow.400)_0,theme(colors.yellow.400)_20px,transparent_20px,transparent_40px)]"></div>
+
+                {/* Animated Arrows */}
+                <div className="absolute top-1/2 left-12 -translate-y-1/2">
+                    <AnimatedArrow />
+                </div>
+                 <div className="absolute top-1/2 right-12 -translate-y-1/2 rotate-180">
+                    <AnimatedArrow />
+                </div>
+            </div>
+        </div>
+
+
+      <div className="relative z-10">
         <h1 className="text-3xl font-bold">Fabrika Görünümü</h1>
         <p className="text-muted-foreground">
           Fabrika katındaki makine yerleşimini, durumlarını ve sorumlularını bir bakışta görün.
         </p>
       </div>
 
-      <div className="space-y-8">
+      <div className="space-y-8 relative z-10">
         {groupedLayout.length > 0 ? groupedLayout.map((category, catIndex) => (
           <div key={category.id} className="relative flex flex-col items-start gap-4">
-              {catIndex > 0 && <div className="absolute left-1/2 -translate-x-1/2 -top-4 h-10 w-1 bg-muted-foreground/30 rounded-full" />}
             <Card className="p-4 border rounded-lg bg-card/95 shadow-lg backdrop-blur-sm w-full">
              <div className="flex justify-between items-center mb-4 border-b pb-2">
                 <h2 className="text-lg font-semibold">{category.name}</h2>
