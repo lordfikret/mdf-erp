@@ -281,7 +281,7 @@ export default function FactoryViewPage() {
   };
 
   return (
-    <div className="relative flex flex-col min-h-full overflow-x-auto p-4 gap-4 bg-stone-100 dark:bg-stone-900">
+    <div className="flex flex-col min-h-full overflow-x-auto p-4 gap-4 bg-stone-100 dark:bg-stone-900">
       <div className="relative z-10">
         <h1 className="text-3xl font-bold">Fabrika Görünümü</h1>
         <p className="text-muted-foreground">
@@ -312,7 +312,7 @@ export default function FactoryViewPage() {
                                 <React.Fragment key={department.id}>
                                   {deptIndex > 0 && (
                                     <div className="flex-shrink-0 w-8 my-2 relative">
-                                        <div className="absolute inset-y-0 left-1/2 -ml-px w-0.5 bg-yellow-400/50"></div>
+                                        <div className="absolute inset-y-0 left-1/2 -ml-0.5 w-1 bg-[repeating-linear-gradient(to_bottom,theme(colors.yellow.400)_0,theme(colors.yellow.400)_15px,transparent_15px,transparent_30px)]"></div>
                                     </div>
                                   )}
                                   <div className="p-3 border rounded-lg bg-card flex-1 min-w-[300px]">
