@@ -174,7 +174,7 @@ const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrde
 
 
     return (
-        <div ref={ref} className="p-4 font-sans text-black bg-white">
+        <div ref={ref} className="p-4 font-sans text-black bg-white printable-area">
             <div className="text-center border-b pb-2 mb-4">
                 <h1 className="text-2xl font-bold">İŞ EMRİ DETAYI</h1>
             </div>
@@ -267,24 +267,9 @@ export default function WorkOrdersPage() {
     const printRef = React.useRef<HTMLDivElement>(null);
     const [orderToPrint, setOrderToPrint] = React.useState<WorkOrder | null>(null);
 
-    React.useEffect(() => {
-        fetchWorkOrders();
-        fetchDepartments();
-        fetchHats();
-        fetchMachines();
-    }, [fetchWorkOrders, fetchDepartments, fetchHats, fetchMachines]);
-
-    const printContent = React.useCallback(() => {
-        return printRef.current;
-    }, []);
-
-    const onAfterPrint = React.useCallback(() => {
-        setOrderToPrint(null);
-    }, []);
-
     const handlePrint = useReactToPrint({
-        content: printContent,
-        onAfterPrint: onAfterPrint,
+        content: () => printRef.current,
+        onAfterPrint: () => setOrderToPrint(null),
     });
 
     React.useEffect(() => {
@@ -292,6 +277,13 @@ export default function WorkOrdersPage() {
             handlePrint();
         }
     }, [orderToPrint, handlePrint]);
+
+    React.useEffect(() => {
+        fetchWorkOrders();
+        fetchDepartments();
+        fetchHats();
+        fetchMachines();
+    }, [fetchWorkOrders, fetchDepartments, fetchHats, fetchMachines]);
     
     const canManage = hasPermission('manage_work_orders');
 
@@ -1005,7 +997,7 @@ export default function WorkOrdersPage() {
       </Dialog>
       
       <div className="hidden">
-        <WorkOrderPrintContent ref={printRef} order={orderToPrint} />
+        {orderToPrint && <WorkOrderPrintContent ref={printRef} order={orderToPrint} />}
       </div>
     </TooltipProvider>
   )

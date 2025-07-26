@@ -155,11 +155,16 @@
     height: 100%;
   }
   
-  @page {
-    size: 100mm 70mm;
-    margin: 0;
+  .non-printable {
+    display: none;
   }
 
+  @page {
+    size: portrait;
+    margin: 1cm;
+  }
+
+  /* Styles for Cup/Örs Shipment Label */
   .printable-label {
     width: 100mm;
     height: 70mm;
@@ -170,21 +175,13 @@
     justify-content: space-between;
     font-size: 11pt;
     line-height: 1.4;
+    @page {
+      size: 100mm 70mm;
+      margin: 0;
+    }
   }
 
   /* Styles for Detailed Reports Table Printing */
-  .printable-table-container, .printable-table-container * {
-    visibility: visible;
-  }
-  .printable-table-container {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
-  }
-  .non-printable {
-    display: none;
-  }
   .printable-table-container table {
     font-size: 8pt;
     width: 100%;
@@ -201,11 +198,13 @@
   .printable-table-container th {
     background-color: #f2f2f2;
   }
+  .printable-table-container {
+     @page {
+      size: landscape;
+    }
+  }
   
   /* Styles for Mold Log Form Printing */
-  .printable-form-wrapper, .printable-form-wrapper * {
-      visibility: visible;
-  }
   .printable-form-wrapper {
       position: absolute;
       left: 0;
@@ -233,10 +232,5 @@
   .printable-form-container h2 { font-size: 12pt; margin-bottom: 3mm;}
   .printable-form-container section, .printable-form-container footer {
     width: 100%;
-  }
-
-  @page {
-    size: portrait;
-    margin: 1cm;
   }
 }
