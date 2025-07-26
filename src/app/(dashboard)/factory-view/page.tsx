@@ -121,25 +121,6 @@ const PedestrianIcon = (props: React.SVGProps<SVGSVGElement>) => (
     </svg>
 );
 
-const DoorIcon = (props: React.SVGProps<SVGSVGElement>) => (
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none" {...props}>
-        <rect width="100" height="100" fill="#374151" />
-        <rect y="10" width="100" height="5" fill="#4b5563" />
-        <rect y="25" width="100" height="5" fill="#4b5563" />
-        <rect y="40" width="100" height="5" fill="#4b5563" />
-        <rect y="55" width="100" height="5" fill="#4b5563" />
-        <rect y="70" width="100" height="5" fill="#4b5563" />
-        <rect y="85" width="100" height="5" fill="#4b5563" />
-        <rect x="0" y="0" width="100" height="100" fill="url(#door-gradient)" />
-        <defs>
-            <linearGradient id="door-gradient" x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0%" stopColor="black" stopOpacity="0.2"/>
-                <stop offset="100%" stopColor="black" stopOpacity="0"/>
-            </linearGradient>
-        </defs>
-    </svg>
-);
-
 const ForkliftPath = ({ children, className }: { children: React.ReactNode, className?: string }) => {
   return (
     <div className={cn("relative p-4", className)}>
@@ -190,7 +171,7 @@ export default function FactoryViewPage() {
     const sortedDepartments = [...departments].sort((a, b) => a.sortOrder - b.sortOrder);
     const sortedMachines = [...machines].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
 
-    const layout = sortedCategories.map(category => {
+    return sortedCategories.map(category => {
       const hatsInCategory = sortedHats
         .filter(hat => hat.category === category.name)
         .map(hat => {
@@ -207,7 +188,6 @@ export default function FactoryViewPage() {
       return { ...category, hats: hatsInCategory };
     });
 
-    return layout;
   }, [machines, departments, hats, categories]);
   
   const allDataLoaded = dataLoaded.machines && dataLoaded.departments && dataLoaded.hats && dataLoaded.categories && dataLoaded.users;
@@ -291,7 +271,7 @@ export default function FactoryViewPage() {
 
       <div className="space-y-8 relative z-10">
         {groupedLayout.length > 0 ? groupedLayout.map((category) => (
-          <Card key={category.id} className="relative p-4 bg-card shadow-lg">
+          <Card key={category.id} className="bg-card p-4 shadow-lg">
              <div className="flex justify-between items-center mb-4 border-b pb-2">
                 <h2 className="text-xl font-bold tracking-tight">{category.name}</h2>
                 <ResponsiblePerson userId={category.responsibleUserId} label="Üretim Direktörü" />
@@ -300,7 +280,7 @@ export default function FactoryViewPage() {
                 <div className="space-y-4">
                 {category.hats.map((hat) => (
                    <React.Fragment key={hat.id}>
-                      <Card className="flex-shrink-0 overflow-hidden bg-card/95 backdrop-blur-sm">
+                      <Card className="flex-shrink-0 overflow-hidden bg-card">
                           <CardHeader>
                               <div className="flex justify-between items-center">
                                   <CardTitle className="text-lg font-semibold">{hat.name} Hattı</CardTitle>
@@ -328,7 +308,7 @@ export default function FactoryViewPage() {
                                           {department.machines.map(machine => (
                                               <Card 
                                               key={machine.id} 
-                                              className="overflow-hidden shadow-sm cursor-pointer hover:shadow-md hover:border-primary/50 bg-background"
+                                              className="overflow-hidden shadow-sm cursor-pointer hover:shadow-md hover:border-primary/50 bg-card"
                                               onClick={() => setSelectedMachine(machine)}
                                               >
                                               <CardContent className="p-0">
@@ -341,7 +321,7 @@ export default function FactoryViewPage() {
                                                   className="aspect-square w-full object-contain"
                                                   />
                                               </CardContent>
-                                              <CardFooter className="flex-col items-start p-2 bg-muted/30">
+                                              <CardFooter className="flex-col items-start p-2">
                                                   <div className="w-full flex justify-between items-start">
                                                   <p className="font-semibold text-xs">{machine.name}</p>
                                                   <Badge variant={machine.status === 'Aktif' ? 'default' : 'destructive'} className={cn('text-[10px] px-1.5 py-0', {'bg-green-600': machine.status === 'Aktif'})}>
