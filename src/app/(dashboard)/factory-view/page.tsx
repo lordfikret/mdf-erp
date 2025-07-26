@@ -230,14 +230,16 @@ export default function FactoryViewPage() {
 
 
   return (
-    <div className="relative flex flex-col gap-8">
+    <div className="relative flex flex-col gap-8 min-h-full">
         <div 
-          className="absolute inset-0 z-[-1] opacity-50" 
-          style={{
-            backgroundImage: "url('/grid.png')",
-            backgroundRepeat: 'repeat',
-            backgroundSize: '30px 30px'
+          className="absolute inset-x-0 bottom-0 h-1/3 z-[-1] bg-[url('/metal.jpg')] bg-repeat"
+          style={{ 
+            clipPath: 'polygon(0 40%, 100% 0, 100% 100%, 0% 100%)',
+            opacity: 0.6,
           }}
+        />
+        <div 
+          className="absolute inset-0 z-[-2] bg-[url('/wall.jpg')] bg-repeat opacity-40"
         />
       <div>
         <h1 className="text-3xl font-bold">Fabrika Görünümü</h1>
