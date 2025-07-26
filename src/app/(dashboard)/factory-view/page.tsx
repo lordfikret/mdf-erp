@@ -316,7 +316,7 @@ export default function FactoryViewPage() {
                                         <div className="absolute inset-y-0 left-1/2 -ml-px w-0.5 bg-[repeating-linear-gradient(to_bottom,theme(colors.yellow.400)_0,theme(colors.yellow.400)_10px,transparent_10px,transparent_20px)]"></div>
                                       </div>
                                     )}
-                                    <div className="p-3 border rounded-lg bg-card flex-1 min-w-[300px]">
+                                    <div className="p-3 border rounded-lg bg-[url('/metal.jpg')] bg-repeat shadow-inner flex-1 min-w-[300px]">
                                         <div className="flex justify-between items-center mb-2 border-b pb-2">
                                             <h3 className="text-sm font-semibold">{department.name}</h3>
                                             <div className="flex items-center gap-1.5">
@@ -329,10 +329,10 @@ export default function FactoryViewPage() {
                                             {department.machines.map(machine => (
                                                 <Card 
                                                 key={machine.id} 
-                                                className="overflow-hidden shadow-sm cursor-pointer hover:shadow-md hover:border-primary/50 transition-all"
+                                                className="overflow-hidden shadow-sm cursor-pointer hover:shadow-md hover:border-primary/50 transition-all bg-transparent"
                                                 onClick={() => setSelectedMachine(machine)}
                                                 >
-                                                <CardContent className="p-0 bg-muted/20">
+                                                <CardContent className="p-0">
                                                     <Image
                                                     src={machine.imageUrl || "https://placehold.co/130x130.png"}
                                                     data-ai-hint="industrial machine"
