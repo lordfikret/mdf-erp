@@ -176,6 +176,7 @@ type StoreActions = {
   reviewCupShipment: (shipmentId: string, decision: CupShipment['status'], notes: string) => Promise<void>;
   deleteCupShipment: (shipmentId: string) => Promise<void>;
   addMoldLog: (newLogData: Partial<Omit<MoldLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => Promise<void>;
+  updateMoldLog: (logId: string, updates: Partial<Omit<MoldLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => Promise<void>;
   updateMoldLogSignature: (logId: string, signatureType: 'install' | 'scrap' | 'removal') => Promise<void>;
   deleteMoldLog: (logId: string) => Promise<void>;
 };
@@ -1640,6 +1641,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
   }, [state.currentUser, hasPermission]);
 
+  const updateMoldLog = React.useCallback(async (logId: string, updates: Partial<Omit<MoldLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
+    if (!hasPermission('manage_mold_logs')) return;
+    const cleanUpdates = removeUndefinedFields(updates);
+    await updateItem('moldLogs', logId, cleanUpdates);
+    setState(prev => ({
+        ...prev,
+        moldLogs: prev.moldLogs.map(log => log.id === logId ? { ...log, ...cleanUpdates } : log)
+    }));
+  }, [hasPermission]);
+
   const updateMoldLogSignature = React.useCallback(async (logId: string, signatureType: 'install' | 'scrap' | 'removal') => {
       const currentUser = state.currentUser;
       if (!currentUser || !hasPermission('manage_mold_logs')) return;
@@ -1737,9 +1748,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     reviewCupShipment,
     deleteCupShipment,
     addMoldLog,
+    updateMoldLog,
     updateMoldLogSignature,
     deleteMoldLog,
-  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchAndSetProductionEntries, fetchRecentProductionEntries, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, deleteCupShipment, addMoldLog, updateMoldLogSignature, deleteMoldLog]);
+  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchAndSetProductionEntries, fetchRecentProductionEntries, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, deleteCupShipment, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }

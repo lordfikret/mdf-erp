@@ -221,35 +221,35 @@ const PrintableTable = React.forwardRef<HTMLDivElement, { data: MoldLog[] }>(({ 
 ));
 PrintableTable.displayName = 'PrintableTable';
 
-const CreateLogDialog = ({ machines, onSave }: { machines: Machine[], onSave: (data: any) => Promise<void> }) => {
+const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, machines: Machine[], onSave: (data: any) => Promise<void>, onCancel: () => void }) => {
     const { toast } = useToast();
     const { categories, hats, departments } = useStore();
-    const [isOpen, setIsOpen] = React.useState(false);
+    const isEditing = !!log;
 
-    const [machineName, setMachineName] = React.useState("")
-    const [station, setStation] = React.useState("")
-    const [partName, setPartName] = React.useState("")
-    const [partNumber, setPartNumber] = React.useState("")
-    const [status, setStatus] = React.useState<MoldLog['status'] | undefined>(undefined)
-    const [installCycle, setInstallCycle] = React.useState("")
-    const [scrapCycle, setScrapCycle] = React.useState("")
-    const [removalCycle, setRemovalCycle] = React.useState("")
-    const [removalReason, setRemovalReason] = React.useState("")
-    const [totalProductionCount, setTotalProductionCount] = React.useState("")
-    
-    const sortedCategories = React.useMemo(() => [...categories].sort((a,b) => a.sortOrder - b.sortOrder), [categories]);
+    const [machineName, setMachineName] = React.useState(log?.machineName || "")
+    const [station, setStation] = React.useState(log?.station || "")
+    const [partName, setPartName] = React.useState(log?.partName || "")
+    const [partNumber, setPartNumber] = React.useState(log?.partNumber || "")
+    const [status, setStatus] = React.useState<MoldLog['status'] | undefined>(log?.status)
+    const [installCycle, setInstallCycle] = React.useState(String(log?.installCycle || ""))
+    const [scrapCycle, setScrapCycle] = React.useState(String(log?.scrapCycle || ""))
+    const [removalCycle, setRemovalCycle] = React.useState(String(log?.removalCycle || ""))
+    const [removalReason, setRemovalReason] = React.useState(log?.removalReason || "")
+    const [totalProductionCount, setTotalProductionCount] = React.useState(String(log?.totalProductionCount || ""))
+
+    const sortedCategories = React.useMemo(() => [...categories].sort((a, b) => a.sortOrder - b.sortOrder), [categories]);
 
     const groupedMachines = React.useMemo(() => {
         return sortedCategories.map(category => {
-            const hatsInCategory = hats.filter(h => h.category === category.name).sort((a,b) => a.sortOrder - b.sortOrder);
+            const hatsInCategory = hats.filter(h => h.category === category.name).sort((a, b) => a.sortOrder - b.sortOrder);
             return {
                 ...category,
                 hats: hatsInCategory.map(hat => {
-                    const departmentsInHat = departments.filter(d => d.hat === hat.name).sort((a,b) => a.sortOrder - b.sortOrder);
+                    const departmentsInHat = departments.filter(d => d.hat === hat.name).sort((a, b) => a.sortOrder - b.sortOrder);
                     return {
                         ...hat,
                         departments: departmentsInHat.map(department => {
-                            const machinesInDepartment = machines.filter(m => m.department === department.name).sort((a,b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+                            const machinesInDepartment = machines.filter(m => m.department === department.name).sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
                             return { ...department, machines: machinesInDepartment };
                         })
                     }
@@ -258,26 +258,18 @@ const CreateLogDialog = ({ machines, onSave }: { machines: Machine[], onSave: (d
         });
     }, [machines, categories, hats, departments, sortedCategories]);
 
-    const resetForm = () => {
-        setMachineName("");
-        setStation("");
-        setPartName("");
-        setPartNumber("");
-        setStatus(undefined);
-        setInstallCycle("");
-        setScrapCycle("");
-        setRemovalCycle("");
-        setRemovalReason("");
-        setTotalProductionCount("");
-    }
-
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!machineName || !station || !partName || !partNumber || !installCycle || !totalProductionCount) {
+        const requiredFields = isEditing
+            ? [station, partName, partNumber, totalProductionCount]
+            : [machineName, station, partName, partNumber, installCycle, totalProductionCount];
+
+        if (requiredFields.some(f => !f)) {
             toast({ title: "Eksik Bilgi", description: "Lütfen zorunlu alanları doldurun.", variant: "destructive" })
             return;
         }
-        await onSave({
+
+        const dataToSave = {
             machineName,
             station,
             partName,
@@ -288,120 +280,113 @@ const CreateLogDialog = ({ machines, onSave }: { machines: Machine[], onSave: (d
             removalCycle: removalCycle ? parseInt(removalCycle) : undefined,
             removalReason,
             totalProductionCount: parseInt(totalProductionCount),
-        });
-        resetForm();
-        setIsOpen(false);
-        toast({ title: "Başarılı", description: "Kalıp/Zımba kaydı oluşturuldu." })
+        };
+        
+        await onSave(dataToSave);
+        onCancel();
     }
-    
+
     return (
-        <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <DialogTrigger asChild>
-                <Button>
-                    <PlusCircle className="mr-2 h-4 w-4" />
-                    Yeni Kayıt Oluştur
-                </Button>
-            </DialogTrigger>
-            <DialogContent className="sm:max-w-4xl">
-                 <form onSubmit={handleSubmit}>
-                    <DialogHeader>
-                        <DialogTitle>Yeni Kayıt Girişi</DialogTitle>
-                        <DialogDescription>
-                            Yeni kalıp veya zımba bilgisini girin.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <div className="py-4 space-y-4">
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                            <div className="space-y-2">
-                                <Label htmlFor="machineName">Makine Adı <span className="text-red-500">*</span></Label>
-                                <Select value={machineName} onValueChange={setMachineName}>
-                                    <SelectTrigger id="machineName"><SelectValue placeholder="Makine Seçin" /></SelectTrigger>
-                                    <SelectContent>
-                                    {groupedMachines.map(category => (
-                                        <SelectGroup key={category.id}>
-                                            <SelectLabel>{category.name}</SelectLabel>
-                                            {category.hats.map(hat => hat.departments.map(dept => dept.machines.map(machine => (
-                                                <SelectItem key={machine.id} value={machine.name}>
-                                                    {machine.name}
-                                                </SelectItem>
-                                            ))))}
-                                        </SelectGroup>
-                                    ))}
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                            <div className="space-y-2">
-                                <Label htmlFor="station">Makine İstasyonu <span className="text-red-500">*</span></Label>
-                                <Input id="station" value={station} onChange={e => setStation(e.target.value)} placeholder="Örn: İstasyon 1" />
-                            </div>
-                            <div className="space-y-2">
-                                <Label htmlFor="partName">Parça Adı / Lazer Kodu <span className="text-red-500">*</span></Label>
-                                <Input id="partName" value={partName} onChange={e => setPartName(e.target.value)} placeholder="Örn: 9mm Zımba" />
-                            </div>
-                            <div className="space-y-2">
-                                <Label htmlFor="partNumber">Parça No <span className="text-red-500">*</span></Label>
-                                <Input id="partNumber" value={partNumber} onChange={e => setPartNumber(e.target.value)} placeholder="Örn: P-12345" />
-                            </div>
+        <DialogContent className="sm:max-w-4xl">
+             <form onSubmit={handleSubmit}>
+                <DialogHeader>
+                    <DialogTitle>{isEditing ? 'Kaydı Düzenle' : 'Yeni Kayıt Girişi'}</DialogTitle>
+                    <DialogDescription>
+                        {isEditing ? `"${log.partName} - ${log.partNumber}" kaydını düzenleyin.` : 'Yeni kalıp veya zımba bilgisini girin.'}
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="py-4 space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div className="space-y-2">
+                            <Label htmlFor="machineName">Makine Adı <span className="text-red-500">*</span></Label>
+                            <Select value={machineName} onValueChange={setMachineName} disabled={isEditing}>
+                                <SelectTrigger id="machineName"><SelectValue placeholder="Makine Seçin" /></SelectTrigger>
+                                <SelectContent>
+                                {groupedMachines.map(category => (
+                                    <SelectGroup key={category.id}>
+                                        <SelectLabel>{category.name}</SelectLabel>
+                                        {category.hats.map(hat => hat.departments.map(dept => dept.machines.map(machine => (
+                                            <SelectItem key={machine.id} value={machine.name}>
+                                                {machine.name}
+                                            </SelectItem>
+                                        ))))}
+                                    </SelectGroup>
+                                ))}
+                                </SelectContent>
+                            </Select>
                         </div>
                         <div className="space-y-2">
-                            <Label>Durum</Label>
-                            <RadioGroup value={status} onValueChange={(v) => setStatus(v as any)} className="flex items-center gap-6">
-                                <div className="flex items-center space-x-2">
-                                    <RadioGroupItem value="Hurda" id="s-hurda" />
-                                    <Label htmlFor="s-hurda">Hurda</Label>
-                                </div>
-                                <div className="flex items-center space-x-2">
-                                    <RadioGroupItem value="İnceleme" id="s-inceleme" />
-                                    <Label htmlFor="s-inceleme">İnceleme</Label>
-                                </div>
-                                <div className="flex items-center space-x-2">
-                                    <RadioGroupItem value="Değişim" id="s-degisim" />
-                                    <Label htmlFor="s-degisim">Değişim</Label>
-                                </div>
-                            </RadioGroup>
+                            <Label htmlFor="station">Makine İstasyonu <span className="text-red-500">*</span></Label>
+                            <Input id="station" value={station} onChange={e => setStation(e.target.value)} placeholder="Örn: İstasyon 1" disabled={isEditing} />
                         </div>
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                            <div className="space-y-2 p-3 border rounded-md bg-muted/30">
-                                <h4 className="font-semibold text-center">Takma</h4>
-                                <Label htmlFor="installCycle">Koç Döngüsü <span className="text-red-500">*</span></Label>
-                                <Input id="installCycle" type="number" value={installCycle} onChange={e => setInstallCycle(e.target.value)} placeholder="0" />
-                            </div>
-                            <div className="space-y-2 p-3 border rounded-md bg-muted/30">
-                                <h4 className="font-semibold text-center">Hurda</h4>
-                                <Label htmlFor="scrapCycle">Koç Döngüsü</Label>
-                                <Input id="scrapCycle" type="number" value={scrapCycle} onChange={e => setScrapCycle(e.target.value)} placeholder="0" />
-                            </div>
-                            <div className="space-y-2 p-3 border rounded-md bg-muted/30">
-                                <h4 className="font-semibold text-center">Sökme</h4>
-                                <Label htmlFor="removalCycle">Koç Döngüsü</Label>
-                                <Input id="removalCycle" type="number" value={removalCycle} onChange={e => setRemovalCycle(e.target.value)} placeholder="0" />
-                            </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="partName">Parça Adı / Lazer Kodu <span className="text-red-500">*</span></Label>
+                            <Input id="partName" value={partName} onChange={e => setPartName(e.target.value)} placeholder="Örn: 9mm Zımba" disabled={isEditing} />
                         </div>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div className="space-y-2">
-                                <Label htmlFor="removalReason">Sökme Nedeni</Label>
-                                <Textarea id="removalReason" value={removalReason} onChange={e => setRemovalReason(e.target.value)} placeholder="Kırıldı, aşındı vb." />
-                            </div>
-                            <div className="space-y-2">
-                                <Label htmlFor="totalProduction">Parlatma Dahil Toplam Üretim Adedi <span className="text-red-500">*</span></Label>
-                                <Input id="totalProduction" type="number" value={totalProductionCount} onChange={e => setTotalProductionCount(e.target.value)} placeholder="0" />
-                            </div>
-                            </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="partNumber">Parça No <span className="text-red-500">*</span></Label>
+                            <Input id="partNumber" value={partNumber} onChange={e => setPartNumber(e.target.value)} placeholder="Örn: P-12345" disabled={isEditing} />
+                        </div>
                     </div>
-                    <DialogFooter>
-                        <Button type="button" variant="ghost" onClick={() => setIsOpen(false)}>İptal</Button>
-                        <Button type="submit">Kaydı Oluştur</Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
-    );
-};
+                    <div className="space-y-2">
+                        <Label>Durum</Label>
+                        <RadioGroup value={status} onValueChange={(v) => setStatus(v as any)} className="flex items-center gap-6">
+                            <div className="flex items-center space-x-2">
+                                <RadioGroupItem value="Hurda" id="s-hurda" />
+                                <Label htmlFor="s-hurda">Hurda</Label>
+                            </div>
+                            <div className="flex items-center space-x-2">
+                                <RadioGroupItem value="İnceleme" id="s-inceleme" />
+                                <Label htmlFor="s-inceleme">İnceleme</Label>
+                            </div>
+                            <div className="flex items-center space-x-2">
+                                <RadioGroupItem value="Değişim" id="s-degisim" />
+                                <Label htmlFor="s-degisim">Değişim</Label>
+                            </div>
+                        </RadioGroup>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div className="space-y-2 p-3 border rounded-md bg-muted/30">
+                            <h4 className="font-semibold text-center">Takma</h4>
+                            <Label htmlFor="installCycle">Koç Döngüsü <span className="text-red-500">*</span></Label>
+                            <Input id="installCycle" type="number" value={installCycle} onChange={e => setInstallCycle(e.target.value)} placeholder="0" disabled={isEditing || !!log?.installSignature} />
+                        </div>
+                        <div className="space-y-2 p-3 border rounded-md bg-muted/30">
+                            <h4 className="font-semibold text-center">Hurda</h4>
+                            <Label htmlFor="scrapCycle">Koç Döngüsü</Label>
+                            <Input id="scrapCycle" type="number" value={scrapCycle} onChange={e => setScrapCycle(e.target.value)} placeholder="0" disabled={!!log?.scrapSignature} />
+                        </div>
+                        <div className="space-y-2 p-3 border rounded-md bg-muted/30">
+                            <h4 className="font-semibold text-center">Sökme</h4>
+                            <Label htmlFor="removalCycle">Koç Döngüsü</Label>
+                            <Input id="removalCycle" type="number" value={removalCycle} onChange={e => setRemovalCycle(e.target.value)} placeholder="0" disabled={!!log?.removalSignature} />
+                        </div>
+                    </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                            <Label htmlFor="removalReason">Sökme Nedeni</Label>
+                            <Textarea id="removalReason" value={removalReason} onChange={e => setRemovalReason(e.target.value)} placeholder="Kırıldı, aşındı vb." />
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="totalProduction">Parlatma Dahil Toplam Üretim Adedi <span className="text-red-500">*</span></Label>
+                            <Input id="totalProduction" type="number" value={totalProductionCount} onChange={e => setTotalProductionCount(e.target.value)} placeholder="0" />
+                        </div>
+                        </div>
+                </div>
+                <DialogFooter>
+                    <Button type="button" variant="ghost" onClick={onCancel}>İptal</Button>
+                    <Button type="submit">{isEditing ? 'Değişiklikleri Kaydet' : 'Kaydı Oluştur'}</Button>
+                </DialogFooter>
+            </form>
+        </DialogContent>
+    )
+}
 
 export default function KalipZimbaTakipPage() {
     const { 
         moldLogs, 
         addMoldLog, 
+        updateMoldLog,
         updateMoldLogSignature,
         deleteMoldLog,
         machines,
@@ -412,6 +397,7 @@ export default function KalipZimbaTakipPage() {
     } = useStore()
     
     const [searchTerm, setSearchTerm] = React.useState("");
+    const { toast } = useToast()
 
     const printComponentRef = React.useRef(null);
     const handlePrintTable = useReactToPrint({
@@ -419,6 +405,11 @@ export default function KalipZimbaTakipPage() {
         pageStyle: `@page { size: landscape; }`,
     });
     
+    // Create/Edit Dialog State
+    const [isDialogOpen, setDialogOpen] = React.useState(false);
+    const [editingLog, setEditingLog] = React.useState<MoldLog | null>(null);
+
+    // Delete Alert State
     const [isAlertOpen, setIsAlertOpen] = React.useState(false);
     const [logToDelete, setLogToDelete] = React.useState<string | null>(null);
 
@@ -438,6 +429,10 @@ export default function KalipZimbaTakipPage() {
         );
     }, [moldLogs, searchTerm]);
 
+    const handleOpenDialog = (log: MoldLog | null = null) => {
+        setEditingLog(log);
+        setDialogOpen(true);
+    }
     
     const handleSign = async (logId: string, signatureType: 'install' | 'scrap' | 'removal') => {
         if (!canManage) return;
@@ -456,6 +451,16 @@ export default function KalipZimbaTakipPage() {
             toast({ title: "Başarılı", description: "Kayıt başarıyla silindi." });
             setLogToDelete(null);
             setIsAlertOpen(false);
+        }
+    };
+    
+    const handleSaveLog = async (data: Partial<MoldLog>) => {
+        if (editingLog) {
+            await updateMoldLog(editingLog.id, data);
+            toast({ title: "Başarılı", description: "Kayıt güncellendi." });
+        } else {
+            await addMoldLog(data);
+            toast({ title: "Başarılı", description: "Yeni kayıt oluşturuldu." });
         }
     };
     
@@ -497,8 +502,6 @@ export default function KalipZimbaTakipPage() {
         XLSX.writeFile(workbook, `KalipZimbaTakip_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
     };
 
-    const { toast } = useToast()
-
     if (!dataLoaded.moldLogs || !dataLoaded.machines) {
         return (
             <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
@@ -517,7 +520,7 @@ export default function KalipZimbaTakipPage() {
                         Kalıp ve zımbaların yaşam döngüsünü takip edin ve raporlayın.
                     </p>
                 </div>
-                {canManage && <CreateLogDialog machines={machines} onSave={addMoldLog} />}
+                {canManage && <Button onClick={() => handleOpenDialog()}><PlusCircle className="mr-2 h-4 w-4" /> Yeni Kayıt Oluştur</Button>}
             </div>
 
             <Card>
@@ -618,6 +621,7 @@ export default function KalipZimbaTakipPage() {
                                             </DropdownMenuTrigger>
                                             <DropdownMenuContent align="end">
                                                 <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                                                <DropdownMenuItem onSelect={() => handleOpenDialog(log)}>Düzenle</DropdownMenuItem>
                                                 <DropdownMenuItem onSelect={() => handlePrintWithIframe(log)}>
                                                     <Printer className="mr-2 h-4 w-4" /> Yazdır
                                                 </DropdownMenuItem>
@@ -635,6 +639,16 @@ export default function KalipZimbaTakipPage() {
                 </CardContent>
             </Card>
         </div>
+
+        <Dialog open={isDialogOpen} onOpenChange={setDialogOpen}>
+            <LogDialog
+                key={editingLog?.id || 'new'}
+                log={editingLog}
+                machines={machines}
+                onSave={handleSaveLog}
+                onCancel={() => setDialogOpen(false)}
+            />
+        </Dialog>
 
         <div className="hidden">
             <PrintableTable ref={printComponentRef} data={filteredLogs} />
