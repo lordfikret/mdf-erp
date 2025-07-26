@@ -205,4 +205,19 @@
   .printable-table-container th {
     background-color: #f2f2f2;
   }
+  
+  /* Styles for Mold Log Form Printing */
+  .printable-form-container, .printable-form-container * {
+      visibility: visible;
+  }
+  .printable-form-container {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 100%;
+  }
+   @page {
+    size: A4;
+    margin: 1.5cm;
+  }
 }
