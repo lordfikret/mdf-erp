@@ -185,10 +185,6 @@
   .non-printable {
     display: none;
   }
-  @page {
-    size: landscape;
-    margin: 1cm;
-  }
   .printable-table-container table {
     font-size: 8pt;
     width: 100%;
@@ -217,7 +213,7 @@
       width: 100%;
   }
    @page {
-    size: A4;
     margin: 1.5cm;
+    size: portrait;
   }
 }
