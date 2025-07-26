@@ -7,6 +7,8 @@ import { useStore, type CupShipment } from "@/lib/store"
 import { format } from "date-fns"
 import { tr } from "date-fns/locale"
 import { DateRange } from "react-day-picker"
+import * as XLSX from "xlsx"
+import { useReactToPrint } from 'react-to-print';
 
 import { Button } from "@/components/ui/button"
 import {
@@ -26,7 +28,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, Printer, Trash2, Loader2, Calendar as CalendarIcon, PackageCheck, Factory, AlertTriangle } from "lucide-react"
+import { MoreHorizontal, Printer, Trash2, Loader2, Calendar as CalendarIcon, PackageCheck, Factory, AlertTriangle, Download } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -227,7 +229,6 @@ const handlePrintWithIframe = (shipment: CupShipment, printType: PrintType) => {
     const printRootEl = iframeDoc.getElementById('print-root');
     if (!printRootEl) return;
 
-    // Copy the main page's @page styles to the iframe
     const styleSheets = Array.from(document.styleSheets);
     styleSheets.forEach(styleSheet => {
         try {
@@ -263,9 +264,59 @@ const productOptions = [
   "Örs (5.56mm)",
 ];
 
+const PrintableTable = React.forwardRef<HTMLDivElement, { data: CupShipment[] }>(({ data }, ref) => (
+    <div ref={ref} className="printable-table-container">
+        <Table>
+            <TableHeader>
+                <TableRow>
+                    <TableHead>Ürün Adı</TableHead>
+                    <TableHead>Lot No.</TableHead>
+                    <TableHead>Şerit Lot No.</TableHead>
+                    <TableHead>Miktar (kg)</TableHead>
+                    <TableHead>Operatör</TableHead>
+                    <TableHead>Kayıt Tarihi</TableHead>
+                    <TableHead>Durum</TableHead>
+                    <TableHead>K.K. Onaycısı</TableHead>
+                    <TableHead>Onay Tarihi</TableHead>
+                    <TableHead>Kapsül Fab. Onaycısı</TableHead>
+                    <TableHead>Onay Tarihi</TableHead>
+                    <TableHead>Notlar</TableHead>
+                </TableRow>
+            </TableHeader>
+            <TableBody>
+                {data.map((shipment) => (
+                    <TableRow key={shipment.id}>
+                        <TableCell>{shipment.productName}</TableCell>
+                        <TableCell>{shipment.lotNumber}</TableCell>
+                        <TableCell>{shipment.stripLotNumber || '—'}</TableCell>
+                        <TableCell>{shipment.quantity.toLocaleString('tr-TR')}</TableCell>
+                        <TableCell>{shipment.operatorName}</TableCell>
+                        <TableCell>{new Date(shipment.submissionTimestamp).toLocaleString('tr-TR')}</TableCell>
+                        <TableCell>{shipment.status}</TableCell>
+                        <TableCell>{shipment.qcTechnicianName || '—'}</TableCell>
+                        <TableCell>{shipment.qcTimestamp ? new Date(shipment.qcTimestamp).toLocaleString('tr-TR') : '—'}</TableCell>
+                        <TableCell>{shipment.capsuleFactoryApproverName || '—'}</TableCell>
+                        <TableCell>{shipment.capsuleFactoryApprovalTimestamp ? new Date(shipment.capsuleFactoryApprovalTimestamp).toLocaleString('tr-TR') : '—'}</TableCell>
+                        <TableCell>{shipment.qcNotes || '—'}</TableCell>
+                    </TableRow>
+                ))}
+            </TableBody>
+        </Table>
+    </div>
+));
+PrintableTable.displayName = 'PrintableTable';
+
+
 export default function SevkiyatPage() {
     const { cupShipments, addCupShipment, reviewCupShipment, deleteCupShipment, hasPermission, dataLoaded, fetchCupShipments } = useStore()
     const { toast } = useToast()
+    
+    const printComponentRef = React.useRef(null);
+    const handlePrint = useReactToPrint({
+        content: () => printComponentRef.current,
+        pageStyle: `@page { size: landscape; }`,
+    });
+
 
     React.useEffect(() => {
         fetchCupShipments();
@@ -378,6 +429,38 @@ export default function SevkiyatPage() {
           setShipmentToDelete(null);
           setIsAlertOpen(false);
         }
+    };
+    
+    const handleExport = () => {
+        if (filteredShipments.length === 0) {
+            toast({ title: "Veri Yok", description: "Dışa aktarılacak veri bulunamadı." });
+            return;
+        }
+        const dataToExport = filteredShipments.map(s => ({
+            'Ürün Adı': s.productName,
+            'Lot No.': s.lotNumber,
+            'Şerit Lot No.': s.stripLotNumber || '—',
+            'Miktar (kg)': s.quantity,
+            'Operatör': s.operatorName,
+            'Kayıt Tarihi': new Date(s.submissionTimestamp).toLocaleString('tr-TR'),
+            'Durum': s.status,
+            'Kalite Kontrolcü': s.qcTechnicianName || '—',
+            'KK Onay Tarihi': s.qcTimestamp ? new Date(s.qcTimestamp).toLocaleString('tr-TR') : '—',
+            'Kapsül Fab. Onaycısı': s.capsuleFactoryApproverName || '—',
+            'Fabrika Onay Tarihi': s.capsuleFactoryApprovalTimestamp ? new Date(s.capsuleFactoryApprovalTimestamp).toLocaleString('tr-TR') : '—',
+            'Notlar': s.qcNotes || '—',
+        }));
+    
+        const worksheet = XLSX.utils.json_to_sheet(dataToExport);
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, "Sevkiyat Geçmişi");
+        
+        const colWidths = Object.keys(dataToExport[0]).map(key => ({
+            wch: Math.max(key.length, ...dataToExport.map(row => String(row[key as keyof typeof row] || '').length)) + 2
+        }));
+        worksheet["!cols"] = colWidths;
+    
+        XLSX.writeFile(workbook, `CupOrsSevkiyat_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
     };
 
     const getDialogTitle = () => {
@@ -548,6 +631,16 @@ export default function SevkiyatPage() {
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
+                        <div className="flex items-center justify-end gap-2 py-4 non-printable">
+                            <Button onClick={handlePrint} variant="outline" disabled={filteredShipments.length === 0}>
+                                <Printer className="mr-2 h-4 w-4" />
+                                Yazdır
+                            </Button>
+                            <Button onClick={handleExport} variant="outline" disabled={filteredShipments.length === 0}>
+                                <Download className="mr-2 h-4 w-4" />
+                                Excel'e Aktar
+                            </Button>
+                        </div>
                         <Table>
                             <TableHeader>
                                 <TableRow>
@@ -686,6 +779,10 @@ export default function SevkiyatPage() {
                 </Card>
             </div>
 
+            <div className="hidden">
+              <PrintableTable ref={printComponentRef} data={filteredShipments} />
+            </div>
+
             <Dialog open={isReviewDialogOpen} onOpenChange={setReviewDialogOpen}>
                 <DialogContent>
                     <DialogHeader>
@@ -734,3 +831,5 @@ export default function SevkiyatPage() {
         </>
     )
 }
+
+    
