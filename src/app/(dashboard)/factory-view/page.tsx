@@ -109,6 +109,32 @@ const MachineDetailDialog = ({ machine, users, lastEntry, open, onOpenChange }: 
   );
 };
 
+const AnimatedArrow = () => (
+    <svg width="24" height="48" viewBox="0 0 24 48" className="absolute animate-[pulse_2s_ease-in-out_infinite]">
+        <path d="M12 0 L24 12 L12 24 L0 12 Z" fill="#facc15" />
+        <path d="M12 24 L24 36 L12 48 L0 36 Z" fill="#facc15" fillOpacity="0.5"/>
+    </svg>
+);
+
+const ForkliftPath = ({ children, className }: { children: React.ReactNode, className?: string }) => {
+  return (
+    <div className={cn("relative p-4", className)}>
+      {/* Forklift and Pedestrian Path Background */}
+      <div className="absolute inset-0 z-0 pointer-events-none">
+        <div className="absolute inset-0 bg-gray-600/50 rounded-lg shadow-inner"></div>
+        {/* Pedestrian Lines */}
+        <div className="absolute inset-y-0 left-2 w-0.5 bg-[repeating-linear-gradient(to_bottom,theme(colors.yellow.400)_0,theme(colors.yellow.400)_10px,transparent_10px,transparent_20px)]"></div>
+        <div className="absolute inset-y-0 right-2 w-0.5 bg-[repeating-linear-gradient(to_bottom,theme(colors.yellow.400)_0,theme(colors.yellow.400)_10px,transparent_10px,transparent_20px)]"></div>
+        <div className="absolute inset-x-2 top-2 h-0.5 bg-[repeating-linear-gradient(to_right,theme(colors.yellow.400)_0,theme(colors.yellow.400)_10px,transparent_10px,transparent_20px)]"></div>
+        <div className="absolute inset-x-2 bottom-2 h-0.5 bg-[repeating-linear-gradient(to_right,theme(colors.yellow.400)_0,theme(colors.yellow.400)_10px,transparent_10px,transparent_20px)]"></div>
+      </div>
+      <div className="relative z-10">
+        {children}
+      </div>
+    </div>
+  );
+};
+
 
 export default function FactoryViewPage() {
   const { machines, departments, hats, categories, users, productionEntries, dataLoaded, fetchRecentProductionEntries } = useStore()
@@ -228,16 +254,8 @@ export default function FactoryViewPage() {
       );
   };
 
-  const AnimatedArrow = () => (
-    <svg width="24" height="48" viewBox="0 0 24 48" className="absolute animate-[pulse_2s_ease-in-out_infinite]">
-        <path d="M12 0 L24 12 L12 24 L0 12 Z" fill="#facc15" />
-        <path d="M12 24 L24 36 L12 48 L0 36 Z" fill="#facc15" fillOpacity="0.5"/>
-    </svg>
-  );
-
-
   return (
-    <div className="relative flex flex-col gap-8 min-h-full overflow-hidden">
+    <div className="relative flex flex-col gap-8 min-h-full overflow-x-auto">
         <div 
           className="absolute inset-x-0 bottom-0 h-1/3 z-[-1] bg-[url('/metal.jpg')] bg-repeat"
           style={{ 
@@ -249,24 +267,6 @@ export default function FactoryViewPage() {
           className="absolute inset-0 z-[-2] bg-[url('/wall.jpg')] bg-repeat opacity-40"
         />
 
-        {/* Forklift and Pedestrian Path */}
-        <div className="absolute inset-0 z-0 pointer-events-none">
-            <div className="absolute inset-x-8 top-44 bottom-8 bg-gray-600/50 rounded-lg shadow-inner">
-                {/* Pedestrian Lines */}
-                <div className="absolute inset-y-0 left-4 w-1 bg-[repeating-linear-gradient(to_bottom,theme(colors.yellow.400)_0,theme(colors.yellow.400)_20px,transparent_20px,transparent_40px)]"></div>
-                <div className="absolute inset-y-0 right-4 w-1 bg-[repeating-linear-gradient(to_bottom,theme(colors.yellow.400)_0,theme(colors.yellow.400)_20px,transparent_20px,transparent_40px)]"></div>
-
-                {/* Animated Arrows */}
-                <div className="absolute top-1/2 left-12 -translate-y-1/2">
-                    <AnimatedArrow />
-                </div>
-                 <div className="absolute top-1/2 right-12 -translate-y-1/2 rotate-180">
-                    <AnimatedArrow />
-                </div>
-            </div>
-        </div>
-
-
       <div className="relative z-10">
         <h1 className="text-3xl font-bold">Fabrika Görünümü</h1>
         <p className="text-muted-foreground">
@@ -275,8 +275,8 @@ export default function FactoryViewPage() {
       </div>
 
       <div className="space-y-8 relative z-10">
-        {groupedLayout.length > 0 ? groupedLayout.map((category, catIndex) => (
-          <div key={category.id} className="relative flex flex-col items-start gap-4">
+        {groupedLayout.length > 0 ? groupedLayout.map((category) => (
+          <div key={category.id} className="flex flex-col items-start gap-4">
             <Card className="p-4 border rounded-lg bg-card/95 shadow-lg backdrop-blur-sm w-full">
              <div className="flex justify-between items-center mb-4 border-b pb-2">
                 <h2 className="text-lg font-semibold">{category.name}</h2>
@@ -284,7 +284,7 @@ export default function FactoryViewPage() {
              </div>
              <div className="space-y-6">
               {category.hats.map((hat) => (
-                 <div key={hat.id} className="relative flex flex-col">
+                 <ForkliftPath key={hat.id}>
                     <Card className="flex-shrink-0 bg-muted/30 overflow-hidden">
                         <CardHeader>
                             <div className="flex justify-between items-center">
@@ -292,57 +292,64 @@ export default function FactoryViewPage() {
                                 <ResponsiblePerson userId={hat.responsibleUserId} label="Hat Sorumlusu" />
                             </div>
                         </CardHeader>
-                        <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {hat.departments.map((department) => (
-                            <div key={department.id} className="p-3 border rounded-lg bg-card">
-                                <div className="flex justify-between items-center mb-2 border-b pb-2">
-                                    <h3 className="text-sm font-semibold">{department.name}</h3>
-                                     <div className="flex items-center gap-1.5">
-                                        <span className="text-xs font-semibold text-muted-foreground">Sorumlu:</span>
-                                        <ResponsiblePerson userId={department.responsibleUserId} label="" />
-                                     </div>
-                                </div>
-                                {department.machines.length > 0 ? (
-                                    <div className="grid grid-cols-3 gap-2">
-                                    {department.machines.map(machine => (
-                                        <Card 
-                                        key={machine.id} 
-                                        className="overflow-hidden shadow-sm cursor-pointer hover:shadow-md hover:border-primary/50 transition-all"
-                                        onClick={() => setSelectedMachine(machine)}
-                                        >
-                                        <CardContent className="p-0 bg-muted/20">
-                                            <Image
-                                            src={machine.imageUrl || "https://placehold.co/130x130.png"}
-                                            data-ai-hint="industrial machine"
-                                            alt={machine.name}
-                                            width={130}
-                                            height={130}
-                                            className="aspect-square w-full object-contain"
-                                            />
-                                        </CardContent>
-                                        <CardFooter className="flex-col items-start p-2">
-                                            <div className="w-full flex justify-between items-start">
-                                            <p className="font-semibold text-xs">{machine.name}</p>
-                                            <Badge variant={machine.status === 'Aktif' ? 'default' : 'destructive'} className={cn('text-[10px] px-1.5 py-0', {'bg-green-600': machine.status === 'Aktif'})}>
-                                                {machine.status}
-                                            </Badge>
-                                            </div>
-                                            <MachineResponsiblePerson userIds={machine.responsibleUserIds} />
-                                        </CardFooter>
-                                        </Card>
-                                    ))}
-                                    </div>
-                                ) : (
-                                    <p className="text-xs text-muted-foreground text-center py-4">Bu bölümde makine bulunmuyor.</p>
+                        <CardContent className="flex gap-6 p-4">
+                          {hat.departments.map((department, deptIndex) => (
+                              <React.Fragment key={department.id}>
+                                {deptIndex > 0 && (
+                                  <div className="flex-shrink-0 w-8 bg-gray-600/50 rounded my-2 relative">
+                                    <div className="absolute inset-y-0 left-1/2 -ml-px w-0.5 bg-[repeating-linear-gradient(to_bottom,theme(colors.yellow.400)_0,theme(colors.yellow.400)_10px,transparent_10px,transparent_20px)]"></div>
+                                  </div>
                                 )}
-                            </div>
-                        ))}
-                        {hat.departments.length === 0 && (
-                            <p className="text-sm text-muted-foreground text-center py-4 px-6 col-span-full">Bu hatta bölüm bulunmuyor.</p>
-                        )}
+                                <div className="p-3 border rounded-lg bg-card flex-1 min-w-[300px]">
+                                    <div className="flex justify-between items-center mb-2 border-b pb-2">
+                                        <h3 className="text-sm font-semibold">{department.name}</h3>
+                                        <div className="flex items-center gap-1.5">
+                                            <span className="text-xs font-semibold text-muted-foreground">Sorumlu:</span>
+                                            <ResponsiblePerson userId={department.responsibleUserId} label="" />
+                                        </div>
+                                    </div>
+                                    {department.machines.length > 0 ? (
+                                        <div className="grid grid-cols-3 gap-2">
+                                        {department.machines.map(machine => (
+                                            <Card 
+                                            key={machine.id} 
+                                            className="overflow-hidden shadow-sm cursor-pointer hover:shadow-md hover:border-primary/50 transition-all"
+                                            onClick={() => setSelectedMachine(machine)}
+                                            >
+                                            <CardContent className="p-0 bg-muted/20">
+                                                <Image
+                                                src={machine.imageUrl || "https://placehold.co/130x130.png"}
+                                                data-ai-hint="industrial machine"
+                                                alt={machine.name}
+                                                width={130}
+                                                height={130}
+                                                className="aspect-square w-full object-contain"
+                                                />
+                                            </CardContent>
+                                            <CardFooter className="flex-col items-start p-2">
+                                                <div className="w-full flex justify-between items-start">
+                                                <p className="font-semibold text-xs">{machine.name}</p>
+                                                <Badge variant={machine.status === 'Aktif' ? 'default' : 'destructive'} className={cn('text-[10px] px-1.5 py-0', {'bg-green-600': machine.status === 'Aktif'})}>
+                                                    {machine.status}
+                                                </Badge>
+                                                </div>
+                                                <MachineResponsiblePerson userIds={machine.responsibleUserIds} />
+                                            </CardFooter>
+                                            </Card>
+                                        ))}
+                                        </div>
+                                    ) : (
+                                        <p className="text-xs text-muted-foreground text-center py-4">Bu bölümde makine bulunmuyor.</p>
+                                    )}
+                                </div>
+                              </React.Fragment>
+                          ))}
+                          {hat.departments.length === 0 && (
+                              <p className="text-sm text-muted-foreground text-center py-4 px-6 col-span-full">Bu hatta bölüm bulunmuyor.</p>
+                          )}
                         </CardContent>
                     </Card>
-                 </div>
+                 </ForkliftPath>
               ))}
               {category.hats.length === 0 && (
                  <p className="text-sm text-muted-foreground text-center py-4">Bu kategoride hat bulunmuyor.</p>
@@ -374,5 +381,3 @@ export default function FactoryViewPage() {
     </div>
   )
 }
-
-    
