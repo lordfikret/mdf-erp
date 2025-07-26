@@ -226,7 +226,7 @@ export default function FactoryViewPage() {
                                 <ResponsiblePerson userId={hat.responsibleUserId} label="Hat Sorumlusu" />
                             </div>
                         </CardHeader>
-                        <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-4">
                         {hat.departments.map((department) => (
                             <div key={department.id} className="p-4 border rounded-lg bg-card">
                                 <div className="flex justify-between items-center mb-4 border-b pb-2">
@@ -234,7 +234,7 @@ export default function FactoryViewPage() {
                                     <ResponsiblePerson userId={department.responsibleUserId} label="Bölüm Sorumlusu" />
                                 </div>
                                 {department.machines.length > 0 ? (
-                                    <div className="grid grid-cols-2 lg:grid-cols-2 gap-4">
+                                    <div className="grid grid-cols-2 gap-4">
                                     {department.machines.map(machine => (
                                         <Card 
                                         key={machine.id} 
@@ -243,11 +243,11 @@ export default function FactoryViewPage() {
                                         >
                                         <CardContent className="p-0 bg-muted/20">
                                             <Image
-                                            src={machine.imageUrl || "https://placehold.co/150x150.png"}
+                                            src={machine.imageUrl || "https://placehold.co/120x120.png"}
                                             data-ai-hint="industrial machine"
                                             alt={machine.name}
-                                            width={150}
-                                            height={150}
+                                            width={120}
+                                            height={120}
                                             className="aspect-square w-full object-contain"
                                             />
                                         </CardContent>
@@ -305,5 +305,3 @@ export default function FactoryViewPage() {
     </div>
   )
 }
-
-    
