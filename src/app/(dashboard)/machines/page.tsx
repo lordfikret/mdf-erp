@@ -4,7 +4,7 @@
 import * as React from "react"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
-import { MoreHorizontal, PlusCircle, Trash2, GripVertical, X, Loader2, ArrowDown, ArrowUp, Upload, Trash } from "lucide-react"
+import { MoreHorizontal, PlusCircle, Trash2, GripVertical, X, Loader2, ArrowDown, ArrowUp, Upload, Trash, Users } from "lucide-react"
 import { useStore, type Machine, type Department, type Category, type Hat, type MetricDefinition, type User } from "@/lib/store"
 
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -27,6 +27,8 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
+  DropdownMenuCheckboxItem,
+  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
 import {
   Dialog,
@@ -241,13 +243,22 @@ export default function MachinesPage() {
                 itemName = store.departments.find(d => d.id === id)?.name || '';
                 break;
             case 'machine':
-                await store.updateMachine(id, { responsibleUserId: userId });
-                itemName = store.machines.find(m => m.id === id)?.name || '';
-                break;
+                // This case is now handled by handleMachineResponsibilityChange
+                return;
         }
         toast({ title: "Atama Başarılı", description: `"${itemName}" için sorumlu personel güncellendi.` });
       } catch (error) {
         toast({ title: "Hata", description: "Sorumlu personel güncellenirken bir hata oluştu.", variant: "destructive" });
+      }
+  };
+
+  const handleMachineResponsibilityChange = async (machineId: string, userIds: string[]) => {
+      try {
+          await store.updateMachine(machineId, { responsibleUserIds: userIds });
+          const machineName = store.machines.find(m => m.id === machineId)?.name || '';
+          toast({ title: "Atama Başarılı", description: `"${machineName}" için sorumlu operatörler güncellendi.` });
+      } catch (error) {
+          toast({ title: "Hata", description: "Sorumlu operatörler güncellenirken bir hata oluştu.", variant: "destructive" });
       }
   };
 
@@ -663,7 +674,7 @@ export default function MachinesPage() {
                                                                 <TableRow>
                                                                     <TableHead className="pl-6 w-[80px]">Sıra</TableHead>
                                                                     <TableHead>Makine Adı</TableHead>
-                                                                    <TableHead>Sorumlu Operatör</TableHead>
+                                                                    <TableHead>Sorumlu Operatörler</TableHead>
                                                                     <TableHead>Durum</TableHead>
                                                                     <TableHead className="pr-6 text-right">Eylemler</TableHead>
                                                                 </TableRow>
@@ -683,17 +694,35 @@ export default function MachinesPage() {
                                                                     </TableCell>
                                                                     <TableCell className="font-medium">{machine.name}</TableCell>
                                                                     <TableCell>
-                                                                        <Select
-                                                                            defaultValue={machine.responsibleUserId}
-                                                                            onValueChange={(userId) => handleResponsibilityChange('machine', machine.id, userId)}
-                                                                        >
-                                                                            <SelectTrigger className="w-[180px]">
-                                                                                <SelectValue placeholder="Operatör Seç" />
-                                                                            </SelectTrigger>
-                                                                            <SelectContent>
-                                                                                {store.users.map(user => <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>)}
-                                                                            </SelectContent>
-                                                                        </Select>
+                                                                        <DropdownMenu>
+                                                                            <DropdownMenuTrigger asChild>
+                                                                                <Button variant="outline" className="w-[180px]">
+                                                                                    <Users className="mr-2 h-4 w-4" />
+                                                                                    {machine.responsibleUserIds?.length || 0} Operatör Seçili
+                                                                                </Button>
+                                                                            </DropdownMenuTrigger>
+                                                                            <DropdownMenuContent className="w-56">
+                                                                                <DropdownMenuLabel>Operatör Ata</DropdownMenuLabel>
+                                                                                <DropdownMenuSeparator />
+                                                                                <ScrollArea className="h-48">
+                                                                                    {store.users.map(user => (
+                                                                                        <DropdownMenuCheckboxItem
+                                                                                            key={user.id}
+                                                                                            checked={machine.responsibleUserIds?.includes(user.id)}
+                                                                                            onCheckedChange={(checked) => {
+                                                                                                const currentIds = machine.responsibleUserIds || [];
+                                                                                                const newIds = checked
+                                                                                                    ? [...currentIds, user.id]
+                                                                                                    : currentIds.filter(id => id !== user.id);
+                                                                                                handleMachineResponsibilityChange(machine.id, newIds);
+                                                                                            }}
+                                                                                        >
+                                                                                            {user.name}
+                                                                                        </DropdownMenuCheckboxItem>
+                                                                                    ))}
+                                                                                </ScrollArea>
+                                                                            </DropdownMenuContent>
+                                                                        </DropdownMenu>
                                                                     </TableCell>
                                                                     <TableCell>
                                                                         <Badge variant={machine.status === "Bakımda" ? "destructive" : "default"}>

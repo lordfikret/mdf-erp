@@ -26,9 +26,20 @@ import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 
-const MachineDetailDialog = ({ machine, user, lastEntry, open, onOpenChange }: { machine: Machine | null, user?: User, lastEntry?: ProductionEntry | null, open: boolean, onOpenChange: (open: boolean) => void }) => {
+const MachineDetailDialog = ({ machine, users, lastEntry, open, onOpenChange }: { machine: Machine | null, users: User[], lastEntry?: ProductionEntry | null, open: boolean, onOpenChange: (open: boolean) => void }) => {
   if (!machine) return null;
+
+  const responsibleUsers = (machine.responsibleUserIds || [])
+    .map(id => users.find(u => u.id === id))
+    .filter(Boolean) as User[];
+
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -49,15 +60,19 @@ const MachineDetailDialog = ({ machine, user, lastEntry, open, onOpenChange }: {
               height={100}
               className="aspect-square rounded-md border object-contain"
             />
-            <div className="space-y-1">
-              <h3 className="font-semibold">Sorumlu Operatör</h3>
-              {user ? (
-                <div className="flex items-center gap-2">
-                  <Avatar className="h-8 w-8">
-                    <AvatarImage src={user.avatar} data-ai-hint="person" />
-                    <AvatarFallback>{user.fallback}</AvatarFallback>
-                  </Avatar>
-                  <span className="text-sm font-medium">{user.name}</span>
+            <div className="space-y-2">
+              <h3 className="font-semibold">Sorumlu Operatörler</h3>
+              {responsibleUsers.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {responsibleUsers.map(user => (
+                    <div key={user.id} className="flex items-center gap-2">
+                      <Avatar className="h-8 w-8">
+                        <AvatarImage src={user.avatar} data-ai-hint="person" />
+                        <AvatarFallback>{user.fallback}</AvatarFallback>
+                      </Avatar>
+                      <span className="text-sm font-medium">{user.name}</span>
+                    </div>
+                  ))}
                 </div>
               ) : (
                 <span className="text-sm text-muted-foreground">Atanmamış</span>
@@ -174,18 +189,42 @@ export default function FactoryViewPage() {
       );
   };
   
-  const MachineResponsiblePerson = ({ userId }: { userId?: string }) => {
-      if (!userId) return null;
-      const user = userMap.get(userId);
-      if (!user) return null;
+  const MachineResponsiblePerson = ({ userIds }: { userIds?: string[] }) => {
+      if (!userIds || userIds.length === 0) return null;
+      
+      const responsibleUsers = userIds.map(id => userMap.get(id)).filter(Boolean) as User[];
+      if(responsibleUsers.length === 0) return null;
+      
       return (
-          <div className="flex items-center gap-1.5 pt-1">
-              <Avatar className="h-5 w-5">
-                  <AvatarImage src={user.avatar} data-ai-hint="person" />
-                  <AvatarFallback className="text-xs">{user.fallback}</AvatarFallback>
-              </Avatar>
-              <span className="text-xs text-muted-foreground">{user.name}</span>
-          </div>
+          <TooltipProvider>
+            <div className="flex items-center -space-x-2 pt-1">
+                {responsibleUsers.slice(0, 3).map(user => (
+                     <Tooltip key={user.id}>
+                        <TooltipTrigger asChild>
+                            <Avatar className="h-6 w-6 border-2 border-background">
+                                <AvatarImage src={user.avatar} data-ai-hint="person" />
+                                <AvatarFallback className="text-xs">{user.fallback}</AvatarFallback>
+                            </Avatar>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                            <p>{user.name}</p>
+                        </TooltipContent>
+                    </Tooltip>
+                ))}
+                 {responsibleUsers.length > 3 && (
+                     <Tooltip>
+                        <TooltipTrigger asChild>
+                            <Avatar className="h-6 w-6 border-2 border-background">
+                                <AvatarFallback className="text-xs bg-muted text-muted-foreground">+{responsibleUsers.length - 3}</AvatarFallback>
+                            </Avatar>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                             <p>{responsibleUsers.slice(3).map(u => u.name).join(', ')}</p>
+                        </TooltipContent>
+                    </Tooltip>
+                 )}
+            </div>
+          </TooltipProvider>
       );
   };
 
@@ -261,7 +300,7 @@ export default function FactoryViewPage() {
                                                 {machine.status}
                                             </Badge>
                                             </div>
-                                            <MachineResponsiblePerson userId={machine.responsibleUserId} />
+                                            <MachineResponsiblePerson userIds={machine.responsibleUserIds} />
                                         </CardFooter>
                                         </Card>
                                     ))}
@@ -296,7 +335,7 @@ export default function FactoryViewPage() {
 
       <MachineDetailDialog 
         machine={selectedMachine}
-        user={userMap.get(selectedMachine?.responsibleUserId || '')}
+        users={users}
         lastEntry={lastEntryMap.get(selectedMachine?.name || '')}
         open={!!selectedMachine}
         onOpenChange={(open) => {

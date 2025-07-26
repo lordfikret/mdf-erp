@@ -33,7 +33,7 @@ export type Machine = {
   hourlyCapacity?: number;
   sortOrder: number;
   imageUrl?: string;
-  responsibleUserId?: string;
+  responsibleUserIds?: string[];
 };
 
 export type Department = {
