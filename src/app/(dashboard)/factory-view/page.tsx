@@ -226,7 +226,7 @@ export default function FactoryViewPage() {
                                 <ResponsiblePerson userId={hat.responsibleUserId} label="Hat Sorumlusu" />
                             </div>
                         </CardHeader>
-                        <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+                        <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                         {hat.departments.map((department) => (
                             <div key={department.id} className="p-3 border rounded-lg bg-card">
                                 <div className="flex justify-between items-center mb-2 border-b pb-2">
@@ -237,7 +237,7 @@ export default function FactoryViewPage() {
                                      </div>
                                 </div>
                                 {department.machines.length > 0 ? (
-                                    <div className="grid grid-cols-2 gap-2">
+                                    <div className="grid grid-cols-3 gap-2">
                                     {department.machines.map(machine => (
                                         <Card 
                                         key={machine.id} 
