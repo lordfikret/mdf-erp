@@ -246,11 +246,11 @@ export default function FactoryViewPage() {
                                         >
                                         <CardContent className="p-0 bg-muted/20">
                                             <Image
-                                            src={machine.imageUrl || "https://placehold.co/80x80.png"}
+                                            src={machine.imageUrl || "https://placehold.co/130x130.png"}
                                             data-ai-hint="industrial machine"
                                             alt={machine.name}
-                                            width={80}
-                                            height={80}
+                                            width={130}
+                                            height={130}
                                             className="aspect-square w-full object-contain"
                                             />
                                         </CardContent>
