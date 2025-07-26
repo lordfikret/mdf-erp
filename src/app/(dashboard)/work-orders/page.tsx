@@ -548,7 +548,7 @@ export default function WorkOrdersPage() {
                     const totalNetScrap = totalGrossScrap - totalSalvaged - totalTertiarySalvaged;
                     
                     const scrapPercentage = firstMachineProduction > 0 ? (totalNetScrap / firstMachineProduction) * 100 : 0;
-                    const totalLoss = firstMachineProduction - lastMachineProduction - totalNetScrap;
+                    const totalLoss = firstMachineProduction - lastMachineProduction;
 
                     const summaryTooltipContent = (
                         <div className="text-xs space-y-1">
@@ -690,9 +690,6 @@ export default function WorkOrdersPage() {
                                                     const scrapTotalInput = netProduction + deptScrap;
                                                     const scrapPercentage = scrapTotalInput > 0 ? (deptScrap / scrapTotalInput) * 100 : 0;
                                                     
-                                                    const productionDifference = order.target - netProduction;
-                                                    const unexplainedLoss = productionDifference - deptScrap;
-
                                                     const hasExtraSalvage = deptSalvaged > 0 || deptTertiarySalvaged > 0;
 
                                                     const isOptical = dept.name.toLowerCase().includes('optik');
@@ -771,18 +768,6 @@ export default function WorkOrdersPage() {
                                                             />
                                                         </div>
 
-                                                        <div className="p-2 bg-muted/50 rounded-md text-xs space-y-1">
-                                                            <p className="font-semibold text-center text-muted-foreground">Kayıp Analizi</p>
-                                                            <div className="flex justify-between">
-                                                                <span>Üretim Farkı:</span>
-                                                                <span className="font-mono">{productionDifference.toLocaleString()} ad.</span>
-                                                            </div>
-                                                             <div className="flex justify-between">
-                                                                <span>Açıklanamayan Kayıp:</span>
-                                                                <span className={cn("font-mono", unexplainedLoss > 0 && "text-destructive font-bold")}>{unexplainedLoss.toLocaleString()} ad.</span>
-                                                            </div>
-                                                        </div>
-
                                                         {hasExtraSalvage && (
                                                           <div className="p-2 bg-green-50 dark:bg-green-900/20 rounded-md text-xs space-y-1">
                                                               <p className="font-semibold text-center text-green-700 dark:text-green-400">Optik Ekstra Seçim</p>
@@ -838,7 +823,7 @@ export default function WorkOrdersPage() {
                                                 </div>
                                                 <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
                                                     <span className="text-xs text-muted-foreground">Toplam Kayıp</span>
-                                                    <span className={cn("font-bold text-lg", totalLoss > 0 ? "text-destructive" : "text-amber-600")}>{totalLoss.toLocaleString()}</span>
+                                                    <span className={cn("font-bold text-lg", totalLoss < 0 ? "text-destructive" : "text-amber-600")}>{totalLoss.toLocaleString()}</span>
                                                 </div>
                                             </div>
                                         </div>
@@ -1242,3 +1227,4 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
 
 
     
+
