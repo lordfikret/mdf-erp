@@ -172,6 +172,25 @@ const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrde
         }
     }
 
+    const firstDept = deptsInHat.length > 0 ? deptsInHat[0] : null;
+    const lastDept = deptsInHat.length > 0 ? deptsInHat[deptsInHat.length - 1] : null;
+
+    const firstMachineProduction = firstDept ? (order.producedByDepartment?.[firstDept.name] || 0) : 0;
+
+    const lastMachineProduction = lastDept ? (
+        (order.producedByDepartment?.[lastDept.name] || 0) + 
+        (order.salvagedByDepartment?.[lastDept.name] || 0) +
+        (order.tertiarySalvagedByDepartment?.[lastDept.name] || 0)
+    ) : 0;
+    
+    const totalGrossScrap = Object.values(order.scrapByDepartment || {}).reduce((sum, current) => sum + current, 0);
+    const totalSalvaged = Object.values(order.salvagedByDepartment || {}).reduce((sum, current) => sum + current, 0);
+    const totalTertiarySalvaged = Object.values(order.tertiarySalvagedByDepartment || {}).reduce((sum, current) => sum + current, 0);
+    
+    const totalNetScrap = totalGrossScrap - totalSalvaged - totalTertiarySalvaged;
+    
+    const scrapPercentage = firstMachineProduction > 0 ? (totalNetScrap / firstMachineProduction) * 100 : 0;
+    const totalLoss = firstMachineProduction - lastMachineProduction;
 
     return (
         <div ref={ref} className="p-4 font-sans text-black bg-white printable-area">
@@ -189,6 +208,15 @@ const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrde
                 <div><span className="font-semibold">Bitiş Tarihi:</span> {formatDate(order.uretimBitisTarihi)}</div>
                 <div><span className="font-semibold">Termin Tarihi:</span> {formatDate(order.terminTarihi) || '—'}</div>
                 <div><span className="font-semibold">Tahmini Kalan Süre:</span> {order.estimatedRemainingTime || '—'}</div>
+                 <div><span className="font-semibold">Ürün:</span> {order.urun || '—'}</div>
+                <div><span className="font-semibold">Grain:</span> {order.grain || '—'}</div>
+                <div><span className="font-semibold">Ceket Malzeme:</span> {order.ceketMalzeme || '—'}</div>
+                <div><span className="font-semibold">Ülke:</span> {order.ulke || '—'}</div>
+                <div><span className="font-semibold">Firma Adı:</span> {order.firmaAdi || '—'}</div>
+                <div><span className="font-semibold">Lak:</span> {order.lak || '—'}</div>
+                <div><span className="font-semibold">Basınç:</span> {order.basinc || '—'}</div>
+                <div><span className="font-semibold">Hız:</span> {order.hiz || '—'}</div>
+                <div><span className="font-semibold">Kapsül Çakma Derinliği:</span> {order.kapsulCakmaDerinligi || '—'}</div>
             </div>
             {order.description && (
                 <div className="text-sm mb-4">
@@ -249,6 +277,33 @@ const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrde
                 ) : (
                     <p className="text-sm text-gray-500">Bu hat için bölüm tanımlanmamış.</p>
                 )}
+            </div>
+             <div className="mt-4 border-t pt-4">
+                 <h4 className="font-semibold text-base mb-2 text-center">Üretim Sonucu Özeti</h4>
+                <div className="grid grid-cols-5 gap-2 text-center text-xs">
+                    <div className="p-2 bg-gray-100 rounded-md">
+                        <p className="font-semibold text-gray-600">İlk Makine Üretimi</p>
+                        <p className="font-bold text-lg">{firstMachineProduction.toLocaleString()}</p>
+                        <p className="text-gray-500">{firstDept?.name || 'N/A'}</p>
+                    </div>
+                    <div className="p-2 bg-gray-100 rounded-md">
+                        <p className="font-semibold text-gray-600">Son Makine Net Üretimi</p>
+                        <p className="font-bold text-lg text-green-700">{lastMachineProduction.toLocaleString()}</p>
+                        <p className="text-gray-500">{lastDept?.name || 'N/A'}</p>
+                    </div>
+                    <div className="p-2 bg-gray-100 rounded-md">
+                        <p className="font-semibold text-gray-600">Toplam Net Hurda</p>
+                        <p className="font-bold text-lg text-red-700">{totalNetScrap.toLocaleString()}</p>
+                    </div>
+                    <div className="p-2 bg-gray-100 rounded-md">
+                        <p className="font-semibold text-gray-600">Hurda Yüzde Oranı</p>
+                        <p className="font-bold text-lg text-red-700">%{scrapPercentage.toFixed(2).replace('.', ',')}</p>
+                    </div>
+                    <div className="p-2 bg-gray-100 rounded-md">
+                        <p className="font-semibold text-gray-600">Toplam Kayıp</p>
+                        <p className={cn("font-bold text-lg", totalLoss < 0 ? "text-red-700" : "text-amber-700")}>{totalLoss.toLocaleString()}</p>
+                    </div>
+                </div>
             </div>
         </div>
     );
@@ -1227,4 +1282,5 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
 
 
     
+
 
