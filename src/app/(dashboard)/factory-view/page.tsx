@@ -374,3 +374,5 @@ export default function FactoryViewPage() {
     </div>
   )
 }
+
+    
