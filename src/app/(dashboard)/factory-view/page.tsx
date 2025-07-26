@@ -291,7 +291,7 @@ export default function FactoryViewPage() {
 
       <div className="space-y-8 relative z-10">
         {groupedLayout.length > 0 ? groupedLayout.map((category) => (
-          <div key={category.id} className="relative p-4 rounded-lg bg-card shadow-lg">
+          <Card key={category.id} className="relative p-4 bg-card shadow-lg">
              <div className="flex justify-between items-center mb-4 border-b pb-2">
                 <h2 className="text-xl font-bold tracking-tight">{category.name}</h2>
                 <ResponsiblePerson userId={category.responsibleUserId} label="Üretim Direktörü" />
@@ -311,7 +311,7 @@ export default function FactoryViewPage() {
                             {hat.departments.map((department, deptIndex) => (
                                 <React.Fragment key={department.id}>
                                   {deptIndex > 0 && (
-                                    <div className="flex-shrink-0 w-8 my-2 relative">
+                                    <div className="flex-shrink-0 w-12 my-2 relative bg-gray-300 dark:bg-gray-700">
                                         <div className="absolute inset-y-0 left-1/2 -ml-0.5 w-1 bg-[repeating-linear-gradient(to_bottom,theme(colors.yellow.400)_0,theme(colors.yellow.400)_15px,transparent_15px,transparent_30px)]"></div>
                                     </div>
                                   )}
@@ -371,7 +371,7 @@ export default function FactoryViewPage() {
                 )}
                 </div>
               </ForkliftPath>
-          </div>
+          </Card>
         )) : (
             <div className="flex flex-col items-center justify-center rounded-lg border border-dashed p-12 text-center bg-card/80">
                 <h3 className="mt-4 text-lg font-semibold">Görselleştirilecek Veri Yok</h3>
