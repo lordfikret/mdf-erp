@@ -96,7 +96,7 @@ const PrintableForm = React.forwardRef<HTMLDivElement, { log: MoldLog }>(({ log 
                 <div className="border p-4 rounded-md">
                     <h2 className="font-bold text-lg text-center mb-4">TAKMA</h2>
                     <div className="space-y-3">
-                        <div><strong>Tarih:</strong> {log.installDate ? new Date(log.installDate).toLocaleDateString('tr-TR') : '—'}</div>
+                        <div><strong>Tarih:</strong> {log.installDate || '—'}</div>
                         <div><strong>Koç Döngüsü:</strong> {log.installCycle.toLocaleString('tr-TR')}</div>
                         <div><strong>İmza:</strong> {log.installSignature ? `${log.installSignature.userName} (${new Date(log.installSignature.timestamp).toLocaleDateString('tr-TR')})` : 'İmzalanmadı'}</div>
                     </div>
@@ -104,7 +104,7 @@ const PrintableForm = React.forwardRef<HTMLDivElement, { log: MoldLog }>(({ log 
                 <div className="border p-4 rounded-md">
                     <h2 className="font-bold text-lg text-center mb-4">HURDA</h2>
                     <div className="space-y-3">
-                        <div><strong>Tarih:</strong> {log.scrapDate ? new Date(log.scrapDate).toLocaleDateString('tr-TR') : '—'}</div>
+                        <div><strong>Tarih:</strong> {log.scrapDate || '—'}</div>
                         <div><strong>Koç Döngüsü:</strong> {log.scrapCycle ? log.scrapCycle.toLocaleString('tr-TR') : '—'}</div>
                         <div><strong>İmza:</strong> {log.scrapSignature ? `${log.scrapSignature.userName} (${new Date(log.scrapSignature.timestamp).toLocaleDateString('tr-TR')})` : 'İmzalanmadı'}</div>
                     </div>
@@ -112,7 +112,7 @@ const PrintableForm = React.forwardRef<HTMLDivElement, { log: MoldLog }>(({ log 
                 <div className="border p-4 rounded-md">
                     <h2 className="font-bold text-lg text-center mb-4">SÖKME</h2>
                     <div className="space-y-3">
-                        <div><strong>Tarih:</strong> {log.removalDate ? new Date(log.removalDate).toLocaleDateString('tr-TR') : '—'}</div>
+                        <div><strong>Tarih:</strong> {log.removalDate || '—'}</div>
                         <div><strong>Koç Döngüsü:</strong> {log.removalCycle ? log.removalCycle.toLocaleString('tr-TR') : '—'}</div>
                         <div><strong>İmza:</strong> {log.removalSignature ? `${log.removalSignature.userName} (${new Date(log.removalSignature.timestamp).toLocaleDateString('tr-TR')})` : 'İmzalanmadı'}</div>
                     </div>
@@ -238,11 +238,11 @@ const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, 
     const [partNumber, setPartNumber] = React.useState(log?.partNumber || "")
     const [status, setStatus] = React.useState<MoldLog['status'] | undefined>(log?.status)
     const [installCycle, setInstallCycle] = React.useState(String(log?.installCycle || ""))
-    const [installDate, setInstallDate] = React.useState<Date | undefined>(log?.installDate ? new Date(log.installDate) : undefined);
+    const [installDate, setInstallDate] = React.useState(log?.installDate || '');
     const [scrapCycle, setScrapCycle] = React.useState(String(log?.scrapCycle || ""))
-    const [scrapDate, setScrapDate] = React.useState<Date | undefined>(log?.scrapDate ? new Date(log.scrapDate) : undefined);
+    const [scrapDate, setScrapDate] = React.useState(log?.scrapDate || '');
     const [removalCycle, setRemovalCycle] = React.useState(String(log?.removalCycle || ""))
-    const [removalDate, setRemovalDate] = React.useState<Date | undefined>(log?.removalDate ? new Date(log.removalDate) : undefined);
+    const [removalDate, setRemovalDate] = React.useState(log?.removalDate || '');
     const [removalReason, setRemovalReason] = React.useState(log?.removalReason || "")
     const [totalProductionCount, setTotalProductionCount] = React.useState(String(log?.totalProductionCount || ""))
 
@@ -285,11 +285,11 @@ const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, 
             partNumber,
             status,
             installCycle: parseInt(installCycle),
-            installDate: installDate?.toISOString(),
+            installDate: installDate || undefined,
             scrapCycle: scrapCycle ? parseInt(scrapCycle) : undefined,
-            scrapDate: scrapDate?.toISOString(),
+            scrapDate: scrapDate || undefined,
             removalCycle: removalCycle ? parseInt(removalCycle) : undefined,
-            removalDate: removalDate?.toISOString(),
+            removalDate: removalDate || undefined,
             removalReason,
             totalProductionCount: parseInt(totalProductionCount),
         };
@@ -361,45 +361,21 @@ const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, 
                         <div className="space-y-2 p-3 border rounded-md bg-muted/30">
                             <h4 className="font-semibold text-center">Takma</h4>
                             <Label htmlFor="installDate">Tarih</Label>
-                            <Popover>
-                                <PopoverTrigger asChild>
-                                <Button id="installDate" variant={"outline"} className={cn("w-full justify-start text-left font-normal", !installDate && "text-muted-foreground")}>
-                                    <CalendarIcon className="mr-2 h-4 w-4" />
-                                    {installDate ? format(installDate, "d MMM, yyyy", { locale: tr }) : <span>Tarih seçin</span>}
-                                </Button>
-                                </PopoverTrigger>
-                                <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={installDate} onSelect={setInstallDate} initialFocus /></PopoverContent>
-                            </Popover>
+                            <Input id="installDate" type="text" value={installDate} onChange={e => setInstallDate(e.target.value)} placeholder="GG.AA.YYYY" />
                             <Label htmlFor="installCycle">Koç Döngüsü <span className="text-red-500">*</span></Label>
                             <Input id="installCycle" type="number" value={installCycle} onChange={e => setInstallCycle(e.target.value)} placeholder="0" disabled={isEditing || !!log?.installSignature} />
                         </div>
                         <div className="space-y-2 p-3 border rounded-md bg-muted/30">
                             <h4 className="font-semibold text-center">Hurda</h4>
                             <Label htmlFor="scrapDate">Tarih</Label>
-                             <Popover>
-                                <PopoverTrigger asChild>
-                                <Button id="scrapDate" variant={"outline"} className={cn("w-full justify-start text-left font-normal", !scrapDate && "text-muted-foreground")}>
-                                    <CalendarIcon className="mr-2 h-4 w-4" />
-                                    {scrapDate ? format(scrapDate, "d MMM, yyyy", { locale: tr }) : <span>Tarih seçin</span>}
-                                </Button>
-                                </PopoverTrigger>
-                                <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={scrapDate} onSelect={setScrapDate} initialFocus /></PopoverContent>
-                            </Popover>
+                            <Input id="scrapDate" type="text" value={scrapDate} onChange={e => setScrapDate(e.target.value)} placeholder="GG.AA.YYYY" />
                             <Label htmlFor="scrapCycle">Koç Döngüsü</Label>
                             <Input id="scrapCycle" type="number" value={scrapCycle} onChange={e => setScrapCycle(e.target.value)} placeholder="0" disabled={!!log?.scrapSignature} />
                         </div>
                         <div className="space-y-2 p-3 border rounded-md bg-muted/30">
                             <h4 className="font-semibold text-center">Sökme</h4>
                              <Label htmlFor="removalDate">Tarih</Label>
-                             <Popover>
-                                <PopoverTrigger asChild>
-                                <Button id="removalDate" variant={"outline"} className={cn("w-full justify-start text-left font-normal", !removalDate && "text-muted-foreground")}>
-                                    <CalendarIcon className="mr-2 h-4 w-4" />
-                                    {removalDate ? format(removalDate, "d MMM, yyyy", { locale: tr }) : <span>Tarih seçin</span>}
-                                </Button>
-                                </PopoverTrigger>
-                                <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={removalDate} onSelect={setRemovalDate} initialFocus /></PopoverContent>
-                            </Popover>
+                             <Input id="removalDate" type="text" value={removalDate} onChange={e => setRemovalDate(e.target.value)} placeholder="GG.AA.YYYY" />
                             <Label htmlFor="removalCycle">Koç Döngüsü</Label>
                             <Input id="removalCycle" type="number" value={removalCycle} onChange={e => setRemovalCycle(e.target.value)} placeholder="0" disabled={!!log?.removalSignature} />
                         </div>
