@@ -69,60 +69,63 @@ import * as XLSX from "xlsx"
 import { format } from "date-fns"
 
 const PrintableForm = React.forwardRef<HTMLDivElement, { log: MoldLog }>(({ log }, ref) => (
-    <div ref={ref} className="printable-form-container bg-white text-black p-8 font-sans">
-        <header className="text-center mb-8 border-b-2 border-black pb-4">
-            <h1 className="text-3xl font-bold">KALIP / ZIMBA TAKİP FORMU</h1>
-        </header>
+    <div ref={ref} className="printable-form-wrapper">
+        <div className="printable-form-container">
+            <header className="text-center mb-8 border-b-2 border-black pb-4">
+                <h1 className="text-3xl font-bold">KALIP / ZIMBA TAKİP FORMU</h1>
+            </header>
 
-        <section className="grid grid-cols-2 gap-x-8 gap-y-4 mb-6 border-b border-gray-300 pb-4 text-sm">
-            <div><strong className="w-32 inline-block">Makine Adı:</strong> {log.machineName}</div>
-            <div><strong className="w-32 inline-block">İstasyon:</strong> {log.station}</div>
-            <div><strong className="w-32 inline-block">Parça Adı/Kodu:</strong> {log.partName}</div>
-            <div><strong className="w-32 inline-block">Parça No:</strong> {log.partNumber}</div>
-            <div><strong className="w-32 inline-block">Durum:</strong> {log.status || 'Belirtilmedi'}</div>
-            <div><strong className="w-32 inline-block">Toplam Üretim:</strong> {log.totalProductionCount.toLocaleString('tr-TR')} adet</div>
-            <div><strong className="w-32 inline-block">Giren Kişi:</strong> {log.creatorName}</div>
-            <div><strong className="w-32 inline-block">Giriş Tarihi:</strong> {new Date(log.createdAt).toLocaleString('tr-TR')}</div>
-        </section>
+            <section className="grid grid-cols-2 gap-x-8 gap-y-4 mb-6 border-b border-gray-300 pb-4 text-sm">
+                <div><strong className="w-32 inline-block">Makine Adı:</strong> {log.machineName}</div>
+                <div><strong className="w-32 inline-block">İstasyon:</strong> {log.station}</div>
+                <div><strong className="w-32 inline-block">Parça Adı/Kodu:</strong> {log.partName}</div>
+                <div><strong className="w-32 inline-block">Parça No:</strong> {log.partNumber}</div>
+                <div><strong className="w-32 inline-block">Durum:</strong> {log.status || 'Belirtilmedi'}</div>
+                <div><strong className="w-32 inline-block">Toplam Üretim:</strong> {log.totalProductionCount.toLocaleString('tr-TR')} adet</div>
+                <div><strong className="w-32 inline-block">Giren Kişi:</strong> {log.creatorName}</div>
+                <div><strong className="w-32 inline-block">Giriş Tarihi:</strong> {new Date(log.createdAt).toLocaleString('tr-TR')}</div>
+            </section>
 
-        <section className="grid grid-cols-3 gap-6 text-sm">
-            <div className="border p-4 rounded-md">
-                <h2 className="font-bold text-lg text-center mb-4">TAKMA</h2>
-                <div className="space-y-3">
-                    <div><strong>Koç Döngüsü:</strong> {log.installCycle.toLocaleString('tr-TR')}</div>
-                    <div><strong>İmza:</strong> {log.installSignature ? `${log.installSignature.userName}` : 'İmzalanmadı'}</div>
-                    <div><strong>Tarih:</strong> {log.installSignature ? new Date(log.installSignature.timestamp).toLocaleString('tr-TR') : '—'}</div>
+            <section className="grid grid-cols-3 gap-6 text-sm">
+                <div className="border p-4 rounded-md">
+                    <h2 className="font-bold text-lg text-center mb-4">TAKMA</h2>
+                    <div className="space-y-3">
+                        <div><strong>Koç Döngüsü:</strong> {log.installCycle.toLocaleString('tr-TR')}</div>
+                        <div><strong>İmza:</strong> {log.installSignature ? `${log.installSignature.userName}` : 'İmzalanmadı'}</div>
+                        <div><strong>Tarih:</strong> {log.installSignature ? new Date(log.installSignature.timestamp).toLocaleString('tr-TR') : '—'}</div>
+                    </div>
                 </div>
-            </div>
-            <div className="border p-4 rounded-md">
-                <h2 className="font-bold text-lg text-center mb-4">HURDA</h2>
-                 <div className="space-y-3">
-                    <div><strong>Koç Döngüsü:</strong> {log.scrapCycle ? log.scrapCycle.toLocaleString('tr-TR') : '—'}</div>
-                    <div><strong>İmza:</strong> {log.scrapSignature ? `${log.scrapSignature.userName}` : 'İmzalanmadı'}</div>
-                    <div><strong>Tarih:</strong> {log.scrapSignature ? new Date(log.scrapSignature.timestamp).toLocaleString('tr-TR') : '—'}</div>
+                <div className="border p-4 rounded-md">
+                    <h2 className="font-bold text-lg text-center mb-4">HURDA</h2>
+                    <div className="space-y-3">
+                        <div><strong>Koç Döngüsü:</strong> {log.scrapCycle ? log.scrapCycle.toLocaleString('tr-TR') : '—'}</div>
+                        <div><strong>İmza:</strong> {log.scrapSignature ? `${log.scrapSignature.userName}` : 'İmzalanmadı'}</div>
+                        <div><strong>Tarih:</strong> {log.scrapSignature ? new Date(log.scrapSignature.timestamp).toLocaleString('tr-TR') : '—'}</div>
+                    </div>
                 </div>
-            </div>
-            <div className="border p-4 rounded-md">
-                <h2 className="font-bold text-lg text-center mb-4">SÖKME</h2>
-                <div className="space-y-3">
-                    <div><strong>Koç Döngüsü:</strong> {log.removalCycle ? log.removalCycle.toLocaleString('tr-TR') : '—'}</div>
-                    <div><strong>İmza:</strong> {log.removalSignature ? `${log.removalSignature.userName}` : 'İmzalanmadı'}</div>
-                    <div><strong>Tarih:</strong> {log.removalSignature ? new Date(log.removalSignature.timestamp).toLocaleString('tr-TR') : '—'}</div>
+                <div className="border p-4 rounded-md">
+                    <h2 className="font-bold text-lg text-center mb-4">SÖKME</h2>
+                    <div className="space-y-3">
+                        <div><strong>Koç Döngüsü:</strong> {log.removalCycle ? log.removalCycle.toLocaleString('tr-TR') : '—'}</div>
+                        <div><strong>İmza:</strong> {log.removalSignature ? `${log.removalSignature.userName}` : 'İmzalanmadı'}</div>
+                        <div><strong>Tarih:</strong> {log.removalSignature ? new Date(log.removalSignature.timestamp).toLocaleString('tr-TR') : '—'}</div>
+                    </div>
                 </div>
-            </div>
-        </section>
-        
-        <section className="mt-6 text-sm">
-            <h2 className="font-bold text-lg mb-2">Sökme Nedeni</h2>
-            <p className="border p-4 rounded-md min-h-[60px] bg-gray-50">{log.removalReason || 'Girilmedi'}</p>
-        </section>
+            </section>
+            
+            <section className="mt-6 text-sm">
+                <h2 className="font-bold text-lg mb-2">Sökme Nedeni</h2>
+                <p className="border p-4 rounded-md min-h-[60px] bg-gray-50">{log.removalReason || 'Girilmedi'}</p>
+            </section>
 
-        <footer className="mt-12 text-center text-xs text-gray-500">
-            Bu form Medef Defence ERP sistemi tarafından oluşturulmuştur.
-        </footer>
+            <footer className="mt-12 text-center text-xs text-gray-500">
+                Bu form Medef Defence ERP sistemi tarafından oluşturulmuştur.
+            </footer>
+        </div>
     </div>
 ));
 PrintableForm.displayName = 'PrintableForm';
+
 
 const handlePrintWithIframe = (log: MoldLog) => {
     const iframe = document.createElement('iframe');
