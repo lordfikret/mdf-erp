@@ -253,7 +253,7 @@ export default function FactoryViewPage() {
             <Card className="p-4 border rounded-lg bg-card/95 shadow-lg backdrop-blur-sm w-full">
              <div className="flex justify-between items-center mb-4 border-b pb-2">
                 <h2 className="text-lg font-semibold">{category.name}</h2>
-                <ResponsiblePerson userId={category.responsibleUserId} label="Üretim Sorumlusu" />
+                <ResponsiblePerson userId={category.responsibleUserId} label="Üretim Direktörü" />
              </div>
              <div className="space-y-6">
               {category.hats.map((hat) => (
