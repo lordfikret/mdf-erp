@@ -21,7 +21,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog"
 import { Badge } from "@/components/ui/badge"
-import { Loader2, User as UserIcon } from "lucide-react"
+import { Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -292,7 +292,7 @@ export default function FactoryViewPage() {
       <div className="space-y-8 relative z-10">
         {groupedLayout.length > 0 ? groupedLayout.map((category) => (
           <div key={category.id} className="flex flex-col items-start gap-4">
-            <Card className="p-4 border rounded-lg w-full bg-transparent shadow-none border-none">
+            <Card className="p-4 border rounded-lg w-full bg-card">
              <div className="flex justify-between items-center mb-4 border-b pb-2">
                 <h2 className="text-lg font-semibold">{category.name}</h2>
                 <ResponsiblePerson userId={category.responsibleUserId} label="Üretim Direktörü" />
@@ -301,7 +301,7 @@ export default function FactoryViewPage() {
               {category.hats.map((hat, hatIndex) => (
                  <React.Fragment key={hat.id}>
                     <ForkliftPath>
-                        <Card className="flex-shrink-0 overflow-hidden">
+                        <Card className="flex-shrink-0 overflow-hidden bg-card">
                             <CardHeader>
                                 <div className="flex justify-between items-center">
                                     <CardTitle className="text-base font-semibold">{hat.name} Hattı</CardTitle>
@@ -316,7 +316,7 @@ export default function FactoryViewPage() {
                                         <div className="absolute inset-y-0 left-1/2 -ml-px w-0.5 bg-[repeating-linear-gradient(to_bottom,theme(colors.yellow.400)_0,theme(colors.yellow.400)_10px,transparent_10px,transparent_20px)]"></div>
                                       </div>
                                     )}
-                                    <div className="p-3 border rounded-lg shadow-inner flex-1 min-w-[300px] bg-stone-100 dark:bg-stone-900">
+                                    <div className="p-3 border rounded-lg bg-card flex-1 min-w-[300px]">
                                         <div className="flex justify-between items-center mb-2 border-b pb-2">
                                             <h3 className="text-sm font-semibold">{department.name}</h3>
                                             <div className="flex items-center gap-1.5">
@@ -329,7 +329,7 @@ export default function FactoryViewPage() {
                                             {department.machines.map(machine => (
                                                 <Card 
                                                 key={machine.id} 
-                                                className="overflow-hidden shadow-sm cursor-pointer hover:shadow-md hover:border-primary/50 transition-all bg-transparent"
+                                                className="overflow-hidden shadow-sm cursor-pointer hover:shadow-md hover:border-primary/50 bg-card"
                                                 onClick={() => setSelectedMachine(machine)}
                                                 >
                                                 <CardContent className="p-0">
