@@ -337,7 +337,7 @@ const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, 
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor="partNumber">Parça No</Label>
-                            <Input id="partNumber" value={partNumber} onChange={e => setPartNumber(e.target.value)} placeholder="Örn: P-12345" disabled={isEditing} />
+                            <Input id="partNumber" value={partNumber} onChange={e => setPartNumber(e.target.value)} placeholder="Örn: P-12345" />
                         </div>
                     </div>
                     <div className="space-y-2">
@@ -677,7 +677,7 @@ export default function KalipZimbaTakipPage() {
                                             </Button>
                                         )}
                                     </TableCell>
-                                    <TableCell className="max-w-[150px] truncate" title={log.removalReason}>
+                                    <TableCell title={log.removalReason || ''}>
                                         {log.removalReason || '—'}
                                     </TableCell>
                                     <TableCell>{log.totalProductionCount.toLocaleString()}</TableCell>
