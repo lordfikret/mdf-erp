@@ -226,53 +226,50 @@ export default function FactoryViewPage() {
                                 <ResponsiblePerson userId={hat.responsibleUserId} label="Hat Sorumlusu" />
                             </div>
                         </CardHeader>
-                        <CardContent className="flex flex-row items-start gap-4 overflow-x-auto pb-4">
-                        {hat.departments.map((department, deptIndex) => (
-                            <React.Fragment key={department.id}>
-                                {deptIndex > 0 && <div className="flex-none h-auto w-px bg-muted-foreground/20 mx-2 self-stretch" />}
-                                <div className="p-4 border rounded-lg bg-card flex-shrink-0 w-[400px]">
-                                    <div className="flex justify-between items-center mb-4 border-b pb-2">
-                                        <h3 className="text-base font-semibold">{department.name}</h3>
-                                        <ResponsiblePerson userId={department.responsibleUserId} label="Bölüm Sorumlusu" />
-                                    </div>
-                                    {department.machines.length > 0 ? (
-                                        <div className="grid grid-cols-2 lg:grid-cols-2 gap-4">
-                                        {department.machines.map(machine => (
-                                            <Card 
-                                            key={machine.id} 
-                                            className="overflow-hidden shadow-sm cursor-pointer hover:shadow-md hover:border-primary/50 transition-all"
-                                            onClick={() => setSelectedMachine(machine)}
-                                            >
-                                            <CardContent className="p-0 bg-muted/20">
-                                                <Image
-                                                src={machine.imageUrl || "https://placehold.co/150x150.png"}
-                                                data-ai-hint="industrial machine"
-                                                alt={machine.name}
-                                                width={150}
-                                                height={150}
-                                                className="aspect-square w-full object-contain"
-                                                />
-                                            </CardContent>
-                                            <CardFooter className="flex-col items-start p-3">
-                                                <div className="w-full flex justify-between items-start">
-                                                <p className="font-semibold text-sm">{machine.name}</p>
-                                                <Badge variant={machine.status === 'Aktif' ? 'default' : 'destructive'} className={cn('text-xs', {'bg-green-600': machine.status === 'Aktif'})}>
-                                                    {machine.status}
-                                                </Badge>
-                                                </div>
-                                                <MachineResponsiblePerson userId={machine.responsibleUserId} />
-                                            </CardFooter>
-                                            </Card>
-                                        ))}
-                                        </div>
-                                    ) : (
-                                        <p className="text-sm text-muted-foreground text-center py-4">Bu bölümde makine bulunmuyor.</p>
-                                    )}
+                        <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {hat.departments.map((department) => (
+                            <div key={department.id} className="p-4 border rounded-lg bg-card">
+                                <div className="flex justify-between items-center mb-4 border-b pb-2">
+                                    <h3 className="text-base font-semibold">{department.name}</h3>
+                                    <ResponsiblePerson userId={department.responsibleUserId} label="Bölüm Sorumlusu" />
                                 </div>
-                            </React.Fragment>
+                                {department.machines.length > 0 ? (
+                                    <div className="grid grid-cols-2 lg:grid-cols-2 gap-4">
+                                    {department.machines.map(machine => (
+                                        <Card 
+                                        key={machine.id} 
+                                        className="overflow-hidden shadow-sm cursor-pointer hover:shadow-md hover:border-primary/50 transition-all"
+                                        onClick={() => setSelectedMachine(machine)}
+                                        >
+                                        <CardContent className="p-0 bg-muted/20">
+                                            <Image
+                                            src={machine.imageUrl || "https://placehold.co/150x150.png"}
+                                            data-ai-hint="industrial machine"
+                                            alt={machine.name}
+                                            width={150}
+                                            height={150}
+                                            className="aspect-square w-full object-contain"
+                                            />
+                                        </CardContent>
+                                        <CardFooter className="flex-col items-start p-3">
+                                            <div className="w-full flex justify-between items-start">
+                                            <p className="font-semibold text-sm">{machine.name}</p>
+                                            <Badge variant={machine.status === 'Aktif' ? 'default' : 'destructive'} className={cn('text-xs', {'bg-green-600': machine.status === 'Aktif'})}>
+                                                {machine.status}
+                                            </Badge>
+                                            </div>
+                                            <MachineResponsiblePerson userId={machine.responsibleUserId} />
+                                        </CardFooter>
+                                        </Card>
+                                    ))}
+                                    </div>
+                                ) : (
+                                    <p className="text-sm text-muted-foreground text-center py-4">Bu bölümde makine bulunmuyor.</p>
+                                )}
+                            </div>
                         ))}
                         {hat.departments.length === 0 && (
-                            <p className="text-sm text-muted-foreground text-center py-4 px-6">Bu hatta bölüm bulunmuyor.</p>
+                            <p className="text-sm text-muted-foreground text-center py-4 px-6 col-span-full">Bu hatta bölüm bulunmuyor.</p>
                         )}
                         </CardContent>
                     </Card>
@@ -308,3 +305,5 @@ export default function FactoryViewPage() {
     </div>
   )
 }
+
+    
