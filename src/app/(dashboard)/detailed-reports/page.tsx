@@ -226,7 +226,7 @@ export default function DetailedReportsPage() {
   const [isAlertOpen, setIsAlertOpen] = React.useState(false);
   const [entryToDelete, setEntryToDelete] = React.useState<string | null>(null);
   
-  const canManage = hasPermission('manage_work_orders'); // Using this as proxy for editing permission
+  const canManageEntries = hasPermission('manage_production_entries');
 
    // Print state
   const printComponentRef = React.useRef(null);
@@ -1008,7 +1008,7 @@ export default function DetailedReportsPage() {
                                   if (column.id === 'actions') {
                                     return (
                                       <TableCell key={column.id} className="text-right">
-                                        {canManage && (
+                                        {canManageEntries && (
                                             <DropdownMenu>
                                               <DropdownMenuTrigger asChild>
                                                 <Button aria-haspopup="true" size="icon" variant="ghost">
@@ -1167,7 +1167,7 @@ export default function DetailedReportsPage() {
                           </div>
                       </div>
                   ))}
-                  {canManage && (
+                  {canManageEntries && (
                     <div className="grid grid-cols-4 items-center gap-4">
                         <Label htmlFor="edit-timestamp" className="text-right">
                             Zaman

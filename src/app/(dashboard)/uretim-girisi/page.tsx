@@ -127,7 +127,7 @@ export default function UretimGirisiPage() {
     const [editWorkOrder, setEditWorkOrder] = React.useState<WorkOrder | null>(null);
     const [isSaving, setIsSaving] = React.useState(false);
     
-    const canManage = hasPermission('manage_work_orders');
+    const canManageEntries = hasPermission('manage_production_entries');
     
     // Initial data fetch
     React.useEffect(() => {
@@ -479,7 +479,7 @@ export default function UretimGirisiPage() {
                           <TableHead>Operatör</TableHead>
                           <TableHead>Veriler</TableHead>
                           <TableHead>Zaman</TableHead>
-                          {canManage && <TableHead className="text-right">Eylemler</TableHead>}
+                          {canManageEntries && <TableHead className="text-right">Eylemler</TableHead>}
                           </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -498,7 +498,7 @@ export default function UretimGirisiPage() {
                                       ))}
                                   </TableCell>
                                   <TableCell className="text-muted-foreground text-xs">{entry.timestamp}</TableCell>
-                                  {canManage && (
+                                  {canManageEntries && (
                                       <TableCell className="text-right">
                                         <DropdownMenu modal={false}>
                                             <DropdownMenuTrigger asChild>
@@ -568,7 +568,7 @@ export default function UretimGirisiPage() {
                         </div>
                     </div>
                 ))}
-                {canManage && (
+                {canManageEntries && (
                   <div className="grid grid-cols-4 items-center gap-4">
                       <Label htmlFor="edit-timestamp" className="text-right">
                           Zaman
