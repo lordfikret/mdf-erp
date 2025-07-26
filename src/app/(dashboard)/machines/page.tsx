@@ -530,7 +530,7 @@ export default function MachinesPage() {
                 </Card>
             )}
             {orderedCategories.map((category, index) => (
-                <Accordion type="single" collapsible key={category.id} className="w-full bg-card rounded-lg shadow-sm border">
+                <Accordion type="multiple" defaultValue={orderedCategories.map(c => c.name)} key={category.id} className="w-full bg-card rounded-lg shadow-sm border">
                     <AccordionItem value={category.name} className="border-none">
                         <div className="flex items-center gap-2 p-4">
                             <AccordionTrigger className="text-2xl font-bold p-0 hover:no-underline flex-grow text-left">
@@ -577,7 +577,7 @@ export default function MachinesPage() {
                                 </Card>
                             )}
                             {(orderedHats[category.name] || []).map((hat, hatIndex) => (
-                                <Accordion type="single" collapsible key={hat.id} className="w-full border rounded-md bg-muted/20">
+                                <Accordion type="multiple" defaultValue={(orderedHats[category.name] || []).map(h => h.name)} key={hat.id} className="w-full border rounded-md bg-muted/20">
                                     <AccordionItem value={hat.name} className="border-b-0">
                                         <div className="flex items-center p-2">
                                             <AccordionTrigger className="px-4 py-2 text-xl font-semibold hover:no-underline flex-grow">
@@ -622,7 +622,7 @@ export default function MachinesPage() {
                                                 </Card>
                                             )}
                                             {(orderedDepartments[hat.name] || []).map((department, deptIndex) => (
-                                                <Accordion type="single" collapsible key={department.id}>
+                                                <Accordion type="multiple" defaultValue={(orderedDepartments[hat.name] || []).map(d => d.name)} key={department.id}>
                                                     <AccordionItem value={department.name} className="border rounded-md">
                                                         <div className="flex items-center p-2">
                                                         <AccordionTrigger className="px-4 py-2 text-lg font-semibold hover:no-underline flex-grow">
