@@ -281,7 +281,7 @@ export default function FactoryViewPage() {
   };
 
   return (
-    <div className="relative flex flex-col min-h-full overflow-x-auto p-4 gap-4 bg-[url('/metal.jpg')] bg-repeat">
+    <div className="relative flex flex-col min-h-full overflow-x-auto p-4 gap-4 bg-[url('/wall.jpg')] bg-repeat">
       <div className="relative z-10">
         <h1 className="text-3xl font-bold">Fabrika Görünümü</h1>
         <p className="text-muted-foreground">
@@ -316,7 +316,7 @@ export default function FactoryViewPage() {
                                         <div className="absolute inset-y-0 left-1/2 -ml-px w-0.5 bg-[repeating-linear-gradient(to_bottom,theme(colors.yellow.400)_0,theme(colors.yellow.400)_10px,transparent_10px,transparent_20px)]"></div>
                                       </div>
                                     )}
-                                    <div className="p-3 border rounded-lg bg-[url('/metal.jpg')] bg-repeat shadow-inner flex-1 min-w-[300px]">
+                                    <div className="p-3 border rounded-lg bg-[url('/wall.jpg')] bg-repeat shadow-inner flex-1 min-w-[300px]">
                                         <div className="flex justify-between items-center mb-2 border-b pb-2">
                                             <h3 className="text-sm font-semibold">{department.name}</h3>
                                             <div className="flex items-center gap-1.5">
