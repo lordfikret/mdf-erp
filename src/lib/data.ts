@@ -185,21 +185,24 @@ export type MoldLog = {
     machineName: string;
     station: string;
     partName: string;
-    partNumber: string;
+    partNumber?: string;
     status?: 'Hurda' | 'İnceleme' | 'Değişim';
     installCycle: number;
+    installDate?: string;
     installSignature?: {
         userId: string;
         userName: string;
         timestamp: string;
     };
     scrapCycle?: number;
+    scrapDate?: string;
     scrapSignature?: {
         userId: string;
         userName: string;
         timestamp: string;
     };
     removalCycle?: number;
+    removalDate?: string;
     removalSignature?: {
         userId: string;
         userName: string;

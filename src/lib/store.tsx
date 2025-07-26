@@ -1661,16 +1661,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           timestamp: new Date().toISOString(),
       };
 
-      const updates = {
+      const updates: Partial<MoldLog> = {
           [`${signatureType}Signature`]: signature
       };
+      
+      // Also set the date field if it doesn't exist
+      const log = state.moldLogs.find(l => l.id === logId);
+      if(log && !log[`${signatureType}Date` as keyof MoldLog]) {
+        updates[`${signatureType}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
+      }
 
       await updateItem('moldLogs', logId, updates);
       setState(prev => ({
           ...prev,
           moldLogs: prev.moldLogs.map(log => log.id === logId ? { ...log, ...updates } : log)
       }));
-  }, [state.currentUser, hasPermission]);
+  }, [state.currentUser, state.moldLogs, hasPermission]);
 
   const deleteMoldLog = React.useCallback(async (logId: string) => {
       if (!hasPermission('manage_mold_logs')) return;

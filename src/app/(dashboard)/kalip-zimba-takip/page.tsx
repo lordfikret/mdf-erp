@@ -22,7 +22,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, PlusCircle, Loader2, Trash2, Printer, Download, Search, Check, Signature } from "lucide-react"
+import { MoreHorizontal, PlusCircle, Loader2, Trash2, Printer, Download, Search, Check, Signature, BrainCircuit, Calendar as CalendarIcon } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -67,6 +67,12 @@ import { useToast } from "@/hooks/use-toast"
 import { useReactToPrint } from 'react-to-print';
 import * as XLSX from "xlsx"
 import { format } from "date-fns"
+import { tr } from "date-fns/locale"
+import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover"
+import { Calendar } from "@/components/ui/calendar"
+import { cn } from "@/lib/utils"
+import { analyzeMoldUsage, type MoldAnalysisOutput } from "@/ai/flows/analyze-mold-usage-flow"
+
 
 const PrintableForm = React.forwardRef<HTMLDivElement, { log: MoldLog }>(({ log }, ref) => (
     <div ref={ref} className="printable-form-wrapper">
@@ -90,25 +96,25 @@ const PrintableForm = React.forwardRef<HTMLDivElement, { log: MoldLog }>(({ log 
                 <div className="border p-4 rounded-md">
                     <h2 className="font-bold text-lg text-center mb-4">TAKMA</h2>
                     <div className="space-y-3">
+                        <div><strong>Tarih:</strong> {log.installDate ? new Date(log.installDate).toLocaleDateString('tr-TR') : '—'}</div>
                         <div><strong>Koç Döngüsü:</strong> {log.installCycle.toLocaleString('tr-TR')}</div>
-                        <div><strong>İmza:</strong> {log.installSignature ? `${log.installSignature.userName}` : 'İmzalanmadı'}</div>
-                        <div><strong>Tarih:</strong> {log.installSignature ? new Date(log.installSignature.timestamp).toLocaleString('tr-TR') : '—'}</div>
+                        <div><strong>İmza:</strong> {log.installSignature ? `${log.installSignature.userName} (${new Date(log.installSignature.timestamp).toLocaleDateString('tr-TR')})` : 'İmzalanmadı'}</div>
                     </div>
                 </div>
                 <div className="border p-4 rounded-md">
                     <h2 className="font-bold text-lg text-center mb-4">HURDA</h2>
                     <div className="space-y-3">
+                        <div><strong>Tarih:</strong> {log.scrapDate ? new Date(log.scrapDate).toLocaleDateString('tr-TR') : '—'}</div>
                         <div><strong>Koç Döngüsü:</strong> {log.scrapCycle ? log.scrapCycle.toLocaleString('tr-TR') : '—'}</div>
-                        <div><strong>İmza:</strong> {log.scrapSignature ? `${log.scrapSignature.userName}` : 'İmzalanmadı'}</div>
-                        <div><strong>Tarih:</strong> {log.scrapSignature ? new Date(log.scrapSignature.timestamp).toLocaleString('tr-TR') : '—'}</div>
+                        <div><strong>İmza:</strong> {log.scrapSignature ? `${log.scrapSignature.userName} (${new Date(log.scrapSignature.timestamp).toLocaleDateString('tr-TR')})` : 'İmzalanmadı'}</div>
                     </div>
                 </div>
                 <div className="border p-4 rounded-md">
                     <h2 className="font-bold text-lg text-center mb-4">SÖKME</h2>
                     <div className="space-y-3">
+                        <div><strong>Tarih:</strong> {log.removalDate ? new Date(log.removalDate).toLocaleDateString('tr-TR') : '—'}</div>
                         <div><strong>Koç Döngüsü:</strong> {log.removalCycle ? log.removalCycle.toLocaleString('tr-TR') : '—'}</div>
-                        <div><strong>İmza:</strong> {log.removalSignature ? `${log.removalSignature.userName}` : 'İmzalanmadı'}</div>
-                        <div><strong>Tarih:</strong> {log.removalSignature ? new Date(log.removalSignature.timestamp).toLocaleString('tr-TR') : '—'}</div>
+                        <div><strong>İmza:</strong> {log.removalSignature ? `${log.removalSignature.userName} (${new Date(log.removalSignature.timestamp).toLocaleDateString('tr-TR')})` : 'İmzalanmadı'}</div>
                     </div>
                 </div>
             </section>
@@ -232,8 +238,11 @@ const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, 
     const [partNumber, setPartNumber] = React.useState(log?.partNumber || "")
     const [status, setStatus] = React.useState<MoldLog['status'] | undefined>(log?.status)
     const [installCycle, setInstallCycle] = React.useState(String(log?.installCycle || ""))
+    const [installDate, setInstallDate] = React.useState<Date | undefined>(log?.installDate ? new Date(log.installDate) : undefined);
     const [scrapCycle, setScrapCycle] = React.useState(String(log?.scrapCycle || ""))
+    const [scrapDate, setScrapDate] = React.useState<Date | undefined>(log?.scrapDate ? new Date(log.scrapDate) : undefined);
     const [removalCycle, setRemovalCycle] = React.useState(String(log?.removalCycle || ""))
+    const [removalDate, setRemovalDate] = React.useState<Date | undefined>(log?.removalDate ? new Date(log.removalDate) : undefined);
     const [removalReason, setRemovalReason] = React.useState(log?.removalReason || "")
     const [totalProductionCount, setTotalProductionCount] = React.useState(String(log?.totalProductionCount || ""))
 
@@ -261,8 +270,8 @@ const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         const requiredFields = isEditing
-            ? [station, partName, partNumber, totalProductionCount]
-            : [machineName, station, partName, partNumber, installCycle, totalProductionCount];
+            ? [station, partName, totalProductionCount]
+            : [machineName, station, partName, installCycle, totalProductionCount];
 
         if (requiredFields.some(f => !f)) {
             toast({ title: "Eksik Bilgi", description: "Lütfen zorunlu alanları doldurun.", variant: "destructive" })
@@ -276,8 +285,11 @@ const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, 
             partNumber,
             status,
             installCycle: parseInt(installCycle),
+            installDate: installDate?.toISOString(),
             scrapCycle: scrapCycle ? parseInt(scrapCycle) : undefined,
+            scrapDate: scrapDate?.toISOString(),
             removalCycle: removalCycle ? parseInt(removalCycle) : undefined,
+            removalDate: removalDate?.toISOString(),
             removalReason,
             totalProductionCount: parseInt(totalProductionCount),
         };
@@ -324,7 +336,7 @@ const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, 
                             <Input id="partName" value={partName} onChange={e => setPartName(e.target.value)} placeholder="Örn: 9mm Zımba" disabled={isEditing} />
                         </div>
                         <div className="space-y-2">
-                            <Label htmlFor="partNumber">Parça No <span className="text-red-500">*</span></Label>
+                            <Label htmlFor="partNumber">Parça No</Label>
                             <Input id="partNumber" value={partNumber} onChange={e => setPartNumber(e.target.value)} placeholder="Örn: P-12345" disabled={isEditing} />
                         </div>
                     </div>
@@ -348,16 +360,46 @@ const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                         <div className="space-y-2 p-3 border rounded-md bg-muted/30">
                             <h4 className="font-semibold text-center">Takma</h4>
+                            <Label htmlFor="installDate">Tarih</Label>
+                            <Popover>
+                                <PopoverTrigger asChild>
+                                <Button id="installDate" variant={"outline"} className={cn("w-full justify-start text-left font-normal", !installDate && "text-muted-foreground")}>
+                                    <CalendarIcon className="mr-2 h-4 w-4" />
+                                    {installDate ? format(installDate, "d MMM, yyyy", { locale: tr }) : <span>Tarih seçin</span>}
+                                </Button>
+                                </PopoverTrigger>
+                                <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={installDate} onSelect={setInstallDate} initialFocus /></PopoverContent>
+                            </Popover>
                             <Label htmlFor="installCycle">Koç Döngüsü <span className="text-red-500">*</span></Label>
                             <Input id="installCycle" type="number" value={installCycle} onChange={e => setInstallCycle(e.target.value)} placeholder="0" disabled={isEditing || !!log?.installSignature} />
                         </div>
                         <div className="space-y-2 p-3 border rounded-md bg-muted/30">
                             <h4 className="font-semibold text-center">Hurda</h4>
+                            <Label htmlFor="scrapDate">Tarih</Label>
+                             <Popover>
+                                <PopoverTrigger asChild>
+                                <Button id="scrapDate" variant={"outline"} className={cn("w-full justify-start text-left font-normal", !scrapDate && "text-muted-foreground")}>
+                                    <CalendarIcon className="mr-2 h-4 w-4" />
+                                    {scrapDate ? format(scrapDate, "d MMM, yyyy", { locale: tr }) : <span>Tarih seçin</span>}
+                                </Button>
+                                </PopoverTrigger>
+                                <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={scrapDate} onSelect={setScrapDate} initialFocus /></PopoverContent>
+                            </Popover>
                             <Label htmlFor="scrapCycle">Koç Döngüsü</Label>
                             <Input id="scrapCycle" type="number" value={scrapCycle} onChange={e => setScrapCycle(e.target.value)} placeholder="0" disabled={!!log?.scrapSignature} />
                         </div>
                         <div className="space-y-2 p-3 border rounded-md bg-muted/30">
                             <h4 className="font-semibold text-center">Sökme</h4>
+                             <Label htmlFor="removalDate">Tarih</Label>
+                             <Popover>
+                                <PopoverTrigger asChild>
+                                <Button id="removalDate" variant={"outline"} className={cn("w-full justify-start text-left font-normal", !removalDate && "text-muted-foreground")}>
+                                    <CalendarIcon className="mr-2 h-4 w-4" />
+                                    {removalDate ? format(removalDate, "d MMM, yyyy", { locale: tr }) : <span>Tarih seçin</span>}
+                                </Button>
+                                </PopoverTrigger>
+                                <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={removalDate} onSelect={setRemovalDate} initialFocus /></PopoverContent>
+                            </Popover>
                             <Label htmlFor="removalCycle">Koç Döngüsü</Label>
                             <Input id="removalCycle" type="number" value={removalCycle} onChange={e => setRemovalCycle(e.target.value)} placeholder="0" disabled={!!log?.removalSignature} />
                         </div>
@@ -405,13 +447,15 @@ export default function KalipZimbaTakipPage() {
         pageStyle: `@page { size: landscape; }`,
     });
     
-    // Create/Edit Dialog State
+    // Dialog States
     const [isDialogOpen, setDialogOpen] = React.useState(false);
     const [editingLog, setEditingLog] = React.useState<MoldLog | null>(null);
-
-    // Delete Alert State
     const [isAlertOpen, setIsAlertOpen] = React.useState(false);
     const [logToDelete, setLogToDelete] = React.useState<string | null>(null);
+    const [isAnalysisDialogOpen, setAnalysisDialogOpen] = React.useState(false);
+    const [isAnalyzing, setIsAnalyzing] = React.useState(false);
+    const [analysisResult, setAnalysisResult] = React.useState<MoldAnalysisOutput | null>(null);
+
 
     const canManage = hasPermission('manage_mold_logs');
 
@@ -425,7 +469,7 @@ export default function KalipZimbaTakipPage() {
             log.machineName.toLowerCase().includes(searchTerm.toLowerCase()) ||
             log.station.toLowerCase().includes(searchTerm.toLowerCase()) ||
             log.partName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            log.partNumber.toLowerCase().includes(searchTerm.toLowerCase())
+            (log.partNumber || '').toLowerCase().includes(searchTerm.toLowerCase())
         );
     }, [moldLogs, searchTerm]);
 
@@ -463,6 +507,26 @@ export default function KalipZimbaTakipPage() {
             toast({ title: "Başarılı", description: "Yeni kayıt oluşturuldu." });
         }
     };
+
+    const handleAnalyze = async () => {
+        if (moldLogs.length === 0) {
+            toast({ title: "Veri Yok", description: "Analiz edilecek kayıt bulunamadı.", variant: "destructive"});
+            return;
+        }
+        setIsAnalyzing(true);
+        setAnalysisResult(null);
+        setAnalysisDialogOpen(true);
+        try {
+            const result = await analyzeMoldUsage({ logs: moldLogs });
+            setAnalysisResult(result);
+        } catch (error) {
+            console.error("AI analysis failed:", error);
+            toast({ title: "Analiz Başarısız", description: "Yapay zeka analizi sırasında bir hata oluştu.", variant: "destructive" });
+            setAnalysisDialogOpen(false);
+        } finally {
+            setIsAnalyzing(false);
+        }
+    }
     
     const handleExport = () => {
         if (filteredLogs.length === 0) {
@@ -473,7 +537,7 @@ export default function KalipZimbaTakipPage() {
             'Makine Adı': log.machineName,
             'İstasyon': log.station,
             'Parça Adı / Lazer Kodu': log.partName,
-            'Parça No': log.partNumber,
+            'Parça No': log.partNumber || '—',
             'Durum': log.status || 'Belirtilmedi',
             'Takma Tarihi': log.installSignature ? new Date(log.installSignature.timestamp).toLocaleString('tr-TR') : '',
             'Takma Koç Döngüsü': log.installCycle,
@@ -520,7 +584,13 @@ export default function KalipZimbaTakipPage() {
                         Kalıp ve zımbaların yaşam döngüsünü takip edin ve raporlayın.
                     </p>
                 </div>
-                {canManage && <Button onClick={() => handleOpenDialog()}><PlusCircle className="mr-2 h-4 w-4" /> Yeni Kayıt Oluştur</Button>}
+                <div className="flex gap-2">
+                    <Button onClick={handleAnalyze} variant="outline" disabled={isAnalyzing}>
+                        {isAnalyzing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <BrainCircuit className="mr-2 h-4 w-4" />}
+                        Yapay Zeka ile Analiz Et
+                    </Button>
+                    {canManage && <Button onClick={() => handleOpenDialog()}><PlusCircle className="mr-2 h-4 w-4" /> Yeni Kayıt Oluştur</Button>}
+                </div>
             </div>
 
             <Card>
@@ -569,7 +639,7 @@ export default function KalipZimbaTakipPage() {
                                     </TableCell>
                                     <TableCell>
                                         <div className="font-medium">{log.partName}</div>
-                                        <div className="text-sm text-muted-foreground">{log.partNumber}</div>
+                                        <div className="text-sm text-muted-foreground">{log.partNumber || '—'}</div>
                                     </TableCell>
                                     <TableCell>
                                         {log.status && <Badge>{log.status}</Badge>}
@@ -644,7 +714,10 @@ export default function KalipZimbaTakipPage() {
             </Card>
         </div>
 
-        <Dialog open={isDialogOpen} onOpenChange={setDialogOpen}>
+        <Dialog open={isDialogOpen} onOpenChange={(open) => {
+            if (!open) setEditingLog(null);
+            setDialogOpen(open);
+        }}>
             <LogDialog
                 key={editingLog?.id || 'new'}
                 log={editingLog}
@@ -653,6 +726,57 @@ export default function KalipZimbaTakipPage() {
                 onCancel={() => setDialogOpen(false)}
             />
         </Dialog>
+
+         <Dialog open={isAnalysisDialogOpen} onOpenChange={setAnalysisDialogOpen}>
+            <DialogContent className="sm:max-w-2xl">
+                <DialogHeader>
+                    <DialogTitle className="flex items-center gap-2">
+                        <BrainCircuit /> Yapay Zeka Kalıp/Zımba Analizi
+                    </DialogTitle>
+                    <DialogDescription>
+                    {isAnalyzing
+                        ? "Yapay zeka, tüm kayıtları analiz ediyor. Bu işlem birkaç saniye sürebilir."
+                        : "Yapay zeka, mevcut kalıp ve zımba kayıtlarını analiz etti."}
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="py-4 space-y-6 max-h-[60vh] overflow-y-auto pr-4">
+                    {isAnalyzing && (
+                    <div className="flex flex-col items-center justify-center gap-4 p-8">
+                        <Loader2 className="h-10 w-10 animate-spin text-primary" />
+                        <p className="text-muted-foreground">Analiz ediliyor, lütfen bekleyin...</p>
+                    </div>
+                    )}
+                    {analysisResult && (
+                    <div className="space-y-4">
+                        <div>
+                            <h3 className="font-semibold mb-2 text-lg">Genel Değerlendirme</h3>
+                            <p className="text-sm text-muted-foreground bg-muted/50 p-4 rounded-md whitespace-pre-wrap">{analysisResult.overallAssessment}</p>
+                        </div>
+                        <div>
+                            <h3 className="font-semibold mb-2 text-lg text-blue-600">Önemli Tespitler</h3>
+                            <ul className="space-y-2 list-disc list-inside">
+                                {analysisResult.keyFindings.map((item, index) => (
+                                    <li key={index} className="text-sm text-muted-foreground">{item}</li>
+                                ))}
+                            </ul>
+                        </div>
+                        <div>
+                            <h3 className="font-semibold mb-2 text-lg text-destructive">Geliştirilecek Alanlar</h3>
+                            <ul className="space-y-2 list-disc list-inside">
+                                {analysisResult.areasForImprovement.map((item, index) => (
+                                    <li key={index} className="text-sm text-muted-foreground">{item}</li>
+                                ))}
+                            </ul>
+                        </div>
+                    </div>
+                    )}
+                </div>
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => setAnalysisDialogOpen(false)}>Kapat</Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+
 
         <div className="hidden">
             <PrintableTable ref={printComponentRef} data={filteredLogs} />
