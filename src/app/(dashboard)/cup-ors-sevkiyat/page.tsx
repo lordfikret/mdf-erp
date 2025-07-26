@@ -265,7 +265,7 @@ const productOptions = [
 ];
 
 const PrintableTable = React.forwardRef<HTMLDivElement, { data: CupShipment[] }>(({ data }, ref) => (
-    <div ref={ref} className="printable-table-container">
+    <div ref={ref} className="printable-area">
         <Table>
             <TableHeader>
                 <TableRow>
@@ -779,7 +779,7 @@ export default function SevkiyatPage() {
                 </Card>
             </div>
 
-            <div className="hidden">
+            <div className="printable-area" style={{ position: 'absolute', left: '-9999px' }}>
               <PrintableTable ref={printComponentRef} data={filteredShipments} />
             </div>
 
@@ -831,5 +831,3 @@ export default function SevkiyatPage() {
         </>
     )
 }
-
-    
