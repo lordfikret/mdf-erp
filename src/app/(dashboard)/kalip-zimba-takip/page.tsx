@@ -1,4 +1,5 @@
 
+
 "use client"
 
 import * as React from "react"
@@ -607,7 +608,12 @@ export default function KalipZimbaTakipPage() {
                             </TableRow>
                         </TableHeader>
                         <TableBody>
-                            {filteredLogs.map(log => (
+                            {filteredLogs.map(log => {
+                                const installDateDisplay = log.installSignature ? new Date(log.installSignature.timestamp).toLocaleDateString('tr-TR') : log.installDate;
+                                const scrapDateDisplay = log.scrapSignature ? new Date(log.scrapSignature.timestamp).toLocaleDateString('tr-TR') : log.scrapDate;
+                                const removalDateDisplay = log.removalSignature ? new Date(log.removalSignature.timestamp).toLocaleDateString('tr-TR') : log.removalDate;
+
+                                return (
                                 <TableRow key={log.id}>
                                     <TableCell>
                                         <div className="font-medium">{log.machineName}</div>
@@ -621,7 +627,8 @@ export default function KalipZimbaTakipPage() {
                                         {log.status && <Badge>{log.status}</Badge>}
                                     </TableCell>
                                     <TableCell>
-                                        {log.installCycle.toLocaleString()}
+                                        <div>{log.installCycle.toLocaleString()}</div>
+                                        {installDateDisplay && <div className="text-xs text-muted-foreground">{installDateDisplay}</div>}
                                         {log.installSignature ? 
                                             <div className="text-xs text-green-600 flex items-center gap-1 mt-1">
                                                 <Check className="h-3 w-3" /> {log.installSignature.userName}
@@ -632,7 +639,8 @@ export default function KalipZimbaTakipPage() {
                                         }
                                     </TableCell>
                                      <TableCell>
-                                        {log.scrapCycle ? log.scrapCycle.toLocaleString() : '—'}
+                                        <div>{log.scrapCycle ? log.scrapCycle.toLocaleString() : '—'}</div>
+                                        {scrapDateDisplay && <div className="text-xs text-muted-foreground">{scrapDateDisplay}</div>}
                                         {log.scrapCycle && (log.scrapSignature ? 
                                             <div className="text-xs text-green-600 flex items-center gap-1 mt-1">
                                                 <Check className="h-3 w-3" /> {log.scrapSignature.userName}
@@ -643,7 +651,8 @@ export default function KalipZimbaTakipPage() {
                                         )}
                                     </TableCell>
                                     <TableCell>
-                                        {log.removalCycle ? log.removalCycle.toLocaleString() : '—'}
+                                        <div>{log.removalCycle ? log.removalCycle.toLocaleString() : '—'}</div>
+                                        {removalDateDisplay && <div className="text-xs text-muted-foreground">{removalDateDisplay}</div>}
                                         {log.removalCycle && (log.removalSignature ? 
                                             <div className="text-xs text-green-600 flex items-center gap-1 mt-1">
                                                 <Check className="h-3 w-3" /> {log.removalSignature.userName}
@@ -683,7 +692,7 @@ export default function KalipZimbaTakipPage() {
                                         </TableCell>
                                     )}
                                 </TableRow>
-                            ))}
+                            )})}
                         </TableBody>
                     </Table>
                 </CardContent>
