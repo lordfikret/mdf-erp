@@ -42,72 +42,14 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, Loader2 } from "lucide-react"
+import { MoreHorizontal, Loader2, Save } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { useToast } from "@/hooks/use-toast"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { type Permission, permissionGroups } from "@/lib/permissions"
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { cn } from "@/lib/utils"
+import _ from 'lodash';
 
-// This is now a "dumb" component that receives all its data and handlers as props.
-function RolePermissionsCard({
-  role,
-  permissions,
-  onPermissionChange,
-  onSave,
-  canEdit
-}: {
-  role: Role;
-  permissions: Role['permissions'];
-  onPermissionChange: (permission: Permission, checked: boolean) => void;
-  onSave: () => void;
-  canEdit: boolean;
-}) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{role.id}</CardTitle>
-        <CardDescription>Bu rolün uygulama içindeki yetkilerini düzenleyin.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <Accordion type="multiple" defaultValue={Object.keys(permissionGroups)} className="w-full space-y-4">
-          {Object.entries(permissionGroups).map(([groupKey, group]) => (
-            <AccordionItem value={groupKey} key={groupKey}>
-              <AccordionTrigger className="text-base font-semibold">{group.label}</AccordionTrigger>
-              <AccordionContent className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4">
-                {group.permissions.map(permission => (
-                  <div key={permission.id} className="flex items-center space-x-2">
-                    <Checkbox
-                      id={`${role.id}-${permission.id}`}
-                      checked={!!permissions[permission.id]}
-                      onCheckedChange={(checked) => onPermissionChange(permission.id, !!checked)}
-                      disabled={!canEdit || role.id === 'Admin'}
-                    />
-                    <label
-                      htmlFor={`${role.id}-${permission.id}`}
-                      className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-                    >
-                      {permission.label}
-                    </label>
-                  </div>
-                ))}
-              </AccordionContent>
-            </AccordionItem>
-          ))}
-        </Accordion>
-      </CardContent>
-      <CardFooter>
-        <div className={cn({ 'hidden': !(canEdit && role.id !== 'Admin') })}>
-            <Button onClick={onSave}>Değişiklikleri Kaydet</Button>
-        </div>
-        <div className={cn({ 'hidden': role.id !== 'Admin' })}>
-            <p className="text-sm text-muted-foreground">Admin rolünün tüm yetkileri vardır ve değiştirilemez.</p>
-        </div>
-      </CardFooter>
-    </Card>
-  )
-}
 
 const roleOrder: Record<string, number> = {
   'CEO': 1,
@@ -171,16 +113,21 @@ export default function PermissionsPage() {
   const [editedRole, setEditedRole] = React.useState<string>("");
 
   // Centralized state for all roles' permissions
+  const [initialPermissions, setInitialPermissions] = React.useState<Record<string, Role['permissions']>>({});
   const [modifiedPermissions, setModifiedPermissions] = React.useState<Record<string, Role['permissions']>>({});
+  const [isSaving, setIsSaving] = React.useState(false);
+
+  const hasChanges = React.useMemo(() => !_.isEqual(initialPermissions, modifiedPermissions), [initialPermissions, modifiedPermissions]);
 
   // Initialize and sync state when roles from store change
   React.useEffect(() => {
     if (roles.length > 0) {
       const perms = roles.reduce((acc, role) => {
-        acc[role.id] = role.permissions;
+        acc[role.id] = { ...(role.permissions || {}) };
         return acc;
       }, {} as Record<string, Role['permissions']>);
-      setModifiedPermissions(perms);
+      setInitialPermissions(_.cloneDeep(perms));
+      setModifiedPermissions(_.cloneDeep(perms));
     }
   }, [roles]);
 
@@ -194,14 +141,34 @@ export default function PermissionsPage() {
     }));
   };
   
-  const handleSaveRole = async (roleId: string) => {
-    if (!modifiedPermissions[roleId]) return;
-    
-    await updateRolePermissions(roleId, modifiedPermissions[roleId]);
-    toast({
-      title: "Başarılı",
-      description: `"${roleId}" rolünün yetkileri güncellendi.`
-    });
+  const handleSaveAllRoles = async () => {
+    if (!canManageRoles) return;
+    setIsSaving(true);
+    try {
+      const changedRoles = sortedRoles.filter(role => !_.isEqual(initialPermissions[role.id], modifiedPermissions[role.id]));
+
+      for (const role of changedRoles) {
+        if (role.id !== 'Admin') {
+          await updateRolePermissions(role.id, modifiedPermissions[role.id]);
+        }
+      }
+
+      // After saving, sync the initial state with the new state
+      setInitialPermissions(_.cloneDeep(modifiedPermissions));
+
+      toast({
+        title: "Başarılı",
+        description: `Rol yetkileri güncellendi.`
+      });
+    } catch (error) {
+       toast({
+        title: "Hata",
+        description: "Yetkiler güncellenirken bir hata oluştu.",
+        variant: "destructive",
+      });
+    } finally {
+        setIsSaving(false);
+    }
   };
 
   const handleOpenAuthDialog = (user: User) => {
@@ -406,20 +373,59 @@ export default function PermissionsPage() {
             </Card>
           </TabsContent>
           <TabsContent value="roles">
-            <div className="space-y-6">
-                {sortedRoles.map(role => (
-                  modifiedPermissions[role.id] && (
-                    <RolePermissionsCard 
-                      key={role.id} 
-                      role={role}
-                      permissions={modifiedPermissions[role.id]}
-                      onPermissionChange={(permission, checked) => handlePermissionChange(role.id, permission, checked)}
-                      onSave={() => handleSaveRole(role.id)}
-                      canEdit={canManageRoles}
-                    />
-                  )
-                ))}
-            </div>
+            <Card>
+                <CardHeader>
+                    <CardTitle>Rol Yetki Matrisi</CardTitle>
+                    <CardDescription>
+                        Her rol için uygulama içi yetkileri toplu olarak düzenleyin.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <Table className="border">
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead className="w-1/4 font-semibold">Yetki</TableHead>
+                                {sortedRoles.map(role => (
+                                    <TableHead key={role.id} className="text-center font-semibold">{role.id}</TableHead>
+                                ))}
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                           {Object.entries(permissionGroups).map(([groupKey, group]) => (
+                                <React.Fragment key={groupKey}>
+                                    <TableRow className="bg-muted/50 hover:bg-muted/50">
+                                        <TableCell colSpan={sortedRoles.length + 1} className="font-semibold text-primary">
+                                            {group.label}
+                                        </TableCell>
+                                    </TableRow>
+                                    {group.permissions.map(permission => (
+                                        <TableRow key={permission.id}>
+                                            <TableCell className="pl-8">{permission.label}</TableCell>
+                                            {sortedRoles.map(role => (
+                                                <TableCell key={`${role.id}-${permission.id}`} className="text-center">
+                                                    <Checkbox
+                                                        checked={modifiedPermissions[role.id]?.[permission.id] || false}
+                                                        onCheckedChange={(checked) => handlePermissionChange(role.id, permission.id, !!checked)}
+                                                        disabled={!canManageRoles || role.id === 'Admin'}
+                                                    />
+                                                </TableCell>
+                                            ))}
+                                        </TableRow>
+                                    ))}
+                                </React.Fragment>
+                            ))}
+                        </TableBody>
+                    </Table>
+                </CardContent>
+                 <CardFooter>
+                    {canManageRoles && (
+                        <Button onClick={handleSaveAllRoles} disabled={!hasChanges || isSaving}>
+                            {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                            Tüm Değişiklikleri Kaydet
+                        </Button>
+                    )}
+                </CardFooter>
+            </Card>
           </TabsContent>
         </Tabs>
       </div>
@@ -598,3 +604,5 @@ export default function PermissionsPage() {
     </>
   )
 }
+
+    
