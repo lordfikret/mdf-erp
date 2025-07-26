@@ -281,37 +281,15 @@ export default function FactoryViewPage() {
   };
 
   return (
-    <div className="relative flex flex-col gap-4 min-h-full overflow-x-auto">
-      <div 
-        className="absolute inset-x-0 bottom-0 h-1/3 z-[-1] bg-[url('/metal.jpg')] bg-repeat"
-        style={{ 
-          clipPath: 'polygon(0 40%, 100% 0, 100% 100%, 0% 100%)',
-          opacity: 0.6,
-        }}
-      />
-      <div 
-        className="absolute inset-0 z-[-2] bg-[url('/wall.jpg')] bg-repeat opacity-40"
-      />
-
-      {/* Back Wall */}
-      <div className="relative h-20 w-full z-0">
-          <div className="absolute inset-0 bg-[url('/wall.jpg')] bg-repeat opacity-50"></div>
-          <div className="absolute bottom-0 left-1/4 h-full w-24">
-            <DoorIcon className="w-full h-full" />
-          </div>
-          <div className="absolute bottom-0 right-1/4 h-full w-24">
-            <DoorIcon className="w-full h-full" />
-          </div>
-      </div>
-      
-      <div className="relative z-10 px-4">
+    <div className="relative flex flex-col min-h-full overflow-x-auto p-4 gap-4 bg-[url('/metal.jpg')] bg-repeat">
+      <div className="relative z-10">
         <h1 className="text-3xl font-bold">Fabrika Görünümü</h1>
         <p className="text-muted-foreground">
           Fabrika katındaki makine yerleşimini, durumlarını ve sorumlularını bir bakışta görün.
         </p>
       </div>
 
-      <div className="space-y-6 relative z-10 px-4">
+      <div className="space-y-8 relative z-10">
         {groupedLayout.length > 0 ? groupedLayout.map((category) => (
           <div key={category.id} className="flex flex-col items-start gap-4">
             <Card className="p-4 border rounded-lg bg-card/95 shadow-lg backdrop-blur-sm w-full">
