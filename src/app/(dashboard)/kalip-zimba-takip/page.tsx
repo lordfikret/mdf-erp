@@ -677,7 +677,7 @@ export default function KalipZimbaTakipPage() {
                                             </Button>
                                         )}
                                     </TableCell>
-                                    <TableCell title={log.removalReason || ''}>
+                                    <TableCell>
                                         {log.removalReason || '—'}
                                     </TableCell>
                                     <TableCell>{log.totalProductionCount.toLocaleString()}</TableCell>
