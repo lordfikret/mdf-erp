@@ -10,6 +10,7 @@ import { Bar, BarChart, PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legen
 import { useToast } from "@/hooks/use-toast"
 import { analyzeProduction, type ProductionAnalysisOutput } from "@/ai/flows/analyze-production-flow"
 import * as XLSX from "xlsx"
+import { useReactToPrint } from 'react-to-print';
 
 
 import {
@@ -47,7 +48,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { ArrowUpDown, ChevronDown, ChevronUp, Calendar as CalendarIcon, BrainCircuit, Loader2, Download, Search, MoreHorizontal, Trash2 } from "lucide-react"
+import { ArrowUpDown, ChevronDown, ChevronUp, Calendar as CalendarIcon, BrainCircuit, Loader2, Download, Search, MoreHorizontal, Trash2, Printer } from "lucide-react"
 import { parseTurkishDate, cn } from "@/lib/utils"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Calendar } from "@/components/ui/calendar"
@@ -104,6 +105,67 @@ const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefin
             return <Input type="number" value={value} onChange={(e) => onChange(e.target.value)} placeholder="0" className={cn(className)} />
     }
 }
+
+const PrintableTable = React.forwardRef<HTMLDivElement, {
+    columns: { id: string; header: string }[],
+    data: DetailedReportRow[],
+    columnVisibility: Record<string, boolean>,
+    machinesByName: Map<string, Machine>
+}>(({ columns, data, columnVisibility, machinesByName }, ref) => (
+    <div ref={ref} className="printable-table-container">
+        <Table>
+            <TableHeader>
+                <TableRow>
+                    {columns.map(column => {
+                        if (columnVisibility[column.id] === false || column.id === 'actions') return null;
+                        return <TableHead key={column.id}>{column.header}</TableHead>
+                    })}
+                </TableRow>
+            </TableHeader>
+            <TableBody>
+                {data.map((row) => (
+                    <TableRow key={row.id}>
+                        {columns.map(column => {
+                             if (columnVisibility[column.id] === false || column.id === 'actions') return null;
+                            
+                            let cellContent: any;
+                            
+                            if (column.id === 'kurtarilan') {
+                                const machine = machinesByName.get(row.machine);
+                                const salvagedValue = machine?.metricDefinitions
+                                    .filter(def => def.role === 'salvage')
+                                    .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
+                                cellContent = salvagedValue || 0;
+                            } else {
+                              const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency', 'workOrderCustomId'];
+                              if (baseFields.includes(column.id)) {
+                                  cellContent = (row as any)[column.id];
+                              } else {
+                                  cellContent = row.metrics[column.id] ?? '';
+                              }
+                            }
+
+                            if (column.id === 'efficiency') {
+                                cellContent = `${Number(cellContent).toFixed(1)}%`;
+                            } else if (typeof cellContent === 'number') {
+                                cellContent = cellContent.toLocaleString('tr-TR');
+                            }
+                            
+                            if (column.id === 'workOrderCustomId') {
+                                cellContent = `${row.workOrderCustomId || '—'} ${row.workOrderMarkalama ? `(${row.workOrderMarkalama})` : ''}`
+                            } else {
+                                cellContent = cellContent || '—';
+                            }
+                            
+                            return <TableCell key={column.id}>{cellContent}</TableCell>;
+                        })}
+                    </TableRow>
+                ))}
+            </TableBody>
+        </Table>
+    </div>
+));
+PrintableTable.displayName = 'PrintableTable';
 
 
 export default function DetailedReportsPage() {
@@ -165,6 +227,13 @@ export default function DetailedReportsPage() {
   const [entryToDelete, setEntryToDelete] = React.useState<string | null>(null);
   
   const canManage = hasPermission('manage_work_orders'); // Using this as proxy for editing permission
+
+   // Print state
+  const printComponentRef = React.useRef(null);
+  const handlePrint = useReactToPrint({
+      content: () => printComponentRef.current,
+      pageStyle: `@page { size: landscape; }`,
+  });
   
   // Initial data fetch
   React.useEffect(() => {
@@ -739,10 +808,6 @@ export default function DetailedReportsPage() {
                   )}
                   Verileri Getir
                 </Button>
-                <Button onClick={handleExport} variant="outline" disabled={isFetchingProductionEntries || sortedData.length === 0}>
-                    <Download className="mr-2 h-4 w-4" />
-                    Excel'e Aktar
-                </Button>
                 <Button onClick={handleAnalyzeProduction} disabled={isAnalyzing || isFetchingProductionEntries || data.length === 0}>
                     {isAnalyzing ? (
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -770,7 +835,7 @@ export default function DetailedReportsPage() {
               </Card>
           </div>
         ) : (
-          <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3 non-printable">
             <Card>
               <CardHeader>
                 <CardTitle>Departmana Göre Net Üretim</CardTitle>
@@ -834,13 +899,21 @@ export default function DetailedReportsPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-              <div className="flex items-center py-4">
+              <div className="flex items-center py-4 non-printable">
                   <Input
                       placeholder="Makine, bölüm veya operatör ara..."
                       value={(columnFilters.find(f => f.id === 'global')?.value) || ''}
                       onChange={(event) => setColumnFilters([{ id: 'global', value: event.target.value }])}
                       className="max-w-sm"
                   />
+                   <Button onClick={handlePrint} variant="outline" className="ml-4" disabled={isFetchingProductionEntries || sortedData.length === 0}>
+                        <Printer className="mr-2 h-4 w-4" />
+                        Yazdır
+                    </Button>
+                    <Button onClick={handleExport} variant="outline" className="ml-2" disabled={isFetchingProductionEntries || sortedData.length === 0}>
+                        <Download className="mr-2 h-4 w-4" />
+                        Excel'e Aktar
+                    </Button>
                   <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                           <Button variant="outline" className="ml-auto">
@@ -984,7 +1057,7 @@ export default function DetailedReportsPage() {
                   </TableBody>
               </Table>
             </div>
-            <div className="flex items-center justify-end space-x-2 py-4">
+            <div className="flex items-center justify-end space-x-2 py-4 non-printable">
                   <div className="flex-1 text-sm text-muted-foreground">
                       Toplam {sortedData.length} kayıttan {Math.min(pagination.pageIndex * pagination.pageSize + 1, sortedData.length)}-{Math.min((pagination.pageIndex + 1) * pagination.pageSize, sortedData.length)} arası gösteriliyor.
                   </div>
@@ -1010,6 +1083,16 @@ export default function DetailedReportsPage() {
           </CardContent>
         </Card>
       </div>
+
+       <div className="hidden">
+        <PrintableTable 
+            ref={printComponentRef} 
+            columns={columns} 
+            data={sortedData} 
+            columnVisibility={columnVisibility}
+            machinesByName={machinesByName}
+        />
+       </div>
 
       <Dialog open={isAnalysisDialogOpen} onOpenChange={setAnalysisDialogOpen}>
         <DialogContent className="sm:max-w-2xl">

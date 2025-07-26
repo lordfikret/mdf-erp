@@ -171,4 +171,38 @@
     font-size: 11pt;
     line-height: 1.4;
   }
+
+  /* Styles for Detailed Reports Table Printing */
+  .printable-table-container, .printable-table-container * {
+    visibility: visible;
+  }
+  .printable-table-container {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+  }
+  .non-printable {
+    display: none;
+  }
+  @page {
+    size: landscape;
+    margin: 1cm;
+  }
+  .printable-table-container table {
+    font-size: 8pt;
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .printable-table-container th,
+  .printable-table-container td {
+    border: 1px solid #ccc;
+    padding: 4px;
+  }
+  .printable-table-container thead {
+    display: table-header-group; /* This is crucial for repeating headers */
+  }
+  .printable-table-container th {
+    background-color: #f2f2f2;
+  }
 }
