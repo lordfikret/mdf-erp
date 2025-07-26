@@ -19,6 +19,7 @@ import {
   FileSpreadsheet,
   Package as PackageIcon,
   Factory,
+  CheckSquare,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton } from "@/components/ui/sidebar";
@@ -63,6 +64,12 @@ const allLinks: NavLink[] = [
     href: "/uretim-girisi",
     icon: ClipboardPlus,
     permission: 'enter_direct_production',
+  },
+  {
+    name: "Kalıp/Zımba Takip",
+    href: "/kalip-zimba-takip",
+    icon: CheckSquare,
+    permission: 'view_mold_logs',
   },
    {
     name: "Cup-Örs Sevkiyat",

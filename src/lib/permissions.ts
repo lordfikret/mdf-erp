@@ -14,6 +14,9 @@ export type Permission =
   | 'view_production_entries' // See past entries (not used currently)
   | 'enter_direct_production' // From the uretim-girisi page
   | 'manage_production_entries' // Edit/delete production entries
+  // Mold/Punch Tracking
+  | 'view_mold_logs'
+  | 'manage_mold_logs'
   // Shipments
   | 'view_shipments'
   | 'create_shipments'
@@ -52,6 +55,8 @@ export const allPermissions: PermissionInfo[] = [
   { id: 'manage_work_orders', label: 'İş Emirlerini Yönet (Oluştur/Kapat)' },
   { id: 'enter_direct_production', label: 'Doğrudan Üretim Girişi Yap' },
   { id: 'manage_production_entries', label: 'Üretim Girişlerini Yönet (Düzenle/Sil)' },
+  { id: 'view_mold_logs', label: 'Kalıp/Zımba Kayıtlarını Görüntüle' },
+  { id: 'manage_mold_logs', label: 'Kalıp/Zımba Kayıtlarını Yönet' },
   { id: 'view_shipments', label: 'Sevkiyatları Görüntüle' },
   { id: 'create_shipments', label: 'Cup/Örs Sevkiyat Oluştur' },
   { id: 'review_shipments', label: 'Cup/Örs Sevkiyatları Onayla/Reddet' },
@@ -93,6 +98,8 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'manage_work_orders', label: 'İş Emirlerini Yönet' },
             { id: 'enter_direct_production', label: 'Doğrudan Üretim Girişi' },
             { id: 'manage_production_entries', label: 'Üretim Girişlerini Yönet (Düzenle/Sil)' },
+            { id: 'view_mold_logs', label: 'Kalıp/Zımba Kayıtlarını Görüntüle' },
+            { id: 'manage_mold_logs', label: 'Kalıp/Zımba Kayıtlarını Yönet' },
         ]
     },
     quality: {

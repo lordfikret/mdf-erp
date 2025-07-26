@@ -26,6 +26,7 @@ import {
   type Downtime as DowntimeType,
   type Role as RoleType,
   type MetricDefinition as MetricDefinitionType,
+  type MoldLog as MoldLogType,
 } from '@/lib/data';
 import {
   getItems,
@@ -61,6 +62,7 @@ export type CupShipment = CupShipmentType;
 export type Downtime = DowntimeType;
 export type Role = RoleType;
 export type MetricDefinition = MetricDefinitionType;
+export type MoldLog = MoldLogType;
 
 // Store context
 type StoreState = {
@@ -77,6 +79,7 @@ type StoreState = {
   announcements: Announcement[];
   shipments: Shipment[];
   cupShipments: CupShipment[];
+  moldLogs: MoldLog[];
   currentUser: User | null;
   loggedInUserEmail: string | null;
   isLoading: boolean;
@@ -96,6 +99,7 @@ type StoreState = {
     hats: boolean;
     categories: boolean;
     announcements: boolean;
+    moldLogs: boolean;
   };
 };
 
@@ -116,6 +120,7 @@ type StoreActions = {
   fetchHats: () => Promise<void>;
   fetchCategories: () => Promise<void>;
   fetchAnnouncements: () => Promise<void>;
+  fetchMoldLogs: () => Promise<void>;
   fetchAndSetProductionEntries: (filters: {
     date: DateRange | undefined;
     selectedCategory: string;
@@ -171,6 +176,9 @@ type StoreActions = {
   addCupShipment: (newShipmentData: Omit<CupShipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes' | 'capsuleFactoryApproverName' | 'capsuleFactoryApproverEmail' | 'capsuleFactoryApprovalTimestamp'>) => Promise<void>;
   reviewCupShipment: (shipmentId: string, decision: CupShipment['status'], notes: string) => Promise<void>;
   deleteCupShipment: (shipmentId: string) => Promise<void>;
+  addMoldLog: (newLogData: Omit<MoldLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>) => Promise<void>;
+  updateMoldLogSignature: (logId: string, signatureType: 'install' | 'scrap' | 'removal') => Promise<void>;
+  deleteMoldLog: (logId: string) => Promise<void>;
 };
 
 const StoreContext = React.createContext<(StoreState & StoreActions) | null>(null);
@@ -282,6 +290,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     announcements: [],
     shipments: [],
     cupShipments: [],
+    moldLogs: [],
     currentUser: null,
     loggedInUserEmail: null,
     isLoading: true,
@@ -301,6 +310,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         hats: false,
         categories: false,
         announcements: false,
+        moldLogs: false,
     },
   });
   
@@ -374,6 +384,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             announcements: [],
             shipments: [],
             cupShipments: [],
+            moldLogs: [],
             currentUser: null,
             loggedInUserEmail: null,
             isLoading: false,
@@ -393,6 +404,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               hats: false,
               categories: false,
               announcements: false,
+              moldLogs: false,
             },
           });
         }
@@ -564,6 +576,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           dataLoaded: { ...prev.dataLoaded, announcements: true }
       }));
   }, [state.dataLoaded.announcements, calculateUnreadAnnouncements]);
+
+  const fetchMoldLogs = React.useCallback(async () => {
+      if (state.dataLoaded.moldLogs) return;
+      const loadedLogs = await getItems<MoldLog>('moldLogs');
+      setState(prev => ({
+          ...prev,
+          moldLogs: loadedLogs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+          dataLoaded: { ...prev.dataLoaded, moldLogs: true },
+      }));
+  }, [state.dataLoaded.moldLogs]);
 
   const fetchAndSetProductionEntries = React.useCallback(async (filters: {
     date: DateRange | undefined;
@@ -1600,6 +1622,52 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
   }, [hasPermission, state.cupShipments, calculatePendingCupShipments]);
 
+  const addMoldLog = React.useCallback(async (data: Omit<MoldLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>) => {
+      const currentUser = state.currentUser;
+      if (!currentUser || !hasPermission('manage_mold_logs')) return;
+      const newLogData: Omit<MoldLog, 'id'> = {
+          ...data,
+          creatorId: currentUser.id,
+          creatorName: currentUser.name,
+          createdAt: new Date().toISOString(),
+      };
+      const newLog = await addItem<MoldLog>('moldLogs', newLogData);
+      setState(prev => ({
+          ...prev,
+          moldLogs: [newLog, ...prev.moldLogs].sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+      }));
+  }, [state.currentUser, hasPermission]);
+
+  const updateMoldLogSignature = React.useCallback(async (logId: string, signatureType: 'install' | 'scrap' | 'removal') => {
+      const currentUser = state.currentUser;
+      if (!currentUser || !hasPermission('manage_mold_logs')) return;
+      
+      const signature = {
+          userId: currentUser.id,
+          userName: currentUser.name,
+          timestamp: new Date().toISOString(),
+      };
+
+      const updates = {
+          [`${signatureType}Signature`]: signature
+      };
+
+      await updateItem('moldLogs', logId, updates);
+      setState(prev => ({
+          ...prev,
+          moldLogs: prev.moldLogs.map(log => log.id === logId ? { ...log, ...updates } : log)
+      }));
+  }, [state.currentUser, hasPermission]);
+
+  const deleteMoldLog = React.useCallback(async (logId: string) => {
+      if (!hasPermission('manage_mold_logs')) return;
+      await deleteItem('moldLogs', logId);
+      setState(prev => ({
+          ...prev,
+          moldLogs: prev.moldLogs.filter(log => log.id !== logId),
+      }));
+  }, [hasPermission]);
+
   const contextValue = React.useMemo(() => ({
     ...state,
     login,
@@ -1617,6 +1685,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fetchHats,
     fetchCategories,
     fetchAnnouncements,
+    fetchMoldLogs,
     fetchAndSetProductionEntries,
     fetchRecentProductionEntries,
     addMalfunction,
@@ -1665,7 +1734,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addCupShipment,
     reviewCupShipment,
     deleteCupShipment,
-  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchAndSetProductionEntries, fetchRecentProductionEntries, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, deleteCupShipment]);
+    addMoldLog,
+    updateMoldLogSignature,
+    deleteMoldLog,
+  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchAndSetProductionEntries, fetchRecentProductionEntries, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, deleteCupShipment, addMoldLog, updateMoldLogSignature, deleteMoldLog]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }

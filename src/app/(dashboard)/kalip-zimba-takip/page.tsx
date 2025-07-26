@@ -1,0 +1,483 @@
+"use client"
+
+import * as React from "react"
+import { useStore, type MoldLog } from "@/lib/store"
+import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  CardFooter
+} from "@/components/ui/card"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { Badge } from "@/components/ui/badge"
+import { MoreHorizontal, PlusCircle, Loader2, Trash2, Printer, Download, Search, Check, Signature } from "lucide-react"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { Label } from "@/components/ui/label"
+import { Input } from "@/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Textarea } from "@/components/ui/textarea"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { useToast } from "@/hooks/use-toast"
+import { useReactToPrint } from 'react-to-print';
+import * as XLSX from "xlsx"
+import { format } from "date-fns"
+
+const PrintableTable = React.forwardRef<HTMLDivElement, { data: MoldLog[] }>(({ data }, ref) => (
+    <div ref={ref} className="printable-table-container">
+        <Table>
+            <TableHeader>
+                <TableRow>
+                    <TableHead>Makine</TableHead>
+                    <TableHead>İstasyon</TableHead>
+                    <TableHead>Parça Adı</TableHead>
+                    <TableHead>Parça No</TableHead>
+                    <TableHead>Takma Döngü</TableHead>
+                    <TableHead>Takma İmza</TableHead>
+                    <TableHead>Hurda Döngü</TableHead>
+                    <TableHead>Hurda İmza</TableHead>
+                    <TableHead>Sökme Döngü</TableHead>
+                    <TableHead>Sökme İmza</TableHead>
+                    <TableHead>Sökme Nedeni</TableHead>
+                    <TableHead>Toplam Adet</TableHead>
+                    <TableHead>Giren Kişi</TableHead>
+                    <TableHead>Giriş Tarihi</TableHead>
+                </TableRow>
+            </TableHeader>
+            <TableBody>
+                {data.map((log) => (
+                    <TableRow key={log.id}>
+                        <TableCell>{log.machineName}</TableCell>
+                        <TableCell>{log.station}</TableCell>
+                        <TableCell>{log.partName}</TableCell>
+                        <TableCell>{log.partNumber}</TableCell>
+                        <TableCell>{log.installCycle}</TableCell>
+                        <TableCell>{log.installSignature ? `${log.installSignature.userName} (${new Date(log.installSignature.timestamp).toLocaleDateString('tr-TR')})` : '—'}</TableCell>
+                        <TableCell>{log.scrapCycle || '—'}</TableCell>
+                        <TableCell>{log.scrapSignature ? `${log.scrapSignature.userName} (${new Date(log.scrapSignature.timestamp).toLocaleDateString('tr-TR')})` : '—'}</TableCell>
+                        <TableCell>{log.removalCycle || '—'}</TableCell>
+                        <TableCell>{log.removalSignature ? `${log.removalSignature.userName} (${new Date(log.removalSignature.timestamp).toLocaleDateString('tr-TR')})` : '—'}</TableCell>
+                        <TableCell>{log.removalReason || '—'}</TableCell>
+                        <TableCell>{log.totalProductionCount}</TableCell>
+                        <TableCell>{log.creatorName}</TableCell>
+                        <TableCell>{new Date(log.createdAt).toLocaleString('tr-TR')}</TableCell>
+                    </TableRow>
+                ))}
+            </TableBody>
+        </Table>
+    </div>
+));
+PrintableTable.displayName = 'PrintableTable';
+
+export default function KalipZimbaTakipPage() {
+    const { 
+        moldLogs, 
+        addMoldLog, 
+        updateMoldLogSignature,
+        deleteMoldLog,
+        machines,
+        fetchMoldLogs,
+        fetchMachines,
+        hasPermission,
+        dataLoaded 
+    } = useStore()
+    const { toast } = useToast()
+
+    const [machineName, setMachineName] = React.useState("")
+    const [station, setStation] = React.useState("")
+    const [partName, setPartName] = React.useState("")
+    const [partNumber, setPartNumber] = React.useState("")
+    const [status, setStatus] = React.useState<MoldLog['status'] | undefined>(undefined)
+    const [installCycle, setInstallCycle] = React.useState("")
+    const [scrapCycle, setScrapCycle] = React.useState("")
+    const [removalCycle, setRemovalCycle] = React.useState("")
+    const [removalReason, setRemovalReason] = React.useState("")
+    const [totalProductionCount, setTotalProductionCount] = React.useState("")
+    const [searchTerm, setSearchTerm] = React.useState("");
+
+    const printComponentRef = React.useRef(null);
+    const handlePrint = useReactToPrint({
+        content: () => printComponentRef.current,
+        pageStyle: `@page { size: landscape; }`,
+    });
+    
+    const [isAlertOpen, setIsAlertOpen] = React.useState(false);
+    const [logToDelete, setLogToDelete] = React.useState<string | null>(null);
+
+    const canManage = hasPermission('manage_mold_logs');
+
+    React.useEffect(() => {
+        fetchMoldLogs()
+        fetchMachines()
+    }, [fetchMoldLogs, fetchMachines])
+    
+    const filteredLogs = React.useMemo(() => {
+        return moldLogs.filter(log => 
+            log.machineName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+            log.station.toLowerCase().includes(searchTerm.toLowerCase()) ||
+            log.partName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+            log.partNumber.toLowerCase().includes(searchTerm.toLowerCase())
+        );
+    }, [moldLogs, searchTerm]);
+
+    const resetForm = () => {
+        setMachineName("");
+        setStation("");
+        setPartName("");
+        setPartNumber("");
+        setStatus(undefined);
+        setInstallCycle("");
+        setScrapCycle("");
+        setRemovalCycle("");
+        setRemovalReason("");
+        setTotalProductionCount("");
+    }
+
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault()
+        if (!machineName || !station || !partName || !partNumber || !installCycle || !totalProductionCount) {
+            toast({ title: "Eksik Bilgi", description: "Lütfen zorunlu alanları doldurun.", variant: "destructive" })
+            return
+        }
+        await addMoldLog({
+            machineName,
+            station,
+            partName,
+            partNumber,
+            status,
+            installCycle: parseInt(installCycle),
+            scrapCycle: scrapCycle ? parseInt(scrapCycle) : undefined,
+            removalCycle: removalCycle ? parseInt(removalCycle) : undefined,
+            removalReason,
+            totalProductionCount: parseInt(totalProductionCount),
+        })
+        resetForm()
+        toast({ title: "Başarılı", description: "Kalıp/Zımba kaydı oluşturuldu." })
+    }
+    
+    const handleSign = async (logId: string, signatureType: 'install' | 'scrap' | 'removal') => {
+        if (!canManage) return;
+        await updateMoldLogSignature(logId, signatureType);
+        toast({ title: "İmzalandı", description: `${signatureType} işlemi onaylandı.` });
+    }
+
+    const handleDeleteClick = (id: string) => {
+        setLogToDelete(id);
+        setIsAlertOpen(true);
+    };
+
+    const handleConfirmDelete = async () => {
+        if (logToDelete) {
+            await deleteMoldLog(logToDelete);
+            toast({ title: "Başarılı", description: "Kayıt başarıyla silindi." });
+            setLogToDelete(null);
+            setIsAlertOpen(false);
+        }
+    };
+    
+    const handleExport = () => {
+        if (filteredLogs.length === 0) {
+            toast({ title: "Veri Yok", description: "Dışa aktarılacak veri bulunamadı." });
+            return;
+        }
+        const dataToExport = filteredLogs.map(log => ({
+            'Makine Adı': log.machineName,
+            'İstasyon': log.station,
+            'Parça Adı / Lazer Kodu': log.partName,
+            'Parça No': log.partNumber,
+            'Durum': log.status || 'Belirtilmedi',
+            'Takma Tarihi': log.installSignature ? new Date(log.installSignature.timestamp).toLocaleString('tr-TR') : '',
+            'Takma Koç Döngüsü': log.installCycle,
+            'Takma İmza': log.installSignature?.userName || '',
+            'Hurda Tarihi': log.scrapSignature ? new Date(log.scrapSignature.timestamp).toLocaleString('tr-TR') : '',
+            'Hurda Koç Döngüsü': log.scrapCycle || '',
+            'Hurda İmza': log.scrapSignature?.userName || '',
+            'Sökme Tarihi': log.removalSignature ? new Date(log.removalSignature.timestamp).toLocaleString('tr-TR') : '',
+            'Sökme Koç Döngüsü': log.removalCycle || '',
+            'Sökme İmza': log.removalSignature?.userName || '',
+            'Sökme Nedeni': log.removalReason || '',
+            'Toplam Üretim Adedi': log.totalProductionCount,
+            'Oluşturan': log.creatorName,
+            'Oluşturma Tarihi': new Date(log.createdAt).toLocaleString('tr-TR'),
+        }));
+    
+        const worksheet = XLSX.utils.json_to_sheet(dataToExport);
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, "Kalıp Zımba Geçmişi");
+        
+        const colWidths = Object.keys(dataToExport[0]).map(key => ({
+            wch: Math.max(key.length, ...dataToExport.map(row => String(row[key as keyof typeof row] || '').length)) + 2
+        }));
+        worksheet["!cols"] = colWidths;
+    
+        XLSX.writeFile(workbook, `KalipZimbaTakip_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
+    };
+
+    if (!dataLoaded.moldLogs || !dataLoaded.machines) {
+        return (
+            <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
+                <Loader2 className="h-8 w-8 animate-spin" />
+            </div>
+        );
+    }
+
+  return (
+    <>
+        <div className="flex flex-col gap-8">
+             <div>
+                <h1 className="text-3xl font-bold">Kalıp / Zımba Takip</h1>
+                <p className="text-muted-foreground">
+                    Kalıp ve zımbaların yaşam döngüsünü takip edin ve raporlayın.
+                </p>
+            </div>
+
+            {canManage && (
+                <Card>
+                    <form onSubmit={handleSubmit}>
+                        <CardHeader>
+                            <CardTitle>Yeni Kayıt Girişi</CardTitle>
+                            <CardDescription>
+                                Yeni kalıp veya zımba bilgisini girin.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                                <div className="space-y-2">
+                                    <Label htmlFor="machineName">Makine Adı</Label>
+                                    <Select value={machineName} onValueChange={setMachineName}>
+                                        <SelectTrigger id="machineName"><SelectValue placeholder="Makine Seçin" /></SelectTrigger>
+                                        <SelectContent>
+                                            {machines.map(m => <SelectItem key={m.id} value={m.name}>{m.name}</SelectItem>)}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="station">Makine İstasyonu</Label>
+                                    <Input id="station" value={station} onChange={e => setStation(e.target.value)} placeholder="Örn: İstasyon 1" />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="partName">Parça Adı / Lazer Kodu</Label>
+                                    <Input id="partName" value={partName} onChange={e => setPartName(e.target.value)} placeholder="Örn: 9mm Zımba" />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="partNumber">Parça No</Label>
+                                    <Input id="partNumber" value={partNumber} onChange={e => setPartNumber(e.target.value)} placeholder="Örn: P-12345" />
+                                </div>
+                            </div>
+                            <div className="space-y-2">
+                                <Label>Durum</Label>
+                                <RadioGroup value={status} onValueChange={(v) => setStatus(v as any)} className="flex items-center gap-6">
+                                    <div className="flex items-center space-x-2">
+                                        <RadioGroupItem value="Hurda" id="s-hurda" />
+                                        <Label htmlFor="s-hurda">Hurda</Label>
+                                    </div>
+                                    <div className="flex items-center space-x-2">
+                                        <RadioGroupItem value="İnceleme" id="s-inceleme" />
+                                        <Label htmlFor="s-inceleme">İnceleme</Label>
+                                    </div>
+                                    <div className="flex items-center space-x-2">
+                                        <RadioGroupItem value="Değişim" id="s-degisim" />
+                                        <Label htmlFor="s-degisim">Değişim</Label>
+                                    </div>
+                                </RadioGroup>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                <div className="space-y-2 p-3 border rounded-md bg-muted/30">
+                                    <h4 className="font-semibold text-center">Takma</h4>
+                                    <Label htmlFor="installCycle">Koç Döngüsü</Label>
+                                    <Input id="installCycle" type="number" value={installCycle} onChange={e => setInstallCycle(e.target.value)} placeholder="0" />
+                                </div>
+                                <div className="space-y-2 p-3 border rounded-md bg-muted/30">
+                                    <h4 className="font-semibold text-center">Hurda</h4>
+                                    <Label htmlFor="scrapCycle">Koç Döngüsü</Label>
+                                    <Input id="scrapCycle" type="number" value={scrapCycle} onChange={e => setScrapCycle(e.target.value)} placeholder="0" />
+                                </div>
+                                <div className="space-y-2 p-3 border rounded-md bg-muted/30">
+                                    <h4 className="font-semibold text-center">Sökme</h4>
+                                    <Label htmlFor="removalCycle">Koç Döngüsü</Label>
+                                    <Input id="removalCycle" type="number" value={removalCycle} onChange={e => setRemovalCycle(e.target.value)} placeholder="0" />
+                                </div>
+                            </div>
+                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="space-y-2">
+                                    <Label htmlFor="removalReason">Sökme Nedeni</Label>
+                                    <Textarea id="removalReason" value={removalReason} onChange={e => setRemovalReason(e.target.value)} placeholder="Kırıldı, aşındı vb." />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="totalProduction">Parlatma Dahil Toplam Üretim Adedi</Label>
+                                    <Input id="totalProduction" type="number" value={totalProductionCount} onChange={e => setTotalProductionCount(e.target.value)} placeholder="0" />
+                                </div>
+                             </div>
+                        </CardContent>
+                        <CardFooter>
+                            <Button type="submit">Kaydı Oluştur</Button>
+                        </CardFooter>
+                    </form>
+                </Card>
+            )}
+
+            <Card>
+                <CardHeader>
+                    <CardTitle>Kayıt Geçmişi</CardTitle>
+                    <CardDescription>Girilen tüm kalıp ve zımba kayıtları.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <div className="flex items-center justify-between py-4 non-printable">
+                        <Input
+                            placeholder="Kayıtlarda ara..."
+                            value={searchTerm}
+                            onChange={(event) => setSearchTerm(event.target.value)}
+                            className="max-w-sm"
+                        />
+                        <div className="flex gap-2">
+                            <Button onClick={handlePrint} variant="outline" disabled={filteredLogs.length === 0}>
+                                <Printer className="mr-2 h-4 w-4" /> Yazdır
+                            </Button>
+                            <Button onClick={handleExport} variant="outline" disabled={filteredLogs.length === 0}>
+                                <Download className="mr-2 h-4 w-4" /> Excel'e Aktar
+                            </Button>
+                        </div>
+                    </div>
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>Makine / İstasyon</TableHead>
+                                <TableHead>Parça Bilgisi</TableHead>
+                                <TableHead>Durum</TableHead>
+                                <TableHead>Takma</TableHead>
+                                <TableHead>Hurda</TableHead>
+                                <TableHead>Sökme</TableHead>
+                                <TableHead>Toplam Üretim</TableHead>
+                                <TableHead>Giren</TableHead>
+                                {canManage && <TableHead className="text-right">Eylemler</TableHead>}
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {filteredLogs.map(log => (
+                                <TableRow key={log.id}>
+                                    <TableCell>
+                                        <div className="font-medium">{log.machineName}</div>
+                                        <div className="text-sm text-muted-foreground">{log.station}</div>
+                                    </TableCell>
+                                    <TableCell>
+                                        <div className="font-medium">{log.partName}</div>
+                                        <div className="text-sm text-muted-foreground">{log.partNumber}</div>
+                                    </TableCell>
+                                    <TableCell>
+                                        {log.status && <Badge>{log.status}</Badge>}
+                                    </TableCell>
+                                    <TableCell>
+                                        {log.installCycle.toLocaleString()}
+                                        {log.installSignature ? 
+                                            <div className="text-xs text-green-600 flex items-center gap-1 mt-1">
+                                                <Check className="h-3 w-3" /> {log.installSignature.userName}
+                                            </div> :
+                                            <Button size="sm" variant="outline" className="mt-1 h-7" onClick={() => handleSign(log.id, 'install')} disabled={!canManage}>
+                                               <Signature className="h-3 w-3 mr-1" /> İmza
+                                            </Button>
+                                        }
+                                    </TableCell>
+                                     <TableCell>
+                                        {log.scrapCycle?.toLocaleString() || '—'}
+                                        {log.scrapCycle && (log.scrapSignature ? 
+                                            <div className="text-xs text-green-600 flex items-center gap-1 mt-1">
+                                                <Check className="h-3 w-3" /> {log.scrapSignature.userName}
+                                            </div> :
+                                            <Button size="sm" variant="outline" className="mt-1 h-7" onClick={() => handleSign(log.id, 'scrap')} disabled={!canManage}>
+                                                <Signature className="h-3 w-3 mr-1" /> İmza
+                                            </Button>
+                                        )}
+                                    </TableCell>
+                                    <TableCell>
+                                        {log.removalCycle?.toLocaleString() || '—'}
+                                        {log.removalCycle && (log.removalSignature ? 
+                                            <div className="text-xs text-green-600 flex items-center gap-1 mt-1">
+                                                <Check className="h-3 w-3" /> {log.removalSignature.userName}
+                                            </div> :
+                                            <Button size="sm" variant="outline" className="mt-1 h-7" onClick={() => handleSign(log.id, 'removal')} disabled={!canManage}>
+                                                <Signature className="h-3 w-3 mr-1" /> İmza
+                                            </Button>
+                                        )}
+                                    </TableCell>
+                                    <TableCell>{log.totalProductionCount.toLocaleString()}</TableCell>
+                                    <TableCell>
+                                        <div>{log.creatorName}</div>
+                                        <div className="text-xs text-muted-foreground">{new Date(log.createdAt).toLocaleString('tr-TR')}</div>
+                                    </TableCell>
+                                    {canManage && (
+                                        <TableCell className="text-right">
+                                            <DropdownMenu modal={false}>
+                                            <DropdownMenuTrigger asChild>
+                                                <Button aria-haspopup="true" size="icon" variant="ghost">
+                                                <MoreHorizontal className="h-4 w-4" />
+                                                </Button>
+                                            </DropdownMenuTrigger>
+                                            <DropdownMenuContent align="end">
+                                                <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                                                <DropdownMenuItem className="text-destructive focus:text-destructive-foreground" onSelect={() => handleDeleteClick(log.id)}>
+                                                    <Trash2 className="mr-2 h-4 w-4" /> Sil
+                                                </DropdownMenuItem>
+                                            </DropdownMenuContent>
+                                            </DropdownMenu>
+                                        </TableCell>
+                                    )}
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                </CardContent>
+            </Card>
+        </div>
+
+        <div className="hidden">
+            <PrintableTable ref={printComponentRef} data={filteredLogs} />
+        </div>
+
+        <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+                <AlertDialogDescription>
+                    Bu kayıt kalıcı olarak silinecektir. Bu işlem geri alınamaz.
+                </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                <AlertDialogCancel>İptal</AlertDialogCancel>
+                <AlertDialogAction onClick={handleConfirmDelete}>Sil</AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
+    </>
+  )
+}

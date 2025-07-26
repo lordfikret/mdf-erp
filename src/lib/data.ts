@@ -179,3 +179,35 @@ export type CupShipment = {
   capsuleFactoryApproverEmail: string | null;
   capsuleFactoryApprovalTimestamp: string | null;
 };
+
+export type MoldLog = {
+    id: string;
+    machineName: string;
+    station: string;
+    partName: string;
+    partNumber: string;
+    status?: 'Hurda' | 'İnceleme' | 'Değişim';
+    installCycle: number;
+    installSignature?: {
+        userId: string;
+        userName: string;
+        timestamp: string;
+    };
+    scrapCycle?: number;
+    scrapSignature?: {
+        userId: string;
+        userName: string;
+        timestamp: string;
+    };
+    removalCycle?: number;
+    removalSignature?: {
+        userId: string;
+        userName: string;
+        timestamp: string;
+    };
+    removalReason?: string;
+    totalProductionCount: number;
+    creatorId: string;
+    creatorName: string;
+    createdAt: string; // ISO String
+};
