@@ -554,6 +554,7 @@ export default function KalipZimbaTakipPage() {
                                 <TableHead>Takma</TableHead>
                                 <TableHead>Hurda</TableHead>
                                 <TableHead>Sökme</TableHead>
+                                <TableHead>Sökme Nedeni</TableHead>
                                 <TableHead>Toplam Üretim</TableHead>
                                 <TableHead>Giren</TableHead>
                                 {canManage && <TableHead className="text-right">Eylemler</TableHead>}
@@ -605,6 +606,9 @@ export default function KalipZimbaTakipPage() {
                                                 <Signature className="h-3 w-3 mr-1" /> İmza
                                             </Button>
                                         )}
+                                    </TableCell>
+                                    <TableCell className="max-w-[150px] truncate" title={log.removalReason}>
+                                        {log.removalReason || '—'}
                                     </TableCell>
                                     <TableCell>{log.totalProductionCount.toLocaleString()}</TableCell>
                                     <TableCell>
