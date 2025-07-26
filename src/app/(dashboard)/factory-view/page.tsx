@@ -213,7 +213,7 @@ export default function FactoryViewPage() {
               {catIndex > 0 && <div className="absolute left-1/2 -translate-x-1/2 -top-4 h-10 w-1 bg-muted-foreground/30 rounded-full" />}
             <Card className="p-4 border rounded-lg bg-card/95 shadow-lg backdrop-blur-sm w-full">
              <div className="flex justify-between items-center mb-4 border-b pb-2">
-                <h2 className="text-xl font-semibold">{category.name}</h2>
+                <h2 className="text-lg font-semibold">{category.name}</h2>
                 <ResponsiblePerson userId={category.responsibleUserId} label="Üretim Sorumlusu" />
              </div>
              <div className="space-y-6">
@@ -222,19 +222,22 @@ export default function FactoryViewPage() {
                     <Card className="flex-shrink-0 bg-muted/30 overflow-hidden">
                         <CardHeader>
                             <div className="flex justify-between items-center">
-                                <CardTitle className="text-lg">{hat.name} Hattı</CardTitle>
+                                <CardTitle className="text-base font-semibold">{hat.name} Hattı</CardTitle>
                                 <ResponsiblePerson userId={hat.responsibleUserId} label="Hat Sorumlusu" />
                             </div>
                         </CardHeader>
-                        <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
                         {hat.departments.map((department) => (
-                            <div key={department.id} className="p-4 border rounded-lg bg-card">
-                                <div className="flex justify-between items-center mb-4 border-b pb-2">
-                                    <h3 className="text-base font-semibold">{department.name}</h3>
-                                    <ResponsiblePerson userId={department.responsibleUserId} label="Bölüm Sorumlusu" />
+                            <div key={department.id} className="p-3 border rounded-lg bg-card">
+                                <div className="flex justify-between items-center mb-2 border-b pb-2">
+                                    <h3 className="text-sm font-semibold">{department.name}</h3>
+                                     <div className="flex items-center gap-1.5">
+                                        <span className="text-xs font-semibold text-muted-foreground">Sorumlu:</span>
+                                        <ResponsiblePerson userId={department.responsibleUserId} label="" />
+                                     </div>
                                 </div>
                                 {department.machines.length > 0 ? (
-                                    <div className="grid grid-cols-2 gap-4">
+                                    <div className="grid grid-cols-2 gap-2">
                                     {department.machines.map(machine => (
                                         <Card 
                                         key={machine.id} 
@@ -243,18 +246,18 @@ export default function FactoryViewPage() {
                                         >
                                         <CardContent className="p-0 bg-muted/20">
                                             <Image
-                                            src={machine.imageUrl || "https://placehold.co/100x100.png"}
+                                            src={machine.imageUrl || "https://placehold.co/80x80.png"}
                                             data-ai-hint="industrial machine"
                                             alt={machine.name}
-                                            width={100}
-                                            height={100}
+                                            width={80}
+                                            height={80}
                                             className="aspect-square w-full object-contain"
                                             />
                                         </CardContent>
-                                        <CardFooter className="flex-col items-start p-3">
+                                        <CardFooter className="flex-col items-start p-2">
                                             <div className="w-full flex justify-between items-start">
-                                            <p className="font-semibold text-sm">{machine.name}</p>
-                                            <Badge variant={machine.status === 'Aktif' ? 'default' : 'destructive'} className={cn('text-xs', {'bg-green-600': machine.status === 'Aktif'})}>
+                                            <p className="font-semibold text-xs">{machine.name}</p>
+                                            <Badge variant={machine.status === 'Aktif' ? 'default' : 'destructive'} className={cn('text-[10px] px-1.5 py-0', {'bg-green-600': machine.status === 'Aktif'})}>
                                                 {machine.status}
                                             </Badge>
                                             </div>
@@ -264,7 +267,7 @@ export default function FactoryViewPage() {
                                     ))}
                                     </div>
                                 ) : (
-                                    <p className="text-sm text-muted-foreground text-center py-4">Bu bölümde makine bulunmuyor.</p>
+                                    <p className="text-xs text-muted-foreground text-center py-4">Bu bölümde makine bulunmuyor.</p>
                                 )}
                             </div>
                         ))}
