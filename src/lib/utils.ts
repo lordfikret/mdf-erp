@@ -64,5 +64,3 @@ export function parseTurkishDate(dateString: string): Date {
     return new Date(0); // Return a default value on failure
   }
 }
-
-    

@@ -1,6 +1,5 @@
 
 
-
 'use client';
 
 import * as React from 'react';
@@ -176,7 +175,7 @@ type StoreActions = {
   addCupShipment: (newShipmentData: Omit<CupShipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes' | 'capsuleFactoryApproverName' | 'capsuleFactoryApproverEmail' | 'capsuleFactoryApprovalTimestamp'>) => Promise<void>;
   reviewCupShipment: (shipmentId: string, decision: CupShipment['status'], notes: string) => Promise<void>;
   deleteCupShipment: (shipmentId: string) => Promise<void>;
-  addMoldLog: (newLogData: Omit<MoldLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>) => Promise<void>;
+  addMoldLog: (newLogData: Partial<Omit<MoldLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => Promise<void>;
   updateMoldLogSignature: (logId: string, signatureType: 'install' | 'scrap' | 'removal') => Promise<void>;
   deleteMoldLog: (logId: string) => Promise<void>;
 };
@@ -1622,16 +1621,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
   }, [hasPermission, state.cupShipments, calculatePendingCupShipments]);
 
-  const addMoldLog = React.useCallback(async (data: Omit<MoldLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>) => {
+  const addMoldLog = React.useCallback(async (data: Partial<Omit<MoldLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
       const currentUser = state.currentUser;
       if (!currentUser || !hasPermission('manage_mold_logs')) return;
       const newLogData: Omit<MoldLog, 'id'> = {
-          ...data,
           creatorId: currentUser.id,
           creatorName: currentUser.name,
           createdAt: new Date().toISOString(),
+          ...(data as any)
       };
-      const newLog = await addItem<MoldLog>('moldLogs', newLogData);
+
+      const cleanData = removeUndefinedFields(newLogData);
+      
+      const newLog = await addItem<MoldLog>('moldLogs', cleanData as Omit<MoldLog, 'id'>);
       setState(prev => ({
           ...prev,
           moldLogs: [newLog, ...prev.moldLogs].sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
