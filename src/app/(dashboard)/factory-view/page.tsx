@@ -256,7 +256,7 @@ export default function FactoryViewPage() {
         </p>
       </div>
 
-      <div className="space-y-8 relative z-10">
+      <div className="space-y-4 relative z-10">
         {groupedLayout.length > 0 ? groupedLayout.map((category) => (
           <Card key={category.id} className="bg-card p-4">
              <div className="flex justify-between items-center mb-4 border-b pb-2">
@@ -265,70 +265,79 @@ export default function FactoryViewPage() {
              </div>
               <ForkliftPath>
                 <div className="space-y-4">
-                {category.hats.map((hat) => (
-                    <Card key={hat.id} className="flex-shrink-0 overflow-hidden bg-card">
-                        <CardHeader>
-                            <div className="flex justify-between items-center">
-                                <CardTitle className="text-lg font-semibold">{hat.name} Hattı</CardTitle>
-                                <ResponsiblePerson userId={hat.responsibleUserId} label="Hat Sorumlusu" />
-                            </div>
-                        </CardHeader>
-                        <CardContent className="flex gap-4 p-4 overflow-x-auto">
-                        {hat.departments.map((department, deptIndex) => (
-                            <React.Fragment key={department.id}>
-                                <div className="p-3 border rounded-lg bg-card flex-1 min-w-[300px]">
-                                    <div className="flex justify-between items-center mb-2 border-b pb-2">
-                                        <h3 className="text-base font-semibold">{department.name}</h3>
-                                        <div className="flex items-center gap-1.5">
-                                            <span className="text-xs font-semibold text-muted-foreground">Sorumlu:</span>
-                                            <ResponsiblePerson userId={department.responsibleUserId} label="" />
-                                        </div>
-                                    </div>
-                                    {department.machines.length > 0 ? (
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                                        {department.machines.map(machine => (
-                                            <Card 
-                                            key={machine.id} 
-                                            className="overflow-hidden shadow-sm cursor-pointer hover:shadow-md hover:border-primary/50 bg-card"
-                                            onClick={() => setSelectedMachine(machine)}
-                                            >
-                                            <CardContent className="p-0">
-                                                <Image
-                                                src={machine.imageUrl || "https://placehold.co/130x130.png"}
-                                                data-ai-hint="industrial machine"
-                                                alt={machine.name}
-                                                width={130}
-                                                height={130}
-                                                className="aspect-square w-full object-contain"
-                                                />
-                                            </CardContent>
-                                            <CardFooter className="flex-col items-start p-2">
-                                                <div className="w-full flex justify-between items-start">
-                                                <p className="font-semibold text-xs">{machine.name}</p>
-                                                <Badge variant={machine.status === 'Aktif' ? 'default' : 'destructive'} className={cn('text-[10px] px-1.5 py-0', {'bg-green-600': machine.status === 'Aktif'})}>
-                                                    {machine.status}
-                                                </Badge>
-                                                </div>
-                                                <MachineResponsiblePerson userIds={machine.responsibleUserIds} />
-                                            </CardFooter>
-                                            </Card>
-                                        ))}
-                                        </div>
-                                    ) : (
-                                        <p className="text-xs text-muted-foreground text-center py-4">Bu bölümde makine bulunmuyor.</p>
-                                    )}
-                                </div>
-                            </React.Fragment>
-                        ))}
-                        {hat.departments.length === 0 && (
-                            <p className="text-sm text-muted-foreground text-center py-4 px-6 col-span-full">Bu hatta bölüm bulunmuyor.</p>
-                        )}
-                        </CardContent>
-                    </Card>
-                ))}
-                {category.hats.length === 0 && (
-                    <p className="text-sm text-muted-foreground text-center py-4">Bu kategoride hat bulunmuyor.</p>
-                )}
+                  {category.hats.map((hat, hatIndex) => (
+                    <React.Fragment key={hat.id}>
+                      <Card className="bg-card flex-shrink-0 overflow-hidden">
+                          <CardHeader>
+                              <div className="flex justify-between items-center">
+                                  <CardTitle className="text-lg font-semibold">{hat.name} Hattı</CardTitle>
+                                  <ResponsiblePerson userId={hat.responsibleUserId} label="Hat Sorumlusu" />
+                              </div>
+                          </CardHeader>
+                          <CardContent className="flex gap-4 p-4 overflow-x-auto">
+                          {hat.departments.map((department, deptIndex) => (
+                              <React.Fragment key={department.id}>
+                                  <div className="p-3 border rounded-lg bg-card flex-1 min-w-[300px]">
+                                      <div className="flex justify-between items-center mb-2 border-b pb-2">
+                                          <h3 className="text-base font-semibold">{department.name}</h3>
+                                          <div className="flex items-center gap-1.5">
+                                              <span className="text-xs font-semibold text-muted-foreground">Sorumlu:</span>
+                                              <ResponsiblePerson userId={department.responsibleUserId} label="" />
+                                          </div>
+                                      </div>
+                                      {department.machines.length > 0 ? (
+                                          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                                          {department.machines.map(machine => (
+                                              <Card 
+                                              key={machine.id} 
+                                              className="overflow-hidden shadow-sm cursor-pointer hover:shadow-md hover:border-primary/50 bg-card"
+                                              onClick={() => setSelectedMachine(machine)}
+                                              >
+                                              <CardContent className="p-0">
+                                                  <Image
+                                                  src={machine.imageUrl || "https://placehold.co/130x130.png"}
+                                                  data-ai-hint="industrial machine"
+                                                  alt={machine.name}
+                                                  width={130}
+                                                  height={130}
+                                                  className="aspect-square w-full object-contain"
+                                                  />
+                                              </CardContent>
+                                              <CardFooter className="flex-col items-start p-2">
+                                                  <div className="w-full flex justify-between items-start">
+                                                  <p className="font-semibold text-xs">{machine.name}</p>
+                                                  <Badge variant={machine.status === 'Aktif' ? 'default' : 'destructive'} className={cn('text-[10px] px-1.5 py-0', {'bg-green-600': machine.status === 'Aktif'})}>
+                                                      {machine.status}
+                                                  </Badge>
+                                                  </div>
+                                                  <MachineResponsiblePerson userIds={machine.responsibleUserIds} />
+                                              </CardFooter>
+                                              </Card>
+                                          ))}
+                                          </div>
+                                      ) : (
+                                          <p className="text-xs text-muted-foreground text-center py-4">Bu bölümde makine bulunmuyor.</p>
+                                      )}
+                                  </div>
+                              </React.Fragment>
+                          ))}
+                          {hat.departments.length === 0 && (
+                              <p className="text-sm text-muted-foreground text-center py-4 px-6 col-span-full">Bu hatta bölüm bulunmuyor.</p>
+                          )}
+                          </CardContent>
+                      </Card>
+                      {hatIndex < category.hats.length - 1 && (
+                          <div className="h-16 relative bg-gray-700">
+                              {/* Horizontal Lines */}
+                              <div className="absolute inset-x-2 top-2 h-1.5 bg-[repeating-linear-gradient(to_right,theme(colors.yellow.400)_0,theme(colors.yellow.400)_15px,transparent_15px,transparent_30px)]"></div>
+                              <div className="absolute inset-x-2 bottom-2 h-1.5 bg-[repeating-linear-gradient(to_right,theme(colors.yellow.400)_0,theme(colors.yellow.400)_15px,transparent_15px,transparent_30px)]"></div>
+                          </div>
+                      )}
+                    </React.Fragment>
+                  ))}
+                  {category.hats.length === 0 && (
+                      <p className="text-sm text-muted-foreground text-center py-4">Bu kategoride hat bulunmuyor.</p>
+                  )}
                 </div>
               </ForkliftPath>
           </Card>
