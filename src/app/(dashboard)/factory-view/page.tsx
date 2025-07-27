@@ -245,7 +245,7 @@ export default function FactoryViewPage() {
   };
 
   return (
-    <div className="flex flex-col min-h-full overflow-x-auto p-4 gap-4 bg-slate-100 dark:bg-slate-900">
+    <div className="flex flex-col min-h-full overflow-x-auto p-4 gap-4 bg-card">
       <div className="relative z-10">
         <h1 className="text-3xl font-bold">Fabrika Görünümü</h1>
         <p className="text-muted-foreground">
@@ -272,13 +272,8 @@ export default function FactoryViewPage() {
                               </div>
                           </CardHeader>
                           <CardContent className="flex gap-4 p-4 overflow-x-auto">
-                            {hat.departments.map((department, deptIndex) => (
+                            {hat.departments.map((department) => (
                                 <React.Fragment key={department.id}>
-                                  {deptIndex > 0 && (
-                                    <div className="flex-shrink-0 w-12 my-2 relative bg-gray-300 dark:bg-gray-700">
-                                        <div className="absolute inset-y-0 left-1/2 -ml-0.5 w-1 bg-[repeating-linear-gradient(to_bottom,theme(colors.yellow.400)_0,theme(colors.yellow.400)_15px,transparent_15px,transparent_30px)]"></div>
-                                    </div>
-                                  )}
                                   <div className="p-3 border rounded-lg bg-card flex-1 min-w-[300px]">
                                       <div className="flex justify-between items-center mb-2 border-b pb-2">
                                           <h3 className="text-base font-semibold">{department.name}</h3>
