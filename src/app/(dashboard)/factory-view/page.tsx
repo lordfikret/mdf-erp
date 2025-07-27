@@ -109,17 +109,6 @@ const MachineDetailDialog = ({ machine, users, lastEntry, open, onOpenChange }: 
   );
 };
 
-const ForkliftIcon = (props: React.SVGProps<SVGSVGElement>) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
-    <path d="M21.5 16a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm-11 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm11-1.5a.5.5 0 0 0-.5-.5h-4.69l-1.47-3.92a1 1 0 0 0-.94-.68H3.5a.5.5 0 0 0 0 1h9.4l1.46 3.91a.5.5 0 0 1 .09.27V16a2.5 2.5 0 0 0-2.5-2.5h-2.14a2.5 2.5 0 0 0-2.49 2.21L6 17H3.5a.5.5 0 0 0 0 1H6l-.73 2.29A.5.5 0 0 0 5.75 21h2.5a.5.5 0 0 0 .48-.36L9.67 18h1.83a2.5 2.5 0 1 0 0-1H9.67l-.23-.7a.5.5 0 0 1 .48-.65h2.18a2.5 2.5 0 0 0 2.4-2.15V11.5a.5.5 0 0 0-.5-.5H13V9.5a.5.5 0 0 0-.5-.5H11v-.5a.5.5 0 0 0-1 0V9H8.5a.5.5 0 0 0 0 1H10v3H8.5a.5.5 0 0 0-.5.5v1a.5.5 0 0 0 .5.5H10v.5a.5.5 0 0 0 1 0V15h2v1.5a.5.5 0 0 0 .5.5h6a.5.5 0 0 0 .5-.5V16Z" />
-  </svg>
-);
-
-const PedestrianIcon = (props: React.SVGProps<SVGSVGElement>) => (
-    <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
-      <path d="M14.5 2.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0ZM15 7.75a.75.75 0 0 0-1.5 0V11h-2V6a.75.75 0 0 0-1.5 0v5.75a.75.75 0 0 0 1.5 0V14h.25a.75.75 0 0 0 .75-.75v-2a.75.75 0 0 0-.75-.75h-.25v-.75h1.25a.75.75 0 0 0 .75-.75v-1a.75.75 0 0 0-.75-.75H13V7.75h2Zm-3.5 6.5a.75.75 0 0 0-1.5 0v7a.75.75 0 0 0 1.5 0v-7ZM9 14.25a.75.75 0 0 0-1.5 0v7a.75.75 0 0 0 1.5 0v-7Z" />
-    </svg>
-);
 
 const ForkliftPath = ({ children, className }: { children: React.ReactNode, className?: string }) => {
   return (
@@ -129,11 +118,6 @@ const ForkliftPath = ({ children, className }: { children: React.ReactNode, clas
         {/* Pedestrian Lines */}
         <div className="absolute inset-y-0 left-2 w-0.5 bg-[repeating-linear-gradient(to_bottom,theme(colors.yellow.400)_0,theme(colors.yellow.400)_10px,transparent_10px,transparent_20px)]"></div>
         <div className="absolute inset-y-0 right-2 w-0.5 bg-[repeating-linear-gradient(to_bottom,theme(colors.yellow.400)_0,theme(colors.yellow.400)_10px,transparent_10px,transparent_20px)]"></div>
-        <div className="absolute inset-x-2 top-2 h-0.5 bg-[repeating-linear-gradient(to_right,theme(colors.yellow.400)_0,theme(colors.yellow.400)_10px,transparent_10px,transparent_20px)]"></div>
-        <div className="absolute inset-x-2 bottom-2 h-0.5 bg-[repeating-linear-gradient(to_right,theme(colors.yellow.400)_0,theme(colors.yellow.400)_10px,transparent_10px,transparent_20px)]"></div>
-        
-        <ForkliftIcon className="absolute bottom-5 left-8 h-8 w-8 text-yellow-400 opacity-60" />
-        <PedestrianIcon className="absolute top-5 right-8 h-6 w-6 text-yellow-400 opacity-60" />
       </div>
       <div className="relative z-10">
         {children}
@@ -261,7 +245,7 @@ export default function FactoryViewPage() {
   };
 
   return (
-    <div className="flex flex-col min-h-full overflow-x-auto p-4 gap-4 bg-stone-100 dark:bg-stone-900">
+    <div className="flex flex-col min-h-full overflow-x-auto p-4 gap-4 bg-slate-100 dark:bg-slate-900">
       <div className="relative z-10">
         <h1 className="text-3xl font-bold">Fabrika Görünümü</h1>
         <p className="text-muted-foreground">
@@ -271,7 +255,7 @@ export default function FactoryViewPage() {
 
       <div className="space-y-8 relative z-10">
         {groupedLayout.length > 0 ? groupedLayout.map((category) => (
-          <Card key={category.id} className="bg-card p-4 shadow-lg">
+          <Card key={category.id} className="bg-card p-4">
              <div className="flex justify-between items-center mb-4 border-b pb-2">
                 <h2 className="text-xl font-bold tracking-tight">{category.name}</h2>
                 <ResponsiblePerson userId={category.responsibleUserId} label="Üretim Direktörü" />
