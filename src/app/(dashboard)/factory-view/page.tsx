@@ -115,9 +115,12 @@ const ForkliftPath = ({ children, className }: { children: React.ReactNode, clas
     <div className={cn("relative p-8", className)}>
       <div className="absolute inset-0 z-0 pointer-events-none">
         <div className="absolute inset-0 bg-gray-700 rounded-lg shadow-inner"></div>
-        {/* Pedestrian Lines */}
+        {/* Vertical Lines */}
         <div className="absolute inset-y-0 left-2 w-1.5 bg-[repeating-linear-gradient(to_bottom,theme(colors.yellow.400)_0,theme(colors.yellow.400)_15px,transparent_15px,transparent_30px)]"></div>
         <div className="absolute inset-y-0 right-2 w-1.5 bg-[repeating-linear-gradient(to_bottom,theme(colors.yellow.400)_0,theme(colors.yellow.400)_15px,transparent_15px,transparent_30px)]"></div>
+        {/* Horizontal Lines */}
+        <div className="absolute inset-x-2 top-2 h-1.5 bg-[repeating-linear-gradient(to_right,theme(colors.yellow.400)_0,theme(colors.yellow.400)_15px,transparent_15px,transparent_30px)]"></div>
+        <div className="absolute inset-x-2 bottom-2 h-1.5 bg-[repeating-linear-gradient(to_right,theme(colors.yellow.400)_0,theme(colors.yellow.400)_15px,transparent_15px,transparent_30px)]"></div>
       </div>
       <div className="relative z-10">
         {children}
@@ -271,7 +274,7 @@ export default function FactoryViewPage() {
                             </div>
                         </CardHeader>
                         <CardContent className="flex gap-4 p-4 overflow-x-auto">
-                        {hat.departments.map((department) => (
+                        {hat.departments.map((department, deptIndex) => (
                             <React.Fragment key={department.id}>
                                 <div className="p-3 border rounded-lg bg-card flex-1 min-w-[300px]">
                                     <div className="flex justify-between items-center mb-2 border-b pb-2">
