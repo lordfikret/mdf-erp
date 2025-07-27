@@ -122,8 +122,7 @@ const ForkliftPath = ({ children, className }: { children: React.ReactNode, clas
         <div className="absolute inset-x-2 top-2 h-1.5 bg-[repeating-linear-gradient(to_right,theme(colors.yellow.400)_0,theme(colors.yellow.400)_15px,transparent_15px,transparent_30px)]"></div>
         <div className="absolute inset-x-2 bottom-2 h-1.5 bg-[repeating-linear-gradient(to_right,theme(colors.yellow.400)_0,theme(colors.yellow.400)_15px,transparent_15px,transparent_30px)]"></div>
       </div>
-       <Image src="https://clark.com.tr/images/forklift.png" alt="Forklift" width={80} height={80} className="absolute top-1/2 -translate-y-1/2 w-20 h-auto z-20 animate-forklift-horizontal" style={{ animationDelay: '0s' }} />
-       <Image src="https://clark.com.tr/images/forklift.png" alt="Forklift" width={80} height={80} className="absolute top-1/2 -translate-y-1/2 w-20 h-auto z-20 animate-forklift-horizontal" style={{ animationDelay: '10s' }} />
+       <Image src="https://clark.com.tr/images/forklift.png" alt="Forklift" width={96} height={96} className="absolute top-1/2 -translate-y-1/2 w-24 h-auto z-20 animate-forklift-horizontal" />
       <div className="relative z-10">
         {children}
       </div>
@@ -333,7 +332,6 @@ export default function FactoryViewPage() {
                               {/* Horizontal Lines */}
                               <div className="absolute inset-x-2 top-2 h-1.5 bg-[repeating-linear-gradient(to_right,theme(colors.yellow.400)_0,theme(colors.yellow.400)_15px,transparent_15px,transparent_30px)]"></div>
                               <div className="absolute inset-x-2 bottom-2 h-1.5 bg-[repeating-linear-gradient(to_right,theme(colors.yellow.400)_0,theme(colors.yellow.400)_15px,transparent_15px,transparent_30px)]"></div>
-                               <Image src="https://clark.com.tr/images/forklift.png" alt="Forklift" width={80} height={80} className="absolute top-1/2 -translate-y-1/2 w-20 h-auto z-20 animate-forklift-horizontal" style={{ animationDelay: '5s' }} />
                           </div>
                       )}
                     </React.Fragment>
@@ -368,5 +366,3 @@ export default function FactoryViewPage() {
     </div>
   )
 }
-
-    
