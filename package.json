@@ -11,9 +11,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@genkit-ai/firebase": "^1.15.1",
-    "@genkit-ai/googleai": "^1.15.1",
-    "@genkit-ai/next": "^1.15.1",
+    "@genkit-ai/firebase": "^1.0.0",
+    "@genkit-ai/googleai": "^1.0.0",
+    "@genkit-ai/next": "^1.0.0",
     "@hookform/resolvers": "^3.9.0",
     "@opentelemetry/exporter-jaeger": "^1.25.1",
     "@opentelemetry/winston-transport": "^0.14.0",
@@ -44,8 +44,8 @@
     "date-fns": "^3.6.0",
     "dotenv": "^16.4.5",
     "embla-carousel-react": "^8.1.7",
-    "firebase": "^10.14.1",
-    "genkit": "^1.15.1",
+    "firebase": "^10.12.4",
+    "genkit": "^1.0.0",
     "lodash": "^4.17.21",
     "lucide-react": "^0.417.0",
     "next": "14.2.5",
