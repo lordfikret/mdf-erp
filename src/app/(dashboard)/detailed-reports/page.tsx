@@ -8,7 +8,8 @@ import { tr } from "date-fns/locale"
 import { DateRange } from "react-day-picker"
 import { Bar, BarChart, PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend, XAxis, YAxis, CartesianGrid } from 'recharts';
 import { useToast } from "@/hooks/use-toast"
-import { analyzeProduction, type ProductionAnalysisOutput } from "@/ai/flows/analyze-production-flow"
+import { runProductionAnalysis } from "./actions"
+import { type ProductionAnalysisOutput } from "@/ai/flows/analyze-production-flow"
 import * as XLSX from "xlsx"
 import { useReactToPrint } from 'react-to-print';
 
@@ -618,7 +619,7 @@ export default function DetailedReportsPage() {
     setAnalysisDialogOpen(true);
 
     try {
-        const result = await analyzeProduction({
+        const result = await runProductionAnalysis({
             reportData: data.map(row => ({
                 machine: row.machine,
                 department: row.department,

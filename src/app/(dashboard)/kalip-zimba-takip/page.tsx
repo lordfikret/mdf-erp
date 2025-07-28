@@ -72,7 +72,8 @@ import { tr } from "date-fns/locale"
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover"
 import { Calendar } from "@/components/ui/calendar"
 import { cn } from "@/lib/utils"
-import { analyzeMoldUsage, type MoldAnalysisOutput } from "@/ai/flows/analyze-mold-usage-flow"
+import { runMoldUsageAnalysis } from "./actions"
+import { type MoldAnalysisOutput } from "@/ai/flows/analyze-mold-usage-flow"
 
 
 const PrintableForm = React.forwardRef<HTMLDivElement, { log: MoldLog }>(({ log }, ref) => (
@@ -494,7 +495,7 @@ export default function KalipZimbaTakipPage() {
         setAnalysisResult(null);
         setAnalysisDialogOpen(true);
         try {
-            const result = await analyzeMoldUsage({ logs: moldLogs });
+            const result = await runMoldUsageAnalysis({ logs: moldLogs });
             setAnalysisResult(result);
         } catch (error) {
             console.error("AI analysis failed:", error);

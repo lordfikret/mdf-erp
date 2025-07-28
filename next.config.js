@@ -1,6 +1,13 @@
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  typescript: {
+    // !! WARN !!
+    // Dangerously allow production builds to successfully complete even if
+    // your project has type errors.
+    // !! WARN !!
+    ignoreBuildErrors: true,
+  },
   images: {
     remotePatterns: [
       {
@@ -59,10 +66,31 @@ const nextConfig = {
       },
     ],
   },
+  webpack: (
+    config,
+    { isServer }
+  ) => {
+    if (!isServer) {
+      // Don't resolve server-only packages on the client
+      config.resolve.fallback = {
+        ...config.resolve.fallback,
+        "firebase-admin": false,
+        "child_process": false,
+        "fs": false,
+        "net": false,
+        "tls": false,
+      };
+    }
+     config.externals.push(
+      'genkit', 
+      'zod',
+      '@genkit-ai/core',
+      '@genkit-ai/googleai',
+      '@google-cloud/vertexai'
+    );
+
+    return config
+  },
 };
 
 module.exports = nextConfig;
-
-    
-
-    

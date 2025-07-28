@@ -57,7 +57,8 @@ import { Calendar } from "@/components/ui/calendar"
 import { format } from "date-fns"
 import { tr } from "date-fns/locale"
 import { useReactToPrint } from 'react-to-print';
-import { analyzeWorkOrder, type WorkOrderAnalysisInput, type WorkOrderAnalysisOutput } from "@/ai/flows/analyze-work-order-flow"
+import { runWorkOrderAnalysis } from "./actions"
+import { type WorkOrderAnalysisInput, type WorkOrderAnalysisOutput } from "@/ai/flows/analyze-work-order-flow"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 
 
@@ -482,7 +483,7 @@ export default function WorkOrdersPage() {
         setAnalysisDialogOpen(true);
 
         try {
-            const result = await analyzeWorkOrder({ workOrder: order });
+            const result = await runWorkOrderAnalysis({ workOrder: order });
             setAnalysisResult(result);
         } catch (error) {
             console.error("AI analysis failed:", error);

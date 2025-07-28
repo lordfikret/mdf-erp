@@ -1,4 +1,5 @@
 'use server';
+import 'server-only';
 /**
  * @fileOverview An AI agent for analyzing mold and punch usage logs.
  *
