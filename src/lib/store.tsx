@@ -1643,7 +1643,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const updateMoldLog = React.useCallback(async (logId: string, updates: Partial<Omit<MoldLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
     if (!hasPermission('manage_mold_logs')) return;
-    const cleanUpdates = removeUndefinedFields(updates);
+    const cleanUpdates: Partial<MoldLog> = removeUndefinedFields(updates);
     await updateItem('moldLogs', logId, cleanUpdates);
     setState(prev => ({
         ...prev,

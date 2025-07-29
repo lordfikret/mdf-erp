@@ -1,5 +1,3 @@
-
-
 "use client"
 
 import * as React from "react"
@@ -443,6 +441,7 @@ export default function KalipZimbaTakipPage() {
     }, [fetchMoldLogs, fetchMachines])
     
     const filteredLogs = React.useMemo(() => {
+        console.log(moldLogs);
         return moldLogs.filter(log => 
             log.machineName.toLowerCase().includes(searchTerm.toLowerCase()) ||
             log.station.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -478,7 +477,7 @@ export default function KalipZimbaTakipPage() {
     
     const handleSaveLog = async (data: Partial<MoldLog>) => {
         if (editingLog) {
-            await updateMoldLog(editingLog.id, data);
+            await updateMoldLog(editingLog.id, { ...editingLog, ...data });
             toast({ title: "Başarılı", description: "Kayıt güncellendi." });
         } else {
             await addMoldLog(data);
@@ -609,7 +608,10 @@ export default function KalipZimbaTakipPage() {
                             </TableRow>
                         </TableHeader>
                         <TableBody>
-                            {filteredLogs.map(log => {
+                            {filteredLogs.map((log: MoldLog) => {
+                                if (!log || typeof log !== 'object') {
+                                    return null;
+                                }
                                 const installDateDisplay = log.installSignature ? new Date(log.installSignature.timestamp).toLocaleDateString('tr-TR') : log.installDate;
                                 const scrapDateDisplay = log.scrapSignature ? new Date(log.scrapSignature.timestamp).toLocaleDateString('tr-TR') : log.scrapDate;
                                 const removalDateDisplay = log.removalSignature ? new Date(log.removalSignature.timestamp).toLocaleDateString('tr-TR') : log.removalDate;
@@ -693,7 +695,8 @@ export default function KalipZimbaTakipPage() {
                                         </TableCell>
                                     )}
                                 </TableRow>
-                            )})}
+                                )
+                            })}
                         </TableBody>
                     </Table>
                 </CardContent>
