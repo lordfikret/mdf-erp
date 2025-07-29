@@ -608,13 +608,10 @@ export default function KalipZimbaTakipPage() {
                             </TableRow>
                         </TableHeader>
                         <TableBody>
-                            {filteredLogs.map((log: MoldLog) => {
-                                if (!log || typeof log !== 'object') {
-                                    return null;
-                                }
-                                const installDateDisplay = log.installSignature ? new Date(log.installSignature.timestamp).toLocaleDateString('tr-TR') : log.installDate;
-                                const scrapDateDisplay = log.scrapSignature ? new Date(log.scrapSignature.timestamp).toLocaleDateString('tr-TR') : log.scrapDate;
-                                const removalDateDisplay = log.removalSignature ? new Date(log.removalSignature.timestamp).toLocaleDateString('tr-TR') : log.removalDate;
+                            {filteredLogs.map((log) => {
+                                const installDateDisplay = (log as MoldLog).installSignature ? new Date((log as MoldLog).installSignature!.timestamp).toLocaleDateString('tr-TR') : (log as MoldLog).installDate;
+                                const scrapDateDisplay = (log as MoldLog).scrapSignature ? new Date((log as MoldLog).scrapSignature!.timestamp).toLocaleDateString('tr-TR') : (log as MoldLog).scrapDate;
+                                const removalDateDisplay = (log as MoldLog).removalSignature ? new Date((log as MoldLog).removalSignature!.timestamp).toLocaleDateString('tr-TR') : (log as MoldLog).removalDate;
 
                                 return (
                                 <TableRow key={log.id}>
