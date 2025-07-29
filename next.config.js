@@ -79,7 +79,8 @@ const nextConfig = {
       '@genkit-ai/googleai',
       '@genkit-ai/firebase',
       '@genkit-ai/next',
-      '@google-cloud/vertexai'
+      '@google-cloud/vertexai',
+      'firebase-admin'
     );
 
     if (!isServer) {
