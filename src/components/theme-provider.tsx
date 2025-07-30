@@ -1,9 +1,10 @@
 "use client"
 
 import * as React from "react"
-import { ThemeProvider as NextThemesProvider } from "next-themes"
-import { type ThemeProviderProps } from "next-themes/dist/types"
 
-export function ThemeProvider({ children, ...props }: ThemeProviderProps) {
-  return <NextThemesProvider {...props}>{children}</NextThemesProvider>
+export function ThemeProvider({ children }: { children: React.ReactNode }) {
+  // Since the useTheme hook now handles applying the theme directly to the
+  // document, this provider is now just a simple wrapper. We keep it
+  // in case we need to add more complex theme-related context in the future.
+  return <>{children}</>
 }
