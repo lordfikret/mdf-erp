@@ -21,7 +21,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, PlusCircle, Trash2, Loader2, ChevronDown, Calendar as CalendarIcon, Printer, BrainCircuit, Package as PackageIcon, HelpCircle } from "lucide-react"
+import { MoreHorizontal, PlusCircle, Trash2, Loader2, ChevronDown, Calendar as CalendarIcon, Printer, BrainCircuit, HelpCircle } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -194,7 +194,7 @@ const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrde
     const totalLoss = firstMachineProduction - lastMachineProduction;
 
     return (
-        <div ref={ref} className="p-4 font-sans text-black bg-white printable-area">
+        <div ref={ref} className="printable-area">
             <div className="text-center border-b pb-2 mb-4">
                 <h1 className="text-2xl font-bold">İŞ EMRİ DETAYI</h1>
             </div>
@@ -320,11 +320,10 @@ export default function WorkOrdersPage() {
     } = useStore();
     const { toast } = useToast();
 
-    const printRef = React.useRef<HTMLDivElement>(null);
     const [orderToPrint, setOrderToPrint] = React.useState<WorkOrder | null>(null);
-
+    const printComponentRef = React.useRef<HTMLDivElement>(null);
     const handlePrint = useReactToPrint({
-        content: () => printRef.current,
+        content: () => printComponentRef.current,
         onAfterPrint: () => setOrderToPrint(null),
     });
 
@@ -1038,7 +1037,7 @@ export default function WorkOrdersPage() {
       </Dialog>
       
       <div className="hidden">
-        {orderToPrint && <WorkOrderPrintContent ref={printRef} order={orderToPrint} />}
+        {orderToPrint && <WorkOrderPrintContent ref={printComponentRef} order={orderToPrint} />}
       </div>
     </TooltipProvider>
   )
@@ -1262,26 +1261,3 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
         </>
     );
 }
-
-
-    
-
-
-
-
-
-
-    
-
-
-
-
-
-
-
-
-
-
-    
-
-
