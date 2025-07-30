@@ -194,7 +194,7 @@ const WorkOrderPrintContent = React.forwardRef<HTMLDivElement, { order: WorkOrde
     const totalLoss = firstMachineProduction - lastMachineProduction;
 
     return (
-        <div ref={ref} className="printable-area">
+        <div ref={ref} className="printable-form-container">
             <div className="text-center border-b pb-2 mb-4">
                 <h1 className="text-2xl font-bold">İŞ EMRİ DETAYI</h1>
             </div>
@@ -1036,8 +1036,8 @@ export default function WorkOrdersPage() {
         </DialogContent>
       </Dialog>
       
-      <div className="hidden">
-        {orderToPrint && <WorkOrderPrintContent ref={printComponentRef} order={orderToPrint} />}
+      <div className="hidden print:block">
+        <WorkOrderPrintContent ref={printComponentRef} order={orderToPrint} />
       </div>
     </TooltipProvider>
   )

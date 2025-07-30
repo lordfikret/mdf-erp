@@ -5,103 +5,25 @@
  
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 240 10% 3.9%;
-
-    --card: 0 0% 100%;
-    --card-foreground: 240 10% 3.9%;
- 
-    --popover: 0 0% 100%;
-    --popover-foreground: 240 10% 3.9%;
- 
-    --primary: 240 5.9% 10%;
-    --primary-foreground: 0 0% 98%;
- 
-    --secondary: 240 4.8% 95.9%;
-    --secondary-foreground: 240 5.9% 10%;
- 
-    --muted: 240 4.8% 95.9%;
-    --muted-foreground: 240 3.8% 46.1%;
- 
-    --accent: 240 4.8% 95.9%;
-    --accent-foreground: 240 5.9% 10%;
- 
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
-
-    --border: 240 5.9% 90%;
-    --input: 240 5.9% 90%;
-    --ring: 240 10% 3.9%;
- 
-    --radius: 0.5rem;
-  }
- 
-  .dark {
-    --background: 240 10% 3.9%;
-    --foreground: 0 0% 98%;
- 
-    --card: 240 10% 3.9%;
-    --card-foreground: 0 0% 98%;
- 
-    --popover: 240 10% 3.9%;
-    --popover-foreground: 0 0% 98%;
- 
-    --primary: 0 0% 98%;
-    --primary-foreground: 240 5.9% 10%;
- 
-    --secondary: 240 3.7% 15.9%;
-    --secondary-foreground: 0 0% 98%;
- 
-    --muted: 240 3.7% 15.9%;
-    --muted-foreground: 240 5% 64.9%;
- 
-    --accent: 240 3.7% 15.9%;
-    --accent-foreground: 0 0% 98%;
- 
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 0 0% 98%;
- 
-    --border: 240 3.7% 15.9%;
-    --input: 240 3.7% 15.9%;
-    --ring: 240 4.9% 83.9%;
-  }
-}
- 
-@layer base {
-  * {
-    @apply border-border;
-  }
-  body {
-    @apply bg-background text-foreground;
-  }
-}
-
-.login-bg {
-    background-color: #fddb01; /* A lighter gold/brown as fallback */
-    background-image: linear-gradient(170deg, #fddb01 0%, hsl(0, 0%, 8%) 100%);
-}
-
-@layer base {
-  :root {
-    --background: 0 0% 100%;
+    --background: 220 17% 97%;
     --foreground: 224 71.4% 4.1%;
     --card: 0 0% 100%;
     --card-foreground: 224 71.4% 4.1%;
     --popover: 0 0% 100%;
     --popover-foreground: 224 71.4% 4.1%;
-    --primary: 224 100% 58%;
+    --primary: 221 83% 53%;
     --primary-foreground: 210 20% 98%;
-    --secondary: 215 28% 90%;
+    --secondary: 220 13% 91%;
     --secondary-foreground: 224 71.4% 4.1%;
     --muted: 220 14.3% 95.9%;
     --muted-foreground: 220 8.9% 46.1%;
-    --accent: 279 100% 54%;
+    --accent: 279 96% 51%;
     --accent-foreground: 210 20% 98%;
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 210 20% 98%;
     --border: 220 13% 91%;
     --input: 220 13% 91%;
-    --ring: 224 71.4% 4.1%;
+    --ring: 221 83% 53%;
     --radius: 0.5rem;
   }
 
@@ -118,7 +40,7 @@
     --secondary-foreground: 210 20% 98%;
     --muted: 215 27.9% 16.9%;
     --muted-foreground: 217.9 10.6% 64.9%;
-    --accent: 279 100% 54%;
+    --accent: 279 96% 51%;
     --accent-foreground: 210 20% 98%;
     --destructive: 0 62.8% 30.6%;
     --destructive-foreground: 210 20% 98%;
@@ -135,6 +57,11 @@
   body {
     @apply bg-background text-foreground;
   }
+}
+
+.login-bg {
+    background-color: #fddb01; /* A lighter gold/brown as fallback */
+    background-image: linear-gradient(170deg, #fddb01 0%, hsl(0, 0%, 8%) 100%);
 }
 
 @layer utilities {
@@ -163,18 +90,19 @@
   body, html {
     background: white !important;
     color: black !important;
-  }
-
-  body * {
-    visibility: hidden;
+    font-size: 10pt;
   }
 
   .printable-area,
-  .printable-area * {
+  .printable-form-container,
+  .printable-label,
+  .printable-area *,
+  .printable-form-container *,
+  .printable-label * {
     visibility: visible;
   }
 
-  .printable-area {
+  .printable-area, .printable-form-container, .printable-label {
     position: absolute;
     left: 0;
     top: 0;
@@ -189,9 +117,15 @@
 
   @page {
     margin: 1cm;
+    size: A4;
   }
 
-  /* Styles for Cup/Örs Shipment Label */
+  .printable-table-container {
+     @page {
+      size: landscape;
+    }
+  }
+
   .printable-label {
     width: 100mm;
     height: 70mm;
@@ -202,52 +136,39 @@
     justify-content: space-between;
     font-size: 11pt;
     line-height: 1.4;
-    @page {
+    border: 1px solid black;
+     @page {
       size: 100mm 70mm;
       margin: 0;
     }
   }
+  
+  .printable-form-container {
+    @page {
+      size: A4 portrait;
+    }
+  }
 
-  /* Styles for Tables */
-  .printable-area table {
+  table {
     font-size: 8pt;
     width: 100%;
     border-collapse: collapse;
   }
-  .printable-area th,
-  .printable-area td {
+
+  th, td {
     border: 1px solid #ccc !important;
     padding: 4px;
     -webkit-print-color-adjust: exact; 
     print-color-adjust: exact;
   }
-  .printable-area thead {
+
+  thead {
     display: table-header-group; /* This is crucial for repeating headers */
   }
-  .printable-area th {
+
+  th {
     background-color: #f2f2f2 !important;
     -webkit-print-color-adjust: exact; 
     print-color-adjust: exact;
-  }
-  .printable-area {
-     @page {
-      size: landscape;
-    }
-  }
-  
-  /* Styles for Forms (Kalıp, İş Emri) */
-  .printable-form-container {
-    background: white !important;
-    color: black !important;
-    font-family: sans-serif;
-    width: 100%;
-    padding: 10mm;
-    box-sizing: border-box;
-    font-size: 9pt;
-  }
-  .printable-form-container h1 { font-size: 18pt; margin-bottom: 5mm;}
-  .printable-form-container h2 { font-size: 12pt; margin-bottom: 3mm;}
-  .printable-form-container section, .printable-form-container footer {
-    width: 100%;
   }
 }

@@ -259,15 +259,15 @@ export default function SevkiyatPage() {
     const { cupShipments, addCupShipment, reviewCupShipment, deleteCupShipment, hasPermission, dataLoaded, fetchCupShipments } = useStore()
     const { toast } = useToast()
     
-    const tablePrintRef = React.useRef(null);
+    const tablePrintRef = React.useRef<HTMLDivElement>(null);
     const handlePrintTable = useReactToPrint({
         content: () => tablePrintRef.current,
-        pageStyle: `@page { size: landscape; }`,
     });
     
     const [shipmentToPrint, setShipmentToPrint] = React.useState<CupShipment | null>(null);
     const [printType, setPrintType] = React.useState<PrintType | null>(null);
     const individualPrintRef = React.useRef<HTMLDivElement>(null);
+    
     const handlePrintIndividual = useReactToPrint({
         content: () => individualPrintRef.current,
         onAfterPrint: () => {
@@ -749,7 +749,7 @@ export default function SevkiyatPage() {
                 </Card>
             </div>
             
-            <div className="hidden">
+            <div className="hidden print:block">
               <PrintableTable ref={tablePrintRef} data={filteredShipments} />
               <PrintTicket ref={individualPrintRef} shipment={shipmentToPrint} printType={printType} />
             </div>

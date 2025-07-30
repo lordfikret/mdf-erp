@@ -113,7 +113,7 @@ const PrintableTable = React.forwardRef<HTMLDivElement, {
     columnVisibility: Record<string, boolean>,
     machinesByName: Map<string, Machine>
 }>(({ columns, data, columnVisibility, machinesByName }, ref) => (
-    <div ref={ref} className="printable-table-container">
+    <div ref={ref} className="printable-area">
         <Table>
             <TableHeader>
                 <TableRow>
@@ -230,10 +230,9 @@ export default function DetailedReportsPage() {
   const canManageEntries = hasPermission('manage_production_entries');
 
    // Print state
-  const printComponentRef = React.useRef(null);
+  const printComponentRef = React.useRef<HTMLDivElement>(null);
   const handlePrint = useReactToPrint({
       content: () => printComponentRef.current,
-      pageStyle: `@page { size: landscape; }`,
   });
   
   // Initial data fetch
@@ -1085,7 +1084,7 @@ export default function DetailedReportsPage() {
         </Card>
       </div>
 
-       <div className="hidden">
+       <div className="hidden print:block">
         <PrintableTable 
             ref={printComponentRef} 
             columns={columns} 
