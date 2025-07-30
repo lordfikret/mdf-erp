@@ -64,6 +64,7 @@ import * as XLSX from "xlsx"
 import { format } from "date-fns"
 import { runMoldUsageAnalysis } from "./actions"
 import { type MoldAnalysisOutput } from "@/ai/flows/analyze-mold-usage-flow"
+import { usePrintTrigger } from "@/hooks/use-print-trigger"
 
 const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, machines: Machine[], onSave: (data: any) => Promise<void>, onCancel: () => void }) => {
     const { toast } = useToast();
@@ -240,16 +241,14 @@ const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, 
 
 const PrintDialog = ({ log, open, onOpenChange }: { log: MoldLog | null, open: boolean, onOpenChange: (open: boolean) => void }) => {
 
-    const handlePrint = () => {
-        window.print();
-    }
+    const { handlePrint } = usePrintTrigger();
 
     if (!log) return null;
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-2xl printable">
-                <DialogHeader className="non-printable">
+                <DialogHeader>
                     <DialogTitle>Form Önizleme</DialogTitle>
                     <DialogDescription>Aşağıdaki form yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
                 </DialogHeader>
@@ -305,7 +304,7 @@ const PrintDialog = ({ log, open, onOpenChange }: { log: MoldLog | null, open: b
                         Bu form Medef Defence ERP sistemi tarafından oluşturulmuştur.
                     </footer>
                 </div>
-                <DialogFooter className="non-printable">
+                <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
                     <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" /> Yazdır</Button>
                 </DialogFooter>
@@ -469,7 +468,7 @@ export default function KalipZimbaTakipPage() {
     }
 
   return (
-    <div className="non-printable">
+    <div>
         <div className="flex flex-col gap-8">
             <div className="flex items-center justify-between">
                  <div>
@@ -696,3 +695,5 @@ export default function KalipZimbaTakipPage() {
     </div>
   )
 }
+
+    

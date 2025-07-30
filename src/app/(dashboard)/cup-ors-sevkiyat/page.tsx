@@ -7,6 +7,7 @@ import { format } from "date-fns"
 import { tr } from "date-fns/locale"
 import { DateRange } from "react-day-picker"
 import * as XLSX from "xlsx"
+import { usePrintTrigger } from "@/hooks/use-print-trigger"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -129,9 +130,7 @@ const productOptions = [
 
 const PrintDialog = ({ shipment, type, open, onOpenChange }: { shipment: CupShipment | null, type: PrintType | null, open: boolean, onOpenChange: (open: boolean) => void }) => {
     
-    const handlePrint = () => {
-        window.print();
-    };
+    const { handlePrint } = usePrintTrigger();
 
     if (!shipment || !type) return null;
 
@@ -158,7 +157,7 @@ const PrintDialog = ({ shipment, type, open, onOpenChange }: { shipment: CupShip
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-md printable">
-                <DialogHeader className="non-printable">
+                <DialogHeader>
                     <DialogTitle>Etiket Önizleme</DialogTitle>
                     <DialogDescription>Aşağıdaki etiket yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
                 </DialogHeader>
@@ -212,7 +211,7 @@ const PrintDialog = ({ shipment, type, open, onOpenChange }: { shipment: CupShip
                         )}
                     </div>
                 </div>
-                <DialogFooter className="non-printable">
+                <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
                     <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" /> Yazdır</Button>
                 </DialogFooter>
@@ -402,7 +401,7 @@ export default function SevkiyatPage() {
     }
 
     return (
-        <div className="non-printable">
+        <div>
             <div className="flex flex-col gap-8">
                 <div className="flex items-center justify-between">
                     <div>
@@ -743,3 +742,5 @@ export default function SevkiyatPage() {
         </div>
     )
 }
+
+    
