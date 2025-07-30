@@ -87,88 +87,34 @@
 }
 
 @media print {
-  body, html {
-    background: white !important;
-    color: black !important;
-    font-size: 10pt;
-    -webkit-print-color-adjust: exact; 
-    print-color-adjust: exact;
-  }
-
-  .non-printable, 
-  .non-printable * {
-    display: none !important;
-    visibility: hidden !important;
+  body.printing * {
+    visibility: hidden;
   }
   
-  .printable-dialog,
-  .printable-dialog * {
-    display: block !important;
-    visibility: visible !important;
+  body.printing .printable,
+  body.printing .printable * {
+    visibility: visible;
   }
 
-  .printable-dialog .printable-label {
-    display: block !important;
+  body.printing .printable {
     position: absolute;
     left: 0;
     top: 0;
     width: 100%;
-    background: white;
-    padding: 0;
-  }
-
-  .printable-table-container,
-  .printable-area {
-    display: none !important;
-  }
-
-  body > *:not(.printable-dialog) {
-      display: none !important;
-  }
-
-  @page {
-    margin: 1cm;
-    size: A4 portrait;
+    height: 100%;
   }
 
   .printable-label {
-    @page {
+     @page {
       size: 100mm 70mm;
       margin: 0;
     }
   }
 
-  /* Specific styles for printing the entire page content */
-  .printable-table-container, .printable-area {
-    display: block !important;
-    width: 100%;
-    position: static;
-  }
-
-  .printable-table-container .non-printable, 
-  .printable-area .non-printable {
-    display: none !important;
-  }
-
-  .printable-table-container table, 
-  .printable-area table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 8pt;
-  }
-  
-  .printable-table-container th, .printable-table-container td,
-  .printable-area th, .printable-area td {
-      border: 1px solid #ccc !important;
-      padding: 4px;
-  }
-
-  .printable-table-container thead {
-      display: table-header-group;
-  }
-
-   body > main.p-4.md\:p-8.flex-1 > div > div > .non-printable-table {
-    display: none !important;
+  .printable-form-container {
+    @page {
+      size: A4 portrait;
+      margin: 1cm;
+    }
   }
 }
-

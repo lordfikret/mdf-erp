@@ -127,48 +127,6 @@ const productOptions = [
   "Örs (5.56mm)",
 ];
 
-const PrintableTable = React.forwardRef<HTMLDivElement, { data: CupShipment[] }>(({ data }, ref) => (
-    <div ref={ref} className="printable-area">
-        <Table>
-            <TableHeader>
-                <TableRow>
-                    <TableHead>Ürün Adı</TableHead>
-                    <TableHead>Lot No.</TableHead>
-                    <TableHead>Şerit Lot No.</TableHead>
-                    <TableHead>Miktar (kg)</TableHead>
-                    <TableHead>Operatör</TableHead>
-                    <TableHead>Kayıt Tarihi</TableHead>
-                    <TableHead>Durum</TableHead>
-                    <TableHead>K.K. Onaycısı</TableHead>
-                    <TableHead>Onay Tarihi</TableHead>
-                    <TableHead>Kapsül Fab. Onaycısı</TableHead>
-                    <TableHead>Onay Tarihi</TableHead>
-                    <TableHead>Notlar</TableHead>
-                </TableRow>
-            </TableHeader>
-            <TableBody>
-                {data.map((shipment) => (
-                    <TableRow key={shipment.id}>
-                        <TableCell>{shipment.productName}</TableCell>
-                        <TableCell>{shipment.lotNumber}</TableCell>
-                        <TableCell>{shipment.stripLotNumber || '—'}</TableCell>
-                        <TableCell>{shipment.quantity.toLocaleString('tr-TR')}</TableCell>
-                        <TableCell>{shipment.operatorName}</TableCell>
-                        <TableCell>{new Date(shipment.submissionTimestamp).toLocaleString('tr-TR')}</TableCell>
-                        <TableCell>{shipment.status}</TableCell>
-                        <TableCell>{shipment.qcTechnicianName || '—'}</TableCell>
-                        <TableCell>{shipment.qcTimestamp ? new Date(shipment.qcTimestamp).toLocaleString('tr-TR') : '—'}</TableCell>
-                        <TableCell>{shipment.capsuleFactoryApproverName || '—'}</TableCell>
-                        <TableCell>{shipment.capsuleFactoryApprovalTimestamp ? new Date(shipment.capsuleFactoryApprovalTimestamp).toLocaleString('tr-TR') : '—'}</TableCell>
-                        <TableCell>{shipment.qcNotes || '—'}</TableCell>
-                    </TableRow>
-                ))}
-            </TableBody>
-        </Table>
-    </div>
-));
-PrintableTable.displayName = 'PrintableTable';
-
 const PrintDialog = ({ shipment, type, open, onOpenChange }: { shipment: CupShipment | null, type: PrintType | null, open: boolean, onOpenChange: (open: boolean) => void }) => {
     
     const handlePrint = () => {
@@ -199,7 +157,7 @@ const PrintDialog = ({ shipment, type, open, onOpenChange }: { shipment: CupShip
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-md printable-dialog">
+            <DialogContent className="sm:max-w-md printable">
                 <DialogHeader className="non-printable">
                     <DialogTitle>Etiket Önizleme</DialogTitle>
                     <DialogDescription>Aşağıdaki etiket yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
@@ -267,8 +225,6 @@ const PrintDialog = ({ shipment, type, open, onOpenChange }: { shipment: CupShip
 export default function SevkiyatPage() {
     const { cupShipments, addCupShipment, reviewCupShipment, deleteCupShipment, hasPermission, dataLoaded, fetchCupShipments } = useStore()
     const { toast } = useToast()
-    
-    const tablePrintRef = React.useRef<HTMLDivElement>(null);
     
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
     const [shipmentToPrint, setShipmentToPrint] = React.useState<CupShipment | null>(null);
@@ -446,7 +402,7 @@ export default function SevkiyatPage() {
     }
 
     return (
-        <>
+        <div className="non-printable">
             <div className="flex flex-col gap-8">
                 <div className="flex items-center justify-between">
                     <div>
@@ -593,20 +549,13 @@ export default function SevkiyatPage() {
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
-                        <div className="flex items-center justify-end gap-2 py-4 non-printable">
-                            <Button onClick={() => window.print()} variant="outline" disabled={filteredShipments.length === 0}>
-                                <Printer className="mr-2 h-4 w-4" />
-                                Yazdır
-                            </Button>
+                        <div className="flex items-center justify-end gap-2 py-4">
                             <Button onClick={handleExport} variant="outline" disabled={filteredShipments.length === 0}>
                                 <Download className="mr-2 h-4 w-4" />
                                 Excel'e Aktar
                             </Button>
                         </div>
-                        <div className="printable-table-container">
-                            <PrintableTable ref={tablePrintRef} data={filteredShipments} />
-                        </div>
-                        <Table className="non-printable-table">
+                        <Table>
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>Ürün Adı</TableHead>
@@ -791,6 +740,6 @@ export default function SevkiyatPage() {
                   </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>
-        </>
+        </div>
     )
 }

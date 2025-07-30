@@ -248,7 +248,7 @@ const PrintDialog = ({ log, open, onOpenChange }: { log: MoldLog | null, open: b
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-2xl printable-dialog-content">
+            <DialogContent className="sm:max-w-2xl printable">
                 <DialogHeader className="non-printable">
                     <DialogTitle>Form Önizleme</DialogTitle>
                     <DialogDescription>Aşağıdaki form yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
@@ -469,7 +469,7 @@ export default function KalipZimbaTakipPage() {
     }
 
   return (
-    <>
+    <div className="non-printable">
         <div className="flex flex-col gap-8">
             <div className="flex items-center justify-between">
                  <div>
@@ -493,7 +493,7 @@ export default function KalipZimbaTakipPage() {
                     <CardDescription>Girilen tüm kalıp ve zımba kayıtları.</CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <div className="flex items-center justify-between py-4 non-printable">
+                    <div className="flex items-center justify-between py-4">
                         <Input
                             placeholder="Kayıtlarda ara..."
                             value={searchTerm}
@@ -501,9 +501,6 @@ export default function KalipZimbaTakipPage() {
                             className="max-w-sm"
                         />
                         <div className="flex gap-2">
-                            <Button onClick={() => window.print()} variant="outline" disabled={filteredLogs.length === 0}>
-                                <Printer className="mr-2 h-4 w-4" /> Yazdır
-                            </Button>
                             <Button onClick={handleExport} variant="outline" disabled={filteredLogs.length === 0}>
                                 <Download className="mr-2 h-4 w-4" /> Excel'e Aktar
                             </Button>
@@ -696,6 +693,6 @@ export default function KalipZimbaTakipPage() {
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>
-    </>
+    </div>
   )
 }
