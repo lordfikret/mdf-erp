@@ -346,6 +346,9 @@ const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, 
     )
 }
 
+// A mutable ref to hold the log to be printed. This avoids state/timing issues.
+let logToPrint: MoldLog | null = null;
+
 export default function KalipZimbaTakipPage() {
     const { 
         moldLogs, 
@@ -364,22 +367,21 @@ export default function KalipZimbaTakipPage() {
     const { toast } = useToast()
 
     const tablePrintRef = React.useRef<HTMLDivElement>(null);
+    const individualPrintRef = React.useRef<HTMLDivElement>(null);
+
     const handlePrintTable = useReactToPrint({
         content: () => tablePrintRef.current,
     });
     
-    const [logToPrint, setLogToPrint] = React.useState<MoldLog | null>(null);
-    const individualPrintRef = React.useRef<HTMLDivElement>(null);
     const handlePrintIndividual = useReactToPrint({
         content: () => individualPrintRef.current,
-        onAfterPrint: () => setLogToPrint(null),
+        onAfterPrint: () => { logToPrint = null; },
     });
 
-    React.useEffect(() => {
-        if (logToPrint && individualPrintRef.current) {
-            handlePrintIndividual();
-        }
-    }, [logToPrint, handlePrintIndividual]);
+    const triggerIndividualPrint = (log: MoldLog) => {
+        logToPrint = log;
+        handlePrintIndividual();
+    }
 
 
     // Dialog States
@@ -639,7 +641,7 @@ export default function KalipZimbaTakipPage() {
                                             <DropdownMenuContent align="end">
                                                 <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
                                                 <DropdownMenuItem onSelect={() => handleOpenDialog(log)}>Düzenle</DropdownMenuItem>
-                                                <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setLogToPrint(log); }}>
+                                                <DropdownMenuItem onSelect={() => triggerIndividualPrint(log)}>
                                                     <Printer className="mr-2 h-4 w-4" /> Yazdır
                                                 </DropdownMenuItem>
                                                 <DropdownMenuItem className="text-destructive focus:text-destructive-foreground" onSelect={() => handleDeleteClick(log.id)}>
@@ -722,9 +724,11 @@ export default function KalipZimbaTakipPage() {
         </Dialog>
 
 
-        <div className="hidden print:block">
-            <PrintableTable ref={tablePrintRef} data={filteredLogs} />
-            <PrintableForm ref={individualPrintRef} log={logToPrint} />
+        <div className="hidden">
+            <div className="print:block">
+                <PrintableTable ref={tablePrintRef} data={filteredLogs} />
+                <PrintableForm ref={individualPrintRef} log={logToPrint} />
+            </div>
         </div>
 
         <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
@@ -744,3 +748,5 @@ export default function KalipZimbaTakipPage() {
     </>
   )
 }
+
+    
