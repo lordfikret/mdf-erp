@@ -100,10 +100,14 @@
     display: none !important;
     visibility: hidden !important;
   }
+  
+  .printable-dialog,
+  .printable-dialog * {
+    display: block !important;
+    visibility: visible !important;
+  }
 
-  .printable-area,
-  .printable-form-container,
-  .printable-label {
+  .printable-dialog .printable-label {
     display: block !important;
     position: absolute;
     left: 0;
@@ -113,54 +117,20 @@
     padding: 0;
   }
 
-  .printable-area table, 
-  .printable-form-container table, 
-  .printable-label table {
-    font-size: 8pt;
-    width: 100%;
-    border-collapse: collapse;
+  .printable-table-container,
+  .printable-area {
+    display: none !important;
   }
 
-  .printable-area th, .printable-area td,
-  .printable-form-container th, .printable-form-container td,
-  .printable-label th, .printable-label td {
-    border: 1px solid #ccc !important;
-    padding: 4px;
-  }
-  
-  .printable-area thead {
-    display: table-header-group;
-  }
-
-  .printable-area th {
-    background-color: #f2f2f2 !important;
+  body > *:not(.printable-dialog) {
+      display: none !important;
   }
 
   @page {
     margin: 1cm;
-    size: A4;
+    size: A4 portrait;
   }
 
-  @page :left {
-    margin-left: 2cm;
-  }
-
-  @page :right {
-    margin-right: 2cm;
-  }
-  
-  .printable-table-container {
-     @page {
-      size: landscape;
-    }
-  }
-
-  .printable-form-container {
-    @page {
-      size: A4 portrait;
-    }
-  }
-  
   .printable-label {
     @page {
       size: 100mm 70mm;
@@ -168,8 +138,37 @@
     }
   }
 
-  /* Ensure Dialog content is not shown, only the printable version */
-  .radix-dialog-content {
-      display: none !important;
+  /* Specific styles for printing the entire page content */
+  .printable-table-container, .printable-area {
+    display: block !important;
+    width: 100%;
+    position: static;
+  }
+
+  .printable-table-container .non-printable, 
+  .printable-area .non-printable {
+    display: none !important;
+  }
+
+  .printable-table-container table, 
+  .printable-area table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 8pt;
+  }
+  
+  .printable-table-container th, .printable-table-container td,
+  .printable-area th, .printable-area td {
+      border: 1px solid #ccc !important;
+      padding: 4px;
+  }
+
+  .printable-table-container thead {
+      display: table-header-group;
+  }
+
+   body > main.p-4.md\:p-8.flex-1 > div > div > .non-printable-table {
+    display: none !important;
   }
 }
+

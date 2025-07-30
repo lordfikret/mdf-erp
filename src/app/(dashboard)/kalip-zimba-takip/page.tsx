@@ -60,57 +60,10 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { useToast } from "@/hooks/use-toast"
-import { useReactToPrint } from 'react-to-print';
 import * as XLSX from "xlsx"
 import { format } from "date-fns"
 import { runMoldUsageAnalysis } from "./actions"
 import { type MoldAnalysisOutput } from "@/ai/flows/analyze-mold-usage-flow"
-
-const PrintableTable = React.forwardRef<HTMLDivElement, { data: MoldLog[] }>(({ data }, ref) => (
-    <div ref={ref} className="printable-area">
-        <Table>
-            <TableHeader>
-                <TableRow>
-                    <TableHead>Makine</TableHead>
-                    <TableHead>İstasyon</TableHead>
-                    <TableHead>Parça Adı</TableHead>
-                    <TableHead>Parça No</TableHead>
-                    <TableHead>Takma Döngü</TableHead>
-                    <TableHead>Takma İmza</TableHead>
-                    <TableHead>Hurda Döngü</TableHead>
-                    <TableHead>Hurda İmza</TableHead>
-                    <TableHead>Sökme Döngü</TableHead>
-                    <TableHead>Sökme İmza</TableHead>
-                    <TableHead>Sökme Nedeni</TableHead>
-                    <TableHead>Toplam Adet</TableHead>
-                    <TableHead>Giren Kişi</TableHead>
-                    <TableHead>Giriş Tarihi</TableHead>
-                </TableRow>
-            </TableHeader>
-            <TableBody>
-                {data.map((log) => (
-                    <TableRow key={log.id}>
-                        <TableCell>{log.machineName}</TableCell>
-                        <TableCell>{log.station}</TableCell>
-                        <TableCell>{log.partName}</TableCell>
-                        <TableCell>{log.partNumber}</TableCell>
-                        <TableCell>{log.installCycle}</TableCell>
-                        <TableCell>{log.installSignature ? `${log.installSignature.userName} (${new Date(log.installSignature.timestamp).toLocaleDateString('tr-TR')})` : '—'}</TableCell>
-                        <TableCell>{log.scrapCycle || '—'}</TableCell>
-                        <TableCell>{log.scrapSignature ? `${log.scrapSignature.userName} (${new Date(log.scrapSignature.timestamp).toLocaleDateString('tr-TR')})` : '—'}</TableCell>
-                        <TableCell>{log.removalCycle || '—'}</TableCell>
-                        <TableCell>{log.removalSignature ? `${log.removalSignature.userName} (${new Date(log.removalSignature.timestamp).toLocaleDateString('tr-TR')})` : '—'}</TableCell>
-                        <TableCell>{log.removalReason || '—'}</TableCell>
-                        <TableCell>{log.totalProductionCount}</TableCell>
-                        <TableCell>{log.creatorName}</TableCell>
-                        <TableCell>{new Date(log.createdAt).toLocaleString('tr-TR')}</TableCell>
-                    </TableRow>
-                ))}
-            </TableBody>
-        </Table>
-    </div>
-));
-PrintableTable.displayName = 'PrintableTable';
 
 const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, machines: Machine[], onSave: (data: any) => Promise<void>, onCancel: () => void }) => {
     const { toast } = useToast();
@@ -286,7 +239,7 @@ const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, 
 }
 
 const PrintDialog = ({ log, open, onOpenChange }: { log: MoldLog | null, open: boolean, onOpenChange: (open: boolean) => void }) => {
-    const printRef = React.useRef<HTMLDivElement>(null);
+
     const handlePrint = () => {
         window.print();
     }
@@ -295,12 +248,12 @@ const PrintDialog = ({ log, open, onOpenChange }: { log: MoldLog | null, open: b
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-2xl">
-                <DialogHeader>
+            <DialogContent className="sm:max-w-2xl printable-dialog-content">
+                <DialogHeader className="non-printable">
                     <DialogTitle>Form Önizleme</DialogTitle>
                     <DialogDescription>Aşağıdaki form yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
                 </DialogHeader>
-                 <div ref={printRef} className="printable-form-container bg-white text-black p-4">
+                 <div className="printable-area bg-white text-black p-4">
                     <header className="text-center mb-8 border-b-2 border-black pb-4">
                         <h1 className="text-3xl font-bold">KALIP / ZIMBA TAKİP FORMU</h1>
                     </header>
@@ -379,11 +332,6 @@ export default function KalipZimbaTakipPage() {
     const [searchTerm, setSearchTerm] = React.useState("");
     const { toast } = useToast()
 
-    const tablePrintRef = React.useRef<HTMLDivElement>(null);
-    const handlePrintTable = useReactToPrint({
-        content: () => tablePrintRef.current,
-    });
-    
     // Dialog States
     const [isDialogOpen, setDialogOpen] = React.useState(false);
     const [editingLog, setEditingLog] = React.useState<MoldLog | null>(null);
@@ -394,8 +342,8 @@ export default function KalipZimbaTakipPage() {
     const [analysisResult, setAnalysisResult] = React.useState<MoldAnalysisOutput | null>(null);
     
     // Print Dialog State
-    const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
     const [logToPrint, setLogToPrint] = React.useState<MoldLog | null>(null);
+    const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
 
 
     const canManage = hasPermission('manage_mold_logs');
@@ -553,7 +501,7 @@ export default function KalipZimbaTakipPage() {
                             className="max-w-sm"
                         />
                         <div className="flex gap-2">
-                            <Button onClick={handlePrintTable} variant="outline" disabled={filteredLogs.length === 0}>
+                            <Button onClick={() => window.print()} variant="outline" disabled={filteredLogs.length === 0}>
                                 <Printer className="mr-2 h-4 w-4" /> Yazdır
                             </Button>
                             <Button onClick={handleExport} variant="outline" disabled={filteredLogs.length === 0}>
@@ -732,13 +680,6 @@ export default function KalipZimbaTakipPage() {
             </DialogContent>
         </Dialog>
 
-
-        <div className="hidden">
-            <div className="print:block">
-                <PrintableTable ref={tablePrintRef} data={filteredLogs} />
-            </div>
-        </div>
-        
         <PrintDialog log={logToPrint} open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen} />
 
         <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>

@@ -11,8 +11,6 @@ import { useToast } from "@/hooks/use-toast"
 import { runProductionAnalysis } from "./actions"
 import { type ProductionAnalysisOutput } from "@/ai/flows/analyze-production-flow"
 import * as XLSX from "xlsx"
-import { useReactToPrint } from 'react-to-print';
-
 
 import {
   Card,
@@ -107,64 +105,62 @@ const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefin
     }
 }
 
-const PrintableTable = React.forwardRef<HTMLDivElement, {
+const PrintableTable = React.forwardRef<HTMLTableElement, {
     columns: { id: string; header: string }[],
     data: DetailedReportRow[],
     columnVisibility: Record<string, boolean>,
     machinesByName: Map<string, Machine>
 }>(({ columns, data, columnVisibility, machinesByName }, ref) => (
-    <div ref={ref} className="printable-area">
-        <Table>
-            <TableHeader>
-                <TableRow>
+    <Table ref={ref}>
+        <TableHeader>
+            <TableRow>
+                {columns.map(column => {
+                    if (columnVisibility[column.id] === false || column.id === 'actions') return null;
+                    return <TableHead key={column.id}>{column.header}</TableHead>
+                })}
+            </TableRow>
+        </TableHeader>
+        <TableBody>
+            {data.map((row) => (
+                <TableRow key={row.id}>
                     {columns.map(column => {
-                        if (columnVisibility[column.id] === false || column.id === 'actions') return null;
-                        return <TableHead key={column.id}>{column.header}</TableHead>
+                         if (columnVisibility[column.id] === false || column.id === 'actions') return null;
+                        
+                        let cellContent: any;
+                        
+                        if (column.id === 'kurtarilan') {
+                            const machine = machinesByName.get(row.machine);
+                            const salvagedValue = machine?.metricDefinitions
+                                .filter(def => def.role === 'salvage')
+                                .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
+                            cellContent = salvagedValue || 0;
+                        } else {
+                          const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency', 'workOrderCustomId'];
+                          if (baseFields.includes(column.id)) {
+                              cellContent = (row as any)[column.id];
+                          } else {
+                              cellContent = row.metrics[column.id] ?? '';
+                          }
+                        }
+
+                        if (column.id === 'efficiency') {
+                            cellContent = `${Number(cellContent).toFixed(1)}%`;
+                        } else if (typeof cellContent === 'number') {
+                            cellContent = cellContent.toLocaleString('tr-TR');
+                        }
+                        
+                        if (column.id === 'workOrderCustomId') {
+                            cellContent = `${row.workOrderCustomId || '—'} ${row.workOrderMarkalama ? `(${row.workOrderMarkalama})` : ''}`
+                        } else {
+                            cellContent = cellContent || '—';
+                        }
+                        
+                        return <TableCell key={column.id}>{cellContent}</TableCell>;
                     })}
                 </TableRow>
-            </TableHeader>
-            <TableBody>
-                {data.map((row) => (
-                    <TableRow key={row.id}>
-                        {columns.map(column => {
-                             if (columnVisibility[column.id] === false || column.id === 'actions') return null;
-                            
-                            let cellContent: any;
-                            
-                            if (column.id === 'kurtarilan') {
-                                const machine = machinesByName.get(row.machine);
-                                const salvagedValue = machine?.metricDefinitions
-                                    .filter(def => def.role === 'salvage')
-                                    .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
-                                cellContent = salvagedValue || 0;
-                            } else {
-                              const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency', 'workOrderCustomId'];
-                              if (baseFields.includes(column.id)) {
-                                  cellContent = (row as any)[column.id];
-                              } else {
-                                  cellContent = row.metrics[column.id] ?? '';
-                              }
-                            }
-
-                            if (column.id === 'efficiency') {
-                                cellContent = `${Number(cellContent).toFixed(1)}%`;
-                            } else if (typeof cellContent === 'number') {
-                                cellContent = cellContent.toLocaleString('tr-TR');
-                            }
-                            
-                            if (column.id === 'workOrderCustomId') {
-                                cellContent = `${row.workOrderCustomId || '—'} ${row.workOrderMarkalama ? `(${row.workOrderMarkalama})` : ''}`
-                            } else {
-                                cellContent = cellContent || '—';
-                            }
-                            
-                            return <TableCell key={column.id}>{cellContent}</TableCell>;
-                        })}
-                    </TableRow>
-                ))}
-            </TableBody>
-        </Table>
-    </div>
+            ))}
+        </TableBody>
+    </Table>
 ));
 PrintableTable.displayName = 'PrintableTable';
 
@@ -228,12 +224,6 @@ export default function DetailedReportsPage() {
   const [entryToDelete, setEntryToDelete] = React.useState<string | null>(null);
   
   const canManageEntries = hasPermission('manage_production_entries');
-
-   // Print state
-  const printComponentRef = React.useRef<HTMLDivElement>(null);
-  const handlePrint = useReactToPrint({
-      content: () => printComponentRef.current,
-  });
   
   // Initial data fetch
   React.useEffect(() => {
@@ -906,7 +896,7 @@ export default function DetailedReportsPage() {
                       onChange={(event) => setColumnFilters([{ id: 'global', value: event.target.value }])}
                       className="max-w-sm"
                   />
-                   <Button onClick={handlePrint} variant="outline" className="ml-4" disabled={isFetchingProductionEntries || sortedData.length === 0}>
+                   <Button onClick={() => window.print()} variant="outline" className="ml-4" disabled={isFetchingProductionEntries || sortedData.length === 0}>
                         <Printer className="mr-2 h-4 w-4" />
                         Yazdır
                     </Button>
@@ -939,7 +929,7 @@ export default function DetailedReportsPage() {
                       </DropdownMenuContent>
                   </DropdownMenu>
               </div>
-            <div className="rounded-md border">
+            <div className="rounded-md border printable-area">
               <Table>
                   <TableHeader>
                       <TableRow>
@@ -1083,16 +1073,6 @@ export default function DetailedReportsPage() {
           </CardContent>
         </Card>
       </div>
-
-       <div className="hidden print:block">
-        <PrintableTable 
-            ref={printComponentRef} 
-            columns={columns} 
-            data={sortedData} 
-            columnVisibility={columnVisibility}
-            machinesByName={machinesByName}
-        />
-       </div>
 
       <Dialog open={isAnalysisDialogOpen} onOpenChange={setAnalysisDialogOpen}>
         <DialogContent className="sm:max-w-2xl">

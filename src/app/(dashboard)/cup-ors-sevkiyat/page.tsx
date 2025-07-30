@@ -7,7 +7,6 @@ import { format } from "date-fns"
 import { tr } from "date-fns/locale"
 import { DateRange } from "react-day-picker"
 import * as XLSX from "xlsx"
-import { useReactToPrint } from 'react-to-print';
 
 import { Button } from "@/components/ui/button"
 import {
@@ -171,8 +170,7 @@ const PrintableTable = React.forwardRef<HTMLDivElement, { data: CupShipment[] }>
 PrintableTable.displayName = 'PrintableTable';
 
 const PrintDialog = ({ shipment, type, open, onOpenChange }: { shipment: CupShipment | null, type: PrintType | null, open: boolean, onOpenChange: (open: boolean) => void }) => {
-    const printRef = React.useRef<HTMLDivElement>(null);
-
+    
     const handlePrint = () => {
         window.print();
     };
@@ -201,12 +199,12 @@ const PrintDialog = ({ shipment, type, open, onOpenChange }: { shipment: CupShip
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-md">
-                <DialogHeader>
+            <DialogContent className="sm:max-w-md printable-dialog">
+                <DialogHeader className="non-printable">
                     <DialogTitle>Etiket Önizleme</DialogTitle>
                     <DialogDescription>Aşağıdaki etiket yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
                 </DialogHeader>
-                <div ref={printRef} className="printable-label bg-white text-black p-4 border rounded-md font-sans">
+                <div className="printable-label bg-white text-black p-4 border rounded-md font-sans">
                      <div className="space-y-1 text-sm">
                         <div className="flex justify-between border-b pb-1">
                             <span className="font-bold">Ürün Adı:</span>
@@ -271,9 +269,6 @@ export default function SevkiyatPage() {
     const { toast } = useToast()
     
     const tablePrintRef = React.useRef<HTMLDivElement>(null);
-    const handlePrintTable = useReactToPrint({
-        content: () => tablePrintRef.current,
-    });
     
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
     const [shipmentToPrint, setShipmentToPrint] = React.useState<CupShipment | null>(null);
@@ -599,7 +594,7 @@ export default function SevkiyatPage() {
                     </CardHeader>
                     <CardContent>
                         <div className="flex items-center justify-end gap-2 py-4 non-printable">
-                            <Button onClick={handlePrintTable} variant="outline" disabled={filteredShipments.length === 0}>
+                            <Button onClick={() => window.print()} variant="outline" disabled={filteredShipments.length === 0}>
                                 <Printer className="mr-2 h-4 w-4" />
                                 Yazdır
                             </Button>
@@ -608,7 +603,10 @@ export default function SevkiyatPage() {
                                 Excel'e Aktar
                             </Button>
                         </div>
-                        <Table>
+                        <div className="printable-table-container">
+                            <PrintableTable ref={tablePrintRef} data={filteredShipments} />
+                        </div>
+                        <Table className="non-printable-table">
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>Ürün Adı</TableHead>
@@ -746,10 +744,6 @@ export default function SevkiyatPage() {
                 </Card>
             </div>
             
-            <div className="hidden">
-              <PrintableTable ref={tablePrintRef} data={filteredShipments} />
-            </div>
-            
             <PrintDialog shipment={shipmentToPrint} type={printTypeToPrint} open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen} />
 
             <Dialog open={isReviewDialogOpen} onOpenChange={setReviewDialogOpen}>
@@ -800,3 +794,4 @@ export default function SevkiyatPage() {
         </>
     )
 }
+
