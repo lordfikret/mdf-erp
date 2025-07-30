@@ -83,6 +83,10 @@ const isSameDay = (dateString: string | null, otherDate: Date) => {
 
 type PrintType = 'operator' | 'qc' | 'factory';
 
+let shipmentToPrint: CupShipment | null = null;
+let printTypeToPrint: PrintType | null = null;
+
+
 const CheckIcon = () => (
     <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
         <polyline points="20 6 9 17 4 12" />
@@ -121,61 +125,61 @@ const ApprovalBox = ({ title, approverName, timestamp, notes, status }: { title:
     );
 }
 
-const PrintTicket = React.forwardRef<HTMLDivElement, { shipment: CupShipment | null, printType: PrintType | null }>(({ shipment, printType }, ref) => {
-    if (!shipment || !printType) {
+const PrintTicket = React.forwardRef<HTMLDivElement>((props, ref) => {
+    if (!shipmentToPrint || !printTypeToPrint) {
         return null;
     }
     
-    const showQcApproval = printType === 'qc' || printType === 'factory';
-    const showFactoryApproval = printType === 'factory';
+    const showQcApproval = printTypeToPrint === 'qc' || printTypeToPrint === 'factory';
+    const showFactoryApproval = printTypeToPrint === 'factory';
     
     // Determine the status of QC approval
     let qcStatus: 'approved' | 'rejected' | null = null;
-    if (shipment.status === 'Kapsül Fabrikası Onayı Bekliyor' || shipment.status === 'Onaylandı') {
+    if (shipmentToPrint.status === 'Kapsül Fabrikası Onayı Bekliyor' || shipmentToPrint.status === 'Onaylandı') {
         qcStatus = 'approved';
-    } else if (shipment.status === 'Reddedildi' || shipment.status === 'Şartlı Kabul Bekliyor') {
+    } else if (shipmentToPrint.status === 'Reddedildi' || shipmentToPrint.status === 'Şartlı Kabul Bekliyor') {
         qcStatus = 'rejected';
     }
     
     // Determine the status of Factory/Final approval
     let factoryStatus: 'approved' | 'rejected' | null = null;
-    if (shipment.status === 'Onaylandı') {
+    if (shipmentToPrint.status === 'Onaylandı') {
         factoryStatus = 'approved';
-    } else if (shipment.status === 'Reddedildi') {
+    } else if (shipmentToPrint.status === 'Reddedildi') {
         factoryStatus = 'rejected';
     }
     
-    const qcNotesOnly = shipment.qcNotes?.split('\n\n')[0];
-    const otherNotes = shipment.qcNotes?.substring(qcNotesOnly?.length || 0).trim();
+    const qcNotesOnly = shipmentToPrint.qcNotes?.split('\n\n')[0];
+    const otherNotes = shipmentToPrint.qcNotes?.substring(qcNotesOnly?.length || 0).trim();
 
     return (
         <div ref={ref} className="printable-label font-sans text-black bg-white">
             <div className="space-y-1 text-sm">
                 <div className="flex justify-between border-b pb-1">
                     <span className="font-bold">Ürün Adı:</span>
-                    <span className="font-semibold">{shipment.productName}</span>
+                    <span className="font-semibold">{shipmentToPrint.productName}</span>
                 </div>
                  <div className="flex justify-between border-b pb-1">
                     <span className="font-bold">Lot No:</span>
-                    <span className="font-semibold">{shipment.lotNumber}</span>
+                    <span className="font-semibold">{shipmentToPrint.lotNumber}</span>
                 </div>
-                {shipment.stripLotNumber && (
+                {shipmentToPrint.stripLotNumber && (
                     <div className="flex justify-between border-b pb-1">
                         <span className="font-bold">Şerit Lot No:</span>
-                        <span className="font-semibold">{shipment.stripLotNumber}</span>
+                        <span className="font-semibold">{shipmentToPrint.stripLotNumber}</span>
                     </div>
                 )}
                  <div className="flex justify-between border-b pb-1">
                     <span className="font-bold">Miktar:</span>
-                    <span className="font-semibold">{shipment.quantity.toLocaleString('tr-TR')} kg</span>
+                    <span className="font-semibold">{shipmentToPrint.quantity.toLocaleString('tr-TR')} kg</span>
                 </div>
                  <div className="flex justify-between border-b pb-1">
                     <span className="font-bold">Operatör:</span>
-                    <span>{shipment.operatorName}</span>
+                    <span>{shipmentToPrint.operatorName}</span>
                 </div>
                  <div className="flex justify-between">
                     <span className="font-bold">Kayıt Tarihi:</span>
-                    <span>{new Date(shipment.submissionTimestamp).toLocaleString('tr-TR')}</span>
+                    <span>{new Date(shipmentToPrint.submissionTimestamp).toLocaleString('tr-TR')}</span>
                 </div>
             </div>
 
@@ -183,8 +187,8 @@ const PrintTicket = React.forwardRef<HTMLDivElement, { shipment: CupShipment | n
                 {showQcApproval && qcStatus && (
                      <ApprovalBox 
                         title="Kalite Kontrol" 
-                        approverName={shipment.qcTechnicianName} 
-                        timestamp={shipment.qcTimestamp} 
+                        approverName={shipmentToPrint.qcTechnicianName} 
+                        timestamp={shipmentToPrint.qcTimestamp} 
                         notes={qcNotesOnly || null}
                         status={qcStatus} 
                     />
@@ -192,8 +196,8 @@ const PrintTicket = React.forwardRef<HTMLDivElement, { shipment: CupShipment | n
                 {showFactoryApproval && factoryStatus && (
                     <ApprovalBox 
                         title="Kapsül Fabrikası / Yönetici" 
-                        approverName={shipment.capsuleFactoryApproverName} 
-                        timestamp={shipment.capsuleFactoryApprovalTimestamp}
+                        approverName={shipmentToPrint.capsuleFactoryApproverName} 
+                        timestamp={shipmentToPrint.capsuleFactoryApprovalTimestamp}
                         notes={otherNotes || null}
                         status={factoryStatus} 
                     />
@@ -260,33 +264,21 @@ export default function SevkiyatPage() {
     const { toast } = useToast()
     
     const tablePrintRef = React.useRef<HTMLDivElement>(null);
+    const individualPrintRef = React.useRef<HTMLDivElement>(null);
+    
     const handlePrintTable = useReactToPrint({
         content: () => tablePrintRef.current,
     });
     
-    const [shipmentToPrint, setShipmentToPrint] = React.useState<CupShipment | null>(null);
-    const [printType, setPrintType] = React.useState<PrintType | null>(null);
-    const individualPrintRef = React.useRef<HTMLDivElement>(null);
-    
     const handlePrintIndividual = useReactToPrint({
         content: () => individualPrintRef.current,
-        onAfterPrint: () => {
-            setShipmentToPrint(null);
-            setPrintType(null);
-        }
     });
 
-    React.useEffect(() => {
-        if (shipmentToPrint && printType) {
-            handlePrintIndividual();
-        }
-    }, [shipmentToPrint, printType, handlePrintIndividual]);
-
     const triggerIndividualPrint = (shipment: CupShipment, type: PrintType) => {
-        setShipmentToPrint(shipment);
-        setPrintType(type);
+        shipmentToPrint = shipment;
+        printTypeToPrint = type;
+        handlePrintIndividual();
     };
-
 
     React.useEffect(() => {
         fetchCupShipments();
@@ -749,9 +741,9 @@ export default function SevkiyatPage() {
                 </Card>
             </div>
             
-            <div className="hidden print:block">
+            <div className="hidden">
               <PrintableTable ref={tablePrintRef} data={filteredShipments} />
-              <PrintTicket ref={individualPrintRef} shipment={shipmentToPrint} printType={printType} />
+              <PrintTicket ref={individualPrintRef} />
             </div>
 
             <Dialog open={isReviewDialogOpen} onOpenChange={setReviewDialogOpen}>
@@ -802,3 +794,5 @@ export default function SevkiyatPage() {
         </>
     )
 }
+
+  

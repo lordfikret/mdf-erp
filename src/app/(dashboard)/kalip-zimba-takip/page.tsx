@@ -346,7 +346,6 @@ const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, 
     )
 }
 
-// A mutable ref to hold the log to be printed. This avoids state/timing issues.
 let logToPrint: MoldLog | null = null;
 
 export default function KalipZimbaTakipPage() {
@@ -375,7 +374,6 @@ export default function KalipZimbaTakipPage() {
     
     const handlePrintIndividual = useReactToPrint({
         content: () => individualPrintRef.current,
-        onAfterPrint: () => { logToPrint = null; },
     });
 
     const triggerIndividualPrint = (log: MoldLog) => {
@@ -749,4 +747,4 @@ export default function KalipZimbaTakipPage() {
   )
 }
 
-    
+  
