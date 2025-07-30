@@ -374,13 +374,12 @@ export default function KalipZimbaTakipPage() {
         content: () => individualPrintRef.current,
         onAfterPrint: () => setLogToPrint(null),
     });
-    
-    const triggerIndividualPrint = (log: MoldLog) => {
-        setLogToPrint(log);
-        setTimeout(() => {
+
+    React.useEffect(() => {
+        if (logToPrint && individualPrintRef.current) {
             handlePrintIndividual();
-        }, 0);
-    };
+        }
+    }, [logToPrint, handlePrintIndividual]);
 
 
     // Dialog States
@@ -640,7 +639,7 @@ export default function KalipZimbaTakipPage() {
                                             <DropdownMenuContent align="end">
                                                 <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
                                                 <DropdownMenuItem onSelect={() => handleOpenDialog(log)}>Düzenle</DropdownMenuItem>
-                                                <DropdownMenuItem onSelect={(e) => { e.preventDefault(); triggerIndividualPrint(log); }}>
+                                                <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setLogToPrint(log); }}>
                                                     <Printer className="mr-2 h-4 w-4" /> Yazdır
                                                 </DropdownMenuItem>
                                                 <DropdownMenuItem className="text-destructive focus:text-destructive-foreground" onSelect={() => handleDeleteClick(log.id)}>
