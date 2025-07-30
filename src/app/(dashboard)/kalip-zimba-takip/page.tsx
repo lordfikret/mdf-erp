@@ -60,11 +60,11 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { useToast } from "@/hooks/use-toast"
+import { useReactToPrint } from 'react-to-print';
 import * as XLSX from "xlsx"
 import { format } from "date-fns"
 import { runMoldUsageAnalysis } from "./actions"
 import { type MoldAnalysisOutput } from "@/ai/flows/analyze-mold-usage-flow"
-import { usePrintTrigger } from "@/hooks/use-print-trigger"
 
 const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, machines: Machine[], onSave: (data: any) => Promise<void>, onCancel: () => void }) => {
     const { toast } = useToast();
@@ -239,71 +239,75 @@ const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, 
     )
 }
 
-const PrintDialog = ({ log, open, onOpenChange }: { log: MoldLog | null, open: boolean, onOpenChange: (open: boolean) => void }) => {
-
-    const { handlePrint } = usePrintTrigger();
-
+const PrintableForm = React.forwardRef<HTMLDivElement, { log: MoldLog | null }>(({ log }, ref) => {
     if (!log) return null;
 
     return (
+        <div ref={ref} className="printable-form-container bg-white text-black p-4">
+            <header className="text-center mb-8 border-b-2 border-black pb-4">
+                <h1 className="text-3xl font-bold">KALIP / ZIMBA TAKİP FORMU</h1>
+            </header>
+
+            <section className="grid grid-cols-2 gap-x-8 gap-y-4 mb-6 border-b border-gray-300 pb-4 text-sm">
+                <div><strong className="w-32 inline-block">Makine Adı:</strong> {log.machineName}</div>
+                <div><strong className="w-32 inline-block">İstasyon:</strong> {log.station}</div>
+                <div><strong className="w-32 inline-block">Parça Adı/Kodu:</strong> {log.partName}</div>
+                <div><strong className="w-32 inline-block">Parça No:</strong> {log.partNumber}</div>
+                <div><strong className="w-32 inline-block">Durum:</strong> {log.status || 'Belirtilmedi'}</div>
+                <div><strong className="w-32 inline-block">Toplam Üretim:</strong> {log.totalProductionCount.toLocaleString('tr-TR')} adet</div>
+                <div><strong className="w-32 inline-block">Giren Kişi:</strong> {log.creatorName}</div>
+                <div><strong className="w-32 inline-block">Giriş Tarihi:</strong> {new Date(log.createdAt).toLocaleString('tr-TR')}</div>
+            </section>
+
+            <section className="grid grid-cols-3 gap-6 text-sm">
+                <div className="border p-4 rounded-md">
+                    <h2 className="font-bold text-lg text-center mb-4">TAKMA</h2>
+                    <div className="space-y-3">
+                        <div><strong>Tarih:</strong> {log.installDate || '—'}</div>
+                        <div><strong>Koç Döngüsü:</strong> {log.installCycle.toLocaleString('tr-TR')}</div>
+                        <div><strong>İmza:</strong> {log.installSignature ? `${log.installSignature.userName} (${new Date(log.installSignature.timestamp).toLocaleDateString('tr-TR')})` : 'İmzalanmadı'}</div>
+                    </div>
+                </div>
+                <div className="border p-4 rounded-md">
+                    <h2 className="font-bold text-lg text-center mb-4">HURDA</h2>
+                    <div className="space-y-3">
+                        <div><strong>Tarih:</strong> {log.scrapDate || '—'}</div>
+                        <div><strong>Koç Döngüsü:</strong> {log.scrapCycle ? log.scrapCycle.toLocaleString('tr-TR') : '—'}</div>
+                        <div><strong>İmza:</strong> {log.scrapSignature ? `${log.scrapSignature.userName} (${new Date(log.scrapSignature.timestamp).toLocaleDateString('tr-TR')})` : 'İmzalanmadı'}</div>
+                    </div>
+                </div>
+                <div className="border p-4 rounded-md">
+                    <h2 className="font-bold text-lg text-center mb-4">SÖKME</h2>
+                    <div className="space-y-3">
+                        <div><strong>Tarih:</strong> {log.removalDate || '—'}</div>
+                        <div><strong>Koç Döngüsü:</strong> {log.removalCycle ? log.removalCycle.toLocaleString('tr-TR') : '—'}</div>
+                        <div><strong>İmza:</strong> {log.removalSignature ? `${log.removalSignature.userName} (${new Date(log.removalSignature.timestamp).toLocaleDateString('tr-TR')})` : 'İmzalanmadı'}</div>
+                    </div>
+                </div>
+            </section>
+            
+            <section className="mt-6 text-sm">
+                <h2 className="font-bold text-lg mb-2">Sökme Nedeni</h2>
+                <p className="border p-4 rounded-md min-h-[60px] bg-gray-50">{log.removalReason || 'Girilmedi'}</p>
+            </section>
+
+            <footer className="mt-12 text-center text-xs text-gray-500">
+                Bu form Medef Defence ERP sistemi tarafından oluşturulmuştur.
+            </footer>
+        </div>
+    );
+});
+PrintableForm.displayName = 'PrintableForm';
+
+const PrintDialog = ({ log, open, onOpenChange, handlePrint }: { log: MoldLog | null, open: boolean, onOpenChange: (open: boolean) => void, handlePrint: () => void }) => {
+    return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-2xl printable">
+            <DialogContent className="sm:max-w-2xl">
                 <DialogHeader>
                     <DialogTitle>Form Önizleme</DialogTitle>
                     <DialogDescription>Aşağıdaki form yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
                 </DialogHeader>
-                 <div className="printable-area bg-white text-black p-4">
-                    <header className="text-center mb-8 border-b-2 border-black pb-4">
-                        <h1 className="text-3xl font-bold">KALIP / ZIMBA TAKİP FORMU</h1>
-                    </header>
-
-                    <section className="grid grid-cols-2 gap-x-8 gap-y-4 mb-6 border-b border-gray-300 pb-4 text-sm">
-                        <div><strong className="w-32 inline-block">Makine Adı:</strong> {log.machineName}</div>
-                        <div><strong className="w-32 inline-block">İstasyon:</strong> {log.station}</div>
-                        <div><strong className="w-32 inline-block">Parça Adı/Kodu:</strong> {log.partName}</div>
-                        <div><strong className="w-32 inline-block">Parça No:</strong> {log.partNumber}</div>
-                        <div><strong className="w-32 inline-block">Durum:</strong> {log.status || 'Belirtilmedi'}</div>
-                        <div><strong className="w-32 inline-block">Toplam Üretim:</strong> {log.totalProductionCount.toLocaleString('tr-TR')} adet</div>
-                        <div><strong className="w-32 inline-block">Giren Kişi:</strong> {log.creatorName}</div>
-                        <div><strong className="w-32 inline-block">Giriş Tarihi:</strong> {new Date(log.createdAt).toLocaleString('tr-TR')}</div>
-                    </section>
-
-                    <section className="grid grid-cols-3 gap-6 text-sm">
-                        <div className="border p-4 rounded-md">
-                            <h2 className="font-bold text-lg text-center mb-4">TAKMA</h2>
-                            <div className="space-y-3">
-                                <div><strong>Tarih:</strong> {log.installDate || '—'}</div>
-                                <div><strong>Koç Döngüsü:</strong> {log.installCycle.toLocaleString('tr-TR')}</div>
-                                <div><strong>İmza:</strong> {log.installSignature ? `${log.installSignature.userName} (${new Date(log.installSignature.timestamp).toLocaleDateString('tr-TR')})` : 'İmzalanmadı'}</div>
-                            </div>
-                        </div>
-                        <div className="border p-4 rounded-md">
-                            <h2 className="font-bold text-lg text-center mb-4">HURDA</h2>
-                            <div className="space-y-3">
-                                <div><strong>Tarih:</strong> {log.scrapDate || '—'}</div>
-                                <div><strong>Koç Döngüsü:</strong> {log.scrapCycle ? log.scrapCycle.toLocaleString('tr-TR') : '—'}</div>
-                                <div><strong>İmza:</strong> {log.scrapSignature ? `${log.scrapSignature.userName} (${new Date(log.scrapSignature.timestamp).toLocaleDateString('tr-TR')})` : 'İmzalanmadı'}</div>
-                            </div>
-                        </div>
-                        <div className="border p-4 rounded-md">
-                            <h2 className="font-bold text-lg text-center mb-4">SÖKME</h2>
-                            <div className="space-y-3">
-                                <div><strong>Tarih:</strong> {log.removalDate || '—'}</div>
-                                <div><strong>Koç Döngüsü:</strong> {log.removalCycle ? log.removalCycle.toLocaleString('tr-TR') : '—'}</div>
-                                <div><strong>İmza:</strong> {log.removalSignature ? `${log.removalSignature.userName} (${new Date(log.removalSignature.timestamp).toLocaleDateString('tr-TR')})` : 'İmzalanmadı'}</div>
-                            </div>
-                        </div>
-                    </section>
-                    
-                    <section className="mt-6 text-sm">
-                        <h2 className="font-bold text-lg mb-2">Sökme Nedeni</h2>
-                        <p className="border p-4 rounded-md min-h-[60px] bg-gray-50">{log.removalReason || 'Girilmedi'}</p>
-                    </section>
-
-                    <footer className="mt-12 text-center text-xs text-gray-500">
-                        Bu form Medef Defence ERP sistemi tarafından oluşturulmuştur.
-                    </footer>
-                </div>
+                <PrintableForm log={log} />
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
                     <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" /> Yazdır</Button>
@@ -343,7 +347,16 @@ export default function KalipZimbaTakipPage() {
     // Print Dialog State
     const [logToPrint, setLogToPrint] = React.useState<MoldLog | null>(null);
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
+    const printContentRef = React.useRef<HTMLDivElement>(null);
 
+    const handlePrint = useReactToPrint({
+        content: () => printContentRef.current,
+    });
+    
+    const triggerIndividualPrint = (log: MoldLog) => {
+        setLogToPrint(log);
+        setIsPrintDialogOpen(true);
+    };
 
     const canManage = hasPermission('manage_mold_logs');
 
@@ -415,11 +428,6 @@ export default function KalipZimbaTakipPage() {
             setIsAnalyzing(false);
         }
     }
-    
-    const triggerIndividualPrint = (log: MoldLog) => {
-        setLogToPrint(log);
-        setIsPrintDialogOpen(true);
-    };
 
     const handleExport = () => {
         if (filteredLogs.length === 0) {
@@ -676,7 +684,11 @@ export default function KalipZimbaTakipPage() {
             </DialogContent>
         </Dialog>
 
-        <PrintDialog log={logToPrint} open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen} />
+        <PrintDialog log={logToPrint} open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen} handlePrint={handlePrint} />
+
+        <div style={{ display: 'none' }}>
+            <PrintableForm ref={printContentRef} log={logToPrint} />
+        </div>
 
         <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
             <AlertDialogContent>
@@ -695,5 +707,3 @@ export default function KalipZimbaTakipPage() {
     </div>
   )
 }
-
-    

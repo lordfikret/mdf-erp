@@ -87,21 +87,19 @@
 }
 
 @media print {
-  body.printing * {
+  body * {
     visibility: hidden;
   }
   
-  body.printing .printable,
-  body.printing .printable * {
+  .printable, .printable * {
     visibility: visible;
   }
-
-  body.printing .printable {
+  
+  .printable {
     position: absolute;
     left: 0;
     top: 0;
     width: 100%;
-    height: 100%;
   }
 
   .printable-label {
@@ -118,5 +116,3 @@
     }
   }
 }
-
-    

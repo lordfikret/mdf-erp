@@ -7,7 +7,7 @@ import { format } from "date-fns"
 import { tr } from "date-fns/locale"
 import { DateRange } from "react-day-picker"
 import * as XLSX from "xlsx"
-import { usePrintTrigger } from "@/hooks/use-print-trigger"
+import { useReactToPrint } from 'react-to-print';
 
 import { Button } from "@/components/ui/button"
 import {
@@ -128,10 +128,7 @@ const productOptions = [
   "Örs (5.56mm)",
 ];
 
-const PrintDialog = ({ shipment, type, open, onOpenChange }: { shipment: CupShipment | null, type: PrintType | null, open: boolean, onOpenChange: (open: boolean) => void }) => {
-    
-    const { handlePrint } = usePrintTrigger();
-
+const PrintableLabel = React.forwardRef<HTMLDivElement, { shipment: CupShipment | null, type: PrintType | null }>(({ shipment, type }, ref) => {
     if (!shipment || !type) return null;
 
     const showQcApproval = type === 'qc' || type === 'factory';
@@ -155,62 +152,70 @@ const PrintDialog = ({ shipment, type, open, onOpenChange }: { shipment: CupShip
     const otherNotes = shipment.qcNotes?.substring(qcNotesOnly?.length || 0).trim();
 
     return (
+        <div ref={ref} className="printable-label bg-white text-black p-4 border rounded-md font-sans">
+             <div className="space-y-1 text-sm">
+                <div className="flex justify-between border-b pb-1">
+                    <span className="font-bold">Ürün Adı:</span>
+                    <span className="font-semibold">{shipment.productName}</span>
+                </div>
+                <div className="flex justify-between border-b pb-1">
+                    <span className="font-bold">Lot No:</span>
+                    <span className="font-semibold">{shipment.lotNumber}</span>
+                </div>
+                {shipment.stripLotNumber && (
+                    <div className="flex justify-between border-b pb-1">
+                        <span className="font-bold">Şerit Lot No:</span>
+                        <span className="font-semibold">{shipment.stripLotNumber}</span>
+                    </div>
+                )}
+                <div className="flex justify-between border-b pb-1">
+                    <span className="font-bold">Miktar:</span>
+                    <span className="font-semibold">{shipment.quantity.toLocaleString('tr-TR')} kg</span>
+                </div>
+                <div className="flex justify-between border-b pb-1">
+                    <span className="font-bold">Operatör:</span>
+                    <span>{shipment.operatorName}</span>
+                </div>
+                <div className="flex justify-between">
+                    <span className="font-bold">Kayıt Tarihi:</span>
+                    <span>{new Date(shipment.submissionTimestamp).toLocaleString('tr-TR')}</span>
+                </div>
+            </div>
+             <div className="space-y-2 mt-2">
+                {showQcApproval && qcStatus && (
+                    <ApprovalBox 
+                        title="Kalite Kontrol" 
+                        approverName={shipment.qcTechnicianName} 
+                        timestamp={shipment.qcTimestamp} 
+                        notes={qcNotesOnly || null}
+                        status={qcStatus} 
+                    />
+                )}
+                {showFactoryApproval && factoryStatus && (
+                    <ApprovalBox 
+                        title="Kapsül Fabrikası / Yönetici" 
+                        approverName={shipment.capsuleFactoryApproverName} 
+                        timestamp={shipment.capsuleFactoryApprovalTimestamp}
+                        notes={otherNotes || null}
+                        status={factoryStatus} 
+                    />
+                )}
+            </div>
+        </div>
+    );
+});
+PrintableLabel.displayName = 'PrintableLabel';
+
+const PrintDialog = ({ shipment, type, open, onOpenChange, handlePrint }: { shipment: CupShipment | null, type: PrintType | null, open: boolean, onOpenChange: (open: boolean) => void, handlePrint: () => void }) => {
+    return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-md printable">
+            <DialogContent className="sm:max-w-md">
                 <DialogHeader>
                     <DialogTitle>Etiket Önizleme</DialogTitle>
                     <DialogDescription>Aşağıdaki etiket yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
                 </DialogHeader>
-                <div className="printable-label bg-white text-black p-4 border rounded-md font-sans">
-                     <div className="space-y-1 text-sm">
-                        <div className="flex justify-between border-b pb-1">
-                            <span className="font-bold">Ürün Adı:</span>
-                            <span className="font-semibold">{shipment.productName}</span>
-                        </div>
-                        <div className="flex justify-between border-b pb-1">
-                            <span className="font-bold">Lot No:</span>
-                            <span className="font-semibold">{shipment.lotNumber}</span>
-                        </div>
-                        {shipment.stripLotNumber && (
-                            <div className="flex justify-between border-b pb-1">
-                                <span className="font-bold">Şerit Lot No:</span>
-                                <span className="font-semibold">{shipment.stripLotNumber}</span>
-                            </div>
-                        )}
-                        <div className="flex justify-between border-b pb-1">
-                            <span className="font-bold">Miktar:</span>
-                            <span className="font-semibold">{shipment.quantity.toLocaleString('tr-TR')} kg</span>
-                        </div>
-                        <div className="flex justify-between border-b pb-1">
-                            <span className="font-bold">Operatör:</span>
-                            <span>{shipment.operatorName}</span>
-                        </div>
-                        <div className="flex justify-between">
-                            <span className="font-bold">Kayıt Tarihi:</span>
-                            <span>{new Date(shipment.submissionTimestamp).toLocaleString('tr-TR')}</span>
-                        </div>
-                    </div>
-                     <div className="space-y-2 mt-2">
-                        {showQcApproval && qcStatus && (
-                            <ApprovalBox 
-                                title="Kalite Kontrol" 
-                                approverName={shipment.qcTechnicianName} 
-                                timestamp={shipment.qcTimestamp} 
-                                notes={qcNotesOnly || null}
-                                status={qcStatus} 
-                            />
-                        )}
-                        {showFactoryApproval && factoryStatus && (
-                            <ApprovalBox 
-                                title="Kapsül Fabrikası / Yönetici" 
-                                approverName={shipment.capsuleFactoryApproverName} 
-                                timestamp={shipment.capsuleFactoryApprovalTimestamp}
-                                notes={otherNotes || null}
-                                status={factoryStatus} 
-                            />
-                        )}
-                    </div>
-                </div>
+                {/* The content to be printed is rendered here for preview */}
+                <PrintableLabel shipment={shipment} type={type} />
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
                     <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" /> Yazdır</Button>
@@ -227,11 +232,16 @@ export default function SevkiyatPage() {
     
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
     const [shipmentToPrint, setShipmentToPrint] = React.useState<CupShipment | null>(null);
-    const [printTypeToPrint, setPrintTypeToPrint] = React.useState<PrintType | null>(null);
+    const [printType, setPrintType] = React.useState<PrintType | null>(null);
+    const printContentRef = React.useRef<HTMLDivElement>(null);
+
+    const handlePrint = useReactToPrint({
+        content: () => printContentRef.current,
+    });
 
     const triggerIndividualPrint = (shipment: CupShipment, type: PrintType) => {
         setShipmentToPrint(shipment);
-        setPrintTypeToPrint(type);
+        setPrintType(type);
         setIsPrintDialogOpen(true);
     };
 
@@ -692,7 +702,18 @@ export default function SevkiyatPage() {
                 </Card>
             </div>
             
-            <PrintDialog shipment={shipmentToPrint} type={printTypeToPrint} open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen} />
+             <PrintDialog 
+                shipment={shipmentToPrint} 
+                type={printType} 
+                open={isPrintDialogOpen} 
+                onOpenChange={setIsPrintDialogOpen}
+                handlePrint={handlePrint}
+             />
+
+            {/* Hidden div for the actual print content */}
+            <div style={{ display: 'none' }}>
+                <PrintableLabel ref={printContentRef} shipment={shipmentToPrint} type={printType} />
+            </div>
 
             <Dialog open={isReviewDialogOpen} onOpenChange={setReviewDialogOpen}>
                 <DialogContent>
@@ -742,5 +763,3 @@ export default function SevkiyatPage() {
         </div>
     )
 }
-
-    
