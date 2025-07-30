@@ -2,7 +2,6 @@
 "use client"
 
 import * as React from "react"
-import { createRoot } from "react-dom/client"
 import { useStore, type CupShipment } from "@/lib/store"
 import { format } from "date-fns"
 import { tr } from "date-fns/locale"
@@ -122,7 +121,11 @@ const ApprovalBox = ({ title, approverName, timestamp, notes, status }: { title:
     );
 }
 
-const PrintTicket = ({ shipment, printType }: { shipment: CupShipment, printType: PrintType }) => {
+const PrintTicket = React.forwardRef<HTMLDivElement, { shipment: CupShipment | null, printType: PrintType | null }>(({ shipment, printType }, ref) => {
+    if (!shipment || !printType) {
+        return null;
+    }
+    
     const showQcApproval = printType === 'qc' || printType === 'factory';
     const showFactoryApproval = printType === 'factory';
     
@@ -146,7 +149,7 @@ const PrintTicket = ({ shipment, printType }: { shipment: CupShipment, printType
     const otherNotes = shipment.qcNotes?.substring(qcNotesOnly?.length || 0).trim();
 
     return (
-        <div className="printable-label font-sans text-black bg-white">
+        <div ref={ref} className="printable-label font-sans text-black bg-white">
             <div className="space-y-1 text-sm">
                 <div className="flex justify-between border-b pb-1">
                     <span className="font-bold">Ürün Adı:</span>
@@ -198,64 +201,9 @@ const PrintTicket = ({ shipment, printType }: { shipment: CupShipment, printType
             </div>
         </div>
     );
-};
+});
 PrintTicket.displayName = "PrintTicket";
 
-const handlePrintWithIframe = (shipment: CupShipment, printType: PrintType) => {
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'absolute';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = 'none';
-    document.body.appendChild(iframe);
-
-    const iframeDoc = iframe.contentDocument || iframe.contentWindow?.document;
-    if (!iframeDoc) return;
-
-    iframeDoc.open();
-    iframeDoc.write(`
-        <html>
-            <head>
-                <title>Etiket Yazdır</title>
-                <script src="https://cdn.tailwindcss.com"></script>
-            </head>
-            <body>
-                <div id="print-root"></div>
-            </body>
-        </html>
-    `);
-    iframeDoc.close();
-
-    const printRootEl = iframeDoc.getElementById('print-root');
-    if (!printRootEl) return;
-
-    const styleSheets = Array.from(document.styleSheets);
-    styleSheets.forEach(styleSheet => {
-        try {
-            if (styleSheet.cssRules) {
-                const pageRules = Array.from(styleSheet.cssRules).filter(rule => rule.cssText.startsWith('@page'));
-                if (pageRules.length > 0) {
-                    const newStyleEl = iframeDoc.createElement('style');
-                    pageRules.forEach(rule => {
-                        newStyleEl.appendChild(iframeDoc.createTextNode(rule.cssText));
-                    });
-                    iframeDoc.head.appendChild(newStyleEl);
-                }
-            }
-        } catch (e) {
-            console.warn('Could not copy @page styles:', e);
-        }
-    });
-
-    const root = createRoot(printRootEl);
-    root.render(<PrintTicket shipment={shipment} printType={printType} />);
-
-    setTimeout(() => {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
-        document.body.removeChild(iframe);
-    }, 500);
-};
 
 const productOptions = [
   "Cup (9mm)",
@@ -311,11 +259,33 @@ export default function SevkiyatPage() {
     const { cupShipments, addCupShipment, reviewCupShipment, deleteCupShipment, hasPermission, dataLoaded, fetchCupShipments } = useStore()
     const { toast } = useToast()
     
-    const printComponentRef = React.useRef(null);
-    const handlePrint = useReactToPrint({
-        content: () => printComponentRef.current,
+    const tablePrintRef = React.useRef(null);
+    const handlePrintTable = useReactToPrint({
+        content: () => tablePrintRef.current,
         pageStyle: `@page { size: landscape; }`,
     });
+    
+    const [shipmentToPrint, setShipmentToPrint] = React.useState<CupShipment | null>(null);
+    const [printType, setPrintType] = React.useState<PrintType | null>(null);
+    const individualPrintRef = React.useRef<HTMLDivElement>(null);
+    const handlePrintIndividual = useReactToPrint({
+        content: () => individualPrintRef.current,
+        onAfterPrint: () => {
+            setShipmentToPrint(null);
+            setPrintType(null);
+        }
+    });
+
+    React.useEffect(() => {
+        if (shipmentToPrint && printType) {
+            handlePrintIndividual();
+        }
+    }, [shipmentToPrint, printType, handlePrintIndividual]);
+
+    const triggerIndividualPrint = (shipment: CupShipment, type: PrintType) => {
+        setShipmentToPrint(shipment);
+        setPrintType(type);
+    };
 
 
     React.useEffect(() => {
@@ -632,7 +602,7 @@ export default function SevkiyatPage() {
                     </CardHeader>
                     <CardContent>
                         <div className="flex items-center justify-end gap-2 py-4 non-printable">
-                            <Button onClick={handlePrint} variant="outline" disabled={filteredShipments.length === 0}>
+                            <Button onClick={handlePrintTable} variant="outline" disabled={filteredShipments.length === 0}>
                                 <Printer className="mr-2 h-4 w-4" />
                                 Yazdır
                             </Button>
@@ -674,7 +644,7 @@ export default function SevkiyatPage() {
                                                     <div>{shipment.operatorName}</div>
                                                     <div className="text-xs text-muted-foreground">{new Date(shipment.submissionTimestamp).toLocaleString('tr-TR')}</div>
                                                 </div>
-                                                <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handlePrintWithIframe(shipment, 'operator')}>
+                                                <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment, 'operator')}>
                                                     <Printer className="h-4 w-4" />
                                                     <span className="sr-only">Operatör Etiketi Yazdır</span>
                                                 </Button>
@@ -701,7 +671,7 @@ export default function SevkiyatPage() {
                                                     {shipment.qcTechnicianName}
                                                     {shipment.qcTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.qcTimestamp).toLocaleString('tr-TR')}</div>}
                                                 </div>
-                                                <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handlePrintWithIframe(shipment, 'qc')}>
+                                                <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment, 'qc')}>
                                                     <Printer className="h-4 w-4" />
                                                     <span className="sr-only">Kalite Kontrol Etiketi Yazdır</span>
                                                 </Button>
@@ -715,7 +685,7 @@ export default function SevkiyatPage() {
                                                         {shipment.capsuleFactoryApproverName || (shipment.status === 'Reddedildi' ? 'Değerlendirildi' : '—')}
                                                         {shipment.capsuleFactoryApprovalTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.capsuleFactoryApprovalTimestamp).toLocaleString('tr-TR')}</div>}
                                                     </div>
-                                                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handlePrintWithIframe(shipment, 'factory')}>
+                                                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment, 'factory')}>
                                                         <Printer className="h-4 w-4" />
                                                         <span className="sr-only">Kapsül Fabrikası Etiketi Yazdır</span>
                                                     </Button>
@@ -778,9 +748,10 @@ export default function SevkiyatPage() {
                     </CardContent>
                 </Card>
             </div>
-
-            <div className="printable-area" style={{ position: 'absolute', left: '-9999px' }}>
-              <PrintableTable ref={printComponentRef} data={filteredShipments} />
+            
+            <div className="hidden">
+              <PrintableTable ref={tablePrintRef} data={filteredShipments} />
+              <PrintTicket ref={individualPrintRef} shipment={shipmentToPrint} printType={printType} />
             </div>
 
             <Dialog open={isReviewDialogOpen} onOpenChange={setReviewDialogOpen}>
