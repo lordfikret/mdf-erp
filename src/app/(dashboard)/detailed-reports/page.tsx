@@ -11,6 +11,7 @@ import { useToast } from "@/hooks/use-toast"
 import { runProductionAnalysis } from "./actions"
 import { type ProductionAnalysisOutput } from "@/ai/flows/analyze-production-flow"
 import * as XLSX from "xlsx"
+import { useReactToPrint } from "react-to-print"
 
 import {
   Card,
@@ -105,62 +106,65 @@ const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefin
     }
 }
 
-const PrintableTable = React.forwardRef<HTMLTableElement, {
+const PrintableTable = React.forwardRef<HTMLDivElement, {
     columns: { id: string; header: string }[],
     data: DetailedReportRow[],
     columnVisibility: Record<string, boolean>,
     machinesByName: Map<string, Machine>
 }>(({ columns, data, columnVisibility, machinesByName }, ref) => (
-    <Table ref={ref}>
-        <TableHeader>
-            <TableRow>
-                {columns.map(column => {
-                    if (columnVisibility[column.id] === false || column.id === 'actions') return null;
-                    return <TableHead key={column.id}>{column.header}</TableHead>
-                })}
-            </TableRow>
-        </TableHeader>
-        <TableBody>
-            {data.map((row) => (
-                <TableRow key={row.id}>
+    <div ref={ref} className="printable-table bg-white text-black p-4">
+        <h1 className="text-2xl font-bold mb-4 text-center">Detaylı Üretim Raporu</h1>
+        <Table>
+            <TableHeader>
+                <TableRow>
                     {columns.map(column => {
-                         if (columnVisibility[column.id] === false || column.id === 'actions') return null;
-                        
-                        let cellContent: any;
-                        
-                        if (column.id === 'kurtarilan') {
-                            const machine = machinesByName.get(row.machine);
-                            const salvagedValue = machine?.metricDefinitions
-                                .filter(def => def.role === 'salvage')
-                                .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
-                            cellContent = salvagedValue || 0;
-                        } else {
-                          const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency', 'workOrderCustomId'];
-                          if (baseFields.includes(column.id)) {
-                              cellContent = (row as any)[column.id];
-                          } else {
-                              cellContent = row.metrics[column.id] ?? '';
-                          }
-                        }
-
-                        if (column.id === 'efficiency') {
-                            cellContent = `${Number(cellContent).toFixed(1)}%`;
-                        } else if (typeof cellContent === 'number') {
-                            cellContent = cellContent.toLocaleString('tr-TR');
-                        }
-                        
-                        if (column.id === 'workOrderCustomId') {
-                            cellContent = `${row.workOrderCustomId || '—'} ${row.workOrderMarkalama ? `(${row.workOrderMarkalama})` : ''}`
-                        } else {
-                            cellContent = cellContent || '—';
-                        }
-                        
-                        return <TableCell key={column.id}>{cellContent}</TableCell>;
+                        if (columnVisibility[column.id] === false || column.id === 'actions') return null;
+                        return <TableHead key={column.id}>{column.header}</TableHead>
                     })}
                 </TableRow>
-            ))}
-        </TableBody>
-    </Table>
+            </TableHeader>
+            <TableBody>
+                {data.map((row) => (
+                    <TableRow key={row.id}>
+                        {columns.map(column => {
+                            if (columnVisibility[column.id] === false || column.id === 'actions') return null;
+                            
+                            let cellContent: any;
+                            
+                            if (column.id === 'kurtarilan') {
+                                const machine = machinesByName.get(row.machine);
+                                const salvagedValue = machine?.metricDefinitions
+                                    .filter(def => def.role === 'salvage')
+                                    .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
+                                cellContent = salvagedValue || 0;
+                            } else {
+                            const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency', 'workOrderCustomId'];
+                            if (baseFields.includes(column.id)) {
+                                cellContent = (row as any)[column.id];
+                            } else {
+                                cellContent = row.metrics[column.id] ?? '';
+                            }
+                            }
+
+                            if (column.id === 'efficiency') {
+                                cellContent = `${Number(cellContent).toFixed(1)}%`;
+                            } else if (typeof cellContent === 'number') {
+                                cellContent = cellContent.toLocaleString('tr-TR');
+                            }
+                            
+                            if (column.id === 'workOrderCustomId') {
+                                cellContent = `${row.workOrderCustomId || '—'} ${row.workOrderMarkalama ? `(${row.workOrderMarkalama})` : ''}`
+                            } else {
+                                cellContent = cellContent || '—';
+                            }
+                            
+                            return <TableCell key={column.id}>{cellContent}</TableCell>;
+                        })}
+                    </TableRow>
+                ))}
+            </TableBody>
+        </Table>
+    </div>
 ));
 PrintableTable.displayName = 'PrintableTable';
 
@@ -187,6 +191,12 @@ export default function DetailedReportsPage() {
   } = useStore();
   const { toast } = useToast();
   const machinesByName = React.useMemo(() => new Map(machines.map(m => [m.name, m])), [machines]);
+  
+  const printTableRef = React.useRef<HTMLDivElement>(null);
+  const handlePrintTable = useReactToPrint({
+      content: () => printTableRef.current,
+  });
+
 
   // State for interactivity
   const [date, setDate] = React.useState<DateRange | undefined>({
@@ -896,7 +906,7 @@ export default function DetailedReportsPage() {
                       onChange={(event) => setColumnFilters([{ id: 'global', value: event.target.value }])}
                       className="max-w-sm"
                   />
-                   <Button onClick={() => window.print()} variant="outline" className="ml-4" disabled={isFetchingProductionEntries || sortedData.length === 0}>
+                   <Button onClick={handlePrintTable} variant="outline" className="ml-4" disabled={isFetchingProductionEntries || sortedData.length === 0}>
                         <Printer className="mr-2 h-4 w-4" />
                         Yazdır
                     </Button>
@@ -1047,6 +1057,9 @@ export default function DetailedReportsPage() {
                   </TableBody>
               </Table>
             </div>
+             <div style={{ display: "none" }}>
+                <PrintableTable ref={printTableRef} columns={columns} data={sortedData} columnVisibility={columnVisibility} machinesByName={machinesByName} />
+            </div>
             <div className="flex items-center justify-end space-x-2 py-4 non-printable">
                   <div className="flex-1 text-sm text-muted-foreground">
                       Toplam {sortedData.length} kayıttan {Math.min(pagination.pageIndex * pagination.pageSize + 1, sortedData.length)}-{Math.min((pagination.pageIndex + 1) * pagination.pageSize, sortedData.length)} arası gösteriliyor.
@@ -1188,3 +1201,5 @@ export default function DetailedReportsPage() {
     </>
   )
 }
+
+    

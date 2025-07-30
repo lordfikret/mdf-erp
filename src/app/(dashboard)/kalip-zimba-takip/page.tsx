@@ -299,7 +299,12 @@ const PrintableForm = React.forwardRef<HTMLDivElement, { log: MoldLog | null }>(
 });
 PrintableForm.displayName = 'PrintableForm';
 
-const PrintDialog = ({ log, open, onOpenChange, handlePrint }: { log: MoldLog | null, open: boolean, onOpenChange: (open: boolean) => void, handlePrint: () => void }) => {
+const PrintDialog = ({ log, open, onOpenChange }: { log: MoldLog | null, open: boolean, onOpenChange: (open: boolean) => void }) => {
+    const printContentRef = React.useRef<HTMLDivElement>(null);
+    const handlePrint = useReactToPrint({
+        content: () => printContentRef.current,
+    });
+
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-2xl">
@@ -307,7 +312,7 @@ const PrintDialog = ({ log, open, onOpenChange, handlePrint }: { log: MoldLog | 
                     <DialogTitle>Form Önizleme</DialogTitle>
                     <DialogDescription>Aşağıdaki form yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
                 </DialogHeader>
-                <PrintableForm log={log} />
+                <PrintableForm ref={printContentRef} log={log} />
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
                     <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" /> Yazdır</Button>
@@ -347,12 +352,7 @@ export default function KalipZimbaTakipPage() {
     // Print Dialog State
     const [logToPrint, setLogToPrint] = React.useState<MoldLog | null>(null);
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
-    const printContentRef = React.useRef<HTMLDivElement>(null);
 
-    const handlePrint = useReactToPrint({
-        content: () => printContentRef.current,
-    });
-    
     const triggerIndividualPrint = (log: MoldLog) => {
         setLogToPrint(log);
         setIsPrintDialogOpen(true);
@@ -684,11 +684,7 @@ export default function KalipZimbaTakipPage() {
             </DialogContent>
         </Dialog>
 
-        <PrintDialog log={logToPrint} open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen} handlePrint={handlePrint} />
-
-        <div style={{ display: 'none' }}>
-            <PrintableForm ref={printContentRef} log={logToPrint} />
-        </div>
+        <PrintDialog log={logToPrint} open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen} />
 
         <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
             <AlertDialogContent>
@@ -707,3 +703,5 @@ export default function KalipZimbaTakipPage() {
     </div>
   )
 }
+
+    

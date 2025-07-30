@@ -59,6 +59,7 @@ import { tr } from "date-fns/locale"
 import { runWorkOrderAnalysis } from "./actions"
 import { type WorkOrderAnalysisInput, type WorkOrderAnalysisOutput } from "@/ai/flows/analyze-work-order-flow"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+import { useReactToPrint } from "react-to-print"
 
 
 const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefinitions'][0], value: string, onChange: (value: string) => void }) => {
@@ -150,16 +151,8 @@ const generateEstimationTooltip = (order: WorkOrder, machines: Machine[], depart
     );
 };
 
-const WorkOrderPrintDialog = ({ order, open, onOpenChange }: { order: WorkOrder | null, open: boolean, onOpenChange: (open: boolean) => void }) => {
-    const { departments } = useStore();
-
-    const handlePrint = () => {
-        window.print();
-    };
-
-    if (!order) {
-        return null;
-    }
+const PrintableWorkOrder = React.forwardRef<HTMLDivElement, { order: WorkOrder | null, departments: Department[] }>(({ order, departments }, ref) => {
+    if (!order) return null;
 
     const deptsInHat = departments
         .filter(d => d.hat === order.hat)
@@ -197,109 +190,126 @@ const WorkOrderPrintDialog = ({ order, open, onOpenChange }: { order: WorkOrder 
     const totalLoss = firstMachineProduction - lastMachineProduction;
 
     return (
+        <div ref={ref} className="printable-form-container bg-white text-black p-4">
+            <header className="text-center mb-8 border-b-2 border-black pb-4">
+                <h1 className="text-3xl font-bold">İŞ EMRİ DETAYI</h1>
+            </header>
+
+            <section className="grid grid-cols-2 gap-x-8 gap-y-4 mb-6 border-b border-gray-300 pb-4 text-sm">
+                <div><strong className="w-32 inline-block">İş Emri No:</strong> {order.id_custom}</div>
+                <div><strong className="w-32 inline-block">Hat:</strong> {order.hat}</div>
+                <div><strong className="w-32 inline-block">Sipariş No:</strong> {order.siparisNumarasi || '—'}</div>
+                <div><strong className="w-32 inline-block">Markalama:</strong> {order.markalama || '—'}</div>
+                <div><strong className="w-32 inline-block">Hedef Üretim:</strong> {order.target?.toLocaleString() || '—'}</div>
+                <div><strong className="w-32 inline-block">Durum:</strong> {order.status}</div>
+                <div><strong className="w-32 inline-block">Başlama Tarihi:</strong> {formatDate(order.uretimBaslamaTarihi)}</div>
+                <div><strong className="w-32 inline-block">Bitiş Tarihi:</strong> {formatDate(order.uretimBitisTarihi)}</div>
+                <div><strong className="w-32 inline-block">Termin Tarihi:</strong> {formatDate(order.terminTarihi) || '—'}</div>
+                <div><strong className="w-32 inline-block">Tahmini Süre:</strong> {order.estimatedRemainingTime || '—'}</div>
+                <div><strong className="w-32 inline-block">Ürün:</strong> {order.urun || '—'}</div>
+                <div><strong className="w-32 inline-block">Grain:</strong> {order.grain || '—'}</div>
+                <div><strong className="w-32 inline-block">Ceket Malzeme:</strong> {order.ceketMalzeme || '—'}</div>
+                <div><strong className="w-32 inline-block">Ülke:</strong> {order.ulke || '—'}</div>
+                <div><strong className="w-32 inline-block">Firma Adı:</strong> {order.firmaAdi || '—'}</div>
+                <div><strong className="w-32 inline-block">Lak:</strong> {order.lak || '—'}</div>
+                <div><strong className="w-32 inline-block">Basınç:</strong> {order.basinc || '—'}</div>
+                <div><strong className="w-32 inline-block">Hız:</strong> {order.hiz || '—'}</div>
+                <div><strong className="w-32 inline-block">Kapsül Çakma:</strong> {order.kapsulCakmaDerinligi || '—'}</div>
+            </section>
+            
+            {order.description && (
+                <div className="text-sm mb-4">
+                    <p className="font-semibold">Ek Açıklamalar:</p>
+                    <p className="border p-2 rounded-md bg-gray-50">{order.description}</p>
+                </div>
+            )}
+            {order.closeNotes && (
+                <div className="text-sm mb-4">
+                    <p className="font-semibold">Kapanış Notları:</p>
+                    <p className="border p-2 rounded-md bg-yellow-50">{order.closeNotes}</p>
+                </div>
+            )}
+            
+            <div>
+                <h4 className="font-semibold text-base mb-2 border-t pt-2">Bölüm İlerlemeleri</h4>
+                {deptsInHat.length > 0 ? (
+                    <div className="grid grid-cols-2 gap-4">
+                    {deptsInHat.map(dept => {
+                        const deptProduced = order.producedByDepartment?.[dept.name] || 0;
+                        const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
+                        const deptSalvaged = order.salvagedByDepartment?.[dept.name] || 0;
+                        const deptTertiarySalvaged = order.tertiarySalvagedByDepartment?.[dept.name] || 0;
+                        const netProduction = deptProduced + deptSalvaged + deptTertiarySalvaged;
+                        const deptProgress = order.target > 0 ? (netProduction / order.target) * 100 : 0;
+                        const isOptical = dept.name.toLowerCase().includes('optik');
+                        const scrapLabel = isOptical ? '2. Seçime Girecek' : 'Hurda';
+                        
+                        return (
+                        <div key={dept.id} className="p-3 bg-gray-50 rounded-md border text-xs">
+                            <p className="font-bold text-sm">{dept.name}</p>
+                            <div className="flex justify-between mt-1">
+                                <span>İlerleme:</span>
+                                <span className="font-mono">{netProduction.toLocaleString()} / {(order.target || 0).toLocaleString()} ({deptProgress.toFixed(1)}%)</span>
+                            </div>
+                            <div className="flex justify-between mt-1 text-red-600">
+                                <span>{scrapLabel}:</span>
+                                <span className="font-mono">{deptScrap.toLocaleString()} adet</span>
+                            </div>
+                            {deptSalvaged > 0 && (
+                                <div className="flex justify-between mt-1 text-green-600">
+                                    <span>2. Seçim Doğru:</span>
+                                    <span className="font-mono">+{deptSalvaged.toLocaleString()} adet</span>
+                                </div>
+                            )}
+                            {deptTertiarySalvaged > 0 && (
+                                <div className="flex justify-between mt-1 text-green-600">
+                                    <span>3. Seçim Doğru:</span>
+                                    <span className="font-mono">+{deptTertiarySalvaged.toLocaleString()} adet</span>
+                                </div>
+                            )}
+                        </div>
+                        )
+                    })}
+                    </div>
+                ) : (
+                    <p className="text-sm text-gray-500">Bu hat için bölüm tanımlanmamış.</p>
+                )}
+            </div>
+            
+            <div className="mt-4 border-t pt-4">
+                <h4 className="font-semibold text-base mb-2 text-center">Üretim Sonucu Özeti</h4>
+                <div className="grid grid-cols-5 gap-2 text-center text-xs">
+                    <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">İlk Makine</p><p className="font-bold text-lg">{firstMachineProduction.toLocaleString()}</p></div>
+                    <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Son Makine</p><p className="font-bold text-lg text-green-700">{lastMachineProduction.toLocaleString()}</p></div>
+                    <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Net Hurda</p><p className="font-bold text-lg text-red-700">{totalNetScrap.toLocaleString()}</p></div>
+                    <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Hurda %</p><p className="font-bold text-lg text-red-700">%{scrapPercentage.toFixed(2).replace('.', ',')}</p></div>
+                    <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Toplam Kayıp</p><p className={cn("font-bold text-lg", totalLoss < 0 ? "text-red-700" : "text-amber-700")}>{totalLoss.toLocaleString()}</p></div>
+                </div>
+            </div>
+        </div>
+    );
+});
+PrintableWorkOrder.displayName = 'PrintableWorkOrder';
+
+const WorkOrderPrintDialog = ({ order, open, onOpenChange }: { order: WorkOrder | null, open: boolean, onOpenChange: (open: boolean) => void }) => {
+    const { departments } = useStore();
+    const printContentRef = React.useRef<HTMLDivElement>(null);
+    const handlePrint = useReactToPrint({
+        content: () => printContentRef.current,
+    });
+
+    if (!order) {
+        return null;
+    }
+    
+    return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-4xl printable-dialog">
                  <DialogHeader className="non-printable">
                     <DialogTitle>Form Önizleme</DialogTitle>
                     <DialogDescription>Aşağıdaki form yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
                 </DialogHeader>
-                <div className="printable-form-container bg-white text-black p-4">
-                    <header className="text-center mb-8 border-b-2 border-black pb-4">
-                        <h1 className="text-3xl font-bold">İŞ EMRİ DETAYI</h1>
-                    </header>
-
-                    <section className="grid grid-cols-2 gap-x-8 gap-y-4 mb-6 border-b border-gray-300 pb-4 text-sm">
-                        <div><strong className="w-32 inline-block">İş Emri No:</strong> {order.id_custom}</div>
-                        <div><strong className="w-32 inline-block">Hat:</strong> {order.hat}</div>
-                        <div><strong className="w-32 inline-block">Sipariş No:</strong> {order.siparisNumarasi || '—'}</div>
-                        <div><strong className="w-32 inline-block">Markalama:</strong> {order.markalama || '—'}</div>
-                        <div><strong className="w-32 inline-block">Hedef Üretim:</strong> {order.target?.toLocaleString() || '—'}</div>
-                        <div><strong className="w-32 inline-block">Durum:</strong> {order.status}</div>
-                        <div><strong className="w-32 inline-block">Başlama Tarihi:</strong> {formatDate(order.uretimBaslamaTarihi)}</div>
-                        <div><strong className="w-32 inline-block">Bitiş Tarihi:</strong> {formatDate(order.uretimBitisTarihi)}</div>
-                        <div><strong className="w-32 inline-block">Termin Tarihi:</strong> {formatDate(order.terminTarihi) || '—'}</div>
-                        <div><strong className="w-32 inline-block">Tahmini Süre:</strong> {order.estimatedRemainingTime || '—'}</div>
-                        <div><strong className="w-32 inline-block">Ürün:</strong> {order.urun || '—'}</div>
-                        <div><strong className="w-32 inline-block">Grain:</strong> {order.grain || '—'}</div>
-                        <div><strong className="w-32 inline-block">Ceket Malzeme:</strong> {order.ceketMalzeme || '—'}</div>
-                        <div><strong className="w-32 inline-block">Ülke:</strong> {order.ulke || '—'}</div>
-                        <div><strong className="w-32 inline-block">Firma Adı:</strong> {order.firmaAdi || '—'}</div>
-                        <div><strong className="w-32 inline-block">Lak:</strong> {order.lak || '—'}</div>
-                        <div><strong className="w-32 inline-block">Basınç:</strong> {order.basinc || '—'}</div>
-                        <div><strong className="w-32 inline-block">Hız:</strong> {order.hiz || '—'}</div>
-                        <div><strong className="w-32 inline-block">Kapsül Çakma:</strong> {order.kapsulCakmaDerinligi || '—'}</div>
-                    </section>
-                    
-                    {order.description && (
-                        <div className="text-sm mb-4">
-                            <p className="font-semibold">Ek Açıklamalar:</p>
-                            <p className="border p-2 rounded-md bg-gray-50">{order.description}</p>
-                        </div>
-                    )}
-                    {order.closeNotes && (
-                        <div className="text-sm mb-4">
-                            <p className="font-semibold">Kapanış Notları:</p>
-                            <p className="border p-2 rounded-md bg-yellow-50">{order.closeNotes}</p>
-                        </div>
-                    )}
-                    
-                    <div>
-                        <h4 className="font-semibold text-base mb-2 border-t pt-2">Bölüm İlerlemeleri</h4>
-                        {deptsInHat.length > 0 ? (
-                            <div className="grid grid-cols-2 gap-4">
-                            {deptsInHat.map(dept => {
-                                const deptProduced = order.producedByDepartment?.[dept.name] || 0;
-                                const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
-                                const deptSalvaged = order.salvagedByDepartment?.[dept.name] || 0;
-                                const deptTertiarySalvaged = order.tertiarySalvagedByDepartment?.[dept.name] || 0;
-                                const netProduction = deptProduced + deptSalvaged + deptTertiarySalvaged;
-                                const deptProgress = order.target > 0 ? (netProduction / order.target) * 100 : 0;
-                                const isOptical = dept.name.toLowerCase().includes('optik');
-                                const scrapLabel = isOptical ? '2. Seçime Girecek' : 'Hurda';
-                                
-                                return (
-                                <div key={dept.id} className="p-3 bg-gray-50 rounded-md border text-xs">
-                                    <p className="font-bold text-sm">{dept.name}</p>
-                                    <div className="flex justify-between mt-1">
-                                        <span>İlerleme:</span>
-                                        <span className="font-mono">{netProduction.toLocaleString()} / {(order.target || 0).toLocaleString()} ({deptProgress.toFixed(1)}%)</span>
-                                    </div>
-                                    <div className="flex justify-between mt-1 text-red-600">
-                                        <span>{scrapLabel}:</span>
-                                        <span className="font-mono">{deptScrap.toLocaleString()} adet</span>
-                                    </div>
-                                    {deptSalvaged > 0 && (
-                                        <div className="flex justify-between mt-1 text-green-600">
-                                            <span>2. Seçim Doğru:</span>
-                                            <span className="font-mono">+{deptSalvaged.toLocaleString()} adet</span>
-                                        </div>
-                                    )}
-                                    {deptTertiarySalvaged > 0 && (
-                                        <div className="flex justify-between mt-1 text-green-600">
-                                            <span>3. Seçim Doğru:</span>
-                                            <span className="font-mono">+{deptTertiarySalvaged.toLocaleString()} adet</span>
-                                        </div>
-                                    )}
-                                </div>
-                                )
-                            })}
-                            </div>
-                        ) : (
-                            <p className="text-sm text-gray-500">Bu hat için bölüm tanımlanmamış.</p>
-                        )}
-                    </div>
-                    
-                    <div className="mt-4 border-t pt-4">
-                        <h4 className="font-semibold text-base mb-2 text-center">Üretim Sonucu Özeti</h4>
-                        <div className="grid grid-cols-5 gap-2 text-center text-xs">
-                            <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">İlk Makine</p><p className="font-bold text-lg">{firstMachineProduction.toLocaleString()}</p></div>
-                            <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Son Makine</p><p className="font-bold text-lg text-green-700">{lastMachineProduction.toLocaleString()}</p></div>
-                            <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Net Hurda</p><p className="font-bold text-lg text-red-700">{totalNetScrap.toLocaleString()}</p></div>
-                            <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Hurda %</p><p className="font-bold text-lg text-red-700">%{scrapPercentage.toFixed(2).replace('.', ',')}</p></div>
-                            <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Toplam Kayıp</p><p className={cn("font-bold text-lg", totalLoss < 0 ? "text-red-700" : "text-amber-700")}>{totalLoss.toLocaleString()}</p></div>
-                        </div>
-                    </div>
-                </div>
+                <PrintableWorkOrder ref={printContentRef} order={order} departments={departments} />
                  <DialogFooter className="non-printable">
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
                     <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" /> Yazdır</Button>
@@ -1248,3 +1258,5 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
         </>
     );
 }
+
+    

@@ -206,7 +206,12 @@ const PrintableLabel = React.forwardRef<HTMLDivElement, { shipment: CupShipment 
 });
 PrintableLabel.displayName = 'PrintableLabel';
 
-const PrintDialog = ({ shipment, type, open, onOpenChange, handlePrint }: { shipment: CupShipment | null, type: PrintType | null, open: boolean, onOpenChange: (open: boolean) => void, handlePrint: () => void }) => {
+const PrintDialog = ({ shipment, type, open, onOpenChange }: { shipment: CupShipment | null, type: PrintType | null, open: boolean, onOpenChange: (open: boolean) => void }) => {
+    const printContentRef = React.useRef<HTMLDivElement>(null);
+    const handlePrint = useReactToPrint({
+        content: () => printContentRef.current,
+    });
+    
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-md">
@@ -214,8 +219,7 @@ const PrintDialog = ({ shipment, type, open, onOpenChange, handlePrint }: { ship
                     <DialogTitle>Etiket Önizleme</DialogTitle>
                     <DialogDescription>Aşağıdaki etiket yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
                 </DialogHeader>
-                {/* The content to be printed is rendered here for preview */}
-                <PrintableLabel shipment={shipment} type={type} />
+                <PrintableLabel ref={printContentRef} shipment={shipment} type={type} />
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
                     <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" /> Yazdır</Button>
@@ -233,11 +237,6 @@ export default function SevkiyatPage() {
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
     const [shipmentToPrint, setShipmentToPrint] = React.useState<CupShipment | null>(null);
     const [printType, setPrintType] = React.useState<PrintType | null>(null);
-    const printContentRef = React.useRef<HTMLDivElement>(null);
-
-    const handlePrint = useReactToPrint({
-        content: () => printContentRef.current,
-    });
 
     const triggerIndividualPrint = (shipment: CupShipment, type: PrintType) => {
         setShipmentToPrint(shipment);
@@ -707,13 +706,7 @@ export default function SevkiyatPage() {
                 type={printType} 
                 open={isPrintDialogOpen} 
                 onOpenChange={setIsPrintDialogOpen}
-                handlePrint={handlePrint}
              />
-
-            {/* Hidden div for the actual print content */}
-            <div style={{ display: 'none' }}>
-                <PrintableLabel ref={printContentRef} shipment={shipmentToPrint} type={printType} />
-            </div>
 
             <Dialog open={isReviewDialogOpen} onOpenChange={setReviewDialogOpen}>
                 <DialogContent>
@@ -763,3 +756,5 @@ export default function SevkiyatPage() {
         </div>
     )
 }
+
+    
