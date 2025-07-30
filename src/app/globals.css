@@ -91,28 +91,49 @@
     background: white !important;
     color: black !important;
     font-size: 10pt;
+    -webkit-print-color-adjust: exact; 
+    print-color-adjust: exact;
+  }
+
+  .non-printable, 
+  .non-printable * {
+    display: none !important;
+    visibility: hidden !important;
   }
 
   .printable-area,
   .printable-form-container,
-  .printable-label,
-  .printable-area *,
-  .printable-form-container *,
-  .printable-label * {
-    visibility: visible;
-  }
-
-  .printable-area, .printable-form-container, .printable-label {
+  .printable-label {
+    display: block !important;
     position: absolute;
     left: 0;
     top: 0;
     width: 100%;
-    padding: 1cm;
-    box-sizing: border-box;
+    background: white;
+    padding: 0;
+  }
+
+  .printable-area table, 
+  .printable-form-container table, 
+  .printable-label table {
+    font-size: 8pt;
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .printable-area th, .printable-area td,
+  .printable-form-container th, .printable-form-container td,
+  .printable-label th, .printable-label td {
+    border: 1px solid #ccc !important;
+    padding: 4px;
   }
   
-  .non-printable {
-    display: none;
+  .printable-area thead {
+    display: table-header-group;
+  }
+
+  .printable-area th {
+    background-color: #f2f2f2 !important;
   }
 
   @page {
@@ -120,55 +141,35 @@
     size: A4;
   }
 
+  @page :left {
+    margin-left: 2cm;
+  }
+
+  @page :right {
+    margin-right: 2cm;
+  }
+  
   .printable-table-container {
      @page {
       size: landscape;
     }
   }
 
-  .printable-label {
-    width: 100mm;
-    height: 70mm;
-    padding: 5mm;
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    font-size: 11pt;
-    line-height: 1.4;
-    border: 1px solid black;
-     @page {
-      size: 100mm 70mm;
-      margin: 0;
-    }
-  }
-  
   .printable-form-container {
     @page {
       size: A4 portrait;
     }
   }
-
-  table {
-    font-size: 8pt;
-    width: 100%;
-    border-collapse: collapse;
+  
+  .printable-label {
+    @page {
+      size: 100mm 70mm;
+      margin: 0;
+    }
   }
 
-  th, td {
-    border: 1px solid #ccc !important;
-    padding: 4px;
-    -webkit-print-color-adjust: exact; 
-    print-color-adjust: exact;
-  }
-
-  thead {
-    display: table-header-group; /* This is crucial for repeating headers */
-  }
-
-  th {
-    background-color: #f2f2f2 !important;
-    -webkit-print-color-adjust: exact; 
-    print-color-adjust: exact;
+  /* Ensure Dialog content is not shown, only the printable version */
+  .radix-dialog-content {
+      display: none !important;
   }
 }
