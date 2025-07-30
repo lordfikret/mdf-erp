@@ -12,6 +12,7 @@ import {
   SidebarHeader,
   SidebarProvider,
   SidebarTrigger,
+  SidebarInset,
 } from "@/components/ui/sidebar";
 import { UserNav } from "@/components/user-nav";
 import { useStore } from "@/lib/store";
@@ -19,6 +20,25 @@ import { Loader2 } from "lucide-react";
 import { GlobalDataLoader } from "@/components/global-data-loader";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+
+
+const sidebarContent = (
+  <>
+    <SidebarHeader className="flex items-center justify-center p-4 border-b h-[65px]">
+      <Image
+        src="https://images.crunchbase.com/image/upload/c_pad,h_256,w_256,f_auto,q_auto:eco,dpr_1/54a422821e1b446994fa413bb11a79ac"
+        data-ai-hint="logo"
+        alt="Medefence Logo"
+        width={52}
+        height={52}
+        priority
+      />
+    </SidebarHeader>
+    <SidebarContent>
+      <MainNav className="p-4" />
+    </SidebarContent>
+  </>
+);
 
 export default function DashboardLayout({
   children,
@@ -42,29 +62,12 @@ export default function DashboardLayout({
     );
   }
 
-  const sidebarContent = (
-    <>
-      <SidebarHeader className="flex items-center justify-center p-4 border-b h-[65px]">
-        <Image
-          src="https://images.crunchbase.com/image/upload/c_pad,h_256,w_256,f_auto,q_auto:eco,dpr_1/54a422821e1b446994fa413bb11a79ac"
-          data-ai-hint="logo"
-          alt="Medefence Logo"
-          width={52}
-          height={52}
-          priority
-        />
-      </SidebarHeader>
-      <SidebarContent>
-        <MainNav className="p-4" />
-      </SidebarContent>
-    </>
-  );
 
   return (
     <SidebarProvider>
       <GlobalDataLoader />
       <Sidebar>{sidebarContent}</Sidebar>
-      <div className="flex-1 flex flex-col bg-background">
+      <SidebarInset>
         <header className="sticky top-0 z-10 w-full bg-background/95 backdrop-blur-sm">
           <div className="flex items-center p-4 border-b">
             <SidebarTrigger />
@@ -89,7 +92,7 @@ export default function DashboardLayout({
           </div>
         </header>
         <main className="p-4 md:p-8 flex-1">{children}</main>
-      </div>
+      </SidebarInset>
     </SidebarProvider>
   );
 }
