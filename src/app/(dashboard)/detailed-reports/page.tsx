@@ -11,7 +11,7 @@ import { useToast } from "@/hooks/use-toast"
 import { runProductionAnalysis } from "./actions"
 import { type ProductionAnalysisOutput } from "@/ai/flows/analyze-production-flow"
 import * as XLSX from "xlsx"
-import { useReactToPrint } from "react-to-print"
+import { renderToStaticMarkup } from 'react-dom/server';
 
 import {
   Card,
@@ -106,13 +106,13 @@ const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefin
     }
 }
 
-const PrintableTable = React.forwardRef<HTMLDivElement, {
+const PrintableTable = ({ columns, data, columnVisibility, machinesByName }: {
     columns: { id: string; header: string }[],
     data: DetailedReportRow[],
     columnVisibility: Record<string, boolean>,
     machinesByName: Map<string, Machine>
-}>(({ columns, data, columnVisibility, machinesByName }, ref) => (
-    <div ref={ref} className="printable-table bg-white text-black p-4">
+}) => (
+    <div className="printable-table bg-white text-black p-4">
         <h1 className="text-2xl font-bold mb-4 text-center">Detaylı Üretim Raporu</h1>
         <Table>
             <TableHeader>
@@ -165,28 +165,63 @@ const PrintableTable = React.forwardRef<HTMLDivElement, {
             </TableBody>
         </Table>
     </div>
-));
-PrintableTable.displayName = 'PrintableTable';
+);
 
-const PrintDialog = ({ open, onOpenChange, children }: { open: boolean, onOpenChange: (open: boolean) => void, children: React.ReactNode }) => {
-    const componentToPrintRef = React.useRef<HTMLDivElement>(null);
-    const handlePrint = useReactToPrint({
-        content: () => componentToPrintRef.current,
-    });
+const PrintDialog = ({
+    open,
+    onOpenChange,
+    children,
+}: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    children: React.ReactNode;
+}) => {
+    const handlePrint = () => {
+        const content = renderToStaticMarkup(children);
+        const printWindow = window.open('', '', 'height=800,width=1200');
+        if (printWindow) {
+            printWindow.document.write('<html><head><title>Rapor Yazdır</title>');
+            const styles = Array.from(document.styleSheets)
+              .map(styleSheet => {
+                  try {
+                      return Array.from(styleSheet.cssRules)
+                          .map(rule => rule.cssText)
+                          .join('');
+                  } catch (e) {
+                      return '';
+                  }
+              })
+              .join('\n');
+            printWindow.document.write(`<style>${styles}</style>`);
+            printWindow.document.write('</head><body>');
+            printWindow.document.write(content);
+            printWindow.document.write('</body></html>');
+            printWindow.document.close();
+            printWindow.focus();
+            printWindow.print();
+            printWindow.close();
+        }
+    };
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-4xl">
                 <DialogHeader>
                     <DialogTitle>Rapor Yazdırma Önizlemesi</DialogTitle>
-                    <DialogDescription>Aşağıdaki tablo yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
+                    <DialogDescription>
+                        Aşağıdaki tablo yazdırılacak. Onaylıyorsanız yazdırın.
+                    </DialogDescription>
                 </DialogHeader>
                 <div className="max-h-[60vh] overflow-auto border rounded-md">
-                     <div ref={componentToPrintRef}>{children}</div>
+                    <div>{children}</div>
                 </div>
                 <DialogFooter>
-                    <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
-                    <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" /> Yazdır</Button>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>
+                        Kapat
+                    </Button>
+                    <Button onClick={handlePrint}>
+                        <Printer className="mr-2 h-4 w-4" /> Yazdır
+                    </Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

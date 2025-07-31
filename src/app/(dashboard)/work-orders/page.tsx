@@ -58,7 +58,7 @@ import { tr } from "date-fns/locale"
 import { runWorkOrderAnalysis } from "./actions"
 import { type WorkOrderAnalysisInput, type WorkOrderAnalysisOutput } from "@/ai/flows/analyze-work-order-flow"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
-import { useReactToPrint } from "react-to-print"
+import { renderToStaticMarkup } from 'react-dom/server';
 
 
 const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefinitions'][0], value: string, onChange: (value: string) => void }) => {
@@ -150,7 +150,7 @@ const generateEstimationTooltip = (order: WorkOrder, machines: Machine[], depart
     );
 };
 
-const PrintableWorkOrder = React.forwardRef<HTMLDivElement, { order: WorkOrder, departments: Department[] }>(({ order, departments }, ref) => {
+const PrintableWorkOrder = ({ order, departments }: { order: WorkOrder, departments: Department[] }) => {
     if (!order) return null;
 
     const deptsInHat = departments
@@ -189,7 +189,7 @@ const PrintableWorkOrder = React.forwardRef<HTMLDivElement, { order: WorkOrder, 
     const totalLoss = firstMachineProduction - lastMachineProduction;
 
     return (
-        <div ref={ref} className="printable-form-container bg-white text-black p-4">
+        <div className="printable-form-container bg-white text-black p-4">
             <header className="text-center mb-8 border-b-2 border-black pb-4">
                 <h1 className="text-3xl font-bold">İŞ EMRİ DETAYI</h1>
             </header>
@@ -287,15 +287,43 @@ const PrintableWorkOrder = React.forwardRef<HTMLDivElement, { order: WorkOrder, 
             </div>
         </div>
     );
-});
-PrintableWorkOrder.displayName = 'PrintableWorkOrder';
+};
 
-const PrintDialog = ({ order, open, onOpenChange }: { order: WorkOrder | null, open: boolean, onOpenChange: (open: boolean) => void }) => {
-    const { departments } = useStore();
-    const componentToPrintRef = React.useRef<HTMLDivElement>(null);
-    const handlePrint = useReactToPrint({
-        content: () => componentToPrintRef.current,
-    });
+const PrintDialog = ({
+    open,
+    onOpenChange,
+    children,
+}: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    children: React.ReactNode;
+}) => {
+    const handlePrint = () => {
+        const content = renderToStaticMarkup(children);
+        const printWindow = window.open('', '', 'height=800,width=1200');
+        if (printWindow) {
+            printWindow.document.write('<html><head><title>İş Emri Yazdır</title>');
+            const styles = Array.from(document.styleSheets)
+              .map(styleSheet => {
+                  try {
+                      return Array.from(styleSheet.cssRules)
+                          .map(rule => rule.cssText)
+                          .join('');
+                  } catch (e) {
+                      return '';
+                  }
+              })
+              .join('\n');
+            printWindow.document.write(`<style>${styles}</style>`);
+            printWindow.document.write('</head><body>');
+            printWindow.document.write(content);
+            printWindow.document.write('</body></html>');
+            printWindow.document.close();
+            printWindow.focus();
+            printWindow.print();
+            printWindow.close();
+        }
+    };
     
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -304,7 +332,7 @@ const PrintDialog = ({ order, open, onOpenChange }: { order: WorkOrder | null, o
                     <DialogTitle>Form Önizleme</DialogTitle>
                     <DialogDescription>Aşağıdaki form yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
                 </DialogHeader>
-                {order && <PrintableWorkOrder ref={componentToPrintRef} order={order} departments={departments} />}
+                <div>{children}</div>
                  <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
                     <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" /> Yazdır</Button>
@@ -1029,7 +1057,9 @@ export default function WorkOrdersPage() {
         </DialogContent>
       </Dialog>
       
-      <PrintDialog open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen} order={orderToPrint} />
+      <PrintDialog open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen}>
+        {orderToPrint && <PrintableWorkOrder order={orderToPrint} departments={departments} />}
+      </PrintDialog>
 
     </TooltipProvider>
   )

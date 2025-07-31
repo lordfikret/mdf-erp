@@ -7,7 +7,8 @@ import { format } from "date-fns"
 import { tr } from "date-fns/locale"
 import { DateRange } from "react-day-picker"
 import * as XLSX from "xlsx"
-import { useReactToPrint } from 'react-to-print';
+import { renderToStaticMarkup } from 'react-dom/server';
+
 
 import { Button } from "@/components/ui/button"
 import {
@@ -128,7 +129,7 @@ const productOptions = [
   "Örs (5.56mm)",
 ];
 
-const PrintableLabel = React.forwardRef<HTMLDivElement, { shipment: CupShipment, type: PrintType }>(({ shipment, type }, ref) => {
+const PrintableLabel = ({ shipment, type }: { shipment: CupShipment, type: PrintType }) => {
     if (!shipment) return null;
 
     const showQcApproval = type === 'qc' || type === 'factory';
@@ -152,7 +153,7 @@ const PrintableLabel = React.forwardRef<HTMLDivElement, { shipment: CupShipment,
     const otherNotes = shipment.qcNotes?.substring(qcNotesOnly?.length || 0).trim();
 
     return (
-        <div ref={ref} className="printable-label bg-white text-black p-4 border rounded-md font-sans">
+        <div className="printable-label bg-white text-black p-4 border rounded-md font-sans">
              <div className="space-y-1 text-sm">
                 <div className="flex justify-between border-b pb-1">
                     <span className="font-bold">Ürün Adı:</span>
@@ -203,28 +204,63 @@ const PrintableLabel = React.forwardRef<HTMLDivElement, { shipment: CupShipment,
             </div>
         </div>
     );
-});
-PrintableLabel.displayName = 'PrintableLabel';
+};
 
-const PrintDialog = ({ shipment, type, open, onOpenChange }: { shipment: CupShipment | null, type: PrintType | null, open: boolean, onOpenChange: (open: boolean) => void }) => {
-    const componentToPrintRef = React.useRef<HTMLDivElement>(null);
-    const handlePrint = useReactToPrint({
-      content: () => componentToPrintRef.current,
-    });
-    
+const PrintDialog = ({
+    open,
+    onOpenChange,
+    children,
+}: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    children: React.ReactNode;
+}) => {
+    const handlePrint = () => {
+        const content = renderToStaticMarkup(children);
+        const printWindow = window.open('', '', 'height=600,width=800');
+        if (printWindow) {
+            printWindow.document.write('<html><head><title>Yazdır</title>');
+            // Include Tailwind styles
+            const styles = Array.from(document.styleSheets)
+              .map(styleSheet => {
+                  try {
+                      return Array.from(styleSheet.cssRules)
+                          .map(rule => rule.cssText)
+                          .join('');
+                  } catch (e) {
+                      console.log('Access to stylesheet %s is denied. Skipping.', styleSheet.href);
+                      return '';
+                  }
+              })
+              .join('\n');
+            printWindow.document.write(`<style>${styles}</style>`);
+            printWindow.document.write('</head><body>');
+            printWindow.document.write(content);
+            printWindow.document.write('</body></html>');
+            printWindow.document.close();
+            printWindow.focus();
+            printWindow.print();
+            printWindow.close();
+        }
+    };
+
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-md">
                 <DialogHeader>
                     <DialogTitle>Etiket Önizleme</DialogTitle>
-                    <DialogDescription>Aşağıdaki etiket yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
+                    <DialogDescription>
+                        Aşağıdaki etiket yazdırılacak. Onaylıyorsanız yazdırın.
+                    </DialogDescription>
                 </DialogHeader>
-                {shipment && type && (
-                    <PrintableLabel ref={componentToPrintRef} shipment={shipment} type={type} />
-                )}
+                <div>{children}</div>
                 <DialogFooter>
-                    <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
-                    <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" /> Yazdır</Button>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>
+                        Kapat
+                    </Button>
+                    <Button onClick={handlePrint}>
+                        <Printer className="mr-2 h-4 w-4" /> Yazdır
+                    </Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -704,11 +740,11 @@ export default function SevkiyatPage() {
             </div>
             
              <PrintDialog 
-                shipment={shipmentToPrint} 
-                type={printType} 
                 open={isPrintDialogOpen} 
                 onOpenChange={setIsPrintDialogOpen}
-             />
+             >
+                {shipmentToPrint && printType && <PrintableLabel shipment={shipmentToPrint} type={printType} />}
+             </PrintDialog>
 
             <Dialog open={isReviewDialogOpen} onOpenChange={setReviewDialogOpen}>
                 <DialogContent>

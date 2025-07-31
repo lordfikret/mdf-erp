@@ -60,7 +60,7 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { useToast } from "@/hooks/use-toast"
-import { useReactToPrint } from 'react-to-print';
+import { renderToStaticMarkup } from 'react-dom/server';
 import * as XLSX from "xlsx"
 import { format } from "date-fns"
 import { runMoldUsageAnalysis } from "./actions"
@@ -239,11 +239,11 @@ const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, 
     )
 }
 
-const PrintableForm = React.forwardRef<HTMLDivElement, { log: MoldLog }>(({ log }, ref) => {
+const PrintableForm = ({ log }: { log: MoldLog }) => {
     if (!log) return null;
 
     return (
-        <div ref={ref} className="printable-form-container bg-white text-black p-4">
+        <div className="printable-form-container bg-white text-black p-4">
             <header className="text-center mb-8 border-b-2 border-black pb-4">
                 <h1 className="text-3xl font-bold">KALIP / ZIMBA TAKİP FORMU</h1>
             </header>
@@ -296,14 +296,43 @@ const PrintableForm = React.forwardRef<HTMLDivElement, { log: MoldLog }>(({ log 
             </footer>
         </div>
     );
-});
-PrintableForm.displayName = 'PrintableForm';
+};
 
-const PrintDialog = ({ log, open, onOpenChange }: { log: MoldLog | null, open: boolean, onOpenChange: (open: boolean) => void }) => {
-    const componentToPrintRef = React.useRef<HTMLDivElement>(null);
-    const handlePrint = useReactToPrint({
-      content: () => componentToPrintRef.current,
-    });
+const PrintDialog = ({
+    open,
+    onOpenChange,
+    children,
+}: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    children: React.ReactNode;
+}) => {
+    const handlePrint = () => {
+        const content = renderToStaticMarkup(children);
+        const printWindow = window.open('', '', 'height=800,width=1200');
+        if (printWindow) {
+            printWindow.document.write('<html><head><title>Form Yazdır</title>');
+            const styles = Array.from(document.styleSheets)
+              .map(styleSheet => {
+                  try {
+                      return Array.from(styleSheet.cssRules)
+                          .map(rule => rule.cssText)
+                          .join('');
+                  } catch (e) {
+                      return '';
+                  }
+              })
+              .join('\n');
+            printWindow.document.write(`<style>${styles}</style>`);
+            printWindow.document.write('</head><body>');
+            printWindow.document.write(content);
+            printWindow.document.write('</body></html>');
+            printWindow.document.close();
+            printWindow.focus();
+            printWindow.print();
+            printWindow.close();
+        }
+    };
     
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -312,7 +341,7 @@ const PrintDialog = ({ log, open, onOpenChange }: { log: MoldLog | null, open: b
                     <DialogTitle>Form Önizleme</DialogTitle>
                     <DialogDescription>Aşağıdaki form yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
                 </DialogHeader>
-                {log && <PrintableForm ref={componentToPrintRef} log={log} />}
+                <div>{children}</div>
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
                     <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" /> Yazdır</Button>
@@ -684,7 +713,9 @@ export default function KalipZimbaTakipPage() {
             </DialogContent>
         </Dialog>
 
-        <PrintDialog log={logToPrint} open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen} />
+        <PrintDialog open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen}>
+            {logToPrint && <PrintableForm log={logToPrint} />}
+        </PrintDialog>
 
         <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
             <AlertDialogContent>
