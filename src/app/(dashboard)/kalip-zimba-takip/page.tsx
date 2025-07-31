@@ -298,7 +298,7 @@ const PrintableForm = ({ log }: { log: MoldLog }) => {
     );
 };
 
-const PrintDialog = ({
+const FormPrintDialog = ({
     open,
     onOpenChange,
     children,
@@ -351,6 +351,113 @@ const PrintDialog = ({
     );
 };
 
+const PrintableTable = ({ logs }: { logs: MoldLog[] }) => {
+    return (
+        <div className="bg-white text-black p-4">
+            <h1 className="text-2xl font-bold mb-4 text-center">Kalıp Zımba Geçmişi</h1>
+            <Table>
+                <TableHeader>
+                    <TableRow>
+                        <TableHead>Makine / İstasyon</TableHead>
+                        <TableHead>Parça Bilgisi</TableHead>
+                        <TableHead>Durum</TableHead>
+                        <TableHead>Takma Döngüsü</TableHead>
+                        <TableHead>Hurda Döngüsü</TableHead>
+                        <TableHead>Sökme Döngüsü</TableHead>
+                        <TableHead>Sökme Nedeni</TableHead>
+                        <TableHead>Toplam Üretim</TableHead>
+                        <TableHead>Giren</TableHead>
+                        <TableHead>Giriş Tarihi</TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {logs.map((log) => (
+                        <TableRow key={log.id}>
+                             <TableCell>
+                                <div className="font-medium">{log.machineName}</div>
+                                <div className="text-sm text-muted-foreground">{log.station}</div>
+                            </TableCell>
+                            <TableCell>
+                                <div className="font-medium">{log.partName}</div>
+                                <div className="text-sm text-muted-foreground">{log.partNumber || '—'}</div>
+                            </TableCell>
+                            <TableCell>{log.status || '—'}</TableCell>
+                            <TableCell>{log.installCycle.toLocaleString()}</TableCell>
+                            <TableCell>{log.scrapCycle ? log.scrapCycle.toLocaleString() : '—'}</TableCell>
+                            <TableCell>{log.removalCycle ? log.removalCycle.toLocaleString() : '—'}</TableCell>
+                            <TableCell>{log.removalReason || '—'}</TableCell>
+                            <TableCell>{log.totalProductionCount.toLocaleString()}</TableCell>
+                            <TableCell>{log.creatorName}</TableCell>
+                            <TableCell>{new Date(log.createdAt).toLocaleString('tr-TR')}</TableCell>
+                        </TableRow>
+                    ))}
+                </TableBody>
+            </Table>
+        </div>
+    );
+};
+
+const TablePrintDialog = ({
+    open,
+    onOpenChange,
+    children,
+}: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    children: React.ReactNode;
+}) => {
+     const handlePrint = () => {
+        const content = renderToStaticMarkup(children);
+        const printWindow = window.open('', '', 'height=800,width=1200');
+        if (printWindow) {
+            printWindow.document.write('<html><head><title>Tablo Yazdır</title>');
+            const styles = Array.from(document.styleSheets)
+              .map(styleSheet => {
+                  try {
+                      return Array.from(styleSheet.cssRules)
+                          .map(rule => rule.cssText)
+                          .join('');
+                  } catch (e) {
+                      return '';
+                  }
+              })
+              .join('\n');
+            printWindow.document.write(`<style>${styles}</style>`);
+            printWindow.document.write('</head><body>');
+            printWindow.document.write(content);
+            printWindow.document.write('</body></html>');
+            printWindow.document.close();
+            printWindow.focus();
+            printWindow.print();
+            printWindow.close();
+        }
+    };
+    
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="sm:max-w-4xl">
+                <DialogHeader>
+                    <DialogTitle>Tablo Yazdırma Önizlemesi</DialogTitle>
+                    <DialogDescription>
+                        Aşağıdaki tablo yazdırılacak. Onaylıyorsanız yazdırın.
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="max-h-[60vh] overflow-auto border rounded-md">
+                    <div>{children}</div>
+                </div>
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>
+                        Kapat
+                    </Button>
+                    <Button onClick={handlePrint}>
+                        <Printer className="mr-2 h-4 w-4" /> Yazdır
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+};
+
 
 export default function KalipZimbaTakipPage() {
     const { 
@@ -380,11 +487,12 @@ export default function KalipZimbaTakipPage() {
     
     // Print Dialog State
     const [logToPrint, setLogToPrint] = React.useState<MoldLog | null>(null);
-    const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
+    const [isFormPrintDialogOpen, setIsFormPrintDialogOpen] = React.useState(false);
+    const [isTablePrintDialogOpen, setIsTablePrintDialogOpen] = React.useState(false);
 
     const triggerIndividualPrint = (log: MoldLog) => {
         setLogToPrint(log);
-        setIsPrintDialogOpen(true);
+        setIsFormPrintDialogOpen(true);
     };
 
     const canManage = hasPermission('manage_mold_logs');
@@ -537,6 +645,9 @@ export default function KalipZimbaTakipPage() {
                             className="max-w-sm"
                         />
                         <div className="flex gap-2">
+                            <Button onClick={() => setIsTablePrintDialogOpen(true)} variant="outline" disabled={filteredLogs.length === 0}>
+                                <Printer className="mr-2 h-4 w-4" /> Yazdır
+                            </Button>
                             <Button onClick={handleExport} variant="outline" disabled={filteredLogs.length === 0}>
                                 <Download className="mr-2 h-4 w-4" /> Excel'e Aktar
                             </Button>
@@ -713,9 +824,13 @@ export default function KalipZimbaTakipPage() {
             </DialogContent>
         </Dialog>
 
-        <PrintDialog open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen}>
+        <FormPrintDialog open={isFormPrintDialogOpen} onOpenChange={setIsFormPrintDialogOpen}>
             {logToPrint && <PrintableForm log={logToPrint} />}
-        </PrintDialog>
+        </FormPrintDialog>
+        
+        <TablePrintDialog open={isTablePrintDialogOpen} onOpenChange={setIsTablePrintDialogOpen}>
+            <PrintableTable logs={filteredLogs} />
+        </TablePrintDialog>
 
         <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
             <AlertDialogContent>
@@ -734,5 +849,7 @@ export default function KalipZimbaTakipPage() {
     </div>
   )
 }
+
+    
 
     
