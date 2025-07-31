@@ -305,12 +305,12 @@ const WorkOrderPrintDialog = ({ order, open, onOpenChange }: { order: WorkOrder 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-4xl printable-dialog">
-                 <DialogHeader className="non-printable">
+                 <DialogHeader className="noprint">
                     <DialogTitle>Form Önizleme</DialogTitle>
                     <DialogDescription>Aşağıdaki form yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
                 </DialogHeader>
                 <PrintableWorkOrder ref={printContentRef} order={order} departments={departments} />
-                 <DialogFooter className="non-printable">
+                 <DialogFooter className="noprint">
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
                     <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" /> Yazdır</Button>
                 </DialogFooter>

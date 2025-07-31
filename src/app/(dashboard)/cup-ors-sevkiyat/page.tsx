@@ -208,8 +208,9 @@ PrintableLabel.displayName = 'PrintableLabel';
 
 const PrintDialog = ({ shipment, type, open, onOpenChange }: { shipment: CupShipment | null, type: PrintType | null, open: boolean, onOpenChange: (open: boolean) => void }) => {
     const printContentRef = React.useRef<HTMLDivElement>(null);
+    
     const handlePrint = useReactToPrint({
-        content: () => printContentRef.current,
+      content: () => printContentRef.current,
     });
     
     return (
@@ -756,5 +757,3 @@ export default function SevkiyatPage() {
         </div>
     )
 }
-
-    
