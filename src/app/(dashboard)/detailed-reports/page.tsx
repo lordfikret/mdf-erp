@@ -168,7 +168,8 @@ const PrintableTable = React.forwardRef<HTMLDivElement, {
 ));
 PrintableTable.displayName = 'PrintableTable';
 
-const PrintDialog = ({ open, onOpenChange, printContentRef }: { open: boolean, onOpenChange: (open: boolean) => void, printContentRef: React.RefObject<HTMLDivElement> }) => {
+const PrintDialog = ({ open, onOpenChange, children }: { open: boolean, onOpenChange: (open: boolean) => void, children: React.ReactNode }) => {
+    const printContentRef = React.useRef(null);
     const handlePrint = useReactToPrint({
         content: () => printContentRef.current,
     });
@@ -181,13 +182,7 @@ const PrintDialog = ({ open, onOpenChange, printContentRef }: { open: boolean, o
                     <DialogDescription>Aşağıdaki tablo yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
                 </DialogHeader>
                 <div className="max-h-[60vh] overflow-auto border rounded-md">
-                    <div ref={printContentRef} className="p-4 bg-white text-black">
-                        {printContentRef.current?.innerHTML ? (
-                            <div dangerouslySetInnerHTML={{ __html: printContentRef.current.innerHTML }} />
-                        ) : (
-                            <p>Yazdırılacak içerik yükleniyor...</p>
-                        )}
-                    </div>
+                     <div ref={printContentRef}>{children}</div>
                 </div>
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
@@ -222,7 +217,6 @@ export default function DetailedReportsPage() {
   const { toast } = useToast();
   const machinesByName = React.useMemo(() => new Map(machines.map(m => [m.name, m])), [machines]);
   
-  const printTableRef = React.useRef<HTMLDivElement>(null);
   const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
 
   // State for interactivity
@@ -1084,9 +1078,6 @@ export default function DetailedReportsPage() {
                   </TableBody>
               </Table>
             </div>
-            <div style={{ display: "none" }}>
-                <PrintableTable ref={printTableRef} columns={columns} data={sortedData} columnVisibility={columnVisibility} machinesByName={machinesByName} />
-            </div>
              <div className="flex items-center justify-end space-x-2 py-4 noprint">
                   <div className="flex-1 text-sm text-muted-foreground">
                       Toplam {sortedData.length} kayıttan {Math.min(pagination.pageIndex * pagination.pageSize + 1, sortedData.length)}-{Math.min((pagination.pageIndex + 1) * pagination.pageSize, sortedData.length)} arası gösteriliyor.
@@ -1116,9 +1107,10 @@ export default function DetailedReportsPage() {
 
       <PrintDialog 
         open={isPrintDialogOpen} 
-        onOpenChange={setIsPrintDialogOpen} 
-        printContentRef={printTableRef} 
-      />
+        onOpenChange={setIsPrintDialogOpen}
+      >
+        <PrintableTable columns={columns} data={sortedData} columnVisibility={columnVisibility} machinesByName={machinesByName} />
+      </PrintDialog>
 
       <Dialog open={isAnalysisDialogOpen} onOpenChange={setAnalysisDialogOpen}>
         <DialogContent className="sm:max-w-2xl">
@@ -1234,3 +1226,5 @@ export default function DetailedReportsPage() {
     </>
   )
 }
+
+    

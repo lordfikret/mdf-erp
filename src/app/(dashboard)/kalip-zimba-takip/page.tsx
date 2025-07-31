@@ -239,7 +239,7 @@ const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, 
     )
 }
 
-const PrintableForm = React.forwardRef<HTMLDivElement, { log: MoldLog | null }>(({ log }, ref) => {
+const PrintableForm = React.forwardRef<HTMLDivElement, { log: MoldLog }>(({ log }, ref) => {
     if (!log) return null;
 
     return (
@@ -312,7 +312,7 @@ const PrintDialog = ({ log, open, onOpenChange }: { log: MoldLog | null, open: b
                     <DialogTitle>Form Önizleme</DialogTitle>
                     <DialogDescription>Aşağıdaki form yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
                 </DialogHeader>
-                <PrintableForm ref={printContentRef} log={log} />
+                {log && <PrintableForm ref={printContentRef} log={log} />}
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
                     <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" /> Yazdır</Button>

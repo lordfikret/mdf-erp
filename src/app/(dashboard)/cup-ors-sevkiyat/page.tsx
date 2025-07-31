@@ -128,8 +128,8 @@ const productOptions = [
   "Örs (5.56mm)",
 ];
 
-const PrintableLabel = React.forwardRef<HTMLDivElement, { shipment: CupShipment | null, type: PrintType | null }>(({ shipment, type }, ref) => {
-    if (!shipment || !type) return null;
+const PrintableLabel = React.forwardRef<HTMLDivElement, { shipment: CupShipment, type: PrintType }>(({ shipment, type }, ref) => {
+    if (!shipment) return null;
 
     const showQcApproval = type === 'qc' || type === 'factory';
     const showFactoryApproval = type === 'factory';
@@ -220,7 +220,9 @@ const PrintDialog = ({ shipment, type, open, onOpenChange }: { shipment: CupShip
                     <DialogTitle>Etiket Önizleme</DialogTitle>
                     <DialogDescription>Aşağıdaki etiket yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
                 </DialogHeader>
-                <PrintableLabel ref={printContentRef} shipment={shipment} type={type} />
+                {shipment && type && (
+                    <PrintableLabel ref={printContentRef} shipment={shipment} type={type} />
+                )}
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
                     <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" /> Yazdır</Button>
@@ -757,3 +759,5 @@ export default function SevkiyatPage() {
         </div>
     )
 }
+
+    

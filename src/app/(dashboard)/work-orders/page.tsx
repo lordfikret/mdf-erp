@@ -1,5 +1,4 @@
 
-
 "use client"
 
 import * as React from "react"
@@ -151,7 +150,7 @@ const generateEstimationTooltip = (order: WorkOrder, machines: Machine[], depart
     );
 };
 
-const PrintableWorkOrder = React.forwardRef<HTMLDivElement, { order: WorkOrder | null, departments: Department[] }>(({ order, departments }, ref) => {
+const PrintableWorkOrder = React.forwardRef<HTMLDivElement, { order: WorkOrder, departments: Department[] }>(({ order, departments }, ref) => {
     if (!order) return null;
 
     const deptsInHat = departments
@@ -297,10 +296,6 @@ const WorkOrderPrintDialog = ({ order, open, onOpenChange }: { order: WorkOrder 
     const handlePrint = useReactToPrint({
         content: () => printContentRef.current,
     });
-
-    if (!order) {
-        return null;
-    }
     
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -309,7 +304,7 @@ const WorkOrderPrintDialog = ({ order, open, onOpenChange }: { order: WorkOrder 
                     <DialogTitle>Form Önizleme</DialogTitle>
                     <DialogDescription>Aşağıdaki form yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
                 </DialogHeader>
-                <PrintableWorkOrder ref={printContentRef} order={order} departments={departments} />
+                {order && <PrintableWorkOrder ref={printContentRef} order={order} departments={departments} />}
                  <DialogFooter className="noprint">
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
                     <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" /> Yazdır</Button>
