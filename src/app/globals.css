@@ -127,10 +127,22 @@
         size: A4 landscape;
         margin: 0.5cm;
       }
-      /* Additional scaling to ensure it fits */
-      transform: scale(0.9);
-      transform-origin: top left;
-      width: 110%; /* Compensate for scaling */
+  }
+
+  .printable-table th,
+  .printable-table td {
+      padding: 2px 4px;
+      font-size: 8px;
+  }
+
+  .printable-form-container {
+    font-size: 10px;
+  }
+  .printable-form-container h1 {
+    font-size: 20px;
+  }
+   .printable-form-container .text-sm {
+    font-size: 9px;
   }
 
   .printable-label {
