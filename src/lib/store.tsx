@@ -1534,7 +1534,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const currentUser = state.currentUser;
     if (!currentUser) return;
     if (!hasPermission('create_shipments')) return;
-    const newShipmentData = {
+    const newShipmentData: Partial<CupShipment> = {
       ...data,
       operatorName: currentUser.name,
       operatorEmail: currentUser.email,
@@ -1548,7 +1548,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       capsuleFactoryApproverEmail: null,
       capsuleFactoryApprovalTimestamp: null,
     };
-    const newShipment = await addItem<CupShipment>('cupShipments', newShipmentData);
+    
+    const cleanData = removeUndefinedFields(newShipmentData);
+
+    const newShipment = await addItem<CupShipment>('cupShipments', cleanData as Omit<CupShipment, 'id'>);
     setState(prev => ({
         ...prev,
         cupShipments: [newShipment, ...prev.cupShipments].sort((a,b) => new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime()),

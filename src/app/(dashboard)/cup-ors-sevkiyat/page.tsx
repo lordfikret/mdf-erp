@@ -159,7 +159,7 @@ const PrintableLabel = ({ shipment, type }: { shipment: CupShipment, type: Print
                     <span className="font-bold">Ürün Adı:</span>
                     <span className="font-semibold">{shipment.productName}</span>
                 </div>
-                <div className="flex justify-between border-b pb-1">
+                 <div className="flex justify-between border-b pb-1">
                     <span className="font-bold">Lot No:</span>
                     <span className="font-semibold">{shipment.lotNumber}</span>
                 </div>
@@ -167,6 +167,12 @@ const PrintableLabel = ({ shipment, type }: { shipment: CupShipment, type: Print
                     <div className="flex justify-between border-b pb-1">
                         <span className="font-bold">Şerit Lot No:</span>
                         <span className="font-semibold">{shipment.stripLotNumber}</span>
+                    </div>
+                )}
+                {shipment.stripThickness && (
+                    <div className="flex justify-between border-b pb-1">
+                        <span className="font-bold">Şerit Kalınlığı:</span>
+                        <span className="font-semibold">{shipment.stripThickness}</span>
                     </div>
                 )}
                 <div className="flex justify-between border-b pb-1">
@@ -290,6 +296,7 @@ export default function SevkiyatPage() {
     const [productName, setProductName] = React.useState("")
     const [lotNumber, setLotNumber] = React.useState("")
     const [stripLotNumber, setStripLotNumber] = React.useState("")
+    const [stripThickness, setStripThickness] = React.useState<number | null>(null);
     const [quantity, setQuantity] = React.useState("")
 
     // QC Dialog state
@@ -351,11 +358,13 @@ export default function SevkiyatPage() {
             productName,
             lotNumber,
             stripLotNumber: stripLotNumber || undefined,
+            stripThickness: stripThickness || undefined,
             quantity: parseFloat(quantity),
         })
         setProductName("")
         setLotNumber("")
         setStripLotNumber("")
+        setStripThickness(null)
         setQuantity("")
         toast({ title: "Başarılı", description: "Sevkiyat kaydı oluşturuldu ve onaya gönderildi." })
     }
@@ -404,6 +413,7 @@ export default function SevkiyatPage() {
             'Ürün Adı': s.productName,
             'Lot No.': s.lotNumber,
             'Şerit Lot No.': s.stripLotNumber || '—',
+            'Şerit Kalınlığı': s.stripThickness || '—',
             'Miktar (kg)': s.quantity,
             'Operatör': s.operatorName,
             'Kayıt Tarihi': new Date(s.submissionTimestamp).toLocaleString('tr-TR'),
@@ -539,45 +549,62 @@ export default function SevkiyatPage() {
                                     Ürün adı, lot numarası ve miktarını girerek kaydı onaya gönderin.
                                 </CardDescription>
                             </CardHeader>
-                            <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                                <div className="space-y-2 lg:col-span-1">
-                                    <Label htmlFor="productName">Ürün Adı</Label>
-                                    <Select value={productName} onValueChange={setProductName}>
-                                        <SelectTrigger id="productName">
-                                            <SelectValue placeholder="Ürün Seçin" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {productOptions.map(opt => <SelectItem key={opt} value={opt}>{opt}</SelectItem>)}
-                                        </SelectContent>
-                                    </Select>
+                            <CardContent className="space-y-4">
+                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                                    <div className="space-y-2 lg:col-span-1">
+                                        <Label htmlFor="productName">Ürün Adı</Label>
+                                        <Select value={productName} onValueChange={setProductName}>
+                                            <SelectTrigger id="productName">
+                                                <SelectValue placeholder="Ürün Seçin" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {productOptions.map(opt => <SelectItem key={opt} value={opt}>{opt}</SelectItem>)}
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                    <div className="space-y-2 lg:col-span-1">
+                                        <Label htmlFor="lotNumber">Lot Numarası</Label>
+                                        <Input
+                                            id="lotNumber"
+                                            value={lotNumber}
+                                            onChange={(e) => setLotNumber(e.target.value)}
+                                            placeholder="Örn: 1X150705"
+                                        />
+                                    </div>
+                                    <div className="space-y-2 lg:col-span-1">
+                                        <Label htmlFor="stripLotNumber">Şerit Lot Numarası</Label>
+                                        <Input
+                                            id="stripLotNumber"
+                                            value={stripLotNumber}
+                                            onChange={(e) => setStripLotNumber(e.target.value)}
+                                            placeholder="Varsa şerit lot no girin"
+                                        />
+                                    </div>
+                                    <div className="space-y-2 lg:col-span-1">
+                                        <Label htmlFor="quantity">Miktar (kg)</Label>
+                                        <Input
+                                            id="quantity"
+                                            type="number"
+                                            value={quantity}
+                                            onChange={(e) => setQuantity(e.target.value)}
+                                            placeholder="Örn: 5,2"
+                                        />
+                                    </div>
                                 </div>
-                                <div className="space-y-2 lg:col-span-1">
-                                    <Label htmlFor="lotNumber">Lot Numarası</Label>
-                                    <Input
-                                        id="lotNumber"
-                                        value={lotNumber}
-                                        onChange={(e) => setLotNumber(e.target.value)}
-                                        placeholder="Örn: 1X150705"
-                                    />
-                                </div>
-                                <div className="space-y-2 lg:col-span-1">
-                                    <Label htmlFor="stripLotNumber">Şerit Lot Numarası</Label>
-                                    <Input
-                                        id="stripLotNumber"
-                                        value={stripLotNumber}
-                                        onChange={(e) => setStripLotNumber(e.target.value)}
-                                        placeholder="Varsa şerit lot no girin"
-                                    />
-                                </div>
-                                <div className="space-y-2 lg:col-span-1">
-                                    <Label htmlFor="quantity">Miktar (kg)</Label>
-                                    <Input
-                                        id="quantity"
-                                        type="number"
-                                        value={quantity}
-                                        onChange={(e) => setQuantity(e.target.value)}
-                                        placeholder="Örn: 5,2"
-                                    />
+                                <div className="space-y-2">
+                                    <Label>Şerit Kalınlığı</Label>
+                                    <div className="flex gap-2">
+                                        {[0.42, 0.52, 0.61, 0.67].map((thickness) => (
+                                            <Button
+                                                key={thickness}
+                                                type="button"
+                                                variant={stripThickness === thickness ? "default" : "outline"}
+                                                onClick={() => setStripThickness(thickness)}
+                                            >
+                                                {String(thickness).replace('.', ',')}
+                                            </Button>
+                                        ))}
+                                    </div>
                                 </div>
                             </CardContent>
                             <CardFooter>
@@ -607,6 +634,7 @@ export default function SevkiyatPage() {
                                     <TableHead>Ürün Adı</TableHead>
                                     <TableHead>Lot No.</TableHead>
                                     <TableHead>Şerit Lot No.</TableHead>
+                                    <TableHead>Şerit Kalınlığı</TableHead>
                                     <TableHead>Miktar (kg)</TableHead>
                                     <TableHead>Operatör</TableHead>
                                     <TableHead>Durum</TableHead>
@@ -627,6 +655,7 @@ export default function SevkiyatPage() {
                                         <TableCell className="font-medium">{shipment.productName}</TableCell>
                                         <TableCell>{shipment.lotNumber}</TableCell>
                                         <TableCell>{shipment.stripLotNumber || '—'}</TableCell>
+                                        <TableCell>{shipment.stripThickness ? String(shipment.stripThickness).replace('.', ',') : '—'}</TableCell>
                                         <TableCell>{shipment.quantity.toLocaleString('tr-TR')}</TableCell>
                                         <TableCell>
                                             <div className="flex items-center justify-between">
@@ -754,6 +783,7 @@ export default function SevkiyatPage() {
                             <b>Ürün:</b> {selectedShipment?.productName} <br />
                             <b>Lot No:</b> {selectedShipment?.lotNumber} <br />
                             <b>Şerit Lot No:</b> {selectedShipment?.stripLotNumber || 'Yok'} <br />
+                            <b>Şerit Kalınlığı:</b> {selectedShipment?.stripThickness ? String(selectedShipment.stripThickness).replace('.', ',') : 'Yok'} <br />
                             <b>Miktar:</b> {selectedShipment?.quantity} kg <br />
                             <b>Operatör:</b> {selectedShipment?.operatorName}
                         </DialogDescription>

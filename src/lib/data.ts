@@ -166,6 +166,7 @@ export type CupShipment = {
   productName: string;
   lotNumber: string;
   stripLotNumber?: string;
+  stripThickness?: number;
   quantity: number;
   operatorName: string;
   operatorEmail: string;
