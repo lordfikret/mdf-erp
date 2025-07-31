@@ -77,6 +77,7 @@ export async function createUserProfile(uid: string, data: Omit<User, 'id'>): Pr
 export async function setupDefaultRolesIfNeeded() {
     const managerPermissions = {
         view_dashboard: true,
+        view_factory_view: true,
         view_machines: true,
         manage_hierarchy: true,
         manage_machines: true,
@@ -124,6 +125,7 @@ export async function setupDefaultRolesIfNeeded() {
         id: 'Usta',
         permissions: {
           view_dashboard: true,
+          view_factory_view: true,
           view_machines: true,
           view_work_orders: true,
           manage_work_orders: true,
@@ -144,6 +146,7 @@ export async function setupDefaultRolesIfNeeded() {
         id: 'Operatör',
         permissions: {
           view_dashboard: true,
+          view_factory_view: true,
           view_machines: true,
           view_work_orders: true,
           enter_direct_production: true,

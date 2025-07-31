@@ -3,6 +3,7 @@ export type Permission =
   // Dashboard
   | 'view_dashboard'
   // Machines & Hierarchy
+  | 'view_factory_view'
   | 'view_machines'
   | 'manage_hierarchy' // Add/edit/delete categories, hats, departments
   | 'manage_machines' // Add/edit/delete machines
@@ -48,6 +49,7 @@ type PermissionInfo = {
 
 export const allPermissions: PermissionInfo[] = [
   { id: 'view_dashboard', label: 'Gösterge Panelini Görüntüle' },
+  { id: 'view_factory_view', label: 'Fabrika Görünümünü Görüntüle' },
   { id: 'view_machines', label: 'Makineleri Görüntüle' },
   { id: 'manage_hierarchy', label: 'Hiyerarşiyi (Kategori/Hat/Bölüm) Yönet' },
   { id: 'manage_machines', label: 'Makineleri Yönet (Ekle/Sil/Düzenle)' },
@@ -86,6 +88,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
     hierarchy: {
         label: "Makineler ve Hiyerarşi",
         permissions: [
+            { id: 'view_factory_view', label: 'Fabrika Görünümü' },
             { id: 'view_machines', label: 'Makineleri Görüntüle' },
             { id: 'manage_hierarchy', label: 'Hiyerarşiyi Yönet' },
             { id: 'manage_machines', label: 'Makineleri Yönet' },
