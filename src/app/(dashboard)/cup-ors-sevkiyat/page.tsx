@@ -273,12 +273,116 @@ const PrintDialog = ({
     );
 };
 
+const PrintableTable = ({ shipments }: { shipments: CupShipment[] }) => {
+    return (
+        <div className="printable-table printable-landscape bg-white text-black p-4">
+            <h1 className="text-2xl font-bold mb-4 text-center">Cup/Örs Sevkiyat Geçmişi</h1>
+            <Table>
+                <TableHeader>
+                    <TableRow>
+                        <TableHead>Ürün Adı</TableHead>
+                        <TableHead>Lot No.</TableHead>
+                        <TableHead>Şerit Lot No.</TableHead>
+                        <TableHead>Şerit Kalınlığı</TableHead>
+                        <TableHead>Miktar (kg)</TableHead>
+                        <TableHead>Operatör</TableHead>
+                        <TableHead>Kayıt Tarihi</TableHead>
+                        <TableHead>Durum</TableHead>
+                        <TableHead>K.K. Onaycısı</TableHead>
+                        <TableHead>KK Onay Tarihi</TableHead>
+                        <TableHead>Notlar</TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {shipments.map((shipment) => (
+                        <TableRow key={shipment.id}>
+                            <TableCell>{shipment.productName}</TableCell>
+                            <TableCell>{shipment.lotNumber}</TableCell>
+                            <TableCell>{shipment.stripLotNumber || '—'}</TableCell>
+                            <TableCell>{shipment.stripThickness ? String(shipment.stripThickness).replace('.', ',') : '—'}</TableCell>
+                            <TableCell>{shipment.quantity.toLocaleString('tr-TR')}</TableCell>
+                            <TableCell>{shipment.operatorName}</TableCell>
+                            <TableCell>{new Date(shipment.submissionTimestamp).toLocaleString('tr-TR')}</TableCell>
+                            <TableCell>{shipment.status}</TableCell>
+                            <TableCell>{shipment.qcTechnicianName || '—'}</TableCell>
+                            <TableCell>{shipment.qcTimestamp ? new Date(shipment.qcTimestamp).toLocaleString('tr-TR') : '—'}</TableCell>
+                            <TableCell>{shipment.qcNotes || '—'}</TableCell>
+                        </TableRow>
+                    ))}
+                </TableBody>
+            </Table>
+        </div>
+    );
+};
+
+const TablePrintDialog = ({
+    open,
+    onOpenChange,
+    children,
+}: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    children: React.ReactNode;
+}) => {
+     const handlePrint = () => {
+        const content = renderToStaticMarkup(children);
+        const printWindow = window.open('', '', 'height=800,width=1200');
+        if (printWindow) {
+            printWindow.document.write('<html><head><title>Tablo Yazdır</title>');
+            const styles = Array.from(document.styleSheets)
+              .map(styleSheet => {
+                  try {
+                      return Array.from(styleSheet.cssRules)
+                          .map(rule => rule.cssText)
+                          .join('');
+                  } catch (e) {
+                      return '';
+                  }
+              })
+              .join('\n');
+            printWindow.document.write(`<style>${styles}</style>`);
+            printWindow.document.write('</head><body>');
+            printWindow.document.write(content);
+            printWindow.document.write('</body></html>');
+            printWindow.document.close();
+            printWindow.focus();
+            printWindow.print();
+            printWindow.close();
+        }
+    };
+    
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="sm:max-w-4xl">
+                <DialogHeader>
+                    <DialogTitle>Tablo Yazdırma Önizlemesi</DialogTitle>
+                    <DialogDescription>
+                        Aşağıdaki tablo yazdırılacak. Onaylıyorsanız yazdırın.
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="max-h-[60vh] overflow-auto border rounded-md">
+                    <div>{children}</div>
+                </div>
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>
+                        Kapat
+                    </Button>
+                    <Button onClick={handlePrint}>
+                        <Printer className="mr-2 h-4 w-4" /> Yazdır
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+};
+
 
 export default function SevkiyatPage() {
     const { cupShipments, addCupShipment, reviewCupShipment, deleteCupShipment, hasPermission, dataLoaded, fetchCupShipments } = useStore()
     const { toast } = useToast()
     
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
+    const [isTablePrintDialogOpen, setIsTablePrintDialogOpen] = React.useState(false);
     const [shipmentToPrint, setShipmentToPrint] = React.useState<CupShipment | null>(null);
     const [printType, setPrintType] = React.useState<PrintType | null>(null);
 
@@ -617,17 +721,22 @@ export default function SevkiyatPage() {
                 <Card>
                     <CardHeader>
                         <CardTitle>Sevkiyat Geçmişi</CardTitle>
-                        <CardDescription>
-                            Tüm sevkiyat kayıtları ve onay durumları.
-                        </CardDescription>
+                        <div className="flex items-center justify-between">
+                            <CardDescription>
+                                Tüm sevkiyat kayıtları ve onay durumları.
+                            </CardDescription>
+                             <div className="flex items-center justify-end gap-2">
+                                <Button onClick={() => setIsTablePrintDialogOpen(true)} variant="outline" disabled={filteredShipments.length === 0}>
+                                    <Printer className="mr-2 h-4 w-4" /> Yazdır
+                                </Button>
+                                <Button onClick={handleExport} variant="outline" disabled={filteredShipments.length === 0}>
+                                    <Download className="mr-2 h-4 w-4" />
+                                    Excel'e Aktar
+                                </Button>
+                            </div>
+                        </div>
                     </CardHeader>
                     <CardContent>
-                        <div className="flex items-center justify-end gap-2 py-4">
-                            <Button onClick={handleExport} variant="outline" disabled={filteredShipments.length === 0}>
-                                <Download className="mr-2 h-4 w-4" />
-                                Excel'e Aktar
-                            </Button>
-                        </div>
                         <Table>
                             <TableHeader>
                                 <TableRow>
@@ -774,6 +883,13 @@ export default function SevkiyatPage() {
              >
                 {shipmentToPrint && printType && <PrintableLabel shipment={shipmentToPrint} type={printType} />}
              </PrintDialog>
+             
+             <TablePrintDialog
+                open={isTablePrintDialogOpen}
+                onOpenChange={setIsTablePrintDialogOpen}
+            >
+                <PrintableTable shipments={filteredShipments} />
+            </TablePrintDialog>
 
             <Dialog open={isReviewDialogOpen} onOpenChange={setReviewDialogOpen}>
                 <DialogContent>
@@ -824,5 +940,7 @@ export default function SevkiyatPage() {
         </div>
     )
 }
+
+    
 
     
