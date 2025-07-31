@@ -593,7 +593,7 @@ export default function KalipZimbaTakipPage() {
                                     </TableCell>
                                     {canManage && (
                                         <TableCell className="text-right">
-                                            <DropdownMenu modal={false}>
+                                            <DropdownMenu>
                                             <DropdownMenuTrigger asChild>
                                                 <Button aria-haspopup="true" size="icon" variant="ghost">
                                                 <MoreHorizontal className="h-4 w-4" />
@@ -703,5 +703,3 @@ export default function KalipZimbaTakipPage() {
     </div>
   )
 }
-
-    

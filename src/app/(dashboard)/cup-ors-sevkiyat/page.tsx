@@ -651,7 +651,7 @@ export default function SevkiyatPage() {
                                         <TableCell className="text-right">
                                         <div className="flex items-center justify-end gap-2">
                                             {(showReviewActions || showManagerActions || isAdminOrManager) && (
-                                                <DropdownMenu modal={false}>
+                                                <DropdownMenu>
                                                     <DropdownMenuTrigger asChild>
                                                         <Button aria-haspopup="true" size="icon" variant="ghost" className="h-8 w-8">
                                                             <MoreHorizontal className="h-4 w-4" />
@@ -759,5 +759,3 @@ export default function SevkiyatPage() {
         </div>
     )
 }
-
-    

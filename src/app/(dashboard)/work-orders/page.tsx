@@ -299,13 +299,13 @@ const WorkOrderPrintDialog = ({ order, open, onOpenChange }: { order: WorkOrder 
     
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-4xl printable-dialog">
-                 <DialogHeader className="noprint">
+            <DialogContent className="sm:max-w-4xl">
+                 <DialogHeader>
                     <DialogTitle>Form Önizleme</DialogTitle>
                     <DialogDescription>Aşağıdaki form yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
                 </DialogHeader>
                 {order && <PrintableWorkOrder ref={printContentRef} order={order} departments={departments} />}
-                 <DialogFooter className="noprint">
+                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
                     <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" /> Yazdır</Button>
                 </DialogFooter>
@@ -638,7 +638,7 @@ export default function WorkOrdersPage() {
                             <TableCell>{order.markalama || '—'}</TableCell>
                             <TableCell className="font-medium">{order.target.toLocaleString()}</TableCell>
                             <TableCell className="text-right">
-                                <DropdownMenu modal={false}>
+                                <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                     <Button aria-haspopup="true" size="icon" variant="ghost">
                                     <MoreHorizontal className="h-4 w-4" />
@@ -1253,5 +1253,3 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
         </>
     );
 }
-
-    

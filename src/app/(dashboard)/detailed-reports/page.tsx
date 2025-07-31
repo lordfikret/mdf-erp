@@ -856,7 +856,7 @@ export default function DetailedReportsPage() {
               </Card>
           </div>
         ) : (
-          <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3 non-printable">
+          <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
             <Card>
               <CardHeader>
                 <CardTitle>Departmana Göre Net Üretim</CardTitle>
@@ -920,7 +920,7 @@ export default function DetailedReportsPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-              <div className="flex items-center py-4 non-printable">
+              <div className="flex items-center py-4">
                   <Input
                       placeholder="Makine, bölüm veya operatör ara..."
                       value={(columnFilters.find(f => f.id === 'global')?.value) || ''}
@@ -1078,7 +1078,7 @@ export default function DetailedReportsPage() {
                   </TableBody>
               </Table>
             </div>
-             <div className="flex items-center justify-end space-x-2 py-4 noprint">
+             <div className="flex items-center justify-end space-x-2 py-4">
                   <div className="flex-1 text-sm text-muted-foreground">
                       Toplam {sortedData.length} kayıttan {Math.min(pagination.pageIndex * pagination.pageSize + 1, sortedData.length)}-{Math.min((pagination.pageIndex + 1) * pagination.pageSize, sortedData.length)} arası gösteriliyor.
                   </div>
@@ -1149,7 +1149,7 @@ export default function DetailedReportsPage() {
                     <h3 className="font-semibold mb-2 text-lg text-destructive">Geliştirilecek Alanlar</h3>
                     <ul className="space-y-2 list-disc list-inside">
                         {analysisResult.areasForImprovement.map((action, index) => (
-                            <li key={index} className="text-sm text-muted-foreground">{action}</li>
+                            <li key={index} className="text-sm text-muted-foreground">{item}</li>
                         ))}
                     </ul>
                 </div>
@@ -1226,5 +1226,3 @@ export default function DetailedReportsPage() {
     </>
   )
 }
-
-    
