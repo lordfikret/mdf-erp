@@ -353,7 +353,7 @@ const FormPrintDialog = ({
 
 const PrintableTable = ({ logs }: { logs: MoldLog[] }) => {
     return (
-        <div className="bg-white text-black p-4">
+        <div className="printable-table printable-landscape bg-white text-black p-4">
             <h1 className="text-2xl font-bold mb-4 text-center">Kalıp Zımba Geçmişi</h1>
             <Table>
                 <TableHeader>

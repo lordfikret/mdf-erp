@@ -112,7 +112,7 @@ const PrintableTable = ({ columns, data, columnVisibility, machinesByName }: {
     columnVisibility: Record<string, boolean>,
     machinesByName: Map<string, Machine>
 }) => (
-    <div className="printable-table bg-white text-black p-4">
+    <div className="printable-table printable-landscape bg-white text-black p-4">
         <h1 className="text-2xl font-bold mb-4 text-center">Detaylı Üretim Raporu</h1>
         <Table>
             <TableHeader>

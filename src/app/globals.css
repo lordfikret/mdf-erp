@@ -121,6 +121,17 @@
     size: A4 portrait;
     margin: 1cm;
   }
+  
+  .printable-landscape {
+      @page {
+        size: A4 landscape;
+        margin: 0.5cm;
+      }
+      /* Additional scaling to ensure it fits */
+      transform: scale(0.9);
+      transform-origin: top left;
+      width: 110%; /* Compensate for scaling */
+  }
 
   .printable-label {
      @page {

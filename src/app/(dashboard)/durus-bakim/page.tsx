@@ -20,7 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, PlusCircle, Loader2, Trash2 } from "lucide-react"
+import { MoreHorizontal, PlusCircle, Loader2, Trash2, Printer } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -48,6 +48,7 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
 import { parseTurkishDate } from "@/lib/utils"
+import { renderToStaticMarkup } from 'react-dom/server';
 
 const calculateDuration = (openDateStr: string, closeDateStr: string | null): string => {
     if (!closeDateStr) return '—';
@@ -83,6 +84,99 @@ const calculateDuration = (openDateStr: string, closeDateStr: string | null): st
     }
 };
 
+const PrintableTable = ({ downtimes }: { downtimes: Downtime[] }) => (
+    <div className="printable-table bg-white text-black p-4">
+        <h1 className="text-2xl font-bold mb-4 text-center">Duruş / Bakım Raporu</h1>
+        <Table>
+            <TableHeader>
+                <TableRow>
+                    <TableHead>Makine</TableHead>
+                    <TableHead>Açıklama</TableHead>
+                    <TableHead>Bildiren</TableHead>
+                    <TableHead>Durum</TableHead>
+                    <TableHead>Açılış Zamanı</TableHead>
+                    <TableHead>Kapanış Zamanı</TableHead>
+                    <TableHead>Duruş Süresi</TableHead>
+                </TableRow>
+            </TableHeader>
+            <TableBody>
+                {downtimes.map((downtime) => (
+                    <TableRow key={downtime.id}>
+                        <TableCell className="font-medium">{downtime.machine}</TableCell>
+                        <TableCell>{downtime.description}</TableCell>
+                        <TableCell>{downtime.reporter}</TableCell>
+                        <TableCell>{downtime.status}</TableCell>
+                        <TableCell>{downtime.openDate}</TableCell>
+                        <TableCell>{downtime.closeDate || '—'}</TableCell>
+                        <TableCell>{calculateDuration(downtime.openDate, downtime.closeDate)}</TableCell>
+                    </TableRow>
+                ))}
+            </TableBody>
+        </Table>
+    </div>
+);
+
+const PrintDialog = ({
+    open,
+    onOpenChange,
+    children,
+}: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    children: React.ReactNode;
+}) => {
+    const handlePrint = () => {
+        const content = renderToStaticMarkup(children);
+        const printWindow = window.open('', '', 'height=800,width=1200');
+        if (printWindow) {
+            printWindow.document.write('<html><head><title>Rapor Yazdır</title>');
+            const styles = Array.from(document.styleSheets)
+              .map(styleSheet => {
+                  try {
+                      return Array.from(styleSheet.cssRules)
+                          .map(rule => rule.cssText)
+                          .join('');
+                  } catch (e) {
+                      return '';
+                  }
+              })
+              .join('\n');
+            printWindow.document.write(`<style>${styles}</style>`);
+            printWindow.document.write('</head><body>');
+            printWindow.document.write(content);
+            printWindow.document.write('</body></html>');
+            printWindow.document.close();
+            printWindow.focus();
+            printWindow.print();
+            printWindow.close();
+        }
+    };
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="sm:max-w-4xl">
+                <DialogHeader>
+                    <DialogTitle>Rapor Yazdırma Önizlemesi</DialogTitle>
+                    <DialogDescription>
+                        Aşağıdaki tablo yazdırılacak. Onaylıyorsanız yazdırın.
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="max-h-[60vh] overflow-auto border rounded-md">
+                    <div>{children}</div>
+                </div>
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>
+                        Kapat
+                    </Button>
+                    <Button onClick={handlePrint}>
+                        <Printer className="mr-2 h-4 w-4" /> Yazdır
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+};
+
 
 export default function DurusBakimPage() {
     const { downtimes, addDowntime, updateDowntimeStatus, deleteDowntime, machines, dataLoaded, hasPermission, fetchDowntimes, fetchMachines } = useStore();
@@ -95,6 +189,7 @@ export default function DurusBakimPage() {
 
     const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);
     const [selectedMachine, setSelectedMachine] = React.useState("all");
+    const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
 
     // State for new downtime form
     const [newDowntimeMachine, setNewDowntimeMachine] = React.useState("");
@@ -172,19 +267,24 @@ export default function DurusBakimPage() {
                 Açık ve kapatılmış tüm duruş/bakım bildirimleri.
                 </CardDescription>
             </div>
-            <Select value={selectedMachine} onValueChange={setSelectedMachine}>
-                <SelectTrigger className="w-[240px]">
-                    <SelectValue placeholder="Makineye Göre Filtrele" />
-                </SelectTrigger>
-                <SelectContent>
-                    <SelectItem value="all">Tüm Makineler</SelectItem>
-                    {machineNameList.map((machine) => (
-                        <SelectItem key={machine} value={machine}>
-                            {machine}
-                        </SelectItem>
-                    ))}
-                </SelectContent>
-            </Select>
+             <div className="flex items-center gap-2">
+                <Select value={selectedMachine} onValueChange={setSelectedMachine}>
+                    <SelectTrigger className="w-[240px]">
+                        <SelectValue placeholder="Makineye Göre Filtrele" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="all">Tüm Makineler</SelectItem>
+                        {machineNameList.map((machine) => (
+                            <SelectItem key={machine} value={machine}>
+                                {machine}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+                 <Button variant="outline" onClick={() => setIsPrintDialogOpen(true)} disabled={filteredDowntimes.length === 0}>
+                    <Printer className="mr-2 h-4 w-4" /> Yazdır
+                </Button>
+            </div>
           </CardHeader>
           <CardContent>
             <Table>
@@ -289,6 +389,13 @@ export default function DurusBakimPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      
+      <PrintDialog 
+        open={isPrintDialogOpen} 
+        onOpenChange={setIsPrintDialogOpen}
+      >
+        <PrintableTable downtimes={filteredDowntimes} />
+      </PrintDialog>
     </>
   )
 }
