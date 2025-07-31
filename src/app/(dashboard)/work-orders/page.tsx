@@ -290,11 +290,11 @@ const PrintableWorkOrder = React.forwardRef<HTMLDivElement, { order: WorkOrder, 
 });
 PrintableWorkOrder.displayName = 'PrintableWorkOrder';
 
-const WorkOrderPrintDialog = ({ order, open, onOpenChange }: { order: WorkOrder | null, open: boolean, onOpenChange: (open: boolean) => void }) => {
+const PrintDialog = ({ order, open, onOpenChange }: { order: WorkOrder | null, open: boolean, onOpenChange: (open: boolean) => void }) => {
     const { departments } = useStore();
-    const printContentRef = React.useRef<HTMLDivElement>(null);
+    const componentToPrintRef = React.useRef<HTMLDivElement>(null);
     const handlePrint = useReactToPrint({
-        content: () => printContentRef.current,
+        content: () => componentToPrintRef.current,
     });
     
     return (
@@ -304,7 +304,7 @@ const WorkOrderPrintDialog = ({ order, open, onOpenChange }: { order: WorkOrder 
                     <DialogTitle>Form Önizleme</DialogTitle>
                     <DialogDescription>Aşağıdaki form yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
                 </DialogHeader>
-                {order && <PrintableWorkOrder ref={printContentRef} order={order} departments={departments} />}
+                {order && <PrintableWorkOrder ref={componentToPrintRef} order={order} departments={departments} />}
                  <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
                     <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" /> Yazdır</Button>
@@ -1029,7 +1029,7 @@ export default function WorkOrdersPage() {
         </DialogContent>
       </Dialog>
       
-      <WorkOrderPrintDialog open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen} order={orderToPrint} />
+      <PrintDialog open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen} order={orderToPrint} />
 
     </TooltipProvider>
   )
@@ -1253,3 +1253,5 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
         </>
     );
 }
+
+    

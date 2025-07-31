@@ -300,11 +300,11 @@ const PrintableForm = React.forwardRef<HTMLDivElement, { log: MoldLog }>(({ log 
 PrintableForm.displayName = 'PrintableForm';
 
 const PrintDialog = ({ log, open, onOpenChange }: { log: MoldLog | null, open: boolean, onOpenChange: (open: boolean) => void }) => {
-    const printContentRef = React.useRef<HTMLDivElement>(null);
+    const componentToPrintRef = React.useRef<HTMLDivElement>(null);
     const handlePrint = useReactToPrint({
-        content: () => printContentRef.current,
+      content: () => componentToPrintRef.current,
     });
-
+    
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-2xl">
@@ -312,7 +312,7 @@ const PrintDialog = ({ log, open, onOpenChange }: { log: MoldLog | null, open: b
                     <DialogTitle>Form Önizleme</DialogTitle>
                     <DialogDescription>Aşağıdaki form yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
                 </DialogHeader>
-                {log && <PrintableForm ref={printContentRef} log={log} />}
+                {log && <PrintableForm ref={componentToPrintRef} log={log} />}
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
                     <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" /> Yazdır</Button>
@@ -703,3 +703,5 @@ export default function KalipZimbaTakipPage() {
     </div>
   )
 }
+
+    

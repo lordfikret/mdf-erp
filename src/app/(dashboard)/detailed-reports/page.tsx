@@ -169,9 +169,9 @@ const PrintableTable = React.forwardRef<HTMLDivElement, {
 PrintableTable.displayName = 'PrintableTable';
 
 const PrintDialog = ({ open, onOpenChange, children }: { open: boolean, onOpenChange: (open: boolean) => void, children: React.ReactNode }) => {
-    const printContentRef = React.useRef(null);
+    const componentToPrintRef = React.useRef<HTMLDivElement>(null);
     const handlePrint = useReactToPrint({
-        content: () => printContentRef.current,
+        content: () => componentToPrintRef.current,
     });
 
     return (
@@ -182,7 +182,7 @@ const PrintDialog = ({ open, onOpenChange, children }: { open: boolean, onOpenCh
                     <DialogDescription>Aşağıdaki tablo yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
                 </DialogHeader>
                 <div className="max-h-[60vh] overflow-auto border rounded-md">
-                     <div ref={printContentRef}>{children}</div>
+                     <div ref={componentToPrintRef}>{children}</div>
                 </div>
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
@@ -1148,7 +1148,7 @@ export default function DetailedReportsPage() {
                 <div>
                     <h3 className="font-semibold mb-2 text-lg text-destructive">Geliştirilecek Alanlar</h3>
                     <ul className="space-y-2 list-disc list-inside">
-                        {analysisResult.areasForImprovement.map((action, index) => (
+                        {analysisResult.areasForImprovement.map((item, index) => (
                             <li key={index} className="text-sm text-muted-foreground">{item}</li>
                         ))}
                     </ul>
@@ -1226,3 +1226,5 @@ export default function DetailedReportsPage() {
     </>
   )
 }
+
+    

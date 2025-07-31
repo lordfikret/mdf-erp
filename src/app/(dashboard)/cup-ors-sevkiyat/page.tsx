@@ -207,10 +207,9 @@ const PrintableLabel = React.forwardRef<HTMLDivElement, { shipment: CupShipment,
 PrintableLabel.displayName = 'PrintableLabel';
 
 const PrintDialog = ({ shipment, type, open, onOpenChange }: { shipment: CupShipment | null, type: PrintType | null, open: boolean, onOpenChange: (open: boolean) => void }) => {
-    const printContentRef = React.useRef<HTMLDivElement>(null);
-    
+    const componentToPrintRef = React.useRef<HTMLDivElement>(null);
     const handlePrint = useReactToPrint({
-      content: () => printContentRef.current,
+      content: () => componentToPrintRef.current,
     });
     
     return (
@@ -221,7 +220,7 @@ const PrintDialog = ({ shipment, type, open, onOpenChange }: { shipment: CupShip
                     <DialogDescription>Aşağıdaki etiket yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
                 </DialogHeader>
                 {shipment && type && (
-                    <PrintableLabel ref={printContentRef} shipment={shipment} type={type} />
+                    <PrintableLabel ref={componentToPrintRef} shipment={shipment} type={type} />
                 )}
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
@@ -759,3 +758,5 @@ export default function SevkiyatPage() {
         </div>
     )
 }
+
+    
