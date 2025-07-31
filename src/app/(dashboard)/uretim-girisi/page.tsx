@@ -107,6 +107,7 @@ export default function UretimGirisiPage() {
     const { toast } = useToast();
 
     // Form state
+    const [selectedCategory, setSelectedCategory] = React.useState("");
     const [selectedHat, setSelectedHat] = React.useState("");
     const [selectedDepartment, setSelectedDepartment] = React.useState("");
     const [selectedMachine, setSelectedMachine] = React.useState("");
@@ -149,7 +150,8 @@ export default function UretimGirisiPage() {
     }, [filterCategory, filterHat, filterDepartment, filterMachine, fetchRecentProductionEntries]);
 
     // Derived state for select options
-    const availableHats = React.useMemo(() => hats.sort((a,b) => a.name.localeCompare(b.name)), [hats]);
+    const availableCategories = React.useMemo(() => categories.sort((a,b) => a.sortOrder - b.sortOrder), [categories]);
+    const availableHats = React.useMemo(() => !selectedCategory ? [] : hats.filter(h => h.category === selectedCategory).sort((a,b) => a.sortOrder - b.sortOrder), [hats, selectedCategory]);
     const availableDepartments = React.useMemo(() => !selectedHat ? [] : departments.filter(d => d.hat === selectedHat).sort((a,b) => a.sortOrder - b.sortOrder), [departments, selectedHat]);
     
     const availableMachines = React.useMemo(() => {
@@ -178,8 +180,9 @@ export default function UretimGirisiPage() {
     const filterMachinesOptions = React.useMemo(() => filterDepartment === "all" ? machines.filter(m => filterDepartmentsOptions.some(d => d.name === m.department)) : machines.filter(m => m.department === filterDepartment), [machines, filterDepartment, filterDepartmentsOptions]);
 
     // Reset lower-level selections when a higher-level selection changes
-    React.useEffect(() => { setSelectedDepartment(""); setSelectedMachine(""); setSelectedWorkOrder(""); setMetricValues({}); }, [selectedHat]);
-    React.useEffect(() => { setSelectedMachine(""); setSelectedWorkOrder(""); setMetricValues({}); }, [selectedDepartment]);
+    React.useEffect(() => { setSelectedHat(""); }, [selectedCategory]);
+    React.useEffect(() => { setSelectedDepartment(""); }, [selectedHat]);
+    React.useEffect(() => { setSelectedMachine(""); }, [selectedDepartment]);
     React.useEffect(() => { setSelectedWorkOrder(''); setMetricValues({}); }, [selectedMachine]);
 
     // Reset filter selections
@@ -346,20 +349,38 @@ export default function UretimGirisiPage() {
                   </CardHeader>
                   <CardContent className="space-y-4">
                       <div className="space-y-2">
-                          <Label>Hat</Label>
+                          <Label>Kategori</Label>
                            <div className="flex flex-wrap gap-2">
-                            {availableHats.map((hat) => (
+                            {availableCategories.map((cat) => (
                                 <Button 
-                                    key={hat.id} 
+                                    key={cat.id} 
                                     type="button"
-                                    variant={selectedHat === hat.name ? "default" : "outline"}
-                                    onClick={() => setSelectedHat(hat.name)}
+                                    variant={selectedCategory === cat.name ? "default" : "outline"}
+                                    onClick={() => setSelectedCategory(cat.name)}
                                 >
-                                    {hat.name}
+                                    {cat.name}
                                 </Button>
                             ))}
                           </div>
                       </div>
+
+                      {selectedCategory && (
+                        <div className="space-y-2">
+                            <Label>Hat</Label>
+                            <div className="flex flex-wrap gap-2">
+                                {availableHats.map((hat) => (
+                                    <Button 
+                                        key={hat.id} 
+                                        type="button"
+                                        variant={selectedHat === hat.name ? "default" : "outline"}
+                                        onClick={() => setSelectedHat(hat.name)}
+                                    >
+                                        {hat.name}
+                                    </Button>
+                                ))}
+                            </div>
+                        </div>
+                      )}
 
                       {selectedHat && (
                         <div className="space-y-2">
