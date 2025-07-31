@@ -346,79 +346,84 @@ export default function UretimGirisiPage() {
                   </CardHeader>
                   <CardContent className="space-y-4">
                       <div className="space-y-2">
-                          <Label htmlFor="hat-select">Hat</Label>
-                          <Select value={selectedHat} onValueChange={setSelectedHat}>
-                              <SelectTrigger id="hat-select">
-                                  <SelectValue placeholder="Hat Seçin" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                  {availableHats.map((hat) => (
-                                      <SelectItem key={hat.id} value={hat.name}>
-                                          {hat.name}
-                                      </SelectItem>
-                                  ))}
-                              </SelectContent>
-                          </Select>
+                          <Label>Hat</Label>
+                           <div className="flex flex-wrap gap-2">
+                            {availableHats.map((hat) => (
+                                <Button 
+                                    key={hat.id} 
+                                    type="button"
+                                    variant={selectedHat === hat.name ? "default" : "outline"}
+                                    onClick={() => setSelectedHat(hat.name)}
+                                >
+                                    {hat.name}
+                                </Button>
+                            ))}
+                          </div>
                       </div>
 
-                      <div className="space-y-2">
-                          <Label htmlFor="department-select">Bölüm</Label>
-                          <Select value={selectedDepartment} onValueChange={setSelectedDepartment} disabled={!selectedHat}>
-                              <SelectTrigger id="department-select">
-                                  <SelectValue placeholder={!selectedHat ? "Önce Hat Seçin" : "Bölüm Seçin"} />
-                              </SelectTrigger>
-                              <SelectContent>
-                                  {availableDepartments.map((dept) => (
-                                      <SelectItem key={dept.id} value={dept.name}>
-                                          {dept.name}
-                                      </SelectItem>
-                                  ))}
-                              </SelectContent>
-                          </Select>
-                      </div>
+                      {selectedHat && (
+                        <div className="space-y-2">
+                            <Label>Bölüm</Label>
+                             <div className="flex flex-wrap gap-2">
+                                {availableDepartments.map((dept) => (
+                                    <Button 
+                                        key={dept.id} 
+                                        type="button"
+                                        variant={selectedDepartment === dept.name ? "default" : "outline"}
+                                        onClick={() => setSelectedDepartment(dept.name)}
+                                    >
+                                        {dept.name}
+                                    </Button>
+                                ))}
+                            </div>
+                        </div>
+                      )}
 
-                      <div className="space-y-2">
-                          <Label htmlFor="machine-select">Makine</Label>
-                          <Select value={selectedMachine} onValueChange={setSelectedMachine} disabled={!selectedDepartment}>
-                              <SelectTrigger id="machine-select">
-                                  <SelectValue placeholder={!selectedDepartment ? "Önce Bölüm Seçin" : availableMachines.length === 0 ? "Bu bölümde yetkili makine yok" : "Makine Seçin"} />
-                              </SelectTrigger>
-                              <SelectContent>
-                                  {availableMachines.map((machine) => (
-                                      <SelectItem key={machine.id} value={machine.name}>
-                                          {machine.name}
-                                      </SelectItem>
-                                  ))}
-                              </SelectContent>
-                          </Select>
-                      </div>
+                      {selectedDepartment && (
+                        <div className="space-y-2">
+                            <Label>Makine</Label>
+                            <div className="flex flex-wrap gap-2">
+                                {availableMachines.map((machine) => (
+                                    <Button 
+                                        key={machine.id} 
+                                        type="button"
+                                        variant={selectedMachine === machine.name ? "default" : "outline"}
+                                        onClick={() => setSelectedMachine(machine.name)}
+                                    >
+                                        {machine.name}
+                                    </Button>
+                                ))}
+                                {availableMachines.length === 0 && <p className="text-sm text-muted-foreground p-2">Bu bölümde yetkili olduğunuz makine bulunmuyor.</p>}
+                            </div>
+                        </div>
+                      )}
 
-                      <div className="space-y-2">
-                          <Label htmlFor="work-order-select">İş Emri</Label>
-                          <Select 
-                              value={selectedWorkOrder} 
-                              onValueChange={setSelectedWorkOrder} 
-                              disabled={!selectedHat || activeWorkOrdersForHat.length === 0}
-                          >
-                              <SelectTrigger id="work-order-select">
-                                  <SelectValue placeholder={!selectedHat ? "Önce Hat Seçin" : activeWorkOrdersForHat.length === 0 ? "Bu hatta aktif iş emri yok" : "İş Emri Seçin"} />
-                              </SelectTrigger>
-                              <SelectContent>
-                                  {activeWorkOrdersForHat.map((order) => (
-                                      <SelectItem key={order.id} value={order.id}>
-                                          {order.id_custom} - {order.markalama || 'Markalama Yok'} - Hedef: {order.target.toLocaleString()}
-                                      </SelectItem>
-                                  ))}
-                              </SelectContent>
-                          </Select>
-                      </div>
+                      {selectedHat && (
+                        <div className="space-y-2">
+                            <Label>İş Emri</Label>
+                            <div className="flex flex-wrap gap-2">
+                                {activeWorkOrdersForHat.map((order) => (
+                                    <Button 
+                                        key={order.id} 
+                                        type="button"
+                                        variant={selectedWorkOrder === order.id ? "default" : "outline"}
+                                        onClick={() => setSelectedWorkOrder(order.id)}
+                                    >
+                                        {order.id_custom}
+                                    </Button>
+                                ))}
+                                {activeWorkOrdersForHat.length === 0 && <p className="text-sm text-muted-foreground p-2">Bu hatta aktif iş emri bulunmuyor.</p>}
+                            </div>
+                        </div>
+                      )}
+
 
                       <div className="space-y-2">
                           <Label>Vardiya Hızlı Seçim</Label>
                           <div className="flex gap-2">
-                              <Button type="button" variant="outline" size="sm" onClick={() => setVardiya('X')}>X Gündüz</Button>
-                              <Button type="button" variant="outline" size="sm" onClick={() => setVardiya('Y')}>Y Akşam</Button>
-                              <Button type="button" variant="outline" size="sm" onClick={() => setVardiya('Z')}>Z Gece</Button>
+                              <Button type="button" variant={metricValues['Vardiya'] === 'X' ? "default" : "outline"} size="sm" onClick={() => setVardiya('X')}>X Gündüz</Button>
+                              <Button type="button" variant={metricValues['Vardiya'] === 'Y' ? "default" : "outline"} size="sm" onClick={() => setVardiya('Y')}>Y Akşam</Button>
+                              <Button type="button" variant={metricValues['Vardiya'] === 'Z' ? "default" : "outline"} size="sm" onClick={() => setVardiya('Z')}>Z Gece</Button>
                           </div>
                       </div>
 
