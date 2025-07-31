@@ -20,7 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, PlusCircle, Trash2, Loader2, ChevronDown, Calendar as CalendarIcon, Printer, BrainCircuit, HelpCircle } from "lucide-react"
+import { MoreHorizontal, PlusCircle, Trash2, Loader2, ChevronDown, Calendar as CalendarIcon, Printer, BrainCircuit, HelpCircle, Search } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -59,6 +59,7 @@ import { runWorkOrderAnalysis } from "./actions"
 import { type WorkOrderAnalysisInput, type WorkOrderAnalysisOutput } from "@/ai/flows/analyze-work-order-flow"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { renderToStaticMarkup } from 'react-dom/server';
+import { type DateRange } from "react-day-picker"
 
 
 const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefinitions'][0], value: string, onChange: (value: string) => void }) => {
@@ -350,16 +351,25 @@ export default function WorkOrdersPage() {
         fetchWorkOrders, fetchDepartments, fetchHats, fetchMachines
     } = useStore();
     const { toast } = useToast();
-
-    const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
-    const [orderToPrint, setOrderToPrint] = React.useState<WorkOrder | null>(null);
+    
+    const [date, setDate] = React.useState<DateRange | undefined>(undefined);
+    const [isFetching, setIsFetching] = React.useState(false);
 
     React.useEffect(() => {
-        fetchWorkOrders();
+        setIsFetching(true);
+        fetchWorkOrders(undefined, 20).finally(() => setIsFetching(false));
         fetchDepartments();
         fetchHats();
         fetchMachines();
     }, [fetchWorkOrders, fetchDepartments, fetchHats, fetchMachines]);
+    
+    const handleFetchByDate = () => {
+        setIsFetching(true);
+        fetchWorkOrders(date).finally(() => setIsFetching(false));
+    };
+
+    const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
+    const [orderToPrint, setOrderToPrint] = React.useState<WorkOrder | null>(null);
     
     const canManage = hasPermission('manage_work_orders');
 
@@ -561,27 +571,74 @@ export default function WorkOrdersPage() {
   return (
     <TooltipProvider>
       <div className="flex flex-col gap-8">
-        <div className="flex items-center justify-between">
+        <div className="flex items-start justify-between flex-wrap gap-4">
           <div>
             <h1 className="text-3xl font-bold">İş Emirleri</h1>
             <p className="text-muted-foreground">
               Üretim iş emirlerini üretim hatlarına göre oluşturun ve takip edin.
             </p>
           </div>
-          {canManage && (
-            <Button onClick={() => {
-                setEditingOrder(null);
-                setCreateDialogOpen(true)
-            }}>
-              <PlusCircle className="h-4 w-4 mr-2" />
-              Yeni İş Emri Oluştur
+          <div className="flex items-center gap-2">
+            <Popover>
+                <PopoverTrigger asChild>
+                <Button
+                    id="date"
+                    variant={"outline"}
+                    className={cn(
+                    "w-[260px] justify-start text-left font-normal",
+                    !date && "text-muted-foreground"
+                    )}
+                >
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {date?.from ? (
+                    date.to ? (
+                        <>
+                            {format(date.from, "d MMM, yyyy", { locale: tr })} -{" "}
+                            {format(date.to, "d MMM, yyyy", { locale: tr })}
+                        </>
+                    ) : (
+                        format(date.from, "d MMM, yyyy", { locale: tr })
+                    )
+                    ) : (
+                    <span>Tarih aralığı seçin</span>
+                    )}
+                </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="end">
+                <Calendar
+                    initialFocus
+                    mode="range"
+                    defaultMonth={date?.from}
+                    selected={date}
+                    onSelect={setDate}
+                    numberOfMonths={2}
+                    locale={tr}
+                />
+                </PopoverContent>
+            </Popover>
+             <Button onClick={handleFetchByDate} disabled={isFetching || !date}>
+              {isFetching ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Search className="mr-2 h-4 w-4" />
+              )}
+              Raporu Getir
             </Button>
-          )}
+            {canManage && (
+              <Button onClick={() => {
+                  setEditingOrder(null);
+                  setCreateDialogOpen(true)
+              }}>
+                <PlusCircle className="h-4 w-4 mr-2" />
+                Yeni İş Emri Oluştur
+              </Button>
+            )}
+          </div>
         </div>
 
         <Card>
           <CardHeader>
-            <CardTitle>Aktif İş Emirleri</CardTitle>
+            <CardTitle>İş Emirleri Listesi</CardTitle>
             <CardDescription>
               Devam eden, bekleyen ve tamamlanmış iş emirleri.
             </CardDescription>

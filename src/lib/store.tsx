@@ -37,7 +37,7 @@ import {
   setupDefaultRolesIfNeeded,
 } from '@/lib/firebase/firestore';
 import { auth, db, storage } from './firebase/config';
-import { collection, doc, writeBatch, query, orderBy, onSnapshot, updateDoc, getDocs, where, limit, getDoc, QueryConstraint, runTransaction, Timestamp, increment } from 'firebase/firestore';
+import { collection, doc, writeBatch, query, orderBy, onSnapshot, updateDoc, getDocs, where, limit, getDoc, QueryConstraint, runTransaction, Timestamp, increment, startAt, endAt } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { parseTurkishDate, removeUndefinedFields } from './utils';
 import { type Permission } from './permissions';
@@ -110,7 +110,7 @@ type StoreActions = {
   fetchMachines: () => Promise<void>;
   fetchMalfunctions: () => Promise<void>;
   fetchDowntimes: () => Promise<void>;
-  fetchWorkOrders: () => Promise<void>;
+  fetchWorkOrders: (dateRange?: DateRange, recordLimit?: number) => Promise<void>;
   fetchShipments: () => Promise<void>;
   fetchCupShipments: () => Promise<void>;
   fetchUsers: () => Promise<void>;
@@ -500,19 +500,39 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
   }, [state.dataLoaded.downtimes]);
 
-  const fetchWorkOrders = React.useCallback(async () => {
-      if (state.dataLoaded.workOrders) return;
-      const loadedWorkOrders = await getItems<WorkOrder>('workOrders');
-      setState(prev => ({
-          ...prev,
-          workOrders: loadedWorkOrders.sort((a, b) => {
-              if (a.status === 'Tamamlandı' && b.status !== 'Tamamlandı') return 1;
-              if (a.status !== 'Tamamlandı' && b.status === 'Tamamlandı') return -1;
-              return 0;
-          }),
-          dataLoaded: { ...prev.dataLoaded, workOrders: true },
-      }));
-  }, [state.dataLoaded.workOrders]);
+  const fetchWorkOrders = React.useCallback(async (dateRange?: DateRange, recordLimit?: number) => {
+    let constraints: QueryConstraint[] = [];
+
+    if (dateRange?.from) {
+        const fromDate = format(dateRange.from, 'd MMM yyyy', { locale: tr });
+        constraints.push(where('uretimBaslamaTarihi', '>=', fromDate));
+
+        if(dateRange.to) {
+             const toDate = format(dateRange.to, 'd MMM yyyy', { locale: tr });
+             constraints.push(where('uretimBaslamaTarihi', '<=', toDate));
+        }
+    } else {
+       constraints.push(orderBy('id_custom', 'desc'));
+    }
+
+    if (recordLimit) {
+        constraints.push(limit(recordLimit));
+    }
+
+    const q = query(collection(db, 'workOrders'), ...constraints);
+    const querySnapshot = await getDocs(q);
+    const loadedWorkOrders = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as WorkOrder));
+    
+    setState(prev => ({
+        ...prev,
+        workOrders: loadedWorkOrders.sort((a, b) => {
+            if (a.status === 'Tamamlandı' && b.status !== 'Tamamlandı') return 1;
+            if (a.status !== 'Tamamlandı' && b.status === 'Tamamlandı') return -1;
+            return parseInt(b.id_custom) - parseInt(a.id_custom);
+        }),
+        dataLoaded: { ...prev.dataLoaded, workOrders: true },
+    }));
+  }, []);
 
   const fetchShipments = React.useCallback(async () => {
       if (state.dataLoaded.shipments) return;
@@ -1764,3 +1784,4 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
