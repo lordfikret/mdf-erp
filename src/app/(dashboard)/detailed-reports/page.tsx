@@ -80,7 +80,7 @@ type DetailedReportRow = {
   efficiency: number; // percentage
 };
 
-const CHART_COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#AF19FF', '#FF1955'];
+const CHART_COLORS = ['#0088FE', '#FF8042', '#00C49F', '#FFBB28', '#AF19FF', '#FF1955'];
 
 const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefinitions'][0], value: string, onChange: (value: string) => void }) => {
     const roleClasses = {
@@ -520,37 +520,39 @@ export default function DetailedReportsPage() {
   }, [data]);
 
   const productionVsScrap = React.useMemo(() => {
-      let totalProduction = 0;
-      let totalScrap = 0;
-      let totalSalvaged = 0;
+      let totalGrossProduction = 0;
+      let totalGrossScrap = 0;
 
       data.forEach(row => {
           const machine = machinesByName.get(row.machine);
           if (!machine || !machine.metricDefinitions) return;
+
+          // Check if there is a 'Toplam' role metric
+          const hasToplamRole = machine.metricDefinitions.some(def => def.role === 'Toplam');
+
+          // Calculate gross production
+          let rowProduction = 0;
+          if (hasToplamRole) {
+              rowProduction = machine.metricDefinitions
+                  .filter(def => def.role === 'Toplam')
+                  .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
+          } else {
+              rowProduction = machine.metricDefinitions
+                  .filter(def => ['primary', 'secondary'].includes(def.role))
+                  .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
+          }
+          totalGrossProduction += rowProduction;
           
-          const productionValue = machine.metricDefinitions
-              .filter(def => ['primary', 'secondary', 'Toplam'].includes(def.role))
-              .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
-          
-          const scrapValue = machine.metricDefinitions
+          // Calculate gross scrap
+          const rowScrap = machine.metricDefinitions
               .filter(def => ['scrap', 'secondary_scrap'].includes(def.role))
               .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
-          
-          const salvagedValue = machine.metricDefinitions
-              .filter(def => ['salvage', 'tertiary_salvage'].includes(def.role))
-              .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
-
-          totalProduction += productionValue;
-          totalScrap += scrapValue;
-          totalSalvaged += salvagedValue;
+          totalGrossScrap += rowScrap;
       });
 
-      const netProduction = totalProduction + totalSalvaged;
-      const netScrap = totalScrap;
-
       return [
-        { name: 'Net Sağlam', value: netProduction - netScrap },
-        { name: 'Net Hurda', value: netScrap },
+        { name: 'Toplam Üretilen', value: totalGrossProduction },
+        { name: 'Toplam Hurda', value: totalGrossScrap },
       ].filter(item => item.value > 0);
   }, [data, machinesByName]);
 
@@ -644,7 +646,7 @@ export default function DetailedReportsPage() {
     }));
 
     const calculatedColumns = [
-      { id: 'netProduction', header: 'Net Sağlam' },
+      { id: 'netProduction', header: 'Brüt Üretim' },
       { id: 'kurtarilan', header: 'Kurtarılan' },
       { id: 'efficiency', header: 'Verimlilik (%)' },
     ];
@@ -711,7 +713,7 @@ export default function DetailedReportsPage() {
                 'İş Emri': row.workOrderCustomId || '—',
                 'Markalama': row.workOrderMarkalama || '—',
                 ...row.metrics,
-                'Net Sağlam': row.netProduction,
+                'Brüt Üretim': row.netProduction,
                 'Verimlilik (%)': row.efficiency.toFixed(1),
             };
             return flattenedRow;
@@ -888,7 +890,7 @@ export default function DetailedReportsPage() {
           <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
             <Card>
               <CardHeader>
-                <CardTitle>Departmana Göre Net Üretim</CardTitle>
+                <CardTitle>Departmana Göre Brüt Üretim</CardTitle>
               </CardHeader>
               <CardContent>
                 <ResponsiveContainer width="100%" height={250}>
@@ -1031,7 +1033,7 @@ export default function DetailedReportsPage() {
                                   if (column.id === 'kurtarilan') {
                                       const machine = machinesByName.get(row.machine);
                                       const salvagedValue = machine?.metricDefinitions
-                                          .filter(def => def.role === 'salvage' || def.role === 'tertiary_salvage')
+                                          .filter(def => ['salvage', 'tertiary_salvage'].includes(def.role))
                                           .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
                                       cellContent = salvagedValue || 0;
                                   } else {
