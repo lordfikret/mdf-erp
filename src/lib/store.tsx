@@ -960,11 +960,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 const salvageFieldKey = `salvagedByDepartment.${department.name}`;
                 const tertiarySalvageFieldKey = `tertiarySalvagedByDepartment.${department.name}`;
 
-                if (['primary', 'secondary', 'Toplam'].includes(def.role)) {
-                    workOrderUpdates['produced'] = increment(value);
-                    workOrderUpdates[deptFieldKey] = increment(value);
-                } else if (['scrap', 'secondary_scrap'].includes(def.role)) {
-                    workOrderUpdates['scrap'] = increment(value);
+                // New logic: If a 'Toplam' role exists, it's the sole source for production.
+                const hasToplamRole = machine.metricDefinitions.some(d => d.role === 'Toplam');
+
+                if (hasToplamRole) {
+                    if (def.role === 'Toplam') {
+                        workOrderUpdates[deptFieldKey] = increment(value);
+                    }
+                } else {
+                    if (['primary', 'secondary'].includes(def.role)) {
+                         workOrderUpdates[deptFieldKey] = increment(value);
+                    }
+                }
+                
+                if (['scrap', 'secondary_scrap'].includes(def.role)) {
                     workOrderUpdates[scrapFieldKey] = increment(value);
                 } else if (def.role === 'salvage') {
                     workOrderUpdates[salvageFieldKey] = increment(value);
@@ -972,6 +981,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     workOrderUpdates[tertiarySalvageFieldKey] = increment(value);
                 }
             }
+
+            // Consolidate overall 'produced' and 'scrap' counts
+            const totalProducedIncrement = Object.values(workOrderUpdates).filter((v: any) => v.operator === 'increment' && v.operand > 0).reduce((sum, v: any) => sum + v.operand, 0);
+            const totalScrapIncrement = Object.values(workOrderUpdates).filter((v: any) => v.operator === 'increment' && v.operand > 0).reduce((sum, v: any) => sum + v.operand, 0);
+
+            let totalProductionFromEntry = 0;
+            if (machine.metricDefinitions.some(def => def.role === 'Toplam')) {
+                totalProductionFromEntry = Number(data.metrics[machine.metricDefinitions.find(def => def.role === 'Toplam')!.name]) || 0;
+            } else {
+                totalProductionFromEntry = machine.metricDefinitions
+                    .filter(def => ['primary', 'secondary'].includes(def.role))
+                    .reduce((sum, def) => sum + (Number(data.metrics[def.name]) || 0), 0);
+            }
+            
+            const totalScrapFromEntry = machine.metricDefinitions
+                .filter(def => ['scrap', 'secondary_scrap'].includes(def.role))
+                .reduce((sum, def) => sum + (Number(data.metrics[def.name]) || 0), 0);
+
+
+            workOrderUpdates['produced'] = increment(totalProductionFromEntry);
+            workOrderUpdates['scrap'] = increment(totalScrapFromEntry);
+
             transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
         });
         
@@ -1784,5 +1815,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
 
 
