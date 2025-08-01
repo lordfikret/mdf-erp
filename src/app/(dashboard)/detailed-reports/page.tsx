@@ -134,7 +134,7 @@ const PrintableTable = ({ columns, data, columnVisibility, machinesByName }: {
                             if (column.id === 'kurtarilan') {
                                 const machine = machinesByName.get(row.machine);
                                 const salvagedValue = machine?.metricDefinitions
-                                    .filter(def => def.role === 'salvage')
+                                    .filter(def => def.role === 'salvage' || def.role === 'tertiary_salvage')
                                     .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
                                 cellContent = salvagedValue || 0;
                             } else {
@@ -457,21 +457,21 @@ export default function DetailedReportsPage() {
         };
       }
       
-      const totalProduction = machine.metricDefinitions
-        .filter(def => def.role === 'primary' || def.role === 'secondary' || def.role === 'Toplam')
+      const grossProduction = machine.metricDefinitions
+        .filter(def => ['primary', 'secondary', 'Toplam'].includes(def.role))
         .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
         
       const scrapValue = machine.metricDefinitions
-          .filter(def => def.role === 'scrap' || def.role === 'secondary_scrap')
+          .filter(def => ['scrap', 'secondary_scrap'].includes(def.role))
           .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
       
       const salvagedValue = machine.metricDefinitions
-          .filter(def => def.role === 'salvage')
+          .filter(def => ['salvage', 'tertiary_salvage'].includes(def.role))
           .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
           
-      const grossProductionForEfficiency = totalProduction + salvagedValue;
-      const netProduction = (totalProduction - scrapValue) + salvagedValue;
-      const efficiency = grossProductionForEfficiency > 0 ? (netProduction / grossProductionForEfficiency) * 100 : 0;
+      const netProduction = grossProduction - scrapValue + salvagedValue;
+      const efficiencyDenominator = grossProduction + salvagedValue;
+      const efficiency = efficiencyDenominator > 0 ? (netProduction / efficiencyDenominator) * 100 : 0;
       
       return {
         id: entry.id, machine: entry.machine, department: entry.department, operator: entry.operator,
@@ -533,15 +533,15 @@ export default function DetailedReportsPage() {
           if (!machine || !machine.metricDefinitions) return;
           
           const productionValue = machine.metricDefinitions
-              .filter(def => def.role === 'primary' || def.role === 'secondary' || def.role === 'Toplam')
+              .filter(def => ['primary', 'secondary', 'Toplam'].includes(def.role))
               .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
           
           const scrapValue = machine.metricDefinitions
-              .filter(def => def.role === 'scrap' || def.role === 'secondary_scrap')
+              .filter(def => ['scrap', 'secondary_scrap'].includes(def.role))
               .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
           
           const salvagedValue = machine.metricDefinitions
-              .filter(def => def.role === 'salvage')
+              .filter(def => ['salvage', 'tertiary_salvage'].includes(def.role))
               .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
 
           totalProduction += productionValue;
@@ -549,14 +549,12 @@ export default function DetailedReportsPage() {
           totalSalvaged += salvagedValue;
       });
 
-      // Adjust totals based on salvaged amount
       const netProduction = totalProduction + totalSalvaged;
-      const netScrap = totalScrap - totalSalvaged;
+      const netScrap = totalScrap;
 
       return [
-        { name: 'Net Üretim', value: netProduction },
+        { name: 'Net Sağlam', value: netProduction - netScrap },
         { name: 'Net Hurda', value: netScrap },
-        { name: 'Kurtarılan', value: totalSalvaged }
       ].filter(item => item.value > 0);
   }, [data, machinesByName]);
 
@@ -1037,7 +1035,7 @@ export default function DetailedReportsPage() {
                                   if (column.id === 'kurtarilan') {
                                       const machine = machinesByName.get(row.machine);
                                       const salvagedValue = machine?.metricDefinitions
-                                          .filter(def => def.role === 'salvage')
+                                          .filter(def => def.role === 'salvage' || def.role === 'tertiary_salvage')
                                           .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
                                       cellContent = salvagedValue || 0;
                                   } else {
@@ -1261,5 +1259,3 @@ export default function DetailedReportsPage() {
     </>
   )
 }
-
-    

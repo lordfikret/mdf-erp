@@ -175,19 +175,13 @@ const PrintableWorkOrder = ({ order, departments }: { order: WorkOrder, departme
     const firstMachineProduction = firstDept ? (order.producedByDepartment?.[firstDept.name] || 0) : 0;
 
     const lastMachineProduction = lastDept ? (
-        (order.producedByDepartment?.[lastDept.name] || 0) + 
-        (order.salvagedByDepartment?.[lastDept.name] || 0) +
-        (order.tertiarySalvagedByDepartment?.[lastDept.name] || 0)
+        (order.producedByDepartment?.[lastDept.name] || 0)
     ) : 0;
     
     const totalGrossScrap = Object.values(order.scrapByDepartment || {}).reduce((sum, current) => sum + current, 0);
-    const totalSalvaged = Object.values(order.salvagedByDepartment || {}).reduce((sum, current) => sum + current, 0);
-    const totalTertiarySalvaged = Object.values(order.tertiarySalvagedByDepartment || {}).reduce((sum, current) => sum + current, 0);
     
-    const totalNetScrap = totalGrossScrap - totalSalvaged - totalTertiarySalvaged;
-    
-    const scrapPercentage = firstMachineProduction > 0 ? (totalNetScrap / firstMachineProduction) * 100 : 0;
-    const totalLoss = firstMachineProduction - lastMachineProduction;
+    const scrapPercentage = firstMachineProduction > 0 ? (totalGrossScrap / firstMachineProduction) * 100 : 0;
+    const totalLoss = firstMachineProduction - lastMachineProduction - totalGrossScrap;
 
     return (
         <div className="printable-form-container bg-white text-black p-4">
@@ -239,7 +233,7 @@ const PrintableWorkOrder = ({ order, departments }: { order: WorkOrder, departme
                         const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
                         const deptSalvaged = order.salvagedByDepartment?.[dept.name] || 0;
                         const deptTertiarySalvaged = order.tertiarySalvagedByDepartment?.[dept.name] || 0;
-                        const netProduction = deptProduced + deptSalvaged + deptTertiarySalvaged;
+                        const netProduction = deptProduced;
                         const deptProgress = order.target > 0 ? (netProduction / order.target) * 100 : 0;
                         const isOptical = dept.name.toLowerCase().includes('optik');
                         const scrapLabel = isOptical ? '2. Seçime Girecek' : 'Hurda';
@@ -281,7 +275,7 @@ const PrintableWorkOrder = ({ order, departments }: { order: WorkOrder, departme
                 <div className="grid grid-cols-5 gap-2 text-center text-xs">
                     <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">İlk Makine</p><p className="font-bold text-lg">{firstMachineProduction.toLocaleString()}</p></div>
                     <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Son Makine</p><p className="font-bold text-lg text-green-700">{lastMachineProduction.toLocaleString()}</p></div>
-                    <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Net Hurda</p><p className="font-bold text-lg text-red-700">{totalNetScrap.toLocaleString()}</p></div>
+                    <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Net Hurda</p><p className="font-bold text-lg text-red-700">{totalGrossScrap.toLocaleString()}</p></div>
                     <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Hurda %</p><p className="font-bold text-lg text-red-700">%{scrapPercentage.toFixed(2).replace('.', ',')}</p></div>
                     <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Toplam Kayıp</p><p className={cn("font-bold text-lg", totalLoss < 0 ? "text-red-700" : "text-amber-700")}>{totalLoss.toLocaleString()}</p></div>
                 </div>
@@ -669,25 +663,19 @@ export default function WorkOrdersPage() {
                     const firstMachineProduction = firstDept ? (order.producedByDepartment?.[firstDept.name] || 0) : 0;
 
                     const lastMachineProduction = lastDept ? (
-                        (order.producedByDepartment?.[lastDept.name] || 0) + 
-                        (order.salvagedByDepartment?.[lastDept.name] || 0) +
-                        (order.tertiarySalvagedByDepartment?.[lastDept.name] || 0)
+                        (order.producedByDepartment?.[lastDept.name] || 0)
                     ) : 0;
                     
                     const totalGrossScrap = Object.values(order.scrapByDepartment || {}).reduce((sum, current) => sum + current, 0);
-                    const totalSalvaged = Object.values(order.salvagedByDepartment || {}).reduce((sum, current) => sum + current, 0);
-                    const totalTertiarySalvaged = Object.values(order.tertiarySalvagedByDepartment || {}).reduce((sum, current) => sum + current, 0);
-                    
-                    const totalNetScrap = totalGrossScrap - totalSalvaged - totalTertiarySalvaged;
-                    
-                    const scrapPercentage = firstMachineProduction > 0 ? (totalNetScrap / firstMachineProduction) * 100 : 0;
-                    const totalLoss = firstMachineProduction - lastMachineProduction;
+
+                    const scrapPercentage = firstMachineProduction > 0 ? (totalGrossScrap / firstMachineProduction) * 100 : 0;
+                    const totalLoss = firstMachineProduction - lastMachineProduction - totalGrossScrap;
 
                     const summaryTooltipContent = (
                         <div className="text-xs space-y-1">
                             <p><b>İlk Makine Üretimi:</b> {firstDept?.name ? `(${firstDept.name})` : ''}</p>
                             <p><b>Son Makine Üretimi:</b> {lastDept?.name ? `(${lastDept.name})` : ''}</p>
-                            <p><b>Net Hurda:</b> Tüm Hurda - (2. Seçim + 3. Seçim)</p>
+                            <p><b>Net Hurda:</b> Tüm Hurda Rolleri Toplamı</p>
                         </div>
                     );
 
@@ -818,7 +806,7 @@ export default function WorkOrdersPage() {
                                                     const deptSalvaged = (order.salvagedByDepartment?.[dept.name] || 0);
                                                     const deptTertiarySalvaged = (order.tertiarySalvagedByDepartment?.[dept.name] || 0);
                                                     
-                                                    const netProduction = deptProduced + deptSalvaged + deptTertiarySalvaged;
+                                                    const netProduction = deptProduced;
                                                     const deptProgress = order.target > 0 ? (netProduction / order.target) * 100 : 0;
                                                     const scrapTotalInput = netProduction + deptScrap;
                                                     const scrapPercentage = scrapTotalInput > 0 ? (deptScrap / scrapTotalInput) * 100 : 0;
@@ -948,7 +936,7 @@ export default function WorkOrdersPage() {
                                                 </div>
                                                 <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
                                                     <span className="text-xs text-muted-foreground">Toplam Net Hurda</span>
-                                                    <span className="font-bold text-lg text-red-600">{totalNetScrap.toLocaleString()}</span>
+                                                    <span className="font-bold text-lg text-red-600">{totalGrossScrap.toLocaleString()}</span>
                                                 </div>
                                                 <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
                                                     <span className="text-xs text-muted-foreground">Hurda Yüzde Oranı</span>
@@ -1340,5 +1328,3 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
         </>
     );
 }
-
-    
