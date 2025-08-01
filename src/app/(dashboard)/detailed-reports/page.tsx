@@ -465,13 +465,9 @@ export default function DetailedReportsPage() {
           .filter(def => ['scrap', 'secondary_scrap'].includes(def.role))
           .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
       
-      const salvagedValue = machine.metricDefinitions
-          .filter(def => ['salvage', 'tertiary_salvage'].includes(def.role))
-          .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
-          
-      const netProduction = grossProduction - scrapValue + salvagedValue;
-      const efficiencyDenominator = grossProduction + salvagedValue;
-      const efficiency = efficiencyDenominator > 0 ? (netProduction / efficiencyDenominator) * 100 : 0;
+      const netProduction = grossProduction;
+      const efficiencyDenominator = grossProduction + scrapValue;
+      const efficiency = efficiencyDenominator > 0 ? (grossProduction / efficiencyDenominator) * 100 : 0;
       
       return {
         id: entry.id, machine: entry.machine, department: entry.department, operator: entry.operator,
