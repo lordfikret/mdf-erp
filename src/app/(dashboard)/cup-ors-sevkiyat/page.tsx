@@ -82,7 +82,7 @@ const isSameDay = (dateString: string | null, otherDate: Date) => {
     }
 };
 
-type PrintType = 'operator' | 'qc' | 'factory';
+type PrintType = 'operator' | 'qc' | 'factory' | 'conditional';
 
 const CheckIcon = () => (
     <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
@@ -136,16 +136,22 @@ const productOptions = [
 const PrintableLabel = ({ shipment, type }: { shipment: CupShipment, type: PrintType }) => {
     if (!shipment) return null;
 
-    const showQcApproval = type === 'qc' || type === 'factory';
-    const showFactoryApproval = type === 'factory';
+    const showQcApproval = type === 'qc' || type === 'factory' || type === 'conditional';
+    const showFactoryApproval = type === 'factory' || type === 'conditional';
+    const showConditionalApproval = type === 'conditional';
     
+    // QC Status
     let qcStatus: 'approved' | 'rejected' = shipment.isQcApproved === false ? 'rejected' : 'approved';
-    
-    // If there is a conditional approver, it means KF implicitly accepted (or was bypassed)
-    const kfStatus = shipment.conditionalApproverName ? 'conditionally_accepted' : (shipment.isKfApproved === false ? 'rejected' : 'approved');
-    const kfApprover = shipment.conditionalApproverName || shipment.capsuleFactoryApproverName;
-    const kfTimestamp = shipment.conditionalApprovalTimestamp || shipment.capsuleFactoryApprovalTimestamp;
-    const kfNotes = shipment.conditionalApprovalNotes || shipment.kfNotes;
+
+    // Factory Status
+    let kfStatus: 'approved' | 'rejected' | 'conditionally_accepted' | null = null;
+    if (shipment.isKfApproved === true) kfStatus = 'approved';
+    if (shipment.isKfApproved === false) kfStatus = 'rejected';
+
+    // Conditional Status (the final word)
+    let conditionalStatus: 'approved' | 'rejected' | 'conditionally_accepted' | null = null;
+    if (shipment.status === 'Onaylandı (Şartlı)') conditionalStatus = 'conditionally_accepted';
+    if (shipment.status === 'Reddedildi (Şartlı)') conditionalStatus = 'rejected';
 
 
     return (
@@ -194,13 +200,22 @@ const PrintableLabel = ({ shipment, type }: { shipment: CupShipment, type: Print
                         status={qcStatus} 
                     />
                 )}
-                {showFactoryApproval && kfApprover && (
+                {showFactoryApproval && shipment.capsuleFactoryApproverName && kfStatus && (
                      <ApprovalBox 
-                        title="Kapsül Fab. / Yönetici" 
-                        approverName={kfApprover} 
-                        timestamp={kfTimestamp}
-                        notes={kfNotes || null}
+                        title="Kapsül Fab." 
+                        approverName={shipment.capsuleFactoryApproverName} 
+                        timestamp={shipment.capsuleFactoryApprovalTimestamp}
+                        notes={shipment.kfNotes || null}
                         status={kfStatus} 
+                    />
+                )}
+                {showConditionalApproval && shipment.conditionalApproverName && conditionalStatus && (
+                     <ApprovalBox 
+                        title="Yönetici Kararı" 
+                        approverName={shipment.conditionalApproverName} 
+                        timestamp={shipment.conditionalApprovalTimestamp}
+                        notes={shipment.conditionalApprovalNotes || null}
+                        status={conditionalStatus} 
                     />
                 )}
             </div>
@@ -870,9 +885,15 @@ export default function SevkiyatPage() {
                                         </TableCell>
                                         <TableCell>
                                             {shipment.conditionalApproverName ? (
-                                                <div className="flex flex-col">
-                                                    <span className={cn(shipment.status === 'Onaylandı (Şartlı)' && 'text-green-600', shipment.status === 'Reddedildi (Şartlı)' && 'text-destructive')}>{shipment.conditionalApproverName}</span>
-                                                    {shipment.conditionalApprovalTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.conditionalApprovalTimestamp).toLocaleString('tr-TR')}</div>}
+                                                 <div className="flex items-center justify-between">
+                                                    <div>
+                                                        <span className={cn(shipment.status === 'Onaylandı (Şartlı)' && 'text-green-600', shipment.status === 'Reddedildi (Şartlı)' && 'text-destructive')}>{shipment.conditionalApproverName}</span>
+                                                        {shipment.conditionalApprovalTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.conditionalApprovalTimestamp).toLocaleString('tr-TR')}</div>}
+                                                    </div>
+                                                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment, 'conditional')}>
+                                                        <Printer className="h-4 w-4" />
+                                                        <span className="sr-only">Şartlı Kabul Etiketi Yazdır</span>
+                                                    </Button>
                                                 </div>
                                             ) : '—'}
                                         </TableCell>
