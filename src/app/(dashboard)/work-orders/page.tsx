@@ -181,7 +181,7 @@ const PrintableWorkOrder = ({ order, departments }: { order: WorkOrder, departme
     const totalGrossScrap = Object.values(order.scrapByDepartment || {}).reduce((sum, current) => sum + current, 0);
     
     const scrapPercentage = firstMachineProduction > 0 ? (totalGrossScrap / firstMachineProduction) * 100 : 0;
-    const totalLoss = firstMachineProduction - lastMachineProduction - totalGrossScrap;
+    const totalLoss = firstMachineProduction - lastMachineProduction;
 
     return (
         <div className="printable-form-container bg-white text-black p-4">
@@ -277,7 +277,7 @@ const PrintableWorkOrder = ({ order, departments }: { order: WorkOrder, departme
                     <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Son Makine</p><p className="font-bold text-lg text-green-700">{lastMachineProduction.toLocaleString()}</p></div>
                     <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Net Hurda</p><p className="font-bold text-lg text-red-700">{totalGrossScrap.toLocaleString()}</p></div>
                     <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Hurda %</p><p className="font-bold text-lg text-red-700">%{scrapPercentage.toFixed(2).replace('.', ',')}</p></div>
-                    <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Toplam Kayıp</p><p className={cn("font-bold text-lg", totalLoss < 0 ? "text-red-700" : "text-amber-700")}>{totalLoss.toLocaleString()}</p></div>
+                    <div className={cn("p-2 rounded-md", totalLoss < 0 ? "bg-red-100" : "bg-amber-100")}><p className={cn("font-semibold", totalLoss < 0 ? "text-red-600" : "text-amber-600")}>Toplam Kayıp</p><p className={cn("font-bold text-lg", totalLoss < 0 ? "text-red-700" : "text-amber-700")}>{totalLoss.toLocaleString()}</p></div>
                 </div>
             </div>
         </div>
@@ -535,7 +535,7 @@ export default function WorkOrdersPage() {
         }
 
         for (const deptName of depts) {
-            const produced = (workOrder.producedByDepartment?.[deptName] || 0) + (workOrder.salvagedByDepartment?.[deptName] || 0) + (workOrder.tertiarySalvagedByDepartment?.[deptName] || 0);
+            const produced = (workOrder.producedByDepartment?.[deptName] || 0) + (order.salvagedByDepartment?.[deptName] || 0) + (order.tertiarySalvagedByDepartment?.[deptName] || 0);
             
             if (produced < workOrder.target) {
                 const capacity = workOrder.departmentHourlyCapacities[deptName];
@@ -665,14 +665,14 @@ export default function WorkOrdersPage() {
                     const totalGrossScrap = Object.values(order.scrapByDepartment || {}).reduce((sum, current) => sum + current, 0);
 
                     const scrapPercentage = firstMachineProduction > 0 ? (totalGrossScrap / firstMachineProduction) * 100 : 0;
-                    const totalLoss = firstMachineProduction - lastMachineProduction - totalGrossScrap;
+                    const totalLoss = firstMachineProduction - lastMachineProduction;
 
                     const summaryTooltipContent = (
                         <div className="text-xs space-y-1">
                             <p><b>İlk Makine Üretimi:</b> {firstDept?.name ? `(${firstDept.name})` : ''}</p>
                             <p><b>Son Makine Üretimi:</b> {lastDept?.name ? `(${lastDept.name})` : ''}</p>
                             <p><b>Net Hurda:</b> Tüm Hurda Rolleri Toplamı</p>
-                            <p><b>Toplam Kayıp:</b> İlk Makine Üretimi - Son Makine Üretimi - Net Hurda</p>
+                            <p><b>Toplam Kayıp:</b> İlk Makine Üretimi - Son Makine Üretimi</p>
                         </div>
                     );
 
@@ -800,7 +800,22 @@ export default function WorkOrdersPage() {
                                             {deptsInHat.length > 0 ? (
                                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                                 {deptsInHat.map(dept => {
-                                                    const deptProduced = order.producedByDepartment?.[dept.name] || 0;
+                                                    const machine = machines.find(m => m.department === dept.name);
+                                                    let deptProduced = 0;
+                                                    if (machine) {
+                                                        const hasToplamRole = machine.metricDefinitions.some(def => def.role === 'Toplam');
+                                                        if (hasToplamRole) {
+                                                          deptProduced = productionEntries.filter(e => e.workOrderId === order.id && e.department === dept.name)
+                                                            .reduce((sum, entry) => sum + (Number(entry.metrics[machine.metricDefinitions.find(def => def.role === 'Toplam')?.name || '']) || 0), 0);
+                                                        } else {
+                                                          deptProduced = productionEntries.filter(e => e.workOrderId === order.id && e.department === dept.name)
+                                                            .reduce((sum, entry) => sum + (
+                                                              (Number(entry.metrics[machine.metricDefinitions.find(def => def.role === 'primary')?.name || '']) || 0) +
+                                                              (Number(entry.metrics[machine.metricDefinitions.find(def => def.role === 'secondary')?.name || '']) || 0)
+                                                            ), 0);
+                                                        }
+                                                    }
+
                                                     const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
                                                     const deptSalvaged = (order.salvagedByDepartment?.[dept.name] || 0);
                                                     const deptTertiarySalvaged = (order.tertiarySalvagedByDepartment?.[dept.name] || 0);
