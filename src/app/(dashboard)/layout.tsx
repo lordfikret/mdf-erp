@@ -24,13 +24,13 @@ import { cn } from "@/lib/utils";
 
 const sidebarContent = (
   <>
-    <SidebarHeader className="flex items-center justify-center p-4 border-b h-[65px]">
+    <SidebarHeader className="flex items-center justify-center p-4 border-b h-[95px]">
       <Image
         src="https://images.crunchbase.com/image/upload/c_pad,h_256,w_256,f_auto,q_auto:eco,dpr_1/54a422821e1b446994fa413bb11a79ac"
         data-ai-hint="logo"
         alt="Medefence Logo"
-        width={52}
-        height={52}
+        width={78}
+        height={78}
         priority
       />
     </SidebarHeader>
