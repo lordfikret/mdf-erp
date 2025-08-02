@@ -39,11 +39,21 @@ import {
   DialogTitle,
   DialogClose
 } from "@/components/ui/dialog"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, Loader2, Save } from "lucide-react"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { MoreHorizontal, Loader2, Save, Trash2 } from "lucide-react"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { useToast } from "@/hooks/use-toast"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { type Permission, permissionGroups } from "@/lib/permissions"
@@ -66,7 +76,8 @@ export default function PermissionsPage() {
     users, 
     roles,
     addUser, 
-    updateUser, 
+    updateUser,
+    deleteUser, 
     currentUser, 
     updateUserMachineAuth, 
     machines,
@@ -111,6 +122,10 @@ export default function PermissionsPage() {
   const [editingUser, setEditingUser] = React.useState<User | null>(null);
   const [editedName, setEditedName] = React.useState("");
   const [editedRole, setEditedRole] = React.useState<string>("");
+  
+  // Delete Dialog State
+  const [isDeleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
+  const [userToDelete, setUserToDelete] = React.useState<User | null>(null);
 
   // Centralized state for all roles' permissions
   const [initialPermissions, setInitialPermissions] = React.useState<Record<string, Role['permissions']>>({});
@@ -242,6 +257,30 @@ export default function PermissionsPage() {
     toast({ title: "Başarılı", description: "Kullanıcı bilgileri güncellendi." });
   };
   
+  const handleDeleteClick = (user: User) => {
+    setUserToDelete(user);
+    setDeleteDialogOpen(true);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!userToDelete) return;
+    const result = await deleteUser(userToDelete.id);
+    if (result.success) {
+      toast({
+        title: "Başarılı",
+        description: `Kullanıcı "${userToDelete.name}" başarıyla silindi.`
+      });
+    } else {
+      toast({
+        title: "Hata",
+        description: result.error,
+        variant: "destructive"
+      });
+    }
+    setDeleteDialogOpen(false);
+    setUserToDelete(null);
+  };
+  
   const sortedUsers = [...users].sort((a, b) => {
     const roleA = roleOrder[a.role] || 99;
     const roleB = roleOrder[b.role] || 99;
@@ -357,6 +396,11 @@ export default function PermissionsPage() {
                                         </DropdownMenuItem>
                                         <DropdownMenuItem onSelect={() => handleOpenAuthDialog(user)}>
                                             Makine Yetkisi Ver
+                                        </DropdownMenuItem>
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuItem className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground" onSelect={() => handleDeleteClick(user)}>
+                                          <Trash2 className="mr-2 h-4 w-4" />
+                                          Sil
                                         </DropdownMenuItem>
                                     </DropdownMenuContent>
                                     </DropdownMenu>
@@ -573,6 +617,21 @@ export default function PermissionsPage() {
         </DialogContent>
       </Dialog>
       
+      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Kullanıcıyı Silmek İstediğinizden Emin misiniz?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Bu işlem geri alınamaz. Kullanıcı "{userToDelete?.name}" kalıcı olarak silinecektir.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setDeleteDialogOpen(false)}>İptal</AlertDialogCancel>
+            <AlertDialogAction onClick={handleConfirmDelete}>Sil</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <Dialog open={isViewAuthDialogOpen} onOpenChange={setViewAuthDialogOpen}>
         <DialogContent className="sm:max-w-md">
             <DialogHeader>
@@ -604,5 +663,3 @@ export default function PermissionsPage() {
     </>
   )
 }
-
-    

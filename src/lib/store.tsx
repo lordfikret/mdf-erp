@@ -150,6 +150,7 @@ type StoreActions = {
   copyMachine: (originalMachineId: string, newMachineName: string) => Promise<{ success: boolean; error?: string }>;
   addUser: (newUserData: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => Promise<{ success: boolean; error?: string }>;
   updateUser: (uid: string, updatedData: { name: string; role: User['role'] }) => Promise<void>;
+  deleteUser: (uid: string) => Promise<{ success: boolean; error?: string }>;
   updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string }>;
   updateUserMachineAuth: (userId: string, assignedMachines: string[]) => Promise<void>;
   updateRolePermissions: (roleId: string, permissions: Role['permissions']) => Promise<void>;
@@ -959,7 +960,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             let totalProductionFromEntry = 0;
             const toplamMetric = machine.metricDefinitions.find(def => def.role === 'Toplam');
 
-            if (toplamMetric) {
+            if (toplamMetric && data.metrics[toplamMetric.name]) {
                 totalProductionFromEntry = Number(data.metrics[toplamMetric.name]) || 0;
             } else {
                 totalProductionFromEntry = machine.metricDefinitions
@@ -1050,7 +1051,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               let totalProductionFromEntry = 0;
               const toplamMetric = machine.metricDefinitions.find(def => def.role === 'Toplam');
   
-              if (toplamMetric) {
+              if (toplamMetric && entryToDelete.metrics[toplamMetric.name]) {
                   totalProductionFromEntry = Number(entryToDelete.metrics[toplamMetric.name]) || 0;
               } else {
                   totalProductionFromEntry = machine.metricDefinitions
@@ -1240,6 +1241,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         ...(prev.currentUser?.id === uid && { currentUser: { ...prev.currentUser, ...updates} as User })
     }));
   }, [hasPermission, state.users]);
+  
+  const deleteUser = React.useCallback(async (uid: string) => {
+    if (!hasPermission('manage_users')) return { success: false, error: "Yetkiniz yok." };
+    // This function should ideally call a backend function to delete the user from Firebase Auth
+    // For now, we just delete the Firestore document, which prevents login.
+    try {
+      await deleteItem('users', uid);
+      setState(prev => ({
+        ...prev,
+        users: prev.users.filter(u => u.id !== uid)
+      }));
+      return { success: true };
+    } catch (error) {
+      console.error("Error deleting user profile:", error);
+      return { success: false, error: "Kullanıcı silinirken bir hata oluştu." };
+    }
+  }, [hasPermission]);
   
   const updatePassword = React.useCallback(async (newPassword: string) => {
     const user = auth.currentUser;
@@ -1776,6 +1794,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     copyMachine,
     addUser,
     updateUser,
+    deleteUser,
     updatePassword,
     updateUserMachineAuth,
     updateRolePermissions,
@@ -1805,10 +1824,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateMoldLog,
     updateMoldLogSignature,
     deleteMoldLog,
-  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchAndSetProductionEntries, fetchRecentProductionEntries, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, deleteCupShipment, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog]);
+  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchAndSetProductionEntries, fetchRecentProductionEntries, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, deleteCupShipment, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
 
 
 
