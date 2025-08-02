@@ -951,57 +951,41 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             
             const workOrderUpdates: { [key: string]: any } = {};
 
-            for (const def of machine.metricDefinitions) {
-                const value = Number(data.metrics[def.name]) || 0;
-                if (value === 0) continue;
-
-                const deptFieldKey = `producedByDepartment.${department.name}`;
-                const scrapFieldKey = `scrapByDepartment.${department.name}`;
-                const salvageFieldKey = `salvagedByDepartment.${department.name}`;
-                const tertiarySalvageFieldKey = `tertiarySalvagedByDepartment.${department.name}`;
-
-                // New logic: If a 'Toplam' role exists, it's the sole source for production.
-                const hasToplamRole = machine.metricDefinitions.some(d => d.role === 'Toplam');
-
-                if (hasToplamRole) {
-                    if (def.role === 'Toplam') {
-                        workOrderUpdates[deptFieldKey] = increment(value);
-                    }
-                } else {
-                    if (['primary', 'secondary'].includes(def.role)) {
-                         workOrderUpdates[deptFieldKey] = increment(value);
-                    }
-                }
-                
-                if (['scrap', 'secondary_scrap'].includes(def.role)) {
-                    workOrderUpdates[scrapFieldKey] = increment(value);
-                } else if (def.role === 'salvage') {
-                    workOrderUpdates[salvageFieldKey] = increment(value);
-                } else if (def.role === 'tertiary_salvage') {
-                    workOrderUpdates[tertiarySalvageFieldKey] = increment(value);
-                }
-            }
-
-            // Consolidate overall 'produced' and 'scrap' counts
-            const totalProducedIncrement = Object.values(workOrderUpdates).filter((v: any) => v.operator === 'increment' && v.operand > 0).reduce((sum, v: any) => sum + v.operand, 0);
-            const totalScrapIncrement = Object.values(workOrderUpdates).filter((v: any) => v.operator === 'increment' && v.operand > 0).reduce((sum, v: any) => sum + v.operand, 0);
+            const deptFieldKey = `producedByDepartment.${department.name}`;
+            const scrapFieldKey = `scrapByDepartment.${department.name}`;
+            const salvageFieldKey = `salvagedByDepartment.${department.name}`;
+            const tertiarySalvageFieldKey = `tertiarySalvagedByDepartment.${department.name}`;
 
             let totalProductionFromEntry = 0;
-            if (machine.metricDefinitions.some(def => def.role === 'Toplam')) {
+            const hasToplamRole = machine.metricDefinitions.some(def => def.role === 'Toplam');
+
+            if (hasToplamRole) {
                 totalProductionFromEntry = Number(data.metrics[machine.metricDefinitions.find(def => def.role === 'Toplam')!.name]) || 0;
             } else {
                 totalProductionFromEntry = machine.metricDefinitions
                     .filter(def => ['primary', 'secondary'].includes(def.role))
                     .reduce((sum, def) => sum + (Number(data.metrics[def.name]) || 0), 0);
             }
+            workOrderUpdates[deptFieldKey] = increment(totalProductionFromEntry);
+            workOrderUpdates['produced'] = increment(totalProductionFromEntry);
             
             const totalScrapFromEntry = machine.metricDefinitions
                 .filter(def => ['scrap', 'secondary_scrap'].includes(def.role))
                 .reduce((sum, def) => sum + (Number(data.metrics[def.name]) || 0), 0);
+            if (totalScrapFromEntry > 0) {
+                workOrderUpdates[scrapFieldKey] = increment(totalScrapFromEntry);
+                workOrderUpdates['scrap'] = increment(totalScrapFromEntry);
+            }
 
+            const totalSalvageFromEntry = Number(data.metrics[machine.metricDefinitions.find(def => def.role === 'salvage')?.name || '']) || 0;
+            if (totalSalvageFromEntry > 0) {
+                workOrderUpdates[salvageFieldKey] = increment(totalSalvageFromEntry);
+            }
 
-            workOrderUpdates['produced'] = increment(totalProductionFromEntry);
-            workOrderUpdates['scrap'] = increment(totalScrapFromEntry);
+            const totalTertiarySalvageFromEntry = Number(data.metrics[machine.metricDefinitions.find(def => def.role === 'tertiary_salvage')?.name || '']) || 0;
+            if (totalTertiarySalvageFromEntry > 0) {
+                workOrderUpdates[tertiarySalvageFieldKey] = increment(totalTertiarySalvageFromEntry);
+            }
 
             transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
         });
@@ -1057,33 +1041,43 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               transaction.delete(doc(db, 'productionEntries', entryId));
               
               const workOrderUpdates: { [key: string]: any } = {};
-
-              let entryTotalProduced = 0;
-              let entryTotalScrap = 0;
-              let entryTotalSalvaged = 0;
-              let entryTotalTertiarySalvaged = 0;
-
-              for (const def of machine.metricDefinitions) {
-                  const value = Number(entryToDelete.metrics[def.name]) || 0;
-                   if (['primary', 'secondary', 'Toplam'].includes(def.role)) entryTotalProduced += value;
-                   else if (['scrap', 'secondary_scrap'].includes(def.role)) entryTotalScrap += value;
-                   else if (def.role === 'salvage') entryTotalSalvaged += value;
-                   else if (def.role === 'tertiary_salvage') entryTotalTertiarySalvaged += value;
+              
+              const deptFieldKey = `producedByDepartment.${department.name}`;
+              const scrapFieldKey = `scrapByDepartment.${department.name}`;
+              const salvageFieldKey = `salvagedByDepartment.${department.name}`;
+              const tertiarySalvageFieldKey = `tertiarySalvagedByDepartment.${department.name}`;
+  
+              let totalProductionFromEntry = 0;
+              const hasToplamRole = machine.metricDefinitions.some(def => def.role === 'Toplam');
+  
+              if (hasToplamRole) {
+                  totalProductionFromEntry = Number(entryToDelete.metrics[machine.metricDefinitions.find(def => def.role === 'Toplam')!.name]) || 0;
+              } else {
+                  totalProductionFromEntry = machine.metricDefinitions
+                      .filter(def => ['primary', 'secondary'].includes(def.role))
+                      .reduce((sum, def) => sum + (Number(entryToDelete.metrics[def.name]) || 0), 0);
+              }
+              if (totalProductionFromEntry > 0) {
+                workOrderUpdates[deptFieldKey] = increment(-totalProductionFromEntry);
+                workOrderUpdates['produced'] = increment(-totalProductionFromEntry);
               }
 
-              if (entryTotalProduced > 0) {
-                  workOrderUpdates[`producedByDepartment.${department.name}`] = increment(-entryTotalProduced);
-                  workOrderUpdates['produced'] = increment(-entryTotalProduced);
+              const totalScrapFromEntry = machine.metricDefinitions
+                  .filter(def => ['scrap', 'secondary_scrap'].includes(def.role))
+                  .reduce((sum, def) => sum + (Number(entryToDelete.metrics[def.name]) || 0), 0);
+              if (totalScrapFromEntry > 0) {
+                  workOrderUpdates[scrapFieldKey] = increment(-totalScrapFromEntry);
+                  workOrderUpdates['scrap'] = increment(-totalScrapFromEntry);
               }
-              if (entryTotalScrap > 0) {
-                  workOrderUpdates[`scrapByDepartment.${department.name}`] = increment(-entryTotalScrap);
-                  workOrderUpdates['scrap'] = increment(-entryTotalScrap);
+  
+              const totalSalvageFromEntry = Number(entryToDelete.metrics[machine.metricDefinitions.find(def => def.role === 'salvage')?.name || '']) || 0;
+              if (totalSalvageFromEntry > 0) {
+                  workOrderUpdates[salvageFieldKey] = increment(-totalSalvageFromEntry);
               }
-              if (entryTotalSalvaged > 0) {
-                  workOrderUpdates[`salvagedByDepartment.${department.name}`] = increment(-entryTotalSalvaged);
-              }
-              if (entryTotalTertiarySalvaged > 0) {
-                  workOrderUpdates[`tertiarySalvagedByDepartment.${department.name}`] = increment(-entryTotalTertiarySalvaged);
+  
+              const totalTertiarySalvageFromEntry = Number(entryToDelete.metrics[machine.metricDefinitions.find(def => def.role === 'tertiary_salvage')?.name || '']) || 0;
+              if (totalTertiarySalvageFromEntry > 0) {
+                  workOrderUpdates[tertiarySalvageFieldKey] = increment(-totalTertiarySalvageFromEntry);
               }
               
               transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
@@ -1815,6 +1809,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
 
 
 
