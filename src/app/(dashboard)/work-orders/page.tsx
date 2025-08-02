@@ -535,7 +535,7 @@ export default function WorkOrdersPage() {
         }
 
         for (const deptName of depts) {
-            const produced = (workOrder.producedByDepartment?.[deptName] || 0) + (order.salvagedByDepartment?.[deptName] || 0) + (order.tertiarySalvagedByDepartment?.[deptName] || 0);
+            const produced = (workOrder.producedByDepartment?.[deptName] || 0) + (workOrder.salvagedByDepartment?.[deptName] || 0) + (workOrder.tertiarySalvagedByDepartment?.[deptName] || 0);
             
             if (produced < workOrder.target) {
                 const capacity = workOrder.departmentHourlyCapacities[deptName];
@@ -801,21 +801,7 @@ export default function WorkOrdersPage() {
                                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                                 {deptsInHat.map(dept => {
                                                     const machine = machines.find(m => m.department === dept.name);
-                                                    let deptProduced = 0;
-                                                    if (machine) {
-                                                        const hasToplamRole = machine.metricDefinitions.some(def => def.role === 'Toplam');
-                                                        if (hasToplamRole) {
-                                                          deptProduced = productionEntries.filter(e => e.workOrderId === order.id && e.department === dept.name)
-                                                            .reduce((sum, entry) => sum + (Number(entry.metrics[machine.metricDefinitions.find(def => def.role === 'Toplam')?.name || '']) || 0), 0);
-                                                        } else {
-                                                          deptProduced = productionEntries.filter(e => e.workOrderId === order.id && e.department === dept.name)
-                                                            .reduce((sum, entry) => sum + (
-                                                              (Number(entry.metrics[machine.metricDefinitions.find(def => def.role === 'primary')?.name || '']) || 0) +
-                                                              (Number(entry.metrics[machine.metricDefinitions.find(def => def.role === 'secondary')?.name || '']) || 0)
-                                                            ), 0);
-                                                        }
-                                                    }
-
+                                                    let deptProduced = order.producedByDepartment?.[dept.name] || 0;
                                                     const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
                                                     const deptSalvaged = (order.salvagedByDepartment?.[dept.name] || 0);
                                                     const deptTertiarySalvaged = (order.tertiarySalvagedByDepartment?.[dept.name] || 0);
