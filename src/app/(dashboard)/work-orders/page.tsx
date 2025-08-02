@@ -237,6 +237,7 @@ const PrintableWorkOrder = ({ order, departments }: { order: WorkOrder, departme
                         const deptProgress = order.target > 0 ? (netProduction / order.target) * 100 : 0;
                         const isOptical = dept.name.toLowerCase().includes('optik');
                         const scrapLabel = isOptical ? '2. Seçime Girecek' : 'Hurda';
+                        const remainingScrapAfterSalvage = isOptical ? deptScrap - deptSalvaged : 0;
                         
                         return (
                         <div key={dept.id} className="p-3 bg-gray-50 rounded-md border text-xs">
@@ -253,6 +254,12 @@ const PrintableWorkOrder = ({ order, departments }: { order: WorkOrder, departme
                                 <div className="flex justify-between mt-1 text-green-600">
                                     <span>2. Seçim Doğru:</span>
                                     <span className="font-mono">+{deptSalvaged.toLocaleString()} adet</span>
+                                </div>
+                            )}
+                             {isOptical && (
+                                <div className="flex justify-between mt-1 text-red-600">
+                                    <span>2. Seçimden Kalan Hurda:</span>
+                                    <span className="font-mono">{remainingScrapAfterSalvage.toLocaleString()} adet</span>
                                 </div>
                             )}
                             {deptTertiarySalvaged > 0 && (
