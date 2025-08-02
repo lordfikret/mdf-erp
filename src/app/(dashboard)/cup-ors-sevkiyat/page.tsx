@@ -28,7 +28,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, Printer, Trash2, Loader2, Calendar as CalendarIcon, PackageCheck, Factory, AlertTriangle, Download, UserCheck } from "lucide-react"
+import { MoreHorizontal, Printer, Trash2, Loader2, Calendar as CalendarIcon, PackageCheck, Factory, AlertTriangle, Download, UserCheck, Edit } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -140,7 +140,13 @@ const PrintableLabel = ({ shipment, type }: { shipment: CupShipment, type: Print
     const showFactoryApproval = type === 'factory';
     
     let qcStatus: 'approved' | 'rejected' = shipment.isQcApproved === false ? 'rejected' : 'approved';
-    let kfStatus: 'approved' | 'rejected' = shipment.isKfApproved === false ? 'rejected' : 'approved';
+    
+    // If there is a conditional approver, it means KF implicitly accepted (or was bypassed)
+    const kfStatus = shipment.conditionalApproverName ? 'conditionally_accepted' : (shipment.isKfApproved === false ? 'rejected' : 'approved');
+    const kfApprover = shipment.conditionalApproverName || shipment.capsuleFactoryApproverName;
+    const kfTimestamp = shipment.conditionalApprovalTimestamp || shipment.capsuleFactoryApprovalTimestamp;
+    const kfNotes = shipment.conditionalApprovalNotes || shipment.kfNotes;
+
 
     return (
         <div className="printable-label bg-white text-black p-4 border rounded-md font-sans">
@@ -188,22 +194,13 @@ const PrintableLabel = ({ shipment, type }: { shipment: CupShipment, type: Print
                         status={qcStatus} 
                     />
                 )}
-                {showFactoryApproval && shipment.capsuleFactoryApprovalTimestamp && (
+                {showFactoryApproval && kfApprover && (
                      <ApprovalBox 
-                        title="Kapsül Fabrikası" 
-                        approverName={shipment.capsuleFactoryApproverName} 
-                        timestamp={shipment.capsuleFactoryApprovalTimestamp}
-                        notes={shipment.kfNotes || null}
+                        title="Kapsül Fab. / Yönetici" 
+                        approverName={kfApprover} 
+                        timestamp={kfTimestamp}
+                        notes={kfNotes || null}
                         status={kfStatus} 
-                    />
-                )}
-                {showFactoryApproval && shipment.conditionalApprovalTimestamp && (
-                     <ApprovalBox 
-                        title="Yönetici (Şartlı Kabul)" 
-                        approverName={shipment.conditionalApproverName} 
-                        timestamp={shipment.conditionalApprovalTimestamp}
-                        notes={shipment.conditionalApprovalNotes}
-                        status={'conditionally_accepted'} 
                     />
                 )}
             </div>
@@ -377,7 +374,7 @@ const TablePrintDialog = ({
 
 
 export default function SevkiyatPage() {
-    const { cupShipments, addCupShipment, reviewCupShipment, deleteCupShipment, hasPermission, dataLoaded, fetchCupShipments } = useStore()
+    const { cupShipments, addCupShipment, reviewCupShipment, deleteCupShipment, updateCupShipment, hasPermission, dataLoaded, fetchCupShipments } = useStore()
     const { toast } = useToast()
     
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
@@ -407,6 +404,10 @@ export default function SevkiyatPage() {
     const [selectedShipment, setSelectedShipment] = React.useState<CupShipment | null>(null)
     const [qcNotes, setQcNotes] = React.useState("")
     const [reviewDecision, setReviewDecision] = React.useState<'Onaylandı' | 'Reddet' | null>(null)
+
+    // Edit Dialog state
+    const [isEditDialogOpen, setEditDialogOpen] = React.useState(false);
+    const [shipmentToEdit, setShipmentToEdit] = React.useState<CupShipment | null>(null);
 
     // Delete dialog state
     const [shipmentToDelete, setShipmentToDelete] = React.useState<string | null>(null);
@@ -578,9 +579,18 @@ export default function SevkiyatPage() {
             case 'Kapsül Fabrikası Onayı Bekliyor':
                 return <>Kapsül fabrikası olarak onayınızı veya reddinizi belirtin. {baseDescription}</>;
             case 'Reddedildi (KK)':
+                return <>KK tarafından reddedilen bu ürün için yönetici olarak şartlı kabul kararınızı girin. Onaylarsanız ürün KF onayına gidecektir. {baseDescription}</>;
             case 'Reddedildi (KF)':
+                 return <>KF tarafından reddedilen bu ürün için yönetici olarak nihai kararınızı girin. {baseDescription}</>;
             case 'Şartlı Kabul Bekliyor':
-                return <>Yönetici olarak şartlı kabul kararınızı girin. {baseDescription}</>;
+                 // This case is now more specific based on the rejection reason
+                if(selectedShipment.isQcApproved === false && selectedShipment.isKfApproved === null){
+                     return <>KK tarafından reddedilen bu ürün için yönetici olarak şartlı kabul kararınızı girin. Onaylarsanız ürün KF onayına gidecektir. {baseDescription}</>;
+                }
+                 if(selectedShipment.isKfApproved === false){
+                     return <>KF tarafından reddedilen bu ürün için yönetici olarak nihai kararınızı girin. {baseDescription}</>;
+                 }
+                 return <>Yönetici olarak şartlı kabul kararınızı girin. {baseDescription}</>;
             default:
                 return baseDescription;
         }
@@ -787,9 +797,9 @@ export default function SevkiyatPage() {
                                 {filteredShipments.map((shipment) => {
                                     const showQcActions = canReviewQc && shipment.status === 'Onay Bekliyor';
                                     const showKfActions = canReviewKf && shipment.status === 'Kapsül Fabrikası Onayı Bekliyor';
-                                    const showManagerActionsForQc = isAdminOrManager && shipment.status === 'Reddedildi (KK)';
-                                    const showManagerActionsForKf = isAdminOrManager && shipment.status === 'Reddedildi (KF)';
+                                    const showManagerActions = isAdminOrManager && shipment.status === 'Şartlı Kabul Bekliyor';
                                     const canDelete = isAdminOrManager;
+                                    const canEdit = isAdminOrManager;
 
                                     const isRejectedByQc = shipment.isQcApproved === false;
                                     const isRejectedByKf = shipment.isKfApproved === false;
@@ -869,7 +879,7 @@ export default function SevkiyatPage() {
 
                                         <TableCell className="text-right">
                                         <div className="flex items-center justify-end gap-2">
-                                            {(showQcActions || showKfActions || showManagerActionsForQc || showManagerActionsForKf || canDelete) && (
+                                            {(showQcActions || showKfActions || showManagerActions || canDelete || canEdit) && (
                                                 <DropdownMenu>
                                                     <DropdownMenuTrigger asChild>
                                                         <Button aria-haspopup="true" size="icon" variant="ghost" className="h-8 w-8">
@@ -879,7 +889,7 @@ export default function SevkiyatPage() {
                                                     </DropdownMenuTrigger>
                                                     <DropdownMenuContent align="end">
                                                         <DropdownMenuLabel>İşlemler</DropdownMenuLabel>
-                                                        {(showQcActions || showKfActions || showManagerActionsForQc || showManagerActionsForKf) && (
+                                                        {(showQcActions || showKfActions || showManagerActions) && (
                                                           <>
                                                             <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenReviewDialog(shipment, 'Onaylandı')}}>
                                                                 Onayla
@@ -888,6 +898,14 @@ export default function SevkiyatPage() {
                                                                 Reddet
                                                             </DropdownMenuItem>
                                                           </>
+                                                        )}
+                                                        {canEdit && (
+                                                            <DropdownMenuItem onSelect={() => {
+                                                                setShipmentToEdit(shipment);
+                                                                setEditDialogOpen(true);
+                                                            }}>
+                                                                <Edit className="mr-2 h-4 w-4" /> Düzenle
+                                                            </DropdownMenuItem>
                                                         )}
                                                         {canDelete && (
                                                             <>
@@ -954,6 +972,17 @@ export default function SevkiyatPage() {
                 </DialogContent>
             </Dialog>
 
+            <EditShipmentDialog
+                shipment={shipmentToEdit}
+                isOpen={isEditDialogOpen}
+                onOpenChange={setEditDialogOpen}
+                onSave={async (id, updates) => {
+                    await updateCupShipment(id, updates);
+                    setEditDialogOpen(false);
+                    toast({ title: "Başarılı", description: "Sevkiyat kaydı güncellendi." });
+                }}
+            />
+
              <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
                 <AlertDialogContent>
                   <AlertDialogHeader>
@@ -970,4 +999,102 @@ export default function SevkiyatPage() {
               </AlertDialog>
         </div>
     )
+}
+
+function EditShipmentDialog({
+    shipment,
+    isOpen,
+    onOpenChange,
+    onSave,
+}: {
+    shipment: CupShipment | null;
+    isOpen: boolean;
+    onOpenChange: (open: boolean) => void;
+    onSave: (id: string, updates: Partial<CupShipment>) => Promise<void>;
+}) {
+    const [formData, setFormData] = React.useState<Partial<CupShipment>>({});
+
+    React.useEffect(() => {
+        if (shipment) {
+            setFormData({
+                productName: shipment.productName,
+                lotNumber: shipment.lotNumber,
+                stripLotNumber: shipment.stripLotNumber,
+                stripThickness: shipment.stripThickness,
+                quantity: shipment.quantity,
+                qcNotes: shipment.qcNotes,
+                kfNotes: shipment.kfNotes,
+                conditionalApprovalNotes: shipment.conditionalApprovalNotes,
+            });
+        }
+    }, [shipment]);
+
+    const handleChange = (field: keyof CupShipment, value: any) => {
+        setFormData(prev => ({ ...prev, [field]: value }));
+    };
+
+    const handleSave = () => {
+        if (!shipment) return;
+        onSave(shipment.id, formData);
+    };
+
+    if (!shipment) return null;
+
+    return (
+        <Dialog open={isOpen} onOpenChange={onOpenChange}>
+            <DialogContent className="sm:max-w-lg">
+                <DialogHeader>
+                    <DialogTitle>Sevkiyat Kaydını Düzenle</DialogTitle>
+                    <DialogDescription>
+                        Lot: {shipment.lotNumber}. Lütfen dikkatli değişiklik yapın.
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-4 py-4 max-h-[60vh] overflow-y-auto pr-4">
+                    <div className="space-y-2">
+                        <Label htmlFor="edit-productName">Ürün Adı</Label>
+                        <Select value={formData.productName} onValueChange={(value) => handleChange('productName', value)}>
+                            <SelectTrigger id="edit-productName">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {productOptions.map(opt => <SelectItem key={opt} value={opt}>{opt}</SelectItem>)}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="edit-lotNumber">Lot Numarası</Label>
+                        <Input id="edit-lotNumber" value={formData.lotNumber} onChange={(e) => handleChange('lotNumber', e.target.value)} />
+                    </div>
+                     <div className="space-y-2">
+                        <Label htmlFor="edit-stripLotNumber">Şerit Lot Numarası</Label>
+                        <Input id="edit-stripLotNumber" value={formData.stripLotNumber || ''} onChange={(e) => handleChange('stripLotNumber', e.target.value)} />
+                    </div>
+                     <div className="space-y-2">
+                        <Label htmlFor="edit-stripThickness">Şerit Kalınlığı</Label>
+                        <Input id="edit-stripThickness" type="number" value={formData.stripThickness || ''} onChange={(e) => handleChange('stripThickness', parseFloat(e.target.value))} />
+                    </div>
+                     <div className="space-y-2">
+                        <Label htmlFor="edit-quantity">Miktar (kg)</Label>
+                        <Input id="edit-quantity" type="number" value={formData.quantity} onChange={(e) => handleChange('quantity', parseFloat(e.target.value))} />
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="edit-qcNotes">Kalite Kontrol Notları</Label>
+                        <Textarea id="edit-qcNotes" value={formData.qcNotes || ''} onChange={(e) => handleChange('qcNotes', e.target.value)} />
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="edit-kfNotes">Kapsül Fabrikası Notları</Label>
+                        <Textarea id="edit-kfNotes" value={formData.kfNotes || ''} onChange={(e) => handleChange('kfNotes', e.target.value)} />
+                    </div>
+                     <div className="space-y-2">
+                        <Label htmlFor="edit-conditionalApprovalNotes">Yönetici Şartlı Kabul Notları</Label>
+                        <Textarea id="edit-conditionalApprovalNotes" value={formData.conditionalApprovalNotes || ''} onChange={(e) => handleChange('conditionalApprovalNotes', e.target.value)} />
+                    </div>
+                </div>
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>İptal</Button>
+                    <Button onClick={handleSave}>Değişiklikleri Kaydet</Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
 }

@@ -175,6 +175,7 @@ type StoreActions = {
   deleteShipment: (shipmentId: string) => Promise<void>;
   addCupShipment: (newShipmentData: Omit<CupShipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes' | 'isQcApproved' | 'capsuleFactoryApproverName' | 'capsuleFactoryApproverEmail' | 'capsuleFactoryApprovalTimestamp' | 'kfNotes' | 'isKfApproved' | 'conditionalApproverName' | 'conditionalApproverEmail' | 'conditionalApprovalTimestamp' | 'conditionalApprovalNotes'>) => Promise<void>;
   reviewCupShipment: (shipmentId: string, decision: 'Onaylandı' | 'Reddet', notes: string) => Promise<void>;
+  updateCupShipment: (shipmentId: string, updates: Partial<CupShipment>) => Promise<void>;
   deleteCupShipment: (shipmentId: string) => Promise<void>;
   addMoldLog: (newLogData: Partial<Omit<MoldLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => Promise<void>;
   updateMoldLog: (logId: string, updates: Partial<Omit<MoldLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => Promise<void>;
@@ -322,7 +323,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const calculatePendingCupShipments = React.useCallback((shipmentsToCount: CupShipment[]) => {
-      const pendingStatuses: CupShipment['status'][] = ['Onay Bekliyor', 'Kapsül Fabrikası Onayı Bekliyor', 'Şartlı Kabul Bekliyor', 'Reddedildi (KK)', 'Reddedildi (KF)'];
+      const pendingStatuses: CupShipment['status'][] = ['Onay Bekliyor', 'Kapsül Fabrikası Onayı Bekliyor', 'Şartlı Kabul Bekliyor'];
       return shipmentsToCount.filter(s => pendingStatuses.includes(s.status)).length;
   }, []);
 
@@ -1638,51 +1639,51 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     let updates: Partial<CupShipment> = {};
     const timestamp = new Date().toISOString();
     
+    // Determine who has permission to act
+    const canReviewQc = hasPermission('review_shipments');
+    const isAdminOrManager = hasPermission('manage_users');
+
     switch (shipment.status) {
         case 'Onay Bekliyor':
-            if (!hasPermission('review_shipments')) return;
+            if (!canReviewQc) return;
             updates = {
                 qcNotes: notes,
                 qcTechnicianName: currentUser.name,
                 qcTechnicianEmail: currentUser.email,
                 qcTimestamp: timestamp,
                 isQcApproved: decision === 'Onaylandı',
-                status: decision === 'Onaylandı' ? 'Kapsül Fabrikası Onayı Bekliyor' : 'Reddedildi (KK)',
+                status: decision === 'Onaylandı' ? 'Kapsül Fabrikası Onayı Bekliyor' : 'Şartlı Kabul Bekliyor',
             };
             break;
 
-        case 'Reddedildi (KK)':
-            if (!hasPermission('manage_users')) return;
-            updates = {
-                conditionalApproverName: currentUser.name,
-                conditionalApproverEmail: currentUser.email,
-                conditionalApprovalTimestamp: timestamp,
-                conditionalApprovalNotes: notes,
-                status: decision === 'Onaylandı' ? 'Kapsül Fabrikası Onayı Bekliyor' : 'Reddedildi (Şartlı)',
-            };
-            break;
-            
         case 'Kapsül Fabrikası Onayı Bekliyor':
-             if (!hasPermission('review_shipments')) return;
+             if (!canReviewQc) return; // Assuming same permission for now
              updates = {
                 kfNotes: notes,
                 capsuleFactoryApproverName: currentUser.name,
                 capsuleFactoryApproverEmail: currentUser.email,
                 capsuleFactoryApprovalTimestamp: timestamp,
                 isKfApproved: decision === 'Onaylandı',
-                status: decision === 'Onaylandı' ? 'Onaylandı' : 'Reddedildi (KF)',
+                status: decision === 'Onaylandı' ? 'Onaylandı' : 'Şartlı Kabul Bekliyor',
              };
              break;
         
-        case 'Reddedildi (KF)':
-            if (!hasPermission('manage_users')) return;
+        case 'Şartlı Kabul Bekliyor':
+            if (!isAdminOrManager) return;
             updates = {
                 conditionalApproverName: currentUser.name,
                 conditionalApproverEmail: currentUser.email,
                 conditionalApprovalTimestamp: timestamp,
                 conditionalApprovalNotes: notes,
-                status: decision === 'Onaylandı' ? 'Onaylandı (Şartlı)' : 'Reddedildi (Şartlı)',
             };
+            // Logic if coming from QC rejection
+            if(shipment.isQcApproved === false && shipment.isKfApproved === null) {
+                updates.status = decision === 'Onaylandı' ? 'Kapsül Fabrikası Onayı Bekliyor' : 'Reddedildi (Şartlı)';
+            } 
+            // Logic if coming from KF rejection
+            else if(shipment.isKfApproved === false) {
+                 updates.status = decision === 'Onaylandı' ? 'Onaylandı (Şartlı)' : 'Reddedildi (Şartlı)';
+            }
             break;
     }
 
@@ -1696,6 +1697,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }));
     }
   }, [state.currentUser, state.cupShipments, hasPermission, calculatePendingCupShipments]);
+  
+  const updateCupShipment = React.useCallback(async (shipmentId: string, updates: Partial<CupShipment>) => {
+    if (!hasPermission('manage_users')) return;
+    const cleanUpdates = removeUndefinedFields(updates);
+    await updateItem('cupShipments', shipmentId, cleanUpdates);
+    const updatedShipments = state.cupShipments.map(s => s.id === shipmentId ? { ...s, ...cleanUpdates } : s);
+    setState(prev => ({ ...prev, cupShipments: updatedShipments }));
+  }, [hasPermission, state.cupShipments]);
 
   const deleteCupShipment = React.useCallback(async (shipmentId: string) => {
       if (!hasPermission('manage_users')) return;
@@ -1839,12 +1848,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     deleteShipment,
     addCupShipment,
     reviewCupShipment,
+    updateCupShipment,
     deleteCupShipment,
     addMoldLog,
     updateMoldLog,
     updateMoldLogSignature,
     deleteMoldLog,
-  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchAndSetProductionEntries, fetchRecentProductionEntries, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, deleteCupShipment, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog]);
+  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchAndSetProductionEntries, fetchRecentProductionEntries, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
