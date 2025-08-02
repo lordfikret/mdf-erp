@@ -75,7 +75,17 @@ export default function DashboardLayout({
             <div className="flex items-center gap-4">
               <div className="text-right hidden sm:block">
                   <p className="font-semibold text-sm">Hoşgeldiniz, {currentUser.name}</p>
-                  <p className="text-xs text-muted-foreground">{currentUser.role}</p>
+                   <Badge className={cn('mt-1', {
+                        "bg-yellow-500 text-black hover:bg-yellow-400 border-yellow-600": currentUser.role === 'CEO',
+                        "bg-purple-600 text-white hover:bg-purple-500 border-purple-700": currentUser.role === 'ÜRETİM DİREKTÖRÜ',
+                        "bg-green-800 text-white hover:bg-green-700 border-green-900": currentUser.role === 'Admin',
+                        "bg-blue-800 text-white hover:bg-blue-700 border-blue-900": currentUser.role === 'Yönetici',
+                        "bg-gray-900 text-white hover:bg-gray-800 border-gray-950": currentUser.role === 'Usta',
+                        "bg-rose-800 text-white hover:bg-rose-700 border-rose-900": currentUser.role === 'Kalite Kontrol Teknisyeni',
+                        "bg-gray-200 text-gray-800 border-gray-400 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-500": currentUser.role === 'Operatör',
+                    })}>
+                        {currentUser.role}
+                    </Badge>
               </div>
               <ThemeToggle />
               <UserNav />
