@@ -173,7 +173,7 @@ type StoreActions = {
   reviewShipment: (shipmentId: string, decision: Shipment['status'], notes: string) => Promise<void>;
   updateShipment: (shipmentId: string, updates: Partial<Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp'>>) => Promise<void>;
   deleteShipment: (shipmentId: string) => Promise<void>;
-  addCupShipment: (newShipmentData: Omit<CupShipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes' | 'isQcApproved' | 'capsuleFactoryApproverName' | 'capsuleFactoryApproverEmail' | 'capsuleFactoryApprovalTimestamp' | 'kfNotes' | 'isKfApproved' | 'conditionalApproverName' | 'conditionalApproverEmail' | 'conditionalApprovalTimestamp' | 'conditionalApprovalNotes'>) => Promise<void>;
+  addCupShipment: (newShipmentData: Partial<Omit<CupShipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp'>>) => Promise<void>;
   reviewCupShipment: (shipmentId: string, decision: 'Onaylandı' | 'Reddet', notes: string) => Promise<void>;
   updateCupShipment: (shipmentId: string, updates: Partial<CupShipment>) => Promise<void>;
   deleteCupShipment: (shipmentId: string) => Promise<void>;
@@ -323,7 +323,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const calculatePendingCupShipments = React.useCallback((shipmentsToCount: CupShipment[]) => {
-      const pendingStatuses: CupShipment['status'][] = ['Onay Bekliyor', 'Kapsül Fabrikası Onayı Bekliyor', 'Şartlı Kabul Bekliyor'];
+      const pendingStatuses: CupShipment['status'][] = ['Onay Bekliyor', 'Kapsül Fabrikası Onayı Bekliyor', 'Şartlı Kabul Bekliyor (KK)', 'Şartlı Kabul Bekliyor (KF)'];
       return shipmentsToCount.filter(s => pendingStatuses.includes(s.status)).length;
   }, []);
 
@@ -1594,7 +1594,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
   }, [hasPermission]);
 
-  const addCupShipment = React.useCallback(async (data: Omit<CupShipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes' | 'isQcApproved' | 'capsuleFactoryApproverName' | 'capsuleFactoryApproverEmail' | 'capsuleFactoryApprovalTimestamp' | 'kfNotes' | 'isKfApproved' | 'conditionalApproverName' | 'conditionalApproverEmail' | 'conditionalApprovalTimestamp' | 'conditionalApprovalNotes'>) => {
+  const addCupShipment = React.useCallback(async (data: Partial<Omit<CupShipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp'>>) => {
     const currentUser = state.currentUser;
     if (!currentUser) return;
     if (!hasPermission('create_shipments')) return;
@@ -1604,20 +1604,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       operatorEmail: currentUser.email,
       submissionTimestamp: new Date().toISOString(),
       status: 'Onay Bekliyor' as const,
-      qcTechnicianName: null,
-      qcTechnicianEmail: null,
-      qcTimestamp: null,
-      qcNotes: null,
-      isQcApproved: null,
-      capsuleFactoryApproverName: null,
-      capsuleFactoryApproverEmail: null,
-      capsuleFactoryApprovalTimestamp: null,
-      kfNotes: null,
-      isKfApproved: null,
-      conditionalApproverName: null,
-      conditionalApproverEmail: null,
-      conditionalApprovalTimestamp: null,
-      conditionalApprovalNotes: null,
     };
     
     const cleanData = removeUndefinedFields(newShipmentData);
@@ -1639,7 +1625,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     let updates: Partial<CupShipment> = {};
     const timestamp = new Date().toISOString();
     
-    // Determine who has permission to act
     const canReviewQc = hasPermission('review_shipments');
     const isAdminOrManager = hasPermission('manage_users');
 
@@ -1652,38 +1637,44 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 qcTechnicianEmail: currentUser.email,
                 qcTimestamp: timestamp,
                 isQcApproved: decision === 'Onaylandı',
-                status: decision === 'Onaylandı' ? 'Kapsül Fabrikası Onayı Bekliyor' : 'Şartlı Kabul Bekliyor',
+                status: decision === 'Onaylandı' ? 'Kapsül Fabrikası Onayı Bekliyor' : 'Şartlı Kabul Bekliyor (KK)',
+            };
+            break;
+
+        case 'Şartlı Kabul Bekliyor (KK)':
+            if (!isAdminOrManager) return;
+            updates = {
+                kkConditionalApproverName: currentUser.name,
+                kkConditionalApproverEmail: currentUser.email,
+                kkConditionalApprovalTimestamp: timestamp,
+                kkConditionalApprovalNotes: notes,
+                isKkConditionalApproved: decision === 'Onaylandı',
+                status: decision === 'Onaylandı' ? 'Kapsül Fabrikası Onayı Bekliyor' : 'Reddedildi (Şartlı)',
             };
             break;
 
         case 'Kapsül Fabrikası Onayı Bekliyor':
-             if (!canReviewQc) return; // Assuming same permission for now
+             if (!canReviewQc) return;
              updates = {
                 kfNotes: notes,
                 capsuleFactoryApproverName: currentUser.name,
                 capsuleFactoryApproverEmail: currentUser.email,
                 capsuleFactoryApprovalTimestamp: timestamp,
                 isKfApproved: decision === 'Onaylandı',
-                status: decision === 'Onaylandı' ? 'Onaylandı' : 'Şartlı Kabul Bekliyor',
+                status: decision === 'Onaylandı' ? 'Onaylandı' : 'Şartlı Kabul Bekliyor (KF)',
              };
              break;
         
-        case 'Şartlı Kabul Bekliyor':
+        case 'Şartlı Kabul Bekliyor (KF)':
             if (!isAdminOrManager) return;
             updates = {
-                conditionalApproverName: currentUser.name,
-                conditionalApproverEmail: currentUser.email,
-                conditionalApprovalTimestamp: timestamp,
-                conditionalApprovalNotes: notes,
+                kfConditionalApproverName: currentUser.name,
+                kfConditionalApproverEmail: currentUser.email,
+                kfConditionalApprovalTimestamp: timestamp,
+                kfConditionalApprovalNotes: notes,
+                isKfConditionalApproved: decision === 'Onaylandı',
+                status: decision === 'Onaylandı' ? 'Onaylandı' : 'Reddedildi (Şartlı)',
             };
-            // Logic if coming from QC rejection
-            if(shipment.isQcApproved === false && shipment.isKfApproved === null) {
-                updates.status = decision === 'Onaylandı' ? 'Kapsül Fabrikası Onayı Bekliyor' : 'Reddedildi (Şartlı)';
-            } 
-            // Logic if coming from KF rejection
-            else if(shipment.isKfApproved === false) {
-                 updates.status = decision === 'Onaylandı' ? 'Onaylandı (Şartlı)' : 'Reddedildi (Şartlı)';
-            }
             break;
     }
 

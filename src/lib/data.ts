@@ -171,21 +171,41 @@ export type CupShipment = {
   operatorName: string;
   operatorEmail: string;
   submissionTimestamp: string;
-  status: 'Onay Bekliyor' | 'Kapsül Fabrikası Onayı Bekliyor' | 'Şartlı Kabul Bekliyor' | 'Reddedildi (KK)' | 'Reddedildi (KF)' | 'Onaylandı' | 'Onaylandı (Şartlı)' | 'Reddedildi (Şartlı)';
+  status: 
+    | 'Onay Bekliyor' // KK onayı bekliyor
+    | 'Kapsül Fabrikası Onayı Bekliyor' // KF onayı bekliyor
+    | 'Şartlı Kabul Bekliyor (KK)' // KK reddetti, yönetici onayı bekliyor
+    | 'Şartlı Kabul Bekliyor (KF)' // KF reddetti, yönetici onayı bekliyor
+    | 'Onaylandı' // Son durum: Başarılı
+    | 'Reddedildi (Şartlı)'; // Son durum: Başarısız (Yönetici reddi)
+
+  // Quality Control Stage
+  isQcApproved: boolean | null;
   qcTechnicianName: string | null;
   qcTechnicianEmail: string | null;
   qcTimestamp: string | null;
   qcNotes: string | null;
-  isQcApproved: boolean | null;
+
+  // Conditional Approval after QC rejection
+  isKkConditionalApproved: boolean | null;
+  kkConditionalApproverName: string | null;
+  kkConditionalApproverEmail: string | null;
+  kkConditionalApprovalTimestamp: string | null;
+  kkConditionalApprovalNotes: string | null;
+  
+  // Capsule Factory Stage
+  isKfApproved: boolean | null;
   capsuleFactoryApproverName: string | null;
   capsuleFactoryApproverEmail: string | null;
   capsuleFactoryApprovalTimestamp: string | null;
   kfNotes: string | null;
-  isKfApproved: boolean | null;
-  conditionalApproverName: string | null;
-  conditionalApproverEmail: string | null;
-  conditionalApprovalTimestamp: string | null;
-  conditionalApprovalNotes: string | null;
+
+  // Conditional Approval after KF rejection
+  isKfConditionalApproved: boolean | null;
+  kfConditionalApproverName: string | null;
+  kfConditionalApproverEmail: string | null;
+  kfConditionalApprovalTimestamp: string | null;
+  kfConditionalApprovalNotes: string | null;
 };
 
 
