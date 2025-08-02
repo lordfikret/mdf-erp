@@ -660,8 +660,8 @@ export default function WorkOrdersPage() {
                     const firstDept = deptsInHat.length > 0 ? deptsInHat[0] : null;
                     const lastDept = deptsInHat.length > 0 ? deptsInHat[deptsInHat.length - 1] : null;
                     
-                    const firstMachineProduction = firstDept ? order.producedByDepartment?.[firstDept.name] || 0 : 0;
-                    const lastMachineProduction = lastDept ? order.producedByDepartment?.[lastDept.name] || 0 : 0;
+                    const firstMachineProduction = firstDept ? (order.producedByDepartment?.[firstDept.name] || 0) : 0;
+                    const lastMachineProduction = lastDept ? (order.producedByDepartment?.[lastDept.name] || 0) : 0;
                     const totalGrossScrap = Object.values(order.scrapByDepartment || {}).reduce((sum, current) => sum + current, 0);
 
                     const scrapPercentage = firstMachineProduction > 0 ? (totalGrossScrap / firstMachineProduction) * 100 : 0;
@@ -672,6 +672,7 @@ export default function WorkOrdersPage() {
                             <p><b>İlk Makine Üretimi:</b> {firstDept?.name ? `(${firstDept.name})` : ''}</p>
                             <p><b>Son Makine Üretimi:</b> {lastDept?.name ? `(${lastDept.name})` : ''}</p>
                             <p><b>Net Hurda:</b> Tüm Hurda Rolleri Toplamı</p>
+                            <p><b>Toplam Kayıp:</b> İlk Makine Üretimi - Son Makine Üretimi - Net Hurda</p>
                         </div>
                     );
 
