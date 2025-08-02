@@ -549,12 +549,14 @@ export default function SevkiyatPage() {
         switch(selectedShipment.status) {
             case 'Onay Bekliyor':
                 return `KK Değerlendirmesi (${reviewDecision})`;
-            case 'Kapsül Fabrikası Onayı Bekliyor':
-                return `Kapsül Fabrikası Onayı (${reviewDecision})`;
             case 'Reddedildi (KK)':
+                return `Yönetici Değerlendirmesi (KK Reddi Sonrası)`;
+            case 'Kapsül Fabrikası Onayı Bekliyor':
+                 return `Kapsül Fabrikası Değerlendirmesi`;
             case 'Reddedildi (KF)':
+                 return `Yönetici Değerlendirmesi (KF Reddi Sonrası)`;
             case 'Şartlı Kabul Bekliyor':
-                 return `Yönetici Değerlendirmesi (${reviewDecision === 'Onaylandı' ? 'Şartlı Kabul' : 'Kesin Ret'})`;
+                return `Yönetici Değerlendirmesi`;
             default:
                 return "Onay Formu";
         }
@@ -784,8 +786,8 @@ export default function SevkiyatPage() {
                             <TableBody>
                                 {filteredShipments.map((shipment) => {
                                     const showQcActions = canReview && shipment.status === 'Onay Bekliyor';
-                                    const showKfActions = canReview && (shipment.status === 'Kapsül Fabrikası Onayı Bekliyor');
-                                    const showManagerActions = isAdminOrManager && shipment.status === 'Şartlı Kabul Bekliyor';
+                                    const showKfActions = canReview && shipment.status === 'Kapsül Fabrikası Onayı Bekliyor';
+                                    const showManagerActions = isAdminOrManager && (shipment.status === 'Şartlı Kabul Bekliyor' || shipment.status === 'Reddedildi (KK)' || shipment.status === 'Reddedildi (KF)');
 
                                     const isRejectedByQc = shipment.status === 'Reddedildi (KK)';
                                     const isRejectedByKf = shipment.status === 'Reddedildi (KF)';
@@ -828,17 +830,29 @@ export default function SevkiyatPage() {
                                         </TableCell>
                                         <TableCell>
                                         {shipment.qcTechnicianName ? (
-                                            <div className="flex flex-col">
-                                                <span className={cn(isRejectedByQc && 'text-destructive')}>{shipment.qcTechnicianName}</span>
-                                                {shipment.qcTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.qcTimestamp).toLocaleString('tr-TR')}</div>}
+                                            <div className="flex items-center justify-between">
+                                                <div>
+                                                    <span className={cn(isRejectedByQc && 'text-destructive')}>{shipment.qcTechnicianName}</span>
+                                                    {shipment.qcTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.qcTimestamp).toLocaleString('tr-TR')}</div>}
+                                                </div>
+                                                 <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment, 'qc')}>
+                                                    <Printer className="h-4 w-4" />
+                                                    <span className="sr-only">KK Etiketi Yazdır</span>
+                                                </Button>
                                             </div>
                                         ) : '—'}
                                         </TableCell>
                                         <TableCell>
                                             {shipment.capsuleFactoryApproverName ? (
-                                                <div className="flex flex-col">
-                                                    <span className={cn(isRejectedByKf && 'text-destructive')}>{shipment.capsuleFactoryApproverName}</span>
-                                                    {shipment.capsuleFactoryApprovalTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.capsuleFactoryApprovalTimestamp).toLocaleString('tr-TR')}</div>}
+                                                <div className="flex items-center justify-between">
+                                                    <div>
+                                                        <span className={cn(isRejectedByKf && 'text-destructive')}>{shipment.capsuleFactoryApproverName}</span>
+                                                        {shipment.capsuleFactoryApprovalTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.capsuleFactoryApprovalTimestamp).toLocaleString('tr-TR')}</div>}
+                                                    </div>
+                                                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment, 'factory')}>
+                                                        <Printer className="h-4 w-4" />
+                                                        <span className="sr-only">Fabrika Etiketi Yazdır</span>
+                                                    </Button>
                                                 </div>
                                             ) : '—'}
                                         </TableCell>
