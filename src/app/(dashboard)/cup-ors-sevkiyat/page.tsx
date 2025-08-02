@@ -98,7 +98,7 @@ const CrossIcon = () => (
 );
 
 const ApprovalBox = ({ title, approverName, timestamp, notes, status }: { title: string, approverName: string | null, timestamp: string | null, notes: string | null, status: 'approved' | 'rejected' | 'conditionally_accepted' | 'conditionally_rejected' }) => {
-    if (!approverName && !notes) return null;
+    if (!approverName && !notes && status !== 'rejected') return null;
     
     const isPositive = status === 'approved' || status === 'conditionally_accepted';
     const colorClass = isPositive ? "border-green-600 text-green-700" : "border-red-600 text-red-700";
@@ -137,19 +137,6 @@ const productOptions = [
 const PrintableLabel = ({ shipment }: { shipment: CupShipment }) => {
     if (!shipment) return null;
 
-    let qcStatus: 'approved' | 'rejected' | null = null;
-    if (shipment.isQcApproved === true) qcStatus = 'approved';
-    if (shipment.isQcApproved === false) qcStatus = 'rejected';
-
-    let kfStatus: 'approved' | 'rejected' | null = null;
-    if (shipment.isKfApproved === true) kfStatus = 'approved';
-    if (shipment.isKfApproved === false) kfStatus = 'rejected';
-
-    let conditionalStatus: 'conditionally_accepted' | 'conditionally_rejected' | null = null;
-    if (shipment.status === 'Onaylandı (Şartlı)') conditionalStatus = 'conditionally_accepted';
-    else if (shipment.status === 'Reddedildi (Şartlı)') conditionalStatus = 'conditionally_rejected';
-
-
     return (
         <div className="printable-label bg-white text-black p-4 border rounded-md font-sans">
              <div className="space-y-1 text-sm">
@@ -187,31 +174,40 @@ const PrintableLabel = ({ shipment }: { shipment: CupShipment }) => {
                 </div>
             </div>
              <div className="space-y-2 mt-2">
-                {qcStatus && (
+                {shipment.qcTechnicianName && (
                     <ApprovalBox 
                         title="Kalite Kontrol" 
                         approverName={shipment.qcTechnicianName} 
                         timestamp={shipment.qcTimestamp} 
                         notes={shipment.qcNotes || null}
-                        status={qcStatus} 
+                        status={shipment.isQcApproved ? 'approved' : 'rejected'} 
                     />
                 )}
-                {kfStatus && (
+                {shipment.kkConditionalApproverName && (
+                    <ApprovalBox 
+                        title="KK Şartlı Kabul" 
+                        approverName={shipment.kkConditionalApproverName} 
+                        timestamp={shipment.kkConditionalApprovalTimestamp}
+                        notes={shipment.kkConditionalApprovalNotes || null}
+                        status={shipment.isKkConditionalApproved ? 'conditionally_accepted' : 'conditionally_rejected'} 
+                    />
+                )}
+                {shipment.capsuleFactoryApproverName && (
                      <ApprovalBox 
                         title="Kapsül Fab." 
                         approverName={shipment.capsuleFactoryApproverName} 
                         timestamp={shipment.capsuleFactoryApprovalTimestamp}
                         notes={shipment.kfNotes || null}
-                        status={kfStatus} 
+                        status={shipment.isKfApproved ? 'approved' : 'rejected'} 
                     />
                 )}
-                {conditionalStatus && (
+                {shipment.kfConditionalApproverName && (
                      <ApprovalBox 
-                        title="Yönetici Kararı" 
-                        approverName={shipment.conditionalApproverName} 
-                        timestamp={shipment.conditionalApprovalTimestamp}
-                        notes={shipment.conditionalApprovalNotes || null}
-                        status={conditionalStatus} 
+                        title="KF Şartlı Kabul" 
+                        approverName={shipment.kfConditionalApproverName} 
+                        timestamp={shipment.kfConditionalApprovalTimestamp}
+                        notes={shipment.kfConditionalApprovalNotes || null}
+                        status={shipment.isKfConditionalApproved ? 'conditionally_accepted' : 'conditionally_rejected'} 
                     />
                 )}
             </div>
@@ -557,17 +553,13 @@ export default function SevkiyatPage() {
         
         switch(selectedShipment.status) {
             case 'Onay Bekliyor':
-                return `KK Değerlendirmesi (${reviewDecision})`;
+                return `KK Değerlendirmesi`;
             case 'Kapsül Fabrikası Onayı Bekliyor':
                  return `Kapsül Fabrikası Değerlendirmesi`;
-            case 'Şartlı Kabul Bekliyor':
-                if(selectedShipment.isQcApproved === false){
-                     return `Yönetici Değerlendirmesi (KK Reddi Sonrası)`;
-                }
-                 if(selectedShipment.isKfApproved === false){
-                     return `Yönetici Değerlendirmesi (KF Reddi Sonrası)`;
-                 }
-                 return `Yönetici Değerlendirmesi`;
+            case 'Şartlı Kabul Bekliyor (KK)':
+                 return `Yönetici Değerlendirmesi (KK Reddi Sonrası)`;
+            case 'Şartlı Kabul Bekliyor (KF)':
+                 return `Yönetici Değerlendirmesi (KF Reddi Sonrası)`;
             default:
                 return "Onay Formu";
         }
@@ -588,14 +580,10 @@ export default function SevkiyatPage() {
                 return <>Kalite kontrol değerlendirmenizi ve notlarınızı girin. {baseDescription}</>;
             case 'Kapsül Fabrikası Onayı Bekliyor':
                 return <>Kapsül fabrikası olarak onayınızı veya reddinizi belirtin. {baseDescription}</>;
-            case 'Şartlı Kabul Bekliyor':
-                if(selectedShipment.isQcApproved === false){
-                     return <>KK tarafından reddedilen bu ürün için yönetici olarak şartlı kabul kararınızı girin. Onaylarsanız ürün KF onayına gidecektir. {baseDescription}</>;
-                }
-                 if(selectedShipment.isKfApproved === false){
-                     return <>KF tarafından reddedilen bu ürün için yönetici olarak nihai kararınızı girin. {baseDescription}</>;
-                 }
-                 return <>Yönetici olarak şartlı kabul kararınızı girin. {baseDescription}</>;
+            case 'Şartlı Kabul Bekliyor (KK)':
+                return <>KK tarafından reddedilen bu ürün için yönetici olarak şartlı kabul kararınızı girin. Onaylarsanız ürün KF onayına gidecektir. {baseDescription}</>;
+            case 'Şartlı Kabul Bekliyor (KF)':
+                return <>KF tarafından reddedilen bu ürün için yönetici olarak nihai kararınızı girin. {baseDescription}</>;
             default:
                 return baseDescription;
         }
@@ -794,16 +782,18 @@ export default function SevkiyatPage() {
                                     <TableHead>Durum</TableHead>
                                     <TableHead>Operatör</TableHead>
                                     <TableHead>K.K. Onaycısı</TableHead>
+                                    <TableHead>KK Şartlı Onaycısı</TableHead>
                                     <TableHead>Kapsül Fab. Onaycısı</TableHead>
-                                    <TableHead>Şartlı Kabul Onaycısı</TableHead>
+                                    <TableHead>KF Şartlı Onaycısı</TableHead>
                                     <TableHead className="text-right">Eylemler</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {filteredShipments.map((shipment) => {
                                     const showQcActions = canReviewQc && shipment.status === 'Onay Bekliyor';
+                                    const showKkManagerActions = isAdminOrManager && shipment.status === 'Şartlı Kabul Bekliyor (KK)';
                                     const showKfActions = canReviewQc && shipment.status === 'Kapsül Fabrikası Onayı Bekliyor';
-                                    const showManagerActions = isAdminOrManager && shipment.status === 'Şartlı Kabul Bekliyor';
+                                    const showKfManagerActions = isAdminOrManager && shipment.status === 'Şartlı Kabul Bekliyor (KF)';
                                     const canDelete = isAdminOrManager;
                                     const canEdit = isAdminOrManager;
 
@@ -828,8 +818,8 @@ export default function SevkiyatPage() {
                                                 "secondary"
                                             } className={cn({
                                                 "bg-green-600 hover:bg-green-700 text-white": shipment.status.startsWith("Onaylandı"),
-                                                "bg-yellow-500 hover:bg-yellow-600 text-white": shipment.status === "Onay Bekliyor" || shipment.status === 'Şartlı Kabul Bekliyor',
-                                                "bg-blue-500 hover:bg-blue-600 text-white": shipment.status === "Kapsül Fabrikası Onayı Bekliyor",
+                                                "bg-yellow-500 hover:bg-yellow-600 text-white": shipment.status.includes("Onay Bekliyor"),
+                                                "bg-blue-500 hover:bg-blue-600 text-white": shipment.status.includes("Şartlı Kabul"),
                                                 "bg-red-700 hover:bg-red-800": shipment.status.startsWith("Reddedildi"),
                                             })}>
                                                 {shipment.status}
@@ -863,6 +853,21 @@ export default function SevkiyatPage() {
                                         ) : '—'}
                                         </TableCell>
                                         <TableCell>
+                                            {shipment.kkConditionalApproverName ? (
+                                                 <div className="flex items-center justify-between">
+                                                    <div>
+                                                        <span className={cn(shipment.isKkConditionalApproved && 'text-green-600 font-bold', !shipment.isKkConditionalApproved && 'text-destructive font-bold')}>{shipment.kkConditionalApproverName}</span>
+                                                        {shipment.kkConditionalApprovalTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.kkConditionalApprovalTimestamp).toLocaleString('tr-TR')}</div>}
+                                                        <Badge className={cn({'bg-green-600 text-white': shipment.isKkConditionalApproved, 'bg-destructive': !shipment.isKkConditionalApproved})} >{shipment.isKkConditionalApproved ? 'ŞARTLI KABUL' : 'ŞARTLI RED'}</Badge>
+                                                    </div>
+                                                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment)}>
+                                                        <Printer className="h-4 w-4" />
+                                                        <span className="sr-only">Şartlı Kabul Etiketi Yazdır</span>
+                                                    </Button>
+                                                </div>
+                                            ) : '—'}
+                                        </TableCell>
+                                        <TableCell>
                                             {shipment.capsuleFactoryApproverName ? (
                                                 <div className="flex items-center justify-between">
                                                     <div>
@@ -878,12 +883,12 @@ export default function SevkiyatPage() {
                                             ) : '—'}
                                         </TableCell>
                                         <TableCell>
-                                            {shipment.conditionalApproverName ? (
+                                            {shipment.kfConditionalApproverName ? (
                                                  <div className="flex items-center justify-between">
                                                     <div>
-                                                        <span className={cn(shipment.status === 'Onaylandı (Şartlı)' && 'text-green-600 font-bold', shipment.status === 'Reddedildi (Şartlı)' && 'text-destructive font-bold')}>{shipment.conditionalApproverName}</span>
-                                                        {shipment.conditionalApprovalTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.conditionalApprovalTimestamp).toLocaleString('tr-TR')}</div>}
-                                                        {(shipment.status === 'Onaylandı (Şartlı)' || shipment.status === 'Reddedildi (Şartlı)') && <Badge className={cn({'bg-green-600 text-white': shipment.status === 'Onaylandı (Şartlı)', 'bg-destructive': shipment.status === 'Reddedildi (Şartlı)'})} >{shipment.status === 'Onaylandı (Şartlı)' ? 'ŞARTLI KABUL' : 'ŞARTLI RED'}</Badge>}
+                                                        <span className={cn(shipment.isKfConditionalApproved && 'text-green-600 font-bold', !shipment.isKfConditionalApproved && 'text-destructive font-bold')}>{shipment.kfConditionalApproverName}</span>
+                                                        {shipment.kfConditionalApprovalTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.kfConditionalApprovalTimestamp).toLocaleString('tr-TR')}</div>}
+                                                        <Badge className={cn({'bg-green-600 text-white': shipment.isKfConditionalApproved, 'bg-destructive': !shipment.isKfConditionalApproved})} >{shipment.isKfConditionalApproved ? 'ŞARTLI KABUL' : 'ŞARTLI RED'}</Badge>
                                                     </div>
                                                     <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment)}>
                                                         <Printer className="h-4 w-4" />
@@ -895,7 +900,7 @@ export default function SevkiyatPage() {
 
                                         <TableCell className="text-right">
                                         <div className="flex items-center justify-end gap-2">
-                                            {(showQcActions || showKfActions || showManagerActions || canDelete || canEdit) && (
+                                            {(showQcActions || showKfActions || showKkManagerActions || showKfManagerActions || canDelete || canEdit) && (
                                                 <DropdownMenu>
                                                     <DropdownMenuTrigger asChild>
                                                         <Button aria-haspopup="true" size="icon" variant="ghost" className="h-8 w-8">
@@ -905,7 +910,7 @@ export default function SevkiyatPage() {
                                                     </DropdownMenuTrigger>
                                                     <DropdownMenuContent align="end">
                                                         <DropdownMenuLabel>İşlemler</DropdownMenuLabel>
-                                                        {(showQcActions || showKfActions || showManagerActions) && (
+                                                        {(showQcActions || showKfActions || showKkManagerActions || showKfManagerActions) && (
                                                           <>
                                                             <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenReviewDialog(shipment, 'Onaylandı')}}>
                                                                 Onayla
