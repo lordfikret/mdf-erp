@@ -97,12 +97,16 @@ const CrossIcon = () => (
     </svg>
 );
 
-const ApprovalBox = ({ title, approverName, timestamp, notes, status }: { title: string, approverName: string | null, timestamp: string | null, notes: string | null, status: 'approved' | 'rejected' }) => {
+const ApprovalBox = ({ title, approverName, timestamp, notes, status }: { title: string, approverName: string | null, timestamp: string | null, notes: string | null, status: 'approved' | 'rejected' | 'conditionally_accepted' }) => {
     if (!approverName) return null;
     
-    const isApproved = status === 'approved';
+    const isApproved = status === 'approved' || status === 'conditionally_accepted';
     const colorClass = isApproved ? "border-green-600 text-green-700" : "border-red-600 text-red-700";
     const bgColor = isApproved ? "bg-green-50" : "bg-red-50";
+
+    let statusText = 'ONAYLANDI';
+    if (status === 'rejected') statusText = 'REDDEDİLDİ';
+    if (status === 'conditionally_accepted') statusText = 'ŞARTLI KABUL EDİLDİ';
 
     return (
         <div className={`p-2 border rounded-md text-xs space-y-1 ${bgColor}`}>
@@ -111,7 +115,7 @@ const ApprovalBox = ({ title, approverName, timestamp, notes, status }: { title:
                     {isApproved ? <CheckIcon /> : <CrossIcon />}
                     <span className={colorClass}>{title}</span>
                 </div>
-                <span className={colorClass}>{isApproved ? 'ONAYLANDI' : 'REDDEDİLDİ'}</span>
+                <span className={colorClass}>{statusText}</span>
             </div>
             <div className="pl-1">
                 <p><strong>Onaylayan:</strong> {approverName}</p>
@@ -142,15 +146,21 @@ const PrintableLabel = ({ shipment, type }: { shipment: CupShipment, type: Print
         qcStatus = 'rejected';
     }
     
-    let factoryStatus: 'approved' | 'rejected' | null = null;
+    let factoryStatus: 'approved' | 'rejected' | 'conditionally_accepted' | null = null;
     if (shipment.status === 'Onaylandı') {
-        factoryStatus = 'approved';
+         if (shipment.qcNotes?.includes("Yönetici Kararı (Onaylandı)")) {
+            factoryStatus = 'conditionally_accepted';
+        } else {
+            factoryStatus = 'approved';
+        }
     } else if (shipment.status === 'Reddedildi') {
         factoryStatus = 'rejected';
     }
     
-    const qcNotesOnly = shipment.qcNotes?.split('\n\n')[0];
-    const otherNotes = shipment.qcNotes?.substring(qcNotesOnly?.length || 0).trim();
+    const notesParts = shipment.qcNotes?.split('Yönetici Kararı');
+    const qcNotesOnly = notesParts?.[0].trim();
+    const managerNotes = notesParts?.[1] ? `Yönetici Kararı${notesParts[1]}` : null;
+
 
     return (
         <div className="printable-label bg-white text-black p-4 border rounded-md font-sans">
@@ -203,7 +213,7 @@ const PrintableLabel = ({ shipment, type }: { shipment: CupShipment, type: Print
                         title="Kapsül Fabrikası / Yönetici" 
                         approverName={shipment.capsuleFactoryApproverName} 
                         timestamp={shipment.capsuleFactoryApprovalTimestamp}
-                        notes={otherNotes || null}
+                        notes={managerNotes || null}
                         status={factoryStatus} 
                     />
                 )}
@@ -542,15 +552,40 @@ export default function SevkiyatPage() {
     };
 
     const getDialogTitle = () => {
-      if (!selectedShipment) return "";
-      if (selectedShipment.status === 'Şartlı Kabul Bekliyor') {
-        return `Şartlı Kabul Değerlendirmesi (${reviewDecision})`;
-      }
-      const base = `Onay Formu (${reviewDecision})`;
-      if (selectedShipment.status === 'Kapsül Fabrikası Onayı Bekliyor') {
-        return `Kapsül Fabrikası ${base}`;
-      }
-      return `Sevkiyat ${base}`;
+        if (!selectedShipment || !reviewDecision) return "";
+        
+        switch(selectedShipment.status) {
+            case 'Onay Bekliyor':
+                return `KK Değerlendirmesi (${reviewDecision})`;
+            case 'Kapsül Fabrikası Onayı Bekliyor':
+                return `Kapsül Fabrikası Onayı (${reviewDecision})`;
+            case 'Şartlı Kabul Bekliyor':
+                return `Yönetici Değerlendirmesi (${reviewDecision === 'Onaylandı' ? 'Şartlı Kabul' : 'Kesin Ret'})`;
+            default:
+                return "Onay Formu";
+        }
+    }
+    
+    const getDialogDescription = () => {
+        if (!selectedShipment) return "";
+        const baseDescription = (
+            <>
+                <b>Ürün:</b> {selectedShipment.productName} <br />
+                <b>Lot No:</b> {selectedShipment.lotNumber} <br />
+                <b>Miktar:</b> {selectedShipment.quantity} kg
+            </>
+        );
+
+        switch (selectedShipment.status) {
+            case 'Onay Bekliyor':
+                return <>Kalite kontrol değerlendirmenizi ve notlarınızı girin. {baseDescription}</>;
+            case 'Kapsül Fabrikası Onayı Bekliyor':
+                return <>Kapsül fabrikası olarak onayınızı veya reddinizi belirtin. {baseDescription}</>;
+            case 'Şartlı Kabul Bekliyor':
+                return <>Yönetici olarak şartlı kabul kararınızı girin. {baseDescription}</>;
+            default:
+                return baseDescription;
+        }
     }
 
     if (!dataLoaded.cupShipments) {
@@ -896,12 +931,7 @@ export default function SevkiyatPage() {
                     <DialogHeader>
                         <DialogTitle>{getDialogTitle()}</DialogTitle>
                         <DialogDescription>
-                            <b>Ürün:</b> {selectedShipment?.productName} <br />
-                            <b>Lot No:</b> {selectedShipment?.lotNumber} <br />
-                            <b>Şerit Lot No:</b> {selectedShipment?.stripLotNumber || 'Yok'} <br />
-                            <b>Şerit Kalınlığı:</b> {selectedShipment?.stripThickness ? String(selectedShipment.stripThickness).replace('.', ',') : 'Yok'} <br />
-                            <b>Miktar:</b> {selectedShipment?.quantity} kg <br />
-                            <b>Operatör:</b> {selectedShipment?.operatorName}
+                            {getDialogDescription()}
                         </DialogDescription>
                     </DialogHeader>
                     <div className="py-4">
@@ -940,7 +970,3 @@ export default function SevkiyatPage() {
         </div>
     )
 }
-
-    
-
-    

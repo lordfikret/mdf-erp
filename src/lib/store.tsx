@@ -174,7 +174,7 @@ type StoreActions = {
   updateShipment: (shipmentId: string, updates: Partial<Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp'>>) => Promise<void>;
   deleteShipment: (shipmentId: string) => Promise<void>;
   addCupShipment: (newShipmentData: Omit<CupShipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes' | 'capsuleFactoryApproverName' | 'capsuleFactoryApproverEmail' | 'capsuleFactoryApprovalTimestamp'>) => Promise<void>;
-  reviewCupShipment: (shipmentId: string, decision: CupShipment['status'], notes: string) => Promise<void>;
+  reviewCupShipment: (shipmentId: string, decision: 'Onaylandı' | 'Reddedildi', notes: string) => Promise<void>;
   deleteCupShipment: (shipmentId: string) => Promise<void>;
   addMoldLog: (newLogData: Partial<Omit<MoldLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => Promise<void>;
   updateMoldLog: (logId: string, updates: Partial<Omit<MoldLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => Promise<void>;
@@ -960,7 +960,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             let totalProductionFromEntry = 0;
             const toplamMetric = machine.metricDefinitions.find(def => def.role === 'Toplam');
 
-            if (toplamMetric && data.metrics[toplamMetric.name]) {
+            if (toplamMetric) {
                 totalProductionFromEntry = Number(data.metrics[toplamMetric.name]) || 0;
             } else {
                 totalProductionFromEntry = machine.metricDefinitions
@@ -1051,7 +1051,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               let totalProductionFromEntry = 0;
               const toplamMetric = machine.metricDefinitions.find(def => def.role === 'Toplam');
   
-              if (toplamMetric && entryToDelete.metrics[toplamMetric.name]) {
+              if (toplamMetric) {
                   totalProductionFromEntry = Number(entryToDelete.metrics[toplamMetric.name]) || 0;
               } else {
                   totalProductionFromEntry = machine.metricDefinitions
@@ -1622,7 +1622,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }));
   }, [state.currentUser, hasPermission, calculatePendingCupShipments]);
 
-  const reviewCupShipment = React.useCallback(async (shipmentId: string, decision: CupShipment['status'], notes: string) => {
+  const reviewCupShipment = React.useCallback(async (shipmentId: string, decision: 'Onaylandı' | 'Reddedildi', notes: string) => {
       const currentUser = state.currentUser;
       if (!currentUser) return;
       if (!hasPermission('review_shipments')) return;
@@ -1655,14 +1655,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           if (!(currentUser.role === 'Admin' || currentUser.role === 'Yönetici')) return;
           
           updates = {
-              status: decision === 'Onaylandı' ? 'Onaylandı' : 'Reddedildi', 
+              status: decision === 'Onaylandı' ? 'Onaylandı' : 'Reddedildi',
+              capsuleFactoryApproverName: currentUser.name,
+              capsuleFactoryApproverEmail: currentUser.email,
+              capsuleFactoryApprovalTimestamp: timestamp,
               qcNotes: `${shipment.qcNotes || ''}\n\nYönetici Kararı (${decision}): ${notes}`.trim(),
           };
-          if (decision === 'Onaylandı') {
-               updates.capsuleFactoryApproverName = currentUser.name;
-               updates.capsuleFactoryApproverEmail = currentUser.email;
-               updates.capsuleFactoryApprovalTimestamp = timestamp;
-          }
       } else {
           console.warn(`Cannot perform complex review action on cup shipment with status: ${shipment.status}`);
           return;
@@ -1828,10 +1826,3 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
-
-
-
-
-
-
-
