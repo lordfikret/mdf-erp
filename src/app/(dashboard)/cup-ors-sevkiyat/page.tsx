@@ -97,7 +97,7 @@ const CrossIcon = () => (
     </svg>
 );
 
-const ApprovalBox = ({ title, approverName, timestamp, notes, status }: { title: string, approverName: string | null, timestamp: string | null, notes: string | null, status: 'approved' | 'rejected' | 'conditionally_accepted' }) => {
+const ApprovalBox = ({ title, approverName, timestamp, notes, status }: { title: string, approverName: string | null, timestamp: string | null, notes: string | null, status: 'approved' | 'rejected' | 'conditionally_accepted' | 'conditionally_rejected' }) => {
     if (!approverName && !notes) return null;
     
     const isPositive = status === 'approved' || status === 'conditionally_accepted';
@@ -107,6 +107,7 @@ const ApprovalBox = ({ title, approverName, timestamp, notes, status }: { title:
     let statusText = 'ONAYLANDI';
     if (status === 'rejected') statusText = 'REDDEDİLDİ';
     if (status === 'conditionally_accepted') statusText = 'ŞARTLI KABUL EDİLDİ';
+    if (status === 'conditionally_rejected') statusText = 'ŞARTLI REDDEDİLDİ';
 
     return (
         <div className={`p-2 border rounded-md text-xs space-y-1 ${bgColor}`}>
@@ -135,20 +136,19 @@ const productOptions = [
 
 const PrintableLabel = ({ shipment }: { shipment: CupShipment }) => {
     if (!shipment) return null;
-    
-    // QC Status
+
     let qcStatus: 'approved' | 'rejected' | null = null;
     if (shipment.isQcApproved === true) qcStatus = 'approved';
     if (shipment.isQcApproved === false) qcStatus = 'rejected';
 
-    // Factory Status
     let kfStatus: 'approved' | 'rejected' | null = null;
     if (shipment.isKfApproved === true) kfStatus = 'approved';
     if (shipment.isKfApproved === false) kfStatus = 'rejected';
 
-    // Conditional Status (the final word)
-    let conditionalStatus: 'conditionally_accepted' | null = null;
+    let conditionalStatus: 'conditionally_accepted' | 'conditionally_rejected' | null = null;
     if (shipment.status === 'Onaylandı (Şartlı)') conditionalStatus = 'conditionally_accepted';
+    else if (shipment.status === 'Reddedildi (Şartlı)') conditionalStatus = 'conditionally_rejected';
+
 
     return (
         <div className="printable-label bg-white text-black p-4 border rounded-md font-sans">
@@ -385,7 +385,7 @@ const TablePrintDialog = ({
 
 
 export default function SevkiyatPage() {
-    const { cupShipments, addCupShipment, reviewCupShipment, deleteCupShipment, updateCupShipment, hasPermission, dataLoaded, fetchCupShipments } = useStore()
+    const { cupShipments, addCupShipment, reviewCupShipment, deleteCupShipment, updateCupShipment, hasPermission, dataLoaded, fetchCupShipments, pendingCupShipmentsCount } = useStore()
     const { toast } = useToast()
     
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
@@ -685,7 +685,7 @@ export default function SevkiyatPage() {
                         <PackageCheck className="h-4 w-4 text-muted-foreground" />
                         </CardHeader>
                         <CardContent>
-                        <div className="text-2xl font-bold">{summaryStats.pendingCount}</div>
+                        <div className="text-2xl font-bold">{pendingCupShipmentsCount}</div>
                         <p className="text-xs text-muted-foreground">Onay sürecinde olan sevkiyat sayısı</p>
                         </CardContent>
                     </Card>
