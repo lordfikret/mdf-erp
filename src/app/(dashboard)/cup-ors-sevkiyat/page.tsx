@@ -98,7 +98,7 @@ const CrossIcon = () => (
 );
 
 const ApprovalBox = ({ title, approverName, timestamp, notes, status }: { title: string, approverName: string | null, timestamp: string | null, notes: string | null, status: 'approved' | 'rejected' | 'conditionally_accepted' }) => {
-    if (!approverName && status !== 'rejected' && !notes) return null;
+    if (!approverName && !notes) return null;
     
     const isPositive = status === 'approved' || status === 'conditionally_accepted';
     const colorClass = isPositive ? "border-green-600 text-green-700" : "border-red-600 text-red-700";
@@ -133,26 +133,22 @@ const productOptions = [
   "Örs (5.56mm)",
 ];
 
-const PrintableLabel = ({ shipment, type }: { shipment: CupShipment, type: PrintType }) => {
+const PrintableLabel = ({ shipment }: { shipment: CupShipment }) => {
     if (!shipment) return null;
-
-    const showQcApproval = type === 'qc' || type === 'factory' || type === 'conditional';
-    const showFactoryApproval = type === 'factory' || type === 'conditional';
-    const showConditionalApproval = type === 'conditional';
     
     // QC Status
-    let qcStatus: 'approved' | 'rejected' = shipment.isQcApproved === false ? 'rejected' : 'approved';
+    let qcStatus: 'approved' | 'rejected' | null = null;
+    if (shipment.isQcApproved === true) qcStatus = 'approved';
+    if (shipment.isQcApproved === false) qcStatus = 'rejected';
 
     // Factory Status
-    let kfStatus: 'approved' | 'rejected' | 'conditionally_accepted' | null = null;
+    let kfStatus: 'approved' | 'rejected' | null = null;
     if (shipment.isKfApproved === true) kfStatus = 'approved';
     if (shipment.isKfApproved === false) kfStatus = 'rejected';
 
     // Conditional Status (the final word)
-    let conditionalStatus: 'approved' | 'rejected' | 'conditionally_accepted' | null = null;
+    let conditionalStatus: 'conditionally_accepted' | null = null;
     if (shipment.status === 'Onaylandı (Şartlı)') conditionalStatus = 'conditionally_accepted';
-    if (shipment.status === 'Reddedildi (Şartlı)') conditionalStatus = 'rejected';
-
 
     return (
         <div className="printable-label bg-white text-black p-4 border rounded-md font-sans">
@@ -191,7 +187,7 @@ const PrintableLabel = ({ shipment, type }: { shipment: CupShipment, type: Print
                 </div>
             </div>
              <div className="space-y-2 mt-2">
-                {showQcApproval && shipment.qcTimestamp && (
+                {qcStatus && (
                     <ApprovalBox 
                         title="Kalite Kontrol" 
                         approverName={shipment.qcTechnicianName} 
@@ -200,7 +196,7 @@ const PrintableLabel = ({ shipment, type }: { shipment: CupShipment, type: Print
                         status={qcStatus} 
                     />
                 )}
-                {showFactoryApproval && shipment.capsuleFactoryApproverName && kfStatus && (
+                {kfStatus && (
                      <ApprovalBox 
                         title="Kapsül Fab." 
                         approverName={shipment.capsuleFactoryApproverName} 
@@ -209,7 +205,7 @@ const PrintableLabel = ({ shipment, type }: { shipment: CupShipment, type: Print
                         status={kfStatus} 
                     />
                 )}
-                {showConditionalApproval && shipment.conditionalApproverName && conditionalStatus && (
+                {conditionalStatus && (
                      <ApprovalBox 
                         title="Yönetici Kararı" 
                         approverName={shipment.conditionalApproverName} 
@@ -395,11 +391,9 @@ export default function SevkiyatPage() {
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
     const [isTablePrintDialogOpen, setIsTablePrintDialogOpen] = React.useState(false);
     const [shipmentToPrint, setShipmentToPrint] = React.useState<CupShipment | null>(null);
-    const [printType, setPrintType] = React.useState<PrintType | null>(null);
 
-    const triggerIndividualPrint = (shipment: CupShipment, type: PrintType) => {
+    const triggerIndividualPrint = (shipment: CupShipment) => {
         setShipmentToPrint(shipment);
-        setPrintType(type);
         setIsPrintDialogOpen(true);
     };
 
@@ -435,8 +429,7 @@ export default function SevkiyatPage() {
     });
 
     const canSubmit = hasPermission('create_shipments');
-    const canReviewQc = hasPermission('review_shipments');
-    const canReviewKf = hasPermission('review_shipments');
+    const canReviewQc = hasPermission('review_shipments'); // covers both QC and KF
     const isAdminOrManager = hasPermission('manage_users');
 
     const filteredShipments = React.useMemo(() => {
@@ -565,13 +558,15 @@ export default function SevkiyatPage() {
         switch(selectedShipment.status) {
             case 'Onay Bekliyor':
                 return `KK Değerlendirmesi (${reviewDecision})`;
-            case 'Reddedildi (KK)':
-                return `Yönetici Değerlendirmesi (KK Reddi Sonrası)`;
             case 'Kapsül Fabrikası Onayı Bekliyor':
                  return `Kapsül Fabrikası Değerlendirmesi`;
-            case 'Reddedildi (KF)':
-                 return `Yönetici Değerlendirmesi (KF Reddi Sonrası)`;
             case 'Şartlı Kabul Bekliyor':
+                if(selectedShipment.isQcApproved === false) {
+                     return `Yönetici Değerlendirmesi (KK Reddi Sonrası)`;
+                }
+                if(selectedShipment.isKfApproved === false) {
+                    return `Yönetici Değerlendirmesi (KF Reddi Sonrası)`;
+                }
                 return `Yönetici Değerlendirmesi`;
             default:
                 return "Onay Formu";
@@ -593,13 +588,8 @@ export default function SevkiyatPage() {
                 return <>Kalite kontrol değerlendirmenizi ve notlarınızı girin. {baseDescription}</>;
             case 'Kapsül Fabrikası Onayı Bekliyor':
                 return <>Kapsül fabrikası olarak onayınızı veya reddinizi belirtin. {baseDescription}</>;
-            case 'Reddedildi (KK)':
-                return <>KK tarafından reddedilen bu ürün için yönetici olarak şartlı kabul kararınızı girin. Onaylarsanız ürün KF onayına gidecektir. {baseDescription}</>;
-            case 'Reddedildi (KF)':
-                 return <>KF tarafından reddedilen bu ürün için yönetici olarak nihai kararınızı girin. {baseDescription}</>;
             case 'Şartlı Kabul Bekliyor':
-                 // This case is now more specific based on the rejection reason
-                if(selectedShipment.isQcApproved === false && selectedShipment.isKfApproved === null){
+                if(selectedShipment.isQcApproved === false){
                      return <>KK tarafından reddedilen bu ürün için yönetici olarak şartlı kabul kararınızı girin. Onaylarsanız ürün KF onayına gidecektir. {baseDescription}</>;
                 }
                  if(selectedShipment.isKfApproved === false){
@@ -811,7 +801,7 @@ export default function SevkiyatPage() {
                             <TableBody>
                                 {filteredShipments.map((shipment) => {
                                     const showQcActions = canReviewQc && shipment.status === 'Onay Bekliyor';
-                                    const showKfActions = canReviewKf && shipment.status === 'Kapsül Fabrikası Onayı Bekliyor';
+                                    const showKfActions = canReviewQc && shipment.status === 'Kapsül Fabrikası Onayı Bekliyor';
                                     const showManagerActions = isAdminOrManager && shipment.status === 'Şartlı Kabul Bekliyor';
                                     const canDelete = isAdminOrManager;
                                     const canEdit = isAdminOrManager;
@@ -849,7 +839,7 @@ export default function SevkiyatPage() {
                                                     <div>{shipment.operatorName}</div>
                                                     <div className="text-xs text-muted-foreground">{new Date(shipment.submissionTimestamp).toLocaleString('tr-TR')}</div>
                                                 </div>
-                                                <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment, 'operator')}>
+                                                <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment)}>
                                                     <Printer className="h-4 w-4" />
                                                     <span className="sr-only">Operatör Etiketi Yazdır</span>
                                                 </Button>
@@ -859,10 +849,11 @@ export default function SevkiyatPage() {
                                         {shipment.qcTechnicianName ? (
                                             <div className="flex items-center justify-between">
                                                 <div>
-                                                    <span className={cn(isRejectedByQc && 'text-destructive')}>{shipment.qcTechnicianName}</span>
+                                                    <span className={cn(isRejectedByQc && 'text-destructive font-bold')}>{shipment.qcTechnicianName}</span>
                                                     {shipment.qcTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.qcTimestamp).toLocaleString('tr-TR')}</div>}
+                                                    {isRejectedByQc && <Badge variant="destructive" className="mt-1">RED</Badge>}
                                                 </div>
-                                                 <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment, 'qc')}>
+                                                 <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment)}>
                                                     <Printer className="h-4 w-4" />
                                                     <span className="sr-only">KK Etiketi Yazdır</span>
                                                 </Button>
@@ -873,10 +864,11 @@ export default function SevkiyatPage() {
                                             {shipment.capsuleFactoryApproverName ? (
                                                 <div className="flex items-center justify-between">
                                                     <div>
-                                                        <span className={cn(isRejectedByKf && 'text-destructive')}>{shipment.capsuleFactoryApproverName}</span>
+                                                        <span className={cn(isRejectedByKf && 'text-destructive font-bold')}>{shipment.capsuleFactoryApproverName}</span>
                                                         {shipment.capsuleFactoryApprovalTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.capsuleFactoryApprovalTimestamp).toLocaleString('tr-TR')}</div>}
+                                                        {isRejectedByKf && <Badge variant="destructive" className="mt-1">RED</Badge>}
                                                     </div>
-                                                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment, 'factory')}>
+                                                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment)}>
                                                         <Printer className="h-4 w-4" />
                                                         <span className="sr-only">Fabrika Etiketi Yazdır</span>
                                                     </Button>
@@ -887,10 +879,11 @@ export default function SevkiyatPage() {
                                             {shipment.conditionalApproverName ? (
                                                  <div className="flex items-center justify-between">
                                                     <div>
-                                                        <span className={cn(shipment.status === 'Onaylandı (Şartlı)' && 'text-green-600', shipment.status === 'Reddedildi (Şartlı)' && 'text-destructive')}>{shipment.conditionalApproverName}</span>
+                                                        <span className={cn(shipment.status === 'Onaylandı (Şartlı)' && 'text-green-600 font-bold', shipment.status === 'Reddedildi (Şartlı)' && 'text-destructive font-bold')}>{shipment.conditionalApproverName}</span>
                                                         {shipment.conditionalApprovalTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.conditionalApprovalTimestamp).toLocaleString('tr-TR')}</div>}
+                                                        {(shipment.status === 'Onaylandı (Şartlı)' || shipment.status === 'Reddedildi (Şartlı)') && <Badge className={cn({'bg-green-600 text-white': shipment.status === 'Onaylandı (Şartlı)', 'bg-destructive': shipment.status === 'Reddedildi (Şartlı)'})} >{shipment.status === 'Onaylandı (Şartlı)' ? 'ŞARTLI KABUL' : 'ŞARTLI RED'}</Badge>}
                                                     </div>
-                                                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment, 'conditional')}>
+                                                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment)}>
                                                         <Printer className="h-4 w-4" />
                                                         <span className="sr-only">Şartlı Kabul Etiketi Yazdır</span>
                                                     </Button>
@@ -956,7 +949,7 @@ export default function SevkiyatPage() {
                 open={isPrintDialogOpen} 
                 onOpenChange={setIsPrintDialogOpen}
              >
-                {shipmentToPrint && printType && <PrintableLabel shipment={shipmentToPrint} type={printType} />}
+                {shipmentToPrint && <PrintableLabel shipment={shipmentToPrint} />}
              </PrintDialog>
              
              <TablePrintDialog
