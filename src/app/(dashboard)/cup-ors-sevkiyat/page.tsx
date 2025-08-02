@@ -139,11 +139,9 @@ const PrintableLabel = ({ shipment, type }: { shipment: CupShipment, type: Print
     const showQcApproval = type === 'qc' || type === 'factory';
     const showFactoryApproval = type === 'factory';
     
-    let qcStatus: 'approved' | 'rejected' | 'conditionally_accepted' = 'approved';
-    if(shipment.status === 'Reddedildi (KK)') qcStatus = 'rejected';
-    
-    let kfStatus: 'approved' | 'rejected' | 'conditionally_accepted' = 'approved';
-    if(shipment.status === 'Reddedildi (KF)') kfStatus = 'rejected';
+    let qcStatus: 'approved' | 'rejected' = shipment.status === 'Reddedildi (KK)' ? 'rejected' : 'approved';
+    let kfStatus: 'approved' | 'rejected' = shipment.status === 'Reddedildi (KF)' ? 'rejected' : 'approved';
+    const isConditionallyApproved = shipment.status === 'Onaylandı (Şartlı)';
 
     return (
         <div className="printable-label bg-white text-black p-4 border rounded-md font-sans">
@@ -191,7 +189,7 @@ const PrintableLabel = ({ shipment, type }: { shipment: CupShipment, type: Print
                         status={qcStatus} 
                     />
                 )}
-                {showFactoryApproval && shipment.capsuleFactoryApprovalTimestamp && (
+                {showFactoryApproval && shipment.capsuleFactoryApprovalTimestamp && !isConditionallyApproved && (
                      <ApprovalBox 
                         title="Kapsül Fabrikası" 
                         approverName={shipment.capsuleFactoryApproverName} 
@@ -409,7 +407,7 @@ export default function SevkiyatPage() {
     const [isReviewDialogOpen, setReviewDialogOpen] = React.useState(false)
     const [selectedShipment, setSelectedShipment] = React.useState<CupShipment | null>(null)
     const [qcNotes, setQcNotes] = React.useState("")
-    const [reviewDecision, setReviewDecision] = React.useState<'Onaylandı' | 'Reddedildi' | null>(null)
+    const [reviewDecision, setReviewDecision] = React.useState<'Onaylandı' | 'Reddet' | null>(null)
 
     // Delete dialog state
     const [shipmentToDelete, setShipmentToDelete] = React.useState<string | null>(null);
@@ -444,9 +442,9 @@ export default function SevkiyatPage() {
         return filteredShipments.reduce((acc, shipment) => {
             if (shipment.status === 'Onay Bekliyor') {
                 acc.pendingQc++;
-            } else if (shipment.status === 'Kapsül Fabrikası Onayı Bekliyor' || shipment.status === 'Reddedildi (KK)') {
+            } else if (shipment.status === 'Kapsül Fabrikası Onayı Bekliyor') {
                 acc.pendingFactory++;
-            } else if (shipment.status === 'Şartlı Kabul Bekliyor' || shipment.status === 'Reddedildi (KF)') {
+            } else if (shipment.status === 'Şartlı Kabul Bekliyor') {
                 acc.pendingConditional++;
             }
             return acc;
@@ -475,7 +473,7 @@ export default function SevkiyatPage() {
         toast({ title: "Başarılı", description: "Sevkiyat kaydı oluşturuldu ve onaya gönderildi." })
     }
 
-    const handleOpenReviewDialog = (shipment: CupShipment, decision: 'Onaylandı' | 'Reddedildi') => {
+    const handleOpenReviewDialog = (shipment: CupShipment, decision: 'Onaylandı' | 'Reddet') => {
         setSelectedShipment(shipment)
         setReviewDecision(decision)
         setQcNotes(""); // Always start with empty notes for a new review
@@ -484,7 +482,7 @@ export default function SevkiyatPage() {
 
     const handleConfirmReview = async () => {
         if (!selectedShipment || !reviewDecision) return
-        if (reviewDecision === 'Reddedildi' && !qcNotes.trim()) {
+        if (reviewDecision === 'Reddet' && !qcNotes.trim()) {
             toast({ title: "Hata", description: "Reddetme nedenini açıklama alanına girmeniz zorunludur.", variant: "destructive" })
             return
         }
@@ -552,11 +550,11 @@ export default function SevkiyatPage() {
             case 'Onay Bekliyor':
                 return `KK Değerlendirmesi (${reviewDecision})`;
             case 'Kapsül Fabrikası Onayı Bekliyor':
-            case 'Reddedildi (KK)':
                 return `Kapsül Fabrikası Onayı (${reviewDecision})`;
-            case 'Şartlı Kabul Bekliyor':
+            case 'Reddedildi (KK)':
             case 'Reddedildi (KF)':
-                return `Yönetici Değerlendirmesi (${reviewDecision === 'Onaylandı' ? 'Şartlı Kabul' : 'Kesin Ret'})`;
+            case 'Şartlı Kabul Bekliyor':
+                 return `Yönetici Değerlendirmesi (${reviewDecision === 'Onaylandı' ? 'Şartlı Kabul' : 'Kesin Ret'})`;
             default:
                 return "Onay Formu";
         }
@@ -576,10 +574,10 @@ export default function SevkiyatPage() {
             case 'Onay Bekliyor':
                 return <>Kalite kontrol değerlendirmenizi ve notlarınızı girin. {baseDescription}</>;
             case 'Kapsül Fabrikası Onayı Bekliyor':
-            case 'Reddedildi (KK)':
                 return <>Kapsül fabrikası olarak onayınızı veya reddinizi belirtin. {baseDescription}</>;
-            case 'Şartlı Kabul Bekliyor':
+            case 'Reddedildi (KK)':
             case 'Reddedildi (KF)':
+            case 'Şartlı Kabul Bekliyor':
                 return <>Yönetici olarak şartlı kabul kararınızı girin. {baseDescription}</>;
             default:
                 return baseDescription;
@@ -786,8 +784,8 @@ export default function SevkiyatPage() {
                             <TableBody>
                                 {filteredShipments.map((shipment) => {
                                     const showQcActions = canReview && shipment.status === 'Onay Bekliyor';
-                                    const showKfActions = canReview && (shipment.status === 'Kapsül Fabrikası Onayı Bekliyor' || shipment.status === 'Reddedildi (KK)');
-                                    const showManagerActions = isAdminOrManager && (shipment.status === 'Şartlı Kabul Bekliyor' || shipment.status === 'Reddedildi (KF)');
+                                    const showKfActions = canReview && (shipment.status === 'Kapsül Fabrikası Onayı Bekliyor');
+                                    const showManagerActions = isAdminOrManager && shipment.status === 'Şartlı Kabul Bekliyor';
 
                                     const isRejectedByQc = shipment.status === 'Reddedildi (KK)';
                                     const isRejectedByKf = shipment.status === 'Reddedildi (KF)';
@@ -923,13 +921,13 @@ export default function SevkiyatPage() {
                     </DialogHeader>
                     <div className="py-4">
                         <Label htmlFor="qcNotes">
-                            Açıklamalar {reviewDecision === 'Reddedildi' && <span className="text-red-500">* (Zorunlu)</span>}
+                            Açıklamalar {reviewDecision === 'Reddet' && <span className="text-red-500">* (Zorunlu)</span>}
                         </Label>
                         <Textarea
                             id="qcNotes"
                             value={qcNotes}
                             onChange={(e) => setQcNotes(e.target.value)}
-                            placeholder={reviewDecision === 'Reddedildi' ? 'Reddetme nedenini buraya yazın...' : 'İsteğe bağlı notlar...'}
+                            placeholder={reviewDecision === 'Reddet' ? 'Reddetme nedenini buraya yazın...' : 'İsteğe bağlı notlar...'}
                             rows={4}
                         />
                     </div>

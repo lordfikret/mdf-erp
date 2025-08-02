@@ -174,7 +174,7 @@ type StoreActions = {
   updateShipment: (shipmentId: string, updates: Partial<Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp'>>) => Promise<void>;
   deleteShipment: (shipmentId: string) => Promise<void>;
   addCupShipment: (newShipmentData: Omit<CupShipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes' | 'capsuleFactoryApproverName' | 'capsuleFactoryApproverEmail' | 'capsuleFactoryApprovalTimestamp' | 'conditionalApproverName' | 'conditionalApproverEmail' | 'conditionalApprovalTimestamp' | 'conditionalApprovalNotes'>) => Promise<void>;
-  reviewCupShipment: (shipmentId: string, decision: 'Onaylandı' | 'Reddedildi', notes: string) => Promise<void>;
+  reviewCupShipment: (shipmentId: string, decision: 'Onaylandı' | 'Reddet', notes: string) => Promise<void>;
   deleteCupShipment: (shipmentId: string) => Promise<void>;
   addMoldLog: (newLogData: Partial<Omit<MoldLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => Promise<void>;
   updateMoldLog: (logId: string, updates: Partial<Omit<MoldLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => Promise<void>;
@@ -1626,67 +1626,104 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }));
   }, [state.currentUser, hasPermission, calculatePendingCupShipments]);
 
-  const reviewCupShipment = React.useCallback(async (shipmentId: string, decision: 'Onaylandı' | 'Reddedildi', notes: string) => {
-      const currentUser = state.currentUser;
-      if (!currentUser) return;
-      if (!hasPermission('review_shipments')) return;
-      const shipment = state.cupShipments.find(s => s.id === shipmentId);
-      if (!shipment) return;
+  const reviewCupShipment = React.useCallback(async (shipmentId: string, decision: 'Onaylandı' | 'Reddet', notes: string) => {
+    const currentUser = state.currentUser;
+    if (!currentUser) return;
+    const shipment = state.cupShipments.find(s => s.id === shipmentId);
+    if (!shipment) return;
 
-      let updates: Partial<CupShipment> = {};
-      const timestamp = new Date().toISOString();
-      
-      const currentStatus = shipment.status;
+    let updates: Partial<CupShipment> = {};
+    const timestamp = new Date().toISOString();
+    
+    switch (shipment.status) {
+        case 'Onay Bekliyor':
+            if (!hasPermission('review_shipments')) return;
+            updates = {
+                qcNotes: notes,
+                qcTechnicianName: currentUser.name,
+                qcTechnicianEmail: currentUser.email,
+                qcTimestamp: timestamp,
+                status: decision === 'Onaylandı' ? 'Kapsül Fabrikası Onayı Bekliyor' : 'Şartlı Kabul Bekliyor',
+            };
+            if(decision === 'Reddet') updates.status = 'Reddedildi (KK)';
+            break;
 
-      if (currentStatus === 'Onay Bekliyor') {
-          updates = {
-              qcNotes: notes,
-              qcTechnicianName: currentUser.name,
-              qcTechnicianEmail: currentUser.email,
-              qcTimestamp: timestamp,
-              status: decision === 'Onaylandı' ? 'Kapsül Fabrikası Onayı Bekliyor' : 'Reddedildi (KK)',
-          };
-      } else if (currentStatus === 'Reddedildi (KK)') {
-          updates = {
-              capsuleFactoryApproverName: currentUser.name,
-              capsuleFactoryApproverEmail: currentUser.email,
-              capsuleFactoryApprovalTimestamp: timestamp,
-              qcNotes: `${shipment.qcNotes || ''}\n\nKF Notu: ${notes}`.trim(),
-              status: decision === 'Onaylandı' ? 'Şartlı Kabul Bekliyor' : 'Reddedildi (KF)',
-          };
-      } else if (currentStatus === 'Kapsül Fabrikası Onayı Bekliyor') {
-           updates = {
-              capsuleFactoryApproverName: currentUser.name,
-              capsuleFactoryApproverEmail: currentUser.email,
-              capsuleFactoryApprovalTimestamp: timestamp,
-              qcNotes: `${shipment.qcNotes || ''}\n\nKF Notu: ${notes}`.trim(),
-              status: decision === 'Onaylandı' ? 'Onaylandı' : 'Reddedildi (KF)',
-           };
-      } else if (currentStatus === 'Reddedildi (KF)') {
-          updates = {
-            status: 'Şartlı Kabul Bekliyor'
-          }
-      } else if (currentStatus === 'Şartlı Kabul Bekliyor') {
-          if (!hasPermission('manage_users')) return; // Check for manager/admin
-          updates = {
-              status: decision === 'Onaylandı' ? 'Onaylandı (Şartlı)' : 'Reddedildi (Şartlı)',
-              conditionalApproverName: currentUser.name,
-              conditionalApproverEmail: currentUser.email,
-              conditionalApprovalTimestamp: timestamp,
-              conditionalApprovalNotes: notes,
-          };
-      } else {
-          console.warn(`Cannot perform review action on cup shipment with status: ${currentStatus}`);
-          return;
-      }
+        case 'Kapsül Fabrikası Onayı Bekliyor':
+             if (!hasPermission('review_shipments')) return;
+             updates = {
+                capsuleFactoryApproverName: currentUser.name,
+                capsuleFactoryApproverEmail: currentUser.email,
+                capsuleFactoryApprovalTimestamp: timestamp,
+                status: decision === 'Onaylandı' ? 'Onaylandı' : 'Şartlı Kabul Bekliyor',
+             };
+             if(decision === 'Reddet') updates.status = 'Reddedildi (KF)';
+             break;
+        
+        case 'Reddedildi (KK)': // Manager approves KK rejection, sends to KF
+            if (!hasPermission('manage_users')) return;
+            if(decision === 'Onaylandı') {
+                updates = {
+                    conditionalApproverName: currentUser.name,
+                    conditionalApproverEmail: currentUser.email,
+                    conditionalApprovalTimestamp: timestamp,
+                    conditionalApprovalNotes: notes,
+                    status: 'Kapsül Fabrikası Onayı Bekliyor'
+                };
+            } else { // Manager rejects, final rejection
+                 updates = {
+                    conditionalApproverName: currentUser.name,
+                    conditionalApproverEmail: currentUser.email,
+                    conditionalApprovalTimestamp: timestamp,
+                    conditionalApprovalNotes: notes,
+                    status: 'Reddedildi (Şartlı)'
+                 };
+            }
+            break;
+        
+        case 'Reddedildi (KF)': // Manager handles KF rejection
+            if (!hasPermission('manage_users')) return;
+            updates = {
+                conditionalApproverName: currentUser.name,
+                conditionalApproverEmail: currentUser.email,
+                conditionalApprovalTimestamp: timestamp,
+                conditionalApprovalNotes: notes,
+                status: decision === 'Onaylandı' ? 'Onaylandı (Şartlı)' : 'Reddedildi (Şartlı)',
+            };
+            break;
+            
+        case 'Şartlı Kabul Bekliyor': // This status is now ambiguous, let's trace from origin.
+            const cameFromKK = shipment.qcTimestamp && shipment.qcTechnicianName;
+            
+            if(cameFromKK) { // KF is now reviewing
+                 if (!hasPermission('review_shipments')) return;
+                  updates = {
+                    capsuleFactoryApproverName: currentUser.name,
+                    capsuleFactoryApproverEmail: currentUser.email,
+                    capsuleFactoryApprovalTimestamp: timestamp,
+                    status: decision === 'Onaylandı' ? 'Onaylandı' : 'Reddedildi (KF)',
+                  };
+            } else { // Manager is reviewing
+                if (!hasPermission('manage_users')) return;
+                 updates = {
+                    conditionalApproverName: currentUser.name,
+                    conditionalApproverEmail: currentUser.email,
+                    conditionalApprovalTimestamp: timestamp,
+                    conditionalApprovalNotes: notes,
+                    status: decision === 'Onaylandı' ? 'Onaylandı (Şartlı)' : 'Reddedildi (Şartlı)',
+                };
+            }
+            break;
+    }
 
-      await updateItem('cupShipments', shipmentId, updates);
-      const updatedShipments = state.cupShipments.map(s => s.id === shipmentId ? { ...s, ...updates } as CupShipment : s);
-      setState(prev => ({
-          ...prev,
-          cupShipments: updatedShipments,
-          pendingCupShipmentsCount: calculatePendingCupShipments(updatedShipments)
-      }));
+    if(Object.keys(updates).length > 0) {
+        await updateItem('cupShipments', shipmentId, updates);
+        const updatedShipments = state.cupShipments.map(s => s.id === shipmentId ? { ...s, ...updates } as CupShipment : s);
+        setState(prev => ({
+            ...prev,
+            cupShipments: updatedShipments,
+            pendingCupShipmentsCount: calculatePendingCupShipments(updatedShipments)
+        }));
+    }
   }, [state.currentUser, state.cupShipments, hasPermission, calculatePendingCupShipments]);
 
   const deleteCupShipment = React.useCallback(async (shipmentId: string) => {
