@@ -98,11 +98,11 @@ const CrossIcon = () => (
 );
 
 const ApprovalBox = ({ title, approverName, timestamp, notes, status }: { title: string, approverName: string | null, timestamp: string | null, notes: string | null, status: 'approved' | 'rejected' | 'conditionally_accepted' }) => {
-    if (!approverName) return null;
+    if (!approverName && status !== 'rejected') return null;
     
-    const isApproved = status === 'approved' || status === 'conditionally_accepted';
-    const colorClass = isApproved ? "border-green-600 text-green-700" : "border-red-600 text-red-700";
-    const bgColor = isApproved ? "bg-green-50" : "bg-red-50";
+    const isPositive = status === 'approved' || status === 'conditionally_accepted';
+    const colorClass = isPositive ? "border-green-600 text-green-700" : "border-red-600 text-red-700";
+    const bgColor = isPositive ? "bg-green-50" : "bg-red-50";
 
     let statusText = 'ONAYLANDI';
     if (status === 'rejected') statusText = 'REDDEDİLDİ';
@@ -112,13 +112,13 @@ const ApprovalBox = ({ title, approverName, timestamp, notes, status }: { title:
         <div className={`p-2 border rounded-md text-xs space-y-1 ${bgColor}`}>
             <div className="flex justify-between items-center font-bold text-sm">
                 <div className="flex items-center gap-2">
-                    {isApproved ? <CheckIcon /> : <CrossIcon />}
+                    {isPositive ? <CheckIcon /> : <CrossIcon />}
                     <span className={colorClass}>{title}</span>
                 </div>
                 <span className={colorClass}>{statusText}</span>
             </div>
             <div className="pl-1">
-                <p><strong>Onaylayan:</strong> {approverName}</p>
+                <p><strong>Onaylayan:</strong> {approverName || '—'}</p>
                 <p><strong>Tarih:</strong> {timestamp ? new Date(timestamp).toLocaleString('tr-TR') : '—'}</p>
                 {notes && <p><strong>Not:</strong> {notes}</p>}
             </div>
@@ -138,29 +138,26 @@ const PrintableLabel = ({ shipment, type }: { shipment: CupShipment, type: Print
 
     const showQcApproval = type === 'qc' || type === 'factory';
     const showFactoryApproval = type === 'factory';
-    
-    let qcStatus: 'approved' | 'rejected' | null = null;
-    if (shipment.status === 'Kapsül Fabrikası Onayı Bekliyor' || shipment.status === 'Onaylandı') {
-        qcStatus = 'approved';
-    } else if (shipment.status === 'Reddedildi' || shipment.status === 'Şartlı Kabul Bekliyor') {
-        qcStatus = 'rejected';
-    }
-    
-    let factoryStatus: 'approved' | 'rejected' | 'conditionally_accepted' | null = null;
-    if (shipment.status === 'Onaylandı') {
-         if (shipment.qcNotes?.includes("Yönetici Kararı (Onaylandı)")) {
-            factoryStatus = 'conditionally_accepted';
-        } else {
-            factoryStatus = 'approved';
-        }
-    } else if (shipment.status === 'Reddedildi') {
-        factoryStatus = 'rejected';
-    }
-    
+
     const notesParts = shipment.qcNotes?.split('Yönetici Kararı');
     const qcNotesOnly = notesParts?.[0].trim();
     const managerNotes = notesParts?.[1] ? `Yönetici Kararı${notesParts[1]}` : null;
-
+    
+    // Determine the status for the QC box
+    let qcBoxStatus: 'approved' | 'rejected' = shipment.status === 'Kapsül Fabrikası Onayı Bekliyor' ? 'approved' : 'rejected';
+     if (!shipment.qcTimestamp) { // If QC hasn't touched it, don't show the box
+        qcBoxStatus = 'approved' // dummy value
+    }
+    
+    // Determine the status for the Factory/Manager box
+    let factoryBoxStatus: 'approved' | 'conditionally_accepted' | null = null;
+    if (shipment.status === 'Onaylandı') {
+        if (managerNotes) { // If there are manager notes, it must be a conditional accept
+            factoryBoxStatus = 'conditionally_accepted';
+        } else {
+            factoryBoxStatus = 'approved';
+        }
+    }
 
     return (
         <div className="printable-label bg-white text-black p-4 border rounded-md font-sans">
@@ -199,22 +196,22 @@ const PrintableLabel = ({ shipment, type }: { shipment: CupShipment, type: Print
                 </div>
             </div>
              <div className="space-y-2 mt-2">
-                {showQcApproval && qcStatus && (
+                {showQcApproval && shipment.qcTimestamp && (
                     <ApprovalBox 
                         title="Kalite Kontrol" 
                         approverName={shipment.qcTechnicianName} 
                         timestamp={shipment.qcTimestamp} 
                         notes={qcNotesOnly || null}
-                        status={qcStatus} 
+                        status={qcBoxStatus} 
                     />
                 )}
-                {showFactoryApproval && factoryStatus && (
+                {showFactoryApproval && factoryBoxStatus && (
                     <ApprovalBox 
                         title="Kapsül Fabrikası / Yönetici" 
                         approverName={shipment.capsuleFactoryApproverName} 
                         timestamp={shipment.capsuleFactoryApprovalTimestamp}
                         notes={managerNotes || null}
-                        status={factoryStatus} 
+                        status={factoryBoxStatus} 
                     />
                 )}
             </div>
@@ -582,7 +579,7 @@ export default function SevkiyatPage() {
             case 'Kapsül Fabrikası Onayı Bekliyor':
                 return <>Kapsül fabrikası olarak onayınızı veya reddinizi belirtin. {baseDescription}</>;
             case 'Şartlı Kabul Bekliyor':
-                return <>Yönetici olarak şartlı kabul kararınızı girin. {baseDescription}</>;
+                return <>Yönetici olarak şartlı kabul kararınızı girin. Kalite Kontrol bu ürünü reddetmiştir. {baseDescription}</>;
             default:
                 return baseDescription;
         }

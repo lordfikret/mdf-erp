@@ -1655,7 +1655,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           if (!(currentUser.role === 'Admin' || currentUser.role === 'Yönetici')) return;
           
           updates = {
-              status: decision === 'Onaylandı' ? 'Onaylandı' : 'Reddedildi',
+              status: 'Onaylandı', // The final outcome is always "Onaylandı" if a manager approves
               capsuleFactoryApproverName: currentUser.name,
               capsuleFactoryApproverEmail: currentUser.email,
               capsuleFactoryApprovalTimestamp: timestamp,
