@@ -28,7 +28,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, Printer, Trash2, Loader2, Calendar as CalendarIcon, PackageCheck, Factory, AlertTriangle, Download, UserCheck, Edit } from "lucide-react"
+import { MoreHorizontal, Printer, Trash2, Loader2, Calendar as CalendarIcon, PackageCheck, Factory, AlertTriangle, Download, UserCheck, Edit, CheckCircle, XCircle } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -449,15 +449,15 @@ export default function SevkiyatPage() {
 
     const summaryStats = React.useMemo(() => {
         return filteredShipments.reduce((acc, shipment) => {
-            if (shipment.status === 'Onay Bekliyor') {
-                acc.pendingQc++;
-            } else if (shipment.status === 'Kapsül Fabrikası Onayı Bekliyor') {
-                acc.pendingFactory++;
-            } else if (shipment.status === 'Şartlı Kabul Bekliyor') {
-                acc.pendingConditional++;
+            if (['Onaylandı', 'Onaylandı (Şartlı)'].includes(shipment.status)) {
+                acc.totalApprovedKg += shipment.quantity;
+            } else if (shipment.status.startsWith('Reddedildi')) {
+                acc.totalRejectedKg += shipment.quantity;
+            } else {
+                 acc.pendingCount++;
             }
             return acc;
-        }, { pendingQc: 0, pendingFactory: 0, pendingConditional: 0 });
+        }, { totalApprovedKg: 0, totalRejectedKg: 0, pendingCount: 0 });
     }, [filteredShipments]);
 
 
@@ -561,13 +561,13 @@ export default function SevkiyatPage() {
             case 'Kapsül Fabrikası Onayı Bekliyor':
                  return `Kapsül Fabrikası Değerlendirmesi`;
             case 'Şartlı Kabul Bekliyor':
-                if(selectedShipment.isQcApproved === false) {
+                if(selectedShipment.isQcApproved === false){
                      return `Yönetici Değerlendirmesi (KK Reddi Sonrası)`;
                 }
-                if(selectedShipment.isKfApproved === false) {
-                    return `Yönetici Değerlendirmesi (KF Reddi Sonrası)`;
-                }
-                return `Yönetici Değerlendirmesi`;
+                 if(selectedShipment.isKfApproved === false){
+                     return `Yönetici Değerlendirmesi (KF Reddi Sonrası)`;
+                 }
+                 return `Yönetici Değerlendirmesi`;
             default:
                 return "Onay Formu";
         }
@@ -661,32 +661,32 @@ export default function SevkiyatPage() {
                 <div className="grid gap-4 md:grid-cols-3">
                     <Card>
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <CardTitle className="text-sm font-medium">Onay Bekleyen (KK)</CardTitle>
+                        <CardTitle className="text-sm font-medium">Onaylanan Miktar (kg)</CardTitle>
+                        <CheckCircle className="h-4 w-4 text-green-500" />
+                        </CardHeader>
+                        <CardContent>
+                        <div className="text-2xl font-bold">{summaryStats.totalApprovedKg.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} kg</div>
+                        <p className="text-xs text-muted-foreground">Seçili aralıkta onaylanan toplam miktar</p>
+                        </CardContent>
+                    </Card>
+                    <Card>
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                        <CardTitle className="text-sm font-medium">Reddedilen Miktar (kg)</CardTitle>
+                        <XCircle className="h-4 w-4 text-red-500" />
+                        </CardHeader>
+                        <CardContent>
+                        <div className="text-2xl font-bold">{summaryStats.totalRejectedKg.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} kg</div>
+                        <p className="text-xs text-muted-foreground">Seçili aralıkta reddedilen toplam miktar</p>
+                        </CardContent>
+                    </Card>
+                    <Card>
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                        <CardTitle className="text-sm font-medium">Bekleyen Sevkiyat (Adet)</CardTitle>
                         <PackageCheck className="h-4 w-4 text-muted-foreground" />
                         </CardHeader>
                         <CardContent>
-                        <div className="text-2xl font-bold">{summaryStats.pendingQc}</div>
-                        <p className="text-xs text-muted-foreground">Kalite kontrol onayı bekleyen sevkiyatlar</p>
-                        </CardContent>
-                    </Card>
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <CardTitle className="text-sm font-medium">Onay Bekleyen (Kapsül Fab.)</CardTitle>
-                        <Factory className="h-4 w-4 text-muted-foreground" />
-                        </CardHeader>
-                        <CardContent>
-                        <div className="text-2xl font-bold">{summaryStats.pendingFactory}</div>
-                        <p className="text-xs text-muted-foreground">Kapsül fabrikası onayı bekleyen sevkiyatlar</p>
-                        </CardContent>
-                    </Card>
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <CardTitle className="text-sm font-medium">Şartlı Kabul Bekleyen</CardTitle>
-                        <UserCheck className="h-4 w-4 text-muted-foreground" />
-                        </CardHeader>
-                        <CardContent>
-                        <div className="text-2xl font-bold">{summaryStats.pendingConditional}</div>
-                        <p className="text-xs text-muted-foreground">Yönetici onayı bekleyen şartlı kabuller</p>
+                        <div className="text-2xl font-bold">{summaryStats.pendingCount}</div>
+                        <p className="text-xs text-muted-foreground">Onay sürecinde olan sevkiyat sayısı</p>
                         </CardContent>
                     </Card>
                 </div>
@@ -790,6 +790,7 @@ export default function SevkiyatPage() {
                                 <TableRow>
                                     <TableHead>Ürün Bilgisi</TableHead>
                                     <TableHead>Şerit Bilgisi</TableHead>
+                                    <TableHead>Miktar (kg)</TableHead>
                                     <TableHead>Durum</TableHead>
                                     <TableHead>Operatör</TableHead>
                                     <TableHead>K.K. Onaycısı</TableHead>
@@ -819,6 +820,7 @@ export default function SevkiyatPage() {
                                             <div className="font-medium">{shipment.stripLotNumber || '—'}</div>
                                             <div className="text-xs text-muted-foreground">{shipment.stripThickness ? `${String(shipment.stripThickness).replace('.', ',')}mm` : '—'}</div>
                                         </TableCell>
+                                        <TableCell className="font-medium">{shipment.quantity.toLocaleString('tr-TR')} kg</TableCell>
                                         <TableCell>
                                             <Badge variant={
                                                 shipment.status.startsWith("Onaylandı") ? "default" :
