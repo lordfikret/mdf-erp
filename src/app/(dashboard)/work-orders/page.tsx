@@ -815,6 +815,8 @@ export default function WorkOrdersPage() {
 
                                                     const isOptical = dept.name.toLowerCase().includes('optik');
                                                     const scrapLabel = isOptical ? '2. Seçime Girecek' : 'Hurda';
+                                                    
+                                                    const remainingScrapAfterSalvage = isOptical ? deptScrap - deptSalvaged : 0;
 
                                                     const capacity = order.departmentHourlyCapacities?.[dept.name];
                                                     let deptRemainingHours = 0;
@@ -896,6 +898,12 @@ export default function WorkOrdersPage() {
                                                                   <div className="flex justify-between mt-1 text-green-600 dark:text-green-500">
                                                                       <span>2. Seçim Doğru:</span>
                                                                       <span className="font-mono">+{deptSalvaged.toLocaleString()} ad.</span>
+                                                                  </div>
+                                                              )}
+                                                              {isOptical && (
+                                                                  <div className="flex justify-between mt-1 text-red-600 dark:text-red-500">
+                                                                      <span>2. Seçimden Kalan Hurda:</span>
+                                                                      <span className="font-mono">{remainingScrapAfterSalvage.toLocaleString()} ad.</span>
                                                                   </div>
                                                               )}
                                                               {deptTertiarySalvaged > 0 && (
