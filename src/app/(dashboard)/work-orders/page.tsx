@@ -341,7 +341,7 @@ const PrintDialog = ({
 export default function WorkOrdersPage() {
     const { 
         workOrders, addWorkOrder, addProductionEntry, updateWorkOrderStatus, updateWorkOrder, deleteWorkOrder,
-        departments, hats, machines, hasPermission, dataLoaded,
+        departments, hats, machines, hasPermission, dataLoaded, productionEntries,
         fetchWorkOrders, fetchDepartments, fetchHats, fetchMachines
     } = useStore();
     const { toast } = useToast();
@@ -659,13 +659,9 @@ export default function WorkOrdersPage() {
 
                     const firstDept = deptsInHat.length > 0 ? deptsInHat[0] : null;
                     const lastDept = deptsInHat.length > 0 ? deptsInHat[deptsInHat.length - 1] : null;
-
-                    const firstMachineProduction = firstDept ? (order.producedByDepartment?.[firstDept.name] || 0) : 0;
-
-                    const lastMachineProduction = lastDept ? (
-                        (order.producedByDepartment?.[lastDept.name] || 0)
-                    ) : 0;
                     
+                    const firstMachineProduction = firstDept ? order.producedByDepartment?.[firstDept.name] || 0 : 0;
+                    const lastMachineProduction = lastDept ? order.producedByDepartment?.[lastDept.name] || 0 : 0;
                     const totalGrossScrap = Object.values(order.scrapByDepartment || {}).reduce((sum, current) => sum + current, 0);
 
                     const scrapPercentage = firstMachineProduction > 0 ? (totalGrossScrap / firstMachineProduction) * 100 : 0;
@@ -680,6 +676,8 @@ export default function WorkOrdersPage() {
                     );
 
                     const bottleneckHours = calculateBottleneckHours(order);
+                    
+                    const orderProductionEntries = productionEntries.filter(p => p.workOrderId === order.id);
 
                   return (
                   <Collapsible asChild key={order.id} open={isOpen} onOpenChange={() => setOpenWorkOrderId(isOpen ? null : order.id)}>
