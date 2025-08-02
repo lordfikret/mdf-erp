@@ -139,9 +139,8 @@ const PrintableLabel = ({ shipment, type }: { shipment: CupShipment, type: Print
     const showQcApproval = type === 'qc' || type === 'factory';
     const showFactoryApproval = type === 'factory';
     
-    let qcStatus: 'approved' | 'rejected' = shipment.status === 'Reddedildi (KK)' ? 'rejected' : 'approved';
-    let kfStatus: 'approved' | 'rejected' = shipment.status === 'Reddedildi (KF)' ? 'rejected' : 'approved';
-    const isConditionallyApproved = shipment.status === 'Onaylandı (Şartlı)';
+    let qcStatus: 'approved' | 'rejected' = shipment.isQcApproved === false ? 'rejected' : 'approved';
+    let kfStatus: 'approved' | 'rejected' = shipment.isKfApproved === false ? 'rejected' : 'approved';
 
     return (
         <div className="printable-label bg-white text-black p-4 border rounded-md font-sans">
@@ -189,12 +188,12 @@ const PrintableLabel = ({ shipment, type }: { shipment: CupShipment, type: Print
                         status={qcStatus} 
                     />
                 )}
-                {showFactoryApproval && shipment.capsuleFactoryApprovalTimestamp && !isConditionallyApproved && (
+                {showFactoryApproval && shipment.capsuleFactoryApprovalTimestamp && (
                      <ApprovalBox 
                         title="Kapsül Fabrikası" 
                         approverName={shipment.capsuleFactoryApproverName} 
                         timestamp={shipment.capsuleFactoryApprovalTimestamp}
-                        notes={null} // Notes for KF are appended to qcNotes now
+                        notes={shipment.kfNotes || null}
                         status={kfStatus} 
                     />
                 )}
@@ -306,7 +305,7 @@ const PrintableTable = ({ shipments }: { shipments: CupShipment[] }) => {
                             <TableCell>{shipment.status}</TableCell>
                             <TableCell>{shipment.qcTechnicianName || '—'}</TableCell>
                             <TableCell>{shipment.qcTimestamp ? new Date(shipment.qcTimestamp).toLocaleString('tr-TR') : '—'}</TableCell>
-                            <TableCell>{shipment.qcNotes || '—'}</TableCell>
+                            <TableCell>{`${shipment.qcNotes || ''} ${shipment.kfNotes || ''} ${shipment.conditionalApprovalNotes || ''}`.trim() || '—'}</TableCell>
                         </TableRow>
                     ))}
                 </TableBody>
@@ -420,8 +419,9 @@ export default function SevkiyatPage() {
     });
 
     const canSubmit = hasPermission('create_shipments');
-    const canReview = hasPermission('review_shipments');
-    const isAdminOrManager = hasPermission('manage_users'); // Proxy for admin/manager
+    const canReviewQc = hasPermission('review_shipments');
+    const canReviewKf = hasPermission('review_shipments');
+    const isAdminOrManager = hasPermission('manage_users');
 
     const filteredShipments = React.useMemo(() => {
         if (!date?.from) return cupShipments;
@@ -528,7 +528,7 @@ export default function SevkiyatPage() {
             'Fabrika Onay Tarihi': s.capsuleFactoryApprovalTimestamp ? new Date(s.capsuleFactoryApprovalTimestamp).toLocaleString('tr-TR') : '—',
             'Şartlı Onaycı': s.conditionalApproverName || '—',
             'Şartlı Onay Tarihi': s.conditionalApprovalTimestamp ? new Date(s.conditionalApprovalTimestamp).toLocaleString('tr-TR') : '—',
-            'Notlar': `${s.qcNotes || ''} ${s.conditionalApprovalNotes || ''}`.trim(),
+            'Notlar': `${s.qcNotes || ''} ${s.kfNotes || ''} ${s.conditionalApprovalNotes || ''}`.trim(),
         }));
     
         const worksheet = XLSX.utils.json_to_sheet(dataToExport);
@@ -773,8 +773,8 @@ export default function SevkiyatPage() {
                         <Table>
                             <TableHeader>
                                 <TableRow>
-                                    <TableHead>Ürün Adı</TableHead>
-                                    <TableHead>Lot No.</TableHead>
+                                    <TableHead>Ürün Bilgisi</TableHead>
+                                    <TableHead>Şerit Bilgisi</TableHead>
                                     <TableHead>Durum</TableHead>
                                     <TableHead>Operatör</TableHead>
                                     <TableHead>K.K. Onaycısı</TableHead>
@@ -785,22 +785,25 @@ export default function SevkiyatPage() {
                             </TableHeader>
                             <TableBody>
                                 {filteredShipments.map((shipment) => {
-                                    const showQcActions = canReview && shipment.status === 'Onay Bekliyor';
-                                    const showKfActions = canReview && shipment.status === 'Kapsül Fabrikası Onayı Bekliyor';
-                                    const showManagerActions = isAdminOrManager && (shipment.status === 'Şartlı Kabul Bekliyor' || shipment.status === 'Reddedildi (KK)' || shipment.status === 'Reddedildi (KF)');
+                                    const showQcActions = canReviewQc && shipment.status === 'Onay Bekliyor';
+                                    const showKfActions = canReviewKf && shipment.status === 'Kapsül Fabrikası Onayı Bekliyor';
+                                    const showManagerActionsForQc = isAdminOrManager && shipment.status === 'Reddedildi (KK)';
+                                    const showManagerActionsForKf = isAdminOrManager && shipment.status === 'Reddedildi (KF)';
+                                    const canDelete = isAdminOrManager;
 
-                                    const isRejectedByQc = shipment.status === 'Reddedildi (KK)';
-                                    const isRejectedByKf = shipment.status === 'Reddedildi (KF)';
-                                    const isConditionallyApproved = shipment.status === 'Onaylandı (Şartlı)';
-                                    const isRejectedConditionally = shipment.status === 'Reddedildi (Şartlı)';
+                                    const isRejectedByQc = shipment.isQcApproved === false;
+                                    const isRejectedByKf = shipment.isKfApproved === false;
 
                                     return (
                                     <TableRow key={shipment.id}>
                                         <TableCell>
                                             <div className="font-medium">{shipment.productName}</div>
-                                            <div className="text-xs text-muted-foreground">{shipment.stripThickness ? `${String(shipment.stripThickness).replace('.', ',')}mm` : ''}</div>
+                                            <div className="text-xs text-muted-foreground">Lot: {shipment.lotNumber}</div>
                                         </TableCell>
-                                        <TableCell>{shipment.lotNumber}</TableCell>
+                                        <TableCell>
+                                            <div className="font-medium">{shipment.stripLotNumber || '—'}</div>
+                                            <div className="text-xs text-muted-foreground">{shipment.stripThickness ? `${String(shipment.stripThickness).replace('.', ',')}mm` : '—'}</div>
+                                        </TableCell>
                                         <TableCell>
                                             <Badge variant={
                                                 shipment.status.startsWith("Onaylandı") ? "default" :
@@ -808,10 +811,9 @@ export default function SevkiyatPage() {
                                                 "secondary"
                                             } className={cn({
                                                 "bg-green-600 hover:bg-green-700 text-white": shipment.status.startsWith("Onaylandı"),
-                                                "bg-yellow-500 hover:bg-yellow-600 text-white": shipment.status === "Onay Bekliyor",
+                                                "bg-yellow-500 hover:bg-yellow-600 text-white": shipment.status === "Onay Bekliyor" || shipment.status === 'Şartlı Kabul Bekliyor',
                                                 "bg-blue-500 hover:bg-blue-600 text-white": shipment.status === "Kapsül Fabrikası Onayı Bekliyor",
-                                                "bg-purple-500 hover:bg-purple-600 text-white": shipment.status === "Şartlı Kabul Bekliyor",
-                                                "bg-red-700 hover:bg-red-800": isRejectedByQc || isRejectedByKf || isRejectedConditionally,
+                                                "bg-red-700 hover:bg-red-800": shipment.status.startsWith("Reddedildi"),
                                             })}>
                                                 {shipment.status}
                                             </Badge>
@@ -859,7 +861,7 @@ export default function SevkiyatPage() {
                                         <TableCell>
                                             {shipment.conditionalApproverName ? (
                                                 <div className="flex flex-col">
-                                                    <span className={cn(isConditionallyApproved && 'text-green-600', isRejectedConditionally && 'text-destructive')}>{shipment.conditionalApproverName}</span>
+                                                    <span className={cn(shipment.status === 'Onaylandı (Şartlı)' && 'text-green-600', shipment.status === 'Reddedildi (Şartlı)' && 'text-destructive')}>{shipment.conditionalApproverName}</span>
                                                     {shipment.conditionalApprovalTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.conditionalApprovalTimestamp).toLocaleString('tr-TR')}</div>}
                                                 </div>
                                             ) : '—'}
@@ -867,7 +869,7 @@ export default function SevkiyatPage() {
 
                                         <TableCell className="text-right">
                                         <div className="flex items-center justify-end gap-2">
-                                            {(showQcActions || showKfActions || showManagerActions || isAdminOrManager) && (
+                                            {(showQcActions || showKfActions || showManagerActionsForQc || showManagerActionsForKf || canDelete) && (
                                                 <DropdownMenu>
                                                     <DropdownMenuTrigger asChild>
                                                         <Button aria-haspopup="true" size="icon" variant="ghost" className="h-8 w-8">
@@ -877,7 +879,7 @@ export default function SevkiyatPage() {
                                                     </DropdownMenuTrigger>
                                                     <DropdownMenuContent align="end">
                                                         <DropdownMenuLabel>İşlemler</DropdownMenuLabel>
-                                                        {(showQcActions || showKfActions || showManagerActions) && (
+                                                        {(showQcActions || showKfActions || showManagerActionsForQc || showManagerActionsForKf) && (
                                                           <>
                                                             <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenReviewDialog(shipment, 'Onaylandı')}}>
                                                                 Onayla
@@ -887,7 +889,7 @@ export default function SevkiyatPage() {
                                                             </DropdownMenuItem>
                                                           </>
                                                         )}
-                                                        {isAdminOrManager && (
+                                                        {canDelete && (
                                                             <>
                                                                 <DropdownMenuSeparator />
                                                                 <DropdownMenuItem

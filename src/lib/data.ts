@@ -176,9 +176,12 @@ export type CupShipment = {
   qcTechnicianEmail: string | null;
   qcTimestamp: string | null;
   qcNotes: string | null;
+  isQcApproved: boolean | null;
   capsuleFactoryApproverName: string | null;
   capsuleFactoryApproverEmail: string | null;
   capsuleFactoryApprovalTimestamp: string | null;
+  kfNotes: string | null;
+  isKfApproved: boolean | null;
   conditionalApproverName: string | null;
   conditionalApproverEmail: string | null;
   conditionalApprovalTimestamp: string | null;
