@@ -669,9 +669,13 @@ export default function WorkOrdersPage() {
                     
                     const firstMachineProduction = firstDept ? (order.producedByDepartment?.[firstDept.name] || 0) : 0;
                     const lastMachineProduction = lastDept ? (order.producedByDepartment?.[lastDept.name] || 0) : 0;
+                    
                     const totalGrossScrap = Object.values(order.scrapByDepartment || {}).reduce((sum, current) => sum + current, 0);
-
-                    const scrapPercentage = firstMachineProduction > 0 ? (totalGrossScrap / firstMachineProduction) * 100 : 0;
+                    const totalSalvaged = Object.values(order.salvagedByDepartment || {}).reduce((sum, current) => sum + current, 0);
+                    const totalTertiarySalvaged = Object.values(order.tertiarySalvagedByDepartment || {}).reduce((sum, current) => sum + current, 0);
+                    const finalNetScrap = totalGrossScrap - totalSalvaged - totalTertiarySalvaged;
+                    
+                    const scrapPercentage = firstMachineProduction > 0 ? (finalNetScrap / firstMachineProduction) * 100 : 0;
                     const totalLoss = firstMachineProduction - lastMachineProduction;
 
                     const summaryTooltipContent = (
@@ -951,7 +955,7 @@ export default function WorkOrdersPage() {
                                                 </div>
                                                 <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
                                                     <span className="text-xs text-muted-foreground">Toplam Net Hurda</span>
-                                                    <span className="font-bold text-lg text-red-600">{totalGrossScrap.toLocaleString()}</span>
+                                                    <span className="font-bold text-lg text-red-600">{finalNetScrap.toLocaleString()}</span>
                                                 </div>
                                                 <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
                                                     <span className="text-xs text-muted-foreground">Hurda Yüzde Oranı</span>
