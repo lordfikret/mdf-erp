@@ -28,7 +28,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, Printer, Trash2, Loader2, Calendar as CalendarIcon, PackageCheck, Factory, AlertTriangle, Download } from "lucide-react"
+import { MoreHorizontal, Printer, Trash2, Loader2, Calendar as CalendarIcon, PackageCheck, Factory, AlertTriangle, Download, UserCheck } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -98,7 +98,7 @@ const CrossIcon = () => (
 );
 
 const ApprovalBox = ({ title, approverName, timestamp, notes, status }: { title: string, approverName: string | null, timestamp: string | null, notes: string | null, status: 'approved' | 'rejected' | 'conditionally_accepted' }) => {
-    if (!approverName && status !== 'rejected') return null;
+    if (!approverName && status !== 'rejected' && !notes) return null;
     
     const isPositive = status === 'approved' || status === 'conditionally_accepted';
     const colorClass = isPositive ? "border-green-600 text-green-700" : "border-red-600 text-red-700";
@@ -138,26 +138,12 @@ const PrintableLabel = ({ shipment, type }: { shipment: CupShipment, type: Print
 
     const showQcApproval = type === 'qc' || type === 'factory';
     const showFactoryApproval = type === 'factory';
-
-    const notesParts = shipment.qcNotes?.split('Yönetici Kararı');
-    const qcNotesOnly = notesParts?.[0].trim();
-    const managerNotes = notesParts?.[1] ? `Yönetici Kararı${notesParts[1]}` : null;
     
-    // Determine the status for the QC box
-    let qcBoxStatus: 'approved' | 'rejected' = shipment.status === 'Kapsül Fabrikası Onayı Bekliyor' ? 'approved' : 'rejected';
-     if (!shipment.qcTimestamp) { // If QC hasn't touched it, don't show the box
-        qcBoxStatus = 'approved' // dummy value
-    }
+    let qcStatus: 'approved' | 'rejected' | 'conditionally_accepted' = 'approved';
+    if(shipment.status === 'Reddedildi (KK)') qcStatus = 'rejected';
     
-    // Determine the status for the Factory/Manager box
-    let factoryBoxStatus: 'approved' | 'conditionally_accepted' | null = null;
-    if (shipment.status === 'Onaylandı') {
-        if (managerNotes) { // If there are manager notes, it must be a conditional accept
-            factoryBoxStatus = 'conditionally_accepted';
-        } else {
-            factoryBoxStatus = 'approved';
-        }
-    }
+    let kfStatus: 'approved' | 'rejected' | 'conditionally_accepted' = 'approved';
+    if(shipment.status === 'Reddedildi (KF)') kfStatus = 'rejected';
 
     return (
         <div className="printable-label bg-white text-black p-4 border rounded-md font-sans">
@@ -201,17 +187,26 @@ const PrintableLabel = ({ shipment, type }: { shipment: CupShipment, type: Print
                         title="Kalite Kontrol" 
                         approverName={shipment.qcTechnicianName} 
                         timestamp={shipment.qcTimestamp} 
-                        notes={qcNotesOnly || null}
-                        status={qcBoxStatus} 
+                        notes={shipment.qcNotes || null}
+                        status={qcStatus} 
                     />
                 )}
-                {showFactoryApproval && factoryBoxStatus && (
-                    <ApprovalBox 
-                        title="Kapsül Fabrikası / Yönetici" 
+                {showFactoryApproval && shipment.capsuleFactoryApprovalTimestamp && (
+                     <ApprovalBox 
+                        title="Kapsül Fabrikası" 
                         approverName={shipment.capsuleFactoryApproverName} 
                         timestamp={shipment.capsuleFactoryApprovalTimestamp}
-                        notes={managerNotes || null}
-                        status={factoryBoxStatus} 
+                        notes={null} // Notes for KF are appended to qcNotes now
+                        status={kfStatus} 
+                    />
+                )}
+                {showFactoryApproval && shipment.conditionalApprovalTimestamp && (
+                     <ApprovalBox 
+                        title="Yönetici (Şartlı Kabul)" 
+                        approverName={shipment.conditionalApproverName} 
+                        timestamp={shipment.conditionalApprovalTimestamp}
+                        notes={shipment.conditionalApprovalNotes}
+                        status={'conditionally_accepted'} 
                     />
                 )}
             </div>
@@ -449,9 +444,9 @@ export default function SevkiyatPage() {
         return filteredShipments.reduce((acc, shipment) => {
             if (shipment.status === 'Onay Bekliyor') {
                 acc.pendingQc++;
-            } else if (shipment.status === 'Kapsül Fabrikası Onayı Bekliyor') {
+            } else if (shipment.status === 'Kapsül Fabrikası Onayı Bekliyor' || shipment.status === 'Reddedildi (KK)') {
                 acc.pendingFactory++;
-            } else if (shipment.status === 'Şartlı Kabul Bekliyor') {
+            } else if (shipment.status === 'Şartlı Kabul Bekliyor' || shipment.status === 'Reddedildi (KF)') {
                 acc.pendingConditional++;
             }
             return acc;
@@ -533,7 +528,9 @@ export default function SevkiyatPage() {
             'KK Onay Tarihi': s.qcTimestamp ? new Date(s.qcTimestamp).toLocaleString('tr-TR') : '—',
             'Kapsül Fab. Onaycısı': s.capsuleFactoryApproverName || '—',
             'Fabrika Onay Tarihi': s.capsuleFactoryApprovalTimestamp ? new Date(s.capsuleFactoryApprovalTimestamp).toLocaleString('tr-TR') : '—',
-            'Notlar': s.qcNotes || '—',
+            'Şartlı Onaycı': s.conditionalApproverName || '—',
+            'Şartlı Onay Tarihi': s.conditionalApprovalTimestamp ? new Date(s.conditionalApprovalTimestamp).toLocaleString('tr-TR') : '—',
+            'Notlar': `${s.qcNotes || ''} ${s.conditionalApprovalNotes || ''}`.trim(),
         }));
     
         const worksheet = XLSX.utils.json_to_sheet(dataToExport);
@@ -555,8 +552,10 @@ export default function SevkiyatPage() {
             case 'Onay Bekliyor':
                 return `KK Değerlendirmesi (${reviewDecision})`;
             case 'Kapsül Fabrikası Onayı Bekliyor':
+            case 'Reddedildi (KK)':
                 return `Kapsül Fabrikası Onayı (${reviewDecision})`;
             case 'Şartlı Kabul Bekliyor':
+            case 'Reddedildi (KF)':
                 return `Yönetici Değerlendirmesi (${reviewDecision === 'Onaylandı' ? 'Şartlı Kabul' : 'Kesin Ret'})`;
             default:
                 return "Onay Formu";
@@ -577,9 +576,11 @@ export default function SevkiyatPage() {
             case 'Onay Bekliyor':
                 return <>Kalite kontrol değerlendirmenizi ve notlarınızı girin. {baseDescription}</>;
             case 'Kapsül Fabrikası Onayı Bekliyor':
+            case 'Reddedildi (KK)':
                 return <>Kapsül fabrikası olarak onayınızı veya reddinizi belirtin. {baseDescription}</>;
             case 'Şartlı Kabul Bekliyor':
-                return <>Yönetici olarak şartlı kabul kararınızı girin. Kalite Kontrol bu ürünü reddetmiştir. {baseDescription}</>;
+            case 'Reddedildi (KF)':
+                return <>Yönetici olarak şartlı kabul kararınızı girin. {baseDescription}</>;
             default:
                 return baseDescription;
         }
@@ -666,7 +667,7 @@ export default function SevkiyatPage() {
                     <Card>
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">Şartlı Kabul Bekleyen</CardTitle>
-                        <AlertTriangle className="h-4 w-4 text-muted-foreground" />
+                        <UserCheck className="h-4 w-4 text-muted-foreground" />
                         </CardHeader>
                         <CardContent>
                         <div className="text-2xl font-bold">{summaryStats.pendingConditional}</div>
@@ -774,30 +775,47 @@ export default function SevkiyatPage() {
                                 <TableRow>
                                     <TableHead>Ürün Adı</TableHead>
                                     <TableHead>Lot No.</TableHead>
-                                    <TableHead>Şerit Lot No.</TableHead>
-                                    <TableHead>Şerit Kalınlığı</TableHead>
-                                    <TableHead>Miktar (kg)</TableHead>
-                                    <TableHead>Operatör</TableHead>
                                     <TableHead>Durum</TableHead>
+                                    <TableHead>Operatör</TableHead>
                                     <TableHead>K.K. Onaycısı</TableHead>
                                     <TableHead>Kapsül Fab. Onaycısı</TableHead>
-                                    <TableHead>Notlar</TableHead>
+                                    <TableHead>Şartlı Kabul Onaycısı</TableHead>
                                     <TableHead className="text-right">Eylemler</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {filteredShipments.map((shipment) => {
-                                    const canEditReview = shipment.status !== 'Onay Bekliyor' && isSameDay(shipment.qcTimestamp, new Date());
-                                    const showReviewActions = canReview && (shipment.status === 'Onay Bekliyor' || shipment.status === 'Kapsül Fabrikası Onayı Bekliyor' || canEditReview);
-                                    const showManagerActions = isAdminOrManager && shipment.status === 'Şartlı Kabul Bekliyor';
+                                    const showQcActions = canReview && shipment.status === 'Onay Bekliyor';
+                                    const showKfActions = canReview && (shipment.status === 'Kapsül Fabrikası Onayı Bekliyor' || shipment.status === 'Reddedildi (KK)');
+                                    const showManagerActions = isAdminOrManager && (shipment.status === 'Şartlı Kabul Bekliyor' || shipment.status === 'Reddedildi (KF)');
+
+                                    const isRejectedByQc = shipment.status === 'Reddedildi (KK)';
+                                    const isRejectedByKf = shipment.status === 'Reddedildi (KF)';
+                                    const isConditionallyApproved = shipment.status === 'Onaylandı (Şartlı)';
+                                    const isRejectedConditionally = shipment.status === 'Reddedildi (Şartlı)';
 
                                     return (
                                     <TableRow key={shipment.id}>
-                                        <TableCell className="font-medium">{shipment.productName}</TableCell>
+                                        <TableCell>
+                                            <div className="font-medium">{shipment.productName}</div>
+                                            <div className="text-xs text-muted-foreground">{shipment.stripThickness ? `${String(shipment.stripThickness).replace('.', ',')}mm` : ''}</div>
+                                        </TableCell>
                                         <TableCell>{shipment.lotNumber}</TableCell>
-                                        <TableCell>{shipment.stripLotNumber || '—'}</TableCell>
-                                        <TableCell>{shipment.stripThickness ? String(shipment.stripThickness).replace('.', ',') : '—'}</TableCell>
-                                        <TableCell>{shipment.quantity.toLocaleString('tr-TR')}</TableCell>
+                                        <TableCell>
+                                            <Badge variant={
+                                                shipment.status.startsWith("Onaylandı") ? "default" :
+                                                shipment.status.startsWith("Reddedildi") ? "destructive" :
+                                                "secondary"
+                                            } className={cn({
+                                                "bg-green-600 hover:bg-green-700 text-white": shipment.status.startsWith("Onaylandı"),
+                                                "bg-yellow-500 hover:bg-yellow-600 text-white": shipment.status === "Onay Bekliyor",
+                                                "bg-blue-500 hover:bg-blue-600 text-white": shipment.status === "Kapsül Fabrikası Onayı Bekliyor",
+                                                "bg-purple-500 hover:bg-purple-600 text-white": shipment.status === "Şartlı Kabul Bekliyor",
+                                                "bg-red-700 hover:bg-red-800": isRejectedByQc || isRejectedByKf || isRejectedConditionally,
+                                            })}>
+                                                {shipment.status}
+                                            </Badge>
+                                        </TableCell>
                                         <TableCell>
                                             <div className="flex items-center justify-between">
                                                 <div>
@@ -811,51 +829,33 @@ export default function SevkiyatPage() {
                                             </div>
                                         </TableCell>
                                         <TableCell>
-                                            <Badge variant={
-                                                shipment.status === "Onaylandı" ? "default" :
-                                                shipment.status === "Reddedildi" ? "destructive" :
-                                                "secondary"
-                                            } className={cn({
-                                                "bg-green-600 hover:bg-green-700 text-white": shipment.status === "Onaylandı",
-                                                "bg-yellow-500 hover:bg-yellow-600 text-white": shipment.status === "Onay Bekliyor",
-                                                "bg-blue-500 hover:bg-blue-600 text-white": shipment.status === "Kapsül Fabrikası Onayı Bekliyor",
-                                                "bg-purple-500 hover:bg-purple-600 text-white": shipment.status === "Şartlı Kabul Bekliyor",
-                                            })}>
-                                                {shipment.status}
-                                            </Badge>
-                                        </TableCell>
-                                        <TableCell>
                                         {shipment.qcTechnicianName ? (
-                                            <div className="flex items-center justify-between">
-                                                <div>
-                                                    {shipment.qcTechnicianName}
-                                                    {shipment.qcTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.qcTimestamp).toLocaleString('tr-TR')}</div>}
-                                                </div>
-                                                <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment, 'qc')}>
-                                                    <Printer className="h-4 w-4" />
-                                                    <span className="sr-only">Kalite Kontrol Etiketi Yazdır</span>
-                                                </Button>
+                                            <div className="flex flex-col">
+                                                <span className={cn(isRejectedByQc && 'text-destructive')}>{shipment.qcTechnicianName}</span>
+                                                {shipment.qcTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.qcTimestamp).toLocaleString('tr-TR')}</div>}
                                             </div>
                                         ) : '—'}
                                         </TableCell>
                                         <TableCell>
-                                            {(shipment.capsuleFactoryApproverName || shipment.status === 'Reddedildi') ? (
-                                                <div className="flex items-center justify-between">
-                                                    <div>
-                                                        {shipment.capsuleFactoryApproverName || (shipment.status === 'Reddedildi' ? 'Değerlendirildi' : '—')}
-                                                        {shipment.capsuleFactoryApprovalTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.capsuleFactoryApprovalTimestamp).toLocaleString('tr-TR')}</div>}
-                                                    </div>
-                                                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment, 'factory')}>
-                                                        <Printer className="h-4 w-4" />
-                                                        <span className="sr-only">Kapsül Fabrikası Etiketi Yazdır</span>
-                                                    </Button>
+                                            {shipment.capsuleFactoryApproverName ? (
+                                                <div className="flex flex-col">
+                                                    <span className={cn(isRejectedByKf && 'text-destructive')}>{shipment.capsuleFactoryApproverName}</span>
+                                                    {shipment.capsuleFactoryApprovalTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.capsuleFactoryApprovalTimestamp).toLocaleString('tr-TR')}</div>}
                                                 </div>
                                             ) : '—'}
                                         </TableCell>
-                                        <TableCell className="max-w-[200px] truncate" title={shipment.qcNotes || ''}>{shipment.qcNotes || '—'}</TableCell>
+                                        <TableCell>
+                                            {shipment.conditionalApproverName ? (
+                                                <div className="flex flex-col">
+                                                    <span className={cn(isConditionallyApproved && 'text-green-600', isRejectedConditionally && 'text-destructive')}>{shipment.conditionalApproverName}</span>
+                                                    {shipment.conditionalApprovalTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.conditionalApprovalTimestamp).toLocaleString('tr-TR')}</div>}
+                                                </div>
+                                            ) : '—'}
+                                        </TableCell>
+
                                         <TableCell className="text-right">
                                         <div className="flex items-center justify-end gap-2">
-                                            {(showReviewActions || showManagerActions || isAdminOrManager) && (
+                                            {(showQcActions || showKfActions || showManagerActions || isAdminOrManager) && (
                                                 <DropdownMenu>
                                                     <DropdownMenuTrigger asChild>
                                                         <Button aria-haspopup="true" size="icon" variant="ghost" className="h-8 w-8">
@@ -865,25 +865,15 @@ export default function SevkiyatPage() {
                                                     </DropdownMenuTrigger>
                                                     <DropdownMenuContent align="end">
                                                         <DropdownMenuLabel>İşlemler</DropdownMenuLabel>
-                                                        {showReviewActions && (
-                                                            <>
-                                                                <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenReviewDialog(shipment, 'Onaylandı')}}>
-                                                                    Onayla
-                                                                </DropdownMenuItem>
-                                                                <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenReviewDialog(shipment, 'Reddedildi')}} className="text-destructive">
-                                                                    Reddet
-                                                                </DropdownMenuItem>
-                                                            </>
-                                                        )}
-                                                        {showManagerActions && (
-                                                            <>
-                                                                <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenReviewDialog(shipment, 'Onaylandı')}}>
-                                                                    Şartlı Kabulü Onayla
-                                                                </DropdownMenuItem>
-                                                                <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenReviewDialog(shipment, 'Reddedildi')}} className="text-destructive">
-                                                                    Kesin Olarak Reddet
-                                                                </DropdownMenuItem>
-                                                            </>
+                                                        {(showQcActions || showKfActions || showManagerActions) && (
+                                                          <>
+                                                            <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenReviewDialog(shipment, 'Onaylandı')}}>
+                                                                Onayla
+                                                            </DropdownMenuItem>
+                                                            <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenReviewDialog(shipment, 'Reddet')}} className="text-destructive">
+                                                                Reddet
+                                                            </DropdownMenuItem>
+                                                          </>
                                                         )}
                                                         {isAdminOrManager && (
                                                             <>

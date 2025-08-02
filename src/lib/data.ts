@@ -171,7 +171,7 @@ export type CupShipment = {
   operatorName: string;
   operatorEmail: string;
   submissionTimestamp: string;
-  status: 'Onay Bekliyor' | 'Kapsül Fabrikası Onayı Bekliyor' | 'Onaylandı' | 'Reddedildi' | 'Şartlı Kabul Bekliyor';
+  status: 'Onay Bekliyor' | 'Kapsül Fabrikası Onayı Bekliyor' | 'Şartlı Kabul Bekliyor' | 'Reddedildi (KK)' | 'Reddedildi (KF)' | 'Onaylandı' | 'Onaylandı (Şartlı)' | 'Reddedildi (Şartlı)';
   qcTechnicianName: string | null;
   qcTechnicianEmail: string | null;
   qcTimestamp: string | null;
@@ -179,7 +179,12 @@ export type CupShipment = {
   capsuleFactoryApproverName: string | null;
   capsuleFactoryApproverEmail: string | null;
   capsuleFactoryApprovalTimestamp: string | null;
+  conditionalApproverName: string | null;
+  conditionalApproverEmail: string | null;
+  conditionalApprovalTimestamp: string | null;
+  conditionalApprovalNotes: string | null;
 };
+
 
 export type MoldLog = {
     id: string;
