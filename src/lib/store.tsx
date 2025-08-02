@@ -957,10 +957,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             const tertiarySalvageFieldKey = `tertiarySalvagedByDepartment.${department.name}`;
 
             let totalProductionFromEntry = 0;
-            const hasToplamRole = machine.metricDefinitions.some(def => def.role === 'Toplam');
+            const toplamMetric = machine.metricDefinitions.find(def => def.role === 'Toplam');
 
-            if (hasToplamRole) {
-                totalProductionFromEntry = Number(data.metrics[machine.metricDefinitions.find(def => def.role === 'Toplam')!.name]) || 0;
+            if (toplamMetric) {
+                totalProductionFromEntry = Number(data.metrics[toplamMetric.name]) || 0;
             } else {
                 totalProductionFromEntry = machine.metricDefinitions
                     .filter(def => ['primary', 'secondary'].includes(def.role))
@@ -1048,10 +1048,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               const tertiarySalvageFieldKey = `tertiarySalvagedByDepartment.${department.name}`;
   
               let totalProductionFromEntry = 0;
-              const hasToplamRole = machine.metricDefinitions.some(def => def.role === 'Toplam');
+              const toplamMetric = machine.metricDefinitions.find(def => def.role === 'Toplam');
   
-              if (hasToplamRole) {
-                  totalProductionFromEntry = Number(entryToDelete.metrics[machine.metricDefinitions.find(def => def.role === 'Toplam')!.name]) || 0;
+              if (toplamMetric) {
+                  totalProductionFromEntry = Number(entryToDelete.metrics[toplamMetric.name]) || 0;
               } else {
                   totalProductionFromEntry = machine.metricDefinitions
                       .filter(def => ['primary', 'secondary'].includes(def.role))
@@ -1809,6 +1809,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
 
 
 
