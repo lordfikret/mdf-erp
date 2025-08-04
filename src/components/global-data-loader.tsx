@@ -23,6 +23,7 @@ export function GlobalDataLoader() {
     fetchRecentProductionEntries,
     fetchCupShipments,
     fetchMoldLogs,
+    fetchCupOrsLogs,
   } = useStore()
 
   React.useEffect(() => {
@@ -42,6 +43,7 @@ export function GlobalDataLoader() {
     fetchCupShipments()
     fetchRecentProductionEntries({})
     fetchMoldLogs()
+    fetchCupOrsLogs()
   }, [
     fetchMachines,
     fetchMalfunctions,
@@ -57,6 +59,7 @@ export function GlobalDataLoader() {
     fetchCupShipments,
     fetchRecentProductionEntries,
     fetchMoldLogs,
+    fetchCupOrsLogs,
   ])
 
   return null // This component does not render anything.

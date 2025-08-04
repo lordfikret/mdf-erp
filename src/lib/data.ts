@@ -1,4 +1,5 @@
 
+
 import { type Permission } from "./permissions";
 
 export type Role = {
@@ -243,3 +244,5 @@ export type MoldLog = {
     creatorName: string;
     createdAt: string; // ISO String
 };
+
+export type CupOrsLog = MoldLog;

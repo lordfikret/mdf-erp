@@ -1,5 +1,6 @@
 
 
+
 'use client';
 
 import * as React from 'react';
@@ -26,6 +27,7 @@ import {
   type Role as RoleType,
   type MetricDefinition as MetricDefinitionType,
   type MoldLog as MoldLogType,
+  type CupOrsLog as CupOrsLogType,
 } from '@/lib/data';
 import {
   getItems,
@@ -62,6 +64,8 @@ export type Downtime = DowntimeType;
 export type Role = RoleType;
 export type MetricDefinition = MetricDefinitionType;
 export type MoldLog = MoldLogType;
+export type CupOrsLog = CupOrsLogType;
+
 
 // Store context
 type StoreState = {
@@ -79,6 +83,7 @@ type StoreState = {
   shipments: Shipment[];
   cupShipments: CupShipment[];
   moldLogs: MoldLog[];
+  cupOrsLogs: CupOrsLog[];
   currentUser: User | null;
   loggedInUserEmail: string | null;
   isLoading: boolean;
@@ -99,6 +104,7 @@ type StoreState = {
     categories: boolean;
     announcements: boolean;
     moldLogs: boolean;
+    cupOrsLogs: boolean;
   };
 };
 
@@ -120,6 +126,7 @@ type StoreActions = {
   fetchCategories: () => Promise<void>;
   fetchAnnouncements: () => Promise<void>;
   fetchMoldLogs: () => Promise<void>;
+  fetchCupOrsLogs: () => Promise<void>;
   fetchAndSetProductionEntries: (filters: {
     date: DateRange | undefined;
     selectedCategory: string;
@@ -181,6 +188,10 @@ type StoreActions = {
   updateMoldLog: (logId: string, updates: Partial<Omit<MoldLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => Promise<void>;
   updateMoldLogSignature: (logId: string, signatureType: 'install' | 'scrap' | 'removal') => Promise<void>;
   deleteMoldLog: (logId: string) => Promise<void>;
+  addCupOrsLog: (newLogData: Partial<Omit<CupOrsLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => Promise<void>;
+  updateCupOrsLog: (logId: string, updates: Partial<Omit<CupOrsLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => Promise<void>;
+  updateCupOrsLogSignature: (logId: string, signatureType: 'install' | 'scrap' | 'removal') => Promise<void>;
+  deleteCupOrsLog: (logId: string) => Promise<void>;
 };
 
 const StoreContext = React.createContext<(StoreState & StoreActions) | null>(null);
@@ -293,6 +304,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     shipments: [],
     cupShipments: [],
     moldLogs: [],
+    cupOrsLogs: [],
     currentUser: null,
     loggedInUserEmail: null,
     isLoading: true,
@@ -313,6 +325,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         categories: false,
         announcements: false,
         moldLogs: false,
+        cupOrsLogs: false,
     },
   });
   
@@ -387,6 +400,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             shipments: [],
             cupShipments: [],
             moldLogs: [],
+            cupOrsLogs: [],
             currentUser: null,
             loggedInUserEmail: null,
             isLoading: false,
@@ -407,6 +421,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               categories: false,
               announcements: false,
               moldLogs: false,
+              cupOrsLogs: false,
             },
           });
         }
@@ -608,6 +623,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           dataLoaded: { ...prev.dataLoaded, moldLogs: true },
       }));
   }, [state.dataLoaded.moldLogs]);
+
+  const fetchCupOrsLogs = React.useCallback(async () => {
+      if (state.dataLoaded.cupOrsLogs) return;
+      const loadedLogs = await getItems<CupOrsLog>('cupOrsLogs');
+      setState(prev => ({
+          ...prev,
+          cupOrsLogs: loadedLogs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+          dataLoaded: { ...prev.dataLoaded, cupOrsLogs: true },
+      }));
+  }, [state.dataLoaded.cupOrsLogs]);
 
   const fetchAndSetProductionEntries = React.useCallback(async (filters: {
     date: DateRange | undefined;
@@ -1708,6 +1733,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
   }, [hasPermission, state.cupShipments, calculatePendingCupShipments]);
 
+  // Kovan Pres Logs
   const addMoldLog = React.useCallback(async (data: Partial<Omit<MoldLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
       const currentUser = state.currentUser;
       if (!currentUser || !hasPermission('manage_mold_logs')) return;
@@ -1751,7 +1777,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           [`${signatureType}Signature`]: signature
       };
       
-      // Also set the date field if it doesn't exist
       const log = state.moldLogs.find(l => l.id === logId);
       if(log && !log[`${signatureType}Date` as keyof MoldLog]) {
         updates[`${signatureType}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
@@ -1773,6 +1798,71 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
   }, [hasPermission]);
 
+  // Cup Ors Logs
+  const addCupOrsLog = React.useCallback(async (data: Partial<Omit<CupOrsLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
+      const currentUser = state.currentUser;
+      if (!currentUser || !hasPermission('manage_mold_logs')) return;
+      const newLogData: Omit<CupOrsLog, 'id'> = {
+          creatorId: currentUser.id,
+          creatorName: currentUser.name,
+          createdAt: new Date().toISOString(),
+          ...(data as any)
+      };
+
+      const cleanData = removeUndefinedFields(newLogData);
+      
+      const newLog = await addItem<CupOrsLog>('cupOrsLogs', cleanData as Omit<CupOrsLog, 'id'>);
+      setState(prev => ({
+          ...prev,
+          cupOrsLogs: [newLog, ...prev.cupOrsLogs].sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+      }));
+  }, [state.currentUser, hasPermission]);
+
+  const updateCupOrsLog = React.useCallback(async (logId: string, updates: Partial<Omit<CupOrsLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
+    if (!hasPermission('manage_mold_logs')) return;
+    const cleanUpdates: Partial<CupOrsLog> = removeUndefinedFields(updates);
+    await updateItem('cupOrsLogs', logId, cleanUpdates);
+    setState(prev => ({
+        ...prev,
+        cupOrsLogs: prev.cupOrsLogs.map(log => log.id === logId ? { ...log, ...cleanUpdates } : log)
+    }));
+  }, [hasPermission]);
+
+  const updateCupOrsLogSignature = React.useCallback(async (logId: string, signatureType: 'install' | 'scrap' | 'removal') => {
+      const currentUser = state.currentUser;
+      if (!currentUser || !hasPermission('manage_mold_logs')) return;
+      
+      const signature = {
+          userId: currentUser.id,
+          userName: currentUser.name,
+          timestamp: new Date().toISOString(),
+      };
+
+      const updates: Partial<CupOrsLog> = {
+          [`${signatureType}Signature`]: signature
+      };
+      
+      const log = state.cupOrsLogs.find(l => l.id === logId);
+      if(log && !log[`${signatureType}Date` as keyof CupOrsLog]) {
+        updates[`${signatureType}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
+      }
+
+      await updateItem('cupOrsLogs', logId, updates);
+      setState(prev => ({
+          ...prev,
+          cupOrsLogs: prev.cupOrsLogs.map(log => log.id === logId ? { ...log, ...updates } : log)
+      }));
+  }, [state.currentUser, state.cupOrsLogs, hasPermission]);
+
+  const deleteCupOrsLog = React.useCallback(async (logId: string) => {
+      if (!hasPermission('manage_mold_logs')) return;
+      await deleteItem('cupOrsLogs', logId);
+      setState(prev => ({
+          ...prev,
+          cupOrsLogs: prev.cupOrsLogs.filter(log => log.id !== logId),
+      }));
+  }, [hasPermission]);
+
   const contextValue = React.useMemo(() => ({
     ...state,
     login,
@@ -1791,6 +1881,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fetchCategories,
     fetchAnnouncements,
     fetchMoldLogs,
+    fetchCupOrsLogs,
     fetchAndSetProductionEntries,
     fetchRecentProductionEntries,
     addMalfunction,
@@ -1845,7 +1936,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateMoldLog,
     updateMoldLogSignature,
     deleteMoldLog,
-  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchAndSetProductionEntries, fetchRecentProductionEntries, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog]);
+    addCupOrsLog,
+    updateCupOrsLog,
+    updateCupOrsLogSignature,
+    deleteCupOrsLog,
+  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupOrsLogs, fetchAndSetProductionEntries, fetchRecentProductionEntries, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupOrsLog, updateCupOrsLog, updateCupOrsLogSignature, deleteCupOrsLog]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
