@@ -529,6 +529,13 @@ export default function WorkOrdersPage() {
         }
     };
 
+    const handlePrepareForPrint = (order: WorkOrder) => {
+        // Find the most up-to-date version of the order from the state
+        const currentOrder = workOrders.find(wo => wo.id === order.id);
+        setOrderToPrint(currentOrder || order);
+        setIsPrintDialogOpen(true);
+    };
+
     const calculateBottleneckHours = (workOrder: WorkOrder): number => {
         if (!workOrder.departmentHourlyCapacities) {
             return 0;
@@ -737,7 +744,7 @@ export default function WorkOrdersPage() {
                                     {canManage && (
                                     <>
                                         <DropdownMenuItem onSelect={() => handleOpenEditDialog(order)}>Düzenle</DropdownMenuItem>
-                                        <DropdownMenuItem onSelect={() => {setOrderToPrint(order); setIsPrintDialogOpen(true);}}>
+                                        <DropdownMenuItem onSelect={() => handlePrepareForPrint(order)}>
                                             <Printer className="mr-2 h-4 w-4" /> Yazdır
                                         </DropdownMenuItem>
                                         <DropdownMenuSeparator />
