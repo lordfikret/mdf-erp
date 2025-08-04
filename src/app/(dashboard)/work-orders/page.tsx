@@ -179,8 +179,11 @@ const PrintableWorkOrder = ({ order, departments }: { order: WorkOrder, departme
     ) : 0;
     
     const totalGrossScrap = Object.values(order.scrapByDepartment || {}).reduce((sum, current) => sum + current, 0);
+    const totalSalvaged = Object.values(order.salvagedByDepartment || {}).reduce((sum, current) => sum + current, 0);
+    const totalTertiarySalvaged = Object.values(order.tertiarySalvagedByDepartment || {}).reduce((sum, current) => sum + current, 0);
+    const finalNetScrap = totalGrossScrap - totalSalvaged - totalTertiarySalvaged;
     
-    const scrapPercentage = firstMachineProduction > 0 ? (totalGrossScrap / firstMachineProduction) * 100 : 0;
+    const scrapPercentage = firstMachineProduction > 0 ? (finalNetScrap / firstMachineProduction) * 100 : 0;
     const totalLoss = firstMachineProduction - lastMachineProduction;
 
     return (
@@ -282,7 +285,7 @@ const PrintableWorkOrder = ({ order, departments }: { order: WorkOrder, departme
                 <div className="grid grid-cols-5 gap-2 text-center text-xs">
                     <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">İlk Makine</p><p className="font-bold text-lg">{firstMachineProduction.toLocaleString()}</p></div>
                     <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Son Makine</p><p className="font-bold text-lg text-green-700">{lastMachineProduction.toLocaleString()}</p></div>
-                    <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Net Hurda</p><p className="font-bold text-lg text-red-700">{totalGrossScrap.toLocaleString()}</p></div>
+                    <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Net Hurda</p><p className="font-bold text-lg text-red-700">{finalNetScrap.toLocaleString()}</p></div>
                     <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Hurda %</p><p className="font-bold text-lg text-red-700">%{scrapPercentage.toFixed(2).replace('.', ',')}</p></div>
                     <div className={cn("p-2 rounded-md", totalLoss < 0 ? "bg-red-100" : "bg-amber-100")}><p className={cn("font-semibold", totalLoss < 0 ? "text-red-600" : "text-amber-600")}>Toplam Kayıp</p><p className={cn("font-bold text-lg", totalLoss < 0 ? "text-red-700" : "text-amber-700")}>{totalLoss.toLocaleString()}</p></div>
                 </div>
