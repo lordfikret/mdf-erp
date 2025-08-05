@@ -13,8 +13,11 @@ export default function KalipZimbaLayout({
   const pathname = usePathname()
 
   const tabs = [
-    { name: "Kovan Pres Zımba Takip", href: "/kalip-zimba-takip/kovan-pres" },
-    { name: "Cup Örs Zımba Takip", href: "/kalip-zimba-takip/cup-ors" },
+    { name: "Örs Kalıp/Zımba Takip", href: "/kalip-zimba-takip/ors" },
+    { name: "Cup Kalıp/Zımba Takip", href: "/kalip-zimba-takip/cup" },
+    { name: "Leadcore Kalıp/Zımba Takip", href: "/kalip-zimba-takip/leadcore" },
+    { name: "FMJ Pres Kalıp/Zımba Takip", href: "/kalip-zimba-takip/fmj-pres" },
+    { name: "Kovan Pres Kalıp/Zımba Takip", href: "/kalip-zimba-takip/kovan-pres" },
   ]
 
   const activeTab = tabs.find(tab => pathname.startsWith(tab.href))?.href || tabs[0].href;
@@ -28,7 +31,7 @@ export default function KalipZimbaLayout({
             </p>
         </div>
         <Tabs value={activeTab} className="w-full">
-            <TabsList className="grid w-full grid-cols-2">
+            <TabsList className="grid w-full grid-cols-5">
                  {tabs.map(tab => (
                     <TabsTrigger key={tab.href} value={tab.href} asChild>
                          <Link href={tab.href}>{tab.name}</Link>

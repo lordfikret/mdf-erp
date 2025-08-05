@@ -205,12 +205,11 @@ export type CupShipment = {
   isKfConditionalApproved: boolean | null;
   kfConditionalApproverName: string | null;
   kfConditionalApproverEmail: string | null;
-  kfConditionalApprovalTimestamp: string | null;
   kfConditionalApprovalNotes: string | null;
 };
 
 
-export type MoldLog = {
+export type BaseMoldLog = {
     id: string;
     machineName: string;
     station: string;
@@ -245,4 +244,8 @@ export type MoldLog = {
     createdAt: string; // ISO String
 };
 
-export type CupOrsLog = MoldLog;
+export type KovanPresLog = BaseMoldLog;
+export type OrsLog = BaseMoldLog;
+export type CupLog = BaseMoldLog;
+export type LeadcoreLog = BaseMoldLog;
+export type FmjPresLog = BaseMoldLog;

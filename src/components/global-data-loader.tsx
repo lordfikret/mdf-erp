@@ -22,8 +22,11 @@ export function GlobalDataLoader() {
     fetchAnnouncements,
     fetchRecentProductionEntries,
     fetchCupShipments,
-    fetchMoldLogs,
-    fetchCupOrsLogs,
+    fetchKovanPresLogs,
+    fetchCupLogs,
+    fetchOrsLogs,
+    fetchLeadcoreLogs,
+    fetchFmjPresLogs,
   } = useStore()
 
   React.useEffect(() => {
@@ -42,8 +45,11 @@ export function GlobalDataLoader() {
     fetchAnnouncements()
     fetchCupShipments()
     fetchRecentProductionEntries({})
-    fetchMoldLogs()
-    fetchCupOrsLogs()
+    fetchKovanPresLogs()
+    fetchCupLogs()
+    fetchOrsLogs()
+    fetchLeadcoreLogs()
+    fetchFmjPresLogs()
   }, [
     fetchMachines,
     fetchMalfunctions,
@@ -58,8 +64,11 @@ export function GlobalDataLoader() {
     fetchAnnouncements,
     fetchCupShipments,
     fetchRecentProductionEntries,
-    fetchMoldLogs,
-    fetchCupOrsLogs,
+    fetchKovanPresLogs,
+    fetchCupLogs,
+    fetchOrsLogs,
+    fetchLeadcoreLogs,
+    fetchFmjPresLogs,
   ])
 
   return null // This component does not render anything.
