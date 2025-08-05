@@ -20,11 +20,13 @@ import {
   Package as PackageIcon,
   Factory,
   CheckSquare,
+  ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton } from "@/components/ui/sidebar";
 import { Badge } from "@/components/ui/badge";
 import { type Permission } from "@/lib/permissions";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
 type NavLink = {
   name: string;
@@ -32,6 +34,7 @@ type NavLink = {
   icon: React.ElementType;
   permission: Permission;
   badge?: 'announcements' | 'pendingCupShipments';
+  subItems?: Omit<NavLink, 'subItems' | 'icon' | 'badge' | 'permission'>[];
 };
 
 const allLinks: NavLink[] = [
@@ -70,6 +73,13 @@ const allLinks: NavLink[] = [
     href: "/kalip-zimba-takip",
     icon: CheckSquare,
     permission: 'view_mold_logs',
+    subItems: [
+        { name: "Örs Kalıp/Zımba Takip", href: "/kalip-zimba-takip/ors"},
+        { name: "Cup Kalıp/Zımba Takip", href: "/kalip-zimba-takip/cup"},
+        { name: "Leadcore Kalıp/Zımba Takip", href: "/kalip-zimba-takip/leadcore"},
+        { name: "FMJ Pres Kalıp/Zımba Takip", href: "/kalip-zimba-takip/fmj-pres"},
+        { name: "Kovan Pres Kalıp/Zımba Takip", href: "/kalip-zimba-takip/kovan-pres"},
+    ]
   },
    {
     name: "Cup-Örs Sevkiyat",
@@ -126,6 +136,10 @@ const allLinks: NavLink[] = [
 export function MainNav({ className }: { className?: string }) {
   const pathname = usePathname();
   const { unreadAnnouncementsCount, pendingCupShipmentsCount, hasPermission } = useStore();
+  
+  const isSubItemActive = (subItems: NavLink['subItems']) => {
+      return subItems ? subItems.some(item => pathname.startsWith(item.href)) : false;
+  }
 
   return (
     <SidebarMenu className={cn("w-full", className)}>
@@ -134,8 +148,6 @@ export function MainNav({ className }: { className?: string }) {
           return null;
         }
 
-        const isActive = pathname.startsWith(link.href) && (link.href !== "/dashboard" || pathname === "/dashboard");
-        
         let badgeCount: number = 0;
         if (link.badge === 'announcements') {
           badgeCount = unreadAnnouncementsCount;
@@ -148,6 +160,38 @@ export function MainNav({ className }: { className?: string }) {
         if (!Icon) {
           return null;
         }
+
+        if (link.subItems) {
+            const isActive = isSubItemActive(link.subItems);
+            return (
+                <Collapsible key={link.name} asChild>
+                    <SidebarMenuItem>
+                        <CollapsibleTrigger asChild>
+                            <SidebarMenuButton isActive={isActive} className="justify-between">
+                                <div className="flex items-center gap-2">
+                                    <Icon />
+                                    <span>{link.name}</span>
+                                </div>
+                                <ChevronDown className="h-4 w-4 transition-transform data-[state=open]:rotate-180" />
+                            </SidebarMenuButton>
+                        </CollapsibleTrigger>
+                        <CollapsibleContent className="pl-6 pt-1">
+                             <SidebarMenu>
+                                {link.subItems.map(subItem => (
+                                    <SidebarMenuItem key={subItem.name}>
+                                        <SidebarMenuButton asChild isActive={pathname.startsWith(subItem.href)}>
+                                             <Link href={subItem.href}>{subItem.name}</Link>
+                                        </SidebarMenuButton>
+                                    </SidebarMenuItem>
+                                ))}
+                            </SidebarMenu>
+                        </CollapsibleContent>
+                    </SidebarMenuItem>
+                </Collapsible>
+            )
+        }
+        
+        const isActive = pathname.startsWith(link.href) && (link.href !== "/dashboard" || pathname === "/dashboard");
 
         return (
           <SidebarMenuItem key={link.name}>
