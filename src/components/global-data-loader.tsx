@@ -22,7 +22,7 @@ export function GlobalDataLoader() {
     fetchAnnouncements,
     fetchRecentProductionEntries,
     fetchCupShipments,
-    fetchKovanPresLogs,
+    fetchMoldLogs,
     fetchCupLogs,
     fetchOrsLogs,
     fetchLeadcoreLogs,
@@ -45,7 +45,7 @@ export function GlobalDataLoader() {
     fetchAnnouncements()
     fetchCupShipments()
     fetchRecentProductionEntries({})
-    fetchKovanPresLogs()
+    fetchMoldLogs()
     fetchCupLogs()
     fetchOrsLogs()
     fetchLeadcoreLogs()
@@ -64,7 +64,7 @@ export function GlobalDataLoader() {
     fetchAnnouncements,
     fetchCupShipments,
     fetchRecentProductionEntries,
-    fetchKovanPresLogs,
+    fetchMoldLogs,
     fetchCupLogs,
     fetchOrsLogs,
     fetchLeadcoreLogs,
