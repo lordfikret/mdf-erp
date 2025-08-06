@@ -30,6 +30,7 @@ import {
   type OrsLog as OrsLogType,
   type LeadcoreLog as LeadcoreLogType,
   type FmjPresLog as FmjPresLogType,
+  type PartMapping as PartMappingType,
 } from '@/lib/data';
 import {
   getItems,
@@ -70,6 +71,7 @@ export type CupLog = CupLogType;
 export type OrsLog = OrsLogType;
 export type LeadcoreLog = LeadcoreLogType;
 export type FmjPresLog = FmjPresLogType;
+export type PartMapping = PartMappingType;
 
 
 // Store context
@@ -92,6 +94,7 @@ type StoreState = {
   orsLogs: OrsLog[];
   leadcoreLogs: LeadcoreLog[];
   fmjPresLogs: FmjPresLog[];
+  partMappings: PartMapping[];
   currentUser: User | null;
   loggedInUserEmail: string | null;
   isLoading: boolean;
@@ -116,6 +119,7 @@ type StoreState = {
     orsLogs: boolean;
     leadcoreLogs: boolean;
     fmjPresLogs: boolean;
+    partMappings: boolean;
   };
 };
 
@@ -141,6 +145,7 @@ type StoreActions = {
   fetchOrsLogs: () => Promise<void>;
   fetchLeadcoreLogs: () => Promise<void>;
   fetchFmjPresLogs: () => Promise<void>;
+  fetchPartMappings: () => Promise<void>;
   fetchAndSetProductionEntries: (filters: {
     date: DateRange | undefined;
     selectedCategory: string;
@@ -218,6 +223,9 @@ type StoreActions = {
   updateFmjPresLog: (logId: string, updates: Partial<Omit<FmjPresLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => Promise<void>;
   updateFmjPresLogSignature: (logId: string, signatureType: 'install' | 'scrap' | 'removal') => Promise<void>;
   deleteFmjPresLog: (logId: string) => Promise<void>;
+  addPartMapping: (newPartData: Omit<PartMapping, 'id'>) => Promise<void>;
+  updatePartMapping: (partId: string, updates: Omit<PartMapping, 'id'>) => Promise<void>;
+  deletePartMapping: (partId: string) => Promise<void>;
 };
 
 const StoreContext = React.createContext<(StoreState & StoreActions) | null>(null);
@@ -334,6 +342,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     orsLogs: [],
     leadcoreLogs: [],
     fmjPresLogs: [],
+    partMappings: [],
     currentUser: null,
     loggedInUserEmail: null,
     isLoading: true,
@@ -358,6 +367,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         orsLogs: false,
         leadcoreLogs: false,
         fmjPresLogs: false,
+        partMappings: false,
     },
   });
   
@@ -436,6 +446,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             orsLogs: [],
             leadcoreLogs: [],
             fmjPresLogs: [],
+            partMappings: [],
             currentUser: null,
             loggedInUserEmail: null,
             isLoading: false,
@@ -460,6 +471,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               orsLogs: false,
               leadcoreLogs: false,
               fmjPresLogs: false,
+              partMappings: false,
             },
           });
         }
@@ -701,6 +713,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           dataLoaded: { ...prev.dataLoaded, fmjPresLogs: true },
       }));
   }, [state.dataLoaded.fmjPresLogs]);
+  
+  const fetchPartMappings = React.useCallback(async () => {
+      if (state.dataLoaded.partMappings) return;
+      const loadedPartMappings = await getItems<PartMapping>('partMappings');
+      setState(prev => ({
+          ...prev,
+          partMappings: loadedPartMappings,
+          dataLoaded: { ...prev.dataLoaded, partMappings: true },
+      }));
+  }, [state.dataLoaded.partMappings]);
 
 
   const fetchAndSetProductionEntries = React.useCallback(async (filters: {
@@ -2127,6 +2149,32 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
   }, [hasPermission]);
 
+  // Part Mappings
+  const addPartMapping = React.useCallback(async (data: Omit<PartMapping, 'id'>) => {
+      if (!hasPermission('manage_mold_logs')) return;
+      const newPart = await addItem<PartMapping>('partMappings', data);
+      setState(prev => ({ ...prev, partMappings: [...prev.partMappings, newPart] }));
+  }, [hasPermission]);
+
+  const updatePartMapping = React.useCallback(async (partId: string, updates: Omit<PartMapping, 'id'>) => {
+      if (!hasPermission('manage_mold_logs')) return;
+      await updateItem('partMappings', partId, updates);
+      setState(prev => ({
+          ...prev,
+          partMappings: prev.partMappings.map(p => p.id === partId ? { id: partId, ...updates } : p)
+      }));
+  }, [hasPermission]);
+
+  const deletePartMapping = React.useCallback(async (partId: string) => {
+      if (!hasPermission('manage_mold_logs')) return;
+      await deleteItem('partMappings', partId);
+      setState(prev => ({
+          ...prev,
+          partMappings: prev.partMappings.filter(p => p.id !== partId)
+      }));
+  }, [hasPermission]);
+
+
   const contextValue = React.useMemo(() => ({
     ...state,
     login,
@@ -2149,6 +2197,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fetchOrsLogs,
     fetchLeadcoreLogs,
     fetchFmjPresLogs,
+    fetchPartMappings,
     fetchAndSetProductionEntries,
     fetchRecentProductionEntries,
     addMalfunction,
@@ -2219,7 +2268,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateFmjPresLog,
     updateFmjPresLogSignature,
     deleteFmjPresLog,
-  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchAndSetProductionEntries, fetchRecentProductionEntries, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog]);
+    addPartMapping,
+    updatePartMapping,
+    deletePartMapping,
+  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchPartMappings, fetchAndSetProductionEntries, fetchRecentProductionEntries, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addPartMapping, updatePartMapping, deletePartMapping]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
