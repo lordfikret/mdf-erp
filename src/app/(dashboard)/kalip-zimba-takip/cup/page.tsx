@@ -19,7 +19,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, PlusCircle, Loader2, Trash2, Printer, Download, Search, Check, Signature, BrainCircuit } from "lucide-react"
+import { MoreHorizontal, PlusCircle, Loader2, Trash2, Printer, Download, Search, Check, Signature, BrainCircuit, Calendar as CalendarIcon } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -62,6 +62,12 @@ import { useToast } from "@/hooks/use-toast"
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as XLSX from "xlsx"
 import { format } from "date-fns"
+import { tr } from 'date-fns/locale'
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Calendar } from "@/components/ui/calendar"
+import { cn } from "@/lib/utils"
+import { type DateRange } from "react-day-picker"
+
 // import { runMoldUsageAnalysis } from "../actions" 
 // import { type MoldAnalysisOutput } from "@/ai/flows/analyze-mold-usage-flow"
 
@@ -485,6 +491,12 @@ export default function CupTakipPage() {
     const [logToPrint, setLogToPrint] = React.useState<MoldLog | null>(null);
     const [isFormPrintDialogOpen, setIsFormPrintDialogOpen] = React.useState(false);
     const [isTablePrintDialogOpen, setIsTablePrintDialogOpen] = React.useState(false);
+    
+    // Date filter state
+    const [date, setDate] = React.useState<DateRange | undefined>({
+      from: new Date(new Date().setDate(new Date().getDate() - 30)),
+      to: new Date(),
+    });
 
     const triggerIndividualPrint = (log: MoldLog) => {
         setLogToPrint(log);
@@ -499,13 +511,26 @@ export default function CupTakipPage() {
     }, [fetchCupLogs, fetchMachines])
     
     const filteredLogs = React.useMemo(() => {
-        return cupLogs.filter(log => 
+        let logs = cupLogs.filter(log => 
             log.machineName.toLowerCase().includes(searchTerm.toLowerCase()) ||
             log.station.toLowerCase().includes(searchTerm.toLowerCase()) ||
             log.partName.toLowerCase().includes(searchTerm.toLowerCase()) ||
             (log.partNumber || '').toLowerCase().includes(searchTerm.toLowerCase())
         );
-    }, [cupLogs, searchTerm]);
+
+        if (date?.from) {
+            const fromDate = new Date(date.from);
+            fromDate.setHours(0, 0, 0, 0);
+            const toDate = date.to ? new Date(date.to) : new Date(date.from);
+            toDate.setHours(23, 59, 59, 999);
+            logs = logs.filter(log => {
+                const logDate = new Date(log.createdAt);
+                return logDate >= fromDate && logDate <= toDate;
+            });
+        }
+        
+        return logs;
+    }, [cupLogs, searchTerm, date]);
 
     const handleOpenDialog = (log: MoldLog | null = null) => {
         setEditingLog(log);
@@ -597,12 +622,51 @@ export default function CupTakipPage() {
             </CardHeader>
             <CardContent>
                 <div className="flex items-center justify-between py-4">
-                    <Input
-                        placeholder="Kayıtlarda ara..."
-                        value={searchTerm}
-                        onChange={(event) => setSearchTerm(event.target.value)}
-                        className="max-w-sm"
-                    />
+                    <div className="flex items-center gap-2">
+                        <Input
+                            placeholder="Kayıtlarda ara..."
+                            value={searchTerm}
+                            onChange={(event) => setSearchTerm(event.target.value)}
+                            className="max-w-sm"
+                        />
+                        <Popover>
+                            <PopoverTrigger asChild>
+                            <Button
+                                id="date"
+                                variant={"outline"}
+                                className={cn(
+                                "w-[260px] justify-start text-left font-normal",
+                                !date && "text-muted-foreground"
+                                )}
+                            >
+                                <CalendarIcon className="mr-2 h-4 w-4" />
+                                {date?.from ? (
+                                date.to ? (
+                                    <>
+                                        {format(date.from, "d MMM, yyyy", { locale: tr })} -{" "}
+                                        {format(date.to, "d MMM, yyyy", { locale: tr })}
+                                    </>
+                                ) : (
+                                    format(date.from, "d MMM, yyyy", { locale: tr })
+                                )
+                                ) : (
+                                <span>Tarih aralığı seçin</span>
+                                )}
+                            </Button>
+                            </PopoverTrigger>
+                            <PopoverContent className="w-auto p-0" align="start">
+                            <Calendar
+                                initialFocus
+                                mode="range"
+                                defaultMonth={date?.from}
+                                selected={date}
+                                onSelect={setDate}
+                                numberOfMonths={2}
+                                locale={tr}
+                            />
+                            </PopoverContent>
+                        </Popover>
+                    </div>
                     <div className="flex gap-2">
                         {canManage && <Button onClick={() => handleOpenDialog()}><PlusCircle className="mr-2 h-4 w-4" /> Yeni Kayıt Oluştur</Button>}
                         <Button onClick={() => {}} variant="outline" disabled={true}>
