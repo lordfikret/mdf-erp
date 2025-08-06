@@ -79,6 +79,7 @@ const allLinks: NavLink[] = [
         { name: "Leadcore Kalıp/Zımba Takip", href: "/kalip-zimba-takip/leadcore"},
         { name: "FMJ Pres Kalıp/Zımba Takip", href: "/kalip-zimba-takip/fmj-pres"},
         { name: "Kovan Pres Kalıp/Zımba Takip", href: "/kalip-zimba-takip/kovan-pres"},
+        { name: "Parça Tanımlama", href: "/kalip-zimba-takip/parca-tanimlama"},
     ]
   },
    {
