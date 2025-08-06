@@ -44,6 +44,13 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion"
+import _ from "lodash"
 
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
@@ -152,12 +159,8 @@ export default function ParcaTanimlamaPage() {
         fetchPartMappings()
     }, [fetchPartMappings])
     
-    const sortedParts = React.useMemo(() => {
-        return [...partMappings].sort((a, b) => {
-            if (a.section < b.section) return -1;
-            if (a.section > b.section) return 1;
-            return a.partName.localeCompare(b.partName);
-        });
+    const groupedParts = React.useMemo(() => {
+        return _.groupBy(partMappings, 'section');
     }, [partMappings]);
     
 
@@ -211,50 +214,58 @@ export default function ParcaTanimlamaPage() {
                 </div>
             </CardHeader>
             <CardContent>
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead className="w-[200px]">Bölüm</TableHead>
-                            <TableHead>Parça Adı</TableHead>
-                            <TableHead>Parça Kodu</TableHead>
-                            {canManage && <TableHead className="text-right">Eylemler</TableHead>}
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {sortedParts.length === 0 ? (
-                             <TableRow>
-                                <TableCell colSpan={4} className="h-24 text-center">
-                                    Henüz parça tanımlanmamış.
-                                </TableCell>
-                            </TableRow>
-                        ) : sortedParts.map((part) => (
-                            <TableRow key={part.id}>
-                                <TableCell className="font-medium">{part.section}</TableCell>
-                                <TableCell>{part.partName}</TableCell>
-                                <TableCell className="font-mono">{part.partNumber}</TableCell>
-                                {canManage && (
-                                    <TableCell className="text-right">
-                                        <DropdownMenu>
-                                        <DropdownMenuTrigger asChild>
-                                            <Button aria-haspopup="true" size="icon" variant="ghost">
-                                            <MoreHorizontal className="h-4 w-4" />
-                                            </Button>
-                                        </DropdownMenuTrigger>
-                                        <DropdownMenuContent align="end">
-                                            <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
-                                            <DropdownMenuItem onSelect={() => handleOpenDialog(part)}>Düzenle</DropdownMenuItem>
-                                            <DropdownMenuItem className="text-destructive focus:text-destructive-foreground" onSelect={() => handleDeleteClick(part.id)}>
-                                                <Trash2 className="mr-2 h-4 w-4" /> Sil
-                                            </DropdownMenuItem>
-                                        </DropdownMenuContent>
-                                        </DropdownMenu>
-                                    </TableCell>
-                                )}
-                            </TableRow>
+                {Object.keys(groupedParts).length === 0 ? (
+                    <div className="h-24 text-center flex items-center justify-center text-muted-foreground">
+                        Henüz parça tanımlanmamış.
+                    </div>
+                ) : (
+                    <Accordion type="multiple" defaultValue={SECTIONS}>
+                        {SECTIONS.map(section => (
+                            groupedParts[section] && (
+                                <AccordionItem value={section} key={section}>
+                                    <AccordionTrigger className="text-lg font-semibold">{section}</AccordionTrigger>
+                                    <AccordionContent>
+                                        <Table>
+                                            <TableHeader>
+                                                <TableRow>
+                                                    <TableHead>Parça Adı</TableHead>
+                                                    <TableHead>Parça Kodu</TableHead>
+                                                    {canManage && <TableHead className="text-right">Eylemler</TableHead>}
+                                                </TableRow>
+                                            </TableHeader>
+                                            <TableBody>
+                                                {groupedParts[section].map((part) => (
+                                                    <TableRow key={part.id}>
+                                                        <TableCell>{part.partName}</TableCell>
+                                                        <TableCell className="font-mono">{part.partNumber}</TableCell>
+                                                        {canManage && (
+                                                            <TableCell className="text-right">
+                                                                <DropdownMenu>
+                                                                <DropdownMenuTrigger asChild>
+                                                                    <Button aria-haspopup="true" size="icon" variant="ghost">
+                                                                    <MoreHorizontal className="h-4 w-4" />
+                                                                    </Button>
+                                                                </DropdownMenuTrigger>
+                                                                <DropdownMenuContent align="end">
+                                                                    <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                                                                    <DropdownMenuItem onSelect={() => handleOpenDialog(part)}>Düzenle</DropdownMenuItem>
+                                                                    <DropdownMenuItem className="text-destructive focus:text-destructive-foreground" onSelect={() => handleDeleteClick(part.id)}>
+                                                                        <Trash2 className="mr-2 h-4 w-4" /> Sil
+                                                                    </DropdownMenuItem>
+                                                                </DropdownMenuContent>
+                                                                </DropdownMenu>
+                                                            </TableCell>
+                                                        )}
+                                                    </TableRow>
+                                                ))}
+                                            </TableBody>
+                                        </Table>
+                                    </AccordionContent>
+                                </AccordionItem>
                             )
-                        )}
-                    </TableBody>
-                </Table>
+                        ))}
+                    </Accordion>
+                )}
             </CardContent>
         </Card>
 
