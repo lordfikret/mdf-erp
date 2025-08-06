@@ -69,6 +69,7 @@ import { cn } from "@/lib/utils"
 import { type DateRange } from "react-day-picker"
 import { runMoldUsageAnalysis } from "../actions"
 import { type MoldAnalysisOutput } from "@/ai/flows/analyze-mold-usage-flow"
+import { partMappings } from "@/lib/mold-parts"
 
 const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, machines: Machine[], onSave: (data: any) => Promise<void>, onCancel: () => void }) => {
     const { toast } = useToast();
@@ -88,6 +89,15 @@ const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, 
     const [removalDate, setRemovalDate] = React.useState(log?.removalDate || '');
     const [removalReason, setRemovalReason] = React.useState(log?.removalReason || "")
     const [totalProductionCount, setTotalProductionCount] = React.useState(String(log?.totalProductionCount || ""))
+
+    React.useEffect(() => {
+        if (partNumber) {
+            const selectedPart = partMappings.find(p => p.partNumber === partNumber);
+            if (selectedPart) {
+                setPartName(selectedPart.partName);
+            }
+        }
+    }, [partNumber]);
 
     const sortedCategories = React.useMemo(() => [...categories].sort((a, b) => a.sortOrder - b.sortOrder), [categories]);
 
@@ -114,7 +124,7 @@ const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, 
         e.preventDefault();
         const requiredFields = isEditing
             ? [station, partName, totalProductionCount]
-            : [machineName, station, partName, installCycle, totalProductionCount];
+            : [machineName, station, partName, partNumber, installCycle, totalProductionCount];
 
         if (requiredFields.some(f => !f)) {
             toast({ title: "Eksik Bilgi", description: "Lütfen zorunlu alanları doldurun.", variant: "destructive" })
@@ -175,12 +185,19 @@ const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, 
                             <Input id="station" value={station} onChange={e => setStation(e.target.value)} placeholder="Örn: İstasyon 1" disabled={isEditing} />
                         </div>
                         <div className="space-y-2">
-                            <Label htmlFor="partName">Parça Adı / Lazer Kodu <span className="text-red-500">*</span></Label>
-                            <Input id="partName" value={partName} onChange={e => setPartName(e.target.value)} placeholder="Örn: 9mm Zımba" disabled={isEditing} />
+                            <Label htmlFor="partNumber">Parça No <span className="text-red-500">*</span></Label>
+                            <Select value={partNumber} onValueChange={setPartNumber} disabled={isEditing}>
+                                <SelectTrigger id="partNumber"><SelectValue placeholder="Parça No Seçin" /></SelectTrigger>
+                                <SelectContent>
+                                    {partMappings.map(part => (
+                                        <SelectItem key={part.partNumber} value={part.partNumber}>{part.partNumber}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                         </div>
                         <div className="space-y-2">
-                            <Label htmlFor="partNumber">Parça No</Label>
-                            <Input id="partNumber" value={partNumber} onChange={e => setPartNumber(e.target.value)} placeholder="Örn: P-12345" />
+                            <Label htmlFor="partName">Parça Adı / Lazer Kodu</Label>
+                            <Input id="partName" value={partName} readOnly disabled placeholder="Parça No seçince otomatik dolar" />
                         </div>
                     </div>
                     <div className="space-y-2">
