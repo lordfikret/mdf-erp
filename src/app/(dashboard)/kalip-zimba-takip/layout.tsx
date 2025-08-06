@@ -18,6 +18,7 @@ export default function KalipZimbaLayout({
     { name: "Leadcore Kalıp/Zımba Takip", href: "/kalip-zimba-takip/leadcore" },
     { name: "FMJ Pres Kalıp/Zımba Takip", href: "/kalip-zimba-takip/fmj-pres" },
     { name: "Kovan Pres Kalıp/Zımba Takip", href: "/kalip-zimba-takip/kovan-pres" },
+    { name: "Parça Tanımlama", href: "/kalip-zimba-takip/parca-tanimlama" },
   ]
 
   const activeTab = tabs.find(tab => pathname.startsWith(tab.href))?.href || tabs[0].href;
@@ -31,7 +32,7 @@ export default function KalipZimbaLayout({
             </p>
         </div>
         <Tabs value={activeTab} className="w-full">
-            <TabsList className="grid w-full grid-cols-5">
+            <TabsList className="grid w-full grid-cols-6">
                  {tabs.map(tab => (
                     <TabsTrigger key={tab.href} value={tab.href} asChild>
                          <Link href={tab.href}>{tab.name}</Link>

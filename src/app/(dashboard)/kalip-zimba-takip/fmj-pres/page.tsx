@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { useStore, type FmjPresLog as MoldLog, type Machine } from "@/lib/store"
+import { useStore, type FmjPresLog as MoldLog, type Machine, type PartMapping } from "@/lib/store"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -67,12 +67,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar"
 import { cn } from "@/lib/utils"
 import { type DateRange } from "react-day-picker"
-import { partMappings } from "@/lib/mold-parts"
 
 // import { runMoldUsageAnalysis } from "../actions" 
 // import { type MoldAnalysisOutput } from "@/ai/flows/analyze-mold-usage-flow"
 
-const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, machines: Machine[], onSave: (data: any) => Promise<void>, onCancel: () => void }) => {
+const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: MoldLog | null, machines: Machine[], partMappings: PartMapping[], onSave: (data: any) => Promise<void>, onCancel: () => void }) => {
     const { toast } = useToast();
     const { categories, hats, departments } = useStore();
     const isEditing = !!log;
@@ -97,8 +96,10 @@ const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, 
             if (selectedPart) {
                 setPartName(selectedPart.partName);
             }
+        } else {
+            setPartName("");
         }
-    }, [partNumber]);
+    }, [partNumber, partMappings]);
 
     const sortedCategories = React.useMemo(() => [...categories].sort((a, b) => a.sortOrder - b.sortOrder), [categories]);
 
@@ -190,7 +191,7 @@ const LogDialog = ({ log, machines, onSave, onCancel }: { log?: MoldLog | null, 
                             <Select value={partNumber} onValueChange={setPartNumber} disabled={isEditing}>
                                 <SelectTrigger id="partNumber"><SelectValue placeholder="Parça No Seçin" /></SelectTrigger>
                                 <SelectContent>
-                                    {partMappings.map(part => (
+                                    {partMappings.filter(p => p.section === 'FMJ Pres').map(part => (
                                         <SelectItem key={part.partNumber} value={part.partNumber}>{part.partNumber}</SelectItem>
                                     ))}
                                 </SelectContent>
@@ -489,8 +490,10 @@ export default function FmjPresTakipPage() {
         updateFmjPresLogSignature,
         deleteFmjPresLog,
         machines,
+        partMappings,
         fetchFmjPresLogs,
         fetchMachines,
+        fetchPartMappings,
         hasPermission,
         dataLoaded 
     } = useStore()
@@ -525,7 +528,8 @@ export default function FmjPresTakipPage() {
     React.useEffect(() => {
         fetchFmjPresLogs()
         fetchMachines()
-    }, [fetchFmjPresLogs, fetchMachines])
+        fetchPartMappings()
+    }, [fetchFmjPresLogs, fetchMachines, fetchPartMappings])
     
     const filteredLogs = React.useMemo(() => {
         let logs = fmjPresLogs.filter(log => 
@@ -813,6 +817,7 @@ export default function FmjPresTakipPage() {
                 key={editingLog?.id || 'new'}
                 log={editingLog}
                 machines={machines}
+                partMappings={partMappings}
                 onSave={handleSaveLog}
                 onCancel={() => setDialogOpen(false)}
             />

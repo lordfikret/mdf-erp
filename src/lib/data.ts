@@ -208,6 +208,13 @@ export type CupShipment = {
   kfConditionalApprovalNotes: string | null;
 };
 
+export type PartMapping = {
+  id: string;
+  section: string; // e.g. 'Kovan Pres', 'Cup', 'Örs'
+  partName: string;
+  partNumber: string;
+};
+
 
 export type BaseMoldLog = {
     id: string;
