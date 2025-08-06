@@ -39,7 +39,7 @@ import {
   deleteItem,
   getUserProfile,
   createUserProfile,
-  setupDefaultRolesIfNeeded,
+  setupInitialDataIfNeeded,
 } from '@/lib/firebase/firestore';
 import { auth, db, storage } from './firebase/config';
 import { collection, doc, writeBatch, query, orderBy, onSnapshot, updateDoc, getDocs, where, limit, getDoc, QueryConstraint, runTransaction, Timestamp, increment, startAt, endAt } from 'firebase/firestore';
@@ -387,7 +387,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setState(prevState => ({ ...prevState, isLoading: true }));
       try {
         if (authUser) {
-          await setupDefaultRolesIfNeeded();
+          await setupInitialDataIfNeeded();
           
           const userProfile = await getUserProfile(authUser.uid);
 
