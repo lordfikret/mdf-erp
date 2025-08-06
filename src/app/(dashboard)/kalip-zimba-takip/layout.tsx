@@ -27,7 +27,7 @@ export default function KalipZimbaLayout({
         <div>
             <h1 className="text-3xl font-bold">Kalıp / Zımba Takip</h1>
             <p className="text-muted-foreground">
-                Üretim hatlarına göre kalıp ve zımbaların yaşam döngüsünü takip edin ve raporlayın.
+                Üretim hatlarına göre kalıp ve zımbaların ömür döngüsünü takip edin ve raporlayın.
             </p>
         </div>
         <Tabs value={activeTab} className="w-full">
