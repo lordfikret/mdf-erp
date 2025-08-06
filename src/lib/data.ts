@@ -212,7 +212,7 @@ export type PartMapping = {
   id: string;
   section: string; // e.g. 'Kovan Pres', 'Cup', 'Örs'
   partName: string;
-  partNumber: string;
+  partPrefix: string;
 };
 
 

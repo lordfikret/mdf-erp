@@ -77,8 +77,9 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
 
     const [machineName, setMachineName] = React.useState(log?.machineName || "")
     const [station, setStation] = React.useState(log?.station || "")
+    const [partId, setPartId] = React.useState("");
     const [partName, setPartName] = React.useState(log?.partName || "")
-    const [partNumber, setPartNumber] = React.useState(log?.partNumber || "")
+    const [partNumberSuffix, setPartNumberSuffix] = React.useState("");
     const [status, setStatus] = React.useState<MoldLog['status'] | undefined>(log?.status)
     const [installCycle, setInstallCycle] = React.useState(String(log?.installCycle || ""))
     const [installDate, setInstallDate] = React.useState(log?.installDate || '');
@@ -90,15 +91,15 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
     const [totalProductionCount, setTotalProductionCount] = React.useState(String(log?.totalProductionCount || ""))
 
     React.useEffect(() => {
-        if (partNumber) {
-            const selectedPart = partMappings.find(p => p.partNumber === partNumber);
+        if (partId) {
+            const selectedPart = partMappings.find(p => p.id === partId);
             if (selectedPart) {
                 setPartName(selectedPart.partName);
             }
         } else {
             setPartName("");
         }
-    }, [partNumber, partMappings]);
+    }, [partId, partMappings]);
 
     const sortedCategories = React.useMemo(() => [...categories].sort((a, b) => a.sortOrder - b.sortOrder), [categories]);
 
@@ -123,12 +124,14 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        const selectedPart = partMappings.find(p => p.id === partId);
+        
         const requiredFields = isEditing
             ? [station, partName, totalProductionCount]
-            : [machineName, station, partName, partNumber, installCycle, totalProductionCount];
+            : [machineName, station, partName, partNumberSuffix, installCycle, totalProductionCount];
 
-        if (requiredFields.some(f => !f)) {
-            toast({ title: "Eksik Bilgi", description: "Lütfen zorunlu alanları doldurun.", variant: "destructive" })
+        if (requiredFields.some(f => !f) || !selectedPart) {
+            toast({ title: "Eksik Bilgi", description: "Lütfen tüm zorunlu alanları doldurun.", variant: "destructive" })
             return;
         }
 
@@ -136,7 +139,7 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
             machineName,
             station,
             partName,
-            partNumber,
+            partNumber: `${selectedPart.partPrefix}${partNumberSuffix}`,
             status,
             installCycle: parseInt(installCycle),
             installDate: installDate || undefined,
@@ -186,19 +189,19 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
                             <Input id="station" value={station} onChange={e => setStation(e.target.value)} placeholder="Örn: İstasyon 1" disabled={isEditing} />
                         </div>
                         <div className="space-y-2">
-                            <Label htmlFor="partNumber">Parça No <span className="text-red-500">*</span></Label>
-                            <Select value={partNumber} onValueChange={setPartNumber} disabled={isEditing}>
-                                <SelectTrigger id="partNumber"><SelectValue placeholder="Parça No Seçin" /></SelectTrigger>
+                            <Label htmlFor="partNameSelect">Parça Adı <span className="text-red-500">*</span></Label>
+                            <Select value={partId} onValueChange={setPartId} disabled={isEditing}>
+                                <SelectTrigger id="partNameSelect"><SelectValue placeholder="Parça Seçin" /></SelectTrigger>
                                 <SelectContent>
                                     {partMappings.filter(p => p.section === 'Kovan Pres').map(part => (
-                                        <SelectItem key={part.partNumber} value={part.partNumber}>{part.partNumber}</SelectItem>
+                                        <SelectItem key={part.id} value={part.id}>{part.partName} ({part.partPrefix})</SelectItem>
                                     ))}
                                 </SelectContent>
                             </Select>
                         </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="partName">Parça Adı / Lazer Kodu</Label>
-                            <Input id="partName" value={partName} readOnly disabled placeholder="Parça No seçince otomatik dolar" />
+                         <div className="space-y-2">
+                            <Label htmlFor="partNumberSuffix">Parça Kodu <span className="text-red-500">*</span></Label>
+                            <Input id="partNumberSuffix" value={partNumberSuffix} onChange={e => setPartNumberSuffix(e.target.value)} placeholder="örn: 001B" disabled={isEditing} />
                         </div>
                     </div>
                     <div className="space-y-2">

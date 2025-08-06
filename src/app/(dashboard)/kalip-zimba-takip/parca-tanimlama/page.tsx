@@ -85,15 +85,19 @@ const PartDialog = ({
 
     const [section, setSection] = React.useState(part?.section || "");
     const [partName, setPartName] = React.useState(part?.partName || "");
-    const [partNumber, setPartNumber] = React.useState(part?.partNumber || "");
+    const [partPrefix, setPartPrefix] = React.useState(part?.partPrefix || "");
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!section || !partName || !partNumber) {
+        if (!section || !partName || !partPrefix) {
             toast({ title: "Eksik Bilgi", description: "Lütfen tüm alanları doldurun.", variant: "destructive" });
             return;
         }
-        await onSave({ section, partName, partNumber });
+        if (partPrefix.length > 4) {
+            toast({ title: "Hatalı Giriş", description: "Parça Ön Eki 4 karakterden uzun olamaz.", variant: "destructive" });
+            return;
+        }
+        await onSave({ section, partName, partPrefix });
         onCancel();
     };
 
@@ -103,7 +107,7 @@ const PartDialog = ({
                 <DialogHeader>
                     <DialogTitle>{isEditing ? 'Parçayı Düzenle' : 'Yeni Parça Tanımla'}</DialogTitle>
                     <DialogDescription>
-                       İlgili bölüm için yeni parça kodu ve adı tanımlayın.
+                       İlgili bölüm için yeni parça adı ve 4 haneli sabit ön eki tanımlayın.
                     </DialogDescription>
                 </DialogHeader>
                 <div className="py-4 space-y-4">
@@ -121,8 +125,8 @@ const PartDialog = ({
                         <Input id="partName" value={partName} onChange={e => setPartName(e.target.value)} placeholder="örn: Kalıp Zımbası" />
                     </div>
                     <div className="space-y-2">
-                        <Label htmlFor="partNumber">Parça Kodu</Label>
-                        <Input id="partNumber" value={partNumber} onChange={e => setPartNumber(e.target.value)} placeholder="örn: 42PCC18" />
+                        <Label htmlFor="partPrefix">Parça Ön Eki (4 Haneli)</Label>
+                        <Input id="partPrefix" value={partPrefix} onChange={e => setPartPrefix(e.target.value.toUpperCase())} placeholder="örn: 42PC" maxLength={4} />
                     </div>
                 </div>
                 <DialogFooter>
@@ -229,7 +233,7 @@ export default function ParcaTanimlamaPage() {
                                             <TableHeader>
                                                 <TableRow>
                                                     <TableHead>Parça Adı</TableHead>
-                                                    <TableHead>Parça Kodu</TableHead>
+                                                    <TableHead>Parça Ön Eki</TableHead>
                                                     {canManage && <TableHead className="text-right">Eylemler</TableHead>}
                                                 </TableRow>
                                             </TableHeader>
@@ -237,7 +241,7 @@ export default function ParcaTanimlamaPage() {
                                                 {groupedParts[section].map((part) => (
                                                     <TableRow key={part.id}>
                                                         <TableCell>{part.partName}</TableCell>
-                                                        <TableCell className="font-mono">{part.partNumber}</TableCell>
+                                                        <TableCell className="font-mono">{part.partPrefix}</TableCell>
                                                         {canManage && (
                                                             <TableCell className="text-right">
                                                                 <DropdownMenu>
