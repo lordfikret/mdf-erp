@@ -89,7 +89,7 @@ export type WorkOrder = {
     target: number; 
     produced: number; 
     scrap: number; 
-    status: "Devam Ediyor" | "Tamamlandı" | "Bekliyor";
+    status: "Devam Ediyor" | "Tamamlandı";
     producedByDepartment?: Record<string, number>;
     scrapByDepartment?: Record<string, number>;
     salvagedByDepartment?: Record<string, number>;
@@ -256,3 +256,20 @@ export type OrsLog = BaseMoldLog;
 export type CupLog = BaseMoldLog;
 export type LeadcoreLog = BaseMoldLog;
 export type FmjPresLog = BaseMoldLog;
+
+export type QuarantineItem = {
+    id: string;
+    entryDate: string; // ISO string
+    quarantineCode: string;
+    workOrderNumber: string;
+    caliber: string;
+    productType: string;
+    marking: string;
+    approxQuantity: number;
+    weightKg: number;
+    reason: string;
+    enteredBy: string; // User's name
+    status: 'active' | 'released';
+    releaseDate?: string; // ISO string
+    releasedBy?: string; // User's name
+};

@@ -21,6 +21,7 @@ import {
   Factory,
   CheckSquare,
   ChevronDown,
+  ShieldX,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton } from "@/components/ui/sidebar";
@@ -88,6 +89,12 @@ const allLinks: NavLink[] = [
     icon: Truck,
     permission: 'view_shipments',
     badge: 'pendingCupShipments',
+  },
+  {
+    name: "Karantina",
+    href: "/karantina",
+    icon: ShieldX,
+    permission: 'view_quarantine',
   },
   {
     name: "Sevkiyatlar",

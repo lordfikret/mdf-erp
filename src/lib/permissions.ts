@@ -23,6 +23,9 @@ export type Permission =
   | 'create_shipments'
   | 'review_shipments'
   | 'manage_shipments'
+  // Quarantine
+  | 'view_quarantine'
+  | 'manage_quarantine'
   // Maintenance
   | 'view_maintenance'
   | 'manage_malfunctions'
@@ -63,6 +66,8 @@ export const allPermissions: PermissionInfo[] = [
   { id: 'create_shipments', label: 'Cup/Örs Sevkiyat Oluştur' },
   { id: 'review_shipments', label: 'Cup/Örs Sevkiyatları Onayla/Reddet' },
   { id: 'manage_shipments', label: 'Genel Sevkiyatları Yönet' },
+  { id: 'view_quarantine', label: 'Karantina Sayfasını Görüntüle'},
+  { id: 'manage_quarantine', label: 'Karantinayı Yönet (Ekle/Çıkar)'},
   { id: 'view_maintenance', label: 'Arıza Yönetimini Görüntüle' },
   { id: 'manage_malfunctions', label: 'Arızaları Yönet' },
   { id: 'view_downtime', label: 'Duruş/Bakım Yönetimini Görüntüle' },
@@ -112,6 +117,8 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'create_shipments', label: 'Cup/Örs Sevkiyat Oluştur' },
             { id: 'review_shipments', label: 'Cup/Örs Sevkiyatları Onayla/Reddet' },
             { id: 'manage_shipments', label: 'Genel Sevkiyatları Yönet' },
+            { id: 'view_quarantine', label: 'Karantina Sayfasını Görüntüle'},
+            { id: 'manage_quarantine', label: 'Karantinayı Yönet (Ekle/Çıkar)'},
         ]
     },
     maintenance: {
