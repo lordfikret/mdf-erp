@@ -73,7 +73,7 @@ export default function OperatorViewPage() {
   const assignedMachines = React.useMemo(() => {
     if (!currentUser) return [];
 
-    const isAdminOrManager = currentUser.role === 'Admin' || currentUser.role === 'CEO' || currentUser.role === 'ÜRETİM DİREKTÖRÜ' || currentUser.role === 'Usta';
+    const isAdminOrManager = currentUser.role === 'Admin' || currentUser.role === 'CEO' || currentUser.role === 'ÜRETİM DİREKTÖRÜ';
     
     if (isAdminOrManager) {
       return machines.sort((a, b) => a.name.localeCompare(b.name));
@@ -142,6 +142,7 @@ export default function OperatorViewPage() {
                                       <TableHead>İş Emri No</TableHead>
                                       <TableHead>Hat</TableHead>
                                       <TableHead>Açıklama</TableHead>
+                                      <TableHead>Markalama</TableHead>
                                   </TableRow>
                               </TableHeader>
                               <TableBody>
@@ -149,11 +150,12 @@ export default function OperatorViewPage() {
                                       <TableRow key={order.id}>
                                           <TableCell className="font-medium">{order.id_custom}</TableCell>
                                           <TableCell>{order.hat}</TableCell>
-                                          <TableCell>{order.description || order.markalama || "Açıklama yok"}</TableCell>
+                                          <TableCell>{order.description || "Açıklama yok"}</TableCell>
+                                          <TableCell>{order.markalama || '—'}</TableCell>
                                       </TableRow>
                                   )) : (
                                       <TableRow>
-                                          <TableCell colSpan={3} className="h-24 text-center">
+                                          <TableCell colSpan={4} className="h-24 text-center">
                                               Aktif iş emri bulunmuyor.
                                           </TableCell>
                                       </TableRow>
