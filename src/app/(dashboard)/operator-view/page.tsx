@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -72,7 +73,7 @@ export default function OperatorViewPage() {
   const assignedMachines = React.useMemo(() => {
     if (!currentUser) return [];
 
-    const isAdminOrManager = currentUser.role === 'Admin' || currentUser.role === 'Yönetici' || currentUser.role === 'CEO' || currentUser.role === 'ÜRETİM DİREKTÖRÜ' || currentUser.role === 'Usta';
+    const isAdminOrManager = currentUser.role === 'Admin' || currentUser.role === 'CEO' || currentUser.role === 'ÜRETİM DİREKTÖRÜ' || currentUser.role === 'Usta';
     
     if (isAdminOrManager) {
       return machines.sort((a, b) => a.name.localeCompare(b.name));
@@ -141,7 +142,6 @@ export default function OperatorViewPage() {
                                       <TableHead>İş Emri No</TableHead>
                                       <TableHead>Hat</TableHead>
                                       <TableHead>Açıklama</TableHead>
-                                      <TableHead>İlerleme</TableHead>
                                   </TableRow>
                               </TableHeader>
                               <TableBody>
@@ -149,20 +149,11 @@ export default function OperatorViewPage() {
                                       <TableRow key={order.id}>
                                           <TableCell className="font-medium">{order.id_custom}</TableCell>
                                           <TableCell>{order.hat}</TableCell>
-                                          <TableCell className="max-w-xs truncate">{order.description || order.markalama || "Açıklama yok"}</TableCell>
-                                          <TableCell>
-                                              <div className="flex flex-col gap-1 w-32">
-                                                  <div className="flex justify-between text-xs">
-                                                      <span className="text-muted-foreground">Üretilen</span>
-                                                      <span>{`${((order.produced / order.target) * 100).toFixed(0)}%`}</span>
-                                                  </div>
-                                                  <Progress value={(order.produced / order.target) * 100} />
-                                              </div>
-                                          </TableCell>
+                                          <TableCell>{order.description || order.markalama || "Açıklama yok"}</TableCell>
                                       </TableRow>
                                   )) : (
                                       <TableRow>
-                                          <TableCell colSpan={4} className="h-24 text-center">
+                                          <TableCell colSpan={3} className="h-24 text-center">
                                               Aktif iş emri bulunmuyor.
                                           </TableCell>
                                       </TableRow>
