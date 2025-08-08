@@ -542,7 +542,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [state.currentUser, state.roles]);
 
   const fetchMachines = React.useCallback(async () => {
-    setState(prev => ({...prev, dataLoaded: { ...prev.dataLoaded, machines: false }}));
+    if (state.dataLoaded.machines) return;
       const loadedMachines = await getItems<Machine>('machines');
       setState(prev => {
           const finalMachines = recalculateMachineStatuses(loadedMachines, prev.malfunctions);
@@ -552,10 +552,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               dataLoaded: { ...prev.dataLoaded, machines: true },
           };
       });
-  }, [state.malfunctions]);
+  }, [state.dataLoaded.machines, state.malfunctions]);
 
   const fetchMalfunctions = React.useCallback(async () => {
-    setState(prev => ({...prev, dataLoaded: { ...prev.dataLoaded, malfunctions: false }}));
+    if (state.dataLoaded.malfunctions) return;
       const loadedMalfunctions = await getItems<Malfunction>('malfunctions');
       setState(prev => {
           const updatedMalfunctions = loadedMalfunctions.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
@@ -567,20 +567,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               dataLoaded: { ...prev.dataLoaded, malfunctions: true },
           };
       });
-  }, [state.machines]);
+  }, [state.dataLoaded.malfunctions, state.machines]);
   
   const fetchDowntimes = React.useCallback(async () => {
-    setState(prev => ({...prev, dataLoaded: { ...prev.dataLoaded, downtimes: false }}));
+    if (state.dataLoaded.downtimes) return;
       const loadedDowntimes = await getItems<Downtime>('downtimes');
       setState(prev => ({
           ...prev,
           downtimes: loadedDowntimes.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime()),
           dataLoaded: { ...prev.dataLoaded, downtimes: true },
       }));
-  }, []);
+  }, [state.dataLoaded.downtimes]);
 
   const fetchWorkOrders = React.useCallback(async (dateRange?: DateRange, recordLimit?: number) => {
-    setState(prev => ({...prev, dataLoaded: { ...prev.dataLoaded, workOrders: false }}));
     let constraints: QueryConstraint[] = [];
 
     if (dateRange?.from) {
@@ -615,17 +614,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const fetchShipments = React.useCallback(async () => {
-    setState(prev => ({...prev, dataLoaded: { ...prev.dataLoaded, shipments: false }}));
+    if (state.dataLoaded.shipments) return;
       const loadedShipments = await getItems<Shipment>('shipments');
       setState(prev => ({
           ...prev,
           shipments: loadedShipments.sort((a, b) => new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime()),
           dataLoaded: { ...prev.dataLoaded, shipments: true },
       }));
-  }, []);
+  }, [state.dataLoaded.shipments]);
 
   const fetchCupShipments = React.useCallback(async () => {
-    setState(prev => ({...prev, dataLoaded: { ...prev.dataLoaded, cupShipments: false }}));
+    if (state.dataLoaded.cupShipments) return;
       const loadedShipments = await getItems<CupShipment>('cupShipments');
       setState(prev => ({
           ...prev,
@@ -633,40 +632,40 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           pendingCupShipmentsCount: calculatePendingCupShipments(loadedShipments),
           dataLoaded: { ...prev.dataLoaded, cupShipments: true },
       }));
-  }, [calculatePendingCupShipments]);
+  }, [state.dataLoaded.cupShipments, calculatePendingCupShipments]);
 
   const fetchUsers = React.useCallback(async () => {
-    setState(prev => ({...prev, dataLoaded: { ...prev.dataLoaded, users: false }}));
+    if (state.dataLoaded.users) return;
       const loadedUsers = await getItems<User>('users');
       setState(prev => ({ ...prev, users: loadedUsers, dataLoaded: { ...prev.dataLoaded, users: true }}));
-  }, []);
+  }, [state.dataLoaded.users]);
   
   const fetchRoles = React.useCallback(async () => {
-    setState(prev => ({...prev, dataLoaded: { ...prev.dataLoaded, roles: false }}));
+    if (state.dataLoaded.roles) return;
       const loadedRoles = await getItems<Role>('roles');
       setState(prev => ({ ...prev, roles: loadedRoles, dataLoaded: { ...prev.dataLoaded, roles: true }}));
-  }, []);
+  }, [state.dataLoaded.roles]);
   
   const fetchDepartments = React.useCallback(async () => {
-    setState(prev => ({...prev, dataLoaded: { ...prev.dataLoaded, departments: false }}));
+    if (state.dataLoaded.departments) return;
       const loaded = await getItems<Department>('departments');
       setState(prev => ({ ...prev, departments: loaded, dataLoaded: { ...prev.dataLoaded, departments: true }}));
-  }, []);
+  }, [state.dataLoaded.departments]);
   
   const fetchHats = React.useCallback(async () => {
-    setState(prev => ({...prev, dataLoaded: { ...prev.dataLoaded, hats: false }}));
+    if (state.dataLoaded.hats) return;
       const loaded = await getItems<Hat>('hats');
       setState(prev => ({ ...prev, hats: loaded.sort((a, b) => a.sortOrder - b.sortOrder), dataLoaded: { ...prev.dataLoaded, hats: true }}));
-  }, []);
+  }, [state.dataLoaded.hats]);
   
   const fetchCategories = React.useCallback(async () => {
-    setState(prev => ({...prev, dataLoaded: { ...prev.dataLoaded, categories: false }}));
+    if (state.dataLoaded.categories) return;
       const loaded = await getItems<Category>('categories');
       setState(prev => ({ ...prev, categories: loaded.sort((a, b) => a.sortOrder - b.sortOrder), dataLoaded: { ...prev.dataLoaded, categories: true }}));
-  }, []);
+  }, [state.dataLoaded.categories]);
   
   const fetchAnnouncements = React.useCallback(async () => {
-    setState(prev => ({...prev, dataLoaded: { ...prev.dataLoaded, announcements: false }}));
+    if (state.dataLoaded.announcements) return;
       const loaded = await getItems<Announcement>('announcements');
       const sorted = loaded.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
       setState(prev => ({
@@ -675,77 +674,77 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           unreadAnnouncementsCount: calculateUnreadAnnouncements(sorted, prev.currentUser),
           dataLoaded: { ...prev.dataLoaded, announcements: true }
       }));
-  }, [calculateUnreadAnnouncements, state.currentUser]);
+  }, [state.dataLoaded.announcements, calculateUnreadAnnouncements, state.currentUser]);
 
   const fetchMoldLogs = React.useCallback(async () => {
-    setState(prev => ({...prev, dataLoaded: { ...prev.dataLoaded, moldLogs: false }}));
+    if (state.dataLoaded.moldLogs) return;
       const loadedLogs = await getItems<MoldLog>('moldLogs');
       setState(prev => ({
           ...prev,
           moldLogs: loadedLogs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
           dataLoaded: { ...prev.dataLoaded, moldLogs: true },
       }));
-  }, []);
+  }, [state.dataLoaded.moldLogs]);
 
   const fetchCupLogs = React.useCallback(async () => {
-    setState(prev => ({...prev, dataLoaded: { ...prev.dataLoaded, cupLogs: false }}));
+    if (state.dataLoaded.cupLogs) return;
       const loadedLogs = await getItems<CupLog>('cupLogs');
       setState(prev => ({
           ...prev,
           cupLogs: loadedLogs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
           dataLoaded: { ...prev.dataLoaded, cupLogs: true },
       }));
-  }, []);
+  }, [state.dataLoaded.cupLogs]);
 
   const fetchOrsLogs = React.useCallback(async () => {
-    setState(prev => ({...prev, dataLoaded: { ...prev.dataLoaded, orsLogs: false }}));
+    if (state.dataLoaded.orsLogs) return;
       const loadedLogs = await getItems<OrsLog>('orsLogs');
       setState(prev => ({
           ...prev,
           orsLogs: loadedLogs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
           dataLoaded: { ...prev.dataLoaded, orsLogs: true },
       }));
-  }, []);
+  }, [state.dataLoaded.orsLogs]);
 
   const fetchLeadcoreLogs = React.useCallback(async () => {
-    setState(prev => ({...prev, dataLoaded: { ...prev.dataLoaded, leadcoreLogs: false }}));
+    if (state.dataLoaded.leadcoreLogs) return;
       const loadedLogs = await getItems<LeadcoreLog>('leadcoreLogs');
       setState(prev => ({
           ...prev,
           leadcoreLogs: loadedLogs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
           dataLoaded: { ...prev.dataLoaded, leadcoreLogs: true },
       }));
-  }, []);
+  }, [state.dataLoaded.leadcoreLogs]);
 
   const fetchFmjPresLogs = React.useCallback(async () => {
-    setState(prev => ({...prev, dataLoaded: { ...prev.dataLoaded, fmjPresLogs: false }}));
+    if (state.dataLoaded.fmjPresLogs) return;
       const loadedLogs = await getItems<FmjPresLog>('fmjPresLogs');
       setState(prev => ({
           ...prev,
           fmjPresLogs: loadedLogs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
           dataLoaded: { ...prev.dataLoaded, fmjPresLogs: true },
       }));
-  }, []);
+  }, [state.dataLoaded.fmjPresLogs]);
   
   const fetchPartMappings = React.useCallback(async () => {
-    setState(prev => ({...prev, dataLoaded: { ...prev.dataLoaded, partMappings: false }}));
+    if (state.dataLoaded.partMappings) return;
       const loadedPartMappings = await getItems<PartMapping>('partMappings');
       setState(prev => ({
           ...prev,
           partMappings: loadedPartMappings,
           dataLoaded: { ...prev.dataLoaded, partMappings: true },
       }));
-  }, []);
+  }, [state.dataLoaded.partMappings]);
 
   const fetchQuarantineItems = React.useCallback(async () => {
-    setState(prev => ({...prev, dataLoaded: { ...prev.dataLoaded, quarantineItems: false }}));
+    if (state.dataLoaded.quarantineItems) return;
       const loadedItems = await getItems<QuarantineItem>('quarantineItems');
       setState(prev => ({
           ...prev,
           quarantineItems: loadedItems,
           dataLoaded: { ...prev.dataLoaded, quarantineItems: true },
       }));
-  }, []);
+  }, [state.dataLoaded.quarantineItems]);
 
 
   const fetchAndSetProductionEntries = React.useCallback(async (filters: {
@@ -2201,8 +2200,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const addQuarantineItem = React.useCallback(async (data: Omit<QuarantineItem, 'id' | 'entryDate' | 'status' | 'enteredBy'>) => {
     const currentUser = state.currentUser;
     if (!currentUser || !hasPermission('manage_quarantine')) return;
+    
+    let finalCode = data.quarantineCode;
+    if (!finalCode) {
+        const today = new Date();
+        const dateStr = format(today, 'yyyy-MM-dd');
+        const q = query(collection(db, 'quarantineItems'), where('entryDate', '>=', `${dateStr}T00:00:00.000Z`), where('entryDate', '<=', `${dateStr}T23:59:59.999Z`));
+        const todaysItems = await getDocs(q);
+        const nextId = todaysItems.size + 1;
+        const year = format(today, 'yy');
+        const month = format(today, 'MM');
+        const day = format(today, 'dd');
+        finalCode = `QA${year}${month}${day}${String(nextId).padStart(2, '0')}`;
+    }
+
     const newItemData = {
         ...data,
+        quarantineCode: finalCode,
         enteredBy: currentUser.name,
         entryDate: new Date().toISOString(),
         status: 'active' as const,

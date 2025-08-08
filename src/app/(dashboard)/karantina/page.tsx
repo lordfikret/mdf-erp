@@ -72,7 +72,6 @@ export default function KarantinaPage() {
 
     // Dialog States
     const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);
-    const [initialQuarantineCode, setInitialQuarantineCode] = React.useState("");
     const [isReleaseDialogOpen, setReleaseDialogOpen] = React.useState(false);
     const [itemToRelease, setItemToRelease] = React.useState<QuarantineItem | null>(null);
 
@@ -82,28 +81,6 @@ export default function KarantinaPage() {
     const activeItems = React.useMemo(() => quarantineItems.filter(item => item.status === 'active').sort((a, b) => new Date(b.entryDate).getTime() - new Date(a.entryDate).getTime()), [quarantineItems]);
     const historyItems = React.useMemo(() => quarantineItems.filter(item => item.status === 'released').sort((a, b) => (b.releaseDate ? new Date(b.releaseDate).getTime() : 0) - (a.releaseDate ? new Date(a.releaseDate).getTime() : 0)), [quarantineItems]);
 
-    const handleOpenCreateDialog = () => {
-        const today = new Date();
-        const todayStr = format(today, 'yyyy-MM-dd');
-        
-        const itemsFromToday = quarantineItems.filter(item => {
-            try {
-                return format(new Date(item.entryDate), 'yyyy-MM-dd') === todayStr;
-            } catch {
-                return false;
-            }
-        });
-
-        const nextId = itemsFromToday.length + 1;
-        const year = format(today, 'yy');
-        const month = format(today, 'MM');
-        const day = format(today, 'dd');
-        
-        const generatedCode = `QA${year}${month}${day}${String(nextId).padStart(2, '0')}`;
-        
-        setInitialQuarantineCode(generatedCode);
-        setCreateDialogOpen(true);
-    };
 
     const handleReleaseClick = (item: QuarantineItem) => {
         setItemToRelease(item);
@@ -152,7 +129,7 @@ export default function KarantinaPage() {
                             <CardTitle>Aktif Karantina Listesi</CardTitle>
                             <CardDescription>Şu anda karantinada bulunan ürünler.</CardDescription>
                         </div>
-                        {canManage && <Button onClick={handleOpenCreateDialog}><PlusCircle className="mr-2 h-4 w-4" /> Karantinaya Ürün Ekle</Button>}
+                        {canManage && <Button onClick={() => setCreateDialogOpen(true)}><PlusCircle className="mr-2 h-4 w-4" /> Karantinaya Ürün Ekle</Button>}
                     </div>
                 </CardHeader>
                 <CardContent>
@@ -254,10 +231,8 @@ export default function KarantinaPage() {
         </Tabs>
         
         <CreateItemDialog
-            key={initialQuarantineCode}
             isOpen={isCreateDialogOpen}
             onOpenChange={setCreateDialogOpen}
-            initialCode={initialQuarantineCode}
             onSave={async (data) => {
                 try {
                     await addQuarantineItem(data);
@@ -288,10 +263,10 @@ export default function KarantinaPage() {
 }
 
 
-const CreateItemDialog = ({ isOpen, onOpenChange, onSave, initialCode }: { isOpen: boolean, onOpenChange: (open: boolean) => void, onSave: (data: any) => Promise<void>, initialCode: string }) => {
+const CreateItemDialog = ({ isOpen, onOpenChange, onSave }: { isOpen: boolean, onOpenChange: (open: boolean) => void, onSave: (data: any) => Promise<void> }) => {
     
     const [formData, setFormData] = React.useState({
-        quarantineCode: initialCode,
+        quarantineCode: "",
         workOrderNumber: "",
         caliber: "",
         productType: "",
@@ -300,10 +275,6 @@ const CreateItemDialog = ({ isOpen, onOpenChange, onSave, initialCode }: { isOpe
         weightKg: "",
         reason: "",
     });
-
-    React.useEffect(() => {
-        setFormData(prev => ({...prev, quarantineCode: initialCode}));
-    }, [initialCode]);
 
     const handleChange = (field: keyof typeof formData, value: string) => {
         setFormData(prev => ({...prev, [field]: value}));
