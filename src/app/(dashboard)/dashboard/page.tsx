@@ -70,10 +70,11 @@ export default function DashboardPage() {
         acc[order.status] = (acc[order.status] || 0) + 1;
         return acc;
     }, {} as Record<WorkOrder['status'], number>);
+    
+    const activeWorkOrderCount = workOrderStatusCounts['Devam Ediyor'] || 0;
 
     const workOrderStatusData = [
         { name: 'Devam Ediyor', count: workOrderStatusCounts['Devam Ediyor'] || 0, fill: CHART_COLORS[2] },
-        { name: 'Bekliyor', count: workOrderStatusCounts['Bekliyor'] || 0, fill: CHART_COLORS[3] },
         { name: 'Tamamlandı', count: workOrderStatusCounts['Tamamlandı'] || 0, fill: CHART_COLORS[4] },
     ];
 
@@ -111,6 +112,7 @@ export default function DashboardPage() {
         activeMachines,
         downMachines,
         failureRate,
+        activeWorkOrderCount,
         machineStatusData,
         workOrderStatusData,
         recentOpenMalfunctions,
@@ -169,12 +171,12 @@ export default function DashboardPage() {
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Arıza Oranı</CardTitle>
-            <AlertTriangle className="h-4 w-4 text-orange-500" />
+            <CardTitle className="text-sm font-medium">Devam Eden İş Emirleri</CardTitle>
+            <Workflow className="h-4 w-4 text-orange-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">%{dashboardStats.failureRate.toFixed(1)}</div>
-            <Progress value={dashboardStats.failureRate} className="h-2 mt-2" indicatorClassName="bg-orange-500" />
+            <div className="text-2xl font-bold">{dashboardStats.activeWorkOrderCount}</div>
+            <p className="text-xs text-muted-foreground">Aktif olarak devam eden iş emri sayısı</p>
           </CardContent>
         </Card>
       </div>
