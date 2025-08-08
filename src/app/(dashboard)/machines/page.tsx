@@ -329,8 +329,7 @@ export default function MachinesPage() {
     return store.hats.filter(h => h.category === newDepartmentCategoryForNewDept).sort((a,b) => a.name.localeCompare(b.name));
   }, [store.hats, newDepartmentCategoryForNewDept]);
 
-  const handleSaveNewMachine = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveNewMachine = () => {
     if (!newMachineName || !newMachineDepartment || newMachineMetricDefs.length === 0) {
         toast({ title: "Hata", description: "Lütfen makine adı, bölüm ve en az bir metrik tanımı girin.", variant: "destructive" });
         return;
@@ -882,7 +881,6 @@ export default function MachinesPage() {
           </DialogContent>
       </Dialog>
       <Dialog open={isAddMachineDialogOpen} onOpenChange={setAddMachineDialogOpen}>
-        <form onSubmit={handleSaveNewMachine}>
           <DialogContent className="sm:max-w-xl">
               <DialogHeader>
                   <DialogTitle>Yeni Makine Ekle</DialogTitle>
@@ -965,10 +963,9 @@ export default function MachinesPage() {
                   <MetricDefinitionsEditor definitions={newMachineMetricDefs} setDefinitions={setNewMachineMetricDefs} />
               </div>
               <DialogFooter>
-                  <Button type="submit">Kaydet</Button>
+                  <Button type="button" onClick={handleSaveNewMachine}>Kaydet</Button>
               </DialogFooter>
           </DialogContent>
-        </form>
       </Dialog>
       <Dialog open={isEditMachineDialogOpen} onOpenChange={setEditMachineDialogOpen}>
         <DialogContent className="sm:max-w-xl">
