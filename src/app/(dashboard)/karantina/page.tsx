@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -50,6 +51,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { format } from "date-fns"
 
 export default function KarantinaPage() {
     const { 
@@ -59,6 +61,7 @@ export default function KarantinaPage() {
         releaseQuarantineItem,
         deleteQuarantineItem,
         hasPermission,
+        currentUser,
         dataLoaded 
     } = useStore()
     const { toast } = useToast()
@@ -69,13 +72,38 @@ export default function KarantinaPage() {
 
     // Dialog States
     const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);
+    const [initialQuarantineCode, setInitialQuarantineCode] = React.useState("");
     const [isReleaseDialogOpen, setReleaseDialogOpen] = React.useState(false);
     const [itemToRelease, setItemToRelease] = React.useState<QuarantineItem | null>(null);
 
     const canManage = hasPermission('manage_quarantine');
+    const canManageQuarantineFully = currentUser?.role === 'Admin' || currentUser?.role === 'CEO' || currentUser?.role === 'ÜRETİM DİREKTÖRÜ';
 
     const activeItems = React.useMemo(() => quarantineItems.filter(item => item.status === 'active').sort((a, b) => new Date(b.entryDate).getTime() - new Date(a.entryDate).getTime()), [quarantineItems]);
-    const historyItems = React.useMemo(() => quarantineItems.filter(item => item.status === 'released').sort((a, b) => new Date(b.releaseDate!).getTime() - new Date(a.releaseDate!).getTime()), [quarantineItems]);
+    const historyItems = React.useMemo(() => quarantineItems.filter(item => item.status === 'released').sort((a, b) => (b.releaseDate ? new Date(b.releaseDate).getTime() : 0) - (a.releaseDate ? new Date(a.releaseDate).getTime() : 0)), [quarantineItems]);
+
+    const handleOpenCreateDialog = () => {
+        const today = new Date();
+        const todayStr = format(today, 'yyyy-MM-dd');
+        
+        const itemsFromToday = quarantineItems.filter(item => {
+            try {
+                return format(new Date(item.entryDate), 'yyyy-MM-dd') === todayStr;
+            } catch {
+                return false;
+            }
+        });
+
+        const nextId = itemsFromToday.length + 1;
+        const year = format(today, 'yy');
+        const month = format(today, 'MM');
+        const day = format(today, 'dd');
+        
+        const generatedCode = `QA${year}${month}${day}${String(nextId).padStart(2, '0')}`;
+        
+        setInitialQuarantineCode(generatedCode);
+        setCreateDialogOpen(true);
+    };
 
     const handleReleaseClick = (item: QuarantineItem) => {
         setItemToRelease(item);
@@ -124,7 +152,7 @@ export default function KarantinaPage() {
                             <CardTitle>Aktif Karantina Listesi</CardTitle>
                             <CardDescription>Şu anda karantinada bulunan ürünler.</CardDescription>
                         </div>
-                        {canManage && <Button onClick={() => setCreateDialogOpen(true)}><PlusCircle className="mr-2 h-4 w-4" /> Karantinaya Ürün Ekle</Button>}
+                        {canManage && <Button onClick={handleOpenCreateDialog}><PlusCircle className="mr-2 h-4 w-4" /> Karantinaya Ürün Ekle</Button>}
                     </div>
                 </CardHeader>
                 <CardContent>
@@ -141,11 +169,11 @@ export default function KarantinaPage() {
                                 <TableHead>Ağırlık (KG)</TableHead>
                                 <TableHead>Sebep</TableHead>
                                 <TableHead>Ekleyen</TableHead>
-                                {canManage && <TableHead className="text-right">Eylemler</TableHead>}
+                                {canManageQuarantineFully && <TableHead className="text-right">Eylemler</TableHead>}
                             </TableRow>
                         </TableHeader>
                         <TableBody>
-                            {activeItems.map((item, index) => (
+                            {activeItems.map((item) => (
                                 <TableRow key={item.id}>
                                     <TableCell>{new Date(item.entryDate).toLocaleDateString('tr-TR')}</TableCell>
                                     <TableCell className="font-mono">{item.quarantineCode}</TableCell>
@@ -157,7 +185,7 @@ export default function KarantinaPage() {
                                     <TableCell>{item.weightKg.toLocaleString('tr-TR')}</TableCell>
                                     <TableCell className="max-w-xs truncate">{item.reason}</TableCell>
                                     <TableCell>{item.enteredBy}</TableCell>
-                                    {canManage && (
+                                    {canManageQuarantineFully && (
                                         <TableCell className="text-right">
                                             <Button size="sm" onClick={() => handleReleaseClick(item)}>
                                                 <ShieldCheck className="mr-2 h-4 w-4" />
@@ -192,11 +220,11 @@ export default function KarantinaPage() {
                                 <TableHead>Ağırlık (KG)</TableHead>
                                 <TableHead>Sebep</TableHead>
                                 <TableHead>Çıkaran</TableHead>
-                                {canManage && <TableHead className="text-right">Eylemler</TableHead>}
+                                {canManageQuarantineFully && <TableHead className="text-right">Eylemler</TableHead>}
                             </TableRow>
                         </TableHeader>
                         <TableBody>
-                            {historyItems.map((item, index) => (
+                            {historyItems.map((item) => (
                                 <TableRow key={item.id}>
                                     <TableCell>{new Date(item.entryDate).toLocaleDateString('tr-TR')}</TableCell>
                                     <TableCell>{item.releaseDate ? new Date(item.releaseDate).toLocaleDateString('tr-TR') : '—'}</TableCell>
@@ -208,7 +236,7 @@ export default function KarantinaPage() {
                                     <TableCell>{item.weightKg.toLocaleString('tr-TR')}</TableCell>
                                     <TableCell className="max-w-xs truncate">{item.reason}</TableCell>
                                     <TableCell>{item.releasedBy}</TableCell>
-                                    {canManage && (
+                                    {canManageQuarantineFully && (
                                         <TableCell className="text-right">
                                             <Button variant="destructive" size="icon" onClick={() => deleteQuarantineItem(item.id)}>
                                                 <Trash2 className="h-4 w-4"/>
@@ -226,8 +254,10 @@ export default function KarantinaPage() {
         </Tabs>
         
         <CreateItemDialog
+            key={initialQuarantineCode}
             isOpen={isCreateDialogOpen}
             onOpenChange={setCreateDialogOpen}
+            initialCode={initialQuarantineCode}
             onSave={async (data) => {
                 try {
                     await addQuarantineItem(data);
@@ -258,10 +288,10 @@ export default function KarantinaPage() {
 }
 
 
-const CreateItemDialog = ({ isOpen, onOpenChange, onSave }: { isOpen: boolean, onOpenChange: (open: boolean) => void, onSave: (data: any) => Promise<void> }) => {
+const CreateItemDialog = ({ isOpen, onOpenChange, onSave, initialCode }: { isOpen: boolean, onOpenChange: (open: boolean) => void, onSave: (data: any) => Promise<void>, initialCode: string }) => {
     
     const [formData, setFormData] = React.useState({
-        quarantineCode: "",
+        quarantineCode: initialCode,
         workOrderNumber: "",
         caliber: "",
         productType: "",
@@ -270,6 +300,10 @@ const CreateItemDialog = ({ isOpen, onOpenChange, onSave }: { isOpen: boolean, o
         weightKg: "",
         reason: "",
     });
+
+    React.useEffect(() => {
+        setFormData(prev => ({...prev, quarantineCode: initialCode}));
+    }, [initialCode]);
 
     const handleChange = (field: keyof typeof formData, value: string) => {
         setFormData(prev => ({...prev, [field]: value}));
@@ -308,7 +342,7 @@ const CreateItemDialog = ({ isOpen, onOpenChange, onSave }: { isOpen: boolean, o
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 py-4">
                     <div className="space-y-2">
                         <Label htmlFor="quarantineCode">Karantina Kodu</Label>
-                        <Input id="quarantineCode" value={formData.quarantineCode} onChange={e => handleChange('quarantineCode', e.target.value)} />
+                        <Input id="quarantineCode" value={formData.quarantineCode} onChange={e => handleChange('quarantineCode', e.target.value)} placeholder="Otomatik kod için boş bırakın"/>
                     </div>
                     <div className="space-y-2">
                         <Label htmlFor="workOrderNumber">İş Emri No</Label>
