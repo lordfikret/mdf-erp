@@ -63,16 +63,16 @@ export default function KarantinaPage() {
     } = useStore()
     const { toast } = useToast()
 
+    React.useEffect(() => {
+        fetchQuarantineItems();
+    }, [fetchQuarantineItems]);
+
     // Dialog States
     const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);
     const [isReleaseDialogOpen, setReleaseDialogOpen] = React.useState(false);
     const [itemToRelease, setItemToRelease] = React.useState<QuarantineItem | null>(null);
 
     const canManage = hasPermission('manage_quarantine');
-
-    React.useEffect(() => {
-        fetchQuarantineItems()
-    }, [fetchQuarantineItems])
 
     const activeItems = React.useMemo(() => quarantineItems.filter(item => item.status === 'active').sort((a, b) => new Date(b.entryDate).getTime() - new Date(a.entryDate).getTime()), [quarantineItems]);
     const historyItems = React.useMemo(() => quarantineItems.filter(item => item.status === 'released').sort((a, b) => new Date(b.releaseDate!).getTime() - new Date(a.releaseDate!).getTime()), [quarantineItems]);
@@ -283,6 +283,18 @@ const CreateItemDialog = ({ isOpen, onOpenChange, onSave }: { isOpen: boolean, o
         };
         onSave(dataToSave);
     }
+    
+    const QuickButton = ({ value, field }: { value: string; field: keyof typeof formData }) => (
+        <Button
+            type="button"
+            size="sm"
+            variant={formData[field] === value ? "default" : "outline"}
+            onClick={() => handleChange(field, value)}
+            className="text-xs h-7"
+        >
+            {value}
+        </Button>
+    );
 
     return (
         <Dialog open={isOpen} onOpenChange={onOpenChange}>
@@ -293,7 +305,7 @@ const CreateItemDialog = ({ isOpen, onOpenChange, onSave }: { isOpen: boolean, o
                         Karantinaya alınacak ürünün bilgilerini girin.
                     </DialogDescription>
                 </DialogHeader>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 py-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 py-4">
                     <div className="space-y-2">
                         <Label htmlFor="quarantineCode">Karantina Kodu</Label>
                         <Input id="quarantineCode" value={formData.quarantineCode} onChange={e => handleChange('quarantineCode', e.target.value)} />
@@ -302,18 +314,6 @@ const CreateItemDialog = ({ isOpen, onOpenChange, onSave }: { isOpen: boolean, o
                         <Label htmlFor="workOrderNumber">İş Emri No</Label>
                         <Input id="workOrderNumber" value={formData.workOrderNumber} onChange={e => handleChange('workOrderNumber', e.target.value)} />
                     </div>
-                    <div className="space-y-2">
-                        <Label htmlFor="caliber">Kalibre</Label>
-                        <Input id="caliber" value={formData.caliber} onChange={e => handleChange('caliber', e.target.value)} />
-                    </div>
-                     <div className="space-y-2">
-                        <Label htmlFor="productType">Ürün Türü</Label>
-                        <Input id="productType" value={formData.productType} onChange={e => handleChange('productType', e.target.value)} />
-                    </div>
-                     <div className="space-y-2">
-                        <Label htmlFor="marking">Markalama/Grain</Label>
-                        <Input id="marking" value={formData.marking} onChange={e => handleChange('marking', e.target.value)} />
-                    </div>
                      <div className="space-y-2">
                         <Label htmlFor="approxQuantity">Yaklaşık Adet</Label>
                         <Input id="approxQuantity" type="number" value={formData.approxQuantity} onChange={e => handleChange('approxQuantity', e.target.value)} />
@@ -321,6 +321,31 @@ const CreateItemDialog = ({ isOpen, onOpenChange, onSave }: { isOpen: boolean, o
                      <div className="space-y-2">
                         <Label htmlFor="weightKg">Ağırlık (KG)</Label>
                         <Input id="weightKg" value={formData.weightKg} onChange={e => handleChange('weightKg', e.target.value)} />
+                    </div>
+                     <div className="space-y-2 col-span-1 md:col-span-2">
+                        <Label htmlFor="caliber">Kalibre</Label>
+                        <Input id="caliber" value={formData.caliber} onChange={e => handleChange('caliber', e.target.value)} placeholder="Diğeri giriniz..."/>
+                         <div className="flex gap-2 pt-1">
+                            <QuickButton value="9x19mm" field="caliber" />
+                            <QuickButton value="5.56x45mm" field="caliber" />
+                            <QuickButton value="9x18mm" field="caliber" />
+                        </div>
+                    </div>
+                    <div className="space-y-2 col-span-1 md:col-span-2 lg:col-span-3">
+                        <Label htmlFor="productType">Ürün Türü</Label>
+                        <Input id="productType" value={formData.productType} onChange={e => handleChange('productType', e.target.value)} placeholder="Diğeri giriniz..."/>
+                        <div className="flex gap-2 pt-1">
+                            <QuickButton value="Fişek" field="productType" />
+                            <QuickButton value="Kapsüllü Kovan" field="productType" />
+                        </div>
+                    </div>
+                     <div className="space-y-2 col-span-1 md:col-span-2 lg:col-span-3">
+                        <Label htmlFor="marking">Markalama/Grain</Label>
+                        <Input id="marking" value={formData.marking} onChange={e => handleChange('marking', e.target.value)} placeholder="Diğeri giriniz..."/>
+                        <div className="flex gap-2 pt-1">
+                            <QuickButton value="Ammo" field="marking" />
+                            <QuickButton value="Venom" field="marking" />
+                        </div>
                     </div>
                      <div className="space-y-2 col-span-1 md:col-span-2 lg:col-span-3">
                         <Label htmlFor="reason">Karantinaya Alınma Sebebi</Label>
