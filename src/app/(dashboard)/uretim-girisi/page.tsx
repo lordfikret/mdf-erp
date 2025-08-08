@@ -430,7 +430,7 @@ export default function UretimGirisiPage() {
                                         variant={selectedWorkOrder === order.id ? "default" : "outline"}
                                         onClick={() => setSelectedWorkOrder(order.id)}
                                     >
-                                        {order.id_custom}
+                                        {order.id_custom} {order.markalama ? `(${order.markalama})` : ''}
                                     </Button>
                                 ))}
                                 {activeWorkOrdersForHat.length === 0 && <p className="text-sm text-muted-foreground p-2">Bu hatta aktif iş emri bulunmuyor.</p>}
