@@ -70,7 +70,16 @@ export default function OperatorViewPage() {
   }, [workOrders]);
   
   const assignedMachines = React.useMemo(() => {
-    if (!currentUser?.assignedMachines) return [];
+    if (!currentUser) return [];
+
+    const isAdminOrManager = currentUser.role === 'Admin' || currentUser.role === 'Yönetici' || currentUser.role === 'CEO' || currentUser.role === 'ÜRETİM DİREKTÖRÜ' || currentUser.role === 'Usta';
+    
+    if (isAdminOrManager) {
+      return machines.sort((a, b) => a.name.localeCompare(b.name));
+    }
+    
+    if (!currentUser.assignedMachines) return [];
+    
     return machines.filter(m => currentUser.assignedMachines.includes(m.name));
   }, [currentUser, machines]);
 
