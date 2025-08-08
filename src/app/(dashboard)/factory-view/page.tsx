@@ -109,25 +109,16 @@ const MachineDetailDialog = ({ machine, users, lastEntry, open, onOpenChange }: 
   );
 };
 
-
-const ForkliftPath = ({ children, className }: { children: React.ReactNode, className?: string }) => {
-  return (
-    <div className={cn("relative p-8", className)}>
-      <div className="absolute inset-0 z-0 pointer-events-none">
-        <div className="absolute inset-0 bg-gray-700 rounded-lg shadow-inner"></div>
-        {/* Vertical Lines */}
-        <div className="absolute inset-y-0 left-2 w-1.5 bg-[repeating-linear-gradient(to_bottom,theme(colors.yellow.400)_0,theme(colors.yellow.400)_15px,transparent_15px,transparent_30px)]"></div>
-        <div className="absolute inset-y-0 right-2 w-1.5 bg-[repeating-linear-gradient(to_bottom,theme(colors.yellow.400)_0,theme(colors.yellow.400)_15px,transparent_15px,transparent_30px)]"></div>
-        {/* Horizontal Lines */}
-        <div className="absolute inset-x-2 top-2 h-1.5 bg-[repeating-linear-gradient(to_right,theme(colors.yellow.400)_0,theme(colors.yellow.400)_15px,transparent_15px,transparent_30px)]"></div>
-        <div className="absolute inset-x-2 bottom-2 h-1.5 bg-[repeating-linear-gradient(to_right,theme(colors.yellow.400)_0,theme(colors.yellow.400)_15px,transparent_15px,transparent_30px)]"></div>
-      </div>
-       <Image src="https://clark.com.tr/images/forklift.png" alt="Forklift" width={96} height={96} className="absolute top-1/2 -translate-y-1/2 w-24 h-auto z-20 animate-forklift-horizontal" />
-      <div className="relative z-10">
-        {children}
-      </div>
-    </div>
-  );
+const ForkliftSeparator = () => {
+    return (
+        <div className="h-16 relative bg-gray-700">
+            {/* Horizontal Lines */}
+            <div className="absolute inset-x-2 top-2 h-1.5 bg-[repeating-linear-gradient(to_right,theme(colors.yellow.400)_0,theme(colors.yellow.400)_15px,transparent_15px,transparent_30px)]"></div>
+            <div className="absolute inset-x-2 bottom-2 h-1.5 bg-[repeating-linear-gradient(to_right,theme(colors.yellow.400)_0,theme(colors.yellow.400)_15px,transparent_15px,transparent_30px)]"></div>
+            {/* Forklift */}
+            <Image src="https://clark.com.tr/images/forklift.png" alt="Forklift" width={96} height={96} className="absolute top-1/2 -translate-y-1/2 w-24 h-auto z-20 animate-forklift-horizontal" />
+        </div>
+    );
 };
 
 
@@ -264,8 +255,7 @@ export default function FactoryViewPage() {
                 <h2 className="text-xl font-bold tracking-tight">{category.name}</h2>
                 <ResponsiblePerson userId={category.responsibleUserId} label="Üretim Direktörü" />
              </div>
-              <ForkliftPath>
-                <div className="space-y-4">
+              <div className="space-y-4">
                   {category.hats.map((hat, hatIndex) => (
                     <React.Fragment key={hat.id}>
                       <Card className="bg-card flex-shrink-0 overflow-hidden">
@@ -327,20 +317,13 @@ export default function FactoryViewPage() {
                           )}
                           </CardContent>
                       </Card>
-                      {hatIndex < category.hats.length - 1 && (
-                          <div className="h-16 relative bg-gray-700">
-                              {/* Horizontal Lines */}
-                              <div className="absolute inset-x-2 top-2 h-1.5 bg-[repeating-linear-gradient(to_right,theme(colors.yellow.400)_0,theme(colors.yellow.400)_15px,transparent_15px,transparent_30px)]"></div>
-                              <div className="absolute inset-x-2 bottom-2 h-1.5 bg-[repeating-linear-gradient(to_right,theme(colors.yellow.400)_0,theme(colors.yellow.400)_15px,transparent_15px,transparent_30px)]"></div>
-                          </div>
-                      )}
+                      {hatIndex < category.hats.length - 1 && <ForkliftSeparator />}
                     </React.Fragment>
                   ))}
                   {category.hats.length === 0 && (
                       <p className="text-sm text-muted-foreground text-center py-4">Bu kategoride hat bulunmuyor.</p>
                   )}
                 </div>
-              </ForkliftPath>
           </Card>
         )) : (
             <div className="flex flex-col items-center justify-center rounded-lg border border-dashed p-12 text-center bg-card/80">
