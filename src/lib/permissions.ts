@@ -2,6 +2,7 @@
 export type Permission =
   // Dashboard
   | 'view_dashboard'
+  | 'view_operator_screen'
   // Machines & Hierarchy
   | 'view_factory_view'
   | 'view_machines'
@@ -52,6 +53,7 @@ type PermissionInfo = {
 
 export const allPermissions: PermissionInfo[] = [
   { id: 'view_dashboard', label: 'Gösterge Panelini Görüntüle' },
+  { id: 'view_operator_screen', label: 'Operatör Ekranını Görüntüle' },
   { id: 'view_factory_view', label: 'Fabrika Görünümünü Görüntüle' },
   { id: 'view_machines', label: 'Makineleri Görüntüle' },
   { id: 'manage_hierarchy', label: 'Hiyerarşiyi (Kategori/Hat/Bölüm) Yönet' },
@@ -87,6 +89,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         label: "Genel",
         permissions: [
             { id: 'view_dashboard', label: 'Gösterge Paneli' },
+            { id: 'view_operator_screen', label: 'Operatör Ekranı' },
             { id: 'view_settings', label: 'Kişisel Ayarlar' },
         ]
     },

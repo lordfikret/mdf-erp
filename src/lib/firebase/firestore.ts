@@ -80,6 +80,7 @@ export async function setupInitialDataIfNeeded() {
     // 1. Setup Roles
     const managerPermissions = {
         view_dashboard: true,
+        view_operator_screen: true,
         view_factory_view: true,
         view_machines: true,
         manage_hierarchy: true,
@@ -93,6 +94,8 @@ export async function setupInitialDataIfNeeded() {
         view_shipments: true,
         create_shipments: true,
         review_shipments: true,
+        view_quarantine: true,
+        manage_quarantine: true,
         view_maintenance: true,
         manage_malfunctions: true,
         view_downtime: true,
@@ -118,7 +121,7 @@ export async function setupInitialDataIfNeeded() {
       {
         id: 'Usta',
         permissions: {
-          view_dashboard: true, view_factory_view: true, view_machines: true, view_work_orders: true, manage_work_orders: true,
+          view_dashboard: true, view_operator_screen: true, view_factory_view: true, view_machines: true, view_work_orders: true, manage_work_orders: true,
           enter_direct_production: true, manage_production_entries: true, view_mold_logs: true, manage_mold_logs: true,
           view_maintenance: true, manage_malfunctions: true, view_downtime: true, manage_downtime: true,
           view_detailed_reports: true, view_announcements: true, view_settings: true,
@@ -127,14 +130,24 @@ export async function setupInitialDataIfNeeded() {
       {
         id: 'Operatör',
         permissions: {
-          view_dashboard: true, view_factory_view: true, view_machines: true, view_work_orders: true,
+          view_dashboard: true, view_operator_screen: true, view_factory_view: true, view_machines: true, view_work_orders: true,
           enter_direct_production: true, view_mold_logs: true, manage_mold_logs: true, view_maintenance: true,
           manage_malfunctions: true, view_downtime: true, manage_downtime: true, view_announcements: true, view_settings: true,
         }
       },
       {
         id: 'Kalite Kontrol Teknisyeni',
-        permissions: { view_dashboard: true, view_shipments: true, review_shipments: true, view_announcements: true, view_settings: true, }
+        permissions: { 
+            view_dashboard: true,
+            view_operator_screen: true, 
+            view_shipments: true, 
+            create_shipments: true,
+            review_shipments: true, 
+            view_quarantine: true,
+            manage_quarantine: true,
+            view_announcements: true, 
+            view_settings: true,
+        }
       }
     ];
 

@@ -22,6 +22,7 @@ import {
   CheckSquare,
   ChevronDown,
   ShieldX,
+  PersonStanding,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton } from "@/components/ui/sidebar";
@@ -44,6 +45,12 @@ const allLinks: NavLink[] = [
     href: "/dashboard",
     icon: LayoutDashboard,
     permission: 'view_dashboard',
+  },
+  {
+    name: "Operatör Ekranı",
+    href: "/operator-view",
+    icon: PersonStanding,
+    permission: 'view_operator_screen',
   },
   {
     name: "Fabrika Görünümü",
