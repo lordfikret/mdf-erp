@@ -2,8 +2,8 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { useStore, type WorkOrder } from "@/lib/store"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { useStore, type WorkOrder, type Machine } from "@/lib/store"
+import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
@@ -22,28 +22,71 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
-import { AlertTriangle, Wrench, ClipboardPlus, ArrowRight, HardHat, Info } from "lucide-react"
+import { AlertTriangle, Wrench, ClipboardPlus, HardHat } from "lucide-react"
 import { Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Textarea } from "@/components/ui/textarea"
+import { useToast } from "@/hooks/use-toast"
 
 export default function OperatorViewPage() {
   const { 
     workOrders,
+    machines,
     currentUser,
     dataLoaded, 
     fetchWorkOrders,
+    fetchMachines,
+    addMalfunction,
+    addDowntime,
   } = useStore();
+  const { toast } = useToast();
 
+  const [isMalfunctionDialogOpen, setMalfunctionDialogOpen] = React.useState(false);
+  const [isDowntimeDialogOpen, setDowntimeDialogOpen] = React.useState(false);
+  
   React.useEffect(() => {
     fetchWorkOrders();
-  }, [fetchWorkOrders]);
+    fetchMachines();
+  }, [fetchWorkOrders, fetchMachines]);
 
   const activeWorkOrders = React.useMemo(() => {
     return workOrders.filter(wo => wo.status === 'Devam Ediyor');
   }, [workOrders]);
+  
+  const assignedMachines = React.useMemo(() => {
+    if (!currentUser?.assignedMachines) return [];
+    return machines.filter(m => currentUser.assignedMachines.includes(m.name));
+  }, [currentUser, machines]);
 
+  const handleCreateMalfunction = async (data: any) => {
+    await addMalfunction(data);
+    toast({ title: "Başarılı", description: "Arıza kaydı oluşturuldu." });
+    setMalfunctionDialogOpen(false);
+  }
 
-  if (!dataLoaded.workOrders || !currentUser) {
+  const handleCreateDowntime = async (data: any) => {
+    await addDowntime(data);
+    toast({ title: "Başarılı", description: "Duruş kaydı oluşturuldu." });
+    setDowntimeDialogOpen(false);
+  }
+
+  if (!dataLoaded.workOrders || !dataLoaded.machines || !currentUser) {
     return (
         <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin" />
@@ -52,108 +95,245 @@ export default function OperatorViewPage() {
   }
 
   return (
-    <div className="flex flex-col gap-8 h-full">
-       <div className="flex items-center justify-between">
-        <div>
-            <h1 className="text-3xl font-bold flex items-center gap-2"><HardHat className="h-8 w-8" /> Operatör Ekranı</h1>
-            <p className="text-muted-foreground">Günlük işlemlere hızlı erişim paneli.</p>
+    <>
+      <div className="flex flex-col gap-8 h-full">
+         <div className="flex items-center justify-between">
+          <div>
+              <h1 className="text-3xl font-bold flex items-center gap-2"><HardHat className="h-8 w-8" /> Operatör Ekranı</h1>
+              <p className="text-muted-foreground">Günlük işlemlere hızlı erişim paneli.</p>
+          </div>
+          <div>
+              <Card className="p-3 bg-muted/50">
+                  <div className="flex items-center gap-3">
+                      <div className="text-right">
+                          <p className="font-semibold">{currentUser.name}</p>
+                          <p className="text-sm text-muted-foreground">{currentUser.role}</p>
+                      </div>
+                      <Wrench className="h-8 w-8 text-muted-foreground" />
+                  </div>
+              </Card>
+          </div>
         </div>
-        <div>
-            <Card className="p-3 bg-muted/50">
-                <div className="flex items-center gap-3">
-                    <div className="text-right">
-                        <p className="font-semibold">{currentUser.name}</p>
-                        <p className="text-sm text-muted-foreground">{currentUser.role}</p>
-                    </div>
-                    <Wrench className="h-8 w-8 text-muted-foreground" />
-                </div>
-            </Card>
+        
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 flex-1">
+          <div className="lg:col-span-2 grid grid-rows-2 gap-8">
+              <Card className="flex flex-col">
+                  <CardHeader>
+                      <CardTitle>Aktif İş Emirleri</CardTitle>
+                      <CardDescription>
+                          Şu anda üretimde olan ve devam eden tüm iş emirleri.
+                      </CardDescription>
+                  </CardHeader>
+                  <CardContent className="flex-1">
+                      <ScrollArea className="h-[calc(50vh-200px)]">
+                           <Table>
+                              <TableHeader>
+                                  <TableRow>
+                                      <TableHead>İş Emri No</TableHead>
+                                      <TableHead>Hat</TableHead>
+                                      <TableHead>Açıklama</TableHead>
+                                      <TableHead>İlerleme</TableHead>
+                                  </TableRow>
+                              </TableHeader>
+                              <TableBody>
+                                  {activeWorkOrders.length > 0 ? activeWorkOrders.map((order) => (
+                                      <TableRow key={order.id}>
+                                          <TableCell className="font-medium">{order.id_custom}</TableCell>
+                                          <TableCell>{order.hat}</TableCell>
+                                          <TableCell className="max-w-xs truncate">{order.description || order.markalama || "Açıklama yok"}</TableCell>
+                                          <TableCell>
+                                              <div className="flex flex-col gap-1 w-32">
+                                                  <div className="flex justify-between text-xs">
+                                                      <span className="text-muted-foreground">Üretilen</span>
+                                                      <span>{`${((order.produced / order.target) * 100).toFixed(0)}%`}</span>
+                                                  </div>
+                                                  <Progress value={(order.produced / order.target) * 100} />
+                                              </div>
+                                          </TableCell>
+                                      </TableRow>
+                                  )) : (
+                                      <TableRow>
+                                          <TableCell colSpan={4} className="h-24 text-center">
+                                              Aktif iş emri bulunmuyor.
+                                          </TableCell>
+                                      </TableRow>
+                                  )}
+                              </TableBody>
+                          </Table>
+                      </ScrollArea>
+                  </CardContent>
+              </Card>
+              <Card>
+                  <CardHeader>
+                      <CardTitle>Yetkili Olduğum Makineler</CardTitle>
+                      <CardDescription>Size atanmış olan makineler ve durumları.</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                       <ScrollArea className="h-[calc(50vh-220px)]">
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                {assignedMachines.length > 0 ? assignedMachines.map(machine => (
+                                    <Card key={machine.id} className="p-4 flex justify-between items-center">
+                                        <p className="font-semibold">{machine.name}</p>
+                                        <Badge variant={machine.status === 'Aktif' ? 'default' : 'destructive'} className={cn({'bg-green-600': machine.status === 'Aktif'})}>
+                                            {machine.status}
+                                        </Badge>
+                                    </Card>
+                                )) : (
+                                    <div className="col-span-full text-center text-muted-foreground p-8">
+                                        Size atanmış makine bulunmuyor.
+                                    </div>
+                                )}
+                            </div>
+                       </ScrollArea>
+                  </CardContent>
+              </Card>
+          </div>
+          <div className="space-y-8">
+              <Card className="bg-destructive/10 border-destructive/30 hover:bg-destructive/20 transition-colors cursor-pointer" onClick={() => setMalfunctionDialogOpen(true)}>
+                  <CardContent className="p-6 flex items-center justify-between">
+                      <div>
+                          <h2 className="text-2xl font-bold text-destructive">Arıza Bildir</h2>
+                          <p className="text-destructive/80 mt-1">Bir makinede arıza mı var? Hemen bildir.</p>
+                      </div>
+                      <AlertTriangle className="h-12 w-12 text-destructive" />
+                  </CardContent>
+              </Card>
+              <Card className="bg-amber-500/10 border-amber-500/30 hover:bg-amber-500/20 transition-colors cursor-pointer" onClick={() => setDowntimeDialogOpen(true)}>
+                  <CardContent className="p-6 flex items-center justify-between">
+                      <div>
+                          <h2 className="text-2xl font-bold text-amber-600 dark:text-amber-500">Duruş Bildir</h2>
+                          <p className="text-amber-600/80 dark:text-amber-500/80 mt-1">Planlı bir duruş veya bakım mı var?</p>
+                      </div>
+                      <Wrench className="h-12 w-12 text-amber-600 dark:text-amber-500" />
+                  </CardContent>
+              </Card>
+              <Card className="bg-primary/10 border-primary/30 hover:bg-primary/20 transition-colors">
+                   <Link href="/uretim-girisi">
+                      <CardContent className="p-6 flex items-center justify-between">
+                          <div>
+                              <h2 className="text-2xl font-bold text-primary">Üretim Girişi</h2>
+                              <p className="text-primary/80 mt-1">Üretim adetlerini sisteme gir.</p>
+                          </div>
+                          <ClipboardPlus className="h-12 w-12 text-primary" />
+                      </CardContent>
+                  </Link>
+              </Card>
+          </div>
         </div>
       </div>
       
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 flex-1">
-        <Card className="lg:col-span-2 flex flex-col">
-            <CardHeader>
-                <CardTitle>Aktif İş Emirleri</CardTitle>
-                <CardDescription>
-                    Şu anda üretimde olan ve devam eden tüm iş emirleri.
-                </CardDescription>
-            </CardHeader>
-            <CardContent className="flex-1">
-                <ScrollArea className="h-[calc(100vh-350px)]">
-                     <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>İş Emri No</TableHead>
-                                <TableHead>Hat</TableHead>
-                                <TableHead>Açıklama</TableHead>
-                                <TableHead>İlerleme</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {activeWorkOrders.length > 0 ? activeWorkOrders.map((order) => (
-                                <TableRow key={order.id}>
-                                    <TableCell className="font-medium">{order.id_custom}</TableCell>
-                                    <TableCell>{order.hat}</TableCell>
-                                    <TableCell className="max-w-xs truncate">{order.description || order.markalama || "Açıklama yok"}</TableCell>
-                                    <TableCell>
-                                        <div className="flex flex-col gap-1 w-32">
-                                            <div className="flex justify-between text-xs">
-                                                <span className="text-muted-foreground">Üretilen</span>
-                                                <span>{`${((order.produced / order.target) * 100).toFixed(0)}%`}</span>
-                                            </div>
-                                            <Progress value={(order.produced / order.target) * 100} />
-                                        </div>
-                                    </TableCell>
-                                </TableRow>
-                            )) : (
-                                <TableRow>
-                                    <TableCell colSpan={4} className="h-24 text-center">
-                                        Aktif iş emri bulunmuyor.
-                                    </TableCell>
-                                </TableRow>
-                            )}
-                        </TableBody>
-                    </Table>
-                </ScrollArea>
-            </CardContent>
-        </Card>
-        <div className="space-y-8">
-            <Card className="bg-destructive/10 border-destructive/30 hover:bg-destructive/20 transition-colors">
-                <Link href="/maintenance">
-                    <CardContent className="p-6 flex items-center justify-between">
-                        <div>
-                            <h2 className="text-2xl font-bold text-destructive">Arıza Bildir</h2>
-                            <p className="text-destructive/80 mt-1">Bir makinede arıza mı var? Hemen bildir.</p>
-                        </div>
-                        <AlertTriangle className="h-12 w-12 text-destructive" />
-                    </CardContent>
-                </Link>
-            </Card>
-            <Card className="bg-amber-500/10 border-amber-500/30 hover:bg-amber-500/20 transition-colors">
-                 <Link href="/durus-bakim">
-                    <CardContent className="p-6 flex items-center justify-between">
-                        <div>
-                            <h2 className="text-2xl font-bold text-amber-600 dark:text-amber-500">Duruş Bildir</h2>
-                            <p className="text-amber-600/80 dark:text-amber-500/80 mt-1">Planlı bir duruş veya bakım mı var?</p>
-                        </div>
-                        <Wrench className="h-12 w-12 text-amber-600 dark:text-amber-500" />
-                    </CardContent>
-                </Link>
-            </Card>
-            <Card className="bg-primary/10 border-primary/30 hover:bg-primary/20 transition-colors">
-                 <Link href="/uretim-girisi">
-                    <CardContent className="p-6 flex items-center justify-between">
-                        <div>
-                            <h2 className="text-2xl font-bold text-primary">Üretim Girişi</h2>
-                            <p className="text-primary/80 mt-1">Üretim adetlerini sisteme gir.</p>
-                        </div>
-                        <ClipboardPlus className="h-12 w-12 text-primary" />
-                    </CardContent>
-                </Link>
-            </Card>
-        </div>
-      </div>
-    </div>
+      <ActionDialog 
+        open={isMalfunctionDialogOpen}
+        onOpenChange={setMalfunctionDialogOpen}
+        title="Arıza Bildirimi"
+        description="Arızalı makineyi seçin ve sorunla ilgili detayları girin."
+        machines={assignedMachines}
+        onSubmit={handleCreateMalfunction}
+        showPriority
+      />
+      
+      <ActionDialog 
+        open={isDowntimeDialogOpen}
+        onOpenChange={setDowntimeDialogOpen}
+        title="Duruş Bildirimi"
+        description="Duruş yapılacak makineyi seçin ve açıklama girin."
+        machines={assignedMachines}
+        onSubmit={handleCreateDowntime}
+      />
+    </>
+  )
+}
+
+// Reusable Dialog for Malfunction and Downtime
+function ActionDialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  machines,
+  onSubmit,
+  showPriority = false
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description: string;
+  machines: Machine[];
+  onSubmit: (data: any) => void;
+  showPriority?: boolean;
+}) {
+  const [selectedMachine, setSelectedMachine] = React.useState("");
+  const [priority, setPriority] = React.useState<"Yüksek" | "Orta" | "Düşük" | "">("");
+  const [details, setDetails] = React.useState("");
+  const { toast } = useToast();
+
+  const handleSubmit = () => {
+    if (!selectedMachine || (showPriority && !priority) || !details) {
+      toast({ title: "Hata", description: "Lütfen tüm alanları doldurun.", variant: "destructive" });
+      return;
+    }
+    const data = {
+      machine: selectedMachine,
+      description: details,
+      ...(showPriority && { priority })
+    };
+    onSubmit(data);
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[525px]">
+          <DialogHeader>
+              <DialogTitle>{title}</DialogTitle>
+              <DialogDescription>{description}</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+              <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="machine-dialog" className="text-right">
+                  Makine
+              </Label>
+              <Select value={selectedMachine} onValueChange={setSelectedMachine}>
+                  <SelectTrigger className="col-span-3">
+                      <SelectValue placeholder="Makine Seçin" />
+                  </SelectTrigger>
+                  <SelectContent>
+                      {machines.map((machine) => (
+                          <SelectItem key={machine.id} value={machine.name}>
+                              {machine.name}
+                          </SelectItem>
+                      ))}
+                  </SelectContent>
+              </Select>
+              </div>
+              {showPriority && (
+                <div className="grid grid-cols-4 items-center gap-4">
+                  <Label htmlFor="priority-dialog" className="text-right">
+                      Öncelik
+                  </Label>
+                  <Select value={priority} onValueChange={(value) => setPriority(value as any)}>
+                      <SelectTrigger className="col-span-3">
+                          <SelectValue placeholder="Öncelik Seviyesi Seçin" />
+                      </SelectTrigger>
+                      <SelectContent>
+                          <SelectItem value="Düşük">Düşük</SelectItem>
+                          <SelectItem value="Orta">Orta</SelectItem>
+                          <SelectItem value="Yüksek">Yüksek</SelectItem>
+                      </SelectContent>
+                  </Select>
+                </div>
+              )}
+              <div className="grid grid-cols-4 items-start gap-4">
+                <Label htmlFor="description-dialog" className="text-right pt-2">
+                    Açıklama
+                </Label>
+                <Textarea id="description-dialog" value={details} onChange={(e) => setDetails(e.target.value)} placeholder="Detayları buraya yazın..." className="col-span-3" rows={4} />
+              </div>
+          </div>
+          <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>İptal</Button>
+              <Button type="submit" onClick={handleSubmit}>Bildirimi Oluştur</Button>
+          </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

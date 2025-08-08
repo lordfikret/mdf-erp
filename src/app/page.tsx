@@ -20,17 +20,21 @@ import { AlertCircle, Loader2 } from "lucide-react"
 
 export default function LoginPage() {
   const router = useRouter()
-  const { login, loggedInUserEmail, isLoading } = useStore()
+  const { login, loggedInUserEmail, currentUser, isLoading } = useStore()
   const [email, setEmail] = React.useState("")
   const [password, setPassword] = React.useState("")
   const [error, setError] = React.useState("")
   const [isLoggingIn, setIsLoggingIn] = React.useState(false);
 
   React.useEffect(() => {
-    if (loggedInUserEmail && !isLoading) {
-      router.replace("/dashboard");
+    if (loggedInUserEmail && !isLoading && currentUser) {
+      if (currentUser.role === 'Operatör') {
+        router.replace("/operator-view");
+      } else {
+        router.replace("/dashboard");
+      }
     }
-  }, [loggedInUserEmail, isLoading, router]);
+  }, [loggedInUserEmail, isLoading, router, currentUser]);
 
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -48,7 +52,7 @@ export default function LoginPage() {
     if (!result.success) {
       setError(result.error || "Bir hata oluştu.");
     }
-    // No need to handle success, the onAuthStateChanged listener in store.tsx will trigger the redirect.
+    // No need to handle success, the useEffect hook will trigger the redirect.
     setIsLoggingIn(false);
   }
 
