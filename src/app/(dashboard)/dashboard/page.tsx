@@ -2,7 +2,7 @@
 "use client"
 
 import * as React from "react"
-import { useStore, type Machine, type Malfunction, type WorkOrder } from "@/lib/store"
+import { useStore, type Machine, type Malfunction, type WorkOrder, type Downtime } from "@/lib/store"
 import {
   Card,
   CardContent,
@@ -25,11 +25,15 @@ import {
 import { Bar, BarChart, CartesianGrid, XAxis, Pie, PieChart, Cell } from "recharts"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
-import { AlertTriangle, CheckCircle2, Wrench, Factory, Workflow } from "lucide-react"
+import { AlertTriangle, CheckCircle2, Wrench, Factory, Workflow, Hammer } from "lucide-react"
 import { Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
-const CHART_COLORS = ["#3b82f6", "#ef4444", "#f97316", "#8b5cf6", "#10b981", "#f59e0b"];
+const CHART_COLORS = {
+    aktif: "#3b82f6", // blue
+    arizali: "#ef4444", // red
+    durusta: "#f97316" // orange
+};
 
 const DEPARTMENT_PROGRESS_COLORS = [
   'bg-sky-500', 'bg-amber-500', 'bg-violet-500', 'bg-emerald-500', 'bg-rose-500', 'bg-indigo-500', 'bg-pink-500', 'bg-teal-500'
@@ -60,14 +64,19 @@ export default function DashboardPage() {
 
   const dashboardStats = React.useMemo(() => {
     const totalMachines = machines.length;
-    const activeMachines = machines.filter(m => m.status === 'Aktif').length;
-    const downMachines = totalMachines - activeMachines;
-    const failureRate = totalMachines > 0 ? (downMachines / totalMachines) * 100 : 0;
+    
+    const openMalfunctionMachines = new Set(malfunctions.filter(m => m.status === 'Açık').map(m => m.machine));
+    const openDowntimeMachines = new Set(downtimes.filter(d => d.status === 'Açık').map(d => d.machine));
+
+    const malfunctioningCount = openMalfunctionMachines.size;
+    const downtimeCount = openDowntimeMachines.size;
+    const activeMachines = machines.filter(m => !openMalfunctionMachines.has(m.name) && !openDowntimeMachines.has(m.name)).length;
 
     const machineStatusData = [
-        { name: 'Aktif', value: activeMachines, fill: CHART_COLORS[0] },
-        { name: 'Duran', value: downMachines, fill: CHART_COLORS[1] },
-    ];
+        { name: 'Aktif', value: activeMachines, fill: CHART_COLORS.aktif },
+        { name: 'Arızalı', value: malfunctioningCount, fill: CHART_COLORS.arizali },
+        { name: 'Duruşta', value: downtimeCount, fill: CHART_COLORS.durusta },
+    ].filter(item => item.value > 0);
 
     const workOrderStatusCounts = workOrders.reduce((acc, order) => {
         acc[order.status] = (acc[order.status] || 0) + 1;
@@ -77,12 +86,17 @@ export default function DashboardPage() {
     const activeWorkOrderCount = workOrderStatusCounts['Devam Ediyor'] || 0;
 
     const workOrderStatusData = [
-        { name: 'Devam Ediyor', count: workOrderStatusCounts['Devam Ediyor'] || 0, fill: CHART_COLORS[2] },
-        { name: 'Tamamlandı', count: workOrderStatusCounts['Tamamlandı'] || 0, fill: CHART_COLORS[4] },
+        { name: 'Devam Ediyor', count: workOrderStatusCounts['Devam Ediyor'] || 0, fill: '#f97316' },
+        { name: 'Tamamlandı', count: workOrderStatusCounts['Tamamlandı'] || 0, fill: '#10b981' },
     ];
 
     const recentOpenMalfunctions = malfunctions
         .filter(m => m.status === 'Açık')
+        .sort((a, b) => new Date(b.openDate).getTime() - new Date(a.openDate).getTime())
+        .slice(0, 5);
+        
+    const recentOpenDowntimes = downtimes
+        .filter(d => d.status === 'Açık')
         .sort((a, b) => new Date(b.openDate).getTime() - new Date(a.openDate).getTime())
         .slice(0, 5);
 
@@ -113,12 +127,13 @@ export default function DashboardPage() {
     return {
         totalMachines,
         activeMachines,
-        downMachines,
-        failureRate,
+        malfunctioningCount,
+        downtimeCount,
         activeWorkOrderCount,
         machineStatusData,
         workOrderStatusData,
         recentOpenMalfunctions,
+        recentOpenDowntimes,
         activeWorkOrders
     };
   }, [machines, malfunctions, downtimes, workOrders, departments]);
@@ -164,22 +179,22 @@ export default function DashboardPage() {
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Duran Makineler</CardTitle>
+            <CardTitle className="text-sm font-medium">Arızalı Makineler</CardTitle>
             <Wrench className="h-4 w-4 text-red-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{dashboardStats.downMachines}</div>
-            <p className="text-xs text-muted-foreground">Bakımda veya arızalı makineler</p>
+            <div className="text-2xl font-bold">{dashboardStats.malfunctioningCount}</div>
+            <p className="text-xs text-muted-foreground">Anlık arızalı makine sayısı</p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Devam Eden İş Emirleri</CardTitle>
-            <Workflow className="h-4 w-4 text-orange-500" />
+            <CardTitle className="text-sm font-medium">Duruştaki Makineler</CardTitle>
+            <Hammer className="h-4 w-4 text-orange-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{dashboardStats.activeWorkOrderCount}</div>
-            <p className="text-xs text-muted-foreground">Aktif olarak devam eden iş emri sayısı</p>
+            <div className="text-2xl font-bold">{dashboardStats.downtimeCount}</div>
+            <p className="text-xs text-muted-foreground">Planlı duruş/bakımdaki makineler</p>
           </CardContent>
         </Card>
       </div>
@@ -233,7 +248,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Detail Tables */}
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         <Card>
             <CardHeader>
                 <CardTitle className="flex items-center gap-2">
@@ -251,14 +266,15 @@ export default function DashboardPage() {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {dashboardStats.recentOpenMalfunctions.map(m => (
+                        {dashboardStats.recentOpenMalfunctions.length > 0 ? (
+                            dashboardStats.recentOpenMalfunctions.map(m => (
                             <TableRow key={m.id}>
                                 <TableCell className="font-medium">{m.machine}</TableCell>
                                 <TableCell><Badge variant="destructive">{m.priority}</Badge></TableCell>
                                 <TableCell className="text-sm text-muted-foreground">{m.openDate}</TableCell>
                             </TableRow>
-                        ))}
-                         {dashboardStats.recentOpenMalfunctions.length === 0 && (
+                            ))
+                        ) : (
                             <TableRow>
                                 <TableCell colSpan={3} className="h-24 text-center">Aktif arıza bulunmuyor.</TableCell>
                             </TableRow>
@@ -268,6 +284,40 @@ export default function DashboardPage() {
             </CardContent>
         </Card>
         <Card>
+            <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                    <Hammer className="h-5 w-5 text-orange-500" />
+                    Son Açık Duruşlar
+                </CardTitle>
+            </CardHeader>
+            <CardContent>
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>Makine</TableHead>
+                            <TableHead>Açıklama</TableHead>
+                            <TableHead>Tarih</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {dashboardStats.recentOpenDowntimes.length > 0 ? (
+                            dashboardStats.recentOpenDowntimes.map(d => (
+                            <TableRow key={d.id}>
+                                <TableCell className="font-medium">{d.machine}</TableCell>
+                                <TableCell className="text-sm truncate max-w-xs">{d.description}</TableCell>
+                                <TableCell className="text-sm text-muted-foreground">{d.openDate}</TableCell>
+                            </TableRow>
+                            ))
+                        ) : (
+                             <TableRow>
+                                <TableCell colSpan={3} className="h-24 text-center">Aktif duruş bulunmuyor.</TableCell>
+                            </TableRow>
+                        )}
+                    </TableBody>
+                </Table>
+            </CardContent>
+        </Card>
+        <Card className="lg:col-span-1">
             <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                     <Workflow className="h-5 w-5 text-blue-500" />
@@ -284,7 +334,8 @@ export default function DashboardPage() {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {dashboardStats.activeWorkOrders.map(wo => (
+                        {dashboardStats.activeWorkOrders.length > 0 ? (
+                            dashboardStats.activeWorkOrders.map(wo => (
                             <TableRow key={wo.id}>
                                 <TableCell className="font-medium">{wo.id_custom}</TableCell>
                                 <TableCell>{wo.hat}</TableCell>
@@ -300,19 +351,11 @@ export default function DashboardPage() {
                                                 />
                                             ))}
                                         </div>
-                                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-                                            {wo.progressByDept.map((dept, index) => (
-                                                <div key={index} className="flex items-center gap-1.5">
-                                                    <span className={cn("h-2 w-2 rounded-full", dept.color)} />
-                                                    <span>{dept.name}: {dept.percentage.toFixed(1)}%</span>
-                                                </div>
-                                            ))}
-                                        </div>
                                     </div>
                                 </TableCell>
                             </TableRow>
-                        ))}
-                        {dashboardStats.activeWorkOrders.length === 0 && (
+                            ))
+                        ) : (
                             <TableRow>
                                 <TableCell colSpan={3} className="h-24 text-center">Aktif iş emri bulunmuyor.</TableCell>
                             </TableRow>
@@ -325,3 +368,5 @@ export default function DashboardPage() {
     </div>
   )
 }
+
+    

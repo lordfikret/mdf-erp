@@ -2,7 +2,7 @@
 "use client"
 
 import * as React from "react"
-import { useStore, type WorkOrder, type Machine, type Department, type Hat } from "@/lib/store"
+import { useStore, type WorkOrder, type Machine, type Department, type Hat, type Malfunction, type Downtime } from "@/lib/store"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -82,11 +82,23 @@ const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefin
             return <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder={metric.name} className={cn(className)} />
         case 'number':
         default:
-            return <Input type="number" value={value} onChange={(e) => onChange(e.target.value)} placeholder="0" className={cn(className)} />
+            return <Input 
+                type="number" 
+                value={value} 
+                onChange={(e) => onChange(e.target.value)} 
+                placeholder="0" 
+                className={cn(className)} 
+                onWheel={(e) => (e.target as HTMLElement).blur()}
+                onKeyDown={(e) => {
+                    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                      e.preventDefault();
+                    }
+                }}
+            />
     }
 }
 
-const generateEstimationTooltip = (order: WorkOrder, machines: Machine[], departments: Department[]): React.ReactNode => {
+const generateEstimationTooltip = (order: WorkOrder, machines: Machine[], departments: Department[], malfunctions: Malfunction[], downtimes: Downtime[]): React.ReactNode => {
     if (!order.departmentHourlyCapacities) {
         return "Hesaplama için veri bulunamadı.";
     }
@@ -97,6 +109,9 @@ const generateEstimationTooltip = (order: WorkOrder, machines: Machine[], depart
 
     const dailyWorkHours = 16;
     const workingDays = "Pazartesi - Cumartesi";
+    const openMalfunctionMachines = new Set(malfunctions.filter(m => m.status === 'Açık').map(m => m.machine));
+    const openDowntimeMachines = new Set(downtimes.filter(d => d.status === 'Açık').map(d => d.machine));
+
 
     return (
         <div className="text-xs space-y-2 p-2 max-w-sm">
@@ -113,11 +128,15 @@ const generateEstimationTooltip = (order: WorkOrder, machines: Machine[], depart
                 const produced = (order.producedByDepartment?.[dept.name] || 0) + (order.salvagedByDepartment?.[dept.name] || 0) + (order.tertiarySalvagedByDepartment?.[dept.name] || 0);
                 const remaining = order.target - produced;
                 const machinesInDept = machines.filter(m => m.department === dept.name);
-                const activeMachines = machinesInDept.filter(m => m.status === 'Aktif');
+                
+                const nonActiveMachines = machinesInDept
+                    .filter(m => openMalfunctionMachines.has(m.name) || openDowntimeMachines.has(m.name))
+                    .map(m => `${m.name} (${openMalfunctionMachines.has(m.name) ? 'Arıza' : 'Duruş'})`);
+
 
                 let timeString: React.ReactNode = "";
-                if (capacity === -1) {
-                    timeString = <span className="text-red-500 font-bold">Tüm makineler arızalı</span>;
+                if (capacity === -1 || (machinesInDept.length > 0 && nonActiveMachines.length === machinesInDept.length)) {
+                    timeString = <span className="text-red-500 font-bold">Makineler Arızalı/Duruşta</span>;
                 } else if (capacity && capacity > 0 && remaining > 0) {
                     const hours = remaining / capacity;
                     const days = Math.floor(hours / dailyWorkHours);
@@ -132,11 +151,15 @@ const generateEstimationTooltip = (order: WorkOrder, machines: Machine[], depart
                         <p className="font-bold text-base">{dept.name}</p>
                         <div className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1">
                             <span className="text-muted-foreground">Kapasite:</span>
-                            <span className="font-mono text-right">{capacity?.toLocaleString() || 0} adet/saat</span>
+                            <span className="font-mono text-right">{capacity && capacity > 0 ? capacity.toLocaleString() : 0} adet/saat</span>
                             <span className="text-muted-foreground">Kalan Üretim:</span>
                             <span className="font-mono text-right">{remaining > 0 ? remaining.toLocaleString() : 0} adet</span>
-                            <span className="text-muted-foreground">Aktif Makineler:</span>
-                            <span className="text-right">{activeMachines.map(m => m.name).join(', ') || 'Yok'}</span>
+                            {nonActiveMachines.length > 0 && (
+                                <>
+                                 <span className="text-muted-foreground">Aktif Olmayan Makineler:</span>
+                                 <span className="text-right text-red-500">{nonActiveMachines.join(', ')}</span>
+                                </>
+                            )}
                             <span className="font-semibold">Tahmini Süre:</span>
                             <span className="font-semibold text-right">{timeString}</span>
                         </div>
@@ -351,8 +374,8 @@ const PrintDialog = ({
 export default function WorkOrdersPage() {
     const { 
         workOrders, addWorkOrder, addProductionEntry, updateWorkOrderStatus, updateWorkOrder, deleteWorkOrder,
-        departments, hats, machines, hasPermission, dataLoaded, productionEntries, recalculateAllWorkOrderTotals,
-        fetchWorkOrders, fetchDepartments, fetchHats, fetchMachines
+        departments, hats, machines, malfunctions, downtimes, hasPermission, dataLoaded, productionEntries, recalculateAllWorkOrderTotals,
+        fetchWorkOrders, fetchDepartments, fetchHats, fetchMachines, fetchMalfunctions, fetchDowntimes
     } = useStore();
     const { toast } = useToast();
     
@@ -361,11 +384,15 @@ export default function WorkOrdersPage() {
 
     React.useEffect(() => {
         setIsFetching(true);
-        fetchWorkOrders(undefined, 20).finally(() => setIsFetching(false));
-        fetchDepartments();
-        fetchHats();
-        fetchMachines();
-    }, [fetchWorkOrders, fetchDepartments, fetchHats, fetchMachines]);
+        Promise.all([
+          fetchWorkOrders(undefined, 20),
+          fetchDepartments(),
+          fetchHats(),
+          fetchMachines(),
+          fetchMalfunctions(),
+          fetchDowntimes()
+        ]).finally(() => setIsFetching(false));
+    }, [fetchWorkOrders, fetchDepartments, fetchHats, fetchMachines, fetchMalfunctions, fetchDowntimes]);
     
     const handleFetchByDate = () => {
         setIsFetching(true);
@@ -819,7 +846,7 @@ export default function WorkOrdersPage() {
                                                         </Button>
                                                     </TooltipTrigger>
                                                     <TooltipContent side="bottom">
-                                                        {generateEstimationTooltip(order, machines, departments)}
+                                                        {generateEstimationTooltip(order, machines, departments, malfunctions, downtimes)}
                                                     </TooltipContent>
                                                 </Tooltip>
                                             </div>
@@ -1388,5 +1415,7 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
 }
 
 
+
+    
 
     
