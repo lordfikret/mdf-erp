@@ -88,7 +88,7 @@ const MachineDetailDialog = ({ machine, users, productionEntries, open, onOpenCh
     const last7Days = new Map<string, number>();
     for (let i = 6; i >= 0; i--) {
         const date = subDays(new Date(), i);
-        const formattedDate = format(date, 'd MMM', { locale: tr });
+        const formattedDate = format(date, 'd MMM (eee)', { locale: tr });
         last7Days.set(formattedDate, 0);
     }
     
@@ -99,7 +99,7 @@ const MachineDetailDialog = ({ machine, users, productionEntries, open, onOpenCh
     );
 
     machineEntries.forEach(entry => {
-        const date = format(new Date(entry.queryTimestamp), 'd MMM', { locale: tr });
+        const date = format(new Date(entry.queryTimestamp), 'd MMM (eee)', { locale: tr });
         if (last7Days.has(date)) {
              const netProduction = machine.metricDefinitions
                 .filter(def => ['primary', 'secondary'].includes(def.role))
@@ -206,7 +206,7 @@ export default function FactoryViewPage() {
   const [selectedMachine, setSelectedMachine] = React.useState<Machine | null>(null);
 
   React.useEffect(() => {
-    fetchRecentProductionEntries({});
+    fetchRecentProductionEntries({ limit: 500 });
   }, [fetchRecentProductionEntries]);
   
   const userMap = React.useMemo(() => new Map(users.map(u => [u.id, u])), [users]);
@@ -416,5 +416,3 @@ export default function FactoryViewPage() {
     </div>
   )
 }
-
-    
