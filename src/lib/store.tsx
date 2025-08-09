@@ -42,7 +42,7 @@ import {
   setupInitialDataIfNeeded,
 } from '@/lib/firebase/firestore';
 import { auth, db, storage } from './firebase/config';
-import { collection, doc, writeBatch, query, orderBy, onSnapshot, updateDoc, getDocs, where, limit, getDoc, QueryConstraint, runTransaction, Timestamp, increment, startAt, endAt } from 'firebase/firestore';
+import { collection, doc, writeBatch, query, orderBy, onSnapshot, updateDoc, getDocs, where, limit, getDoc, QueryConstraint, runTransaction, Timestamp, increment, startAt, endAt, startOfDay } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { parseTurkishDate, removeUndefinedFields } from './utils';
 import { type Permission } from './permissions';
@@ -158,7 +158,8 @@ type StoreActions = {
     selectedMachine: string;
     selectedWorkOrder: string;
   }) => Promise<void>;
-  fetchRecentProductionEntries: (filters: { category?: string; hat?: string; department?: string; machine?: string; }) => Promise<void>;
+  fetchRecentProductionEntries: (filters: { category?: string; hat?: string; department?: string; machine?: string; limit?: number; }) => Promise<void>;
+  fetchProductionEntriesForMachine: (machineName: string, days: number) => Promise<ProductionEntry[]>;
   recalculateAllWorkOrderTotals: () => Promise<void>;
   addMalfunction: (newMalfunctionData: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => Promise<void>;
   updateMalfunction: (id: string, updates: Partial<Omit<Malfunction, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => Promise<void>;
@@ -810,12 +811,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
   }, []);
   
-  const fetchRecentProductionEntries = React.useCallback(async (filters: { category?: string; hat?: string; department?: string; machine?: string; }) => {
+  const fetchRecentProductionEntries = React.useCallback(async (filters: { category?: string; hat?: string; department?: string; machine?: string; limit?: number }) => {
       if (!state.currentUser) return;
       
-      const { category, hat, department, machine } = filters;
+      const { category, hat, department, machine, limit: recordLimit = 100 } = filters;
       
-      const q = query(collection(db, 'productionEntries'), orderBy('queryTimestamp', 'desc'), limit(100));
+      const q = query(collection(db, 'productionEntries'), orderBy('queryTimestamp', 'desc'), limit(recordLimit));
       
       try {
           const querySnapshot = await getDocs(q);
@@ -831,6 +832,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           console.error("Error fetching recent production entries:", error);
       }
   }, [state.currentUser]);
+  
+  const fetchProductionEntriesForMachine = React.useCallback(async (machineName: string, days: number): Promise<ProductionEntry[]> => {
+    try {
+        const endDate = new Date();
+        const startDate = startOfDay(addDays(endDate, -days + 1));
+
+        const q = query(
+            collection(db, 'productionEntries'), 
+            where('machine', '==', machineName), 
+            where('queryTimestamp', '>=', startDate.toISOString()),
+            orderBy('queryTimestamp', 'desc')
+        );
+        const querySnapshot = await getDocs(q);
+        return querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
+    } catch (error) {
+        console.error(`Error fetching production entries for machine ${machineName}:`, error);
+        return [];
+    }
+  }, []);
 
   const _recalculateAndSaveWorkOrder = React.useCallback(async (
     orderId: string, 
@@ -2445,6 +2465,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fetchQuarantineItems,
     fetchAndSetProductionEntries,
     fetchRecentProductionEntries,
+    fetchProductionEntriesForMachine,
     recalculateAllWorkOrderTotals,
     addMalfunction,
     updateMalfunction,
@@ -2520,7 +2541,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addQuarantineItem,
     releaseQuarantineItem,
     deleteQuarantineItem,
-  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchPartMappings, fetchQuarantineItems, fetchAndSetProductionEntries, fetchRecentProductionEntries, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, releaseQuarantineItem, deleteQuarantineItem]);
+  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchPartMappings, fetchQuarantineItems, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, releaseQuarantineItem, deleteQuarantineItem]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }

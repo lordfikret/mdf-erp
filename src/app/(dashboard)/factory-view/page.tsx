@@ -37,7 +37,7 @@ import {
   ChartContainer,
   ChartTooltipContent,
 } from "@/components/ui/chart"
-import { format, subDays } from 'date-fns';
+import { format, subDays, startOfDay } from 'date-fns';
 import { tr } from 'date-fns/locale';
 
 const ProductionHistoryChart = ({ data }: { data: { date: string, netProduction: number }[] }) => {
@@ -71,19 +71,34 @@ const ProductionHistoryChart = ({ data }: { data: { date: string, netProduction:
 };
 
 
-const MachineDetailDialog = ({ machine, users, productionEntries, open, onOpenChange }: { machine: Machine | null, users: User[], productionEntries: ProductionEntry[], open: boolean, onOpenChange: (open: boolean) => void }) => {
+const MachineDetailDialog = ({ machine, users, open, onOpenChange }: { machine: Machine | null, users: User[], open: boolean, onOpenChange: (open: boolean) => void }) => {
+  const { fetchProductionEntriesForMachine } = useStore();
+  const [entries, setEntries] = React.useState<ProductionEntry[]>([]);
+  const [isLoadingChart, setIsLoadingChart] = React.useState(false);
+  
+  React.useEffect(() => {
+      if (machine && open) {
+          setIsLoadingChart(true);
+          fetchProductionEntriesForMachine(machine.name, 7)
+              .then(data => {
+                  setEntries(data);
+                  setIsLoadingChart(false);
+              });
+      }
+  }, [machine, open, fetchProductionEntriesForMachine]);
+
+
   if (!machine) return null;
 
   const responsibleUsers = (machine.responsibleUserIds || [])
     .map(id => users.find(u => u.id === id))
     .filter(Boolean) as User[];
   
-  const lastEntry = productionEntries
-      .filter(p => p.machine === machine.name)
+  const lastEntry = entries
       .sort((a, b) => new Date(b.queryTimestamp).getTime() - new Date(a.queryTimestamp).getTime())[0] || null;
 
   const chartData = React.useMemo(() => {
-    if (!machine) return [];
+    if (!machine || entries.length === 0) return [];
     
     const last7Days = new Map<string, number>();
     for (let i = 6; i >= 0; i--) {
@@ -92,9 +107,9 @@ const MachineDetailDialog = ({ machine, users, productionEntries, open, onOpenCh
         last7Days.set(formattedDate, 0);
     }
     
-    const sevenDaysAgo = subDays(new Date(), 7);
+    const sevenDaysAgo = startOfDay(subDays(new Date(), 6));
 
-    const machineEntries = productionEntries.filter(p => 
+    const machineEntries = entries.filter(p => 
         p.machine === machine.name && new Date(p.queryTimestamp) >= sevenDaysAgo
     );
 
@@ -111,7 +126,7 @@ const MachineDetailDialog = ({ machine, users, productionEntries, open, onOpenCh
 
     return Array.from(last7Days.entries()).map(([date, netProduction]) => ({ date, netProduction }));
 
-  }, [machine, productionEntries]);
+  }, [machine, entries]);
 
 
   return (
@@ -176,7 +191,13 @@ const MachineDetailDialog = ({ machine, users, productionEntries, open, onOpenCh
           <Separator />
            <div>
             <h3 className="mb-2 font-semibold">Son 7 Günlük Üretim Geçmişi</h3>
-            <ProductionHistoryChart data={chartData} />
+            {isLoadingChart ? (
+                 <div className="flex h-[200px] w-full items-center justify-center">
+                    <Loader2 className="h-8 w-8 animate-spin" />
+                </div>
+            ) : (
+                 <ProductionHistoryChart data={chartData} />
+            )}
           </div>
         </div>
         <DialogFooter>
@@ -201,14 +222,10 @@ const ForkliftSeparator = () => {
 
 
 export default function FactoryViewPage() {
-  const { machines, departments, hats, categories, users, productionEntries, dataLoaded, fetchRecentProductionEntries } = useStore()
+  const { machines, departments, hats, categories, users, dataLoaded } = useStore()
   
   const [selectedMachine, setSelectedMachine] = React.useState<Machine | null>(null);
 
-  React.useEffect(() => {
-    fetchRecentProductionEntries({ limit: 500 });
-  }, [fetchRecentProductionEntries]);
-  
   const userMap = React.useMemo(() => new Map(users.map(u => [u.id, u])), [users]);
 
   const groupedLayout = React.useMemo(() => {
@@ -405,7 +422,6 @@ export default function FactoryViewPage() {
       <MachineDetailDialog 
         machine={selectedMachine}
         users={users}
-        productionEntries={productionEntries}
         open={!!selectedMachine}
         onOpenChange={(open) => {
           if (!open) {
