@@ -38,12 +38,14 @@ const DEPARTMENT_PROGRESS_COLORS = [
 export default function DashboardPage() {
   const { 
     machines, 
-    malfunctions, 
+    malfunctions,
+    downtimes,
     workOrders,
     departments,
     dataLoaded, 
     fetchMachines,
     fetchMalfunctions,
+    fetchDowntimes,
     fetchWorkOrders,
     fetchDepartments,
   } = useStore();
@@ -51,9 +53,10 @@ export default function DashboardPage() {
   React.useEffect(() => {
     fetchMachines();
     fetchMalfunctions();
+    fetchDowntimes();
     fetchWorkOrders();
     fetchDepartments();
-  }, [fetchMachines, fetchMalfunctions, fetchWorkOrders, fetchDepartments]);
+  }, [fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchDepartments]);
 
   const dashboardStats = React.useMemo(() => {
     const totalMachines = machines.length;
@@ -63,7 +66,7 @@ export default function DashboardPage() {
 
     const machineStatusData = [
         { name: 'Aktif', value: activeMachines, fill: CHART_COLORS[0] },
-        { name: 'Arızalı', value: downMachines, fill: CHART_COLORS[1] },
+        { name: 'Duran', value: downMachines, fill: CHART_COLORS[1] },
     ];
 
     const workOrderStatusCounts = workOrders.reduce((acc, order) => {
@@ -118,9 +121,9 @@ export default function DashboardPage() {
         recentOpenMalfunctions,
         activeWorkOrders
     };
-  }, [machines, malfunctions, workOrders, departments]);
+  }, [machines, malfunctions, downtimes, workOrders, departments]);
 
-  const allDataLoaded = dataLoaded.machines && dataLoaded.malfunctions && dataLoaded.workOrders && dataLoaded.departments;
+  const allDataLoaded = dataLoaded.machines && dataLoaded.malfunctions && dataLoaded.downtimes && dataLoaded.workOrders && dataLoaded.departments;
   
   if (!allDataLoaded) {
     return (
@@ -161,7 +164,7 @@ export default function DashboardPage() {
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Arızalı Makineler</CardTitle>
+            <CardTitle className="text-sm font-medium">Duran Makineler</CardTitle>
             <Wrench className="h-4 w-4 text-red-500" />
           </CardHeader>
           <CardContent>
