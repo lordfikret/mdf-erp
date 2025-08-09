@@ -1,5 +1,4 @@
 
-
 'use client';
 
 import * as React from 'react';
@@ -1125,7 +1124,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const q = query(collection(db, 'productionEntries'), where('workOrderId', '==', orderId), limit(1));
       const snapshot = await getDocs(q);
       if (!snapshot.empty) {
-          return { success: false, error: "Bu iş emrine ait üretim verileri bulunduğu için silinemez." };
+          return { success: false, error: "Bu iş emrine ait üretim verileri bulunduğu için silinemaz." };
       }
 
       try {
@@ -2237,7 +2236,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     await updateItem('leadcoreLogs', logId, cleanUpdates);
     setState(prev => ({
         ...prev,
-        leadcoreLogs: prev.leadcoreLogs.map(log => log.id === logId ? { ...log, ...cleanUpdates } : log)
+        leadcoreLogs: prev.leadcoreLogs.map(log => log.id === logId ? { ...log, ...updates } : log)
     }));
   }, [hasPermission]);
 
@@ -2528,3 +2527,5 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
+    
