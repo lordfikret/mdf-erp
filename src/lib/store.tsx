@@ -160,6 +160,7 @@ type StoreActions = {
     selectedWorkOrder: string;
   }) => Promise<void>;
   fetchRecentProductionEntries: (filters: { category?: string; hat?: string; department?: string; machine?: string; }) => Promise<void>;
+  recalculateAllWorkOrderTotals: () => Promise<void>;
   addMalfunction: (newMalfunctionData: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => Promise<void>;
   updateMalfunction: (id: string, updates: Partial<Omit<Malfunction, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => Promise<void>;
   updateMalfunctionStatus: (id: string, status: 'Açık' | 'Kapalı') => Promise<void>;
@@ -1061,10 +1062,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const addProductionEntry = React.useCallback(async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => {
     if (!hasPermission('enter_direct_production')) return;
-
     const { machines, departments, hats, currentUser } = state;
     if (!currentUser || !data.workOrderId) return;
-
+    
     const workOrderRef = doc(db, 'workOrders', data.workOrderId);
     const machine = machines.find(m => m.name === data.machine);
     if (!machine) throw new Error("Machine not found!");
@@ -1075,6 +1075,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     try {
         await runTransaction(db, async (transaction) => {
+            const workOrderDoc = await transaction.get(workOrderRef);
+            if (!workOrderDoc.exists()) {
+                throw new Error("Work Order does not exist!");
+            }
+            
+            const currentWorkOrder = workOrderDoc.data() as WorkOrder;
+            
             const now = new Date();
             const newEntryData: Omit<ProductionEntry, 'id'> = {
                 ...data,
@@ -1089,16 +1096,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             const newEntryRef = doc(collection(db, 'productionEntries'));
             transaction.set(newEntryRef, newEntryData);
             
-            const workOrderUpdates: { [key: string]: any } = {};
-
-            const deptFieldKey = `producedByDepartment.${department.name}`;
-            const scrapFieldKey = `scrapByDepartment.${department.name}`;
-            const salvageFieldKey = `salvagedByDepartment.${department.name}`;
-            const tertiarySalvageFieldKey = `tertiarySalvagedByDepartment.${department.name}`;
+            const workOrderUpdates: Partial<WorkOrder> = {
+                producedByDepartment: { ...currentWorkOrder.producedByDepartment },
+                scrapByDepartment: { ...currentWorkOrder.scrapByDepartment },
+                salvagedByDepartment: { ...currentWorkOrder.salvagedByDepartment },
+                tertiarySalvagedByDepartment: { ...currentWorkOrder.tertiarySalvagedByDepartment },
+                produced: currentWorkOrder.produced || 0,
+                scrap: currentWorkOrder.scrap || 0,
+            };
 
             let totalProductionFromEntry = 0;
             const toplamMetric = machine.metricDefinitions.find(def => def.role === 'Toplam');
-
             if (toplamMetric) {
                 totalProductionFromEntry = Number(data.metrics[toplamMetric.name]) || 0;
             } else {
@@ -1106,25 +1114,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     .filter(def => ['primary', 'secondary'].includes(def.role))
                     .reduce((sum, def) => sum + (Number(data.metrics[def.name]) || 0), 0);
             }
-            workOrderUpdates[deptFieldKey] = increment(totalProductionFromEntry);
-            workOrderUpdates['produced'] = increment(totalProductionFromEntry);
+
+            workOrderUpdates.producedByDepartment![department.name] = (workOrderUpdates.producedByDepartment![department.name] || 0) + totalProductionFromEntry;
+            workOrderUpdates.produced! += totalProductionFromEntry;
             
             const totalScrapFromEntry = machine.metricDefinitions
                 .filter(def => ['scrap', 'secondary_scrap'].includes(def.role))
                 .reduce((sum, def) => sum + (Number(data.metrics[def.name]) || 0), 0);
             if (totalScrapFromEntry > 0) {
-                workOrderUpdates[scrapFieldKey] = increment(totalScrapFromEntry);
-                workOrderUpdates['scrap'] = increment(totalScrapFromEntry);
+                workOrderUpdates.scrapByDepartment![department.name] = (workOrderUpdates.scrapByDepartment![department.name] || 0) + totalScrapFromEntry;
+                workOrderUpdates.scrap! += totalScrapFromEntry;
             }
 
             const totalSalvageFromEntry = Number(data.metrics[machine.metricDefinitions.find(def => def.role === 'salvage')?.name || '']) || 0;
             if (totalSalvageFromEntry > 0) {
-                workOrderUpdates[salvageFieldKey] = increment(totalSalvageFromEntry);
+                workOrderUpdates.salvagedByDepartment![department.name] = (workOrderUpdates.salvagedByDepartment![department.name] || 0) + totalSalvageFromEntry;
             }
 
             const totalTertiarySalvageFromEntry = Number(data.metrics[machine.metricDefinitions.find(def => def.role === 'tertiary_salvage')?.name || '']) || 0;
             if (totalTertiarySalvageFromEntry > 0) {
-                workOrderUpdates[tertiarySalvageFieldKey] = increment(totalTertiarySalvageFromEntry);
+                workOrderUpdates.tertiarySalvagedByDepartment![department.name] = (workOrderUpdates.tertiarySalvagedByDepartment![department.name] || 0) + totalTertiarySalvageFromEntry;
             }
 
             transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
@@ -1178,49 +1187,57 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       try {
           await runTransaction(db, async (transaction) => {
-              transaction.delete(doc(db, 'productionEntries', entryId));
-              
-              const workOrderUpdates: { [key: string]: any } = {};
-              
-              const deptFieldKey = `producedByDepartment.${department.name}`;
-              const scrapFieldKey = `scrapByDepartment.${department.name}`;
-              const salvageFieldKey = `salvagedByDepartment.${department.name}`;
-              const tertiarySalvageFieldKey = `tertiarySalvagedByDepartment.${department.name}`;
-  
-              let totalProductionFromEntry = 0;
-              const toplamMetric = machine.metricDefinitions.find(def => def.role === 'Toplam');
-  
-              if (toplamMetric) {
-                  totalProductionFromEntry = Number(entryToDelete.metrics[toplamMetric.name]) || 0;
-              } else {
-                  totalProductionFromEntry = machine.metricDefinitions
-                      .filter(def => ['primary', 'secondary'].includes(def.role))
-                      .reduce((sum, def) => sum + (Number(entryToDelete.metrics[def.name]) || 0), 0);
-              }
-              if (totalProductionFromEntry > 0) {
-                workOrderUpdates[deptFieldKey] = increment(-totalProductionFromEntry);
-                workOrderUpdates['produced'] = increment(-totalProductionFromEntry);
-              }
+                const workOrderDoc = await transaction.get(workOrderRef);
+                if (!workOrderDoc.exists()) {
+                    throw new Error("Work Order does not exist!");
+                }
+                const currentWorkOrder = workOrderDoc.data() as WorkOrder;
 
-              const totalScrapFromEntry = machine.metricDefinitions
-                  .filter(def => ['scrap', 'secondary_scrap'].includes(def.role))
-                  .reduce((sum, def) => sum + (Number(entryToDelete.metrics[def.name]) || 0), 0);
-              if (totalScrapFromEntry > 0) {
-                  workOrderUpdates[scrapFieldKey] = increment(-totalScrapFromEntry);
-                  workOrderUpdates['scrap'] = increment(-totalScrapFromEntry);
-              }
-  
-              const totalSalvageFromEntry = Number(entryToDelete.metrics[machine.metricDefinitions.find(def => def.role === 'salvage')?.name || '']) || 0;
-              if (totalSalvageFromEntry > 0) {
-                  workOrderUpdates[salvageFieldKey] = increment(-totalSalvageFromEntry);
-              }
-  
-              const totalTertiarySalvageFromEntry = Number(entryToDelete.metrics[machine.metricDefinitions.find(def => def.role === 'tertiary_salvage')?.name || '']) || 0;
-              if (totalTertiarySalvageFromEntry > 0) {
-                  workOrderUpdates[tertiarySalvageFieldKey] = increment(-totalTertiarySalvageFromEntry);
-              }
-              
-              transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
+                transaction.delete(doc(db, 'productionEntries', entryId));
+                
+                const workOrderUpdates: Partial<WorkOrder> = {
+                    producedByDepartment: { ...currentWorkOrder.producedByDepartment },
+                    scrapByDepartment: { ...currentWorkOrder.scrapByDepartment },
+                    salvagedByDepartment: { ...currentWorkOrder.salvagedByDepartment },
+                    tertiarySalvagedByDepartment: { ...currentWorkOrder.tertiarySalvagedByDepartment },
+                    produced: currentWorkOrder.produced || 0,
+                    scrap: currentWorkOrder.scrap || 0,
+                };
+    
+                let totalProductionFromEntry = 0;
+                const toplamMetric = machine.metricDefinitions.find(def => def.role === 'Toplam');
+    
+                if (toplamMetric) {
+                    totalProductionFromEntry = Number(entryToDelete.metrics[toplamMetric.name]) || 0;
+                } else {
+                    totalProductionFromEntry = machine.metricDefinitions
+                        .filter(def => ['primary', 'secondary'].includes(def.role))
+                        .reduce((sum, def) => sum + (Number(entryToDelete.metrics[def.name]) || 0), 0);
+                }
+                if (totalProductionFromEntry > 0) {
+                    workOrderUpdates.producedByDepartment![department.name] = (workOrderUpdates.producedByDepartment![department.name] || 0) - totalProductionFromEntry;
+                    workOrderUpdates.produced! -= totalProductionFromEntry;
+                }
+    
+                const totalScrapFromEntry = machine.metricDefinitions
+                    .filter(def => ['scrap', 'secondary_scrap'].includes(def.role))
+                    .reduce((sum, def) => sum + (Number(entryToDelete.metrics[def.name]) || 0), 0);
+                if (totalScrapFromEntry > 0) {
+                    workOrderUpdates.scrapByDepartment![department.name] = (workOrderUpdates.scrapByDepartment![department.name] || 0) - totalScrapFromEntry;
+                    workOrderUpdates.scrap! -= totalScrapFromEntry;
+                }
+    
+                const totalSalvageFromEntry = Number(entryToDelete.metrics[machine.metricDefinitions.find(def => def.role === 'salvage')?.name || '']) || 0;
+                if (totalSalvageFromEntry > 0) {
+                    workOrderUpdates.salvagedByDepartment![department.name] = (workOrderUpdates.salvagedByDepartment![department.name] || 0) - totalSalvageFromEntry;
+                }
+    
+                const totalTertiarySalvageFromEntry = Number(entryToDelete.metrics[machine.metricDefinitions.find(def => def.role === 'tertiary_salvage')?.name || '']) || 0;
+                if (totalTertiarySalvageFromEntry > 0) {
+                    workOrderUpdates.tertiarySalvagedByDepartment![department.name] = (workOrderUpdates.tertiarySalvagedByDepartment![department.name] || 0) - totalTertiarySalvageFromEntry;
+                }
+                
+                transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
           });
           await _recalculateAndSaveWorkOrder(workOrderId, machines, departments, state.malfunctions);
           await fetchRecentProductionEntries({hat: department.hat});
@@ -1229,6 +1246,78 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           await fetchWorkOrders();
       }
   }, [state, hasPermission, fetchWorkOrders, fetchRecentProductionEntries, _recalculateAndSaveWorkOrder]);
+
+  const recalculateAllWorkOrderTotals = React.useCallback(async () => {
+    if (!hasPermission('manage_users')) return; // Admin-only function
+
+    const allWorkOrders = await getItems<WorkOrder>('workOrders');
+    const allProductionEntries = await getItems<ProductionEntry>('productionEntries');
+    const allMachines = await getItems<Machine>('machines');
+
+    const productionByWorkOrder = allProductionEntries.reduce((acc, entry) => {
+        if (!entry.workOrderId) return acc;
+        if (!acc[entry.workOrderId]) {
+            acc[entry.workOrderId] = [];
+        }
+        acc[entry.workOrderId].push(entry);
+        return acc;
+    }, {} as Record<string, ProductionEntry[]>);
+
+    const batch = writeBatch(db);
+
+    for (const order of allWorkOrders) {
+        const orderEntries = productionByWorkOrder[order.id] || [];
+        const newTotals: Partial<WorkOrder> = {
+            produced: 0,
+            scrap: 0,
+            producedByDepartment: {},
+            scrapByDepartment: {},
+            salvagedByDepartment: {},
+            tertiarySalvagedByDepartment: {},
+        };
+
+        for (const entry of orderEntries) {
+            const machine = allMachines.find(m => m.name === entry.machine);
+            if (!machine) continue;
+
+            const departmentName = machine.department;
+
+            let totalProductionFromEntry = 0;
+            const toplamMetric = machine.metricDefinitions.find(def => def.role === 'Toplam');
+            if (toplamMetric) {
+                totalProductionFromEntry = Number(entry.metrics[toplamMetric.name]) || 0;
+            } else {
+                totalProductionFromEntry = machine.metricDefinitions
+                    .filter(def => ['primary', 'secondary'].includes(def.role))
+                    .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
+            }
+
+            newTotals.produced! += totalProductionFromEntry;
+            newTotals.producedByDepartment![departmentName] = (newTotals.producedByDepartment![departmentName] || 0) + totalProductionFromEntry;
+
+            const totalScrapFromEntry = machine.metricDefinitions
+                .filter(def => ['scrap', 'secondary_scrap'].includes(def.role))
+                .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
+            
+            newTotals.scrap! += totalScrapFromEntry;
+            newTotals.scrapByDepartment![departmentName] = (newTotals.scrapByDepartment![departmentName] || 0) + totalScrapFromEntry;
+            
+            const totalSalvageFromEntry = Number(entry.metrics[machine.metricDefinitions.find(def => def.role === 'salvage')?.name || '']) || 0;
+            newTotals.salvagedByDepartment![departmentName] = (newTotals.salvagedByDepartment![departmentName] || 0) + totalSalvageFromEntry;
+
+            const totalTertiarySalvageFromEntry = Number(entry.metrics[machine.metricDefinitions.find(def => def.role === 'tertiary_salvage')?.name || '']) || 0;
+            newTotals.tertiarySalvagedByDepartment![departmentName] = (newTotals.tertiarySalvagedByDepartment![departmentName] || 0) + totalTertiarySalvageFromEntry;
+        }
+        
+        const orderRef = doc(db, "workOrders", order.id);
+        batch.update(orderRef, newTotals);
+    }
+    
+    await batch.commit();
+    await fetchWorkOrders(); // Refetch all to update the UI
+    await fetchRecentProductionEntries({});
+  }, [hasPermission, fetchWorkOrders, fetchRecentProductionEntries]);
+
 
   const addMachine = React.useCallback(async (data: Omit<Machine, 'id' | 'status'>) => {
     if (!hasPermission('manage_machines')) return;
@@ -2279,6 +2368,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fetchQuarantineItems,
     fetchAndSetProductionEntries,
     fetchRecentProductionEntries,
+    recalculateAllWorkOrderTotals,
     addMalfunction,
     updateMalfunction,
     updateMalfunctionStatus,
@@ -2353,7 +2443,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addQuarantineItem,
     releaseQuarantineItem,
     deleteQuarantineItem,
-  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchPartMappings, fetchQuarantineItems, fetchAndSetProductionEntries, fetchRecentProductionEntries, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, releaseQuarantineItem, deleteQuarantineItem]);
+  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchPartMappings, fetchQuarantineItems, fetchAndSetProductionEntries, fetchRecentProductionEntries, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, releaseQuarantineItem, deleteQuarantineItem]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
+    

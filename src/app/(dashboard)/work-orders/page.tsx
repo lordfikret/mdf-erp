@@ -20,7 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, PlusCircle, Trash2, Loader2, ChevronDown, Calendar as CalendarIcon, Printer, BrainCircuit, HelpCircle, Search } from "lucide-react"
+import { MoreHorizontal, PlusCircle, Trash2, Loader2, ChevronDown, Calendar as CalendarIcon, Printer, BrainCircuit, HelpCircle, Search, RefreshCw } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -351,7 +351,7 @@ const PrintDialog = ({
 export default function WorkOrdersPage() {
     const { 
         workOrders, addWorkOrder, addProductionEntry, updateWorkOrderStatus, updateWorkOrder, deleteWorkOrder,
-        departments, hats, machines, hasPermission, dataLoaded, productionEntries,
+        departments, hats, machines, hasPermission, dataLoaded, productionEntries, recalculateAllWorkOrderTotals,
         fetchWorkOrders, fetchDepartments, fetchHats, fetchMachines
     } = useStore();
     const { toast } = useToast();
@@ -370,6 +370,25 @@ export default function WorkOrdersPage() {
     const handleFetchByDate = () => {
         setIsFetching(true);
         fetchWorkOrders(date).finally(() => setIsFetching(false));
+    };
+
+    const handleRecalculate = async () => {
+        setIsFetching(true);
+        try {
+            await recalculateAllWorkOrderTotals();
+            toast({
+                title: "Başarılı",
+                description: "Tüm iş emri verileri yeniden hesaplandı.",
+            });
+        } catch (error) {
+             toast({
+                title: "Hata",
+                description: "Yeniden hesaplama sırasında bir hata oluştu.",
+                variant: "destructive"
+            });
+        } finally {
+            setIsFetching(false);
+        }
     };
 
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
@@ -635,6 +654,16 @@ export default function WorkOrdersPage() {
               )}
               Raporu Getir
             </Button>
+            {hasPermission('manage_users') && (
+                 <Button onClick={handleRecalculate} disabled={isFetching} variant="destructive">
+                  {isFetching ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <RefreshCw className="mr-2 h-4 w-4" />
+                  )}
+                  Tüm İş Emri Verilerini Yeniden Hesapla
+                </Button>
+            )}
             {canManage && (
               <Button onClick={() => {
                   setEditingOrder(null);
@@ -1358,3 +1387,6 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
     );
 }
 
+
+
+    
