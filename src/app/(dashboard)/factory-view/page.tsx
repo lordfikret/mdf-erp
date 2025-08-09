@@ -87,15 +87,18 @@ const MachineDetailDialog = ({ machine, users, open, onOpenChange }: { machine: 
       }
   }, [machine, open, fetchProductionEntriesForMachine]);
 
+  const responsibleUsers = React.useMemo(() => {
+    if (!machine) return [];
+    return (machine.responsibleUserIds || [])
+      .map(id => users.find(u => u.id === id))
+      .filter(Boolean) as User[];
+  }, [machine, users]);
 
-  if (!machine) return null;
-
-  const responsibleUsers = (machine.responsibleUserIds || [])
-    .map(id => users.find(u => u.id === id))
-    .filter(Boolean) as User[];
-  
-  const lastEntry = entries
-      .sort((a, b) => new Date(b.queryTimestamp).getTime() - new Date(a.queryTimestamp).getTime())[0] || null;
+  const lastEntry = React.useMemo(() => {
+    if (entries.length === 0) return null;
+    return entries
+      .sort((a, b) => new Date(b.queryTimestamp).getTime() - new Date(a.queryTimestamp).getTime())[0];
+  }, [entries]);
 
   const chartData = React.useMemo(() => {
     if (!machine || entries.length === 0) return [];
@@ -128,6 +131,7 @@ const MachineDetailDialog = ({ machine, users, open, onOpenChange }: { machine: 
 
   }, [machine, entries]);
 
+  if (!machine) return null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -222,11 +226,15 @@ const ForkliftSeparator = () => {
 
 
 export default function FactoryViewPage() {
-  const { machines, departments, hats, categories, users, dataLoaded } = useStore()
+  const { machines, departments, hats, categories, users, dataLoaded, fetchRecentProductionEntries } = useStore()
   
   const [selectedMachine, setSelectedMachine] = React.useState<Machine | null>(null);
 
   const userMap = React.useMemo(() => new Map(users.map(u => [u.id, u])), [users]);
+
+  React.useEffect(() => {
+    fetchRecentProductionEntries({ limit: 500 });
+  }, [fetchRecentProductionEntries]);
 
   const groupedLayout = React.useMemo(() => {
     const sortedCategories = [...categories].sort((a, b) => a.sortOrder - b.sortOrder);
