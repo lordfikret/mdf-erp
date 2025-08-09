@@ -23,7 +23,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
-import { AlertTriangle, Wrench, ClipboardPlus, HardHat } from "lucide-react"
+import { AlertTriangle, Wrench, ClipboardPlus, HardHat, CheckCircle } from "lucide-react"
 import { Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
@@ -49,12 +49,18 @@ export default function OperatorViewPage() {
   const { 
     workOrders,
     machines,
+    malfunctions,
+    downtimes,
     currentUser,
     dataLoaded, 
     fetchWorkOrders,
     fetchMachines,
+    fetchMalfunctions,
+    fetchDowntimes,
     addMalfunction,
     addDowntime,
+    updateMalfunctionStatus,
+    updateDowntimeStatus,
   } = useStore();
   const { toast } = useToast();
 
@@ -64,7 +70,9 @@ export default function OperatorViewPage() {
   React.useEffect(() => {
     fetchWorkOrders();
     fetchMachines();
-  }, [fetchWorkOrders, fetchMachines]);
+    fetchMalfunctions();
+    fetchDowntimes();
+  }, [fetchWorkOrders, fetchMachines, fetchMalfunctions, fetchDowntimes]);
 
   const activeWorkOrders = React.useMemo(() => {
     return workOrders.filter(wo => wo.status === 'Devam Ediyor');
@@ -84,6 +92,17 @@ export default function OperatorViewPage() {
     return machines.filter(m => currentUser.assignedMachines.includes(m.name));
   }, [currentUser, machines]);
 
+  const assignedMachineNames = React.useMemo(() => new Set(assignedMachines.map(m => m.name)), [assignedMachines]);
+
+  const openMalfunctionsForOperator = React.useMemo(() => {
+    return malfunctions.filter(m => m.status === 'Açık' && assignedMachineNames.has(m.machine));
+  }, [malfunctions, assignedMachineNames]);
+  
+  const openDowntimesForOperator = React.useMemo(() => {
+    return downtimes.filter(d => d.status === 'Açık' && assignedMachineNames.has(d.machine));
+  }, [downtimes, assignedMachineNames]);
+
+
   const handleCreateMalfunction = async (data: any) => {
     await addMalfunction(data);
     toast({ title: "Başarılı", description: "Arıza kaydı oluşturuldu." });
@@ -95,8 +114,18 @@ export default function OperatorViewPage() {
     toast({ title: "Başarılı", description: "Duruş kaydı oluşturuldu." });
     setDowntimeDialogOpen(false);
   }
+  
+  const handleCloseMalfunction = async (id: string) => {
+    await updateMalfunctionStatus(id, 'Kapalı');
+    toast({ title: "Başarılı", description: "Arıza kaydı kapatıldı." });
+  };
 
-  if (!dataLoaded.workOrders || !dataLoaded.machines || !currentUser) {
+  const handleCloseDowntime = async (id: string) => {
+    await updateDowntimeStatus(id, 'Kapalı');
+    toast({ title: "Başarılı", description: "Duruş kaydı kapatıldı." });
+  };
+
+  if (!dataLoaded.workOrders || !dataLoaded.machines || !currentUser || !dataLoaded.malfunctions || !dataLoaded.downtimes) {
     return (
         <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin" />
@@ -142,7 +171,6 @@ export default function OperatorViewPage() {
                                       <TableHead>İş Emri No</TableHead>
                                       <TableHead>Hat</TableHead>
                                       <TableHead>Açıklama</TableHead>
-                                      <TableHead>Markalama</TableHead>
                                   </TableRow>
                               </TableHeader>
                               <TableBody>
@@ -151,11 +179,10 @@ export default function OperatorViewPage() {
                                           <TableCell className="font-medium">{order.id_custom}</TableCell>
                                           <TableCell>{order.hat}</TableCell>
                                           <TableCell>{order.description || "Açıklama yok"}</TableCell>
-                                          <TableCell>{order.markalama || '—'}</TableCell>
                                       </TableRow>
                                   )) : (
                                       <TableRow>
-                                          <TableCell colSpan={4} className="h-24 text-center">
+                                          <TableCell colSpan={3} className="h-24 text-center">
                                               Aktif iş emri bulunmuyor.
                                           </TableCell>
                                       </TableRow>
@@ -165,30 +192,64 @@ export default function OperatorViewPage() {
                       </ScrollArea>
                   </CardContent>
               </Card>
-              <Card>
-                  <CardHeader>
-                      <CardTitle>Yetkili Olduğum Makineler</CardTitle>
-                      <CardDescription>Size atanmış olan makineler ve durumları.</CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                       <ScrollArea className="h-[calc(50vh-220px)]">
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                                {assignedMachines.length > 0 ? assignedMachines.map(machine => (
-                                    <Card key={machine.id} className="p-4 flex justify-between items-center">
-                                        <p className="font-semibold">{machine.name}</p>
-                                        <Badge variant={machine.status === 'Aktif' ? 'default' : 'destructive'} className={cn({'bg-green-600': machine.status === 'Aktif'})}>
-                                            {machine.status}
-                                        </Badge>
-                                    </Card>
-                                )) : (
-                                    <div className="col-span-full text-center text-muted-foreground p-8">
-                                        Size atanmış makine bulunmuyor.
-                                    </div>
-                                )}
-                            </div>
-                       </ScrollArea>
-                  </CardContent>
-              </Card>
+              <div className="grid grid-cols-2 gap-8">
+                  <Card>
+                      <CardHeader>
+                          <CardTitle className="flex items-center gap-2 text-destructive"><AlertTriangle className="h-5 w-5" /> Açık Arızalarım</CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                           <ScrollArea className="h-[calc(50vh-260px)]">
+                               <Table>
+                                  <TableHeader>
+                                      <TableRow><TableHead>Makine</TableHead><TableHead className="text-right">Eylem</TableHead></TableRow>
+                                  </TableHeader>
+                                  <TableBody>
+                                      {openMalfunctionsForOperator.length > 0 ? openMalfunctionsForOperator.map(m => (
+                                          <TableRow key={m.id}>
+                                              <TableCell className="font-medium">{m.machine}</TableCell>
+                                              <TableCell className="text-right">
+                                                  <Button size="sm" variant="outline" onClick={() => handleCloseMalfunction(m.id)}>
+                                                      <CheckCircle className="h-4 w-4 mr-2" /> Kapat
+                                                  </Button>
+                                              </TableCell>
+                                          </TableRow>
+                                      )) : (
+                                           <TableRow><TableCell colSpan={2} className="h-24 text-center">Açık arızanız yok.</TableCell></TableRow>
+                                      )}
+                                  </TableBody>
+                               </Table>
+                           </ScrollArea>
+                      </CardContent>
+                  </Card>
+                   <Card>
+                      <CardHeader>
+                          <CardTitle className="flex items-center gap-2 text-amber-600 dark:text-amber-500"><Wrench className="h-5 w-5" /> Açık Duruşlarım</CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                          <ScrollArea className="h-[calc(50vh-260px)]">
+                               <Table>
+                                   <TableHeader>
+                                      <TableRow><TableHead>Makine</TableHead><TableHead className="text-right">Eylem</TableHead></TableRow>
+                                  </TableHeader>
+                                   <TableBody>
+                                      {openDowntimesForOperator.length > 0 ? openDowntimesForOperator.map(d => (
+                                          <TableRow key={d.id}>
+                                              <TableCell className="font-medium">{d.machine}</TableCell>
+                                              <TableCell className="text-right">
+                                                   <Button size="sm" variant="outline" onClick={() => handleCloseDowntime(d.id)}>
+                                                      <CheckCircle className="h-4 w-4 mr-2" /> Kapat
+                                                  </Button>
+                                              </TableCell>
+                                          </TableRow>
+                                      )) : (
+                                           <TableRow><TableCell colSpan={2} className="h-24 text-center">Açık duruşunuz yok.</TableCell></TableRow>
+                                      )}
+                                  </TableBody>
+                               </Table>
+                           </ScrollArea>
+                      </CardContent>
+                  </Card>
+              </div>
           </div>
           <div className="space-y-8">
               <Card className="bg-destructive/10 border-destructive/30 hover:bg-destructive/20 transition-colors cursor-pointer" onClick={() => setMalfunctionDialogOpen(true)}>
