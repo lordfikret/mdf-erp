@@ -878,7 +878,7 @@ export default function WorkOrdersPage() {
                                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                                 {deptsInHat.map(dept => {
                                                     const machine = machines.find(m => m.department === dept.name);
-                                                    let deptProduced = order.producedByDepartment?.[dept.name] || 0;
+                                                    const deptProduced = order.producedByDepartment?.[dept.name] || 0;
                                                     const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
                                                     const deptSalvaged = (order.salvagedByDepartment?.[dept.name] || 0);
                                                     const deptTertiarySalvaged = (order.tertiarySalvagedByDepartment?.[dept.name] || 0);
