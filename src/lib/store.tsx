@@ -42,12 +42,12 @@ import {
   setupInitialDataIfNeeded,
 } from '@/lib/firebase/firestore';
 import { auth, db, storage } from './firebase/config';
-import { collection, doc, writeBatch, query, orderBy, onSnapshot, updateDoc, getDocs, where, limit, getDoc, QueryConstraint, runTransaction, Timestamp, increment, startAt, endAt, startOfDay } from 'firebase/firestore';
+import { collection, doc, writeBatch, query, orderBy, onSnapshot, updateDoc, getDocs, where, limit, getDoc, QueryConstraint, runTransaction, Timestamp, increment, startAt, endAt } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { parseTurkishDate, removeUndefinedFields } from './utils';
 import { type Permission } from './permissions';
 import { type DateRange } from 'react-day-picker';
-import { addDays, format, isSunday, isSaturday } from 'date-fns';
+import { addDays, format, isSunday, isSaturday, startOfDay } from 'date-fns';
 import { tr } from 'date-fns/locale';
 
 
