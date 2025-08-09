@@ -101,11 +101,8 @@ const MachineDetailDialog = ({ machine, users, productionEntries, open, onOpenCh
     machineEntries.forEach(entry => {
         const date = format(new Date(entry.queryTimestamp), 'd MMM', { locale: tr });
         if (last7Days.has(date)) {
-            const machineDef = machine;
-            if (!machineDef) return;
-
-             const netProduction = machineDef.metricDefinitions
-                .filter(def => ['primary', 'secondary', 'Toplam'].includes(def.role))
+             const netProduction = machine.metricDefinitions
+                .filter(def => ['primary', 'secondary'].includes(def.role))
                 .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
             
             last7Days.set(date, (last7Days.get(date) || 0) + netProduction);
@@ -419,3 +416,5 @@ export default function FactoryViewPage() {
     </div>
   )
 }
+
+    
