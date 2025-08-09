@@ -277,6 +277,8 @@ const calculateDepartmentCapacities = (
 
     deptsInHat.forEach(dept => {
         const machinesInDept = allMachines.filter(m => m.department === dept.name);
+        
+        // Filter for machines that are NOT in malfunctions AND NOT in downtimes
         const activeMachinesInDept = machinesInDept.filter(m => 
             !openMalfunctionMachineNames.has(m.name) && !openDowntimeMachineNames.has(m.name)
         );
@@ -284,6 +286,7 @@ const calculateDepartmentCapacities = (
         if (machinesInDept.length > 0 && activeMachinesInDept.length === 0) {
             capacities[dept.name] = -1; // All machines are down
         } else {
+            // Calculate capacity based ONLY on active machines
             const deptCapacity = activeMachinesInDept.reduce((sum, m) => sum + (m.hourlyCapacity || 0), 0);
             capacities[dept.name] = deptCapacity;
         }
@@ -895,13 +898,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const updatedMalfunctions = [newMalfunction, ...state.malfunctions].sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
     const updatedMachines = recalculateMachineStatuses(state.machines, updatedMalfunctions, state.downtimes);
     
-    let affectedWorkOrders: WorkOrder[] = [];
     const machine = state.machines.find(m => m.name === data.machine);
     const department = machine ? state.departments.find(d => d.name === machine.department) : undefined;
     const hat = department ? state.hats.find(h => h.name === department.hat) : undefined;
-    if (hat) {
-        affectedWorkOrders = state.workOrders.filter(wo => wo.hat === hat.name);
-    }
     
     setState(prev => ({
       ...prev,
@@ -909,8 +908,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       machines: updatedMachines,
     }));
     
-    for (const wo of affectedWorkOrders) {
-      await _recalculateAndSaveWorkOrder(wo.id, updatedMachines, state.departments, updatedMalfunctions, state.downtimes);
+    if (hat) {
+        const affectedWorkOrders = state.workOrders.filter(wo => wo.hat === hat.name && wo.status === 'Devam Ediyor');
+        for (const wo of affectedWorkOrders) {
+          await _recalculateAndSaveWorkOrder(wo.id, updatedMachines, state.departments, updatedMalfunctions, state.downtimes);
+        }
     }
   }, [state, hasPermission, _recalculateAndSaveWorkOrder]);
 
@@ -930,22 +932,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const updatedMalfunctions = state.malfunctions.map(m => m.id === id ? { ...m, ...updates } : m);
     const updatedMachines = recalculateMachineStatuses(state.machines, updatedMalfunctions, state.downtimes);
 
-    let affectedWorkOrders: WorkOrder[] = [];
     const machine = state.machines.find(m => m.name === mal.machine);
     const department = machine ? state.departments.find(d => d.name === machine.department) : undefined;
     const hat = department ? state.hats.find(h => h.name === department.hat) : undefined;
-    if (hat) {
-        affectedWorkOrders = state.workOrders.filter(wo => wo.hat === hat.name);
-    }
-
+    
     setState(prev => ({
         ...prev,
         malfunctions: updatedMalfunctions,
         machines: updatedMachines,
     }));
 
-    for (const wo of affectedWorkOrders) {
-        await _recalculateAndSaveWorkOrder(wo.id, updatedMachines, state.departments, updatedMalfunctions, state.downtimes);
+    if (hat) {
+        const affectedWorkOrders = state.workOrders.filter(wo => wo.hat === hat.name && wo.status === 'Devam Ediyor');
+        for (const wo of affectedWorkOrders) {
+            await _recalculateAndSaveWorkOrder(wo.id, updatedMachines, state.departments, updatedMalfunctions, state.downtimes);
+        }
     }
   }, [state, hasPermission, _recalculateAndSaveWorkOrder]);
 
@@ -958,13 +959,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const updatedMalfunctions = state.malfunctions.filter(m => m.id !== malfunctionId);
       const updatedMachines = recalculateMachineStatuses(state.machines, updatedMalfunctions, state.downtimes);
       
-      let affectedWorkOrders: WorkOrder[] = [];
       const machine = state.machines.find(m => m.name === mal.machine);
       const department = machine ? state.departments.find(d => d.name === machine.department) : undefined;
       const hat = department ? state.hats.find(h => h.name === department.hat) : undefined;
-      if (hat) {
-        affectedWorkOrders = state.workOrders.filter(wo => wo.hat === hat.name);
-      }
       
       setState(prev => ({
         ...prev,
@@ -972,8 +969,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         machines: updatedMachines,
       }));
       
-      for (const wo of affectedWorkOrders) {
-          await _recalculateAndSaveWorkOrder(wo.id, updatedMachines, state.departments, updatedMalfunctions, state.downtimes);
+      if (hat) {
+        const affectedWorkOrders = state.workOrders.filter(wo => wo.hat === hat.name && wo.status === 'Devam Ediyor');
+        for (const wo of affectedWorkOrders) {
+            await _recalculateAndSaveWorkOrder(wo.id, updatedMachines, state.departments, updatedMalfunctions, state.downtimes);
+        }
       }
   }, [state, hasPermission, _recalculateAndSaveWorkOrder]);
 
@@ -992,13 +992,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const updatedDowntimes = [newDowntime, ...state.downtimes].sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
     const updatedMachines = recalculateMachineStatuses(state.machines, state.malfunctions, updatedDowntimes);
     
-    let affectedWorkOrders: WorkOrder[] = [];
     const machine = state.machines.find(m => m.name === data.machine);
     const department = machine ? state.departments.find(d => d.name === machine.department) : undefined;
     const hat = department ? state.hats.find(h => h.name === department.hat) : undefined;
-    if (hat) {
-        affectedWorkOrders = state.workOrders.filter(wo => wo.hat === hat.name);
-    }
     
     setState(prev => ({
       ...prev,
@@ -1006,8 +1002,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       machines: updatedMachines,
     }));
     
-    for (const wo of affectedWorkOrders) {
-      await _recalculateAndSaveWorkOrder(wo.id, updatedMachines, state.departments, state.malfunctions, updatedDowntimes);
+    if(hat) {
+        const affectedWorkOrders = state.workOrders.filter(wo => wo.hat === hat.name && wo.status === 'Devam Ediyor');
+        for (const wo of affectedWorkOrders) {
+            await _recalculateAndSaveWorkOrder(wo.id, updatedMachines, state.departments, state.malfunctions, updatedDowntimes);
+        }
     }
   }, [state, hasPermission, _recalculateAndSaveWorkOrder]);
 
@@ -1022,22 +1021,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const updatedDowntimes = state.downtimes.map(d => d.id === id ? { ...d, ...updates } : d);
     const updatedMachines = recalculateMachineStatuses(state.machines, state.malfunctions, updatedDowntimes);
     
-    let affectedWorkOrders: WorkOrder[] = [];
     const machine = state.machines.find(m => m.name === downtime.machine);
     const department = machine ? state.departments.find(d => d.name === machine.department) : undefined;
     const hat = department ? state.hats.find(h => h.name === department.hat) : undefined;
-    if (hat) {
-        affectedWorkOrders = state.workOrders.filter(wo => wo.hat === hat.name);
-    }
-    
+
     setState(prev => ({
         ...prev,
         downtimes: updatedDowntimes,
         machines: updatedMachines,
     }));
     
-    for (const wo of affectedWorkOrders) {
-      await _recalculateAndSaveWorkOrder(wo.id, updatedMachines, state.departments, state.malfunctions, updatedDowntimes);
+    if(hat) {
+        const affectedWorkOrders = state.workOrders.filter(wo => wo.hat === hat.name && wo.status === 'Devam Ediyor');
+        for (const wo of affectedWorkOrders) {
+            await _recalculateAndSaveWorkOrder(wo.id, updatedMachines, state.departments, state.malfunctions, updatedDowntimes);
+        }
     }
   }, [hasPermission, state, _recalculateAndSaveWorkOrder]);
 
@@ -1051,13 +1049,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const updatedDowntimes = state.downtimes.filter(d => d.id !== downtimeId);
       const updatedMachines = recalculateMachineStatuses(state.machines, state.malfunctions, updatedDowntimes);
 
-      let affectedWorkOrders: WorkOrder[] = [];
       const machine = state.machines.find(m => m.name === downtime.machine);
       const department = machine ? state.departments.find(d => d.name === machine.department) : undefined;
       const hat = department ? state.hats.find(h => h.name === department.hat) : undefined;
-      if (hat) {
-          affectedWorkOrders = state.workOrders.filter(wo => wo.hat === hat.name);
-      }
 
       setState(prev => ({
         ...prev,
@@ -1065,8 +1059,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         machines: updatedMachines,
       }));
       
-      for (const wo of affectedWorkOrders) {
-        await _recalculateAndSaveWorkOrder(wo.id, updatedMachines, state.departments, state.malfunctions, updatedDowntimes);
+      if(hat) {
+        const affectedWorkOrders = state.workOrders.filter(wo => wo.hat === hat.name && wo.status === 'Devam Ediyor');
+        for (const wo of affectedWorkOrders) {
+            await _recalculateAndSaveWorkOrder(wo.id, updatedMachines, state.departments, state.malfunctions, updatedDowntimes);
+        }
       }
   }, [hasPermission, state, _recalculateAndSaveWorkOrder]);
   
