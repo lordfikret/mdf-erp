@@ -32,25 +32,101 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis, Tooltip as ChartTooltip } from "recharts"
+import {
+  ChartContainer,
+  ChartTooltipContent,
+} from "@/components/ui/chart"
+import { format, subDays } from 'date-fns';
+import { tr } from 'date-fns/locale';
 
-const MachineDetailDialog = ({ machine, users, lastEntry, open, onOpenChange }: { machine: Machine | null, users: User[], lastEntry?: ProductionEntry | null, open: boolean, onOpenChange: (open: boolean) => void }) => {
+const ProductionHistoryChart = ({ data }: { data: { date: string, netProduction: number }[] }) => {
+    if (!data || data.length === 0) {
+        return <p className="text-sm text-muted-foreground text-center py-4">Son 7 güne ait üretim verisi bulunamadı.</p>;
+    }
+
+    return (
+        <ChartContainer config={{}} className="h-[200px] w-full">
+            <BarChart data={data} margin={{ top: 20, right: 10, left: -20, bottom: 5 }}>
+                <CartesianGrid vertical={false} />
+                <XAxis 
+                    dataKey="date" 
+                    tickLine={false} 
+                    axisLine={false} 
+                    tickMargin={8}
+                    fontSize={12}
+                />
+                <YAxis tickLine={false} axisLine={false} fontSize={12} />
+                <ChartTooltip 
+                    cursor={false} 
+                    content={<ChartTooltipContent 
+                        formatter={(value) => value.toLocaleString('tr-TR')} 
+                        labelClassName="font-bold" 
+                    />} 
+                />
+                <Bar dataKey="netProduction" fill="hsl(var(--primary))" radius={4} name="Net Üretim" />
+            </BarChart>
+        </ChartContainer>
+    );
+};
+
+
+const MachineDetailDialog = ({ machine, users, productionEntries, open, onOpenChange }: { machine: Machine | null, users: User[], productionEntries: ProductionEntry[], open: boolean, onOpenChange: (open: boolean) => void }) => {
   if (!machine) return null;
 
   const responsibleUsers = (machine.responsibleUserIds || [])
     .map(id => users.find(u => u.id === id))
     .filter(Boolean) as User[];
+  
+  const lastEntry = productionEntries
+      .filter(p => p.machine === machine.name)
+      .sort((a, b) => new Date(b.queryTimestamp).getTime() - new Date(a.queryTimestamp).getTime())[0] || null;
+
+  const chartData = React.useMemo(() => {
+    if (!machine) return [];
+    
+    const last7Days = new Map<string, number>();
+    for (let i = 6; i >= 0; i--) {
+        const date = subDays(new Date(), i);
+        const formattedDate = format(date, 'd MMM', { locale: tr });
+        last7Days.set(formattedDate, 0);
+    }
+    
+    const sevenDaysAgo = subDays(new Date(), 7);
+
+    const machineEntries = productionEntries.filter(p => 
+        p.machine === machine.name && new Date(p.queryTimestamp) >= sevenDaysAgo
+    );
+
+    machineEntries.forEach(entry => {
+        const date = format(new Date(entry.queryTimestamp), 'd MMM', { locale: tr });
+        if (last7Days.has(date)) {
+            const machineDef = machine;
+            if (!machineDef) return;
+
+             const netProduction = machineDef.metricDefinitions
+                .filter(def => ['primary', 'secondary', 'Toplam'].includes(def.role))
+                .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
+            
+            last7Days.set(date, (last7Days.get(date) || 0) + netProduction);
+        }
+    });
+
+    return Array.from(last7Days.entries()).map(([date, netProduction]) => ({ date, netProduction }));
+
+  }, [machine, productionEntries]);
 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{machine.name}</DialogTitle>
           <DialogDescription>
             Makine detayları ve son üretim verileri.
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-4 py-4">
+        <div className="space-y-4 py-4 max-h-[70vh] overflow-y-auto pr-2">
           <div className="flex items-center gap-4">
             <Image
               src={machine.imageUrl || "https://placehold.co/150x150.png"}
@@ -100,6 +176,11 @@ const MachineDetailDialog = ({ machine, users, lastEntry, open, onOpenChange }: 
               <p className="text-sm text-muted-foreground">Bu makine için henüz üretim verisi girilmemiş.</p>
             )}
           </div>
+          <Separator />
+           <div>
+            <h3 className="mb-2 font-semibold">Son 7 Günlük Üretim Geçmişi</h3>
+            <ProductionHistoryChart data={chartData} />
+          </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
@@ -132,17 +213,6 @@ export default function FactoryViewPage() {
   }, [fetchRecentProductionEntries]);
   
   const userMap = React.useMemo(() => new Map(users.map(u => [u.id, u])), [users]);
-  const lastEntryMap = React.useMemo(() => {
-      const map = new Map<string, ProductionEntry>();
-      const sortedEntries = [...productionEntries].sort((a,b) => new Date(b.queryTimestamp).getTime() - new Date(a.queryTimestamp).getTime());
-      sortedEntries.forEach(entry => {
-          if (!map.has(entry.machine)) {
-              map.set(entry.machine, entry);
-          }
-      });
-      return map;
-  }, [productionEntries]);
-
 
   const groupedLayout = React.useMemo(() => {
     const sortedCategories = [...categories].sort((a, b) => a.sortOrder - b.sortOrder);
@@ -338,7 +408,7 @@ export default function FactoryViewPage() {
       <MachineDetailDialog 
         machine={selectedMachine}
         users={users}
-        lastEntry={lastEntryMap.get(selectedMachine?.name || '')}
+        productionEntries={productionEntries}
         open={!!selectedMachine}
         onOpenChange={(open) => {
           if (!open) {
