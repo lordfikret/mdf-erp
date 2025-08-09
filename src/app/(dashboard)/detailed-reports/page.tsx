@@ -102,7 +102,19 @@ const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefin
             return <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder={metric.name} className={cn(className)} />
         case 'number':
         default:
-            return <Input type="number" value={value} onChange={(e) => onChange(e.target.value)} placeholder="0" className={cn(className)} />
+            return <Input 
+                type="number" 
+                value={value} 
+                onChange={(e) => onChange(e.target.value)} 
+                placeholder="0" 
+                className={cn(className)} 
+                onWheel={(e) => (e.target as HTMLElement).blur()}
+                onKeyDown={(e) => {
+                    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                      e.preventDefault();
+                    }
+                }}
+            />
     }
 }
 

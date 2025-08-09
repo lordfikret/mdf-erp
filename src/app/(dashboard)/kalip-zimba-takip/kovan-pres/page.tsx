@@ -227,21 +227,21 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
                             <Label htmlFor="installDate">Tarih</Label>
                             <Input id="installDate" type="text" value={installDate} onChange={e => setInstallDate(e.target.value)} placeholder="GG.AA.YYYY" />
                             <Label htmlFor="installCycle">Koç Döngüsü <span className="text-red-500">*</span></Label>
-                            <Input id="installCycle" type="number" value={installCycle} onChange={e => setInstallCycle(e.target.value)} placeholder="0" disabled={isEditing || !!log?.installSignature} />
+                            <Input id="installCycle" type="number" value={installCycle} onChange={e => setInstallCycle(e.target.value)} placeholder="0" disabled={isEditing || !!log?.installSignature} onWheel={(e) => (e.target as HTMLElement).blur()} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); } }} />
                         </div>
                         <div className="space-y-2 p-3 border rounded-md bg-muted/30">
                             <h4 className="font-semibold text-center">Hurda</h4>
                             <Label htmlFor="scrapDate">Tarih</Label>
                             <Input id="scrapDate" type="text" value={scrapDate} onChange={e => setScrapDate(e.target.value)} placeholder="GG.AA.YYYY" />
                             <Label htmlFor="scrapCycle">Koç Döngüsü</Label>
-                            <Input id="scrapCycle" type="number" value={scrapCycle} onChange={e => setScrapCycle(e.target.value)} placeholder="0" disabled={!!log?.scrapSignature} />
+                            <Input id="scrapCycle" type="number" value={scrapCycle} onChange={e => setScrapCycle(e.target.value)} placeholder="0" disabled={!!log?.scrapSignature} onWheel={(e) => (e.target as HTMLElement).blur()} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); } }} />
                         </div>
                         <div className="space-y-2 p-3 border rounded-md bg-muted/30">
                             <h4 className="font-semibold text-center">Sökme</h4>
                              <Label htmlFor="removalDate">Tarih</Label>
                              <Input id="removalDate" type="text" value={removalDate} onChange={e => setRemovalDate(e.target.value)} placeholder="GG.AA.YYYY" />
                             <Label htmlFor="removalCycle">Koç Döngüsü</Label>
-                            <Input id="removalCycle" type="number" value={removalCycle} onChange={e => setRemovalCycle(e.target.value)} placeholder="0" disabled={!!log?.removalSignature} />
+                            <Input id="removalCycle" type="number" value={removalCycle} onChange={e => setRemovalCycle(e.target.value)} placeholder="0" disabled={!!log?.removalSignature} onWheel={(e) => (e.target as HTMLElement).blur()} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); } }} />
                         </div>
                     </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -251,7 +251,7 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor="totalProduction">Parlatma Dahil Toplam Üretim Adedi <span className="text-red-500">*</span></Label>
-                            <Input id="totalProduction" type="number" value={totalProductionCount} onChange={e => setTotalProductionCount(e.target.value)} placeholder="0" />
+                            <Input id="totalProduction" type="number" value={totalProductionCount} onChange={e => setTotalProductionCount(e.target.value)} placeholder="0" onWheel={(e) => (e.target as HTMLElement).blur()} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); } }} />
                         </div>
                         </div>
                 </div>
