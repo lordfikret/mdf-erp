@@ -70,6 +70,19 @@ const nextConfig = {
     config,
     { isServer }
   ) => {
+    // These packages are required by Genkit, but are only used on the server.
+    // We don't want to bundle them on the client.
+     config.externals.push(
+      'genkit', 
+      'zod',
+      '@genkit-ai/core',
+      '@genkit-ai/googleai',
+      '@genkit-ai/firebase',
+      '@genkit-ai/next',
+      '@google-cloud/vertexai',
+      'firebase-admin'
+    );
+
     if (!isServer) {
       // These modules are server-side only and should not be included in the client-side bundle.
       config.resolve.fallback = {
@@ -79,13 +92,6 @@ const nextConfig = {
         "fs": false,
         "net": false,
         "tls": false,
-        "genkit": false,
-        "zod": false,
-        "@genkit-ai/core": false,
-        "@genkit-ai/googleai": false,
-        "@genkit-ai/firebase": false,
-        "@genkit-ai/next": false,
-        "@google-cloud/vertexai": false,
       };
     }
 
