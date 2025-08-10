@@ -814,7 +814,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const fetchRecentProductionEntries = React.useCallback(async (filters: { category?: string; hat?: string; department?: string; machine?: string; limit?: number }) => {
       if (!state.currentUser) return;
       
-      const { category, hat, department, machine, limit: recordLimit = 100 } = filters;
+      const { category, hat, department, machine, limit: recordLimit = 500 } = filters;
       
       const q = query(collection(db, 'productionEntries'), orderBy('queryTimestamp', 'desc'), limit(recordLimit));
       
@@ -841,12 +841,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const q = query(
             collection(db, 'productionEntries'), 
             where('machine', '==', machineName), 
-            where('queryTimestamp', '>=', startDate.toISOString())
+            where('queryTimestamp', '>=', startDate.toISOString()),
+            orderBy('queryTimestamp', 'desc')
         );
         const querySnapshot = await getDocs(q);
         const entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
-        // Sort on client side
-        return entries.sort((a,b) => new Date(b.queryTimestamp).getTime() - new Date(a.queryTimestamp).getTime());
+        return entries;
     } catch (error) {
         console.error(`Error fetching production entries for machine ${machineName}:`, error);
         return [];
