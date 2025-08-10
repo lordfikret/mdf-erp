@@ -836,16 +836,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const fetchProductionEntriesForMachine = React.useCallback(async (machineName: string, days: number): Promise<ProductionEntry[]> => {
     try {
         const endDate = new Date();
-        const startDate = startOfDay(addDays(new Date(), -days + 1));
+        const startDate = startOfDay(addDays(endDate, -days + 1));
 
         const q = query(
             collection(db, 'productionEntries'), 
             where('machine', '==', machineName), 
-            where('queryTimestamp', '>=', startDate.toISOString()),
-            orderBy('queryTimestamp', 'desc')
+            where('queryTimestamp', '>=', startDate.toISOString())
         );
         const querySnapshot = await getDocs(q);
-        return querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
+        const entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
+        // Sort on client side
+        return entries.sort((a,b) => new Date(b.queryTimestamp).getTime() - new Date(a.queryTimestamp).getTime());
     } catch (error) {
         console.error(`Error fetching production entries for machine ${machineName}:`, error);
         return [];
@@ -2545,5 +2546,3 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
-
-    
