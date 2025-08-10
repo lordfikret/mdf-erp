@@ -836,7 +836,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const fetchProductionEntriesForMachine = React.useCallback(async (machineName: string, days: number): Promise<ProductionEntry[]> => {
     try {
         const endDate = new Date();
-        const startDate = startOfDay(addDays(endDate, -days + 1));
+        const startDate = startOfDay(addDays(new Date(), -days + 1));
 
         const q = query(
             collection(db, 'productionEntries'), 
@@ -2253,7 +2253,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     await updateItem('leadcoreLogs', logId, cleanUpdates);
     setState(prev => ({
         ...prev,
-        leadcoreLogs: prev.leadcoreLogs.map(log => log.id === logId ? { ...log, ...updates } : log)
+        leadcoreLogs: prev.leadcoreLogs.map(log => log.id === logId ? { ...log, ...cleanUpdates } : log)
     }));
   }, [hasPermission]);
 
