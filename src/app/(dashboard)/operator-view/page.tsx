@@ -23,7 +23,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
-import { AlertTriangle, Wrench, ClipboardPlus, HardHat, CheckCircle } from "lucide-react"
+import { AlertTriangle, Wrench, ClipboardPlus, HardHat, CheckCircle, List } from "lucide-react"
 import { Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
@@ -192,7 +192,7 @@ export default function OperatorViewPage() {
                       </ScrollArea>
                   </CardContent>
               </Card>
-              <div className="grid grid-cols-2 gap-8">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                   <Card>
                       <CardHeader>
                           <CardTitle className="flex items-center gap-2 text-destructive"><AlertTriangle className="h-5 w-5" /> Açık Arızalarım</CardTitle>
@@ -243,6 +243,29 @@ export default function OperatorViewPage() {
                                           </TableRow>
                                       )) : (
                                            <TableRow><TableCell colSpan={2} className="h-24 text-center">Açık duruşunuz yok.</TableCell></TableRow>
+                                      )}
+                                  </TableBody>
+                               </Table>
+                           </ScrollArea>
+                      </CardContent>
+                  </Card>
+                   <Card>
+                      <CardHeader>
+                          <CardTitle className="flex items-center gap-2 text-blue-600 dark:text-blue-500"><List className="h-5 w-5" /> Yetkili Makinelerim</CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                          <ScrollArea className="h-[calc(50vh-260px)]">
+                               <Table>
+                                   <TableHeader>
+                                      <TableRow><TableHead>Makine Adı</TableHead></TableRow>
+                                  </TableHeader>
+                                   <TableBody>
+                                      {assignedMachines.length > 0 ? assignedMachines.map(m => (
+                                          <TableRow key={m.id}>
+                                              <TableCell className="font-medium">{m.name}</TableCell>
+                                          </TableRow>
+                                      )) : (
+                                           <TableRow><TableCell className="h-24 text-center">Size atanmış makine yok.</TableCell></TableRow>
                                       )}
                                   </TableBody>
                                </Table>
