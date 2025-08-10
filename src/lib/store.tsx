@@ -835,18 +835,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const fetchProductionEntriesForMachine = React.useCallback(async (machineName: string, days: number): Promise<ProductionEntry[]> => {
     try {
-        const endDate = new Date();
-        const startDate = startOfDay(addDays(endDate, -days + 1));
-
         const q = query(
-            collection(db, 'productionEntries'), 
-            where('machine', '==', machineName), 
-            where('queryTimestamp', '>=', startDate.toISOString()),
-            orderBy('queryTimestamp', 'desc')
+            collection(db, 'productionEntries'),
+            where('machine', '==', machineName)
         );
         const querySnapshot = await getDocs(q);
-        const entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
-        return entries;
+        const allEntries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
+        
+        // Client-side filtering
+        const endDate = new Date();
+        const startDate = startOfDay(addDays(endDate, -days + 1));
+        
+        const filteredEntries = allEntries.filter(entry => {
+            const entryDate = new Date(entry.queryTimestamp);
+            return entryDate >= startDate;
+        });
+        
+        return filteredEntries.sort((a,b) => new Date(b.queryTimestamp).getTime() - new Date(a.queryTimestamp).getTime());
+
     } catch (error) {
         console.error(`Error fetching production entries for machine ${machineName}:`, error);
         return [];
