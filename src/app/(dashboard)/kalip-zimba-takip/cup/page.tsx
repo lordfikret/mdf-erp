@@ -78,9 +78,17 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
 
     const [machineName, setMachineName] = React.useState(log?.machineName || "")
     const [station, setStation] = React.useState(log?.station || "")
-    const [partId, setPartId] = React.useState("");
+    const [partId, setPartId] = React.useState(partMappings.find(p => p.partName === log?.partName)?.id || "");
     const [partName, setPartName] = React.useState(log?.partName || "")
-    const [partNumberSuffix, setPartNumberSuffix] = React.useState("");
+    const [partNumberSuffix, setPartNumberSuffix] = React.useState(() => {
+        if (!log || !log.partNumber) return "";
+        const selectedPart = partMappings.find(p => p.partName === log.partName);
+        if (selectedPart && selectedPart.partPrefix && log.partNumber.startsWith(selectedPart.partPrefix)) {
+            return log.partNumber.substring(selectedPart.partPrefix.length);
+        }
+        return log.partNumber;
+    });
+
     const [status, setStatus] = React.useState<MoldLog['status'] | undefined>(log?.status)
     const [installCycle, setInstallCycle] = React.useState(String(log?.installCycle || ""))
     const [installDate, setInstallDate] = React.useState(log?.installDate || '');
@@ -127,12 +135,10 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
         e.preventDefault();
         const selectedPart = partMappings.find(p => p.id === partId);
         
-        const requiredFields = isEditing
-            ? [station, partName, totalProductionCount]
-            : [machineName, station, partName, partNumberSuffix, installCycle, totalProductionCount];
+        const requiredFields = [machineName, station, partName, partNumberSuffix, installCycle, totalProductionCount];
 
         if (requiredFields.some(f => !f) || !selectedPart) {
-            toast({ title: "Eksik Bilgi", description: "Lütfen tüm zorunlu alanları doldurun.", variant: "destructive" })
+            toast({ title: "Eksik Bilgi", description: "Lütfen temel kayıt alanlarını (Makine, İstasyon, Parça, Kod, Takma Döngüsü, Toplam Üretim) doldurun.", variant: "destructive" })
             return;
         }
 
@@ -162,14 +168,14 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
                 <DialogHeader>
                     <DialogTitle>{isEditing ? 'Kaydı Düzenle' : 'Yeni Cup Kalıp/Zımba Kaydı'}</DialogTitle>
                     <DialogDescription>
-                        {isEditing ? `"${log.partName} - ${log.partNumber}" kaydını düzenleyin.` : 'Yeni Cup kalıp veya zımba bilgisini girin.'}
+                        {isEditing ? `"${log?.partName} - ${log?.partNumber}" kaydını düzenleyin.` : 'Yeni Cup kalıp veya zımba bilgisini girin.'}
                     </DialogDescription>
                 </DialogHeader>
                 <div className="py-4 space-y-4">
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                         <div className="space-y-2">
                             <Label htmlFor="machineName">Makine Adı <span className="text-red-500">*</span></Label>
-                            <Select value={machineName} onValueChange={setMachineName} disabled={isEditing}>
+                            <Select value={machineName} onValueChange={setMachineName}>
                                 <SelectTrigger id="machineName"><SelectValue placeholder="Makine Seçin" /></SelectTrigger>
                                 <SelectContent>
                                 {groupedMachines.map(category => (
@@ -187,11 +193,11 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor="station">Makine İstasyonu <span className="text-red-500">*</span></Label>
-                            <Input id="station" value={station} onChange={e => setStation(e.target.value)} placeholder="Örn: İstasyon 1" disabled={isEditing} />
+                            <Input id="station" value={station} onChange={e => setStation(e.target.value)} placeholder="Örn: İstasyon 1" />
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor="partNameSelect">Parça Adı <span className="text-red-500">*</span></Label>
-                            <Select value={partId} onValueChange={setPartId} disabled={isEditing}>
+                            <Select value={partId} onValueChange={setPartId}>
                                 <SelectTrigger id="partNameSelect"><SelectValue placeholder="Parça Seçin" /></SelectTrigger>
                                 <SelectContent>
                                     {partMappings.filter(p => p.section === 'Cup').map(part => (
@@ -202,7 +208,7 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor="partNumberSuffix">Parça Kodu <span className="text-red-500">*</span></Label>
-                            <Input id="partNumberSuffix" value={partNumberSuffix} onChange={e => setPartNumberSuffix(e.target.value)} placeholder="örn: 001B" disabled={isEditing} />
+                            <Input id="partNumberSuffix" value={partNumberSuffix} onChange={e => setPartNumberSuffix(e.target.value)} placeholder="örn: 001B" />
                         </div>
                     </div>
                     <div className="space-y-2">
@@ -228,21 +234,21 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
                             <Label htmlFor="installDate">Tarih</Label>
                             <Input id="installDate" type="text" value={installDate} onChange={e => setInstallDate(e.target.value)} placeholder="GG.AA.YYYY" />
                             <Label htmlFor="installCycle">Koç Döngüsü <span className="text-red-500">*</span></Label>
-                            <Input id="installCycle" type="number" value={installCycle} onChange={e => setInstallCycle(e.target.value)} placeholder="0" disabled={isEditing || !!log?.installSignature} onWheel={(e) => (e.target as HTMLElement).blur()} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); } }} />
+                            <Input id="installCycle" type="number" value={installCycle} onChange={e => setInstallCycle(e.target.value)} placeholder="0" onWheel={(e) => (e.target as HTMLElement).blur()} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); } }} />
                         </div>
                         <div className="space-y-2 p-3 border rounded-md bg-muted/30">
                             <h4 className="font-semibold text-center">Hurda</h4>
                             <Label htmlFor="scrapDate">Tarih</Label>
                             <Input id="scrapDate" type="text" value={scrapDate} onChange={e => setScrapDate(e.target.value)} placeholder="GG.AA.YYYY" />
                             <Label htmlFor="scrapCycle">Koç Döngüsü</Label>
-                            <Input id="scrapCycle" type="number" value={scrapCycle} onChange={e => setScrapCycle(e.target.value)} placeholder="0" disabled={!!log?.scrapSignature} onWheel={(e) => (e.target as HTMLElement).blur()} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); } }} />
+                            <Input id="scrapCycle" type="number" value={scrapCycle} onChange={e => setScrapCycle(e.target.value)} placeholder="0" onWheel={(e) => (e.target as HTMLElement).blur()} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); } }} />
                         </div>
                         <div className="space-y-2 p-3 border rounded-md bg-muted/30">
                             <h4 className="font-semibold text-center">Sökme</h4>
                              <Label htmlFor="removalDate">Tarih</Label>
                              <Input id="removalDate" type="text" value={removalDate} onChange={e => setRemovalDate(e.target.value)} placeholder="GG.AA.YYYY" />
                             <Label htmlFor="removalCycle">Koç Döngüsü</Label>
-                            <Input id="removalCycle" type="number" value={removalCycle} onChange={e => setRemovalCycle(e.target.value)} placeholder="0" disabled={!!log?.removalSignature} onWheel={(e) => (e.target as HTMLElement).blur()} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); } }} />
+                            <Input id="removalCycle" type="number" value={removalCycle} onChange={e => setRemovalCycle(e.target.value)} placeholder="0" onWheel={(e) => (e.target as HTMLElement).blur()} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); } }} />
                         </div>
                     </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

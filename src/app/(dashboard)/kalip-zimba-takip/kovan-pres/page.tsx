@@ -80,9 +80,9 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
     const [partId, setPartId] = React.useState(partMappings.find(p => p.partName === log?.partName)?.id || "");
     const [partName, setPartName] = React.useState(log?.partName || "")
     const [partNumberSuffix, setPartNumberSuffix] = React.useState(() => {
-        if (!log?.partNumber) return "";
+        if (!log || !log.partNumber) return "";
         const selectedPart = partMappings.find(p => p.partName === log.partName);
-        if (selectedPart && log.partNumber.startsWith(selectedPart.partPrefix)) {
+        if (selectedPart && selectedPart.partPrefix && log.partNumber.startsWith(selectedPart.partPrefix)) {
             return log.partNumber.substring(selectedPart.partPrefix.length);
         }
         return log.partNumber;
