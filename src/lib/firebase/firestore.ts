@@ -109,6 +109,12 @@ export async function setupInitialDataIfNeeded() {
         manage_roles: true,
         view_settings: true,
     };
+    
+    const engineerPermissions = {
+      ...managerPermissions,
+      manage_users: false,
+      manage_roles: false,
+    };
 
     const defaultRoles: Role[] = [
       {
@@ -118,6 +124,7 @@ export async function setupInitialDataIfNeeded() {
       { id: 'CEO', permissions: managerPermissions },
       { id: 'ÜRETİM DİREKTÖRÜ', permissions: managerPermissions },
       { id: 'Yönetici', permissions: managerPermissions },
+      { id: 'Mühendis', permissions: engineerPermissions },
       {
         id: 'Usta',
         permissions: {

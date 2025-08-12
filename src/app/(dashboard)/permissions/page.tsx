@@ -66,9 +66,10 @@ const roleOrder: Record<string, number> = {
   'ÜRETİM DİREKTÖRÜ': 2,
   'Admin': 3,
   'Yönetici': 4,
-  'Usta': 5,
-  'Kalite Kontrol Teknisyeni': 6,
-  'Operatör': 7,
+  'Mühendis': 5,
+  'Usta': 6,
+  'Kalite Kontrol Teknisyeni': 7,
+  'Operatör': 8,
 };
 
 export default function PermissionsPage() {
@@ -364,6 +365,7 @@ export default function PermissionsPage() {
                                     "bg-purple-600 text-white hover:bg-purple-500 border-purple-700": user.role === 'ÜRETİM DİREKTÖRÜ',
                                     "bg-green-800 text-white hover:bg-green-700 border-green-900": user.role === 'Admin',
                                     "bg-blue-800 text-white hover:bg-blue-700 border-blue-900": user.role === 'Yönetici',
+                                    "bg-teal-600 text-white hover:bg-teal-500 border-teal-700": user.role === 'Mühendis',
                                     "bg-gray-900 text-white hover:bg-gray-800 border-gray-950": user.role === 'Usta',
                                     "bg-rose-800 text-white hover:bg-rose-700 border-rose-900": user.role === 'Kalite Kontrol Teknisyeni',
                                     "bg-gray-200 text-gray-800 border-gray-400 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-500": user.role === 'Operatör',

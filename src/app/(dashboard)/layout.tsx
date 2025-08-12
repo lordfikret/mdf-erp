@@ -80,6 +80,7 @@ export default function DashboardLayout({
                         "bg-purple-600 text-white hover:bg-purple-500 border-purple-700": currentUser.role === 'ÜRETİM DİREKTÖRÜ',
                         "bg-green-800 text-white hover:bg-green-700 border-green-900": currentUser.role === 'Admin',
                         "bg-blue-800 text-white hover:bg-blue-700 border-blue-900": currentUser.role === 'Yönetici',
+                        "bg-teal-600 text-white hover:bg-teal-500 border-teal-700": currentUser.role === 'Mühendis',
                         "bg-gray-900 text-white hover:bg-gray-800 border-gray-950": currentUser.role === 'Usta',
                         "bg-rose-800 text-white hover:bg-rose-700 border-rose-900": currentUser.role === 'Kalite Kontrol Teknisyeni',
                         "bg-gray-200 text-gray-800 border-gray-400 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-500": currentUser.role === 'Operatör',
