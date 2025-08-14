@@ -31,6 +31,7 @@ import {
   type FmjPresLog as FmjPresLogType,
   type PartMapping as PartMappingType,
   type QuarantineItem as QuarantineItemType,
+  type ChemicalLog as ChemicalLogType,
 } from '@/lib/data';
 import {
   getItems,
@@ -73,6 +74,7 @@ export type LeadcoreLog = LeadcoreLogType;
 export type FmjPresLog = FmjPresLogType;
 export type PartMapping = PartMappingType;
 export type QuarantineItem = QuarantineItemType;
+export type ChemicalLog = ChemicalLogType;
 
 
 // Store context
@@ -97,6 +99,7 @@ type StoreState = {
   fmjPresLogs: FmjPresLog[];
   partMappings: PartMapping[];
   quarantineItems: QuarantineItem[];
+  chemicalLogs: ChemicalLog[];
   currentUser: User | null;
   loggedInUserEmail: string | null;
   isLoading: boolean;
@@ -123,6 +126,7 @@ type StoreState = {
     fmjPresLogs: boolean;
     partMappings: boolean;
     quarantineItems: boolean;
+    chemicalLogs: boolean;
   };
 };
 
@@ -150,6 +154,7 @@ type StoreActions = {
   fetchFmjPresLogs: () => Promise<void>;
   fetchPartMappings: () => Promise<void>;
   fetchQuarantineItems: () => Promise<void>;
+  fetchChemicalLogs: () => Promise<void>;
   fetchAndSetProductionEntries: (filters: {
     date: DateRange | undefined;
     selectedCategory: string;
@@ -235,6 +240,7 @@ type StoreActions = {
   addQuarantineItem: (newItemData: Omit<QuarantineItem, 'id' | 'entryDate' | 'status' | 'enteredBy'>) => Promise<void>;
   releaseQuarantineItem: (itemId: string) => Promise<void>;
   deleteQuarantineItem: (itemId: string) => Promise<void>;
+  addChemicalLog: (newItemData: Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>) => Promise<void>;
 };
 
 const StoreContext = React.createContext<(StoreState & StoreActions) | null>(null);
@@ -367,6 +373,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fmjPresLogs: [],
     partMappings: [],
     quarantineItems: [],
+    chemicalLogs: [],
     currentUser: null,
     loggedInUserEmail: null,
     isLoading: true,
@@ -393,6 +400,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         fmjPresLogs: false,
         partMappings: false,
         quarantineItems: false,
+        chemicalLogs: false,
     },
   });
   
@@ -473,6 +481,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             fmjPresLogs: [],
             partMappings: [],
             quarantineItems: [],
+            chemicalLogs: [],
             currentUser: null,
             loggedInUserEmail: null,
             isLoading: false,
@@ -499,6 +508,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               fmjPresLogs: false,
               partMappings: false,
               quarantineItems: false,
+              chemicalLogs: false,
             },
           });
         }
@@ -765,6 +775,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           dataLoaded: { ...prev.dataLoaded, quarantineItems: true },
       }));
   }, [state.dataLoaded.quarantineItems]);
+  
+  const fetchChemicalLogs = React.useCallback(async () => {
+    if (state.dataLoaded.chemicalLogs) return;
+      const loadedLogs = await getItems<ChemicalLog>('chemicalLogs');
+      setState(prev => ({
+          ...prev,
+          chemicalLogs: loadedLogs,
+          dataLoaded: { ...prev.dataLoaded, chemicalLogs: true },
+      }));
+  }, [state.dataLoaded.chemicalLogs]);
 
 
   const fetchAndSetProductionEntries = React.useCallback(async (filters: {
@@ -835,23 +855,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const fetchProductionEntriesForMachine = React.useCallback(async (machineName: string, days: number): Promise<ProductionEntry[]> => {
     try {
-        const q = query(
-            collection(db, 'productionEntries'),
-            where('machine', '==', machineName)
-        );
-        const querySnapshot = await getDocs(q);
-        const allEntries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
-        
-        // Client-side filtering
         const endDate = new Date();
         const startDate = startOfDay(addDays(endDate, -days + 1));
         
-        const filteredEntries = allEntries.filter(entry => {
-            const entryDate = new Date(entry.queryTimestamp);
-            return entryDate >= startDate;
-        });
+        const q = query(
+            collection(db, 'productionEntries'),
+            where('machine', '==', machineName),
+            where('queryTimestamp', '>=', startDate.toISOString()),
+            orderBy('queryTimestamp', 'desc')
+        );
+
+        const querySnapshot = await getDocs(q);
+        const allEntries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
         
-        return filteredEntries.sort((a,b) => new Date(b.queryTimestamp).getTime() - new Date(a.queryTimestamp).getTime());
+        return allEntries;
 
     } catch (error) {
         console.error(`Error fetching production entries for machine ${machineName}:`, error);
@@ -2445,6 +2462,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
   }, [hasPermission]);
 
+  // Chemical Logs
+  const addChemicalLog = React.useCallback(async (data: Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>) => {
+    const currentUser = state.currentUser;
+    if (!currentUser || !hasPermission('manage_shipments')) return;
+    const newLogData = {
+        ...data,
+        userName: currentUser.name,
+        timestamp: new Date().toISOString(),
+    };
+    const newLog = await addItem<ChemicalLog>('chemicalLogs', newLogData);
+    setState(prev => ({
+        ...prev,
+        chemicalLogs: [newLog, ...prev.chemicalLogs].sort((a,b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()),
+    }));
+  }, [state.currentUser, hasPermission]);
+
 
   const contextValue = React.useMemo(() => ({
     ...state,
@@ -2470,6 +2503,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fetchFmjPresLogs,
     fetchPartMappings,
     fetchQuarantineItems,
+    fetchChemicalLogs,
     fetchAndSetProductionEntries,
     fetchRecentProductionEntries,
     fetchProductionEntriesForMachine,
@@ -2548,7 +2582,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addQuarantineItem,
     releaseQuarantineItem,
     deleteQuarantineItem,
-  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchPartMappings, fetchQuarantineItems, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, releaseQuarantineItem, deleteQuarantineItem]);
+    addChemicalLog,
+  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
