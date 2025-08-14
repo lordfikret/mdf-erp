@@ -32,9 +32,15 @@ import { Input } from "@/components/ui/input"
 import { Loader2, ArrowUpCircle, ArrowDownCircle, Warehouse, Beaker, Package } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts"
+import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart"
+import { subDays, format, startOfDay, endOfDay, isAfter, parseISO } from "date-fns"
+import { tr } from 'date-fns/locale'
+
 
 const WAREHOUSE_53_PRODUCTS = ['Kurşun Stifnat (Kova)', 'Tetrazen (Kova)'];
 const WAREHOUSE_54_PRODUCTS = ['9mm Ecza (Şarj)', '5.56mm Ecza (Şarj)'];
+const ALL_PRODUCTS = [...WAREHOUSE_53_PRODUCTS, ...WAREHOUSE_54_PRODUCTS];
 
 const SummaryCard = ({ title, products, logs }: { title: string, products: Record<string, number>, logs: ChemicalLog[]}) => {
     return (
@@ -57,6 +63,53 @@ const SummaryCard = ({ title, products, logs }: { title: string, products: Recor
         </Card>
     );
 };
+
+const WeeklyStockChart = ({ data }: { data: any[] }) => {
+  if (!data || data.length === 0) {
+    return (
+      <div className="flex items-center justify-center h-full">
+        <p className="text-sm text-muted-foreground">Grafik için yeterli veri bulunamadı.</p>
+      </div>
+    );
+  }
+
+  const chartConfig = {
+      'Kurşun Stifnat (Kova)': { color: "hsl(var(--chart-1))" },
+      'Tetrazen (Kova)': { color: "hsl(var(--chart-2))" },
+      '9mm Ecza (Şarj)': { color: "hsl(var(--chart-3))" },
+      '5.56mm Ecza (Şarj)': { color: "hsl(var(--chart-4))" },
+  }
+
+  return (
+    <ChartContainer config={chartConfig} className="min-h-[300px] w-full">
+        <ResponsiveContainer>
+            <BarChart data={data}>
+                <CartesianGrid vertical={false} />
+                <XAxis
+                dataKey="name"
+                stroke="#888888"
+                fontSize={12}
+                tickLine={false}
+                axisLine={false}
+                />
+                <YAxis
+                stroke="#888888"
+                fontSize={12}
+                tickLine={false}
+                axisLine={false}
+                tickFormatter={(value) => value.toLocaleString('tr-TR')}
+                />
+                <Tooltip content={<ChartTooltipContent formatter={(value, name) => [`${(value as number).toLocaleString('tr-TR')}`, name]} />} />
+                <Legend />
+                {Object.keys(chartConfig).map((productName) => (
+                    <Bar key={productName} dataKey={productName} fill={chartConfig[productName as keyof typeof chartConfig].color} radius={[4, 4, 0, 0]} />
+                ))}
+            </BarChart>
+        </ResponsiveContainer>
+    </ChartContainer>
+  );
+};
+
 
 export default function KimyasalDepoPage() {
   const { chemicalLogs, fetchChemicalLogs, addChemicalLog, dataLoaded, hasPermission } = useStore();
@@ -97,6 +150,38 @@ export default function KimyasalDepoPage() {
   const sortedLogs = React.useMemo(() => {
     return [...chemicalLogs].sort((a,b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
   }, [chemicalLogs]);
+
+  const weeklyChartData = React.useMemo(() => {
+    const today = new Date();
+    const weeklyData: any[] = [];
+    const currentInventory = { ...inventorySummary['53'], ...inventorySummary['54'] };
+
+    for (let i = 6; i >= 0; i--) {
+      const day = subDays(today, i);
+      const dayStart = startOfDay(day);
+
+      // Start with a deep copy of the current inventory
+      const dailyStock = { ...currentInventory };
+
+      // Revert transactions that happened after this day
+      chemicalLogs.forEach(log => {
+        const logDate = parseISO(log.timestamp);
+        if (isAfter(logDate, dayStart)) {
+          if (log.type === 'giriş') {
+            dailyStock[log.productName] -= log.quantity;
+          } else {
+            dailyStock[log.productName] += log.quantity;
+          }
+        }
+      });
+      
+      weeklyData.push({
+        name: format(day, 'EEE', { locale: tr }),
+        ...dailyStock
+      });
+    }
+    return weeklyData;
+  }, [chemicalLogs, inventorySummary]);
 
   const handleOpenDialog = (warehouseId: '53' | '54', productName: string, type: 'giriş' | 'çıkış') => {
     setDialogData({ warehouseId, productName, type, quantity: "" });
@@ -199,6 +284,16 @@ export default function KimyasalDepoPage() {
                 </CardContent>
             </Card>
         </div>
+
+        <Card>
+            <CardHeader>
+                <CardTitle>Haftalık Stok Durumu</CardTitle>
+                <CardDescription>Son 7 gündeki günlük kapanış stok seviyeleri.</CardDescription>
+            </CardHeader>
+            <CardContent>
+                <WeeklyStockChart data={weeklyChartData} />
+            </CardContent>
+        </Card>
         
         <Card>
             <CardHeader>
