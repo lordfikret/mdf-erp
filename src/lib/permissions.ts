@@ -24,6 +24,9 @@ export type Permission =
   | 'create_shipments'
   | 'review_shipments'
   | 'manage_shipments'
+  // Chemical Warehouse
+  | 'view_chemical_warehouse'
+  | 'manage_chemical_warehouse'
   // Quarantine
   | 'view_quarantine'
   | 'manage_quarantine'
@@ -68,6 +71,8 @@ export const allPermissions: PermissionInfo[] = [
   { id: 'create_shipments', label: 'Cup/Örs Sevkiyat Oluştur' },
   { id: 'review_shipments', label: 'Cup/Örs Sevkiyatları Onayla/Reddet' },
   { id: 'manage_shipments', label: 'Genel Sevkiyatları Yönet' },
+  { id: 'view_chemical_warehouse', label: 'Kimyasal Depoyu Görüntüle' },
+  { id: 'manage_chemical_warehouse', label: 'Kimyasal Depoyu Yönet (Giriş/Çıkış)' },
   { id: 'view_quarantine', label: 'Karantina Sayfasını Görüntüle'},
   { id: 'manage_quarantine', label: 'Karantinayı Yönet (Ekle/Çıkar)'},
   { id: 'view_maintenance', label: 'Arıza Yönetimini Görüntüle' },
@@ -120,6 +125,8 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'create_shipments', label: 'Cup/Örs Sevkiyat Oluştur' },
             { id: 'review_shipments', label: 'Cup/Örs Sevkiyatları Onayla/Reddet' },
             { id: 'manage_shipments', label: 'Genel Sevkiyatları Yönet' },
+            { id: 'view_chemical_warehouse', label: 'Kimyasal Depoyu Görüntüle' },
+            { id: 'manage_chemical_warehouse', label: 'Kimyasal Depoyu Yönet (Giriş/Çıkış)' },
             { id: 'view_quarantine', label: 'Karantina Sayfasını Görüntüle'},
             { id: 'manage_quarantine', label: 'Karantinayı Yönet (Ekle/Çıkar)'},
         ]

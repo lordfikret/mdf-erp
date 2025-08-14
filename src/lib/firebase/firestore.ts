@@ -94,6 +94,8 @@ export async function setupInitialDataIfNeeded() {
         view_shipments: true,
         create_shipments: true,
         review_shipments: true,
+        view_chemical_warehouse: true,
+        manage_chemical_warehouse: true,
         view_quarantine: true,
         manage_quarantine: true,
         view_maintenance: true,
@@ -114,6 +116,13 @@ export async function setupInitialDataIfNeeded() {
       ...managerPermissions,
       manage_users: false,
       manage_roles: false,
+    };
+    
+    const chemicalQualityPermissions = {
+        view_dashboard: true,
+        view_chemical_warehouse: true,
+        manage_chemical_warehouse: true,
+        view_settings: true,
     };
 
     const defaultRoles: Role[] = [
@@ -155,6 +164,10 @@ export async function setupInitialDataIfNeeded() {
             view_announcements: true, 
             view_settings: true,
         }
+      },
+      {
+        id: 'Kimyasal Üretim Kalite',
+        permissions: chemicalQualityPermissions
       }
     ];
 

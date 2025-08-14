@@ -69,7 +69,8 @@ const roleOrder: Record<string, number> = {
   'Mühendis': 5,
   'Usta': 6,
   'Kalite Kontrol Teknisyeni': 7,
-  'Operatör': 8,
+  'Kimyasal Üretim Kalite': 8,
+  'Operatör': 9,
 };
 
 export default function PermissionsPage() {
@@ -368,6 +369,7 @@ export default function PermissionsPage() {
                                     "bg-teal-600 text-white hover:bg-teal-500 border-teal-700": user.role === 'Mühendis',
                                     "bg-gray-900 text-white hover:bg-gray-800 border-gray-950": user.role === 'Usta',
                                     "bg-rose-800 text-white hover:bg-rose-700 border-rose-900": user.role === 'Kalite Kontrol Teknisyeni',
+                                    "bg-indigo-600 text-white hover:bg-indigo-500 border-indigo-700": user.role === 'Kimyasal Üretim Kalite',
                                     "bg-gray-200 text-gray-800 border-gray-400 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-500": user.role === 'Operatör',
                                 })}>
                                     {user.role}

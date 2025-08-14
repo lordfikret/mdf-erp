@@ -234,7 +234,7 @@ export default function KimyasalDepoPage() {
   const [logToDelete, setLogToDelete] = React.useState<string | null>(null);
   const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
   
-  const canManage = hasPermission('manage_shipments'); // TODO: Add a specific permission
+  const canManage = hasPermission('manage_chemical_warehouse');
   const canManageFully = hasPermission('manage_users');
 
   React.useEffect(() => {
