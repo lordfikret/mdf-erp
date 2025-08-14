@@ -273,3 +273,13 @@ export type QuarantineItem = {
     releaseDate?: string; // ISO string
     releasedBy?: string; // User's name
 };
+
+export type ChemicalLog = {
+  id: string;
+  warehouseId: '53' | '54';
+  productName: string;
+  quantity: number;
+  type: 'giriş' | 'çıkış';
+  userName: string;
+  timestamp: string; // ISO string
+};

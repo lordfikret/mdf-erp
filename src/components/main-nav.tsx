@@ -23,6 +23,7 @@ import {
   ChevronDown,
   ShieldX,
   PersonStanding,
+  FlaskConical,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton } from "@/components/ui/sidebar";
@@ -75,6 +76,15 @@ const allLinks: NavLink[] = [
     href: "/uretim-girisi",
     icon: ClipboardPlus,
     permission: 'enter_direct_production',
+  },
+  {
+    name: "Kapsül Fabrikası",
+    href: "/kapsul-fabrikasi",
+    icon: FlaskConical,
+    permission: 'view_shipments', // TBD, add new permission
+    subItems: [
+        { name: "Kimyasal Depo", href: "/kapsul-fabrikasi/kimyasal-depo"},
+    ]
   },
   {
     name: "Kalıp/Zımba Takip",
