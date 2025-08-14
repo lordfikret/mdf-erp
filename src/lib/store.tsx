@@ -48,7 +48,7 @@ import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { parseTurkishDate, removeUndefinedFields } from './utils';
 import { type Permission } from './permissions';
 import { type DateRange } from 'react-day-picker';
-import { addDays, format, isSunday, isSaturday, startOfDay } from 'date-fns';
+import { addDays, format, isSunday, isSaturday, startOfDay, endOfDay } from 'date-fns';
 import { tr } from 'date-fns/locale';
 
 
@@ -241,6 +241,8 @@ type StoreActions = {
   releaseQuarantineItem: (itemId: string) => Promise<void>;
   deleteQuarantineItem: (itemId: string) => Promise<void>;
   addChemicalLog: (newItemData: Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>) => Promise<void>;
+  updateChemicalLog: (logId: string, updates: Partial<Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>>) => Promise<void>;
+  deleteChemicalLog: (logId: string) => Promise<void>;
 };
 
 const StoreContext = React.createContext<(StoreState & StoreActions) | null>(null);
@@ -855,20 +857,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const fetchProductionEntriesForMachine = React.useCallback(async (machineName: string, days: number): Promise<ProductionEntry[]> => {
     try {
+        const allMachineEntries = await getItems<ProductionEntry>('productionEntries');
+        
+        const machineEntries = allMachineEntries.filter(e => e.machine === machineName);
+        
         const endDate = new Date();
         const startDate = startOfDay(addDays(endDate, -days + 1));
         
-        const q = query(
-            collection(db, 'productionEntries'),
-            where('machine', '==', machineName),
-            where('queryTimestamp', '>=', startDate.toISOString()),
-            orderBy('queryTimestamp', 'desc')
-        );
+        const recentEntries = machineEntries.filter(e => {
+          const entryDate = new Date(e.queryTimestamp);
+          return entryDate >= startDate && entryDate <= endDate;
+        });
 
-        const querySnapshot = await getDocs(q);
-        const allEntries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
-        
-        return allEntries;
+        return recentEntries.sort((a,b) => new Date(b.queryTimestamp).getTime() - new Date(a.queryTimestamp).getTime());
 
     } catch (error) {
         console.error(`Error fetching production entries for machine ${machineName}:`, error);
@@ -2477,6 +2478,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         chemicalLogs: [newLog, ...prev.chemicalLogs].sort((a,b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()),
     }));
   }, [state.currentUser, hasPermission]);
+  
+  const updateChemicalLog = React.useCallback(async (logId: string, updates: Partial<Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>>) => {
+      if (!hasPermission('manage_users')) return;
+      await updateItem('chemicalLogs', logId, updates);
+      setState(prev => ({
+          ...prev,
+          chemicalLogs: prev.chemicalLogs.map(log => log.id === logId ? { ...log, ...updates } as ChemicalLog : log)
+      }));
+  }, [hasPermission]);
+  
+  const deleteChemicalLog = React.useCallback(async (logId: string) => {
+      if (!hasPermission('manage_users')) return;
+      await deleteItem('chemicalLogs', logId);
+      setState(prev => ({
+          ...prev,
+          chemicalLogs: prev.chemicalLogs.filter(log => log.id !== logId)
+      }));
+  }, [hasPermission]);
 
 
   const contextValue = React.useMemo(() => ({
@@ -2583,7 +2602,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     releaseQuarantineItem,
     deleteQuarantineItem,
     addChemicalLog,
-  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog]);
+    updateChemicalLog,
+    deleteChemicalLog,
+  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }

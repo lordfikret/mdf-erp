@@ -26,17 +26,35 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
-import { Loader2, ArrowUpCircle, ArrowDownCircle, Warehouse, Beaker, Package } from "lucide-react"
+import { Loader2, ArrowUpCircle, ArrowDownCircle, Warehouse, Beaker, Package, MoreHorizontal, Printer, Download, Trash2, Edit } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts"
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart"
-import { subDays, format, startOfDay, endOfDay, isAfter, parseISO } from "date-fns"
+import { subDays, format, startOfDay, isAfter, parseISO, endOfDay } from "date-fns"
 import { tr } from 'date-fns/locale'
-
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { renderToStaticMarkup } from 'react-dom/server';
+import * as XLSX from "xlsx"
 
 const WAREHOUSE_53_PRODUCTS = ['Kurşun Stifnat (Kova)', 'Tetrazen (Kova)'];
 const WAREHOUSE_54_PRODUCTS = ['9mm Ecza (Şarj)', '5.56mm Ecza (Şarj)'];
@@ -110,20 +128,114 @@ const WeeklyStockChart = ({ data }: { data: any[] }) => {
   );
 };
 
+const PrintableTable = ({ logs }: { logs: ChemicalLog[] }) => (
+    <div className="printable-table bg-white text-black p-4">
+        <h1 className="text-2xl font-bold mb-4 text-center">Kimyasal Depo Hareket Geçmişi</h1>
+        <Table>
+            <TableHeader>
+                <TableRow>
+                    <TableHead>Tarih</TableHead>
+                    <TableHead>Depo</TableHead>
+                    <TableHead>Ürün</TableHead>
+                    <TableHead>İşlem</TableHead>
+                    <TableHead>Miktar</TableHead>
+                    <TableHead>Kullanıcı</TableHead>
+                </TableRow>
+            </TableHeader>
+            <TableBody>
+                {logs.map(log => (
+                    <TableRow key={log.id}>
+                        <TableCell>{new Date(log.timestamp).toLocaleString('tr-TR')}</TableCell>
+                        <TableCell>{log.warehouseId}. Depo</TableCell>
+                        <TableCell>{log.productName}</TableCell>
+                        <TableCell>{log.type.charAt(0).toUpperCase() + log.type.slice(1)}</TableCell>
+                        <TableCell>{log.type === 'giriş' ? '+' : '-'}{log.quantity.toLocaleString('tr-TR')}</TableCell>
+                        <TableCell>{log.userName}</TableCell>
+                    </TableRow>
+                ))}
+            </TableBody>
+        </Table>
+    </div>
+);
+
+const PrintDialog = ({
+    open,
+    onOpenChange,
+    children,
+}: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    children: React.ReactNode;
+}) => {
+    const handlePrint = () => {
+        const content = renderToStaticMarkup(children);
+        const printWindow = window.open('', '', 'height=800,width=1200');
+        if (printWindow) {
+            printWindow.document.write('<html><head><title>Geçmiş Yazdır</title>');
+            const styles = Array.from(document.styleSheets)
+              .map(styleSheet => {
+                  try {
+                      return Array.from(styleSheet.cssRules)
+                          .map(rule => rule.cssText)
+                          .join('');
+                  } catch (e) {
+                      return '';
+                  }
+              })
+              .join('\n');
+            printWindow.document.write(`<style>${styles}</style>`);
+            printWindow.document.write('</head><body>');
+            printWindow.document.write(content);
+            printWindow.document.write('</body></html>');
+            printWindow.document.close();
+            printWindow.focus();
+            printWindow.print();
+            printWindow.close();
+        }
+    };
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="sm:max-w-4xl">
+                <DialogHeader>
+                    <DialogTitle>Yazdırma Önizlemesi</DialogTitle>
+                </DialogHeader>
+                <div className="max-h-[60vh] overflow-auto border rounded-md">
+                    <div>{children}</div>
+                </div>
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>
+                        Kapat
+                    </Button>
+                    <Button onClick={handlePrint}>
+                        <Printer className="mr-2 h-4 w-4" /> Yazdır
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+};
+
 
 export default function KimyasalDepoPage() {
-  const { chemicalLogs, fetchChemicalLogs, addChemicalLog, dataLoaded, hasPermission } = useStore();
+  const { chemicalLogs, fetchChemicalLogs, addChemicalLog, updateChemicalLog, deleteChemicalLog, dataLoaded, hasPermission } = useStore();
   const { toast } = useToast();
 
   const [isDialogOpen, setDialogOpen] = React.useState(false);
   const [dialogData, setDialogData] = React.useState<{
+    id?: string;
     warehouseId: '53' | '54';
     productName: string;
     type: 'giriş' | 'çıkış';
     quantity: string;
   } | null>(null);
   
+  const [isAlertOpen, setIsAlertOpen] = React.useState(false);
+  const [logToDelete, setLogToDelete] = React.useState<string | null>(null);
+  const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
+  
   const canManage = hasPermission('manage_shipments'); // TODO: Add a specific permission
+  const canManageFully = hasPermission('manage_users');
 
   React.useEffect(() => {
     fetchChemicalLogs();
@@ -154,38 +266,67 @@ export default function KimyasalDepoPage() {
   const weeklyChartData = React.useMemo(() => {
     const today = new Date();
     const weeklyData: any[] = [];
+    
+    // Start with today's live inventory
     const currentInventory = { ...inventorySummary['53'], ...inventorySummary['54'] };
+    weeklyData.push({
+        name: 'Bugün',
+        ...currentInventory
+    });
 
-    for (let i = 6; i >= 0; i--) {
-      const day = subDays(today, i);
-      const dayStart = startOfDay(day);
+    // Calculate closing stock for the past 6 days
+    for (let i = 1; i <= 6; i++) {
+        const day = subDays(today, i);
+        const dayEnd = endOfDay(day);
 
-      // Start with a deep copy of the current inventory
-      const dailyStock = { ...currentInventory };
+        const dailyStock = { ...currentInventory };
 
-      // Revert transactions that happened after this day
-      chemicalLogs.forEach(log => {
-        const logDate = parseISO(log.timestamp);
-        if (isAfter(logDate, dayStart)) {
-          if (log.type === 'giriş') {
-            dailyStock[log.productName] -= log.quantity;
-          } else {
-            dailyStock[log.productName] += log.quantity;
-          }
-        }
-      });
-      
-      weeklyData.push({
-        name: format(day, 'EEE', { locale: tr }),
-        ...dailyStock
-      });
+        chemicalLogs.forEach(log => {
+            const logDate = parseISO(log.timestamp);
+            if (isAfter(logDate, dayEnd)) {
+                if (log.type === 'giriş') {
+                    dailyStock[log.productName] -= log.quantity;
+                } else {
+                    dailyStock[log.productName] += log.quantity;
+                }
+            }
+        });
+        
+        weeklyData.unshift({
+            name: format(day, 'EEE', { locale: tr }),
+            ...dailyStock
+        });
     }
     return weeklyData;
   }, [chemicalLogs, inventorySummary]);
 
-  const handleOpenDialog = (warehouseId: '53' | '54', productName: string, type: 'giriş' | 'çıkış') => {
-    setDialogData({ warehouseId, productName, type, quantity: "" });
+  const handleOpenDialog = (type: 'create' | 'edit', data: Partial<ChemicalLog> & { type: 'giriş' | 'çıkış' }) => {
+    setDialogData({
+        id: data.id,
+        warehouseId: data.warehouseId!,
+        productName: data.productName!,
+        type: data.type!,
+        quantity: String(data.quantity || ""),
+    });
     setDialogOpen(true);
+  };
+  
+  const handleDeleteClick = (logId: string) => {
+    setLogToDelete(logId);
+    setIsAlertOpen(true);
+  };
+  
+  const handleConfirmDelete = async () => {
+    if (!logToDelete) return;
+    try {
+        await deleteChemicalLog(logToDelete);
+        toast({ title: "Başarılı", description: "Kayıt başarıyla silindi." });
+    } catch (e) {
+        toast({ title: "Hata", description: "Kayıt silinirken bir hata oluştu.", variant: "destructive" });
+    } finally {
+        setIsAlertOpen(false);
+        setLogToDelete(null);
+    }
   };
 
   const handleConfirmAction = async () => {
@@ -197,7 +338,7 @@ export default function KimyasalDepoPage() {
     }
     
     // Check if there is enough stock for 'çıkış'
-    if (dialogData.type === 'çıkış') {
+    if (dialogData.type === 'çıkış' && !dialogData.id) { // Only check for new entries, not edits
       const currentStock = inventorySummary[dialogData.warehouseId][dialogData.productName] || 0;
       if (quantity > currentStock) {
         toast({ title: "Yetersiz Stok", description: `Depoda sadece ${currentStock} birim ${dialogData.productName} var.`, variant: "destructive" });
@@ -206,19 +347,55 @@ export default function KimyasalDepoPage() {
     }
 
     try {
-      await addChemicalLog({
-        warehouseId: dialogData.warehouseId,
-        productName: dialogData.productName,
-        quantity: quantity,
-        type: dialogData.type,
-      });
-      toast({ title: "İşlem Başarılı", description: "Depo hareketi kaydedildi." });
+      if(dialogData.id) { // Editing
+         await updateChemicalLog(dialogData.id, {
+            warehouseId: dialogData.warehouseId,
+            productName: dialogData.productName,
+            quantity: quantity,
+            type: dialogData.type,
+         });
+         toast({ title: "Başarılı", description: "Depo hareketi güncellendi." });
+      } else { // Creating
+         await addChemicalLog({
+            warehouseId: dialogData.warehouseId,
+            productName: dialogData.productName,
+            quantity: quantity,
+            type: dialogData.type,
+         });
+         toast({ title: "İşlem Başarılı", description: "Depo hareketi kaydedildi." });
+      }
       setDialogOpen(false);
       setDialogData(null);
     } catch (error) {
       toast({ title: "Hata", description: "İşlem sırasında bir hata oluştu.", variant: "destructive" });
     }
   };
+  
+   const handleExport = () => {
+        if (sortedLogs.length === 0) {
+            toast({ title: "Veri Yok", description: "Dışa aktarılacak veri bulunamadı." });
+            return;
+        }
+        const dataToExport = sortedLogs.map(s => ({
+            'Tarih': new Date(s.timestamp).toLocaleString('tr-TR'),
+            'Depo': `${s.warehouseId}. Depo`,
+            'Ürün Adı': s.productName,
+            'İşlem': s.type,
+            'Miktar': s.quantity,
+            'Kullanıcı': s.userName,
+        }));
+    
+        const worksheet = XLSX.utils.json_to_sheet(dataToExport);
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, "Depo Hareketleri");
+        
+        const colWidths = Object.keys(dataToExport[0]).map(key => ({
+            wch: Math.max(key.length, ...dataToExport.map(row => String(row[key as keyof typeof row] || '').length)) + 2
+        }));
+        worksheet["!cols"] = colWidths;
+    
+        XLSX.writeFile(workbook, `DepoHareketleri_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
+    };
 
   if (!dataLoaded.chemicalLogs) {
     return (
@@ -252,10 +429,10 @@ export default function KimyasalDepoPage() {
                         <div key={product} className="flex justify-between items-center p-3 border rounded-md">
                             <span className="font-medium">{product}</span>
                             <div className="flex gap-2">
-                                <Button size="sm" onClick={() => handleOpenDialog('53', product, 'giriş')} disabled={!canManage}>
+                                <Button size="sm" onClick={() => handleOpenDialog('create', { warehouseId: '53', productName: product, type: 'giriş' })} disabled={!canManage}>
                                     <ArrowUpCircle className="mr-2 h-4 w-4" /> Ekle
                                 </Button>
-                                <Button size="sm" variant="destructive" onClick={() => handleOpenDialog('53', product, 'çıkış')} disabled={!canManage}>
+                                <Button size="sm" variant="destructive" onClick={() => handleOpenDialog('create', { warehouseId: '53', productName: product, type: 'çıkış' })} disabled={!canManage}>
                                     <ArrowDownCircle className="mr-2 h-4 w-4" /> Çıkar
                                 </Button>
                             </div>
@@ -272,10 +449,10 @@ export default function KimyasalDepoPage() {
                         <div key={product} className="flex justify-between items-center p-3 border rounded-md">
                             <span className="font-medium">{product}</span>
                             <div className="flex gap-2">
-                                 <Button size="sm" onClick={() => handleOpenDialog('54', product, 'giriş')} disabled={!canManage}>
+                                 <Button size="sm" onClick={() => handleOpenDialog('create', { warehouseId: '54', productName: product, type: 'giriş' })} disabled={!canManage}>
                                     <ArrowUpCircle className="mr-2 h-4 w-4" /> Ekle
                                 </Button>
-                                <Button size="sm" variant="destructive" onClick={() => handleOpenDialog('54', product, 'çıkış')} disabled={!canManage}>
+                                <Button size="sm" variant="destructive" onClick={() => handleOpenDialog('create', { warehouseId: '54', productName: product, type: 'çıkış' })} disabled={!canManage}>
                                     <ArrowDownCircle className="mr-2 h-4 w-4" /> Çıkar
                                 </Button>
                             </div>
@@ -288,7 +465,7 @@ export default function KimyasalDepoPage() {
         <Card>
             <CardHeader>
                 <CardTitle>Haftalık Stok Durumu</CardTitle>
-                <CardDescription>Son 7 gündeki günlük kapanış stok seviyeleri.</CardDescription>
+                <CardDescription>Son 6 günün kapanış ve bugünün anlık stok seviyeleri.</CardDescription>
             </CardHeader>
             <CardContent>
                 <WeeklyStockChart data={weeklyChartData} />
@@ -298,7 +475,18 @@ export default function KimyasalDepoPage() {
         <Card>
             <CardHeader>
                 <CardTitle>Depo Hareket Geçmişi</CardTitle>
-                <CardDescription>Yapılan tüm giriş ve çıkış işlemleri.</CardDescription>
+                <div className="flex items-center justify-between">
+                    <CardDescription>Yapılan tüm giriş ve çıkış işlemleri.</CardDescription>
+                    <div className="flex items-center justify-end gap-2">
+                        <Button onClick={() => setIsPrintDialogOpen(true)} variant="outline" disabled={sortedLogs.length === 0}>
+                            <Printer className="mr-2 h-4 w-4" /> Yazdır
+                        </Button>
+                        <Button onClick={handleExport} variant="outline" disabled={sortedLogs.length === 0}>
+                            <Download className="mr-2 h-4 w-4" />
+                            Excel'e Aktar
+                        </Button>
+                    </div>
+                </div>
             </CardHeader>
             <CardContent>
                 <Table>
@@ -310,6 +498,7 @@ export default function KimyasalDepoPage() {
                             <TableHead>İşlem</TableHead>
                             <TableHead>Miktar</TableHead>
                             <TableHead>Kullanıcı</TableHead>
+                            {canManageFully && <TableHead className="text-right">Eylemler</TableHead>}
                         </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -327,6 +516,26 @@ export default function KimyasalDepoPage() {
                                     {log.type === 'giriş' ? '+' : '-'}{log.quantity.toLocaleString('tr-TR')}
                                 </TableCell>
                                 <TableCell>{log.userName}</TableCell>
+                                {canManageFully && (
+                                    <TableCell className="text-right">
+                                        <DropdownMenu>
+                                            <DropdownMenuTrigger asChild>
+                                                <Button aria-haspopup="true" size="icon" variant="ghost">
+                                                    <MoreHorizontal className="h-4 w-4" />
+                                                </Button>
+                                            </DropdownMenuTrigger>
+                                            <DropdownMenuContent align="end">
+                                                <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                                                <DropdownMenuItem onSelect={() => handleOpenDialog('edit', log as any)}>
+                                                    <Edit className="mr-2 h-4 w-4"/> Düzenle
+                                                </DropdownMenuItem>
+                                                <DropdownMenuItem className="text-destructive focus:text-destructive-foreground" onSelect={() => handleDeleteClick(log.id)}>
+                                                    <Trash2 className="mr-2 h-4 w-4"/> Sil
+                                                </DropdownMenuItem>
+                                            </DropdownMenuContent>
+                                        </DropdownMenu>
+                                    </TableCell>
+                                )}
                             </TableRow>
                         ))}
                     </TableBody>
@@ -338,7 +547,7 @@ export default function KimyasalDepoPage() {
       <Dialog open={isDialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent>
             <DialogHeader>
-                <DialogTitle>{dialogData?.productName} - {dialogData?.type === 'giriş' ? 'Depoya Ekle' : 'Depodan Çıkar'}</DialogTitle>
+                <DialogTitle>{dialogData?.id ? 'Hareketi Düzenle' : `${dialogData?.productName} - ${dialogData?.type === 'giriş' ? 'Depoya Ekle' : 'Depodan Çıkar'}`}</DialogTitle>
                 <DialogDescription>
                     Lütfen {dialogData?.type === 'giriş' ? 'eklenecek' : 'çıkarılacak'} miktarı girin.
                 </DialogDescription>
@@ -355,10 +564,32 @@ export default function KimyasalDepoPage() {
             </div>
             <DialogFooter>
                 <Button variant="outline" onClick={() => setDialogOpen(false)}>İptal</Button>
-                <Button onClick={handleConfirmAction}>Onayla</Button>
+                <Button onClick={handleConfirmAction}>{dialogData?.id ? 'Kaydet' : 'Onayla'}</Button>
             </DialogFooter>
         </DialogContent>
       </Dialog>
+      
+      <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
+        <AlertDialogContent>
+            <AlertDialogHeader>
+            <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+            <AlertDialogDescription>
+                Bu depo hareket kaydı kalıcı olarak silinecektir. Bu işlem geri alınamaz.
+            </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+            <AlertDialogCancel>İptal</AlertDialogCancel>
+            <AlertDialogAction onClick={handleConfirmDelete}>Sil</AlertDialogAction>
+            </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <PrintDialog 
+        open={isPrintDialogOpen} 
+        onOpenChange={setIsPrintDialogOpen}
+      >
+        <PrintableTable logs={sortedLogs} />
+      </PrintDialog>
     </>
   );
 }
