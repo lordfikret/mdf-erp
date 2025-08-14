@@ -78,8 +78,8 @@ export default function KimyasalDepoPage() {
 
   const inventorySummary = React.useMemo(() => {
     const inventory = {
-      '53': WAREHOUSE_53_PRODUCTS.reduce((acc, p) => ({ ...acc, [p]: 0 }), {}),
-      '54': WAREHOUSE_54_PRODUCTS.reduce((acc, p) => ({ ...acc, [p]: 0 }), {}),
+      '53': WAREHOUSE_53_PRODUCTS.reduce((acc, p) => ({ ...acc, [p]: 0 }), {} as Record<string, number>),
+      '54': WAREHOUSE_54_PRODUCTS.reduce((acc, p) => ({ ...acc, [p]: 0 }), {} as Record<string, number>),
     };
     chemicalLogs.forEach(log => {
       const { warehouseId, productName, quantity, type } = log;
@@ -253,7 +253,7 @@ export default function KimyasalDepoPage() {
                 <Input
                     id="quantity"
                     type="number"
-                    value={dialogData?.quantity}
+                    value={dialogData?.quantity || ""}
                     onChange={(e) => setDialogData(prev => prev ? { ...prev, quantity: e.target.value } : null)}
                     placeholder="0"
                 />
