@@ -153,13 +153,19 @@ export default function UretimGirisiPage() {
     
     // Fetch recent entries when filters change
     React.useEffect(() => {
+        const hasActiveSelection = selectedCategory || selectedHat || selectedDepartment || selectedMachine;
+
         fetchRecentProductionEntries({
-            category: filterCategory,
-            hat: filterHat,
-            department: filterDepartment,
-            machine: filterMachine
+            category: hasActiveSelection ? selectedCategory || "all" : filterCategory,
+            hat: hasActiveSelection ? selectedHat || "all" : filterHat,
+            department: hasActiveSelection ? selectedDepartment || "all" : filterDepartment,
+            machine: hasActiveSelection ? selectedMachine || "all" : filterMachine
         });
-    }, [filterCategory, filterHat, filterDepartment, filterMachine, fetchRecentProductionEntries]);
+    }, [
+        filterCategory, filterHat, filterDepartment, filterMachine, fetchRecentProductionEntries,
+        selectedCategory, selectedHat, selectedDepartment, selectedMachine
+    ]);
+
 
     // Derived state for select options
     const availableCategories = React.useMemo(() => categories.sort((a,b) => a.sortOrder - b.sortOrder), [categories]);
@@ -490,19 +496,19 @@ export default function UretimGirisiPage() {
                       Sisteme yapılan son üretim girişleri. Filtreleyerek belirli bir makineyi görebilirsiniz.
                   </CardDescription>
                    <div className="grid grid-cols-2 md:grid-cols-4 gap-2 pt-2">
-                        <Select value={filterCategory} onValueChange={setFilterCategory}>
+                        <Select value={filterCategory} onValueChange={setFilterCategory} disabled={!!selectedCategory}>
                             <SelectTrigger><SelectValue placeholder="Kategori Seç" /></SelectTrigger>
                             <SelectContent><SelectItem value="all">Tüm Kategoriler</SelectItem>{categories.map(c => <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>)}</SelectContent>
                         </Select>
-                        <Select value={filterHat} onValueChange={setFilterHat} disabled={filterCategory === "all"}>
+                        <Select value={filterHat} onValueChange={setFilterHat} disabled={!!selectedHat}>
                              <SelectTrigger><SelectValue placeholder="Hat Seç" /></SelectTrigger>
                             <SelectContent><SelectItem value="all">Tüm Hatlar</SelectItem>{filterHatsOptions.map(h => <SelectItem key={h.id} value={h.name}>{h.name}</SelectItem>)}</SelectContent>
                         </Select>
-                         <Select value={filterDepartment} onValueChange={setFilterDepartment} disabled={filterHat === "all"}>
+                         <Select value={filterDepartment} onValueChange={setFilterDepartment} disabled={!!selectedDepartment}>
                              <SelectTrigger><SelectValue placeholder="Bölüm Seç" /></SelectTrigger>
                             <SelectContent><SelectItem value="all">Tüm Bölümler</SelectItem>{filterDepartmentsOptions.map(d => <SelectItem key={d.id} value={d.name}>{d.name}</SelectItem>)}</SelectContent>
                         </Select>
-                         <Select value={filterMachine} onValueChange={setFilterMachine} disabled={filterDepartment === "all"}>
+                         <Select value={filterMachine} onValueChange={setFilterMachine} disabled={!!selectedMachine}>
                             <SelectTrigger><SelectValue placeholder="Makine Seç" /></SelectTrigger>
                             <SelectContent><SelectItem value="all">Tüm Makineler</SelectItem>{filterMachinesOptions.map(m => <SelectItem key={m.id} value={m.name}>{m.name}</SelectItem>)}</SelectContent>
                         </Select>
@@ -635,3 +641,4 @@ export default function UretimGirisiPage() {
 }
 
     
+

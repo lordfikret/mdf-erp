@@ -764,122 +764,124 @@ export default function DetailedReportsPage() {
                 Üretim verilerini interaktif bir tablo üzerinde analiz edin, filtreleyin ve gruplayın.
                 </p>
             </div>
-            <div className="flex flex-wrap items-end gap-2">
-                <div className="space-y-1">
-                    <Label>Kategori</Label>
-                    <Select value={selectedCategory} onValueChange={setSelectedCategory}>
-                        <SelectTrigger className="w-[180px]">
-                            <SelectValue placeholder="Kategori Seç" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">Tüm Kategoriler</SelectItem>
-                            {categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
-                        </SelectContent>
-                    </Select>
+            <div className="space-y-4">
+                <div className="flex flex-wrap items-end gap-2">
+                    <div className="space-y-1">
+                        <Label>Kategori</Label>
+                        <Select value={selectedCategory} onValueChange={setSelectedCategory}>
+                            <SelectTrigger className="w-[180px]">
+                                <SelectValue placeholder="Kategori Seç" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">Tüm Kategoriler</SelectItem>
+                                {categories.map(cat => <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>)}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <div className="space-y-1">
+                        <Label>Hat</Label>
+                        <Select value={selectedHat} onValueChange={setSelectedHat}>
+                            <SelectTrigger className="w-[180px]">
+                                <SelectValue placeholder="Hat Seç" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">Tüm Hatlar</SelectItem>
+                                {hatsForSelectedCategory.map(hat => <SelectItem key={hat.id} value={hat.name}>{hat.name}</SelectItem>)}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <div className="space-y-1">
+                        <Label>Bölüm</Label>
+                        <Select value={selectedDepartment} onValueChange={setSelectedDepartment} disabled={selectedHat === 'all'}>
+                            <SelectTrigger className="w-[180px]">
+                                <SelectValue placeholder="Bölüm Seç" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">Tüm Bölümler</SelectItem>
+                                {departmentsForSelectedHat.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <div className="space-y-1">
+                        <Label>Makine</Label>
+                        <Select value={selectedMachine} onValueChange={setSelectedMachine} disabled={selectedDepartment === 'all'}>
+                            <SelectTrigger className="w-[180px]">
+                                <SelectValue placeholder="Makine Seç" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">Tüm Makineler</SelectItem>
+                                {machinesForSelectedDepartment.map(m => <SelectItem key={m.id} value={m.name}>{m.name}</SelectItem>)}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <div className="space-y-1">
+                        <Label>İş Emri</Label>
+                        <Select value={selectedWorkOrder} onValueChange={setSelectedWorkOrder} disabled={selectedHat === 'all'}>
+                            <SelectTrigger className="w-[180px]">
+                                <SelectValue placeholder="İş Emri Seç" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">Tüm İş Emirleri</SelectItem>
+                                {workOrdersForSelectedHat.map(wo => <SelectItem key={wo.id} value={wo.id}>{wo.id_custom}</SelectItem>)}
+                            </SelectContent>
+                        </Select>
+                    </div>
                 </div>
-                <div className="space-y-1">
-                    <Label>Hat</Label>
-                    <Select value={selectedHat} onValueChange={setSelectedHat}>
-                        <SelectTrigger className="w-[180px]">
-                            <SelectValue placeholder="Hat Seç" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">Tüm Hatlar</SelectItem>
-                            {hatsForSelectedCategory.map(hat => <SelectItem key={hat.id} value={hat.name}>{hat.name}</SelectItem>)}
-                        </SelectContent>
-                    </Select>
-                </div>
-                <div className="space-y-1">
-                    <Label>Bölüm</Label>
-                    <Select value={selectedDepartment} onValueChange={setSelectedDepartment} disabled={selectedHat === 'all'}>
-                        <SelectTrigger className="w-[180px]">
-                            <SelectValue placeholder="Bölüm Seç" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">Tüm Bölümler</SelectItem>
-                            {departmentsForSelectedHat.map(dep => <SelectItem key={dep.id} value={dep.name}>{dep.name}</SelectItem>)}
-                        </SelectContent>
-                    </Select>
-                </div>
-                 <div className="space-y-1">
-                    <Label>Makine</Label>
-                    <Select value={selectedMachine} onValueChange={setSelectedMachine} disabled={selectedDepartment === 'all'}>
-                        <SelectTrigger className="w-[180px]">
-                            <SelectValue placeholder="Makine Seç" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">Tüm Makineler</SelectItem>
-                            {machinesForSelectedDepartment.map(m => <SelectItem key={m.id} value={m.name}>{m.name}</SelectItem>)}
-                        </SelectContent>
-                    </Select>
-                </div>
-                <div className="space-y-1">
-                    <Label>İş Emri</Label>
-                    <Select value={selectedWorkOrder} onValueChange={setSelectedWorkOrder} disabled={selectedHat === 'all'}>
-                        <SelectTrigger className="w-[180px]">
-                            <SelectValue placeholder="İş Emri Seç" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">Tüm İş Emirleri</SelectItem>
-                            {workOrdersForSelectedHat.map(wo => <SelectItem key={wo.id} value={wo.id}>{wo.id_custom}</SelectItem>)}
-                        </SelectContent>
-                    </Select>
-                </div>
-
-                <div className="flex-grow" />
-                <Popover>
-                <PopoverTrigger asChild>
-                <Button
-                    id="date"
-                    variant={"outline"}
-                    className={cn(
-                    "w-[300px] justify-start text-left font-normal",
-                    !date && "text-muted-foreground"
-                    )}
-                >
-                    <CalendarIcon className="mr-2 h-4 w-4" />
-                    {date?.from ? (
-                    date.to ? (
-                        <>
-                            {format(date.from, "d MMM, yyyy", { locale: tr })} -{" "}
-                            {format(date.to, "d MMM, yyyy", { locale: tr })}
-                        </>
-                    ) : (
-                        format(date.from, "d MMM, yyyy", { locale: tr })
-                    )
-                    ) : (
-                    <span>Tarih aralığı seçin</span>
-                    )}
-                </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="end">
-                <Calendar
-                    initialFocus
-                    mode="range"
-                    defaultMonth={date?.from}
-                    selected={date}
-                    onSelect={setDate}
-                    numberOfMonths={2}
-                    locale={tr}
-                />
-                </PopoverContent>
-                </Popover>
-                 <Button onClick={handleFetchData} disabled={isFetchingProductionEntries}>
-                  {isFetchingProductionEntries ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <Search className="mr-2 h-4 w-4" />
-                  )}
-                  Verileri Getir
-                </Button>
-                <Button onClick={handleAnalyzeProduction} disabled={isAnalyzing || isFetchingProductionEntries || data.length === 0}>
-                    {isAnalyzing ? (
+                 <div className="flex flex-wrap items-end gap-2">
+                    <Popover>
+                        <PopoverTrigger asChild>
+                        <Button
+                            id="date"
+                            variant={"outline"}
+                            className={cn(
+                            "w-[300px] justify-start text-left font-normal",
+                            !date && "text-muted-foreground"
+                            )}
+                        >
+                            <CalendarIcon className="mr-2 h-4 w-4" />
+                            {date?.from ? (
+                            date.to ? (
+                                <>
+                                    {format(date.from, "d MMM, yyyy", { locale: tr })} -{" "}
+                                    {format(date.to, "d MMM, yyyy", { locale: tr })}
+                                </>
+                            ) : (
+                                format(date.from, "d MMM, yyyy", { locale: tr })
+                            )
+                            ) : (
+                            <span>Tarih aralığı seçin</span>
+                            )}
+                        </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0" align="start">
+                        <Calendar
+                            initialFocus
+                            mode="range"
+                            defaultMonth={date?.from}
+                            selected={date}
+                            onSelect={setDate}
+                            numberOfMonths={2}
+                            locale={tr}
+                        />
+                        </PopoverContent>
+                    </Popover>
+                    <Button onClick={handleFetchData} disabled={isFetchingProductionEntries}>
+                    {isFetchingProductionEntries ? (
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     ) : (
-                        <BrainCircuit className="mr-2 h-4 w-4" />
+                        <Search className="mr-2 h-4 w-4" />
                     )}
-                    Yapay Zeka ile Analiz Et
-                </Button>
+                    Verileri Getir
+                    </Button>
+                    <Button onClick={handleAnalyzeProduction} disabled={isAnalyzing || isFetchingProductionEntries || data.length === 0}>
+                        {isAnalyzing ? (
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        ) : (
+                            <BrainCircuit className="mr-2 h-4 w-4" />
+                        )}
+                        Yapay Zeka ile Analiz Et
+                    </Button>
+                 </div>
             </div>
         </div>
 

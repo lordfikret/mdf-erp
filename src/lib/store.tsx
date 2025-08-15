@@ -857,9 +857,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const fetchProductionEntriesForMachine = React.useCallback(async (machineName: string, days: number): Promise<ProductionEntry[]> => {
     try {
-        const allMachineEntries = await getItems<ProductionEntry>('productionEntries');
-        
-        const machineEntries = allMachineEntries.filter(e => e.machine === machineName);
+        const querySnapshot = await getDocs(query(collection(db, 'productionEntries'), where('machine', '==', machineName)));
+        const machineEntries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
         
         const endDate = new Date();
         const startDate = startOfDay(addDays(endDate, -days + 1));
