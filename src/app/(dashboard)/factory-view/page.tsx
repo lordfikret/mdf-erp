@@ -300,11 +300,11 @@ export default function FactoryViewPage() {
       
       return (
           <TooltipProvider>
-            <div className="flex items-center -space-x-2 pt-1">
+            <div className="flex items-center -space-x-1 pt-1">
                 {responsibleUsers.slice(0, 3).map(user => (
                      <Tooltip key={user.id}>
                         <TooltipTrigger asChild>
-                            <Avatar className="h-6 w-6 border-2 border-background">
+                            <Avatar className="h-5 w-5 border border-background">
                                 <AvatarImage src={user.avatar} data-ai-hint="person" />
                                 <AvatarFallback className="text-xs">{user.fallback}</AvatarFallback>
                             </Avatar>
@@ -317,7 +317,7 @@ export default function FactoryViewPage() {
                  {responsibleUsers.length > 3 && (
                      <Tooltip>
                         <TooltipTrigger asChild>
-                            <Avatar className="h-6 w-6 border-2 border-background">
+                            <Avatar className="h-5 w-5 border border-background">
                                 <AvatarFallback className="text-xs bg-muted text-muted-foreground">+{responsibleUsers.length - 3}</AvatarFallback>
                             </Avatar>
                         </TooltipTrigger>
@@ -351,17 +351,17 @@ export default function FactoryViewPage() {
                   {category.hats.map((hat, hatIndex) => (
                     <React.Fragment key={hat.id}>
                       <Card className="bg-card flex-shrink-0 overflow-hidden">
-                          <CardHeader>
+                          <CardHeader className="p-3">
                               <div className="flex justify-between items-center">
                                   <CardTitle className="text-lg font-semibold">{hat.name} Hattı</CardTitle>
                                   <ResponsiblePerson userId={hat.responsibleUserId} label="Hat Sorumlusu" />
                               </div>
                           </CardHeader>
-                          <CardContent className="flex gap-4 p-4 overflow-x-auto">
+                          <CardContent className="flex gap-2 p-2 overflow-x-auto">
                           {hat.departments.map((department) => (
                               <React.Fragment key={department.id}>
-                                  <div className="p-3 border rounded-lg bg-card flex-1 min-w-[300px]">
-                                      <div className="flex justify-between items-center mb-2 border-b pb-2">
+                                  <div className="p-2 border rounded-lg bg-card flex-1 min-w-[250px]">
+                                      <div className="flex justify-between items-center mb-2 border-b pb-1">
                                           <h3 className="text-base font-semibold">{department.name}</h3>
                                           <div className="flex items-center gap-1.5">
                                               <span className="text-xs font-semibold text-muted-foreground">Sorumlu:</span>
@@ -369,7 +369,7 @@ export default function FactoryViewPage() {
                                           </div>
                                       </div>
                                       {department.machines.length > 0 ? (
-                                          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                                          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2">
                                           {department.machines.map(machine => (
                                               <Card 
                                               key={machine.id} 
@@ -378,18 +378,18 @@ export default function FactoryViewPage() {
                                               >
                                               <CardContent className="p-0">
                                                   <Image
-                                                  src={machine.imageUrl || "https://placehold.co/130x130.png"}
+                                                  src={machine.imageUrl || "https://placehold.co/100x100.png"}
                                                   data-ai-hint="industrial machine"
                                                   alt={machine.name}
-                                                  width={130}
-                                                  height={130}
+                                                  width={100}
+                                                  height={100}
                                                   className="aspect-square w-full object-contain"
                                                   />
                                               </CardContent>
-                                              <CardFooter className="flex-col items-start p-2">
+                                              <CardFooter className="flex-col items-start p-1.5">
                                                   <div className="w-full flex justify-between items-start">
-                                                  <p className="font-semibold text-xs">{machine.name}</p>
-                                                  <Badge variant={machine.status === 'Aktif' ? 'default' : 'destructive'} className={cn('text-[10px] px-1.5 py-0', {'bg-green-600': machine.status === 'Aktif'})}>
+                                                  <p className="font-semibold text-[11px] leading-tight">{machine.name}</p>
+                                                  <Badge variant={machine.status === 'Aktif' ? 'default' : 'destructive'} className={cn('text-[9px] px-1 py-0 h-4', {'bg-green-600': machine.status === 'Aktif'})}>
                                                       {machine.status}
                                                   </Badge>
                                                   </div>
@@ -440,3 +440,5 @@ export default function FactoryViewPage() {
     </div>
   )
 }
+
+    
