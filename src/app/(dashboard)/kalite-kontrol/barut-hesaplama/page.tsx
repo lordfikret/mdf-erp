@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -19,6 +20,7 @@ import { useToast } from "@/hooks/use-toast"
 import { BrainCircuit, Loader2, Sparkles } from "lucide-react"
 import { runPowderChargeAnalysis } from "./actions"
 import type { PowderChargeAnalysisOutput, PowderChargeAnalysisInput } from "@/ai/flows/analyze-powder-charge-flow"
+import { Label } from "@/components/ui/label"
 
 export default function BarutHesaplamaPage() {
     const { toast } = useToast()
