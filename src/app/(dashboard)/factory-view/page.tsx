@@ -40,6 +40,14 @@ import {
 import { format, subDays, startOfDay } from 'date-fns';
 import { tr } from 'date-fns/locale';
 
+const HAT_COLORS = [
+    'bg-sky-50 dark:bg-sky-900/20 border-sky-100 dark:border-sky-900/30',
+    'bg-amber-50 dark:bg-amber-900/20 border-amber-100 dark:border-amber-900/30',
+    'bg-violet-50 dark:bg-violet-900/20 border-violet-100 dark:border-violet-900/30',
+    'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-100 dark:border-emerald-900/30',
+    'bg-rose-50 dark:bg-rose-900/20 border-rose-100 dark:border-rose-900/30',
+];
+
 const ProductionHistoryChart = ({ data }: { data: { date: string, netProduction: number }[] }) => {
     if (!data || data.length === 0) {
         return <p className="text-sm text-muted-foreground text-center py-4">Son 7 güne ait üretim verisi bulunamadı.</p>;
@@ -214,12 +222,12 @@ const MachineDetailDialog = ({ machine, users, open, onOpenChange }: { machine: 
 
 const ForkliftSeparator = () => {
     return (
-        <div className="h-16 relative bg-gray-700">
+        <div className="h-12 relative bg-gray-700">
             {/* Horizontal Lines */}
-            <div className="absolute inset-x-2 top-2 h-1.5 bg-[repeating-linear-gradient(to_right,theme(colors.yellow.400)_0,theme(colors.yellow.400)_15px,transparent_15px,transparent_30px)]"></div>
-            <div className="absolute inset-x-2 bottom-2 h-1.5 bg-[repeating-linear-gradient(to_right,theme(colors.yellow.400)_0,theme(colors.yellow.400)_15px,transparent_15px,transparent_30px)]"></div>
+            <div className="absolute inset-x-2 top-2 h-1 bg-[repeating-linear-gradient(to_right,theme(colors.yellow.400)_0,theme(colors.yellow.400)_15px,transparent_15px,transparent_30px)]"></div>
+            <div className="absolute inset-x-2 bottom-2 h-1 bg-[repeating-linear-gradient(to_right,theme(colors.yellow.400)_0,theme(colors.yellow.400)_15px,transparent_15px,transparent_30px)]"></div>
             {/* Forklift */}
-            <Image src="https://clark.com.tr/images/forklift.png" alt="Forklift" width={96} height={96} className="absolute top-1/2 -translate-y-1/2 w-24 h-auto z-20 animate-forklift-horizontal" />
+            <Image src="https://clark.com.tr/images/forklift.png" alt="Forklift" width={80} height={80} className="absolute top-1/2 -translate-y-1/2 w-20 h-auto z-20 animate-forklift-horizontal" />
         </div>
     );
 };
@@ -350,7 +358,7 @@ export default function FactoryViewPage() {
               <div className="space-y-4">
                   {category.hats.map((hat, hatIndex) => (
                     <React.Fragment key={hat.id}>
-                      <Card className="bg-card flex-shrink-0 overflow-hidden">
+                      <Card className={cn("flex-shrink-0 overflow-hidden border", HAT_COLORS[hatIndex % HAT_COLORS.length])}>
                           <CardHeader className="p-3">
                               <div className="flex justify-between items-center">
                                   <CardTitle className="text-lg font-semibold">{hat.name} Hattı</CardTitle>
@@ -360,7 +368,7 @@ export default function FactoryViewPage() {
                           <CardContent className="flex gap-2 p-2 overflow-x-auto">
                           {hat.departments.map((department) => (
                               <React.Fragment key={department.id}>
-                                  <div className="p-2 border rounded-lg bg-card flex-1 min-w-[250px]">
+                                  <div className={cn("p-2 border rounded-lg bg-card", department.machines.length > 2 ? 'w-full' : 'w-auto')}>
                                       <div className="flex justify-between items-center mb-2 border-b pb-1">
                                           <h3 className="text-base font-semibold">{department.name}</h3>
                                           <div className="flex items-center gap-1.5">
@@ -369,7 +377,7 @@ export default function FactoryViewPage() {
                                           </div>
                                       </div>
                                       {department.machines.length > 0 ? (
-                                          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2">
+                                          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
                                           {department.machines.map(machine => (
                                               <Card 
                                               key={machine.id} 
@@ -378,17 +386,17 @@ export default function FactoryViewPage() {
                                               >
                                               <CardContent className="p-0">
                                                   <Image
-                                                  src={machine.imageUrl || "https://placehold.co/100x100.png"}
+                                                  src={machine.imageUrl || "https://placehold.co/120x120.png"}
                                                   data-ai-hint="industrial machine"
                                                   alt={machine.name}
-                                                  width={100}
-                                                  height={100}
+                                                  width={120}
+                                                  height={120}
                                                   className="aspect-square w-full object-contain"
                                                   />
                                               </CardContent>
                                               <CardFooter className="flex-col items-start p-1.5">
                                                   <div className="w-full flex justify-between items-start">
-                                                  <p className="font-semibold text-[11px] leading-tight">{machine.name}</p>
+                                                  <p className="font-semibold text-sm leading-tight">{machine.name}</p>
                                                   <Badge variant={machine.status === 'Aktif' ? 'default' : 'destructive'} className={cn('text-[9px] px-1 py-0 h-4', {'bg-green-600': machine.status === 'Aktif'})}>
                                                       {machine.status}
                                                   </Badge>
@@ -440,5 +448,3 @@ export default function FactoryViewPage() {
     </div>
   )
 }
-
-    
