@@ -1,3 +1,4 @@
+
 'use server';
 /**
  * @fileOverview An AI agent for calculating projectile powder charge based on ballistic reports.
@@ -11,15 +12,15 @@ import { ai } from '@/ai/genkit';
 import { z } from 'zod';
 
 const PowderChargeAnalysisInputSchema = z.object({
-  ballisticReport: z.string().describe('The full text of the ballistic test report. This report contains data from previous tests, including powder weights used, and the resulting average velocity and pressure.'),
+  ballisticReport: z.string().describe('The full text of the ballistic test report. This report contains data from previous tests, including powder weights used, and the resulting average velocity and pressure. It may contain multiple sections for different machines or test setups.'),
   targetPressure: z.number().describe('The desired target pressure in bars.'),
   targetVelocity: z.number().describe('The desired target velocity in m/s.'),
 });
 export type PowderChargeAnalysisInput = z.infer<typeof PowderChargeAnalysisInputSchema>;
 
 const PowderChargeAnalysisOutputSchema = z.object({
-  recommendedPowderWeight: z.string().describe("The recommended powder weight in grams to achieve the target velocity and pressure. Should be a string with 3 decimal places, e.g., '4.520 gr'."),
-  keyFindings: z.array(z.string()).describe("A list of 2-4 important and actionable findings from the ballistic report analysis. Examples: 'The current average pressure of X is Y% below the target.', 'To increase velocity by Z m/s, an estimated increase of A gr in powder is needed.'"),
+  recommendedPowderWeight: z.string().describe("The recommended powder weight in grams to achieve the target velocity and pressure. Should be a string with 3 decimal places, e.g., '4.520 gr' or a range like '0.368 - 0.370 gr'."),
+  keyFindings: z.array(z.string()).describe("A list of 2-4 important and actionable findings from the ballistic report analysis. It should include a step-by-step reasoning for the recommendation. Examples: 'Mevcut genel ortalama hızınız 368,4 m/s.', 'Hedef hızınız 380 m/s → Yani +11,6 m/s artış istiyorsunuz.', 'Rapordaki verilere göre, 0.004 gr barut farkı hızda yaklaşık 1–3 m/s değişiklik yaratıyor.', 'Gerekli 11,6 m/s artış için tahmini olarak 0,018–0,020 gr barut artışı gerekmektedir.'"),
 });
 export type PowderChargeAnalysisOutput = z.infer<typeof PowderChargeAnalysisOutputSchema>;
 
@@ -36,12 +37,16 @@ const prompt = ai.definePrompt({
 
 **Analiz Adımları:**
 
-1.  **Raporu İncele:** Aşağıdaki balistik raporunu dikkatlice oku. Rapordaki mevcut ortalama basınç, ortalama hız ve bu sonuçları elde etmek için kullanılan barut hakkı (gramaj) değerlerini tespit et.
-2.  **Hedeflerle Karşılaştır:** Tespit ettiğin mevcut değerleri, kullanıcının belirttiği hedeflerle karşılaştır.
+1.  **Raporu İncele:** Aşağıdaki balistik raporunu dikkatlice oku. Rapor birden fazla makine veya istasyon içerebilir. "Overall statistics" (Genel İstatistikler) bölümündeki ortalama basınç (Pchamber) ve ortalama hız (v16) değerlerini tespit et.
+2.  **Hedeflerle Karşılaştır:** Tespit ettiğin genel ortalama değerleri, kullanıcının belirttiği hedeflerle karşılaştır.
     -   Hedef Basınç: {{targetPressure}} bar
     -   Hedef Hız: {{targetVelocity}} m/s
-3.  **Hesaplama Yap:** Mevcut veriler ve hedefler arasındaki farka dayanarak bir orantı kur. Hız ve basıncın barut miktarıyla doğru orantılı olduğunu varsay. Hedeflenen hıza ve basınca ulaşmak için ne kadar barut eklenmesi veya çıkarılması gerektiğini hesapla. Güvenlik ve stabilite için, genellikle hızdaki değişikliğe odaklanarak birincil hesaplamayı yap.
-4.  **Sonuçları Formatla:** Hesapladığın sonucu ve analizinden elde ettiğin önemli bulguları aşağıdaki JSON formatında çıktı olarak ver.
+3.  **Etki Analizi Yap:** Rapordaki her bir test bölümünü (örn: OTO-1-SOL, OTO-1-SAĞ) incele. Her bölümdeki barut gramajı (GR) ile o bölümün ortalama hızı (Avg Velocity) arasındaki ilişkiyi analiz et. Barut miktarındaki küçük değişikliklerin hızı ne kadar etkilediğini gözlemle.
+4.  **Hesaplama ve Mantık Yürütme:**
+    *   Hedeflenen hıza ulaşmak için kaç m/s'lik bir artış veya azalış gerektiğini belirt.
+    *   Etki analizinden yola çıkarak, 1 m/s'lik hız değişimi için yaklaşık ne kadar barut gerektiğini hesapla.
+    *   Toplam gereken hız değişimi için ne kadar toplam barut hakkı değişikliği gerektiğini hesapla.
+5.  **Sonuçları Formatla:** Hesapladığın sonucu ve analizinden elde ettiğin önemli bulguları aşağıdaki JSON formatında çıktı olarak ver.
 
 **Analiz Edilecek Balistik Raporu:**
 \`\`\`
@@ -49,8 +54,12 @@ const prompt = ai.definePrompt({
 \`\`\`
 
 **Önemli Notlar:**
-*   Çıktıdaki barut hakkı gram cinsinden ve 3 ondalık basamaklı bir metin olmalıdır (örn: "4.520 gr").
-*   "Önemli Tespitler" bölümüne, analizinle ilgili kısa, net ve eyleme geçirilebilir 2-4 madde ekle. Örneğin: "Mevcut ortalama hız, hedefin 15 m/s altında.", "Basıncı hedefe yaklaştırmak için barut miktarında yaklaşık %X'lik bir artış gerekiyor." gibi.
+*   Çıktıdaki barut hakkı gram cinsinden ve 3 ondalık basamaklı bir metin olmalıdır. Eğer bir aralık mantıklıysa, "0.368 - 0.370 gr" gibi bir aralık ver.
+*   "Önemli Tespitler" (keyFindings) bölümüne, analizinin mantık adımlarını madde madde ekle. Örneğin:
+    *   "Mevcut genel ortalama hızınız rapordaki 'Overall statistics' bölümüne göre XXX m/s'dir."
+    *   "Hedef hızınız YYY m/s → Bu, ZZZ m/s'lik bir artış/azalış gerektiriyor."
+    *   "Rapordaki testlere göre, AA gr barut değişikliği hızda ortalama BB m/s'lik bir etki yaratıyor."
+    *   "Bu verilere göre, hedeflenen hıza ulaşmak için yaklaşık olarak CC gr'lık bir barut artışı/azalışı denenmelidir."
 `,
 });
 
