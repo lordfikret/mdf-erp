@@ -238,7 +238,8 @@ type StoreActions = {
   updatePartMapping: (partId: string, updates: Omit<PartMapping, 'id'>) => Promise<void>;
   deletePartMapping: (partId: string) => Promise<void>;
   addQuarantineItem: (newItemData: Omit<QuarantineItem, 'id' | 'entryDate' | 'status' | 'enteredBy'>) => Promise<void>;
-  releaseQuarantineItem: (itemId: string) => Promise<void>;
+  updateQuarantineItem: (itemId: string, updates: Partial<Omit<QuarantineItem, 'id' | 'status' | 'enteredBy'>>) => Promise<void>;
+  releaseQuarantineItem: (itemId: string, quantityToRelease: number) => Promise<void>;
   deleteQuarantineItem: (itemId: string) => Promise<void>;
   addChemicalLog: (newItemData: Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>) => Promise<void>;
   updateChemicalLog: (logId: string, updates: Partial<Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>>) => Promise<void>;
@@ -2438,21 +2439,65 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         quarantineItems: [...prev.quarantineItems, newItem]
     }));
   }, [state.currentUser, hasPermission]);
+  
+  const updateQuarantineItem = React.useCallback(async (itemId: string, updates: Partial<Omit<QuarantineItem, 'id' | 'status' | 'enteredBy'>>) => {
+    if (!hasPermission('manage_quarantine')) return;
+    await updateItem('quarantineItems', itemId, updates);
+    setState(prev => ({
+        ...prev,
+        quarantineItems: prev.quarantineItems.map(item => item.id === itemId ? { ...item, ...updates } as QuarantineItem : item)
+    }));
+  }, [hasPermission]);
 
-  const releaseQuarantineItem = React.useCallback(async (itemId: string) => {
+  const releaseQuarantineItem = React.useCallback(async (itemId: string, quantityToRelease: number) => {
       const currentUser = state.currentUser;
       if (!currentUser || !hasPermission('manage_quarantine')) return;
-      const updates = {
-          status: 'released' as const,
-          releaseDate: new Date().toISOString(),
-          releasedBy: currentUser.name,
-      };
-      await updateItem('quarantineItems', itemId, updates);
-      setState(prev => ({
-          ...prev,
-          quarantineItems: prev.quarantineItems.map(item => item.id === itemId ? { ...item, ...updates } as QuarantineItem : item)
-      }));
-  }, [state.currentUser, hasPermission]);
+
+      const itemRef = doc(db, "quarantineItems", itemId);
+
+      await runTransaction(db, async (transaction) => {
+        const itemDoc = await transaction.get(itemRef);
+        if (!itemDoc.exists()) {
+          throw "Item not found!";
+        }
+
+        const item = itemDoc.data() as QuarantineItem;
+
+        if (quantityToRelease >= item.approxQuantity) {
+            // Release the whole item
+            transaction.update(itemRef, {
+                status: 'released' as const,
+                releaseDate: new Date().toISOString(),
+                releasedBy: currentUser.name,
+            });
+        } else {
+            // Partial release: update original, create new released item
+            const originalWeightPerItem = item.weightKg / item.approxQuantity;
+            const releasedWeight = originalWeightPerItem * quantityToRelease;
+
+            // Update the original (active) item
+            transaction.update(itemRef, {
+                approxQuantity: item.approxQuantity - quantityToRelease,
+                weightKg: item.weightKg - releasedWeight,
+            });
+
+            // Create a new (released) item for the released quantity
+            const newReleasedItemData: Omit<QuarantineItem, 'id'> = {
+                ...item,
+                approxQuantity: quantityToRelease,
+                weightKg: releasedWeight,
+                status: 'released',
+                releaseDate: new Date().toISOString(),
+                releasedBy: currentUser.name,
+                reason: `${item.reason} (Kısmi Çıkarma - Orijinal Kod: ${item.quarantineCode})`,
+            };
+            const newDocRef = doc(collection(db, "quarantineItems"));
+            transaction.set(newDocRef, newReleasedItemData);
+        }
+      });
+      // Refetch all to get the latest state after transaction
+      fetchQuarantineItems();
+  }, [state.currentUser, hasPermission, fetchQuarantineItems]);
 
   const deleteQuarantineItem = React.useCallback(async (itemId: string) => {
       if (!hasPermission('manage_quarantine')) return;
@@ -2599,12 +2644,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updatePartMapping,
     deletePartMapping,
     addQuarantineItem,
+    updateQuarantineItem,
     releaseQuarantineItem,
     deleteQuarantineItem,
     addChemicalLog,
     updateChemicalLog,
     deleteChemicalLog,
-  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog]);
+  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }

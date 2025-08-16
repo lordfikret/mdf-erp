@@ -19,7 +19,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { MoreHorizontal, PlusCircle, Loader2, Trash2, ShieldCheck } from "lucide-react"
+import { MoreHorizontal, PlusCircle, Loader2, Trash2, ShieldCheck, Edit } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -59,6 +59,7 @@ export default function KarantinaPage() {
         fetchQuarantineItems,
         addQuarantineItem,
         releaseQuarantineItem,
+        updateQuarantineItem,
         deleteQuarantineItem,
         hasPermission,
         currentUser,
@@ -74,6 +75,10 @@ export default function KarantinaPage() {
     const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);
     const [isReleaseDialogOpen, setReleaseDialogOpen] = React.useState(false);
     const [itemToRelease, setItemToRelease] = React.useState<QuarantineItem | null>(null);
+    const [quantityToRelease, setQuantityToRelease] = React.useState("");
+
+    const [isEditDialogOpen, setEditDialogOpen] = React.useState(false);
+    const [itemToEdit, setItemToEdit] = React.useState<QuarantineItem | null>(null);
 
     const canManage = hasPermission('manage_quarantine');
     const canManageQuarantineFully = currentUser?.role === 'Admin' || currentUser?.role === 'CEO' || currentUser?.role === 'ÜRETİM DİREKTÖRÜ';
@@ -84,21 +89,34 @@ export default function KarantinaPage() {
 
     const handleReleaseClick = (item: QuarantineItem) => {
         setItemToRelease(item);
+        setQuantityToRelease(String(item.approxQuantity)); // Pre-fill with full quantity
         setReleaseDialogOpen(true);
     };
 
     const handleConfirmRelease = async () => {
         if (!itemToRelease) return;
+        const releaseAmount = parseInt(quantityToRelease, 10);
+        if (isNaN(releaseAmount) || releaseAmount <= 0) {
+            toast({ title: "Hata", description: "Lütfen geçerli bir miktar girin.", variant: "destructive" });
+            return;
+        }
+
         try {
-            await releaseQuarantineItem(itemToRelease.id);
+            await releaseQuarantineItem(itemToRelease.id, releaseAmount);
             toast({ title: "Başarılı", description: "Ürün karantinadan çıkarıldı." });
             setItemToRelease(null);
+            setQuantityToRelease("");
             setReleaseDialogOpen(false);
         } catch (error) {
             toast({ title: "Hata", description: "İşlem sırasında bir hata oluştu.", variant: "destructive" });
         }
     };
     
+    const handleEditClick = (item: QuarantineItem) => {
+        setItemToEdit(item);
+        setEditDialogOpen(true);
+    };
+
     if (!dataLoaded.quarantineItems) {
         return (
             <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
@@ -164,10 +182,22 @@ export default function KarantinaPage() {
                                     <TableCell>{item.enteredBy}</TableCell>
                                     {canManageQuarantineFully && (
                                         <TableCell className="text-right">
-                                            <Button size="sm" onClick={() => handleReleaseClick(item)}>
-                                                <ShieldCheck className="mr-2 h-4 w-4" />
-                                                Karantinadan Çıkar
-                                            </Button>
+                                            <DropdownMenu>
+                                                <DropdownMenuTrigger asChild>
+                                                    <Button variant="ghost" size="icon">
+                                                        <MoreHorizontal className="h-4 w-4" />
+                                                    </Button>
+                                                </DropdownMenuTrigger>
+                                                <DropdownMenuContent align="end">
+                                                    <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                                                    <DropdownMenuItem onSelect={() => handleReleaseClick(item)}>
+                                                        <ShieldCheck className="mr-2 h-4 w-4" /> Karantinadan Çıkar
+                                                    </DropdownMenuItem>
+                                                    <DropdownMenuItem onSelect={() => handleEditClick(item)}>
+                                                        <Edit className="mr-2 h-4 w-4" /> Düzenle
+                                                    </DropdownMenuItem>
+                                                </DropdownMenuContent>
+                                            </DropdownMenu>
                                         </TableCell>
                                     )}
                                 </TableRow>
@@ -244,50 +274,56 @@ export default function KarantinaPage() {
             }}
         />
 
-        <AlertDialog open={isReleaseDialogOpen} onOpenChange={setReleaseDialogOpen}>
-            <AlertDialogContent>
-                <AlertDialogHeader>
-                    <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                        Bu ürünü karantinadan çıkarmak üzeresiniz. Bu işlem, ürünü aktif listeden kaldırıp geçmiş kayıtlarına ekleyecektir. Bu işlem geri alınamaz.
-                    </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                    <AlertDialogCancel>İptal</AlertDialogCancel>
-                    <AlertDialogAction onClick={handleConfirmRelease}>Onayla ve Çıkar</AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-        </AlertDialog>
+        <EditItemDialog
+            item={itemToEdit}
+            isOpen={isEditDialogOpen}
+            onOpenChange={setEditDialogOpen}
+            onSave={async (id, data) => {
+                 try {
+                    await updateQuarantineItem(id, data);
+                    toast({ title: "Başarılı", description: "Karantina kaydı güncellendi." });
+                    setEditDialogOpen(false);
+                    setItemToEdit(null);
+                } catch(e) {
+                    toast({ title: "Hata", description: "Güncelleme sırasında bir hata oluştu.", variant: "destructive" });
+                }
+            }}
+        />
+
+        <Dialog open={isReleaseDialogOpen} onOpenChange={setReleaseDialogOpen}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>Karantinadan Ürün Çıkar</DialogTitle>
+                    <DialogDescription>
+                        {itemToRelease?.productType} ({itemToRelease?.quarantineCode}) ürününden ne kadar çıkarmak istediğinizi belirtin.
+                    </DialogDescription>
+                </DialogHeader>
+                 <div className="py-4">
+                    <Label htmlFor="release-quantity">Çıkarılacak Adet</Label>
+                    <Input
+                        id="release-quantity"
+                        type="number"
+                        value={quantityToRelease}
+                        onChange={(e) => setQuantityToRelease(e.target.value)}
+                        placeholder={`Maksimum ${itemToRelease?.approxQuantity.toLocaleString() || 0}`}
+                    />
+                </div>
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => setReleaseDialogOpen(false)}>İptal</Button>
+                    <Button onClick={handleConfirmRelease}>Onayla ve Çıkar</Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
     </div>
   )
 }
 
 
-const CreateItemDialog = ({ isOpen, onOpenChange, onSave }: { isOpen: boolean, onOpenChange: (open: boolean) => void, onSave: (data: any) => Promise<void> }) => {
+const ItemForm = ({ formData, setFormData }: { formData: any, setFormData: (data: any) => void }) => {
     
-    const [formData, setFormData] = React.useState({
-        quarantineCode: "",
-        workOrderNumber: "",
-        caliber: "",
-        productType: "",
-        marking: "",
-        approxQuantity: "",
-        weightKg: "",
-        reason: "",
-    });
-
     const handleChange = (field: keyof typeof formData, value: string) => {
-        setFormData(prev => ({...prev, [field]: value}));
+        setFormData((prev: any) => ({...prev, [field]: value}));
     };
-
-    const handleSubmit = () => {
-        const dataToSave = {
-            ...formData,
-            approxQuantity: parseInt(formData.approxQuantity) || 0,
-            weightKg: parseFloat(formData.weightKg.replace(',', '.')) || 0,
-        };
-        onSave(dataToSave);
-    }
     
     const QuickButton = ({ value, field }: { value: string; field: keyof typeof formData }) => (
         <Button
@@ -302,6 +338,79 @@ const CreateItemDialog = ({ isOpen, onOpenChange, onSave }: { isOpen: boolean, o
     );
 
     return (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 py-4">
+            <div className="space-y-2">
+                <Label htmlFor="quarantineCode">Karantina Kodu</Label>
+                <Input id="quarantineCode" value={formData.quarantineCode} onChange={e => handleChange('quarantineCode', e.target.value)} placeholder="Otomatik kod için boş bırakın"/>
+            </div>
+            <div className="space-y-2">
+                <Label htmlFor="workOrderNumber">İş Emri No</Label>
+                <Input id="workOrderNumber" value={formData.workOrderNumber} onChange={e => handleChange('workOrderNumber', e.target.value)} />
+            </div>
+             <div className="space-y-2">
+                <Label htmlFor="approxQuantity">Yaklaşık Adet</Label>
+                <Input id="approxQuantity" type="number" value={formData.approxQuantity} onChange={e => handleChange('approxQuantity', e.target.value)} />
+            </div>
+             <div className="space-y-2">
+                <Label htmlFor="weightKg">Ağırlık (KG)</Label>
+                <Input id="weightKg" value={formData.weightKg} onChange={e => handleChange('weightKg', e.target.value)} />
+            </div>
+             <div className="space-y-2 col-span-1 md:col-span-2">
+                <Label htmlFor="caliber">Kalibre</Label>
+                <Input id="caliber" value={formData.caliber} onChange={e => handleChange('caliber', e.target.value)} placeholder="Diğeri giriniz..."/>
+                 <div className="flex gap-2 pt-1">
+                    <QuickButton value="9x19mm" field="caliber" />
+                    <QuickButton value="5.56x45mm" field="caliber" />
+                    <QuickButton value="9x18mm" field="caliber" />
+                </div>
+            </div>
+            <div className="space-y-2 col-span-1 md:col-span-2 lg:col-span-3">
+                <Label htmlFor="productType">Ürün Türü</Label>
+                <Input id="productType" value={formData.productType} onChange={e => handleChange('productType', e.target.value)} placeholder="Diğeri giriniz..."/>
+                <div className="flex gap-2 pt-1">
+                    <QuickButton value="Fişek" field="productType" />
+                    <QuickButton value="Kapsüllü Kovan" field="productType" />
+                </div>
+            </div>
+             <div className="space-y-2 col-span-1 md:col-span-2 lg:col-span-3">
+                <Label htmlFor="marking">Markalama/Grain</Label>
+                <Input id="marking" value={formData.marking} onChange={e => handleChange('marking', e.target.value)} placeholder="Diğeri giriniz..."/>
+                <div className="flex gap-2 pt-1">
+                    <QuickButton value="Ammo" field="marking" />
+                    <QuickButton value="Venom" field="marking" />
+                </div>
+            </div>
+             <div className="space-y-2 col-span-1 md:col-span-2 lg:col-span-3">
+                <Label htmlFor="reason">Karantinaya Alınma Sebebi</Label>
+                <Textarea id="reason" value={formData.reason} onChange={e => handleChange('reason', e.target.value)} />
+            </div>
+        </div>
+    );
+}
+
+const CreateItemDialog = ({ isOpen, onOpenChange, onSave }: { isOpen: boolean, onOpenChange: (open: boolean) => void, onSave: (data: any) => Promise<void> }) => {
+    
+    const [formData, setFormData] = React.useState({
+        quarantineCode: "",
+        workOrderNumber: "",
+        caliber: "",
+        productType: "",
+        marking: "",
+        approxQuantity: "",
+        weightKg: "",
+        reason: "",
+    });
+
+    const handleSubmit = () => {
+        const dataToSave = {
+            ...formData,
+            approxQuantity: parseInt(formData.approxQuantity) || 0,
+            weightKg: parseFloat(formData.weightKg.replace(',', '.')) || 0,
+        };
+        onSave(dataToSave);
+    }
+
+    return (
         <Dialog open={isOpen} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-2xl">
                 <DialogHeader>
@@ -310,56 +419,69 @@ const CreateItemDialog = ({ isOpen, onOpenChange, onSave }: { isOpen: boolean, o
                         Karantinaya alınacak ürünün bilgilerini girin.
                     </DialogDescription>
                 </DialogHeader>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 py-4">
-                    <div className="space-y-2">
-                        <Label htmlFor="quarantineCode">Karantina Kodu</Label>
-                        <Input id="quarantineCode" value={formData.quarantineCode} onChange={e => handleChange('quarantineCode', e.target.value)} placeholder="Otomatik kod için boş bırakın"/>
-                    </div>
-                    <div className="space-y-2">
-                        <Label htmlFor="workOrderNumber">İş Emri No</Label>
-                        <Input id="workOrderNumber" value={formData.workOrderNumber} onChange={e => handleChange('workOrderNumber', e.target.value)} />
-                    </div>
-                     <div className="space-y-2">
-                        <Label htmlFor="approxQuantity">Yaklaşık Adet</Label>
-                        <Input id="approxQuantity" type="number" value={formData.approxQuantity} onChange={e => handleChange('approxQuantity', e.target.value)} />
-                    </div>
-                     <div className="space-y-2">
-                        <Label htmlFor="weightKg">Ağırlık (KG)</Label>
-                        <Input id="weightKg" value={formData.weightKg} onChange={e => handleChange('weightKg', e.target.value)} />
-                    </div>
-                     <div className="space-y-2 col-span-1 md:col-span-2">
-                        <Label htmlFor="caliber">Kalibre</Label>
-                        <Input id="caliber" value={formData.caliber} onChange={e => handleChange('caliber', e.target.value)} placeholder="Diğeri giriniz..."/>
-                         <div className="flex gap-2 pt-1">
-                            <QuickButton value="9x19mm" field="caliber" />
-                            <QuickButton value="5.56x45mm" field="caliber" />
-                            <QuickButton value="9x18mm" field="caliber" />
-                        </div>
-                    </div>
-                    <div className="space-y-2 col-span-1 md:col-span-2 lg:col-span-3">
-                        <Label htmlFor="productType">Ürün Türü</Label>
-                        <Input id="productType" value={formData.productType} onChange={e => handleChange('productType', e.target.value)} placeholder="Diğeri giriniz..."/>
-                        <div className="flex gap-2 pt-1">
-                            <QuickButton value="Fişek" field="productType" />
-                            <QuickButton value="Kapsüllü Kovan" field="productType" />
-                        </div>
-                    </div>
-                     <div className="space-y-2 col-span-1 md:col-span-2 lg:col-span-3">
-                        <Label htmlFor="marking">Markalama/Grain</Label>
-                        <Input id="marking" value={formData.marking} onChange={e => handleChange('marking', e.target.value)} placeholder="Diğeri giriniz..."/>
-                        <div className="flex gap-2 pt-1">
-                            <QuickButton value="Ammo" field="marking" />
-                            <QuickButton value="Venom" field="marking" />
-                        </div>
-                    </div>
-                     <div className="space-y-2 col-span-1 md:col-span-2 lg:col-span-3">
-                        <Label htmlFor="reason">Karantinaya Alınma Sebebi</Label>
-                        <Textarea id="reason" value={formData.reason} onChange={e => handleChange('reason', e.target.value)} />
-                    </div>
-                </div>
+                <ItemForm formData={formData} setFormData={setFormData} />
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>İptal</Button>
                     <Button onClick={handleSubmit}>Kaydet</Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+};
+
+const EditItemDialog = ({ item, isOpen, onOpenChange, onSave }: { item: QuarantineItem | null, isOpen: boolean, onOpenChange: (open: boolean) => void, onSave: (id: string, data: any) => Promise<void> }) => {
+    
+    const [formData, setFormData] = React.useState({
+        quarantineCode: "",
+        workOrderNumber: "",
+        caliber: "",
+        productType: "",
+        marking: "",
+        approxQuantity: "",
+        weightKg: "",
+        reason: "",
+    });
+
+    React.useEffect(() => {
+        if (item) {
+            setFormData({
+                quarantineCode: item.quarantineCode,
+                workOrderNumber: item.workOrderNumber,
+                caliber: item.caliber,
+                productType: item.productType,
+                marking: item.marking,
+                approxQuantity: String(item.approxQuantity),
+                weightKg: String(item.weightKg),
+                reason: item.reason,
+            });
+        }
+    }, [item]);
+
+    const handleSubmit = () => {
+        if (!item) return;
+        const dataToSave = {
+            ...formData,
+            approxQuantity: parseInt(formData.approxQuantity) || 0,
+            weightKg: parseFloat(formData.weightKg.replace(',', '.')) || 0,
+        };
+        onSave(item.id, dataToSave);
+    }
+
+    if (!item) return null;
+
+    return (
+        <Dialog open={isOpen} onOpenChange={onOpenChange}>
+            <DialogContent className="sm:max-w-2xl">
+                <DialogHeader>
+                    <DialogTitle>Karantina Kaydını Düzenle</DialogTitle>
+                    <DialogDescription>
+                        {item.quarantineCode} kodlu karantina kaydının bilgilerini güncelleyin.
+                    </DialogDescription>
+                </DialogHeader>
+                <ItemForm formData={formData} setFormData={setFormData} />
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>İptal</Button>
+                    <Button onClick={handleSubmit}>Değişiklikleri Kaydet</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
