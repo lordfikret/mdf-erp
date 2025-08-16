@@ -72,7 +72,7 @@ import { type MoldAnalysisOutput } from "@/ai/flows/analyze-mold-usage-flow"
 
 const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: MoldLog | null, machines: Machine[], partMappings: PartMapping[], onSave: (data: any) => Promise<void>, onCancel: () => void }) => {
     const { toast } = useToast();
-    const { categories, hats, departments } = useStore();
+    const { categories, hats, departments, currentUser } = useStore();
     const isEditing = !!log;
 
     const [machineName, setMachineName] = React.useState(log?.machineName || "")
@@ -124,6 +124,11 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
     const sortedCategories = React.useMemo(() => [...categories].sort((a, b) => a.sortOrder - b.sortOrder), [categories]);
 
     const groupedMachines = React.useMemo(() => {
+        const isAdminOrManager = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici' || currentUser?.role === 'ÜRETİM DİREKTÖRÜ' || currentUser?.role === 'CEO';
+        const userAssignedMachines = currentUser?.assignedMachines || [];
+
+        const availableMachines = isAdminOrManager ? machines : machines.filter(m => userAssignedMachines.includes(m.name));
+        
         return sortedCategories.map(category => {
             const hatsInCategory = hats.filter(h => h.category === category.name).sort((a, b) => a.sortOrder - b.sortOrder);
             return {
@@ -133,14 +138,14 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
                     return {
                         ...hat,
                         departments: departmentsInHat.map(department => {
-                            const machinesInDepartment = machines.filter(m => m.department === department.name).sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+                            const machinesInDepartment = availableMachines.filter(m => m.department === department.name).sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
                             return { ...department, machines: machinesInDepartment };
                         })
                     }
                 })
             }
         });
-    }, [machines, categories, hats, departments, sortedCategories]);
+    }, [machines, categories, hats, departments, sortedCategories, currentUser]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
