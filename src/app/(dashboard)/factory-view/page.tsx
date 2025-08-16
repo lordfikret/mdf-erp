@@ -379,31 +379,31 @@ export default function FactoryViewPage() {
                                       {department.machines.length > 0 ? (
                                           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
                                           {department.machines.map(machine => (
-                                              <Card 
-                                              key={machine.id} 
-                                              className="overflow-hidden shadow-sm cursor-pointer hover:shadow-md hover:border-primary/50 bg-card"
-                                              onClick={() => setSelectedMachine(machine)}
-                                              >
-                                              <CardContent className="p-0">
-                                                  <Image
-                                                  src={machine.imageUrl || "https://placehold.co/120x120.png"}
-                                                  data-ai-hint="industrial machine"
-                                                  alt={machine.name}
-                                                  width={120}
-                                                  height={120}
-                                                  className="aspect-square w-full object-cover"
-                                                  />
-                                              </CardContent>
-                                              <CardFooter className="flex-col items-start p-1.5">
-                                                  <div className="w-full flex justify-between items-start">
-                                                  <p className="font-semibold text-sm leading-tight">{machine.name}</p>
-                                                  <Badge variant={machine.status === 'Aktif' ? 'default' : 'destructive'} className={cn('text-[9px] px-1 py-0 h-4', {'bg-green-600': machine.status === 'Aktif'})}>
-                                                      {machine.status}
-                                                  </Badge>
-                                                  </div>
-                                                  <MachineResponsiblePerson userIds={machine.responsibleUserIds} />
-                                              </CardFooter>
-                                              </Card>
+                                            <Card
+                                                key={machine.id}
+                                                className="overflow-hidden shadow-sm cursor-pointer hover:shadow-md hover:border-primary/50 bg-card"
+                                                onClick={() => setSelectedMachine(machine)}
+                                                >
+                                                <CardContent className="p-0">
+                                                    <div className="relative">
+                                                        <Image
+                                                            src={machine.imageUrl || "https://placehold.co/120x120.png"}
+                                                            data-ai-hint="industrial machine"
+                                                            alt={machine.name}
+                                                            width={120}
+                                                            height={120}
+                                                            className="aspect-square w-full object-cover"
+                                                        />
+                                                        <Badge variant={machine.status === 'Aktif' ? 'default' : 'destructive'} className={cn('absolute top-1.5 right-1.5 text-[9px] px-1.5 py-0.5 h-auto', {'bg-green-600': machine.status === 'Aktif'})}>
+                                                            {machine.status}
+                                                        </Badge>
+                                                    </div>
+                                                    <div className="p-2 h-[56px] flex flex-col justify-between">
+                                                        <p className="font-semibold text-sm leading-tight truncate" title={machine.name}>{machine.name}</p>
+                                                        <MachineResponsiblePerson userIds={machine.responsibleUserIds} />
+                                                    </div>
+                                                </CardContent>
+                                            </Card>
                                           ))}
                                           </div>
                                       ) : (
@@ -448,5 +448,3 @@ export default function FactoryViewPage() {
     </div>
   )
 }
-
-    
