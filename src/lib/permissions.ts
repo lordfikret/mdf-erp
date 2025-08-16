@@ -30,6 +30,8 @@ export type Permission =
   // Quarantine
   | 'view_quarantine'
   | 'manage_quarantine'
+  // Quality Control
+  | 'view_quality_control'
   // Maintenance
   | 'view_maintenance'
   | 'manage_malfunctions'
@@ -75,6 +77,7 @@ export const allPermissions: PermissionInfo[] = [
   { id: 'manage_chemical_warehouse', label: 'Kimyasal Depoyu Yönet (Giriş/Çıkış)' },
   { id: 'view_quarantine', label: 'Karantina Sayfasını Görüntüle'},
   { id: 'manage_quarantine', label: 'Karantinayı Yönet (Ekle/Çıkar)'},
+  { id: 'view_quality_control', label: 'Kalite Kontrol Sayfalarını Görüntüle' },
   { id: 'view_maintenance', label: 'Arıza Yönetimini Görüntüle' },
   { id: 'manage_malfunctions', label: 'Arızaları Yönet' },
   { id: 'view_downtime', label: 'Duruş/Bakım Yönetimini Görüntüle' },
@@ -129,6 +132,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'manage_chemical_warehouse', label: 'Kimyasal Depoyu Yönet (Giriş/Çıkış)' },
             { id: 'view_quarantine', label: 'Karantina Sayfasını Görüntüle'},
             { id: 'manage_quarantine', label: 'Karantinayı Yönet (Ekle/Çıkar)'},
+            { id: 'view_quality_control', label: 'Kalite Kontrol Sayfalarını Görüntüle' },
         ]
     },
     maintenance: {

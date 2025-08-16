@@ -25,6 +25,7 @@ import {
   PersonStanding,
   FlaskConical,
   Dot,
+  ClipboardCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton } from "@/components/ui/sidebar";
@@ -120,6 +121,15 @@ const allLinks: NavLink[] = [
     href: "/shipments",
     icon: PackageIcon,
     permission: 'view_shipments',
+  },
+  {
+    name: "Kalite Kontrol",
+    href: "/kalite-kontrol",
+    icon: ClipboardCheck,
+    permission: 'view_quality_control',
+     subItems: [
+        { name: "Barut Hesaplama", href: "/kalite-kontrol/barut-hesaplama", icon: Dot},
+    ]
   },
   {
     name: "Arıza Yönetimi",

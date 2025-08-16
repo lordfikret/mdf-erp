@@ -110,6 +110,7 @@ export async function setupInitialDataIfNeeded() {
         manage_users: true,
         manage_roles: true,
         view_settings: true,
+        view_quality_control: true,
     };
     
     const engineerPermissions = {
@@ -123,6 +124,7 @@ export async function setupInitialDataIfNeeded() {
         view_chemical_warehouse: true,
         manage_chemical_warehouse: true,
         view_settings: true,
+        view_quality_control: true,
     };
 
     const defaultRoles: Role[] = [
@@ -163,6 +165,7 @@ export async function setupInitialDataIfNeeded() {
             manage_quarantine: true,
             view_announcements: true, 
             view_settings: true,
+            view_quality_control: true,
         }
       },
       {
