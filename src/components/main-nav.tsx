@@ -24,6 +24,7 @@ import {
   ShieldX,
   PersonStanding,
   FlaskConical,
+  Dot,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton } from "@/components/ui/sidebar";
@@ -37,7 +38,7 @@ type NavLink = {
   icon: React.ElementType;
   permission: Permission;
   badge?: 'announcements' | 'pendingCupShipments';
-  subItems?: Omit<NavLink, 'subItems' | 'icon' | 'badge' | 'permission'>[];
+  subItems?: Omit<NavLink, 'subItems' | 'badge' | 'permission'>[];
 };
 
 const allLinks: NavLink[] = [
@@ -83,7 +84,7 @@ const allLinks: NavLink[] = [
     icon: FlaskConical,
     permission: 'view_shipments', // TBD, add new permission
     subItems: [
-        { name: "Kimyasal Depo", href: "/kapsul-fabrikasi/kimyasal-depo"},
+        { name: "Kimyasal Depo", href: "/kapsul-fabrikasi/kimyasal-depo", icon: Dot},
     ]
   },
   {
@@ -92,13 +93,13 @@ const allLinks: NavLink[] = [
     icon: CheckSquare,
     permission: 'view_mold_logs',
     subItems: [
-        { name: "Örs Kalıp/Zımba Takip", href: "/kalip-zimba-takip/ors"},
-        { name: "Cup Kalıp/Zımba Takip", href: "/kalip-zimba-takip/cup"},
-        { name: "Leadcore Kalıp/Zımba Takip", href: "/kalip-zimba-takip/leadcore"},
-        { name: "FMJ Pres Kalıp/Zımba Takip", href: "/kalip-zimba-takip/fmj-pres"},
-        { name: "Kovan Pres Kalıp/Zımba Takip", href: "/kalip-zimba-takip/kovan-pres"},
-        { name: "Parça Tanımlama", href: "/kalip-zimba-takip/parca-tanimlama"},
-        { name: "Kalıp Zımba Ömürleri", href: "/kalip-zimba-takip/kalip-zimba-omurleri"},
+        { name: "Örs Kalıp/Zımba Takip", href: "/kalip-zimba-takip/ors", icon: Dot },
+        { name: "Cup Kalıp/Zımba Takip", href: "/kalip-zimba-takip/cup", icon: Dot },
+        { name: "Leadcore Kalıp/Zımba Takip", href: "/kalip-zimba-takip/leadcore", icon: Dot },
+        { name: "FMJ Pres Kalıp/Zımba Takip", href: "/kalip-zimba-takip/fmj-pres", icon: Dot },
+        { name: "Kovan Pres Kalıp/Zımba Takip", href: "/kalip-zimba-takip/kovan-pres", icon: Dot },
+        { name: "Parça Tanımlama", href: "/kalip-zimba-takip/parca-tanimlama", icon: Dot },
+        { name: "Kalıp Zımba Ömürleri", href: "/kalip-zimba-takip/kalip-zimba-omurleri", icon: Dot },
     ]
   },
    {
@@ -203,13 +204,18 @@ export function MainNav({ className }: { className?: string }) {
                         </CollapsibleTrigger>
                         <CollapsibleContent className="pl-6 pt-1">
                              <SidebarMenu>
-                                {link.subItems.map(subItem => (
+                                {link.subItems.map(subItem => {
+                                  const SubIcon = subItem.icon;
+                                  return (
                                     <SidebarMenuItem key={subItem.name}>
                                         <SidebarMenuButton asChild isActive={pathname.startsWith(subItem.href)}>
-                                             <Link href={subItem.href}>{subItem.name}</Link>
+                                             <Link href={subItem.href} className="flex items-center gap-2">
+                                               {SubIcon && <SubIcon className="h-4 w-4 text-muted-foreground" />}
+                                               <span>{subItem.name}</span>
+                                             </Link>
                                         </SidebarMenuButton>
                                     </SidebarMenuItem>
-                                ))}
+                                )})}
                             </SidebarMenu>
                         </CollapsibleContent>
                     </SidebarMenuItem>
