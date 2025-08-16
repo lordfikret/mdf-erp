@@ -77,11 +77,15 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
 
     const [machineName, setMachineName] = React.useState(log?.machineName || "")
     const [station, setStation] = React.useState(log?.station || "")
-    const [partId, setPartId] = React.useState(partMappings.find(p => p.partName === log?.partName)?.id || "");
+    const [partId, setPartId] = React.useState(() => {
+        const selectedPart = partMappings.find(p => p.partName === log?.partName && p.partPrefix === log?.partNumber?.substring(0, 4));
+        return selectedPart?.id || "";
+    });
+
     const [partName, setPartName] = React.useState(log?.partName || "")
     const [partNumberSuffix, setPartNumberSuffix] = React.useState(() => {
         if (!log || !log.partNumber) return "";
-        const selectedPart = partMappings.find(p => p.partName === log.partName && p.partPrefix);
+        const selectedPart = partMappings.find(p => p.id === partId);
         if (selectedPart && selectedPart.partPrefix && log.partNumber.startsWith(selectedPart.partPrefix)) {
             return log.partNumber.substring(selectedPart.partPrefix.length);
         }
@@ -91,8 +95,6 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
     const [status, setStatus] = React.useState<MoldLog['status'] | undefined>(log?.status)
     const [installCycle, setInstallCycle] = React.useState(String(log?.installCycle || ""))
     const [installDate, setInstallDate] = React.useState(log?.installDate || '');
-    const [scrapCycle, setScrapCycle] = React.useState(String(log?.scrapCycle || ""))
-    const [scrapDate, setScrapDate] = React.useState(log?.scrapDate || '');
     const [removalCycle, setRemovalCycle] = React.useState(String(log?.removalCycle || ""))
     const [removalDate, setRemovalDate] = React.useState(log?.removalDate || '');
     const [removalReason, setRemovalReason] = React.useState(log?.removalReason || "")
@@ -110,12 +112,13 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
     }, [partId, partMappings]);
 
     React.useEffect(() => {
+        if (isEditing) return; // Don't auto-calculate on edit to preserve existing data
         const install = parseInt(installCycle);
         const removal = parseInt(removalCycle);
         if (!isNaN(install) && !isNaN(removal) && removal > install) {
             setTotalProductionCount(String(removal - install));
         }
-    }, [installCycle, removalCycle]);
+    }, [installCycle, removalCycle, isEditing]);
 
 
     const sortedCategories = React.useMemo(() => [...categories].sort((a, b) => a.sortOrder - b.sortOrder), [categories]);
@@ -158,8 +161,6 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
             status,
             installCycle: parseInt(installCycle),
             installDate: installDate || undefined,
-            scrapCycle: scrapCycle ? parseInt(scrapCycle) : undefined,
-            scrapDate: scrapDate || undefined,
             removalCycle: removalCycle ? parseInt(removalCycle) : undefined,
             removalDate: removalDate || undefined,
             removalReason,
@@ -168,6 +169,10 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
         
         await onSave(dataToSave);
         onCancel();
+    }
+    
+    const setAutoDate = (setter: React.Dispatch<React.SetStateAction<string>>) => {
+        setter(format(new Date(), 'dd.MM.yyyy'));
     }
 
     return (
@@ -238,7 +243,10 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div className="space-y-2 p-3 border rounded-md bg-muted/30">
-                            <h4 className="font-semibold text-center">Takma</h4>
+                           <div className="flex justify-between items-center">
+                                <h4 className="font-semibold text-center flex-1">Takma</h4>
+                                <Button type="button" size="sm" variant="outline" onClick={() => setAutoDate(setInstallDate)}>Oto Tarih</Button>
+                            </div>
                             <Label htmlFor="installDate">Tarih</Label>
                             <Input id="installDate" type="text" value={installDate} onChange={e => setInstallDate(e.target.value)} placeholder="GG.AA.YYYY" />
                             <Label htmlFor="installCycle">Koç Döngüsü <span className="text-red-500">*</span></Label>
@@ -246,11 +254,22 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
                         </div>
                        
                         <div className="space-y-2 p-3 border rounded-md bg-muted/30">
-                            <h4 className="font-semibold text-center">Sökme</h4>
+                            <div className="flex justify-between items-center">
+                                <h4 className="font-semibold text-center flex-1">Sökme</h4>
+                                <Button type="button" size="sm" variant="outline" onClick={() => setAutoDate(setRemovalDate)}>Oto Tarih</Button>
+                            </div>
                              <Label htmlFor="removalDate">Tarih</Label>
                              <Input id="removalDate" type="text" value={removalDate} onChange={e => setRemovalDate(e.target.value)} placeholder="GG.AA.YYYY" />
                             <Label htmlFor="removalCycle">Koç Döngüsü</Label>
-                            <Input id="removalCycle" type="number" value={removalCycle} onChange={e => setRemovalCycle(e.target.value)} placeholder="0" onWheel={(e) => (e.target as HTMLElement).blur()} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); } }} />
+                            <Input id="removalCycle" type="number" value={removalCycle} onChange={e => {
+                                const removal = e.target.value;
+                                setRemovalCycle(removal);
+                                const install = parseInt(installCycle, 10);
+                                const removalVal = parseInt(removal, 10);
+                                if (!isNaN(install) && !isNaN(removalVal) && removalVal > install) {
+                                    setTotalProductionCount(String(removalVal - install));
+                                }
+                            }} placeholder="0" onWheel={(e) => (e.target as HTMLElement).blur()} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); } }} />
                         </div>
                     </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -293,21 +312,13 @@ const PrintableForm = ({ log }: { log: MoldLog }) => {
                 <div><strong className="w-32 inline-block">Giriş Tarihi:</strong> {new Date(log.createdAt).toLocaleString('tr-TR')}</div>
             </section>
 
-            <section className="grid grid-cols-3 gap-6 text-sm">
+            <section className="grid grid-cols-2 gap-6 text-sm">
                 <div className="border p-4 rounded-md">
                     <h2 className="font-bold text-lg text-center mb-4">TAKMA</h2>
                     <div className="space-y-3">
                         <div><strong>Tarih:</strong> {log.installDate || '—'}</div>
                         <div><strong>Koç Döngüsü:</strong> {log.installCycle.toLocaleString('tr-TR')}</div>
                         <div><strong>İmza:</strong> {log.installSignature ? `${log.installSignature.userName} (${new Date(log.installSignature.timestamp).toLocaleDateString('tr-TR')})` : 'İmzalanmadı'}</div>
-                    </div>
-                </div>
-                <div className="border p-4 rounded-md">
-                    <h2 className="font-bold text-lg text-center mb-4">HURDA</h2>
-                    <div className="space-y-3">
-                        <div><strong>Tarih:</strong> {log.scrapDate || '—'}</div>
-                        <div><strong>Koç Döngüsü:</strong> {log.scrapCycle ? log.scrapCycle.toLocaleString('tr-TR') : '—'}</div>
-                        <div><strong>İmza:</strong> {log.scrapSignature ? `${log.scrapSignature.userName} (${new Date(log.scrapSignature.timestamp).toLocaleDateString('tr-TR')})` : 'İmzalanmadı'}</div>
                     </div>
                 </div>
                 <div className="border p-4 rounded-md">
@@ -396,7 +407,6 @@ const PrintableTable = ({ logs }: { logs: MoldLog[] }) => {
                         <TableHead>Parça Bilgisi</TableHead>
                         <TableHead>Durum</TableHead>
                         <TableHead>Takma Döngüsü</TableHead>
-                        <TableHead>Hurda Döngüsü</TableHead>
                         <TableHead>Sökme Döngüsü</TableHead>
                         <TableHead>Sökme Nedeni</TableHead>
                         <TableHead>Toplam Üretim</TableHead>
@@ -417,7 +427,6 @@ const PrintableTable = ({ logs }: { logs: MoldLog[] }) => {
                             </TableCell>
                             <TableCell>{log.status || '—'}</TableCell>
                             <TableCell>{log.installCycle.toLocaleString()}</TableCell>
-                            <TableCell>{log.scrapCycle ? log.scrapCycle.toLocaleString() : '—'}</TableCell>
                             <TableCell>{log.removalCycle ? log.removalCycle.toLocaleString() : '—'}</TableCell>
                             <TableCell>{log.removalReason || '—'}</TableCell>
                             <TableCell>{log.totalProductionCount.toLocaleString()}</TableCell>
