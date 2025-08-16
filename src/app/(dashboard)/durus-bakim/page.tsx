@@ -57,27 +57,21 @@ const calculateDuration = (openDateStr: string, closeDateStr: string | null): st
         const openDate = parseTurkishDate(openDateStr);
         const closeDate = parseTurkishDate(closeDateStr);
 
-        if (openDate.getTime() === 0 || closeDate.getTime() === 0) return 'Hata';
-
         let diff = closeDate.getTime() - openDate.getTime();
 
         if (isNaN(diff) || diff < 0) return '—';
         if (diff < 60000) return "< 1 dk";
 
         const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-        diff -= days * (1000 * 60 * 60 * 24);
-
-        const hours = Math.floor(diff / (1000 * 60 * 60));
-        diff -= hours * (1000 * 60 * 60);
-
-        const minutes = Math.floor(diff / (1000 * 60));
+        const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
+        const minutes = Math.floor((diff / 1000 / 60) % 60);
 
         const parts = [];
         if (days > 0) parts.push(`${days} gün`);
         if (hours > 0) parts.push(`${hours} saat`);
         if (minutes > 0) parts.push(`${minutes} dk`);
         
-        return parts.join(' ');
+        return parts.length > 0 ? parts.join(' ') : "< 1 dk";
     } catch (e) {
         console.error("Error calculating duration:", e);
         return 'Hata';
@@ -399,5 +393,3 @@ export default function DurusBakimPage() {
     </>
   )
 }
-
-    

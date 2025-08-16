@@ -585,12 +585,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const fetchMalfunctions = React.useCallback(async () => {
     if (state.dataLoaded.malfunctions) return;
       const loadedMalfunctions = await getItems<Malfunction>('malfunctions');
+      const sortedMalfunctions = loadedMalfunctions.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
       setState(prev => {
-          const updatedMalfunctions = loadedMalfunctions.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
-          const finalMachines = recalculateMachineStatuses(prev.machines, updatedMalfunctions, prev.downtimes);
+          const finalMachines = recalculateMachineStatuses(prev.machines, sortedMalfunctions, prev.downtimes);
           return {
               ...prev,
-              malfunctions: updatedMalfunctions,
+              malfunctions: sortedMalfunctions,
               machines: finalMachines,
               dataLoaded: { ...prev.dataLoaded, malfunctions: true },
           };
@@ -600,12 +600,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const fetchDowntimes = React.useCallback(async () => {
     if (state.dataLoaded.downtimes) return;
       const loadedDowntimes = await getItems<Downtime>('downtimes');
+       const sortedDowntimes = loadedDowntimes.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
        setState(prev => {
-          const updatedDowntimes = loadedDowntimes.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
-          const finalMachines = recalculateMachineStatuses(prev.machines, prev.malfunctions, updatedDowntimes);
+          const finalMachines = recalculateMachineStatuses(prev.machines, prev.malfunctions, sortedDowntimes);
           return {
               ...prev,
-              downtimes: updatedDowntimes,
+              downtimes: sortedDowntimes,
               machines: finalMachines,
               dataLoaded: { ...prev.dataLoaded, downtimes: true },
           };
