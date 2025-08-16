@@ -158,7 +158,7 @@ const MachineDetailDialog = ({ machine, users, open, onOpenChange }: { machine: 
               alt={machine.name}
               width={100}
               height={100}
-              className="aspect-square rounded-md border object-contain"
+              className="aspect-square rounded-md border object-cover"
             />
             <div className="space-y-2">
               <h3 className="font-semibold">Sorumlu Operatörler</h3>
@@ -391,7 +391,7 @@ export default function FactoryViewPage() {
                                                   alt={machine.name}
                                                   width={120}
                                                   height={120}
-                                                  className="aspect-square w-full object-contain"
+                                                  className="aspect-square w-full object-cover"
                                                   />
                                               </CardContent>
                                               <CardFooter className="flex-col items-start p-1.5">
@@ -448,3 +448,5 @@ export default function FactoryViewPage() {
     </div>
   )
 }
+
+    
