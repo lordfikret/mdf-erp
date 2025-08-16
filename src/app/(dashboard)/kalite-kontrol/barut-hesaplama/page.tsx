@@ -27,8 +27,8 @@ export default function BarutHesaplamaPage() {
 
     const form = useForm<PowderChargeAnalysisInput>({
         defaultValues: {
-            targetPressure: undefined,
-            targetVelocity: undefined,
+            targetPressure: '' as any,
+            targetVelocity: '' as any,
             ballisticReport: "",
         },
     })
