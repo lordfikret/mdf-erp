@@ -98,6 +98,7 @@ const allLinks: NavLink[] = [
         { name: "FMJ Pres Kalıp/Zımba Takip", href: "/kalip-zimba-takip/fmj-pres"},
         { name: "Kovan Pres Kalıp/Zımba Takip", href: "/kalip-zimba-takip/kovan-pres"},
         { name: "Parça Tanımlama", href: "/kalip-zimba-takip/parca-tanimlama"},
+        { name: "Kalıp Zımba Ömürleri", href: "/kalip-zimba-takip/kalip-zimba-omurleri"},
     ]
   },
    {
