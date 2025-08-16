@@ -2,8 +2,6 @@
 
 import * as React from "react"
 import { useForm } from "react-hook-form"
-import { zodResolver } from "@hookform/resolvers/zod"
-import { z } from "zod"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -20,21 +18,14 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { useToast } from "@/hooks/use-toast"
 import { BrainCircuit, Loader2, Sparkles } from "lucide-react"
 import { runPowderChargeAnalysis } from "./actions"
-import type { PowderChargeAnalysisOutput } from "@/ai/flows/analyze-powder-charge-flow"
-
-const formSchema = z.object({
-  targetPressure: z.coerce.number().min(1, "Lütfen geçerli bir basınç girin."),
-  targetVelocity: z.coerce.number().min(1, "Lütfen geçerli bir hız girin."),
-  ballisticReport: z.string().min(50, "Balistik raporu en az 50 karakter olmalıdır."),
-})
+import type { PowderChargeAnalysisOutput, PowderChargeAnalysisInput } from "@/ai/flows/analyze-powder-charge-flow"
 
 export default function BarutHesaplamaPage() {
     const { toast } = useToast()
     const [isLoading, setIsLoading] = React.useState(false)
     const [analysisResult, setAnalysisResult] = React.useState<PowderChargeAnalysisOutput | null>(null)
 
-    const form = useForm<z.infer<typeof formSchema>>({
-        resolver: zodResolver(formSchema),
+    const form = useForm<PowderChargeAnalysisInput>({
         defaultValues: {
             targetPressure: undefined,
             targetVelocity: undefined,
@@ -42,17 +33,17 @@ export default function BarutHesaplamaPage() {
         },
     })
 
-    async function onSubmit(values: z.infer<typeof formSchema>) {
+    async function onSubmit(values: PowderChargeAnalysisInput) {
         setIsLoading(true)
         setAnalysisResult(null)
         try {
             const result = await runPowderChargeAnalysis(values)
             setAnalysisResult(result)
-        } catch (error) {
+        } catch (error: any) {
             console.error(error)
             toast({
                 title: "Analiz Başarısız",
-                description: "Yapay zeka analizi sırasında bir hata oluştu.",
+                description: error.message || "Yapay zeka analizi sırasında bir hata oluştu.",
                 variant: "destructive",
             })
         } finally {
@@ -80,7 +71,7 @@ export default function BarutHesaplamaPage() {
                             <FormItem>
                             <FormLabel>İstenilen Basınç (bar)</FormLabel>
                             <FormControl>
-                                <Input type="number" placeholder="örn: 3000" {...field} />
+                                <Input type="number" placeholder="örn: 3000" {...field} onChange={e => field.onChange(parseFloat(e.target.value) || 0)} />
                             </FormControl>
                             <FormMessage />
                             </FormItem>
@@ -93,7 +84,7 @@ export default function BarutHesaplamaPage() {
                             <FormItem>
                             <FormLabel>İstenilen Hız (m/s)</FormLabel>
                             <FormControl>
-                                <Input type="number" placeholder="örn: 550" {...field} />
+                                <Input type="number" placeholder="örn: 550" {...field} onChange={e => field.onChange(parseFloat(e.target.value) || 0)} />
                             </FormControl>
                             <FormMessage />
                             </FormItem>
