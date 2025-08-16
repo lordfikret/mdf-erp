@@ -186,7 +186,7 @@ type StoreActions = {
   deleteMachine: (machineId: string) => Promise<{ success: boolean; error?: string }>;
   copyMachine: (originalMachineId: string, newMachineName: string) => Promise<{ success: boolean; error?: string }>;
   addUser: (newUserData: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => Promise<{ success: boolean; error?: string }>;
-  updateUser: (uid: string, updatedData: { name: string; role: User['role'] }) => Promise<void>;
+  updateUser: (uid: string, updatedData: Partial<Pick<User, 'name' | 'role' | 'avatar'>>) => Promise<void>;
   deleteUser: (uid: string) => Promise<{ success: boolean; error?: string }>;
   updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string }>;
   updateUserMachineAuth: (userId: string, assignedMachines: string[]) => Promise<void>;
@@ -1565,7 +1565,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, [hasPermission]);
   
-  const updateUser = React.useCallback(async (uid: string, updatedData: { name: string; role: User['role'] }) => {
+  const updateUser = React.useCallback(async (uid: string, updatedData: Partial<Pick<User, 'name' | 'role' | 'avatar'>>) => {
     if (!hasPermission('manage_users')) return;
 
     const userToUpdate = state.users.find(u => u.id === uid);
@@ -1576,9 +1576,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     const updates: Partial<User> = {
       ...updatedData,
-      fallback: updatedData.name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
     };
-
+    if (updatedData.name) {
+       updates.fallback = updatedData.name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2);
+    }
     if (updatedData.role === 'Admin') {
         updates.assignedMachines = [];
     }

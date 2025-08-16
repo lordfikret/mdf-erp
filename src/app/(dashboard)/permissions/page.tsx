@@ -124,6 +124,7 @@ export default function PermissionsPage() {
   const [editingUser, setEditingUser] = React.useState<User | null>(null);
   const [editedName, setEditedName] = React.useState("");
   const [editedRole, setEditedRole] = React.useState<string>("");
+  const [editedAvatar, setEditedAvatar] = React.useState("");
   
   // Delete Dialog State
   const [isDeleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
@@ -245,6 +246,7 @@ export default function PermissionsPage() {
     setEditingUser(user);
     setEditedName(user.name);
     setEditedRole(user.role);
+    setEditedAvatar(user.avatar || "");
     setEditDialogOpen(true);
   };
 
@@ -253,6 +255,7 @@ export default function PermissionsPage() {
     await updateUser(editingUser.id, {
       name: editedName,
       role: editedRole,
+      avatar: editedAvatar,
     });
     setEditDialogOpen(false);
     setEditingUser(null);
@@ -612,6 +615,18 @@ export default function PermissionsPage() {
                    {sortedRoles.map(r => <SelectItem key={r.id} value={r.id} disabled={r.id === 'Admin'}>{r.id}</SelectItem>)}
                 </SelectContent>
               </Select>
+            </div>
+             <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="edit-avatar" className="text-right">
+                Avatar URL
+              </Label>
+              <Input
+                id="edit-avatar"
+                value={editedAvatar}
+                onChange={(e) => setEditedAvatar(e.target.value)}
+                className="col-span-3"
+                placeholder="https://example.com/image.png"
+              />
             </div>
           </div>
           <DialogFooter>
