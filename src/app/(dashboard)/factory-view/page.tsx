@@ -368,7 +368,7 @@ export default function FactoryViewPage() {
                           <CardContent className="flex gap-2 p-2 overflow-x-auto">
                           {hat.departments.map((department) => (
                               <React.Fragment key={department.id}>
-                                  <div className={cn("p-2 border rounded-lg bg-card", department.machines.length > 2 ? 'w-full' : 'w-auto')}>
+                                  <div className={cn("p-2 border rounded-lg bg-card")}>
                                       <div className="flex justify-between items-center mb-2 border-b pb-1">
                                           <h3 className="text-base font-semibold">{department.name}</h3>
                                           <div className="flex items-center gap-1.5">
@@ -377,11 +377,11 @@ export default function FactoryViewPage() {
                                           </div>
                                       </div>
                                       {department.machines.length > 0 ? (
-                                          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                                          <div className="flex flex-wrap gap-2">
                                           {department.machines.map(machine => (
                                             <Card
                                                 key={machine.id}
-                                                className="overflow-hidden shadow-sm cursor-pointer hover:shadow-md hover:border-primary/50 bg-card"
+                                                className="w-40 overflow-hidden shadow-sm cursor-pointer hover:shadow-md hover:border-primary/50 bg-card"
                                                 onClick={() => setSelectedMachine(machine)}
                                                 >
                                                 <CardContent className="p-0">
