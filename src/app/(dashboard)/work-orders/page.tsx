@@ -915,6 +915,13 @@ export default function WorkOrdersPage() {
                                                         timePressurePercentage = 0; // Completed
                                                     }
 
+                                                    let netProductionDisplay;
+                                                    if(isOptical) {
+                                                        netProductionDisplay = deptProduced - (deptScrap - deptSalvaged - deptTertiarySalvaged);
+                                                    } else {
+                                                        netProductionDisplay = deptProduced - deptScrap;
+                                                    }
+
 
                                                     return (
                                                     <div key={dept.id} className="p-3 bg-background rounded-md border space-y-3">
@@ -966,6 +973,12 @@ export default function WorkOrdersPage() {
                                                                     return `${days} gün ${remainingHours} saat`;
                                                                 })()}`}
                                                             />
+                                                            <div className="text-right text-xs mt-2 tabular-nums flex justify-between items-center">
+                                                                <span className="font-semibold text-green-600 dark:text-green-500">Net Üretim</span>
+                                                                <span className="font-mono font-bold text-lg text-green-600 dark:text-green-500">
+                                                                    {netProductionDisplay.toLocaleString()}
+                                                                </span>
+                                                            </div>
                                                         </div>
 
                                                         {hasExtraSalvage && (
@@ -1198,8 +1211,8 @@ export default function WorkOrdersPage() {
 type WorkOrderDialogContentProps = {
     editingOrder: WorkOrder | null;
     hats: Hat[];
-    onUpdateWorkOrder: (data: Partial<WorkOrder>) => void;
     onAddWorkOrder: (data: Partial<WorkOrder>) => void;
+    onUpdateWorkOrder: (data: Partial<WorkOrder>) => void;
 };
 
 function WorkOrderDialogContent({ editingOrder, hats, onUpdateWorkOrder, onAddWorkOrder }: WorkOrderDialogContentProps) {
@@ -1277,8 +1290,8 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
             toplamSiparisAdedi: toplamSiparisAdedi ? parseInt(toplamSiparisAdedi, 10) : undefined,
             markalama: markalama || undefined,
             uretimBaslamaTarihi: uretimBaslamaTarihi ? format(uretimBaslamaTarihi, 'd MMM yyyy', { locale: tr }) : undefined,
-            uretimBitisTarihi: uretimBitisTarihi ? format(uretimBitisTarihi, 'd MMM yyyy', { locale: tr }) : undefined,
-            terminTarihi: terminTarihi ? format(terminTarihi, 'd MMM yyyy', { locale: tr }) : undefined,
+            uretimBitisTarihi: uretimBitisTarihi ? format(uretimBitisTarihi, 'd MMMM yyyy', { locale: tr }) : undefined,
+            terminTarihi: terminTarihi ? format(terminTarihi, 'd MMMM yyyy', { locale: tr }) : undefined,
             // New fields data
             urun: urun || undefined,
             grain: grain || undefined,
@@ -1419,4 +1432,5 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
     
 
     
+
 
