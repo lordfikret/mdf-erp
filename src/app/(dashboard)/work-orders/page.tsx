@@ -307,7 +307,7 @@ const PrintableWorkOrder = ({ order, departments }: { order: WorkOrder, departme
                 <h4 className="font-semibold text-base mb-2 text-center">Üretim Sonucu Özeti</h4>
                 <div className="grid grid-cols-5 gap-2 text-center text-xs">
                     <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">İlk Makine</p><p className="font-bold text-lg">{firstMachineProduction.toLocaleString()}</p></div>
-                    <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Son Makine</p><p className="font-bold text-lg text-green-700">{lastMachineProduction.toLocaleString()}</p></div>
+                    <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Son Makina Üretimi</p><p className="font-bold text-lg text-green-700">{lastMachineProduction.toLocaleString()}</p></div>
                     <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Net Hurda</p><p className="font-bold text-lg text-red-700">{finalNetScrap.toLocaleString()}</p></div>
                     <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Hurda %</p><p className="font-bold text-lg text-red-700">%{scrapPercentage.toFixed(2).replace('.', ',')}</p></div>
                     <div className={cn("p-2 rounded-md", totalLoss < 0 ? "bg-red-100" : "bg-amber-100")}><p className={cn("font-semibold", totalLoss < 0 ? "text-red-600" : "text-amber-600")}>Toplam Kayıp</p><p className={cn("font-bold text-lg", totalLoss < 0 ? "text-red-700" : "text-amber-700")}>{totalLoss.toLocaleString()}</p></div>
@@ -747,9 +747,9 @@ export default function WorkOrdersPage() {
                     const summaryTooltipContent = (
                         <div className="text-xs space-y-1">
                             <p><b>İlk Makine Üretimi:</b> {firstDept?.name ? `(${firstDept.name})` : ''}</p>
-                            <p><b>Son Makine Üretimi:</b> {lastDept?.name ? `(${lastDept.name})` : ''}</p>
+                            <p><b>Son Makina Üretimi:</b> {lastDept?.name ? `(${lastDept.name})` : ''}</p>
                             <p><b>Net Hurda:</b> Tüm Hurda Rolleri Toplamı</p>
-                            <p><b>Toplam Kayıp:</b> İlk Makine Üretimi - Son Makine Üretimi</p>
+                            <p><b>Toplam Kayıp:</b> İlk Makine Üretimi - Son Makina Üretimi</p>
                         </div>
                     );
 
@@ -1028,7 +1028,7 @@ export default function WorkOrdersPage() {
                                                     <span className="text-xs text-muted-foreground">{firstDept?.name || 'N/A'}</span>
                                                 </div>
                                                 <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
-                                                    <span className="text-xs text-muted-foreground">Son Makine Net Üretimi</span>
+                                                    <span className="text-xs text-muted-foreground">Son Makina Üretimi</span>
                                                     <span className="font-bold text-lg text-green-600">{lastMachineProduction.toLocaleString()}</span>
                                                     <span className="text-xs text-muted-foreground">{lastDept?.name || 'N/A'}</span>
                                                 </div>
@@ -1432,5 +1432,6 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
     
 
     
+
 
 
