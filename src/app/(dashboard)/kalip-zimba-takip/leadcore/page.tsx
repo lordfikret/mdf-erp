@@ -68,8 +68,8 @@ import { Calendar } from "@/components/ui/calendar"
 import { cn } from "@/lib/utils"
 import { type DateRange } from "react-day-picker"
 
-// import { runMoldUsageAnalysis } from "../actions" 
-// import { type MoldAnalysisOutput } from "@/ai/flows/analyze-mold-usage-flow"
+// import { runMoldUsageAnalysis from "../actions" 
+// import { type MoldAnalysisOutput from "@/ai/flows/analyze-mold-usage-flow"
 
 const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: MoldLog | null, machines: Machine[], partMappings: PartMapping[], onSave: (data: any) => Promise<void>, onCancel: () => void }) => {
     const { toast } = useToast();
@@ -82,7 +82,7 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
     const [partName, setPartName] = React.useState(log?.partName || "")
     const [partNumberSuffix, setPartNumberSuffix] = React.useState(() => {
         if (!log || !log.partNumber) return "";
-        const selectedPart = partMappings.find(p => p.partName === log.partName);
+        const selectedPart = partMappings.find(p => p.partName === log.partName && p.partPrefix);
         if (selectedPart && selectedPart.partPrefix && log.partNumber.startsWith(selectedPart.partPrefix)) {
             return log.partNumber.substring(selectedPart.partPrefix.length);
         }
@@ -97,7 +97,7 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
     const [removalCycle, setRemovalCycle] = React.useState(String(log?.removalCycle || ""))
     const [removalDate, setRemovalDate] = React.useState(log?.removalDate || '');
     const [removalReason, setRemovalReason] = React.useState(log?.removalReason || "")
-    const [totalProductionCount, setTotalProductionCount] = React.useState(String(log?.totalProductionCount || ""))
+    const [totalProductionCount, setTotalProductionCount] = React.useState(String(log?.totalProductionCount || "0"))
 
     React.useEffect(() => {
         if (partId) {
@@ -109,6 +109,14 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
             setPartName("");
         }
     }, [partId, partMappings]);
+
+    React.useEffect(() => {
+        const install = parseInt(installCycle);
+        const removal = parseInt(removalCycle);
+        if (!isNaN(install) && !isNaN(removal) && removal > install) {
+            setTotalProductionCount(String(removal - install));
+        }
+    }, [installCycle, removalCycle]);
 
     const sortedCategories = React.useMemo(() => [...categories].sort((a, b) => a.sortOrder - b.sortOrder), [categories]);
 
@@ -228,20 +236,13 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
                             </div>
                         </RadioGroup>
                     </div>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div className="space-y-2 p-3 border rounded-md bg-muted/30">
                             <h4 className="font-semibold text-center">Takma</h4>
                             <Label htmlFor="installDate">Tarih</Label>
                             <Input id="installDate" type="text" value={installDate} onChange={e => setInstallDate(e.target.value)} placeholder="GG.AA.YYYY" />
                             <Label htmlFor="installCycle">Koç Döngüsü <span className="text-red-500">*</span></Label>
                             <Input id="installCycle" type="number" value={installCycle} onChange={e => setInstallCycle(e.target.value)} placeholder="0" onWheel={(e) => (e.target as HTMLElement).blur()} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); } }} />
-                        </div>
-                        <div className="space-y-2 p-3 border rounded-md bg-muted/30">
-                            <h4 className="font-semibold text-center">Hurda</h4>
-                            <Label htmlFor="scrapDate">Tarih</Label>
-                            <Input id="scrapDate" type="text" value={scrapDate} onChange={e => setScrapDate(e.target.value)} placeholder="GG.AA.YYYY" />
-                            <Label htmlFor="scrapCycle">Koç Döngüsü</Label>
-                            <Input id="scrapCycle" type="number" value={scrapCycle} onChange={e => setScrapCycle(e.target.value)} placeholder="0" onWheel={(e) => (e.target as HTMLElement).blur()} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); } }} />
                         </div>
                         <div className="space-y-2 p-3 border rounded-md bg-muted/30">
                             <h4 className="font-semibold text-center">Sökme</h4>
@@ -719,7 +720,6 @@ export default function LeadcoreTakipPage() {
                             <TableHead>Parça Bilgisi</TableHead>
                             <TableHead>Durum</TableHead>
                             <TableHead>Takma</TableHead>
-                            <TableHead>Hurda</TableHead>
                             <TableHead>Sökme</TableHead>
                             <TableHead>Sökme Nedeni</TableHead>
                             <TableHead>Toplam Üretim</TableHead>
@@ -730,7 +730,6 @@ export default function LeadcoreTakipPage() {
                     <TableBody>
                         {filteredLogs.map((log) => {
                             const installDateDisplay = (log as MoldLog).installSignature ? new Date((log as MoldLog).installSignature!.timestamp).toLocaleDateString('tr-TR') : (log as MoldLog).installDate;
-                            const scrapDateDisplay = (log as MoldLog).scrapSignature ? new Date((log as MoldLog).scrapSignature!.timestamp).toLocaleDateString('tr-TR') : (log as MoldLog).scrapDate;
                             const removalDateDisplay = (log as MoldLog).removalSignature ? new Date((log as MoldLog).removalSignature!.timestamp).toLocaleDateString('tr-TR') : (log as MoldLog).removalDate;
 
                             return (
@@ -757,18 +756,6 @@ export default function LeadcoreTakipPage() {
                                            <Signature className="h-3 w-3 mr-1" /> İmza
                                         </Button>
                                     }
-                                </TableCell>
-                                 <TableCell>
-                                    <div>{log.scrapCycle ? log.scrapCycle.toLocaleString() : '—'}</div>
-                                    {scrapDateDisplay && <div className="text-xs text-muted-foreground">{scrapDateDisplay}</div>}
-                                    {log.scrapCycle && (log.scrapSignature ? 
-                                        <div className="text-xs text-green-600 flex items-center gap-1 mt-1">
-                                            <Check className="h-3 w-3" /> {log.scrapSignature.userName}
-                                        </div> :
-                                        <Button size="sm" variant="outline" className="mt-1 h-7" onClick={() => handleSign(log.id, 'scrap')} disabled={!canManage}>
-                                            <Signature className="h-3 w-3 mr-1" /> İmza
-                                        </Button>
-                                    )}
                                 </TableCell>
                                 <TableCell>
                                     <div>{log.removalCycle ? log.removalCycle.toLocaleString() : '—'}</div>

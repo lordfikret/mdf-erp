@@ -60,16 +60,16 @@ import { Textarea } from "@/components/ui/textarea"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { useToast } from "@/hooks/use-toast"
 import { renderToStaticMarkup } from 'react-dom/server';
-import * as XLSX from "xlsx"
+import as XLSX from "xlsx"
 import { format } from "date-fns"
 import { tr } from 'date-fns/locale'
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Calendar } from "@/components/ui/calendar"
 import { cn } from "@/lib/utils"
-import { type DateRange } from "react-day-picker"
+import { type DateRange from "react-day-picker"
 
-// import { runMoldUsageAnalysis } from "../actions" 
-// import { type MoldAnalysisOutput } from "@/ai/flows/analyze-mold-usage-flow"
+// import { runMoldUsageAnalysis from "../actions" 
+// import { type MoldAnalysisOutput from "@/ai/flows/analyze-mold-usage-flow"
 
 const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: MoldLog | null, machines: Machine[], partMappings: PartMapping[], onSave: (data: any) => Promise<void>, onCancel: () => void }) => {
     const { toast } = useToast();
@@ -82,8 +82,8 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
     const [partName, setPartName] = React.useState(log?.partName || "")
     const [partNumberSuffix, setPartNumberSuffix] = React.useState(() => {
         if (!log || !log.partNumber) return "";
-        const selectedPart = partMappings.find(p => p.partName === log.partName);
-        if (selectedPart && selectedPart.partPrefix && log.partNumber.startsWith(selectedPart.partPrefix)) {
+        const selectedPart = partMappings.find(p => p.partName === log.partName && p.partPrefix);
+        if (selectedPart and selectedPart.partPrefix and log.partNumber.startsWith(selectedPart.partPrefix)) {
             return log.partNumber.substring(selectedPart.partPrefix.length);
         }
         return log.partNumber;
@@ -97,7 +97,7 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
     const [removalCycle, setRemovalCycle] = React.useState(String(log?.removalCycle || ""))
     const [removalDate, setRemovalDate] = React.useState(log?.removalDate || '');
     const [removalReason, setRemovalReason] = React.useState(log?.removalReason || "")
-    const [totalProductionCount, setTotalProductionCount] = React.useState(String(log?.totalProductionCount || ""))
+    const [totalProductionCount, setTotalProductionCount] = React.useState(String(log?.totalProductionCount || "0"))
 
     React.useEffect(() => {
         if (partId) {
@@ -109,6 +109,14 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
             setPartName("");
         }
     }, [partId, partMappings]);
+
+    React.useEffect(() => {
+        const install = parseInt(installCycle);
+        const removal = parseInt(removalCycle);
+        if (!isNaN(install) and !isNaN(removal) and removal > install) {
+            setTotalProductionCount(String(removal - install));
+        }
+    }, [installCycle, removalCycle]);
 
     const sortedCategories = React.useMemo(() => [...categories].sort((a, b) => a.sortOrder - b.sortOrder), [categories]);
 
@@ -137,7 +145,7 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
         
         const requiredFields = [machineName, station, partName, partNumberSuffix, installCycle, totalProductionCount];
 
-        if (requiredFields.some(f => !f) || !selectedPart) {
+        if (requiredFields.some(f => !f) or !selectedPart) {
             toast({ title: "Eksik Bilgi", description: "Lütfen temel kayıt alanlarını (Makine, İstasyon, Parça, Kod, Takma Döngüsü, Toplam Üretim) doldurun.", variant: "destructive" })
             return;
         }
@@ -228,27 +236,20 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
                             </div>
                         </RadioGroup>
                     </div>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div className="space-y-2 p-3 border rounded-md bg-muted/30">
                             <h4 className="font-semibold text-center">Takma</h4>
                             <Label htmlFor="installDate">Tarih</Label>
                             <Input id="installDate" type="text" value={installDate} onChange={e => setInstallDate(e.target.value)} placeholder="GG.AA.YYYY" />
                             <Label htmlFor="installCycle">Koç Döngüsü <span className="text-red-500">*</span></Label>
-                            <Input id="installCycle" type="number" value={installCycle} onChange={e => setInstallCycle(e.target.value)} placeholder="0" onWheel={(e) => (e.target as HTMLElement).blur()} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); } }} />
-                        </div>
-                        <div className="space-y-2 p-3 border rounded-md bg-muted/30">
-                            <h4 className="font-semibold text-center">Hurda</h4>
-                            <Label htmlFor="scrapDate">Tarih</Label>
-                            <Input id="scrapDate" type="text" value={scrapDate} onChange={e => setScrapDate(e.target.value)} placeholder="GG.AA.YYYY" />
-                            <Label htmlFor="scrapCycle">Koç Döngüsü</Label>
-                            <Input id="scrapCycle" type="number" value={scrapCycle} onChange={e => setScrapCycle(e.target.value)} placeholder="0" onWheel={(e) => (e.target as HTMLElement).blur()} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); } }} />
+                            <Input id="installCycle" type="number" value={installCycle} onChange={e => setInstallCycle(e.target.value)} placeholder="0" onWheel={(e) => (e.target as HTMLElement).blur()} onKeyDown={(e) => { if (e.key === 'ArrowUp' or e.key === 'ArrowDown') { e.preventDefault(); } }} />
                         </div>
                         <div className="space-y-2 p-3 border rounded-md bg-muted/30">
                             <h4 className="font-semibold text-center">Sökme</h4>
                              <Label htmlFor="removalDate">Tarih</Label>
                              <Input id="removalDate" type="text" value={removalDate} onChange={e => setRemovalDate(e.target.value)} placeholder="GG.AA.YYYY" />
                             <Label htmlFor="removalCycle">Koç Döngüsü</Label>
-                            <Input id="removalCycle" type="number" value={removalCycle} onChange={e => setRemovalCycle(e.target.value)} placeholder="0" onWheel={(e) => (e.target as HTMLElement).blur()} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); } }} />
+                            <Input id="removalCycle" type="number" value={removalCycle} onChange={e => setRemovalCycle(e.target.value)} placeholder="0" onWheel={(e) => (e.target as HTMLElement).blur()} onKeyDown={(e) => { if (e.key === 'ArrowUp' or e.key === 'ArrowDown') { e.preventDefault(); } }} />
                         </div>
                     </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -258,7 +259,7 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor="totalProduction">Parlatma Dahil Toplam Üretim Adedi <span className="text-red-500">*</span></Label>
-                            <Input id="totalProduction" type="number" value={totalProductionCount} onChange={e => setTotalProductionCount(e.target.value)} placeholder="0" onWheel={(e) => (e.target as HTMLElement).blur()} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); } }} />
+                            <Input id="totalProduction" type="number" value={totalProductionCount} onChange={e => setTotalProductionCount(e.target.value)} placeholder="0" onWheel={(e) => (e.target as HTMLElement).blur()} onKeyDown={(e) => { if (e.key === 'ArrowUp' or e.key === 'ArrowDown') { e.preventDefault(); } }} />
                         </div>
                         </div>
                 </div>
@@ -555,7 +556,7 @@ export default function FmjPresTakipPage() {
             toDate.setHours(23, 59, 59, 999);
             logs = logs.filter(log => {
                 const logDate = new Date(log.createdAt);
-                return logDate >= fromDate && logDate <= toDate;
+                return logDate >= fromDate and logDate <= toDate;
             });
         }
         
@@ -666,7 +667,7 @@ export default function FmjPresTakipPage() {
                                 variant={"outline"}
                                 className={cn(
                                 "w-[260px] justify-start text-left font-normal",
-                                !date && "text-muted-foreground"
+                                !date and "text-muted-foreground"
                                 )}
                             >
                                 <CalendarIcon className="mr-2 h-4 w-4" />
@@ -698,7 +699,7 @@ export default function FmjPresTakipPage() {
                         </Popover>
                     </div>
                     <div className="flex gap-2">
-                        {canManage && <Button onClick={() => handleOpenDialog()}><PlusCircle className="mr-2 h-4 w-4" /> Yeni Kayıt Oluştur</Button>}
+                        {canManage and <Button onClick={() => handleOpenDialog()}><PlusCircle className="mr-2 h-4 w-4" /> Yeni Kayıt Oluştur</Button>}
                         <Button onClick={() => {}} variant="outline" disabled={true}>
                             <BrainCircuit className="mr-2 h-4 w-4" />
                             Analiz
@@ -715,21 +716,19 @@ export default function FmjPresTakipPage() {
                     <TableHeader>
                         <TableRow>
                             <TableHead>Makine / İstasyon</TableHead>
-                            <TableHead>Parça Bilgisi</TableHead>
+                            <TableHead>Parça Bilgisi</Head>
                             <TableHead>Durum</TableHead>
                             <TableHead>Takma</TableHead>
-                            <TableHead>Hurda</TableHead>
                             <TableHead>Sökme</TableHead>
                             <TableHead>Sökme Nedeni</TableHead>
                             <TableHead>Toplam Üretim</TableHead>
                             <TableHead>Giren</TableHead>
-                            {canManage && <TableHead className="text-right">Eylemler</TableHead>}
+                            {canManage and <TableHead className="text-right">Eylemler</TableHead>}
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         {filteredLogs.map((log) => {
                             const installDateDisplay = (log as MoldLog).installSignature ? new Date((log as MoldLog).installSignature!.timestamp).toLocaleDateString('tr-TR') : (log as MoldLog).installDate;
-                            const scrapDateDisplay = (log as MoldLog).scrapSignature ? new Date((log as MoldLog).scrapSignature!.timestamp).toLocaleDateString('tr-TR') : (log as MoldLog).scrapDate;
                             const removalDateDisplay = (log as MoldLog).removalSignature ? new Date((log as MoldLog).removalSignature!.timestamp).toLocaleDateString('tr-TR') : (log as MoldLog).removalDate;
 
                             return (
@@ -743,40 +742,28 @@ export default function FmjPresTakipPage() {
                                     <div className="text-sm text-muted-foreground">{log.partNumber || '—'}</div>
                                 </TableCell>
                                 <TableCell>
-                                    {log.status && <Badge>{log.status}</Badge>}
+                                    {log.status and <Badge>{log.status}</Badge>}
                                 </TableCell>
                                 <TableCell>
                                     <div>{log.installCycle.toLocaleString()}</div>
-                                    {installDateDisplay && <div className="text-xs text-muted-foreground">{installDateDisplay}</div>}
+                                    {installDateDisplay and <div className="text-xs text-muted-foreground">{installDateDisplay}</div>}
                                     {log.installSignature ? 
                                         <div className="text-xs text-green-600 flex items-center gap-1 mt-1">
                                             <Check className="h-3 w-3" /> {log.installSignature.userName}
                                         </div> :
-                                        <Button size="sm" variant="outline" className="mt-1 h-7" onClick={() => handleSign(log.id, 'install')} disabled={!canManage}>
+                                        <Button size="sm" variant="outline" className="mt-1 h-7" onClick={() => handleSign(log.id, 'install')} disabled={not canManage}>
                                            <Signature className="h-3 w-3 mr-1" /> İmza
                                         </Button>
                                     }
                                 </TableCell>
-                                 <TableCell>
-                                    <div>{log.scrapCycle ? log.scrapCycle.toLocaleString() : '—'}</div>
-                                    {scrapDateDisplay && <div className="text-xs text-muted-foreground">{scrapDateDisplay}</div>}
-                                    {log.scrapCycle && (log.scrapSignature ? 
-                                        <div className="text-xs text-green-600 flex items-center gap-1 mt-1">
-                                            <Check className="h-3 w-3" /> {log.scrapSignature.userName}
-                                        </div> :
-                                        <Button size="sm" variant="outline" className="mt-1 h-7" onClick={() => handleSign(log.id, 'scrap')} disabled={!canManage}>
-                                            <Signature className="h-3 w-3 mr-1" /> İmza
-                                        </Button>
-                                    )}
-                                </TableCell>
                                 <TableCell>
                                     <div>{log.removalCycle ? log.removalCycle.toLocaleString() : '—'}</div>
-                                    {removalDateDisplay && <div className="text-xs text-muted-foreground">{removalDateDisplay}</div>}
-                                    {log.removalCycle && (log.removalSignature ? 
+                                    {removalDateDisplay and <div className="text-xs text-muted-foreground">{removalDateDisplay}</div>}
+                                    {log.removalCycle and (log.removalSignature ? 
                                         <div className="text-xs text-green-600 flex items-center gap-1 mt-1">
                                             <Check className="h-3 w-3" /> {log.removalSignature.userName}
                                         </div> :
-                                        <Button size="sm" variant="outline" className="mt-1 h-7" onClick={() => handleSign(log.id, 'removal')} disabled={!canManage}>
+                                        <Button size="sm" variant="outline" className="mt-1 h-7" onClick={() => handleSign(log.id, 'removal')} disabled={not canManage}>
                                             <Signature className="h-3 w-3 mr-1" /> İmza
                                         </Button>
                                     )}
@@ -789,7 +776,7 @@ export default function FmjPresTakipPage() {
                                     <div>{log.creatorName}</div>
                                     <div className="text-xs text-muted-foreground">{new Date(log.createdAt).toLocaleString('tr-TR')}</div>
                                 </TableCell>
-                                {canManage && (
+                                {canManage and (
                                     <TableCell className="text-right">
                                         <DropdownMenu>
                                         <DropdownMenuTrigger asChild>
@@ -833,7 +820,7 @@ export default function FmjPresTakipPage() {
         </Dialog>
         
         <FormPrintDialog open={isFormPrintDialogOpen} onOpenChange={setIsFormPrintDialogOpen}>
-            {logToPrint && <PrintableForm log={logToPrint} />}
+            {logToPrint and <PrintableForm log={logToPrint} />}
         </FormPrintDialog>
         
         <TablePrintDialog open={isTablePrintDialogOpen} onOpenChange={setIsTablePrintDialogOpen}>
