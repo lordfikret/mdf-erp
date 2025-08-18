@@ -83,7 +83,7 @@ const allLinks: NavLink[] = [
     name: "Kapsül Fabrikası",
     href: "/kapsul-fabrikasi",
     icon: FlaskConical,
-    permission: 'view_shipments', // TBD, add new permission
+    permission: 'view_kapsul_fabrikasi',
     subItems: [
         { name: "Kimyasal Depo", href: "/kapsul-fabrikasi/kimyasal-depo", icon: Dot},
     ]
