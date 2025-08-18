@@ -78,53 +78,42 @@ export async function setupInitialDataIfNeeded() {
     const batch = writeBatch(db);
 
     // 1. Setup Roles
-    const managerPermissions = {
-        view_dashboard: true,
-        view_operator_screen: true,
-        view_factory_view: true,
-        view_machines: true,
-        manage_hierarchy: true,
-        manage_machines: true,
-        view_work_orders: true,
-        manage_work_orders: true,
-        enter_direct_production: true,
-        manage_production_entries: true,
-        view_mold_logs: true,
-        manage_mold_logs: true,
-        view_shipments: true,
-        create_shipments: true,
-        review_shipments: true,
-        view_chemical_warehouse: true,
-        manage_chemical_warehouse: true,
-        view_quarantine: true,
-        manage_quarantine: true,
-        view_maintenance: true,
-        manage_malfunctions: true,
-        view_downtime: true,
-        manage_downtime: true,
-        export_reports: true,
-        view_detailed_reports: true,
-        view_announcements: true,
-        manage_announcements: true,
-        view_permissions: true,
-        manage_users: true,
-        manage_roles: true,
-        view_settings: true,
-        view_quality_control: true,
+    const basePermissions = {
+      view_dashboard: true,
+      view_operator_screen: true,
+      view_factory_view: true,
+      view_machines: true,
+      view_work_orders: true,
+      enter_direct_production: true,
+      view_kapsul_fabrikasi: true,
+      view_chemical_warehouse: true,
+      view_mold_logs: true,
+      view_shipments: true,
+      view_quarantine: true,
+      view_maintenance: true,
+      view_downtime: true,
+      view_detailed_reports: true,
+      export_reports: true,
+      view_announcements: true,
+      view_settings: true,
+      view_quality_control: true,
     };
     
-    const engineerPermissions = {
-      ...managerPermissions,
-      manage_users: false,
-      manage_roles: false,
-    };
-    
-    const chemicalQualityPermissions = {
-        view_dashboard: true,
-        view_chemical_warehouse: true,
-        manage_chemical_warehouse: true,
-        view_settings: true,
-        view_quality_control: true,
+    const managementPermissions = {
+      ...basePermissions,
+      manage_hierarchy: true,
+      manage_machines: true,
+      manage_work_orders: true,
+      manage_production_entries: true,
+      manage_mold_logs: true,
+      manage_chemical_warehouse: true,
+      create_shipments: true,
+      review_shipments: true,
+      manage_shipments: true,
+      manage_quarantine: true,
+      manage_malfunctions: true,
+      manage_downtime: true,
+      manage_announcements: true,
     };
 
     const defaultRoles: Role[] = [
@@ -132,32 +121,56 @@ export async function setupInitialDataIfNeeded() {
         id: 'Admin',
         permissions: allPermissions.reduce((acc, p) => ({ ...acc, [p.id]: true }), {})
       },
-      { id: 'CEO', permissions: managerPermissions },
-      { id: 'ÜRETİM DİREKTÖRÜ', permissions: managerPermissions },
-      { id: 'Yönetici', permissions: managerPermissions },
-      { id: 'Mühendis', permissions: engineerPermissions },
+      { 
+        id: 'CEO', 
+        permissions: { ...managementPermissions, view_permissions: true, manage_users: true, manage_roles: true }
+      },
+      { 
+        id: 'ÜRETİM DİREKTÖRÜ', 
+        permissions: { ...managementPermissions, view_permissions: true, manage_users: true, manage_roles: true }
+      },
+      { 
+        id: 'Yönetici', 
+        permissions: { ...managementPermissions, view_permissions: true, manage_users: true }
+      },
+      { 
+        id: 'Mühendis', 
+        permissions: managementPermissions
+      },
       {
         id: 'Usta',
         permissions: {
-          view_dashboard: true, view_operator_screen: true, view_factory_view: true, view_machines: true, view_work_orders: true, manage_work_orders: true,
-          enter_direct_production: true, manage_production_entries: true, view_mold_logs: true, manage_mold_logs: true,
-          view_maintenance: true, manage_malfunctions: true, view_downtime: true, manage_downtime: true,
-          view_detailed_reports: true, view_announcements: true, view_settings: true,
+          ...basePermissions,
+          manage_work_orders: true,
+          manage_production_entries: true,
+          manage_mold_logs: true,
+          manage_malfunctions: true,
+          manage_downtime: true,
         }
       },
       {
         id: 'Operatör',
         permissions: {
-          view_dashboard: true, view_operator_screen: true, view_factory_view: true, view_machines: true, view_work_orders: true,
-          enter_direct_production: true, view_mold_logs: true, manage_mold_logs: true, view_maintenance: true,
-          manage_malfunctions: true, view_downtime: true, manage_downtime: true, view_announcements: true, view_settings: true,
+          view_dashboard: true,
+          view_operator_screen: true,
+          view_factory_view: true,
+          view_machines: true,
+          view_work_orders: true,
+          enter_direct_production: true,
+          view_mold_logs: true,
+          manage_mold_logs: true,
+          view_maintenance: true,
+          manage_malfunctions: true,
+          view_downtime: true,
+          manage_downtime: true,
+          view_announcements: true,
+          view_settings: true,
         }
       },
       {
         id: 'Kalite Kontrol Teknisyeni',
         permissions: { 
             view_dashboard: true,
-            view_operator_screen: true, 
             view_shipments: true, 
             create_shipments: true,
             review_shipments: true, 
@@ -170,7 +183,14 @@ export async function setupInitialDataIfNeeded() {
       },
       {
         id: 'Kimyasal Üretim Kalite',
-        permissions: chemicalQualityPermissions
+        permissions: {
+          view_dashboard: true,
+          view_kapsul_fabrikasi: true,
+          view_chemical_warehouse: true,
+          manage_chemical_warehouse: true,
+          view_settings: true,
+          view_quality_control: true,
+        }
       }
     ];
 
@@ -274,3 +294,5 @@ export async function setupInitialDataIfNeeded() {
         console.error("Error synchronizing initial data: ", error);
     }
 }
+
+      
