@@ -2442,10 +2442,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const updateQuarantineItem = React.useCallback(async (itemId: string, updates: Partial<Omit<QuarantineItem, 'id' | 'status' | 'enteredBy'>>) => {
     if (!hasPermission('manage_quarantine')) return;
-    await updateItem('quarantineItems', itemId, updates);
+    const cleanUpdates = removeUndefinedFields(updates);
+    await updateItem('quarantineItems', itemId, cleanUpdates);
     setState(prev => ({
         ...prev,
-        quarantineItems: prev.quarantineItems.map(item => item.id === itemId ? { ...item, ...updates } as QuarantineItem : item)
+        quarantineItems: prev.quarantineItems.map(item => item.id === itemId ? { ...item, ...cleanUpdates } as QuarantineItem : item)
     }));
   }, [hasPermission]);
 

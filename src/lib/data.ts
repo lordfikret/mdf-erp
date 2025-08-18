@@ -263,8 +263,10 @@ export type QuarantineItem = {
     quarantineCode: string;
     workOrderNumber: string;
     caliber: string;
+    lotNumber: string;
     productType: string;
     marking: string;
+    grain: string;
     approxQuantity: number;
     weightKg: number;
     reason: string;

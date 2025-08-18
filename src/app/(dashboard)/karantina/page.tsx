@@ -159,7 +159,9 @@ export default function KarantinaPage() {
                                 <TableHead>İş Emri No</TableHead>
                                 <TableHead>Kalibre</TableHead>
                                 <TableHead>Ürün Türü</TableHead>
-                                <TableHead>Markalama/Grain</TableHead>
+                                <TableHead>Lot No</TableHead>
+                                <TableHead>Markalama</TableHead>
+                                <TableHead>Grain</TableHead>
                                 <TableHead>Yaklaşık Adet</TableHead>
                                 <TableHead>Ağırlık (KG)</TableHead>
                                 <TableHead>Sebep</TableHead>
@@ -175,7 +177,9 @@ export default function KarantinaPage() {
                                     <TableCell>{item.workOrderNumber}</TableCell>
                                     <TableCell>{item.caliber}</TableCell>
                                     <TableCell>{item.productType}</TableCell>
+                                    <TableCell>{item.lotNumber}</TableCell>
                                     <TableCell>{item.marking}</TableCell>
+                                    <TableCell>{item.grain}</TableCell>
                                     <TableCell>{item.approxQuantity.toLocaleString('tr-TR')}</TableCell>
                                     <TableCell>{item.weightKg.toLocaleString('tr-TR')}</TableCell>
                                     <TableCell className="max-w-xs truncate">{item.reason}</TableCell>
@@ -223,6 +227,7 @@ export default function KarantinaPage() {
                                 <TableHead>İş Emri No</TableHead>
                                 <TableHead>Kalibre</TableHead>
                                 <TableHead>Ürün Türü</TableHead>
+                                <TableHead>Lot No</TableHead>
                                 <TableHead>Yaklaşık Adet</TableHead>
                                 <TableHead>Ağırlık (KG)</TableHead>
                                 <TableHead>Sebep</TableHead>
@@ -239,6 +244,7 @@ export default function KarantinaPage() {
                                     <TableCell>{item.workOrderNumber}</TableCell>
                                     <TableCell>{item.caliber}</TableCell>
                                     <TableCell>{item.productType}</TableCell>
+                                    <TableCell>{item.lotNumber}</TableCell>
                                     <TableCell>{item.approxQuantity.toLocaleString('tr-TR')}</TableCell>
                                     <TableCell>{item.weightKg.toLocaleString('tr-TR')}</TableCell>
                                     <TableCell className="max-w-xs truncate">{item.reason}</TableCell>
@@ -355,7 +361,7 @@ const ItemForm = ({ formData, setFormData }: { formData: any, setFormData: (data
                 <Label htmlFor="weightKg">Ağırlık (KG)</Label>
                 <Input id="weightKg" value={formData.weightKg} onChange={e => handleChange('weightKg', e.target.value)} />
             </div>
-             <div className="space-y-2 col-span-1 md:col-span-2">
+             <div className="space-y-2">
                 <Label htmlFor="caliber">Kalibre</Label>
                 <Input id="caliber" value={formData.caliber} onChange={e => handleChange('caliber', e.target.value)} placeholder="Diğeri giriniz..."/>
                  <div className="flex gap-2 pt-1">
@@ -364,7 +370,7 @@ const ItemForm = ({ formData, setFormData }: { formData: any, setFormData: (data
                     <QuickButton value="9x18mm" field="caliber" />
                 </div>
             </div>
-            <div className="space-y-2 col-span-1 md:col-span-2 lg:col-span-3">
+            <div className="space-y-2">
                 <Label htmlFor="productType">Ürün Türü</Label>
                 <Input id="productType" value={formData.productType} onChange={e => handleChange('productType', e.target.value)} placeholder="Diğeri giriniz..."/>
                 <div className="flex gap-2 pt-1">
@@ -372,13 +378,21 @@ const ItemForm = ({ formData, setFormData }: { formData: any, setFormData: (data
                     <QuickButton value="Kapsüllü Kovan" field="productType" />
                 </div>
             </div>
-             <div className="space-y-2 col-span-1 md:col-span-2 lg:col-span-3">
-                <Label htmlFor="marking">Markalama/Grain</Label>
+             <div className="space-y-2">
+                <Label htmlFor="lotNumber">Lot Numarası</Label>
+                <Input id="lotNumber" value={formData.lotNumber} onChange={e => handleChange('lotNumber', e.target.value)} />
+            </div>
+             <div className="space-y-2">
+                <Label htmlFor="marking">Markalama</Label>
                 <Input id="marking" value={formData.marking} onChange={e => handleChange('marking', e.target.value)} placeholder="Diğeri giriniz..."/>
                 <div className="flex gap-2 pt-1">
                     <QuickButton value="Ammo" field="marking" />
                     <QuickButton value="Venom" field="marking" />
                 </div>
+            </div>
+             <div className="space-y-2">
+                <Label htmlFor="grain">Grain</Label>
+                <Input id="grain" value={formData.grain} onChange={e => handleChange('grain', e.target.value)} />
             </div>
              <div className="space-y-2 col-span-1 md:col-span-2 lg:col-span-3">
                 <Label htmlFor="reason">Karantinaya Alınma Sebebi</Label>
@@ -394,8 +408,10 @@ const CreateItemDialog = ({ isOpen, onOpenChange, onSave }: { isOpen: boolean, o
         quarantineCode: "",
         workOrderNumber: "",
         caliber: "",
+        lotNumber: "",
         productType: "",
         marking: "",
+        grain: "",
         approxQuantity: "",
         weightKg: "",
         reason: "",
@@ -412,7 +428,7 @@ const CreateItemDialog = ({ isOpen, onOpenChange, onSave }: { isOpen: boolean, o
 
     return (
         <Dialog open={isOpen} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-2xl">
+            <DialogContent className="sm:max-w-4xl">
                 <DialogHeader>
                     <DialogTitle>Karantinaya Yeni Ürün Ekle</DialogTitle>
                     <DialogDescription>
@@ -435,8 +451,10 @@ const EditItemDialog = ({ item, isOpen, onOpenChange, onSave }: { item: Quaranti
         quarantineCode: "",
         workOrderNumber: "",
         caliber: "",
+        lotNumber: "",
         productType: "",
         marking: "",
+        grain: "",
         approxQuantity: "",
         weightKg: "",
         reason: "",
@@ -448,8 +466,10 @@ const EditItemDialog = ({ item, isOpen, onOpenChange, onSave }: { item: Quaranti
                 quarantineCode: item.quarantineCode,
                 workOrderNumber: item.workOrderNumber,
                 caliber: item.caliber,
+                lotNumber: item.lotNumber,
                 productType: item.productType,
                 marking: item.marking,
+                grain: item.grain,
                 approxQuantity: String(item.approxQuantity),
                 weightKg: String(item.weightKg),
                 reason: item.reason,
@@ -471,7 +491,7 @@ const EditItemDialog = ({ item, isOpen, onOpenChange, onSave }: { item: Quaranti
 
     return (
         <Dialog open={isOpen} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-2xl">
+            <DialogContent className="sm:max-w-4xl">
                 <DialogHeader>
                     <DialogTitle>Karantina Kaydını Düzenle</DialogTitle>
                     <DialogDescription>
