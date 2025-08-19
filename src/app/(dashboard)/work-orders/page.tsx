@@ -745,6 +745,7 @@ export default function WorkOrdersPage() {
                     
                     const scrapPercentage = firstMachineProduction > 0 ? (finalNetScrap / firstMachineProduction) * 100 : 0;
                     const totalLoss = firstMachineProduction - lastMachineProduction;
+                    const totalLossPercentage = firstMachineProduction > 0 ? (totalLoss / firstMachineProduction) * 100 : 0;
 
                     const summaryTooltipContent = (
                         <div className="text-xs space-y-1">
@@ -978,7 +979,7 @@ export default function WorkOrdersPage() {
                                                                 })()}`}
                                                             />
                                                             <div className="text-right text-xs mt-2 tabular-nums flex justify-between items-center">
-                                                                <span className="font-semibold text-green-600 dark:text-green-500">Son Makine Net Üretimi</span>
+                                                                <span className="font-semibold text-green-600 dark:text-green-500">Son Makina Üretimi</span>
                                                                 <span className="font-mono font-bold text-lg text-green-600 dark:text-green-500">
                                                                     {netProductionDisplay.toLocaleString()}
                                                                 </span>
@@ -1025,7 +1026,7 @@ export default function WorkOrdersPage() {
                                                     {summaryTooltipContent}
                                                 </TooltipContent>
                                             </Tooltip>
-                                            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 text-sm">
+                                            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 text-sm">
                                                 <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
                                                     <span className="text-xs text-muted-foreground">İlk Makine Üretimi</span>
                                                     <span className="font-bold text-lg">{firstMachineProduction.toLocaleString()}</span>
@@ -1047,6 +1048,12 @@ export default function WorkOrdersPage() {
                                                 <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
                                                     <span className="text-xs text-muted-foreground">Toplam Kayıp</span>
                                                     <span className={cn("font-bold text-lg", totalLoss < 0 ? "text-destructive" : "text-amber-600")}>{totalLoss.toLocaleString()}</span>
+                                                </div>
+                                                <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
+                                                    <span className="text-xs text-muted-foreground">Toplam Kayıp %</span>
+                                                    <span className={cn("font-bold text-lg", totalLossPercentage > 0 ? "text-amber-600" : "text-green-600")}>
+                                                        %{totalLossPercentage.toFixed(2).replace('.', ',')}
+                                                    </span>
                                                 </div>
                                             </div>
                                         </div>
@@ -1436,6 +1443,7 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
     
 
     
+
 
 
 
