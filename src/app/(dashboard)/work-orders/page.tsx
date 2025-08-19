@@ -746,6 +746,7 @@ export default function WorkOrdersPage() {
                     const scrapPercentage = firstMachineProduction > 0 ? (finalNetScrap / firstMachineProduction) * 100 : 0;
                     const totalLoss = firstMachineProduction - lastMachineProduction;
                     const totalLossPercentage = firstMachineProduction > 0 ? (totalLoss / firstMachineProduction) * 100 : 0;
+                    const productionEfficiency = firstMachineProduction > 0 ? (lastMachineProduction / firstMachineProduction) * 100 : 0;
 
                     const summaryTooltipContent = (
                         <div className="text-xs space-y-1">
@@ -1026,7 +1027,7 @@ export default function WorkOrdersPage() {
                                                     {summaryTooltipContent}
                                                 </TooltipContent>
                                             </Tooltip>
-                                            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 text-sm">
+                                            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4 text-sm">
                                                 <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
                                                     <span className="text-xs text-muted-foreground">İlk Makine Üretimi</span>
                                                     <span className="font-bold text-lg">{firstMachineProduction.toLocaleString()}</span>
@@ -1053,6 +1054,12 @@ export default function WorkOrdersPage() {
                                                     <span className="text-xs text-muted-foreground">Toplam Kayıp %</span>
                                                     <span className={cn("font-bold text-lg", totalLossPercentage > 0 ? "text-amber-600" : "text-green-600")}>
                                                         %{totalLossPercentage.toFixed(2).replace('.', ',')}
+                                                    </span>
+                                                </div>
+                                                <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
+                                                    <span className="text-xs text-muted-foreground">Üretim Verimi %</span>
+                                                    <span className={cn("font-bold text-lg", productionEfficiency < 90 ? "text-amber-600" : "text-green-600")}>
+                                                        %{productionEfficiency.toFixed(2).replace('.', ',')}
                                                     </span>
                                                 </div>
                                             </div>
@@ -1443,6 +1450,7 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
     
 
     
+
 
 
 
