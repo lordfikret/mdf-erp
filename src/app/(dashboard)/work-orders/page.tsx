@@ -1,4 +1,5 @@
 
+
 "use client"
 
 import * as React from "react"
@@ -980,7 +981,7 @@ export default function WorkOrdersPage() {
                                                                 })()}`}
                                                             />
                                                             <div className="text-right text-xs mt-2 tabular-nums flex justify-between items-center">
-                                                                <span className="font-semibold text-green-600 dark:text-green-500">Son Makina Üretimi</span>
+                                                                <span className="font-semibold text-green-600 dark:text-green-500">Son Makina Net Üretimi</span>
                                                                 <span className="font-mono font-bold text-lg text-green-600 dark:text-green-500">
                                                                     {netProductionDisplay.toLocaleString()}
                                                                 </span>
@@ -1450,6 +1451,7 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
     
 
     
+
 
 
 
