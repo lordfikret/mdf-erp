@@ -1153,11 +1153,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const updates: Partial<WorkOrder> = { status };
       if (status === 'Tamamlandı') {
         updates.closeNotes = closeNotes;
+        updates.kapanisZamani = new Date().toISOString();
       } else if (status === 'Devam Ediyor') {
         updates.closeNotes = "";
+        updates.kapanisZamani = "";
       }
       
-      await updateItem('workOrders', orderId, updates);
+      await updateItem('workOrders', orderId, removeUndefinedFields(updates));
       await _recalculateAndSaveWorkOrder(orderId, state.machines, state.departments, state.malfunctions, state.downtimes);
   }, [hasPermission, state.machines, state.departments, state.malfunctions, state.downtimes, _recalculateAndSaveWorkOrder]);
 
@@ -2002,7 +2004,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 status: decision === 'Onaylandı' ? 'Kapsül Fabrikası Onayı Bekliyor' : 'Reddedildi (Şartlı)',
             };
             break;
-
+        
         case 'Kapsül Fabrikası Onayı Bekliyor':
              if (!canReviewQc) return;
              updates = {

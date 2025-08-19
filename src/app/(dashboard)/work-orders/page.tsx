@@ -932,7 +932,7 @@ export default function WorkOrdersPage() {
                                                         <div>
                                                             <p className="font-medium">{dept.name}</p>
                                                             <div className="text-right text-sm text-muted-foreground mt-1 tabular-nums">
-                                                                {netProduction.toLocaleString()} / {order.target.toLocaleString()} ({deptProgress.toFixed(1).replace('.', ',')}%)
+                                                                {netProduction.toLocaleString()} / {order.target.toLocaleString()} ({deptProgress.toFixed(2).replace('.', ',')}%)
                                                             </div>
                                                             <Progress value={deptProgress} className="w-full border mt-2" />
                                                             
@@ -978,7 +978,7 @@ export default function WorkOrdersPage() {
                                                                 })()}`}
                                                             />
                                                             <div className="text-right text-xs mt-2 tabular-nums flex justify-between items-center">
-                                                                <span className="font-semibold text-green-600 dark:text-green-500">Net Üretim</span>
+                                                                <span className="font-semibold text-green-600 dark:text-green-500">Son Makine Net Üretimi</span>
                                                                 <span className="font-mono font-bold text-lg text-green-600 dark:text-green-500">
                                                                     {netProductionDisplay.toLocaleString()}
                                                                 </span>
@@ -1436,6 +1436,7 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
     
 
     
+
 
 
 
