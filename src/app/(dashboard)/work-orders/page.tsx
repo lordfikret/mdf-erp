@@ -717,6 +717,8 @@ export default function WorkOrdersPage() {
                   <TableHead className="w-[150px]">İş Emri No</TableHead>
                   <TableHead>Hat</TableHead>
                   <TableHead>Durum</TableHead>
+                  <TableHead>Başlama Tarihi</TableHead>
+                  <TableHead>Kapanış Zamanı</TableHead>
                   <TableHead>Markalama</TableHead>
                   <TableHead>Hedef</TableHead>
                   <TableHead className="text-right">
@@ -784,6 +786,8 @@ export default function WorkOrdersPage() {
                                 {order.status}
                             </Badge>
                             </TableCell>
+                            <TableCell>{order.uretimBaslamaTarihi || '—'}</TableCell>
+                            <TableCell>{order.kapanisZamani ? new Date(order.kapanisZamani).toLocaleString('tr-TR') : '—'}</TableCell>
                             <TableCell>{order.markalama || '—'}</TableCell>
                             <TableCell className="font-medium">{order.target.toLocaleString()}</TableCell>
                             <TableCell className="text-right">
@@ -828,7 +832,7 @@ export default function WorkOrdersPage() {
                         </TableRow>
                         <CollapsibleContent asChild>
                             <TableRow className="bg-muted/50 hover:bg-muted/50">
-                                <TableCell colSpan={6} className="p-0">
+                                <TableCell colSpan={8} className="p-0">
                                     <div className="p-4 space-y-4">
                                         <div className="grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-2 text-sm">
                                             <div><span className="font-semibold text-muted-foreground">Sipariş No:</span> {order.siparisNumarasi || '—'}</div>
@@ -1432,6 +1436,7 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
     
 
     
+
 
 
 

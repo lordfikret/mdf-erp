@@ -89,7 +89,7 @@ export type WorkOrder = {
     target: number; 
     produced: number; 
     scrap: number; 
-    status: "Devam Ediyor" | "Tamamlandı";
+    status: "Devam Ediyor" | "Tamamlandı" | "Bekliyor";
     producedByDepartment?: Record<string, number>;
     scrapByDepartment?: Record<string, number>;
     salvagedByDepartment?: Record<string, number>;
@@ -98,6 +98,7 @@ export type WorkOrder = {
     siparisNumarasi?: string;
     uretimBaslamaTarihi?: string;
     uretimBitisTarihi?: string;
+    kapanisZamani?: string;
     markalama?: string;
     toplamSiparisAdedi?: number;
     terminTarihi?: string;
