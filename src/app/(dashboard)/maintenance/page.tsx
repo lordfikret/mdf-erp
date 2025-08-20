@@ -20,7 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, PlusCircle, Loader2, Trash2, Printer } from "lucide-react"
+import { MoreHorizontal, PlusCircle, Loader2, Trash2, Printer, Calendar as CalendarIcon } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -47,8 +47,13 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
-import { parseTurkishDate } from "@/lib/utils"
+import { parseTurkishDate, cn } from "@/lib/utils"
 import { renderToStaticMarkup } from 'react-dom/server';
+import { type DateRange } from "react-day-picker"
+import { format } from "date-fns"
+import { tr } from 'date-fns/locale'
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Calendar } from "@/components/ui/calendar"
 
 
 const calculateDuration = (openDateStr: string, closeDateStr: string | null): string => {
@@ -189,6 +194,10 @@ export default function MaintenancePage() {
     
     const [selectedMachine, setSelectedMachine] = React.useState("all");
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
+    const [date, setDate] = React.useState<DateRange | undefined>({
+      from: new Date(new Date().setDate(new Date().getDate() - 30)),
+      to: new Date(),
+    });
 
     // State for new malfunction form
     const [newMalfunctionMachine, setNewMalfunctionMachine] = React.useState("");
@@ -255,9 +264,28 @@ export default function MaintenancePage() {
         toast({ title: "Başarılı", description: "Arıza kaydı güncellendi." });
     };
 
-    const filteredMalfunctions = selectedMachine === 'all'
-        ? malfunctions
-        : malfunctions.filter((m) => m.machine === selectedMachine);
+    const filteredMalfunctions = React.useMemo(() => {
+        let filtered = [...malfunctions];
+
+        if (selectedMachine !== 'all') {
+            filtered = filtered.filter((m) => m.machine === selectedMachine);
+        }
+        
+        if (date?.from) {
+            const fromDate = new Date(date.from);
+            fromDate.setHours(0, 0, 0, 0);
+
+            const toDate = date.to ? new Date(date.to) : new Date(date.from);
+            toDate.setHours(23, 59, 59, 999);
+
+            filtered = filtered.filter(malfunction => {
+                const malfunctionDate = parseTurkishDate(malfunction.openDate);
+                return malfunctionDate >= fromDate && malfunctionDate <= toDate;
+            });
+        }
+        
+        return filtered.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
+    }, [malfunctions, selectedMachine, date]);
     
     const machineNameList = React.useMemo(() => Array.from(new Set(machines.map(m => m.name))).sort(), [machines]);
 
@@ -296,6 +324,43 @@ export default function MaintenancePage() {
                 </CardDescription>
             </div>
             <div className="flex items-center gap-2">
+                 <Popover>
+                    <PopoverTrigger asChild>
+                    <Button
+                        id="date"
+                        variant={"outline"}
+                        className={cn(
+                        "w-[260px] justify-start text-left font-normal",
+                        !date && "text-muted-foreground"
+                        )}
+                    >
+                        <CalendarIcon className="mr-2 h-4 w-4" />
+                        {date?.from ? (
+                        date.to ? (
+                            <>
+                                {format(date.from, "d MMM, yyyy", { locale: tr })} -{" "}
+                                {format(date.to, "d MMM, yyyy", { locale: tr })}
+                            </>
+                        ) : (
+                            format(date.from, "d MMM, yyyy", { locale: tr })
+                        )
+                        ) : (
+                        <span>Tarih aralığı seçin</span>
+                        )}
+                    </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="end">
+                    <Calendar
+                        initialFocus
+                        mode="range"
+                        defaultMonth={date?.from}
+                        selected={date}
+                        onSelect={setDate}
+                        numberOfMonths={2}
+                        locale={tr}
+                    />
+                    </PopoverContent>
+                </Popover>
                 <Select value={selectedMachine} onValueChange={setSelectedMachine}>
                     <SelectTrigger className="w-[240px]">
                         <SelectValue placeholder="Makineye Göre Filtrele" />
