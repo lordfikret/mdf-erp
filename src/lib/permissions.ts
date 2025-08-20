@@ -22,7 +22,8 @@ export type Permission =
   // Kapsul Fabrikasi
   | 'view_kapsul_fabrikasi'
   | 'view_chemical_warehouse'
-  | 'manage_chemical_warehouse'
+  | 'add_chemical_warehouse'
+  | 'remove_chemical_warehouse'
   // Shipments
   | 'view_shipments'
   | 'create_shipments'
@@ -72,7 +73,8 @@ export const allPermissions: PermissionInfo[] = [
   { id: 'manage_mold_logs', label: 'Kalıp/Zımba Kayıtlarını Yönet' },
   { id: 'view_kapsul_fabrikasi', label: 'Kapsül Fabrikası Menüsünü Görüntüle' },
   { id: 'view_chemical_warehouse', label: 'Kimyasal Depoyu Görüntüle' },
-  { id: 'manage_chemical_warehouse', label: 'Kimyasal Depoyu Yönet (Giriş/Çıkış)' },
+  { id: 'add_chemical_warehouse', label: 'Kimyasal Depoya Giriş Yap'},
+  { id: 'remove_chemical_warehouse', label: 'Kimyasal Depodan Çıkış Yap'},
   { id: 'view_shipments', label: 'Sevkiyatları Görüntüle' },
   { id: 'create_shipments', label: 'Cup/Örs Sevkiyat Oluştur' },
   { id: 'review_shipments', label: 'Cup/Örs Sevkiyatları Onayla/Reddet' },
@@ -128,7 +130,8 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         permissions: [
             { id: 'view_kapsul_fabrikasi', label: 'Kapsül Fabrikası Menüsünü Görüntüle' },
             { id: 'view_chemical_warehouse', label: 'Kimyasal Depoyu Görüntüle' },
-            { id: 'manage_chemical_warehouse', label: 'Kimyasal Depoyu Yönet (Giriş/Çıkış)' },
+            { id: 'add_chemical_warehouse', label: 'Kimyasal Depoya Giriş Yap' },
+            { id: 'remove_chemical_warehouse', label: 'Kimyasal Depodan Çıkış Yap' },
         ]
     },
     quality: {
