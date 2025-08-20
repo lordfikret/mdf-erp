@@ -213,7 +213,9 @@ const PrintableWorkOrder = ({ order, departments }: { order: WorkOrder, departme
     const finalNetScrap = totalGrossScrap - totalSalvaged - totalTertiarySalvaged;
     
     const scrapPercentage = firstMachineProduction > 0 ? (finalNetScrap / firstMachineProduction) * 100 : 0;
-    const totalLoss = firstMachineProduction - lastMachineNetProduction;
+    const totalLoss = (firstMachineProduction - lastMachineNetProduction) - finalNetScrap;
+    const totalLossPercentage = firstMachineProduction > 0 ? (totalLoss / firstMachineProduction) * 100 : 0;
+    const productionEfficiency = firstMachineProduction > 0 ? (lastMachineNetProduction / firstMachineProduction) * 100 : 0;
 
     return (
         <div className="printable-form-container bg-white text-black p-4">
@@ -314,9 +316,9 @@ const PrintableWorkOrder = ({ order, departments }: { order: WorkOrder, departme
                 <div className="grid grid-cols-5 gap-2 text-center text-xs">
                     <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">İlk Makine</p><p className="font-bold text-lg">{firstMachineProduction.toLocaleString()}</p></div>
                     <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Son Makina Üretimi</p><p className="font-bold text-lg text-green-700">{lastMachineNetProduction.toLocaleString()}</p></div>
-                    <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Net Hurda</p><p className="font-bold text-lg text-red-700">{finalNetScrap.toLocaleString()}</p></div>
+                    <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Toplam Bildirilen Hurda</p><p className="font-bold text-lg text-red-700">{finalNetScrap.toLocaleString()}</p></div>
                     <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Hurda %</p><p className="font-bold text-lg text-red-700">%{scrapPercentage.toFixed(2).replace('.', ',')}</p></div>
-                    <div className={cn("p-2 rounded-md", totalLoss < 0 ? "bg-red-100" : "bg-amber-100")}><p className={cn("font-semibold", totalLoss < 0 ? "text-red-600" : "text-amber-600")}>Toplam Kayıp</p><p className={cn("font-bold text-lg", totalLoss < 0 ? "text-red-700" : "text-amber-700")}>{totalLoss.toLocaleString()}</p></div>
+                    <div className={cn("p-2 rounded-md", totalLoss < 0 ? "bg-red-100" : "bg-amber-100")}><p className={cn("font-semibold", totalLoss < 0 ? "text-red-600" : "text-amber-600")}>Kayıp Adet</p><p className={cn("font-bold text-lg", totalLoss < 0 ? "text-red-700" : "text-amber-700")}>{totalLoss.toLocaleString()}</p></div>
                 </div>
             </div>
         </div>
@@ -756,7 +758,7 @@ export default function WorkOrdersPage() {
                     const finalNetScrap = totalGrossScrap - totalSalvaged - totalTertiarySalvaged;
                     
                     const scrapPercentage = firstMachineProduction > 0 ? (finalNetScrap / firstMachineProduction) * 100 : 0;
-                    const totalLoss = firstMachineProduction - lastMachineNetProduction;
+                    const totalLoss = (firstMachineProduction - lastMachineNetProduction) - finalNetScrap;
                     const totalLossPercentage = firstMachineProduction > 0 ? (totalLoss / firstMachineProduction) * 100 : 0;
                     const productionEfficiency = firstMachineProduction > 0 ? (lastMachineNetProduction / firstMachineProduction) * 100 : 0;
 
@@ -765,7 +767,7 @@ export default function WorkOrdersPage() {
                             <p><b>İlk Makine Üretimi:</b> {firstDept?.name ? `(${firstDept.name})` : ''}</p>
                             <p><b>Son Makina Net Üretimi:</b> {lastDept?.name ? `(${lastDept.name})` : ''}</p>
                             <p><b>Toplam Bildirilen Hurda:</b> Tüm Hurda Rolleri Toplamı</p>
-                            <p><b>Kayıp Adet:</b> İlk Makine Üretimi - Son Makina Net Üretimi</p>
+                            <p><b>Kayıp Adet:</b> (İlk Makine Üretimi - Son Makina Net Üretimi) - Toplam Bildirilen Hurda</p>
                         </div>
                     );
 
@@ -1052,7 +1054,7 @@ export default function WorkOrdersPage() {
                                                     <span className="font-bold text-lg text-red-600">{finalNetScrap.toLocaleString()}</span>
                                                 </div>
                                                 <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
-                                                    <span className="text-xs text-muted-foreground">Hurda Yüzde Oranı</span>
+                                                    <span className="text-xs text-muted-foreground">Kayıp Yüzdesi</span>
                                                     <span className="font-bold text-lg text-red-600">%{scrapPercentage.toFixed(2).replace('.', ',')}</span>
                                                 </div>
                                                 <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
@@ -1459,6 +1461,7 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
     
 
     
+
 
 
 
