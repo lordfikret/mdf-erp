@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -92,16 +93,34 @@ const WeeklyStockChart = ({ data }: { data: any[] }) => {
   }
 
   const chartConfig = {
-      'Kurşun Stifnat (Kova)': { color: "hsl(var(--chart-1))" },
-      'Tetrazen (Kova)': { color: "hsl(var(--chart-2))" },
-      '9mm Ecza (Şarj)': { color: "hsl(var(--chart-3))" },
-      '5.56mm Ecza (Şarj)': { color: "hsl(var(--chart-4))" },
+      'Kurşun Stifnat (Kova)': { label: "Kurşun Stifnat (Kova)", color: "url(#colorKursunStifnat)" },
+      'Tetrazen (Kova)': { label: "Tetrazen (Kova)", color: "url(#colorTetrazen)" },
+      '9mm Ecza (Şarj)': { label: "9mm Ecza (Şarj)", color: "url(#color9mm)" },
+      '5.56mm Ecza (Şarj)': { label: "5.56mm Ecza (Şarj)", color: "url(#color556mm)" },
   }
 
   return (
     <ChartContainer config={chartConfig} className="min-h-[300px] w-full">
         <ResponsiveContainer>
             <BarChart data={data}>
+                 <defs>
+                    <linearGradient id="colorKursunStifnat" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#fbbf24" stopOpacity={0.8}/>
+                        <stop offset="95%" stopColor="#f97316" stopOpacity={0.8}/>
+                    </linearGradient>
+                    <linearGradient id="colorTetrazen" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#f5f5f4" stopOpacity={0.8}/>
+                        <stop offset="95%" stopColor="#e7e5e4" stopOpacity={0.8}/>
+                    </linearGradient>
+                    <linearGradient id="color9mm" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#22c55e" stopOpacity={0.8}/>
+                        <stop offset="95%" stopColor="#16a34a" stopOpacity={0.8}/>
+                    </linearGradient>
+                     <linearGradient id="color556mm" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#ef4444" stopOpacity={0.8}/>
+                        <stop offset="95%" stopColor="#dc2626" stopOpacity={0.8}/>
+                    </linearGradient>
+                </defs>
                 <CartesianGrid vertical={false} />
                 <XAxis
                 dataKey="name"
@@ -234,8 +253,9 @@ export default function KimyasalDepoPage() {
   const [logToDelete, setLogToDelete] = React.useState<string | null>(null);
   const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
   
-  const canManage = hasPermission('manage_chemical_warehouse');
-  const canManageFully = hasPermission('manage_users');
+  const canAdd = hasPermission('add_chemical_warehouse');
+  const canRemove = hasPermission('remove_chemical_warehouse');
+  const canManageFully = hasPermission('manage_users'); // Or a more specific permission if created
 
   React.useEffect(() => {
     fetchChemicalLogs();
@@ -429,10 +449,10 @@ export default function KimyasalDepoPage() {
                         <div key={product} className="flex justify-between items-center p-3 border rounded-md">
                             <span className="font-medium">{product}</span>
                             <div className="flex gap-2">
-                                <Button size="sm" onClick={() => handleOpenDialog('create', { warehouseId: '53', productName: product, type: 'giriş' })} disabled={!canManage}>
+                                <Button size="sm" onClick={() => handleOpenDialog('create', { warehouseId: '53', productName: product, type: 'giriş' })} disabled={!canAdd}>
                                     <ArrowUpCircle className="mr-2 h-4 w-4" /> Ekle
                                 </Button>
-                                <Button size="sm" variant="destructive" onClick={() => handleOpenDialog('create', { warehouseId: '53', productName: product, type: 'çıkış' })} disabled={!canManage}>
+                                <Button size="sm" variant="destructive" onClick={() => handleOpenDialog('create', { warehouseId: '53', productName: product, type: 'çıkış' })} disabled={!canRemove}>
                                     <ArrowDownCircle className="mr-2 h-4 w-4" /> Çıkar
                                 </Button>
                             </div>
@@ -449,10 +469,10 @@ export default function KimyasalDepoPage() {
                         <div key={product} className="flex justify-between items-center p-3 border rounded-md">
                             <span className="font-medium">{product}</span>
                             <div className="flex gap-2">
-                                 <Button size="sm" onClick={() => handleOpenDialog('create', { warehouseId: '54', productName: product, type: 'giriş' })} disabled={!canManage}>
+                                 <Button size="sm" onClick={() => handleOpenDialog('create', { warehouseId: '54', productName: product, type: 'giriş' })} disabled={!canAdd}>
                                     <ArrowUpCircle className="mr-2 h-4 w-4" /> Ekle
                                 </Button>
-                                <Button size="sm" variant="destructive" onClick={() => handleOpenDialog('create', { warehouseId: '54', productName: product, type: 'çıkış' })} disabled={!canManage}>
+                                <Button size="sm" variant="destructive" onClick={() => handleOpenDialog('create', { warehouseId: '54', productName: product, type: 'çıkış' })} disabled={!canRemove}>
                                     <ArrowDownCircle className="mr-2 h-4 w-4" /> Çıkar
                                 </Button>
                             </div>
