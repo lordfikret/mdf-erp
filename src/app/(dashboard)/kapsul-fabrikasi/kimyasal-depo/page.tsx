@@ -109,8 +109,8 @@ const WeeklyStockChart = ({ data }: { data: any[] }) => {
                         <stop offset="95%" stopColor="#f97316" stopOpacity={0.8}/>
                     </linearGradient>
                     <linearGradient id="colorTetrazen" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#f5f5f4" stopOpacity={0.8}/>
-                        <stop offset="95%" stopColor="#e7e5e4" stopOpacity={0.8}/>
+                        <stop offset="5%" stopColor="#d1d5db" stopOpacity={0.8}/>
+                        <stop offset="95%" stopColor="#9ca3af" stopOpacity={0.8}/>
                     </linearGradient>
                     <linearGradient id="color9mm" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor="#22c55e" stopOpacity={0.8}/>
