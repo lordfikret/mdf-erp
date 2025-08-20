@@ -764,8 +764,8 @@ export default function WorkOrdersPage() {
                         <div className="text-xs space-y-1">
                             <p><b>İlk Makine Üretimi:</b> {firstDept?.name ? `(${firstDept.name})` : ''}</p>
                             <p><b>Son Makina Net Üretimi:</b> {lastDept?.name ? `(${lastDept.name})` : ''}</p>
-                            <p><b>Net Hurda:</b> Tüm Hurda Rolleri Toplamı</p>
-                            <p><b>Toplam Kayıp:</b> İlk Makine Üretimi - Son Makina Net Üretimi</p>
+                            <p><b>Toplam Bildirilen Hurda:</b> Tüm Hurda Rolleri Toplamı</p>
+                            <p><b>Kayıp Adet:</b> İlk Makine Üretimi - Son Makina Net Üretimi</p>
                         </div>
                     );
 
@@ -1043,7 +1043,7 @@ export default function WorkOrdersPage() {
                                                     <span className="text-xs text-muted-foreground">{firstDept?.name || 'N/A'}</span>
                                                 </div>
                                                 <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
-                                                    <span className="text-xs text-muted-foreground">Son Makina Üretimi</span>
+                                                    <span className="text-xs text-muted-foreground">Son Makina Net Üretimi</span>
                                                     <span className="font-bold text-lg text-green-600">{lastMachineNetProduction.toLocaleString()}</span>
                                                     <span className="text-xs text-muted-foreground">{lastDept?.name || 'N/A'}</span>
                                                 </div>
@@ -1056,7 +1056,7 @@ export default function WorkOrdersPage() {
                                                     <span className="font-bold text-lg text-red-600">%{scrapPercentage.toFixed(2).replace('.', ',')}</span>
                                                 </div>
                                                 <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
-                                                    <span className="text-xs text-muted-foreground">Toplam Kayıp</span>
+                                                    <span className="text-xs text-muted-foreground">Kayıp Adet</span>
                                                     <span className={cn("font-bold text-lg", totalLoss < 0 ? "text-destructive" : "text-amber-600")}>{totalLoss.toLocaleString()}</span>
                                                 </div>
                                                 <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
@@ -1459,6 +1459,7 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
     
 
     
+
 
 
 
