@@ -748,9 +748,7 @@ export default function WorkOrdersPage() {
                     const lastMachineSalvaged = lastDept ? (order.salvagedByDepartment?.[lastDept.name] || 0) : 0;
                     const lastMachineTertiarySalvaged = lastDept ? (order.tertiarySalvagedByDepartment?.[lastDept.name] || 0) : 0;
                     const isLastDeptOptical = lastDept?.name.toLowerCase().includes('optik');
-                    const lastMachineNetProduction = isLastDeptOptical 
-                        ? lastMachineGrossProduction - (lastMachineScrap - lastMachineSalvaged - lastMachineTertiarySalvaged) 
-                        : lastMachineGrossProduction - lastMachineScrap;
+                    const lastMachineNetProduction = lastDept ? (isLastDeptOptical ? lastMachineGrossProduction - (lastMachineScrap - lastMachineSalvaged - lastMachineTertiarySalvaged) : lastMachineGrossProduction - lastMachineScrap) : 0;
 
                     const totalGrossScrap = Object.values(order.scrapByDepartment || {}).reduce((sum, current) => sum + current, 0);
                     const totalSalvaged = Object.values(order.salvagedByDepartment || {}).reduce((sum, current) => sum + current, 0);
@@ -852,7 +850,7 @@ export default function WorkOrdersPage() {
                                     <div className="p-4 space-y-4">
                                         <div className="grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-2 text-sm">
                                             <div><span className="font-semibold text-muted-foreground">Sipariş No:</span> {order.siparisNumarasi || '—'}</div>
-                                            <div><span className="font-semibold text-muted-foreground">Toplam Üretim Hedefi:</span> {order.target?.toLocaleString() || '—'}</div>
+                                            <div><span className="font-semibold text-muted-foreground">Toplam Sipariş Adedi:</span> {order.toplamSiparisAdedi?.toLocaleString() || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Başlama Tarihi:</span> {order.uretimBaslamaTarihi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Bitiş Tarihi:</span> {order.uretimBitisTarihi || '—'}</div>
                                             <div><span className="font-semibold text-muted-foreground">Termin Tarihi:</span> {order.terminTarihi || '—'}</div>
@@ -935,12 +933,9 @@ export default function WorkOrdersPage() {
                                                         timePressurePercentage = 0; // Completed
                                                     }
 
-                                                    let netProductionDisplay;
-                                                    if(isOptical) {
-                                                        netProductionDisplay = deptProduced - (deptScrap - deptSalvaged - deptTertiarySalvaged);
-                                                    } else {
-                                                        netProductionDisplay = deptProduced - deptScrap;
-                                                    }
+                                                    const netProductionDisplay = isOptical
+                                                        ? deptProduced - (deptScrap - deptSalvaged - deptTertiarySalvaged)
+                                                        : deptProduced - deptScrap;
 
 
                                                     return (
@@ -1048,12 +1043,12 @@ export default function WorkOrdersPage() {
                                                     <span className="text-xs text-muted-foreground">{firstDept?.name || 'N/A'}</span>
                                                 </div>
                                                 <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
-                                                    <span className="text-xs text-muted-foreground">Son Makina Net Üretimi</span>
+                                                    <span className="text-xs text-muted-foreground">Son Makina Üretimi</span>
                                                     <span className="font-bold text-lg text-green-600">{lastMachineNetProduction.toLocaleString()}</span>
                                                     <span className="text-xs text-muted-foreground">{lastDept?.name || 'N/A'}</span>
                                                 </div>
                                                 <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
-                                                    <span className="text-xs text-muted-foreground">Toplam Net Hurda</span>
+                                                    <span className="text-xs text-muted-foreground">Toplam Bildirilen Hurda</span>
                                                     <span className="font-bold text-lg text-red-600">{finalNetScrap.toLocaleString()}</span>
                                                 </div>
                                                 <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
@@ -1464,6 +1459,7 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
     
 
     
+
 
 
 
