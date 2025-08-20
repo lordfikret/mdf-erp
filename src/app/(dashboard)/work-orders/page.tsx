@@ -197,18 +197,23 @@ const PrintableWorkOrder = ({ order, departments }: { order: WorkOrder, departme
     const lastDept = deptsInHat.length > 0 ? deptsInHat[deptsInHat.length - 1] : null;
 
     const firstMachineProduction = firstDept ? (order.producedByDepartment?.[firstDept.name] || 0) : 0;
-
-    const lastMachineProduction = lastDept ? (
-        (order.producedByDepartment?.[lastDept.name] || 0)
-    ) : 0;
     
+    const lastMachineGrossProduction = lastDept ? (order.producedByDepartment?.[lastDept.name] || 0) : 0;
+    const lastMachineScrap = lastDept ? (order.scrapByDepartment?.[lastDept.name] || 0) : 0;
+    const lastMachineSalvaged = lastDept ? (order.salvagedByDepartment?.[lastDept.name] || 0) : 0;
+    const lastMachineTertiarySalvaged = lastDept ? (order.tertiarySalvagedByDepartment?.[lastDept.name] || 0) : 0;
+    const isLastDeptOptical = lastDept?.name.toLowerCase().includes('optik');
+    const lastMachineNetProduction = isLastDeptOptical 
+        ? lastMachineGrossProduction - (lastMachineScrap - lastMachineSalvaged - lastMachineTertiarySalvaged) 
+        : lastMachineGrossProduction - lastMachineScrap;
+
     const totalGrossScrap = Object.values(order.scrapByDepartment || {}).reduce((sum, current) => sum + current, 0);
     const totalSalvaged = Object.values(order.salvagedByDepartment || {}).reduce((sum, current) => sum + current, 0);
     const totalTertiarySalvaged = Object.values(order.tertiarySalvagedByDepartment || {}).reduce((sum, current) => sum + current, 0);
     const finalNetScrap = totalGrossScrap - totalSalvaged - totalTertiarySalvaged;
     
     const scrapPercentage = firstMachineProduction > 0 ? (finalNetScrap / firstMachineProduction) * 100 : 0;
-    const totalLoss = firstMachineProduction - lastMachineProduction;
+    const totalLoss = firstMachineProduction - lastMachineNetProduction;
 
     return (
         <div className="printable-form-container bg-white text-black p-4">
@@ -308,7 +313,7 @@ const PrintableWorkOrder = ({ order, departments }: { order: WorkOrder, departme
                 <h4 className="font-semibold text-base mb-2 text-center">Üretim Sonucu Özeti</h4>
                 <div className="grid grid-cols-5 gap-2 text-center text-xs">
                     <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">İlk Makine</p><p className="font-bold text-lg">{firstMachineProduction.toLocaleString()}</p></div>
-                    <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Son Makina Üretimi</p><p className="font-bold text-lg text-green-700">{lastMachineProduction.toLocaleString()}</p></div>
+                    <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Son Makina Üretimi</p><p className="font-bold text-lg text-green-700">{lastMachineNetProduction.toLocaleString()}</p></div>
                     <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Net Hurda</p><p className="font-bold text-lg text-red-700">{finalNetScrap.toLocaleString()}</p></div>
                     <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Hurda %</p><p className="font-bold text-lg text-red-700">%{scrapPercentage.toFixed(2).replace('.', ',')}</p></div>
                     <div className={cn("p-2 rounded-md", totalLoss < 0 ? "bg-red-100" : "bg-amber-100")}><p className={cn("font-semibold", totalLoss < 0 ? "text-red-600" : "text-amber-600")}>Toplam Kayıp</p><p className={cn("font-bold text-lg", totalLoss < 0 ? "text-red-700" : "text-amber-700")}>{totalLoss.toLocaleString()}</p></div>
@@ -737,24 +742,32 @@ export default function WorkOrdersPage() {
                     const lastDept = deptsInHat.length > 0 ? deptsInHat[deptsInHat.length - 1] : null;
                     
                     const firstMachineProduction = firstDept ? (order.producedByDepartment?.[firstDept.name] || 0) : 0;
-                    const lastMachineProduction = lastDept ? (order.producedByDepartment?.[lastDept.name] || 0) : 0;
                     
+                    const lastMachineGrossProduction = lastDept ? (order.producedByDepartment?.[lastDept.name] || 0) : 0;
+                    const lastMachineScrap = lastDept ? (order.scrapByDepartment?.[lastDept.name] || 0) : 0;
+                    const lastMachineSalvaged = lastDept ? (order.salvagedByDepartment?.[lastDept.name] || 0) : 0;
+                    const lastMachineTertiarySalvaged = lastDept ? (order.tertiarySalvagedByDepartment?.[lastDept.name] || 0) : 0;
+                    const isLastDeptOptical = lastDept?.name.toLowerCase().includes('optik');
+                    const lastMachineNetProduction = isLastDeptOptical 
+                        ? lastMachineGrossProduction - (lastMachineScrap - lastMachineSalvaged - lastMachineTertiarySalvaged) 
+                        : lastMachineGrossProduction - lastMachineScrap;
+
                     const totalGrossScrap = Object.values(order.scrapByDepartment || {}).reduce((sum, current) => sum + current, 0);
                     const totalSalvaged = Object.values(order.salvagedByDepartment || {}).reduce((sum, current) => sum + current, 0);
                     const totalTertiarySalvaged = Object.values(order.tertiarySalvagedByDepartment || {}).reduce((sum, current) => sum + current, 0);
                     const finalNetScrap = totalGrossScrap - totalSalvaged - totalTertiarySalvaged;
                     
                     const scrapPercentage = firstMachineProduction > 0 ? (finalNetScrap / firstMachineProduction) * 100 : 0;
-                    const totalLoss = firstMachineProduction - lastMachineProduction;
+                    const totalLoss = firstMachineProduction - lastMachineNetProduction;
                     const totalLossPercentage = firstMachineProduction > 0 ? (totalLoss / firstMachineProduction) * 100 : 0;
-                    const productionEfficiency = firstMachineProduction > 0 ? (lastMachineProduction / firstMachineProduction) * 100 : 0;
+                    const productionEfficiency = firstMachineProduction > 0 ? (lastMachineNetProduction / firstMachineProduction) * 100 : 0;
 
                     const summaryTooltipContent = (
                         <div className="text-xs space-y-1">
                             <p><b>İlk Makine Üretimi:</b> {firstDept?.name ? `(${firstDept.name})` : ''}</p>
-                            <p><b>Son Makina Üretimi:</b> {lastDept?.name ? `(${lastDept.name})` : ''}</p>
+                            <p><b>Son Makina Net Üretimi:</b> {lastDept?.name ? `(${lastDept.name})` : ''}</p>
                             <p><b>Net Hurda:</b> Tüm Hurda Rolleri Toplamı</p>
-                            <p><b>Toplam Kayıp:</b> İlk Makine Üretimi - Son Makina Üretimi</p>
+                            <p><b>Toplam Kayıp:</b> İlk Makine Üretimi - Son Makina Net Üretimi</p>
                         </div>
                     );
 
@@ -1035,8 +1048,8 @@ export default function WorkOrdersPage() {
                                                     <span className="text-xs text-muted-foreground">{firstDept?.name || 'N/A'}</span>
                                                 </div>
                                                 <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
-                                                    <span className="text-xs text-muted-foreground">Son Makina Üretimi</span>
-                                                    <span className="font-bold text-lg text-green-600">{lastMachineProduction.toLocaleString()}</span>
+                                                    <span className="text-xs text-muted-foreground">Son Makina Net Üretimi</span>
+                                                    <span className="font-bold text-lg text-green-600">{lastMachineNetProduction.toLocaleString()}</span>
                                                     <span className="text-xs text-muted-foreground">{lastDept?.name || 'N/A'}</span>
                                                 </div>
                                                 <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
@@ -1451,6 +1464,7 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
     
 
     
+
 
 
 
