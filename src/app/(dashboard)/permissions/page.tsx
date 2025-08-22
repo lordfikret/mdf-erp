@@ -437,7 +437,7 @@ export default function PermissionsPage() {
                             <TableRow>
                                 <TableHead className="w-1/4 font-semibold sticky left-0 bg-background z-40">Yetki</TableHead>
                                 {sortedRoles.map(role => (
-                                    <TableHead key={role.id} className="text-center font-semibold">{role.id}</TableHead>
+                                    <TableHead key={role.id} className="text-center font-semibold sticky top-0 bg-background">{role.id}</TableHead>
                                 ))}
                             </TableRow>
                         </TableHeader>
