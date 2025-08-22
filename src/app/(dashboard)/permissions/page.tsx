@@ -1,4 +1,5 @@
 
+
 "use client"
 
 import * as React from "react"
@@ -432,9 +433,9 @@ export default function PermissionsPage() {
                 </CardHeader>
                 <CardContent className="overflow-auto max-h-[calc(100vh-25rem)]">
                     <Table className="border">
-                        <TableHeader className="sticky top-0 bg-background z-10">
+                        <TableHeader className="sticky top-0 bg-background z-30">
                             <TableRow>
-                                <TableHead className="w-1/4 font-semibold sticky left-0 bg-background z-20">Yetki</TableHead>
+                                <TableHead className="w-1/4 font-semibold sticky left-0 bg-background z-40">Yetki</TableHead>
                                 {sortedRoles.map(role => (
                                     <TableHead key={role.id} className="text-center font-semibold">{role.id}</TableHead>
                                 ))}
