@@ -164,19 +164,18 @@ export default function PermissionsPage() {
     setIsSaving(true);
     try {
       const changedRoles = sortedRoles.filter(role => !_.isEqual(initialPermissions[role.id], modifiedPermissions[role.id]));
-
+      
       for (const role of changedRoles) {
-        if (role.id !== 'Admin') {
+        if (role.id !== 'Admin') { // Admin role is sacred
           await updateRolePermissions(role.id, modifiedPermissions[role.id]);
         }
       }
 
-      // After saving, sync the initial state with the new state
       setInitialPermissions(_.cloneDeep(modifiedPermissions));
 
       toast({
         title: "Başarılı",
-        description: `Rol yetkileri güncellendi.`
+        description: "Rol yetkileri güncellendi."
       });
     } catch (error) {
        toast({
@@ -431,11 +430,11 @@ export default function PermissionsPage() {
                         Her rol için uygulama içi yetkileri toplu olarak düzenleyin.
                     </CardDescription>
                 </CardHeader>
-                <CardContent>
+                <CardContent className="overflow-auto max-h-[calc(100vh-25rem)]">
                     <Table className="border">
-                        <TableHeader>
+                        <TableHeader className="sticky top-0 bg-background z-10">
                             <TableRow>
-                                <TableHead className="w-1/4 font-semibold">Yetki</TableHead>
+                                <TableHead className="w-1/4 font-semibold sticky left-0 bg-background z-20">Yetki</TableHead>
                                 {sortedRoles.map(role => (
                                     <TableHead key={role.id} className="text-center font-semibold">{role.id}</TableHead>
                                 ))}
@@ -445,13 +444,13 @@ export default function PermissionsPage() {
                            {Object.entries(permissionGroups).map(([groupKey, group]) => (
                                 <React.Fragment key={groupKey}>
                                     <TableRow className="bg-muted/50 hover:bg-muted/50">
-                                        <TableCell colSpan={sortedRoles.length + 1} className="font-semibold text-primary">
+                                        <TableCell colSpan={sortedRoles.length + 1} className="font-semibold text-primary sticky left-0 bg-muted/50 z-20">
                                             {group.label}
                                         </TableCell>
                                     </TableRow>
                                     {group.permissions.map(permission => (
                                         <TableRow key={permission.id}>
-                                            <TableCell className="pl-8">{permission.label}</TableCell>
+                                            <TableCell className="pl-8 sticky left-0 bg-background z-20">{permission.label}</TableCell>
                                             {sortedRoles.map(role => (
                                                 <TableCell key={`${role.id}-${permission.id}`} className="text-center">
                                                     <Checkbox
