@@ -255,7 +255,7 @@ export default function KimyasalDepoPage() {
   
   const canAdd = hasPermission('add_chemical_warehouse');
   const canRemove = hasPermission('remove_chemical_warehouse');
-  const canManageFully = hasPermission('manage_users'); // Or a more specific permission if created
+  const canManageFully = hasPermission('manage_users');
 
   React.useEffect(() => {
     fetchChemicalLogs();
