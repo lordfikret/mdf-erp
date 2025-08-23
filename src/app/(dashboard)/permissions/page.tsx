@@ -101,7 +101,11 @@ export default function PermissionsPage() {
 
   const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))].sort(), [machines]);
   
-  const canManageUsers = hasPermission('manage_users');
+  const canViewUsers = hasPermission('view_users');
+  const canAddUser = hasPermission('add_user');
+  const canEditUser = hasPermission('edit_user');
+  const canDeleteUser = hasPermission('delete_user');
+  const canAssignMachines = hasPermission('assign_machine_auth');
   const canManageRoles = hasPermission('manage_roles');
 
   // Auth Dialog State
@@ -326,8 +330,8 @@ export default function PermissionsPage() {
 
         <Tabs defaultValue="users">
           <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="users">Kullanıcılar</TabsTrigger>
-            <TabsTrigger value="roles">Roller ve Yetkiler</TabsTrigger>
+            <TabsTrigger value="users" disabled={!canViewUsers}>Kullanıcılar</TabsTrigger>
+            <TabsTrigger value="roles" disabled={!canManageRoles}>Roller ve Yetkiler</TabsTrigger>
           </TabsList>
           <TabsContent value="users">
             <Card>
@@ -345,7 +349,7 @@ export default function PermissionsPage() {
                           <TableHead>Rol</TableHead>
                           <TableHead>Yetkili Makineler</TableHead>
                           <TableHead>Son Giriş</TableHead>
-                          {canManageUsers && <TableHead className="text-right">Eylemler</TableHead>}
+                          <TableHead className="text-right">Eylemler</TableHead>
                           </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -389,7 +393,7 @@ export default function PermissionsPage() {
                               </TableCell>
                               <TableCell>{user.lastLogin}</TableCell>
                                 <TableCell className="text-right">
-                                {canManageUsers && currentUser.id !== user.id && (
+                                {currentUser.id !== user.id && (
                                     <DropdownMenu modal={false}>
                                     <DropdownMenuTrigger asChild>
                                         <Button variant="ghost" size="icon">
@@ -398,17 +402,25 @@ export default function PermissionsPage() {
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent align="end">
                                         <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
-                                        <DropdownMenuItem onSelect={() => handleOpenEditDialog(user)}>
-                                            Düzenle
-                                        </DropdownMenuItem>
-                                        <DropdownMenuItem onSelect={() => handleOpenAuthDialog(user)}>
-                                            Makine Yetkisi Ver
-                                        </DropdownMenuItem>
-                                        <DropdownMenuSeparator />
-                                        <DropdownMenuItem className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground" onSelect={() => handleDeleteClick(user)}>
-                                          <Trash2 className="mr-2 h-4 w-4" />
-                                          Sil
-                                        </DropdownMenuItem>
+                                        {canEditUser && (
+                                            <DropdownMenuItem onSelect={() => handleOpenEditDialog(user)}>
+                                                Düzenle
+                                            </DropdownMenuItem>
+                                        )}
+                                        {canAssignMachines && (
+                                            <DropdownMenuItem onSelect={() => handleOpenAuthDialog(user)}>
+                                                Makine Yetkisi Ver
+                                            </DropdownMenuItem>
+                                        )}
+                                        {canDeleteUser && (
+                                            <>
+                                                <DropdownMenuSeparator />
+                                                <DropdownMenuItem className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground" onSelect={() => handleDeleteClick(user)}>
+                                                  <Trash2 className="mr-2 h-4 w-4" />
+                                                  Sil
+                                                </DropdownMenuItem>
+                                            </>
+                                        )}
                                     </DropdownMenuContent>
                                     </DropdownMenu>
                                 )}
@@ -419,7 +431,7 @@ export default function PermissionsPage() {
                   </Table>
               </CardContent>
               <CardFooter>
-                  {canManageUsers && <Button onClick={() => setNewUserDialogOpen(true)}>Yeni Kullanıcı Ekle</Button>}
+                  {canAddUser && <Button onClick={() => setNewUserDialogOpen(true)}>Yeni Kullanıcı Ekle</Button>}
               </CardFooter>
             </Card>
           </TabsContent>

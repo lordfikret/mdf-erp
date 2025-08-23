@@ -1,4 +1,5 @@
 
+
 import { db } from './config';
 import { collection, getDocs, addDoc, updateDoc, deleteDoc, doc, query, where, writeBatch, setDoc, getDoc } from 'firebase/firestore';
 import type { User, Malfunction, ProductionEntry, WorkOrder, Role, PartMapping } from '@/lib/data';
@@ -101,8 +102,12 @@ export async function setupInitialDataIfNeeded() {
     
     const managementPermissions = {
       ...basePermissions,
-      manage_hierarchy: true,
-      manage_machines: true,
+      manage_categories: true,
+      manage_hats: true,
+      manage_departments: true,
+      add_machine: true,
+      edit_machine: true,
+      delete_machine: true,
       manage_work_orders: true,
       manage_production_entries: true,
       manage_mold_logs: true,
@@ -124,15 +129,15 @@ export async function setupInitialDataIfNeeded() {
       },
       { 
         id: 'CEO', 
-        permissions: { ...managementPermissions, view_permissions: true, manage_users: true, manage_roles: true }
+        permissions: { ...managementPermissions, view_users: true, add_user: true, edit_user: true, delete_user: true, assign_machine_auth: true, manage_roles: true }
       },
       { 
         id: 'ÜRETİM DİREKTÖRÜ', 
-        permissions: { ...managementPermissions, view_permissions: true, manage_users: true, manage_roles: true }
+        permissions: { ...managementPermissions, view_users: true, add_user: true, edit_user: true, delete_user: true, assign_machine_auth: true, manage_roles: true }
       },
       { 
         id: 'Yönetici', 
-        permissions: { ...managementPermissions, view_permissions: true, manage_users: true }
+        permissions: { ...managementPermissions, view_users: true, add_user: true, edit_user: true, assign_machine_auth: true }
       },
       { 
         id: 'Mühendis', 

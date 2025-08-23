@@ -1,4 +1,5 @@
 
+
 export type Permission =
   // Dashboard
   | 'view_dashboard'
@@ -6,14 +7,16 @@ export type Permission =
   // Machines & Hierarchy
   | 'view_factory_view'
   | 'view_machines'
-  | 'manage_hierarchy' // Add/edit/delete categories, hats, departments
-  | 'manage_machines' // Add/edit/delete machines
+  | 'manage_categories'
+  | 'manage_hats'
+  | 'manage_departments'
+  | 'add_machine'
+  | 'edit_machine'
+  | 'delete_machine'
   // Work Orders
   | 'view_work_orders'
   | 'manage_work_orders' // Create, close, reopen
   // Production Entry
-  | 'enter_work_order_production' // From the work order page (not used currently)
-  | 'view_production_entries' // See past entries (not used currently)
   | 'enter_direct_production' // From the uretim-girisi page
   | 'manage_production_entries' // Edit/delete production entries
   // Mold/Punch Tracking
@@ -47,8 +50,11 @@ export type Permission =
   | 'view_announcements'
   | 'manage_announcements'
   // Admin
-  | 'view_permissions'
-  | 'manage_users'
+  | 'view_users'
+  | 'add_user'
+  | 'edit_user'
+  | 'delete_user'
+  | 'assign_machine_auth'
   | 'manage_roles'
   // Settings
   | 'view_settings';
@@ -63,8 +69,12 @@ export const allPermissions: PermissionInfo[] = [
   { id: 'view_operator_screen', label: 'Operatör Ekranını Görüntüle' },
   { id: 'view_factory_view', label: 'Fabrika Görünümünü Görüntüle' },
   { id: 'view_machines', label: 'Makineleri Görüntüle' },
-  { id: 'manage_hierarchy', label: 'Hiyerarşiyi (Kategori/Hat/Bölüm) Yönet' },
-  { id: 'manage_machines', label: 'Makineleri Yönet (Ekle/Sil/Düzenle)' },
+  { id: 'manage_categories', label: 'Kategorileri Yönet (Ekle/Sil/Düzenle)'},
+  { id: 'manage_hats', label: 'Hatları Yönet (Ekle/Sil/Düzenle)'},
+  { id: 'manage_departments', label: 'Bölümleri Yönet (Ekle/Sil/Düzenle)'},
+  { id: 'add_machine', label: 'Yeni Makine Ekle' },
+  { id: 'edit_machine', label: 'Makine Düzenle' },
+  { id: 'delete_machine', label: 'Makine Sil' },
   { id: 'view_work_orders', label: 'İş Emirlerini Görüntüle' },
   { id: 'manage_work_orders', label: 'İş Emirlerini Yönet (Oluştur/Kapat)' },
   { id: 'enter_direct_production', label: 'Doğrudan Üretim Girişi Yap' },
@@ -90,8 +100,11 @@ export const allPermissions: PermissionInfo[] = [
   { id: 'export_reports', label: 'Raporları Dışa Aktar' },
   { id: 'view_announcements', label: 'Duyuruları Görüntüle' },
   { id: 'manage_announcements', label: 'Duyuruları Yönet' },
-  { id: 'view_permissions', label: 'Yetki Yönetimini Görüntüle' },
-  { id: 'manage_users', label: 'Kullanıcıları Yönet' },
+  { id: 'view_users', label: 'Kullanıcıları Görüntüle' },
+  { id: 'add_user', label: 'Yeni Kullanıcı Ekle' },
+  { id: 'edit_user', label: 'Kullanıcı Düzenle' },
+  { id: 'delete_user', label: 'Kullanıcı Sil' },
+  { id: 'assign_machine_auth', label: 'Kullanıcıya Makine Yetkisi Ata' },
   { id: 'manage_roles', label: 'Rolleri ve Yetkilerini Yönet' },
   { id: 'view_settings', label: 'Kişisel Ayarları Görüntüle' },
 ];
@@ -110,8 +123,12 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         permissions: [
             { id: 'view_factory_view', label: 'Fabrika Görünümü' },
             { id: 'view_machines', label: 'Makineleri Görüntüle' },
-            { id: 'manage_hierarchy', label: 'Hiyerarşiyi Yönet' },
-            { id: 'manage_machines', label: 'Makineleri Yönet' },
+            { id: 'manage_categories', label: 'Kategorileri Yönet'},
+            { id: 'manage_hats', label: 'Hatları Yönet'},
+            { id: 'manage_departments', label: 'Bölümleri Yönet'},
+            { id: 'add_machine', label: 'Yeni Makine Ekle' },
+            { id: 'edit_machine', label: 'Makine Düzenle' },
+            { id: 'delete_machine', label: 'Makine Sil' },
         ]
     },
     production: {
@@ -120,7 +137,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'view_work_orders', label: 'İş Emirlerini Görüntüle' },
             { id: 'manage_work_orders', label: 'İş Emirlerini Yönet' },
             { id: 'enter_direct_production', label: 'Doğrudan Üretim Girişi' },
-            { id: 'manage_production_entries', label: 'Üretim Girişlerini Yönet (Düzenle/Sil)' },
+            { id: 'manage_production_entries', label: 'Üretim Girişlerini Yönet' },
             { id: 'view_mold_logs', label: 'Kalıp/Zımba Kayıtlarını Görüntüle' },
             { id: 'manage_mold_logs', label: 'Kalıp/Zımba Kayıtlarını Yönet' },
         ]
@@ -172,8 +189,11 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
     admin: {
         label: "Yönetimsel",
         permissions: [
-            { id: 'view_permissions', label: 'Yetki Yönetimini Görüntüle' },
-            { id: 'manage_users', label: 'Kullanıcıları Yönet' },
+            { id: 'view_users', label: 'Kullanıcıları Görüntüle' },
+            { id: 'add_user', label: 'Yeni Kullanıcı Ekle' },
+            { id: 'edit_user', label: 'Kullanıcı Düzenle' },
+            { id: 'delete_user', label: 'Kullanıcı Sil' },
+            { id: 'assign_machine_auth', label: 'Kullanıcıya Makine Yetkisi Ata' },
             { id: 'manage_roles', label: 'Rolleri ve Yetkilerini Yönet' },
         ]
     }
