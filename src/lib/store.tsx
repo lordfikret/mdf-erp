@@ -2514,7 +2514,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // Chemical Logs
   const addChemicalLog = React.useCallback(async (data: Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>) => {
     const currentUser = state.currentUser;
-    if (!currentUser || !hasPermission('manage_shipments')) return;
+    if (!currentUser) return;
+
+    // Check permission based on action type
+    const requiredPermission = data.type === 'giriş' ? 'add_chemical_warehouse' : 'remove_chemical_warehouse';
+    if (!hasPermission(requiredPermission)) return;
+
     const newLogData = {
         ...data,
         userName: currentUser.name,
@@ -2657,3 +2662,5 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
+    
