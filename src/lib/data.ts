@@ -94,6 +94,7 @@ export type WorkOrder = {
     scrapByDepartment?: Record<string, number>;
     salvagedByDepartment?: Record<string, number>;
     tertiarySalvagedByDepartment?: Record<string, number>;
+    activeDepartments?: string[];
     // New fields
     siparisNumarasi?: string;
     uretimBaslamaTarihi?: string;

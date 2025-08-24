@@ -61,6 +61,8 @@ import { type WorkOrderAnalysisInput, type WorkOrderAnalysisOutput } from "@/ai/
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { renderToStaticMarkup } from 'react-dom/server';
 import { type DateRange } from "react-day-picker"
+import { Checkbox } from "@/components/ui/checkbox"
+import { ScrollArea } from "@/components/ui/scroll-area"
 
 
 const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefinitions'][0], value: string, onChange: (value: string) => void }) => {
@@ -104,9 +106,9 @@ const generateEstimationTooltip = (order: WorkOrder, machines: Machine[], depart
         return "Hesaplama için veri bulunamadı.";
     }
 
-    const deptsInHat = departments
-        .filter(d => d.hat === order.hat)
-        .sort((a, b) => a.sortOrder - b.sortOrder);
+    const deptsInHat = (order.activeDepartments || departments.filter(d => d.hat === order.hat).map(d => d.name))
+        .map(deptName => departments.find(d => d.name === deptName))
+        .filter(Boolean) as Department[];
 
     const dailyWorkHours = 16;
     const workingDays = "Pazartesi - Cumartesi";
@@ -178,9 +180,9 @@ const generateEstimationTooltip = (order: WorkOrder, machines: Machine[], depart
 const PrintableWorkOrder = ({ order, departments }: { order: WorkOrder, departments: Department[] }) => {
     if (!order) return null;
 
-    const deptsInHat = departments
-        .filter(d => d.hat === order.hat)
-        .sort((a,b) => a.sortOrder - b.sortOrder);
+    const deptsInHat = (order.activeDepartments || departments.filter(d => d.hat === order.hat).map(d => d.name))
+        .map(deptName => departments.find(d => d.name === deptName))
+        .filter(Boolean) as Department[];
     
     const formatDate = (dateString: string | undefined | null) => {
         if (!dateString) return '—';
@@ -459,9 +461,9 @@ export default function WorkOrdersPage() {
 
     const machinesForSelectedOrderHat = React.useMemo(() => {
         if (!selectedOrder) return [];
-        const deptsInHat = departments.filter(d => d.hat === selectedOrder.hat).map(d => d.name);
+        const activeDepts = selectedOrder.activeDepartments || departments.filter(d => d.hat === selectedOrder.hat).map(d => d.name);
         return machines
-            .filter(m => deptsInHat.includes(m.department))
+            .filter(m => activeDepts.includes(m.department))
             .sort((a, b) => a.name.localeCompare(b.name));
     }, [selectedOrder, machines, departments]);
     
@@ -603,7 +605,7 @@ export default function WorkOrdersPage() {
         }
 
         let maxHours = 0;
-        const depts = Object.keys(workOrder.departmentHourlyCapacities);
+        const depts = (workOrder.activeDepartments || Object.keys(workOrder.departmentHourlyCapacities));
 
         if (depts.length === 0) {
             return 0;
@@ -739,9 +741,10 @@ export default function WorkOrdersPage() {
                 </TableRow>
               </TableHeader>
                 {workOrders.map((order) => {
-                    const deptsInHat = departments
-                        .filter(d => d.hat === order.hat)
-                        .sort((a,b) => a.sortOrder - b.sortOrder);
+                    const deptsInHat = (order.activeDepartments || departments.filter(d => d.hat === order.hat).map(d => d.name))
+                        .map(deptName => departments.find(d => d.name === deptName))
+                        .filter(Boolean) as Department[];
+
                     const isOpen = openWorkOrderId === order.id;
 
                     const firstDept = deptsInHat.length > 0 ? deptsInHat[0] : null;
@@ -1101,6 +1104,7 @@ export default function WorkOrdersPage() {
             key={editingOrder?.id || 'new'}
             editingOrder={editingOrder}
             hats={hats}
+            departments={departments}
             onAddWorkOrder={handleAddWorkOrder}
             onUpdateWorkOrder={handleUpdateWorkOrder}
         />
@@ -1244,11 +1248,12 @@ export default function WorkOrdersPage() {
 type WorkOrderDialogContentProps = {
     editingOrder: WorkOrder | null;
     hats: Hat[];
+    departments: Department[];
     onAddWorkOrder: (data: Partial<WorkOrder>) => void;
     onUpdateWorkOrder: (data: Partial<WorkOrder>) => void;
 };
 
-function WorkOrderDialogContent({ editingOrder, hats, onUpdateWorkOrder, onAddWorkOrder }: WorkOrderDialogContentProps) {
+function WorkOrderDialogContent({ editingOrder, hats, departments, onUpdateWorkOrder, onAddWorkOrder }: WorkOrderDialogContentProps) {
     const onSave = editingOrder ? onUpdateWorkOrder : onAddWorkOrder;
 
     return (
@@ -1263,6 +1268,7 @@ function WorkOrderDialogContent({ editingOrder, hats, onUpdateWorkOrder, onAddWo
                 key={editingOrder?.id || 'new'}
                 initialData={editingOrder}
                 hats={hats}
+                departments={departments}
                 onSave={onSave}
             />
         </DialogContent>
@@ -1272,10 +1278,11 @@ function WorkOrderDialogContent({ editingOrder, hats, onUpdateWorkOrder, onAddWo
 type WorkOrderFormProps = {
     initialData: WorkOrder | null;
     hats: Hat[];
+    departments: Department[];
     onSave: (data: Partial<WorkOrder>) => void;
 }
 
-function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
+function WorkOrderForm({ initialData, hats, departments, onSave }: WorkOrderFormProps) {
     const { toast } = useToast();
     const isEditing = !!initialData;
     
@@ -1296,7 +1303,6 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
         initialData?.terminTarihi ? parseTurkishDate(initialData.terminTarihi) : undefined
     );
     
-    // New fields
     const [urun, setUrun] = React.useState(initialData?.urun || "");
     const [grain, setGrain] = React.useState(initialData?.grain || "");
     const [ceketMalzeme, setCeketMalzeme] = React.useState(initialData?.ceketMalzeme || "");
@@ -1307,6 +1313,30 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
     const [hiz, setHiz] = React.useState(initialData?.hiz || "");
     const [kapsulCakmaDerinligi, setKapsulCakmaDerinligi] = React.useState(initialData?.kapsulCakmaDerinligi || "");
 
+    const [availableDepartments, setAvailableDepartments] = React.useState<Department[]>([]);
+    const [activeDepartments, setActiveDepartments] = React.useState<string[]>(initialData?.activeDepartments || []);
+
+     React.useEffect(() => {
+        if (hat) {
+            const depts = departments.filter(d => d.hat === hat).sort((a,b) => a.sortOrder - b.sortOrder);
+            setAvailableDepartments(depts);
+            // If creating a new order, default to all departments active. If editing, use existing data.
+            if (!isEditing) {
+                setActiveDepartments(depts.map(d => d.name));
+            } else {
+                 setActiveDepartments(initialData?.activeDepartments || depts.map(d => d.name));
+            }
+        } else {
+            setAvailableDepartments([]);
+            setActiveDepartments([]);
+        }
+    }, [hat, departments, isEditing, initialData]);
+
+    const handleDepartmentToggle = (deptName: string, checked: boolean) => {
+        setActiveDepartments(prev => 
+            checked ? [...prev, deptName] : prev.filter(name => name !== deptName)
+        );
+    };
 
     const handleSubmit = () => {
         if (!id_custom || !hat || !target) {
@@ -1319,13 +1349,13 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
             hat,
             target: parseInt(target, 10),
             description,
+            activeDepartments,
             siparisNumarasi: siparisNumarasi || undefined,
             toplamSiparisAdedi: toplamSiparisAdedi ? parseInt(toplamSiparisAdedi, 10) : undefined,
             markalama: markalama || undefined,
             uretimBaslamaTarihi: uretimBaslamaTarihi ? format(uretimBaslamaTarihi, 'd MMM yyyy', { locale: tr }) : undefined,
             uretimBitisTarihi: uretimBitisTarihi ? format(uretimBitisTarihi, 'd MMMM yyyy', { locale: tr }) : undefined,
             terminTarihi: terminTarihi ? format(terminTarihi, 'd MMMM yyyy', { locale: tr }) : undefined,
-            // New fields data
             urun: urun || undefined,
             grain: grain || undefined,
             ceketMalzeme: ceketMalzeme || undefined,
@@ -1448,6 +1478,34 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
                         <Input id="kapsul-cakma-derinligi" value={kapsulCakmaDerinligi} onChange={e => setKapsulCakmaDerinligi(e.target.value)} placeholder="Kapsül Çakma Derinliği" />
                     </div>
                 </div>
+
+                {availableDepartments.length > 0 && (
+                    <div className="space-y-2">
+                        <Label>Aktif Bölümler</Label>
+                        <Card className="p-4">
+                            <ScrollArea className="h-32">
+                                <div className="space-y-2">
+                                    {availableDepartments.map(dept => (
+                                        <div key={dept.id} className="flex items-center space-x-2">
+                                            <Checkbox
+                                                id={`dept-${dept.id}`}
+                                                checked={activeDepartments.includes(dept.name)}
+                                                onCheckedChange={(checked) => handleDepartmentToggle(dept.name, !!checked)}
+                                            />
+                                            <label
+                                                htmlFor={`dept-${dept.id}`}
+                                                className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+                                            >
+                                                {dept.name}
+                                            </label>
+                                        </div>
+                                    ))}
+                                </div>
+                            </ScrollArea>
+                        </Card>
+                    </div>
+                )}
+                
                 <div className="space-y-2">
                     <Label htmlFor="description">Ek Açıklamalar</Label>
                     <Textarea id="description" value={description} onChange={e => setDescription(e.target.value)} placeholder="İş emri ile ilgili ek notlar veya talimatlar..." />
@@ -1459,22 +1517,4 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
         </>
     );
 }
-
-
-
-    
-
-    
-
-
-
-
-
-
-
-
-
-
-
-
 
