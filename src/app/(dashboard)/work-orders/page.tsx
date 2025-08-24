@@ -313,12 +313,14 @@ const PrintableWorkOrder = ({ order, departments }: { order: WorkOrder, departme
             
             <div className="mt-4 border-t pt-4">
                 <h4 className="font-semibold text-base mb-2 text-center">Üretim Sonucu Özeti</h4>
-                <div className="grid grid-cols-5 gap-2 text-center text-xs">
+                <div className="grid grid-cols-7 gap-2 text-center text-xs">
                     <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">İlk Makine</p><p className="font-bold text-lg">{firstMachineProduction.toLocaleString()}</p></div>
                     <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Son Makina Üretimi</p><p className="font-bold text-lg text-green-700">{lastMachineNetProduction.toLocaleString()}</p></div>
                     <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Toplam Bildirilen Hurda</p><p className="font-bold text-lg text-red-700">{finalNetScrap.toLocaleString()}</p></div>
                     <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Hurda %</p><p className="font-bold text-lg text-red-700">%{scrapPercentage.toFixed(2).replace('.', ',')}</p></div>
                     <div className={cn("p-2 rounded-md", totalLoss < 0 ? "bg-red-100" : "bg-amber-100")}><p className={cn("font-semibold", totalLoss < 0 ? "text-red-600" : "text-amber-600")}>Kayıp Adet</p><p className={cn("font-bold text-lg", totalLoss < 0 ? "text-red-700" : "text-amber-700")}>{totalLoss.toLocaleString()}</p></div>
+                    <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Toplam Kayıp %</p><p className={cn("font-bold text-lg", totalLossPercentage > 0 ? "text-amber-600" : "text-green-600")}>%{totalLossPercentage.toFixed(2).replace('.', ',')}</p></div>
+                    <div className="p-2 bg-gray-100 rounded-md"><p className="font-semibold text-gray-600">Üretim Verimi %</p><p className={cn("font-bold text-lg", productionEfficiency < 90 ? "text-amber-600" : "text-green-600")}>%{productionEfficiency.toFixed(2).replace('.', ',')}</p></div>
                 </div>
             </div>
         </div>
@@ -363,12 +365,14 @@ const PrintDialog = ({
     
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-4xl">
+            <DialogContent className="sm:max-w-3xl">
                  <DialogHeader>
                     <DialogTitle>Form Önizleme</DialogTitle>
                     <DialogDescription>Aşağıdaki form yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
                 </DialogHeader>
-                <div>{children}</div>
+                <div className="max-h-[70vh] overflow-auto border rounded-lg p-2 bg-muted/20">
+                    {children}
+                </div>
                  <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
                     <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" /> Yazdır</Button>
@@ -1054,7 +1058,7 @@ export default function WorkOrdersPage() {
                                                     <span className="font-bold text-lg text-red-600">{finalNetScrap.toLocaleString()}</span>
                                                 </div>
                                                 <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
-                                                    <span className="text-xs text-muted-foreground">Kayıp Yüzdesi</span>
+                                                    <span className="text-xs text-muted-foreground">Hurda Yüzdesi</span>
                                                     <span className="font-bold text-lg text-red-600">%{scrapPercentage.toFixed(2).replace('.', ',')}</span>
                                                 </div>
                                                 <div className="flex flex-col items-center justify-center p-2 rounded-md bg-muted/50 text-center">
@@ -1461,6 +1465,7 @@ function WorkOrderForm({ initialData, hats, onSave }: WorkOrderFormProps) {
     
 
     
+
 
 
 
