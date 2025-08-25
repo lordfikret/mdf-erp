@@ -743,7 +743,8 @@ export default function WorkOrdersPage() {
                 {workOrders.map((order) => {
                     const deptsInHat = (order.activeDepartments || departments.filter(d => d.hat === order.hat).map(d => d.name))
                         .map(deptName => departments.find(d => d.name === deptName))
-                        .filter(Boolean) as Department[];
+                        .filter(Boolean)
+                        .sort((a, b) => a.sortOrder - b.sortOrder) as Department[];
 
                     const isOpen = openWorkOrderId === order.id;
 
@@ -1517,4 +1518,3 @@ function WorkOrderForm({ initialData, hats, departments, onSave }: WorkOrderForm
         </>
     );
 }
-
