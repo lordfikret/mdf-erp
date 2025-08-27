@@ -356,21 +356,20 @@ export default function FactoryViewPage() {
                 <h2 className="text-xl font-bold tracking-tight">{category.name}</h2>
                 <ResponsiblePerson userId={category.responsibleUserId} label="Üretim Direktörü" />
              </div>
-              <div className="space-y-4">
+              <div className="flex gap-4 overflow-x-auto pb-4">
                   {category.hats.map((hat, hatIndex) => (
                     <React.Fragment key={hat.id}>
-                      <Card className={cn("flex-shrink-0 overflow-hidden border", HAT_COLORS[hatIndex % HAT_COLORS.length])}>
+                      <Card className={cn("flex-shrink-0 overflow-hidden border w-[450px]", HAT_COLORS[hatIndex % HAT_COLORS.length])}>
                           <CardHeader className="p-3">
                               <div className="flex justify-between items-center">
                                   <CardTitle className="text-lg font-semibold">{hat.name} Hattı</CardTitle>
                                   <ResponsiblePerson userId={hat.responsibleUserId} label="Hat Sorumlusu" />
                               </div>
                           </CardHeader>
-                          <ScrollArea>
-                            <CardContent className="flex flex-row gap-2 p-2">
+                          <CardContent className="flex flex-col space-y-2 p-2">
                             {hat.departments.map((department) => (
                                 <React.Fragment key={department.id}>
-                                    <div className={cn("p-2 border rounded-lg bg-card min-w-[300px]")}>
+                                    <div className={cn("p-2 border rounded-lg bg-card")}>
                                         <div className="flex justify-between items-center mb-2 border-b pb-1">
                                             <h3 className="text-base font-semibold">{department.name}</h3>
                                             <div className="flex items-center gap-1.5">
@@ -418,9 +417,7 @@ export default function FactoryViewPage() {
                                 <p className="text-sm text-muted-foreground text-center py-4 px-6 col-span-full">Bu hatta bölüm bulunmuyor.</p>
                             )}
                             </CardContent>
-                          </ScrollArea>
                       </Card>
-                      {hatIndex < category.hats.length - 1 && <ForkliftSeparator />}
                     </React.Fragment>
                   ))}
                   {category.hats.length === 0 && (
