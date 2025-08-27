@@ -82,7 +82,9 @@ const isSameDay = (dateString: string | null, otherDate: Date) => {
     }
 };
 
-type PrintType = 'operator' | 'qc' | 'factory' | 'conditional';
+type PrintType = 'operator' | 'qc' | 'kf' | 'kk_conditional' | 'kf_conditional';
+type ApprovalType = 'qc' | 'kf' | 'kk_conditional' | 'kf_conditional';
+
 
 const CheckIcon = () => (
     <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
@@ -98,8 +100,6 @@ const CrossIcon = () => (
 );
 
 const ApprovalBox = ({ title, approverName, timestamp, notes, status }: { title: string, approverName: string | null, timestamp: string | null, notes: string | null, status: 'approved' | 'rejected' | 'conditionally_accepted' | 'conditionally_rejected' }) => {
-    if (!approverName && !notes && status !== 'rejected') return null;
-    
     const isPositive = status === 'approved' || status === 'conditionally_accepted';
     const colorClass = isPositive ? "border-green-600 text-green-700" : "border-red-600 text-red-700";
     const bgColor = isPositive ? "bg-green-50" : "bg-red-50";
@@ -134,83 +134,96 @@ const productOptions = [
   "Örs (5.56mm)",
 ];
 
-const PrintableLabel = ({ shipment }: { shipment: CupShipment }) => {
-    if (!shipment) return null;
+const OperatorLabel = ({ shipment }: { shipment: CupShipment }) => {
+    return (
+        <div className="printable-label bg-white text-black p-4 border rounded-md font-sans text-sm">
+            <div className="flex justify-between border-b pb-1">
+                <span className="font-bold">Ürün Adı:</span>
+                <span className="font-semibold">{shipment.productName}</span>
+            </div>
+            <div className="flex justify-between border-b pb-1">
+                <span className="font-bold">Lot No:</span>
+                <span className="font-semibold">{shipment.lotNumber}</span>
+            </div>
+            {shipment.stripLotNumber && (
+                <div className="flex justify-between border-b pb-1">
+                    <span className="font-bold">Şerit Lot No:</span>
+                    <span className="font-semibold">{shipment.stripLotNumber}</span>
+                </div>
+            )}
+            {shipment.stripThickness && (
+                <div className="flex justify-between border-b pb-1">
+                    <span className="font-bold">Şerit Kalınlığı:</span>
+                    <span className="font-semibold">{shipment.stripThickness}</span>
+                </div>
+            )}
+            <div className="flex justify-between border-b pb-1">
+                <span className="font-bold">Miktar:</span>
+                <span className="font-semibold">{shipment.quantity.toLocaleString('tr-TR')} kg</span>
+            </div>
+            <div className="flex justify-between border-b pb-1">
+                <span className="font-bold">Operatör:</span>
+                <span>{shipment.operatorName}</span>
+            </div>
+            <div className="flex justify-between">
+                <span className="font-bold">Kayıt Tarihi:</span>
+                <span>{new Date(shipment.submissionTimestamp).toLocaleString('tr-TR')}</span>
+            </div>
+        </div>
+    );
+};
+
+const ApprovalLabel = ({ shipment, type }: { shipment: CupShipment; type: ApprovalType }) => {
+    let approvalData = null;
+
+    switch (type) {
+        case 'qc':
+            if (!shipment.qcTechnicianName) return null;
+            approvalData = {
+                title: "Kalite Kontrol",
+                approverName: shipment.qcTechnicianName,
+                timestamp: shipment.qcTimestamp,
+                notes: shipment.qcNotes,
+                status: shipment.isQcApproved ? 'approved' : 'rejected'
+            };
+            break;
+        case 'kk_conditional':
+            if (!shipment.kkConditionalApproverName) return null;
+            approvalData = {
+                title: "KK Şartlı Kabul",
+                approverName: shipment.kkConditionalApproverName,
+                timestamp: shipment.kkConditionalApprovalTimestamp,
+                notes: shipment.kkConditionalApprovalNotes,
+                status: shipment.isKkConditionalApproved ? 'conditionally_accepted' : 'conditionally_rejected'
+            };
+            break;
+        case 'kf':
+            if (!shipment.capsuleFactoryApproverName) return null;
+            approvalData = {
+                title: "Kapsül Fab.",
+                approverName: shipment.capsuleFactoryApproverName,
+                timestamp: shipment.capsuleFactoryApprovalTimestamp,
+                notes: shipment.kfNotes,
+                status: shipment.isKfApproved ? 'approved' : 'rejected'
+            };
+            break;
+        case 'kf_conditional':
+            if (!shipment.kfConditionalApproverName) return null;
+            approvalData = {
+                title: "KF Şartlı Kabul",
+                approverName: shipment.kfConditionalApproverName,
+                timestamp: shipment.kfConditionalApprovalTimestamp,
+                notes: shipment.kfConditionalApprovalNotes,
+                status: shipment.isKfConditionalApproved ? 'conditionally_accepted' : 'conditionally_rejected'
+            };
+            break;
+    }
+
+    if (!approvalData) return <div className="p-4">Bu işlem için yazdırılacak veri yok.</div>;
 
     return (
         <div className="printable-label bg-white text-black p-4 border rounded-md font-sans">
-             <div className="space-y-1 text-sm">
-                <div className="flex justify-between border-b pb-1">
-                    <span className="font-bold">Ürün Adı:</span>
-                    <span className="font-semibold">{shipment.productName}</span>
-                </div>
-                 <div className="flex justify-between border-b pb-1">
-                    <span className="font-bold">Lot No:</span>
-                    <span className="font-semibold">{shipment.lotNumber}</span>
-                </div>
-                {shipment.stripLotNumber && (
-                    <div className="flex justify-between border-b pb-1">
-                        <span className="font-bold">Şerit Lot No:</span>
-                        <span className="font-semibold">{shipment.stripLotNumber}</span>
-                    </div>
-                )}
-                {shipment.stripThickness && (
-                    <div className="flex justify-between border-b pb-1">
-                        <span className="font-bold">Şerit Kalınlığı:</span>
-                        <span className="font-semibold">{shipment.stripThickness}</span>
-                    </div>
-                )}
-                <div className="flex justify-between border-b pb-1">
-                    <span className="font-bold">Miktar:</span>
-                    <span className="font-semibold">{shipment.quantity.toLocaleString('tr-TR')} kg</span>
-                </div>
-                <div className="flex justify-between border-b pb-1">
-                    <span className="font-bold">Operatör:</span>
-                    <span>{shipment.operatorName}</span>
-                </div>
-                <div className="flex justify-between">
-                    <span className="font-bold">Kayıt Tarihi:</span>
-                    <span>{new Date(shipment.submissionTimestamp).toLocaleString('tr-TR')}</span>
-                </div>
-            </div>
-             <div className="space-y-2 mt-2">
-                {shipment.qcTechnicianName && (
-                    <ApprovalBox 
-                        title="Kalite Kontrol" 
-                        approverName={shipment.qcTechnicianName} 
-                        timestamp={shipment.qcTimestamp} 
-                        notes={shipment.qcNotes || null}
-                        status={shipment.isQcApproved ? 'approved' : 'rejected'} 
-                    />
-                )}
-                {shipment.kkConditionalApproverName && (
-                    <ApprovalBox 
-                        title="KK Şartlı Kabul" 
-                        approverName={shipment.kkConditionalApproverName} 
-                        timestamp={shipment.kkConditionalApprovalTimestamp}
-                        notes={shipment.kkConditionalApprovalNotes || null}
-                        status={shipment.isKkConditionalApproved ? 'conditionally_accepted' : 'conditionally_rejected'} 
-                    />
-                )}
-                {shipment.capsuleFactoryApproverName && (
-                     <ApprovalBox 
-                        title="Kapsül Fab." 
-                        approverName={shipment.capsuleFactoryApproverName} 
-                        timestamp={shipment.capsuleFactoryApprovalTimestamp}
-                        notes={shipment.kfNotes || null}
-                        status={shipment.isKfApproved ? 'approved' : 'rejected'} 
-                    />
-                )}
-                {shipment.kfConditionalApproverName && (
-                     <ApprovalBox 
-                        title="KF Şartlı Kabul" 
-                        approverName={shipment.kfConditionalApproverName} 
-                        timestamp={shipment.kfConditionalApprovalTimestamp}
-                        notes={shipment.kfConditionalApprovalNotes || null}
-                        status={shipment.isKfConditionalApproved ? 'conditionally_accepted' : 'conditionally_rejected'} 
-                    />
-                )}
-            </div>
+            <ApprovalBox {...approvalData} />
         </div>
     );
 };
@@ -229,7 +242,6 @@ const PrintDialog = ({
         const printWindow = window.open('', '', 'height=600,width=800');
         if (printWindow) {
             printWindow.document.write('<html><head><title>Yazdır</title>');
-            // Include Tailwind styles
             const styles = Array.from(document.styleSheets)
               .map(styleSheet => {
                   try {
@@ -309,7 +321,7 @@ const PrintableTable = ({ shipments }: { shipments: CupShipment[] }) => {
                             <TableCell>{shipment.status}</TableCell>
                             <TableCell>{shipment.qcTechnicianName || '—'}</TableCell>
                             <TableCell>{shipment.qcTimestamp ? new Date(shipment.qcTimestamp).toLocaleString('tr-TR') : '—'}</TableCell>
-                            <TableCell>{`${shipment.qcNotes || ''} ${shipment.kfNotes || ''} ${shipment.conditionalApprovalNotes || ''}`.trim() || '—'}</TableCell>
+                            <TableCell>{`${shipment.qcNotes || ''} ${shipment.kfNotes || ''} ${shipment.kkConditionalApprovalNotes || ''} ${shipment.kfConditionalApprovalNotes || ''}`.trim() || '—'}</TableCell>
                         </TableRow>
                     ))}
                 </TableBody>
@@ -386,10 +398,10 @@ export default function SevkiyatPage() {
     
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
     const [isTablePrintDialogOpen, setIsTablePrintDialogOpen] = React.useState(false);
-    const [shipmentToPrint, setShipmentToPrint] = React.useState<CupShipment | null>(null);
+    const [shipmentToPrint, setShipmentToPrint] = React.useState<{ shipment: CupShipment; type: PrintType } | null>(null);
 
-    const triggerIndividualPrint = (shipment: CupShipment) => {
-        setShipmentToPrint(shipment);
+    const triggerIndividualPrint = (shipment: CupShipment, type: PrintType) => {
+        setShipmentToPrint({ shipment, type });
         setIsPrintDialogOpen(true);
     };
 
@@ -425,7 +437,7 @@ export default function SevkiyatPage() {
     });
 
     const canSubmit = hasPermission('create_shipments');
-    const canReviewQc = hasPermission('review_shipments'); // covers both QC and KF
+    const canReviewQc = hasPermission('review_shipments');
     const isAdminOrManager = hasPermission('manage_users');
 
     const filteredShipments = React.useMemo(() => {
@@ -445,7 +457,7 @@ export default function SevkiyatPage() {
 
     const summaryStats = React.useMemo(() => {
         return filteredShipments.reduce((acc, shipment) => {
-            if (['Onaylandı', 'Onaylandı (Şartlı)'].includes(shipment.status)) {
+            if (['Onaylandı'].includes(shipment.status)) {
                 acc.totalApprovedKg += shipment.quantity;
             } else if (shipment.status.startsWith('Reddedildi')) {
                 acc.totalRejectedKg += shipment.quantity;
@@ -531,9 +543,11 @@ export default function SevkiyatPage() {
             'KK Onay Tarihi': s.qcTimestamp ? new Date(s.qcTimestamp).toLocaleString('tr-TR') : '—',
             'Kapsül Fab. Onaycısı': s.capsuleFactoryApproverName || '—',
             'Fabrika Onay Tarihi': s.capsuleFactoryApprovalTimestamp ? new Date(s.capsuleFactoryApprovalTimestamp).toLocaleString('tr-TR') : '—',
-            'Şartlı Onaycı': s.conditionalApproverName || '—',
-            'Şartlı Onay Tarihi': s.conditionalApprovalTimestamp ? new Date(s.conditionalApprovalTimestamp).toLocaleString('tr-TR') : '—',
-            'Notlar': `${s.qcNotes || ''} ${s.kfNotes || ''} ${s.conditionalApprovalNotes || ''}`.trim(),
+            'KK Şartlı Onaycı': s.kkConditionalApproverName || '—',
+            'KK Şartlı Onay Tarihi': s.kkConditionalApprovalTimestamp ? new Date(s.kkConditionalApprovalTimestamp).toLocaleString('tr-TR') : '—',
+            'KF Şartlı Onaycı': s.kfConditionalApproverName || '—',
+            'KF Şartlı Onay Tarihi': s.kfConditionalApprovalTimestamp ? new Date(s.kfConditionalApprovalTimestamp).toLocaleString('tr-TR') : '—',
+            'Notlar': `${s.qcNotes || ''} ${s.kfNotes || ''} ${s.kkConditionalApprovalNotes || ''} ${s.kfConditionalApprovalNotes || ''}`.trim(),
         }));
     
         const worksheet = XLSX.utils.json_to_sheet(dataToExport);
@@ -831,7 +845,7 @@ export default function SevkiyatPage() {
                                                     <div>{shipment.operatorName}</div>
                                                     <div className="text-xs text-muted-foreground">{new Date(shipment.submissionTimestamp).toLocaleString('tr-TR')}</div>
                                                 </div>
-                                                <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment)}>
+                                                <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment, 'operator')}>
                                                     <Printer className="h-4 w-4" />
                                                     <span className="sr-only">Operatör Etiketi Yazdır</span>
                                                 </Button>
@@ -845,7 +859,7 @@ export default function SevkiyatPage() {
                                                     {shipment.qcTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.qcTimestamp).toLocaleString('tr-TR')}</div>}
                                                     {isRejectedByQc && <Badge variant="destructive" className="mt-1">RED</Badge>}
                                                 </div>
-                                                 <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment)}>
+                                                 <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment, 'qc')}>
                                                     <Printer className="h-4 w-4" />
                                                     <span className="sr-only">KK Etiketi Yazdır</span>
                                                 </Button>
@@ -860,9 +874,9 @@ export default function SevkiyatPage() {
                                                         {shipment.kkConditionalApprovalTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.kkConditionalApprovalTimestamp).toLocaleString('tr-TR')}</div>}
                                                         <Badge className={cn({'bg-green-600 text-white': shipment.isKkConditionalApproved, 'bg-destructive': !shipment.isKkConditionalApproved})} >{shipment.isKkConditionalApproved ? 'ŞARTLI KABUL' : 'ŞARTLI RED'}</Badge>
                                                     </div>
-                                                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment)}>
+                                                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment, 'kk_conditional')}>
                                                         <Printer className="h-4 w-4" />
-                                                        <span className="sr-only">Şartlı Kabul Etiketi Yazdır</span>
+                                                        <span className="sr-only">KK Şartlı Kabul Etiketi Yazdır</span>
                                                     </Button>
                                                 </div>
                                             ) : '—'}
@@ -875,7 +889,7 @@ export default function SevkiyatPage() {
                                                         {shipment.capsuleFactoryApprovalTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.capsuleFactoryApprovalTimestamp).toLocaleString('tr-TR')}</div>}
                                                         {isRejectedByKf && <Badge variant="destructive" className="mt-1">RED</Badge>}
                                                     </div>
-                                                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment)}>
+                                                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment, 'kf')}>
                                                         <Printer className="h-4 w-4" />
                                                         <span className="sr-only">Fabrika Etiketi Yazdır</span>
                                                     </Button>
@@ -890,9 +904,9 @@ export default function SevkiyatPage() {
                                                         {shipment.kfConditionalApprovalTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.kfConditionalApprovalTimestamp).toLocaleString('tr-TR')}</div>}
                                                         <Badge className={cn({'bg-green-600 text-white': shipment.isKfConditionalApproved, 'bg-destructive': !shipment.isKfConditionalApproved})} >{shipment.isKfConditionalApproved ? 'ŞARTLI KABUL' : 'ŞARTLI RED'}</Badge>
                                                     </div>
-                                                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment)}>
+                                                     <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment, 'kf_conditional')}>
                                                         <Printer className="h-4 w-4" />
-                                                        <span className="sr-only">Şartlı Kabul Etiketi Yazdır</span>
+                                                        <span className="sr-only">KF Şartlı Kabul Etiketi Yazdır</span>
                                                     </Button>
                                                 </div>
                                             ) : '—'}
@@ -952,12 +966,12 @@ export default function SevkiyatPage() {
                 </Card>
             </div>
             
-             <PrintDialog 
-                open={isPrintDialogOpen} 
-                onOpenChange={setIsPrintDialogOpen}
-             >
-                {shipmentToPrint && <PrintableLabel shipment={shipmentToPrint} />}
-             </PrintDialog>
+            <PrintDialog open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen}>
+                {shipmentToPrint?.type === 'operator' && <OperatorLabel shipment={shipmentToPrint.shipment} />}
+                {shipmentToPrint?.type && ['qc', 'kf', 'kk_conditional', 'kf_conditional'].includes(shipmentToPrint.type) && (
+                    <ApprovalLabel shipment={shipmentToPrint.shipment} type={shipmentToPrint.type as ApprovalType} />
+                )}
+            </PrintDialog>
              
              <TablePrintDialog
                 open={isTablePrintDialogOpen}
@@ -1045,7 +1059,8 @@ function EditShipmentDialog({
                 quantity: shipment.quantity,
                 qcNotes: shipment.qcNotes,
                 kfNotes: shipment.kfNotes,
-                conditionalApprovalNotes: shipment.conditionalApprovalNotes,
+                kkConditionalApprovalNotes: shipment.kkConditionalApprovalNotes,
+                kfConditionalApprovalNotes: shipment.kfConditionalApprovalNotes,
             });
         }
     }, [shipment]);
@@ -1107,8 +1122,12 @@ function EditShipmentDialog({
                         <Textarea id="edit-kfNotes" value={formData.kfNotes || ''} onChange={(e) => handleChange('kfNotes', e.target.value)} />
                     </div>
                      <div className="space-y-2">
-                        <Label htmlFor="edit-conditionalApprovalNotes">Yönetici Şartlı Kabul Notları</Label>
-                        <Textarea id="edit-conditionalApprovalNotes" value={formData.conditionalApprovalNotes || ''} onChange={(e) => handleChange('conditionalApprovalNotes', e.target.value)} />
+                        <Label htmlFor="edit-conditionalApprovalNotes">KK Şartlı Kabul Notları</Label>
+                        <Textarea id="edit-conditionalApprovalNotes" value={formData.kkConditionalApprovalNotes || ''} onChange={(e) => handleChange('kkConditionalApprovalNotes', e.target.value)} />
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="edit-kfConditionalApprovalNotes">KF Şartlı Kabul Notları</Label>
+                        <Textarea id="edit-kfConditionalApprovalNotes" value={formData.kfConditionalApprovalNotes || ''} onChange={(e) => handleChange('kfConditionalApprovalNotes', e.target.value)} />
                     </div>
                 </div>
                 <DialogFooter>
@@ -1120,3 +1139,5 @@ function EditShipmentDialog({
     );
 }
 
+
+    
