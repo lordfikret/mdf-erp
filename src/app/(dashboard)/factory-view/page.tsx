@@ -365,7 +365,7 @@ export default function FactoryViewPage() {
                                   <ResponsiblePerson userId={hat.responsibleUserId} label="Hat Sorumlusu" />
                               </div>
                           </CardHeader>
-                          <CardContent className="flex gap-2 p-2 overflow-x-auto">
+                          <CardContent className="flex flex-col gap-2 p-2">
                           {hat.departments.map((department) => (
                               <React.Fragment key={department.id}>
                                   <div className={cn("p-2 border rounded-lg bg-card")}>
@@ -381,25 +381,25 @@ export default function FactoryViewPage() {
                                           {department.machines.map(machine => (
                                             <Card
                                                 key={machine.id}
-                                                className="w-40 overflow-hidden shadow-sm cursor-pointer hover:shadow-md hover:border-primary/50 bg-card"
+                                                className="w-32 overflow-hidden shadow-sm cursor-pointer hover:shadow-md hover:border-primary/50 bg-card transition-all"
                                                 onClick={() => setSelectedMachine(machine)}
                                                 >
                                                 <CardContent className="p-0">
                                                     <div className="relative">
                                                         <Image
-                                                            src={machine.imageUrl || "https://placehold.co/120x120.png"}
+                                                            src={machine.imageUrl || "https://placehold.co/80x80.png"}
                                                             data-ai-hint="industrial machine"
                                                             alt={machine.name}
-                                                            width={120}
-                                                            height={120}
+                                                            width={80}
+                                                            height={80}
                                                             className="aspect-square w-full object-cover"
                                                         />
-                                                        <Badge variant={machine.status === 'Aktif' ? 'default' : 'destructive'} className={cn('absolute top-1.5 right-1.5 text-[9px] px-1.5 py-0.5 h-auto', {'bg-green-600': machine.status === 'Aktif'})}>
+                                                        <Badge variant={machine.status === 'Aktif' ? 'default' : 'destructive'} className={cn('absolute top-1 right-1 text-[9px] px-1 py-0 h-auto', {'bg-green-600': machine.status === 'Aktif'})}>
                                                             {machine.status}
                                                         </Badge>
                                                     </div>
-                                                    <div className="p-2 h-[56px] flex flex-col justify-between">
-                                                        <p className="font-semibold text-sm leading-tight truncate" title={machine.name}>{machine.name}</p>
+                                                    <div className="p-1.5 h-[52px] flex flex-col justify-between">
+                                                        <p className="font-semibold text-xs leading-tight truncate" title={machine.name}>{machine.name}</p>
                                                         <MachineResponsiblePerson userIds={machine.responsibleUserIds} />
                                                     </div>
                                                 </CardContent>
