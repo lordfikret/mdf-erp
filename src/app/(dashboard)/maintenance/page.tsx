@@ -211,13 +211,15 @@ export default function MaintenancePage() {
     
     const canManage = hasPermission('manage_malfunctions');
     
-    const parseDateForSorting = (dateString: string): Date => {
+    const parseDateForSorting = (dateString: string): number => {
       const parts = dateString.match(/(\d{2})\.(\d{2})\.(\d{4})\s(\d{2}):(\d{2}):(\d{2})/);
       if (parts) {
-        // parts[2] is month, parts[1] is day
-        return new Date(`${parts[3]}-${parts[2]}-${parts[1]}T${parts[4]}:${parts[5]}:${parts[6]}`);
+        // parts[1] is day, parts[2] is month, parts[3] is year
+        const [, day, month, year, hours, minutes, seconds] = parts.map(Number);
+        // Month is 0-indexed in JS Date, so subtract 1
+        return new Date(year, month - 1, day, hours, minutes, seconds).getTime();
       }
-      return new Date(0); // Fallback for invalid format
+      return 0; // Fallback for invalid format
     };
 
     const handleCloseMalfunction = (id: string) => {
@@ -297,7 +299,7 @@ export default function MaintenancePage() {
             });
         }
         
-        return filtered.sort((a,b) => parseDateForSorting(b.openDate).getTime() - parseDateForSorting(a.openDate).getTime());
+        return filtered.sort((a,b) => parseDateForSorting(b.openDate) - parseDateForSorting(a.openDate));
     }, [malfunctions, selectedMachine, date]);
     
     const machineNameList = React.useMemo(() => Array.from(new Set(machines.map(m => m.name))).sort(), [machines]);
