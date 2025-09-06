@@ -211,17 +211,6 @@ export default function MaintenancePage() {
     
     const canManage = hasPermission('manage_malfunctions');
     
-    const parseDateForSorting = (dateString: string): number => {
-      const parts = dateString.match(/(\d{2})\.(\d{2})\.(\d{4})\s(\d{2}):(\d{2}):(\d{2})/);
-      if (parts) {
-        // parts[1] is day, parts[2] is month, parts[3] is year
-        const [, day, month, year, hours, minutes, seconds] = parts.map(Number);
-        // Month is 0-indexed in JS Date, so subtract 1
-        return new Date(year, month - 1, day, hours, minutes, seconds).getTime();
-      }
-      return 0; // Fallback for invalid format
-    };
-
     const handleCloseMalfunction = (id: string) => {
         updateMalfunctionStatus(id, 'Kapalı');
     }
@@ -299,7 +288,7 @@ export default function MaintenancePage() {
             });
         }
         
-        return filtered.sort((a,b) => parseDateForSorting(b.openDate) - parseDateForSorting(a.openDate));
+        return filtered;
     }, [malfunctions, selectedMachine, date]);
     
     const machineNameList = React.useMemo(() => Array.from(new Set(machines.map(m => m.name))).sort(), [machines]);
@@ -416,7 +405,7 @@ export default function MaintenancePage() {
                     filteredMalfunctions.map((malfunction) => (
                     <TableRow key={malfunction.id}>
                         <TableCell className="font-medium">{malfunction.machine}</TableCell>
-                        <TableCell className="max-w-[300px] truncate">{malfunction.description}</TableCell>
+                        <TableCell>{malfunction.description}</TableCell>
                         <TableCell>{malfunction.reporter}</TableCell>
                         <TableCell>
                             <Badge variant={malfunction.priority === "Yüksek" ? "destructive" : malfunction.priority === "Orta" ? "secondary" : "outline"}>

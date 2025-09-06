@@ -599,7 +599,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const fetchDowntimes = React.useCallback(async () => {
     if (state.dataLoaded.downtimes) return;
-      const loadedDowntimes = await getItems<Downtime>('downtimes');
+       const loadedDowntimes = await getItems<Downtime>('downtimes');
        const sortedDowntimes = loadedDowntimes.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
        setState(prev => {
           const finalMachines = recalculateMachineStatuses(prev.machines, prev.malfunctions, sortedDowntimes);
@@ -2662,5 +2662,3 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
-
-    
