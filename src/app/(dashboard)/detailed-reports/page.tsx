@@ -283,7 +283,7 @@ export default function DetailedReportsPage() {
       id: false,
       department: true,
   });
-  const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 100 });
+  const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 15 });
 
   // State for AI Analysis
   const [isAnalysisDialogOpen, setAnalysisDialogOpen] = React.useState(false);
