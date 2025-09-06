@@ -47,7 +47,7 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
-import { parseTurkishDate, cn } from "@/lib/utils"
+import { parseTurkishDate as globalParseTurkishDate, cn } from "@/lib/utils"
 import { renderToStaticMarkup } from 'react-dom/server';
 import { type DateRange } from "react-day-picker"
 import { format } from "date-fns"
@@ -60,8 +60,8 @@ const calculateDuration = (openDateStr: string, closeDateStr: string | null): st
     if (!closeDateStr) return '—';
 
     try {
-        const openDate = parseTurkishDate(openDateStr);
-        const closeDate = parseTurkishDate(closeDateStr);
+        const openDate = globalParseTurkishDate(openDateStr);
+        const closeDate = globalParseTurkishDate(closeDateStr);
 
         let diff = closeDate.getTime() - openDate.getTime();
 
@@ -210,6 +210,15 @@ export default function MaintenancePage() {
     const [editMalfunctionDescription, setEditMalfunctionDescription] = React.useState("");
     
     const canManage = hasPermission('manage_malfunctions');
+    
+    const parseDateForSorting = (dateString: string): Date => {
+      const parts = dateString.match(/(\d{2})\.(\d{2})\.(\d{4})\s(\d{2}):(\d{2}):(\d{2})/);
+      if (parts) {
+        // parts[2] is month, parts[1] is day
+        return new Date(`${parts[3]}-${parts[2]}-${parts[1]}T${parts[4]}:${parts[5]}:${parts[6]}`);
+      }
+      return new Date(0); // Fallback for invalid format
+    };
 
     const handleCloseMalfunction = (id: string) => {
         updateMalfunctionStatus(id, 'Kapalı');
@@ -280,7 +289,7 @@ export default function MaintenancePage() {
 
             filtered = filtered.filter(malfunction => {
                 try {
-                    const malfunctionDate = parseTurkishDate(malfunction.openDate);
+                    const malfunctionDate = globalParseTurkishDate(malfunction.openDate);
                     return malfunctionDate >= fromDate && malfunctionDate <= toDate;
                 } catch (e) {
                     return false;
@@ -288,7 +297,7 @@ export default function MaintenancePage() {
             });
         }
         
-        return filtered.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
+        return filtered.sort((a,b) => parseDateForSorting(b.openDate).getTime() - parseDateForSorting(a.openDate).getTime());
     }, [malfunctions, selectedMachine, date]);
     
     const machineNameList = React.useMemo(() => Array.from(new Set(machines.map(m => m.name))).sort(), [machines]);
