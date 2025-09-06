@@ -256,7 +256,7 @@ export function useStore() {
   return context;
 }
 
-const recalculateMachineStatuses = (machines: Machine[], malfunctions: Malfunction[], downtimes: Downtime[]): Machine[] => {
+const _recalculateMachineStatuses = (machines: Machine[], malfunctions: Malfunction[], downtimes: Downtime[]): Machine[] => {
     const malfunctioningMachineNames = new Set(
         malfunctions.filter(m => m.status === 'Açık').map(m => m.machine)
     );
@@ -571,23 +571,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const fetchMachines = React.useCallback(async () => {
     if (state.dataLoaded.machines) return;
-      const loadedMachines = await getItems<Machine>('machines');
+    const unsubscribe = onSnapshot(query(collection(db, 'machines')), (snapshot) => {
+      const loadedMachines = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Machine));
       setState(prev => {
-          const finalMachines = recalculateMachineStatuses(loadedMachines, prev.malfunctions, prev.downtimes);
+          const finalMachines = _recalculateMachineStatuses(loadedMachines, prev.malfunctions, prev.downtimes);
           return {
               ...prev,
               machines: finalMachines,
               dataLoaded: { ...prev.dataLoaded, machines: true },
           };
       });
-  }, [state.dataLoaded.machines, state.malfunctions, state.downtimes]);
+    });
+    return () => unsubscribe();
+  }, []);
 
   const fetchMalfunctions = React.useCallback(async () => {
     if (state.dataLoaded.malfunctions) return;
-      const loadedMalfunctions = await getItems<Malfunction>('malfunctions');
+    const unsubscribe = onSnapshot(query(collection(db, 'malfunctions')), (snapshot) => {
+      const loadedMalfunctions = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Malfunction));
       const sortedMalfunctions = loadedMalfunctions.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
       setState(prev => {
-          const finalMachines = recalculateMachineStatuses(prev.machines, sortedMalfunctions, prev.downtimes);
+          const finalMachines = _recalculateMachineStatuses(prev.machines, sortedMalfunctions, prev.downtimes);
           return {
               ...prev,
               malfunctions: sortedMalfunctions,
@@ -595,14 +599,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               dataLoaded: { ...prev.dataLoaded, malfunctions: true },
           };
       });
-  }, [state.dataLoaded.malfunctions, state.machines, state.downtimes]);
+    });
+    return () => unsubscribe();
+  }, []);
   
   const fetchDowntimes = React.useCallback(async () => {
     if (state.dataLoaded.downtimes) return;
-       const loadedDowntimes = await getItems<Downtime>('downtimes');
+     const unsubscribe = onSnapshot(query(collection(db, 'downtimes')), (snapshot) => {
+       const loadedDowntimes = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Downtime));
        const sortedDowntimes = loadedDowntimes.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
        setState(prev => {
-          const finalMachines = recalculateMachineStatuses(prev.machines, prev.malfunctions, sortedDowntimes);
+          const finalMachines = _recalculateMachineStatuses(prev.machines, prev.malfunctions, sortedDowntimes);
           return {
               ...prev,
               downtimes: sortedDowntimes,
@@ -610,7 +617,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               dataLoaded: { ...prev.dataLoaded, downtimes: true },
           };
       });
-  }, [state.dataLoaded.downtimes, state.machines, state.malfunctions]);
+    });
+    return () => unsubscribe();
+  }, []);
 
   const fetchWorkOrders = React.useCallback(async (dateRange?: DateRange, recordLimit?: number) => {
     let constraints: QueryConstraint[] = [];
@@ -632,162 +641,210 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
 
     const q = query(collection(db, 'workOrders'), ...constraints);
-    const querySnapshot = await getDocs(q);
-    const loadedWorkOrders = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as WorkOrder));
-    
-    setState(prev => ({
-        ...prev,
-        workOrders: loadedWorkOrders.sort((a, b) => {
-            if (a.status === 'Tamamlandı' && b.status !== 'Tamamlandı') return 1;
-            if (a.status !== 'Tamamlandı' && b.status === 'Tamamlandı') return -1;
-            return parseInt(b.id_custom) - parseInt(a.id_custom);
-        }),
-        dataLoaded: { ...prev.dataLoaded, workOrders: true },
-    }));
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+        const loadedWorkOrders = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as WorkOrder));
+        setState(prev => ({
+            ...prev,
+            workOrders: loadedWorkOrders.sort((a, b) => {
+                if (a.status === 'Tamamlandı' && b.status !== 'Tamamlandı') return 1;
+                if (a.status !== 'Tamamlandı' && b.status === 'Tamamlandı') return -1;
+                return parseInt(b.id_custom) - parseInt(a.id_custom);
+            }),
+            dataLoaded: { ...prev.dataLoaded, workOrders: true },
+        }));
+    });
+    return () => unsubscribe();
   }, []);
 
   const fetchShipments = React.useCallback(async () => {
     if (state.dataLoaded.shipments) return;
-      const loadedShipments = await getItems<Shipment>('shipments');
+    const unsubscribe = onSnapshot(query(collection(db, 'shipments'), orderBy('submissionTimestamp', 'desc')), (snapshot) => {
+      const loadedShipments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Shipment));
       setState(prev => ({
           ...prev,
-          shipments: loadedShipments.sort((a, b) => new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime()),
+          shipments: loadedShipments,
           dataLoaded: { ...prev.dataLoaded, shipments: true },
       }));
-  }, [state.dataLoaded.shipments]);
+    });
+    return () => unsubscribe();
+  }, []);
 
   const fetchCupShipments = React.useCallback(async () => {
     if (state.dataLoaded.cupShipments) return;
-      const loadedShipments = await getItems<CupShipment>('cupShipments');
+    const unsubscribe = onSnapshot(query(collection(db, 'cupShipments'), orderBy('submissionTimestamp', 'desc')), (snapshot) => {
+      const loadedShipments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CupShipment));
       setState(prev => ({
           ...prev,
-          cupShipments: loadedShipments.sort((a, b) => new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime()),
+          cupShipments: loadedShipments,
           pendingCupShipmentsCount: calculatePendingCupShipments(loadedShipments),
           dataLoaded: { ...prev.dataLoaded, cupShipments: true },
       }));
-  }, [state.dataLoaded.cupShipments, calculatePendingCupShipments]);
+    });
+    return () => unsubscribe();
+  }, [calculatePendingCupShipments]);
 
   const fetchUsers = React.useCallback(async () => {
     if (state.dataLoaded.users) return;
-      const loadedUsers = await getItems<User>('users');
+    const unsubscribe = onSnapshot(query(collection(db, 'users')), (snapshot) => {
+      const loadedUsers = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as User));
       setState(prev => ({ ...prev, users: loadedUsers, dataLoaded: { ...prev.dataLoaded, users: true }}));
-  }, [state.dataLoaded.users]);
+    });
+    return () => unsubscribe();
+  }, []);
   
   const fetchRoles = React.useCallback(async () => {
     if (state.dataLoaded.roles) return;
-      const loadedRoles = await getItems<Role>('roles');
+    const unsubscribe = onSnapshot(query(collection(db, 'roles')), (snapshot) => {
+      const loadedRoles = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Role));
       setState(prev => ({ ...prev, roles: loadedRoles, dataLoaded: { ...prev.dataLoaded, roles: true }}));
-  }, [state.dataLoaded.roles]);
+    });
+    return () => unsubscribe();
+  }, []);
   
   const fetchDepartments = React.useCallback(async () => {
     if (state.dataLoaded.departments) return;
-      const loaded = await getItems<Department>('departments');
+    const unsubscribe = onSnapshot(query(collection(db, 'departments'), orderBy('sortOrder')), (snapshot) => {
+      const loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Department));
       setState(prev => ({ ...prev, departments: loaded, dataLoaded: { ...prev.dataLoaded, departments: true }}));
-  }, [state.dataLoaded.departments]);
+    });
+    return () => unsubscribe();
+  }, []);
   
   const fetchHats = React.useCallback(async () => {
     if (state.dataLoaded.hats) return;
-      const loaded = await getItems<Hat>('hats');
-      setState(prev => ({ ...prev, hats: loaded.sort((a, b) => a.sortOrder - b.sortOrder), dataLoaded: { ...prev.dataLoaded, hats: true }}));
-  }, [state.dataLoaded.hats]);
+    const unsubscribe = onSnapshot(query(collection(db, 'hats'), orderBy('sortOrder')), (snapshot) => {
+      const loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Hat));
+      setState(prev => ({ ...prev, hats: loaded, dataLoaded: { ...prev.dataLoaded, hats: true }}));
+    });
+    return () => unsubscribe();
+  }, []);
   
   const fetchCategories = React.useCallback(async () => {
     if (state.dataLoaded.categories) return;
-      const loaded = await getItems<Category>('categories');
-      setState(prev => ({ ...prev, categories: loaded.sort((a, b) => a.sortOrder - b.sortOrder), dataLoaded: { ...prev.dataLoaded, categories: true }}));
-  }, [state.dataLoaded.categories]);
+    const unsubscribe = onSnapshot(query(collection(db, 'categories'), orderBy('sortOrder')), (snapshot) => {
+      const loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Category));
+      setState(prev => ({ ...prev, categories: loaded, dataLoaded: { ...prev.dataLoaded, categories: true }}));
+    });
+    return () => unsubscribe();
+  }, []);
   
   const fetchAnnouncements = React.useCallback(async () => {
     if (state.dataLoaded.announcements) return;
-      const loaded = await getItems<Announcement>('announcements');
-      const sorted = loaded.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+    const unsubscribe = onSnapshot(query(collection(db, 'announcements'), orderBy('timestamp', 'desc')), (snapshot) => {
+      const loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Announcement));
       setState(prev => ({
           ...prev,
-          announcements: sorted,
-          unreadAnnouncementsCount: calculateUnreadAnnouncements(sorted, prev.currentUser),
+          announcements: loaded,
+          unreadAnnouncementsCount: calculateUnreadAnnouncements(loaded, prev.currentUser),
           dataLoaded: { ...prev.dataLoaded, announcements: true }
       }));
-  }, [state.dataLoaded.announcements, calculateUnreadAnnouncements, state.currentUser]);
+    });
+    return () => unsubscribe();
+  }, [state.currentUser, calculateUnreadAnnouncements]);
 
   const fetchMoldLogs = React.useCallback(async () => {
     if (state.dataLoaded.moldLogs) return;
-      const loadedLogs = await getItems<MoldLog>('moldLogs');
+    const unsubscribe = onSnapshot(query(collection(db, 'moldLogs'), orderBy('createdAt', 'desc')), (snapshot) => {
+      const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as MoldLog));
       setState(prev => ({
           ...prev,
-          moldLogs: loadedLogs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+          moldLogs: loadedLogs,
           dataLoaded: { ...prev.dataLoaded, moldLogs: true },
       }));
-  }, [state.dataLoaded.moldLogs]);
+    });
+    return () => unsubscribe();
+  }, []);
 
   const fetchCupLogs = React.useCallback(async () => {
     if (state.dataLoaded.cupLogs) return;
-      const loadedLogs = await getItems<CupLog>('cupLogs');
+    const unsubscribe = onSnapshot(query(collection(db, 'cupLogs'), orderBy('createdAt', 'desc')), (snapshot) => {
+      const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CupLog));
       setState(prev => ({
           ...prev,
-          cupLogs: loadedLogs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+          cupLogs: loadedLogs,
           dataLoaded: { ...prev.dataLoaded, cupLogs: true },
       }));
-  }, [state.dataLoaded.cupLogs]);
+    });
+    return () => unsubscribe();
+  }, []);
 
   const fetchOrsLogs = React.useCallback(async () => {
     if (state.dataLoaded.orsLogs) return;
-      const loadedLogs = await getItems<OrsLog>('orsLogs');
+    const unsubscribe = onSnapshot(query(collection(db, 'orsLogs'), orderBy('createdAt', 'desc')), (snapshot) => {
+      const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as OrsLog));
       setState(prev => ({
           ...prev,
-          orsLogs: loadedLogs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+          orsLogs: loadedLogs,
           dataLoaded: { ...prev.dataLoaded, orsLogs: true },
       }));
-  }, [state.dataLoaded.orsLogs]);
+    });
+    return () => unsubscribe();
+  }, []);
 
   const fetchLeadcoreLogs = React.useCallback(async () => {
     if (state.dataLoaded.leadcoreLogs) return;
-      const loadedLogs = await getItems<LeadcoreLog>('leadcoreLogs');
+    const unsubscribe = onSnapshot(query(collection(db, 'leadcoreLogs'), orderBy('createdAt', 'desc')), (snapshot) => {
+      const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as LeadcoreLog));
       setState(prev => ({
           ...prev,
-          leadcoreLogs: loadedLogs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+          leadcoreLogs: loadedLogs,
           dataLoaded: { ...prev.dataLoaded, leadcoreLogs: true },
       }));
-  }, [state.dataLoaded.leadcoreLogs]);
+    });
+    return () => unsubscribe();
+  }, []);
 
   const fetchFmjPresLogs = React.useCallback(async () => {
     if (state.dataLoaded.fmjPresLogs) return;
-      const loadedLogs = await getItems<FmjPresLog>('fmjPresLogs');
+    const unsubscribe = onSnapshot(query(collection(db, 'fmjPresLogs'), orderBy('createdAt', 'desc')), (snapshot) => {
+      const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as FmjPresLog));
       setState(prev => ({
           ...prev,
-          fmjPresLogs: loadedLogs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+          fmjPresLogs: loadedLogs,
           dataLoaded: { ...prev.dataLoaded, fmjPresLogs: true },
       }));
-  }, [state.dataLoaded.fmjPresLogs]);
+    });
+    return () => unsubscribe();
+  }, []);
   
   const fetchPartMappings = React.useCallback(async () => {
     if (state.dataLoaded.partMappings) return;
-      const loadedPartMappings = await getItems<PartMapping>('partMappings');
+    const unsubscribe = onSnapshot(query(collection(db, 'partMappings')), (snapshot) => {
+      const loadedPartMappings = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as PartMapping));
       setState(prev => ({
           ...prev,
           partMappings: loadedPartMappings,
           dataLoaded: { ...prev.dataLoaded, partMappings: true },
       }));
-  }, [state.dataLoaded.partMappings]);
+    });
+    return () => unsubscribe();
+  }, []);
 
   const fetchQuarantineItems = React.useCallback(async () => {
     if (state.dataLoaded.quarantineItems) return;
-      const loadedItems = await getItems<QuarantineItem>('quarantineItems');
+    const unsubscribe = onSnapshot(query(collection(db, 'quarantineItems')), (snapshot) => {
+      const loadedItems = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as QuarantineItem));
       setState(prev => ({
           ...prev,
           quarantineItems: loadedItems,
           dataLoaded: { ...prev.dataLoaded, quarantineItems: true },
       }));
-  }, [state.dataLoaded.quarantineItems]);
+    });
+    return () => unsubscribe();
+  }, []);
   
   const fetchChemicalLogs = React.useCallback(async () => {
     if (state.dataLoaded.chemicalLogs) return;
-      const loadedLogs = await getItems<ChemicalLog>('chemicalLogs');
+    const unsubscribe = onSnapshot(query(collection(db, 'chemicalLogs'), orderBy('timestamp', 'desc')), (snapshot) => {
+      const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ChemicalLog));
       setState(prev => ({
           ...prev,
           chemicalLogs: loadedLogs,
           dataLoaded: { ...prev.dataLoaded, chemicalLogs: true },
       }));
-  }, [state.dataLoaded.chemicalLogs]);
+    });
+    return () => unsubscribe();
+  }, []);
 
 
   const fetchAndSetProductionEntries = React.useCallback(async (filters: {
@@ -938,89 +995,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       status: 'Açık' as 'Açık',
       closeDate: null,
     };
-    const newMalfunction = await addItem<Malfunction>('malfunctions', newMalfunctionData);
-    
-    const updatedMalfunctions = [newMalfunction, ...state.malfunctions].sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
-    const updatedMachines = recalculateMachineStatuses(state.machines, updatedMalfunctions, state.downtimes);
-    
-    const machine = state.machines.find(m => m.name === data.machine);
-    const department = machine ? state.departments.find(d => d.name === machine.department) : undefined;
-    const hat = department ? state.hats.find(h => h.name === department.hat) : undefined;
-    
-    setState(prev => ({
-      ...prev,
-      malfunctions: updatedMalfunctions,
-      machines: updatedMachines,
-    }));
-    
-    if (hat) {
-        const affectedWorkOrders = state.workOrders.filter(wo => wo.hat === hat.name && wo.status === 'Devam Ediyor');
-        for (const wo of affectedWorkOrders) {
-          await _recalculateAndSaveWorkOrder(wo.id, updatedMachines, state.departments, updatedMalfunctions, state.downtimes);
-        }
-    }
+    await addItem<Malfunction>('malfunctions', newMalfunctionData);
   }, [state, hasPermission, _recalculateAndSaveWorkOrder]);
 
   const updateMalfunction = React.useCallback(async (id: string, updates: Partial<Omit<Malfunction, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => {
     if (!hasPermission('manage_malfunctions')) return;
     await updateItem('malfunctions', id, updates);
-    setState(prev => ({ ...prev, malfunctions: prev.malfunctions.map(m => m.id === id ? { ...m, ...updates } as Malfunction : m) }));
   }, [hasPermission]);
 
   const updateMalfunctionStatus = React.useCallback(async (id: string, status: 'Açık' | 'Kapalı') => {
     if (!hasPermission('manage_malfunctions')) return;
     const updates = { status, closeDate: status === 'Kapalı' ? new Date().toLocaleString('tr-TR') : null };
     await updateItem('malfunctions', id, updates);
-    const mal = state.malfunctions.find(m => m.id === id);
-    if (!mal) return;
-
-    const updatedMalfunctions = state.malfunctions.map(m => m.id === id ? { ...m, ...updates } : m);
-    const updatedMachines = recalculateMachineStatuses(state.machines, updatedMalfunctions, state.downtimes);
-
-    const machine = state.machines.find(m => m.name === mal.machine);
-    const department = machine ? state.departments.find(d => d.name === machine.department) : undefined;
-    const hat = department ? state.hats.find(h => h.name === department.hat) : undefined;
-    
-    setState(prev => ({
-        ...prev,
-        malfunctions: updatedMalfunctions,
-        machines: updatedMachines,
-    }));
-
-    if (hat) {
-        const affectedWorkOrders = state.workOrders.filter(wo => wo.hat === hat.name && wo.status === 'Devam Ediyor');
-        for (const wo of affectedWorkOrders) {
-            await _recalculateAndSaveWorkOrder(wo.id, updatedMachines, state.departments, updatedMalfunctions, state.downtimes);
-        }
-    }
-  }, [state, hasPermission, _recalculateAndSaveWorkOrder]);
+  }, [hasPermission, _recalculateAndSaveWorkOrder]);
 
   const deleteMalfunction = React.useCallback(async (malfunctionId: string) => {
       if (!hasPermission('manage_malfunctions')) return;
-      const mal = state.malfunctions.find(m => m.id === malfunctionId);
-      if (!mal) return;
       await deleteItem('malfunctions', malfunctionId);
-
-      const updatedMalfunctions = state.malfunctions.filter(m => m.id !== malfunctionId);
-      const updatedMachines = recalculateMachineStatuses(state.machines, updatedMalfunctions, state.downtimes);
-      
-      const machine = state.machines.find(m => m.name === mal.machine);
-      const department = machine ? state.departments.find(d => d.name === machine.department) : undefined;
-      const hat = department ? state.hats.find(h => h.name === department.hat) : undefined;
-      
-      setState(prev => ({
-        ...prev,
-        malfunctions: updatedMalfunctions,
-        machines: updatedMachines,
-      }));
-      
-      if (hat) {
-        const affectedWorkOrders = state.workOrders.filter(wo => wo.hat === hat.name && wo.status === 'Devam Ediyor');
-        for (const wo of affectedWorkOrders) {
-            await _recalculateAndSaveWorkOrder(wo.id, updatedMachines, state.departments, updatedMalfunctions, state.downtimes);
-        }
-      }
-  }, [state, hasPermission, _recalculateAndSaveWorkOrder]);
+  }, [hasPermission, _recalculateAndSaveWorkOrder]);
 
   const addDowntime = React.useCallback(async (data: Omit<Downtime, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
     const currentUser = state.currentUser;
@@ -1032,85 +1024,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       status: 'Açık' as 'Açık',
       closeDate: null,
     };
-    const newDowntime = await addItem<Downtime>('downtimes', newDowntimeData);
-    
-    const updatedDowntimes = [newDowntime, ...state.downtimes].sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
-    const updatedMachines = recalculateMachineStatuses(state.machines, state.malfunctions, updatedDowntimes);
-    
-    const machine = state.machines.find(m => m.name === data.machine);
-    const department = machine ? state.departments.find(d => d.name === machine.department) : undefined;
-    const hat = department ? state.hats.find(h => h.name === department.hat) : undefined;
-    
-    setState(prev => ({
-      ...prev,
-      downtimes: updatedDowntimes,
-      machines: updatedMachines,
-    }));
-    
-    if(hat) {
-        const affectedWorkOrders = state.workOrders.filter(wo => wo.hat === hat.name && wo.status === 'Devam Ediyor');
-        for (const wo of affectedWorkOrders) {
-            await _recalculateAndSaveWorkOrder(wo.id, updatedMachines, state.departments, state.malfunctions, updatedDowntimes);
-        }
-    }
-  }, [state, hasPermission, _recalculateAndSaveWorkOrder]);
+    await addItem<Downtime>('downtimes', newDowntimeData);
+  }, [state.currentUser, hasPermission, _recalculateAndSaveWorkOrder]);
 
   const updateDowntimeStatus = React.useCallback(async (id: string, status: 'Açık' | 'Kapalı') => {
     if (!hasPermission('manage_downtime')) return;
     const updates = { status, closeDate: status === 'Kapalı' ? new Date().toLocaleString('tr-TR') : null };
     await updateItem('downtimes', id, updates);
-    
-    const downtime = state.downtimes.find(d => d.id === id);
-    if (!downtime) return;
-    
-    const updatedDowntimes = state.downtimes.map(d => d.id === id ? { ...d, ...updates } : d);
-    const updatedMachines = recalculateMachineStatuses(state.machines, state.malfunctions, updatedDowntimes);
-    
-    const machine = state.machines.find(m => m.name === downtime.machine);
-    const department = machine ? state.departments.find(d => d.name === machine.department) : undefined;
-    const hat = department ? state.hats.find(h => h.name === department.hat) : undefined;
-
-    setState(prev => ({
-        ...prev,
-        downtimes: updatedDowntimes,
-        machines: updatedMachines,
-    }));
-    
-    if(hat) {
-        const affectedWorkOrders = state.workOrders.filter(wo => wo.hat === hat.name && wo.status === 'Devam Ediyor');
-        for (const wo of affectedWorkOrders) {
-            await _recalculateAndSaveWorkOrder(wo.id, updatedMachines, state.departments, state.malfunctions, updatedDowntimes);
-        }
-    }
-  }, [hasPermission, state, _recalculateAndSaveWorkOrder]);
+  }, [hasPermission, _recalculateAndSaveWorkOrder]);
 
   const deleteDowntime = React.useCallback(async (downtimeId: string) => {
       if (!hasPermission('manage_downtime')) return;
-      const downtime = state.downtimes.find(d => d.id === downtimeId);
-      if(!downtime) return;
-      
       await deleteItem('downtimes', downtimeId);
-      
-      const updatedDowntimes = state.downtimes.filter(d => d.id !== downtimeId);
-      const updatedMachines = recalculateMachineStatuses(state.machines, state.malfunctions, updatedDowntimes);
-
-      const machine = state.machines.find(m => m.name === downtime.machine);
-      const department = machine ? state.departments.find(d => d.name === machine.department) : undefined;
-      const hat = department ? state.hats.find(h => h.name === department.hat) : undefined;
-
-      setState(prev => ({
-        ...prev,
-        downtimes: updatedDowntimes,
-        machines: updatedMachines,
-      }));
-      
-      if(hat) {
-        const affectedWorkOrders = state.workOrders.filter(wo => wo.hat === hat.name && wo.status === 'Devam Ediyor');
-        for (const wo of affectedWorkOrders) {
-            await _recalculateAndSaveWorkOrder(wo.id, updatedMachines, state.departments, state.malfunctions, updatedDowntimes);
-        }
-      }
-  }, [hasPermission, state, _recalculateAndSaveWorkOrder]);
+  }, [hasPermission, _recalculateAndSaveWorkOrder]);
   
   const addWorkOrder = React.useCallback(async (data: Partial<WorkOrder>) => {
       if (!hasPermission('manage_work_orders') || !data.hat) return;
@@ -1136,15 +1062,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       
       const cleanUpdates = removeUndefinedFields(updates);
       await updateItem('workOrders', orderId, cleanUpdates);
-      const updatedDoc = await getDoc(doc(db, 'workOrders', orderId));
-      if (updatedDoc.exists()) {
-        const updatedWorkOrder = { id: updatedDoc.id, ...updatedDoc.data() } as WorkOrder;
-         setState(prev => ({
-          ...prev,
-          workOrders: prev.workOrders.map(wo => wo.id === orderId ? updatedWorkOrder : wo)
-        }));
-        await _recalculateAndSaveWorkOrder(orderId, state.machines, state.departments, state.malfunctions, state.downtimes);
-      }
+      await _recalculateAndSaveWorkOrder(orderId, state.machines, state.departments, state.malfunctions, state.downtimes);
   }, [hasPermission, state.machines, state.departments, state.malfunctions, state.downtimes, _recalculateAndSaveWorkOrder]);
 
   const updateWorkOrderStatus = React.useCallback(async (orderId: string, status: WorkOrder['status'], closeNotes?: string) => {
@@ -1173,10 +1091,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       try {
           await deleteItem('workOrders', orderId);
-          setState(prev => ({
-              ...prev,
-              workOrders: prev.workOrders.filter(wo => wo.id !== orderId),
-          }));
           return { success: true };
       } catch (error: any) {
           console.error("Error deleting work order:", error);
@@ -1278,13 +1192,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
     
     await updateItem('productionEntries', entryId, updatedData);
-    
-    setState(prev => ({
-        ...prev,
-        productionEntries: prev.productionEntries.map(entry =>
-            entry.id === entryId ? { ...entry, ...updatedData } as ProductionEntry : entry
-        )
-    }));
     await fetchRecentProductionEntries({});
   }, [hasPermission, fetchRecentProductionEntries]);
 
@@ -1444,7 +1351,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
 
   const addMachine = React.useCallback(async (data: Omit<Machine, 'id' | 'status'>) => {
-    if (!hasPermission('manage_machines')) return;
+    if (!hasPermission('add_machine')) return;
     const newMachineData: Omit<Machine, 'id'> = {
         name: data.name,
         department: data.department,
@@ -1454,43 +1361,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         status: 'Aktif' as const,
         sortOrder: data.sortOrder || 999,
     };
-    const newMachineFromDb = await addItem<Machine>('machines', newMachineData);
-    setState(prev => ({ ...prev, machines: [...prev.machines, newMachineFromDb]}));
+    await addItem<Machine>('machines', newMachineData);
   }, [hasPermission]);
   
   const updateMachine = React.useCallback(async (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => {
-    if (!hasPermission('manage_machines')) return;
+    if (!hasPermission('edit_machine')) return;
     const cleanUpdates = removeUndefinedFields(updates);
     await updateItem('machines', machineId, cleanUpdates);
-    const machineDoc = await getDoc(doc(db, 'machines', machineId));
-    if (machineDoc.exists()){
-      const updatedMachine = { id: machineDoc.id, ...machineDoc.data() } as Machine;
-      setState(prev => ({ ...prev, machines: prev.machines.map(m => m.id === machineId ? updatedMachine : m) }));
-    }
   }, [hasPermission]);
 
   const updateMachineOrder = React.useCallback(async (machines: Machine[]) => {
-    if (!hasPermission('manage_hierarchy')) return;
+    if (!hasPermission('manage_categories')) return;
     const batch = writeBatch(db);
     machines.forEach((machine, index) => {
       const machineRef = doc(db, 'machines', machine.id);
       batch.update(machineRef, { sortOrder: index });
     });
     await batch.commit();
-    setState(prev => {
-        const updatedMachines = prev.machines.map(m => {
-            const foundIndex = machines.findIndex(updated => updated.id === m.id);
-            return foundIndex !== -1 ? { ...m, sortOrder: foundIndex } : m;
-        });
-        return { ...prev, machines: updatedMachines };
-    });
   }, [hasPermission]);
 
   const deleteMachine = React.useCallback(async (machineId: string): Promise<{ success: boolean; error?: string }> => {
-      if (!hasPermission('manage_machines')) return { success: false, error: "Yetkiniz yok." };
+      if (!hasPermission('delete_machine')) return { success: false, error: "Yetkiniz yok." };
       try {
           await deleteItem('machines', machineId);
-          setState(prev => ({ ...prev, machines: prev.machines.filter(m => m.id !== machineId) }));
           return { success: true };
       } catch (error: any) {
           return { success: false, error: "Makine silinirken bir hata oluştu." };
@@ -1498,7 +1391,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [hasPermission]);
 
   const copyMachine = React.useCallback(async (originalMachineId: string, newMachineName: string): Promise<{ success: boolean; error?: string }> => {
-      if (!hasPermission('manage_machines')) return { success: false, error: "Yetkiniz yok." };
+      if (!hasPermission('add_machine')) return { success: false, error: "Yetkiniz yok." };
       if (state.machines.some(m => m.name.toLowerCase() === newMachineName.toLowerCase())) {
           return { success: false, error: "Bu makine adı zaten mevcut." };
       }
@@ -1519,13 +1412,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       };
 
       try {
-          const newMachineWithId = await addItem<Machine>('machines', newMachineData);
-          
-          setState(prev => ({
-              ...prev,
-              machines: [newMachineWithId, ...prev.machines]
-          }));
-          
+          await addItem<Machine>('machines', newMachineData);
           return { success: true };
       } catch (error: any) {
           console.error("Error copying machine:", error);
@@ -1534,7 +1421,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [hasPermission, state.machines]);
 
   const addUser = React.useCallback(async (data: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => {
-    if (!hasPermission('manage_users')) return { success: false, error: "Yetkiniz yok." };
+    if (!hasPermission('add_user')) return { success: false, error: "Yetkiniz yok." };
     const { email, password_DO_NOT_USE_IN_REAL_APP, name, role } = data;
     try {
         const emailTrimmed = email.trim();
@@ -1549,10 +1436,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             assignedMachines: [],
         };
         await createUserProfile(userCredential.user.uid, newUserProfileData);
-        
-        const userToAdd: User = { id: userCredential.user.uid, ...newUserProfileData };
-        setState(prev => ({ ...prev, users: [...prev.users, userToAdd]}));
-        
         return { success: true };
     } catch (error: any) {
         console.error("Firebase user creation error:", error.code);
@@ -1569,7 +1452,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [hasPermission]);
   
   const updateUser = React.useCallback(async (uid: string, updatedData: Partial<Pick<User, 'name' | 'role' | 'avatar'>>) => {
-    if (!hasPermission('manage_users')) return;
+    if (!hasPermission('edit_user')) return;
 
     const userToUpdate = state.users.find(u => u.id === uid);
     if (userToUpdate && userToUpdate.role === 'Admin' && updatedData.role !== 'Admin') {
@@ -1588,23 +1471,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
     
     await updateItem('users', uid, updates);
-    setState(prev => ({
-        ...prev,
-        users: prev.users.map(u => u.id === uid ? { ...u, ...updates } as User : u),
-        ...(prev.currentUser?.id === uid && { currentUser: { ...prev.currentUser, ...updates} as User })
-    }));
-  }, [hasPermission, state.users]);
+    if(state.currentUser?.id === uid) {
+      setState(prev => ({ ...prev, currentUser: { ...prev.currentUser!, ...updates } as User }));
+    }
+  }, [hasPermission, state.users, state.currentUser]);
   
   const deleteUser = React.useCallback(async (uid: string) => {
-    if (!hasPermission('manage_users')) return { success: false, error: "Yetkiniz yok." };
+    if (!hasPermission('delete_user')) return { success: false, error: "Yetkiniz yok." };
     // This function should ideally call a backend function to delete the user from Firebase Auth
     // For now, we just delete the Firestore document, which prevents login.
     try {
       await deleteItem('users', uid);
-      setState(prev => ({
-        ...prev,
-        users: prev.users.filter(u => u.id !== uid)
-      }));
       return { success: true };
     } catch (error) {
       console.error("Error deleting user profile:", error);
@@ -1631,48 +1508,37 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const updateUserMachineAuth = React.useCallback(async (userId: string, assignedMachines: string[]) => {
-      if (!hasPermission('manage_users')) return;
+      if (!hasPermission('assign_machine_auth')) return;
       await updateItem('users', userId, { assignedMachines });
-      setState(prev => ({ ...prev, users: prev.users.map(u => u.id === userId ? { ...u, assignedMachines } : u) }));
   }, [hasPermission]);
 
   const updateRolePermissions = React.useCallback(async (roleId: string, permissions: Role['permissions']) => {
     if (!hasPermission('manage_roles') || roleId === 'Admin') return;
     await updateItem('roles', roleId, { permissions });
-    setState(prev => ({
-      ...prev,
-      roles: prev.roles.map(r => r.id === roleId ? { ...r, permissions } : r)
-    }));
   }, [hasPermission]);
   
   const addCategory = React.useCallback(async (data: Omit<Category, 'id'>) => {
-    if (!hasPermission('manage_hierarchy')) return;
-    const newCategory = await addItem<Category>('categories', data);
-    setState(prev => ({ ...prev, categories: [...prev.categories, newCategory].sort((a, b) => a.sortOrder - b.sortOrder) }));
+    if (!hasPermission('manage_categories')) return;
+    await addItem<Category>('categories', data);
   }, [hasPermission]);
   
   const updateCategory = React.useCallback(async (categoryId: string, updates: Partial<Category>) => {
-    if (!hasPermission('manage_hierarchy')) return;
+    if (!hasPermission('manage_categories')) return;
     await updateItem('categories', categoryId, updates);
-    setState(prev => ({
-      ...prev,
-      categories: prev.categories.map(c => c.id === categoryId ? { ...c, ...updates } as Category : c)
-    }));
   }, [hasPermission]);
 
   const updateCategoryOrder = React.useCallback(async (categories: Category[]) => {
-    if (!hasPermission('manage_hierarchy')) return;
+    if (!hasPermission('manage_categories')) return;
     const batch = writeBatch(db);
     categories.forEach((cat, index) => {
       const catRef = doc(db, 'categories', cat.id);
       batch.update(catRef, { sortOrder: index });
     });
     await batch.commit();
-    setState(prev => ({...prev, categories: categories.map((c, i) => ({...c, sortOrder: i})) }));
   }, [hasPermission]);
 
   const deleteCategory = React.useCallback(async (categoryId: string) => {
-      if (!hasPermission('manage_hierarchy')) return { success: false, error: "Yetkiniz yok." };
+      if (!hasPermission('manage_categories')) return { success: false, error: "Yetkiniz yok." };
       const categoryToDelete = state.categories.find(c => c.id === categoryId);
       if (!categoryToDelete) return { success: false, error: "Kategori bulunamadı." };
 
@@ -1687,99 +1553,64 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       
       await batch.commit();
 
-      setState(prev => ({ 
-          ...prev, 
-          categories: prev.categories.filter(c => c.id !== categoryId),
-          hats: prev.hats.filter(h => h.category !== categoryToDelete.name),
-      }));
       return { success: true };
   }, [hasPermission, state.categories, state.hats, state.departments, state.machines]);
 
   const addHat = React.useCallback(async (data: Omit<Hat, 'id'>) => {
-    if (!hasPermission('manage_hierarchy')) return;
-    const newHat = await addItem<Hat>('hats', data);
-    setState(prev => ({ ...prev, hats: [...prev.hats, newHat].sort((a,b) => a.sortOrder - b.sortOrder) }));
+    if (!hasPermission('manage_hats')) return;
+    await addItem<Hat>('hats', data);
   }, [hasPermission]);
   
   const updateHat = React.useCallback(async (hatId: string, updates: Partial<Hat>) => {
-    if (!hasPermission('manage_hierarchy')) return;
+    if (!hasPermission('manage_hats')) return;
     await updateItem('hats', hatId, updates);
-    setState(prev => ({
-      ...prev,
-      hats: prev.hats.map(h => h.id === hatId ? { ...h, ...updates } as Hat : h)
-    }));
   }, [hasPermission]);
   
   const updateHatOrder = React.useCallback(async (hats: Hat[]) => {
-    if (!hasPermission('manage_hierarchy')) return;
+    if (!hasPermission('manage_hats')) return;
     const batch = writeBatch(db);
     hats.forEach((hat, index) => {
         const hatRef = doc(db, 'hats', hat.id);
         batch.update(hatRef, { sortOrder: index });
     });
     await batch.commit();
-    setState(prev => {
-        const updatedHats = prev.hats.map(h => {
-            const foundIndex = hats.findIndex(updated => updated.id === h.id);
-            return foundIndex !== -1 ? { ...h, sortOrder: foundIndex } : h;
-        });
-        return { ...prev, hats: updatedHats };
-    });
   }, [hasPermission]);
 
   const deleteHat = React.useCallback(async (hatId: string) => {
-      if (!hasPermission('manage_hierarchy')) return { success: false, error: "Yetkiniz yok." };
+      if (!hasPermission('manage_hats')) return { success: false, error: "Yetkiniz yok." };
       const hatToDelete = state.hats.find(h => h.id === hatId);
       if (hatToDelete) {
           if (state.departments.some(d => d.hat === hatToDelete.name)) {
               return { success: false, error: "Bu hatta bağlı bölümler bulunduğu için silinemez." };
           }
            await deleteItem('hats', hatId);
-           setState(prev => ({
-              ...prev,
-              hats: prev.hats.filter(h => h.id !== hatId)
-           }));
            return { success: true };
       }
       return { success: false, error: "Hat bulunamadı." };
   }, [hasPermission, state.hats, state.departments, state.machines]);
 
   const addDepartment = React.useCallback(async (data: Omit<Department, 'id'>) => {
-    if (!hasPermission('manage_hierarchy')) return;
-    const newDepartment = await addItem<Department>('departments', data);
-    setState(prev => ({ ...prev, departments: [...prev.departments, newDepartment]}));
+    if (!hasPermission('manage_departments')) return;
+    await addItem<Department>('departments', data);
   }, [hasPermission]);
   
   const updateDepartment = React.useCallback(async (departmentId: string, updates: Partial<Department>) => {
-    if (!hasPermission('manage_hierarchy')) return;
+    if (!hasPermission('manage_departments')) return;
     await updateItem('departments', departmentId, updates);
-    setState(prev => ({
-      ...prev,
-      departments: prev.departments.map(d => d.id === departmentId ? { ...d, ...updates } as Department : d)
-    }));
   }, [hasPermission]);
 
   const updateDepartmentOrder = React.useCallback(async (departments: Department[]) => {
-    if (!hasPermission('manage_hierarchy')) return;
+    if (!hasPermission('manage_departments')) return;
     const batch = writeBatch(db);
     departments.forEach((dept, index) => {
       const deptRef = doc(db, 'departments', dept.id);
       batch.update(deptRef, { sortOrder: index });
     });
     await batch.commit();
-    
-    setState(prev => {
-      const updatedDepartments = prev.departments.map(d => {
-          const found = departments.find(updated => updated.id === d.id);
-          const newSortOrder = departments.findIndex(updated => updated.id === d.id);
-          return found ? { ...d, sortOrder: newSortOrder } : d;
-      });
-      return { ...prev, departments: updatedDepartments };
-    });
   }, [hasPermission]);
 
   const deleteDepartment = React.useCallback(async (departmentId: string) => {
-      if (!hasPermission('manage_hierarchy')) return { success: false, error: "Yetkiniz yok." };
+      if (!hasPermission('manage_departments')) return { success: false, error: "Yetkiniz yok." };
       const departmentToDelete = state.departments.find(d => d.id === departmentId);
       if (departmentToDelete) {
           const machinesInDept = state.machines.filter(m => m.department === departmentToDelete.name);
@@ -1788,7 +1619,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           }
       }
       await deleteItem('departments', departmentId);
-      setState(prev => ({ ...prev, departments: prev.departments.filter(d => d.id !== departmentId) }));
       return { success: true };
   }, [hasPermission, state.departments, state.machines]);
   
@@ -1803,28 +1633,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         authorRole: currentUser.role,
         timestamp: new Date().toISOString(),
     };
-    const newAnnouncement = await addItem<Announcement>('announcements', newAnnouncementData);
-    setState(prev => {
-      const newAnnouncements = [newAnnouncement, ...prev.announcements];
-      return {
-        ...prev,
-        announcements: newAnnouncements,
-        unreadAnnouncementsCount: calculateUnreadAnnouncements(newAnnouncements, prev.currentUser)
-      }
-    });
+    await addItem<Announcement>('announcements', newAnnouncementData);
   }, [state.currentUser, hasPermission, calculateUnreadAnnouncements]);
 
   const deleteAnnouncement = React.useCallback(async (announcementId: string) => {
       if (!hasPermission('manage_announcements')) return;
       await deleteItem('announcements', announcementId);
-      setState(prev => {
-        const newAnnouncements = prev.announcements.filter(a => a.id !== announcementId);
-        return {
-          ...prev,
-          announcements: newAnnouncements,
-          unreadAnnouncementsCount: calculateUnreadAnnouncements(newAnnouncements, prev.currentUser)
-        }
-      });
   }, [hasPermission, calculateUnreadAnnouncements, state.currentUser]);
   
   const markAnnouncementsAsRead = React.useCallback(async () => {
@@ -1832,11 +1646,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!currentUser || !currentUser.id) return;
     const newTimestamp = new Date().toISOString();
     await updateItem('users', currentUser.id, { lastReadAnnouncementsTimestamp: newTimestamp });
-    setState(prev => ({
-      ...prev,
-      currentUser: prev.currentUser ? { ...prev.currentUser, lastReadAnnouncementsTimestamp: newTimestamp } : null,
-      unreadAnnouncementsCount: 0
-    }));
   }, [state.currentUser]);
   
   const addShipment = React.useCallback(async (data: Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes' | 'capsuleFactoryApproverName' | 'capsuleFactoryApproverEmail' | 'capsuleFactoryApprovalTimestamp'>) => {
@@ -1857,11 +1666,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       capsuleFactoryApproverEmail: null,
       capsuleFactoryApprovalTimestamp: null,
     };
-    const newShipment = await addItem<Shipment>('shipments', newShipmentData);
-    setState(prev => ({
-        ...prev,
-        shipments: [newShipment, ...prev.shipments].sort((a,b) => new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime())
-    }));
+    await addItem<Shipment>('shipments', newShipmentData);
   }, [state.currentUser, hasPermission]);
   
   const reviewShipment = React.useCallback(async (shipmentId: string, decision: Shipment['status'], notes: string) => {
@@ -1922,28 +1727,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
 
       await updateItem('shipments', shipmentId, updates);
-      setState(prev => ({
-          ...prev,
-          shipments: prev.shipments.map(s => s.id === shipmentId ? { ...s, ...updates } as Shipment : s)
-      }));
   }, [state.currentUser, state.shipments, hasPermission]);
 
   const updateShipment = React.useCallback(async (shipmentId: string, updates: Partial<Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp'>>) => {
     if (!hasPermission('manage_shipments')) return;
     await updateItem('shipments', shipmentId, updates);
-    setState(prev => ({
-        ...prev,
-        shipments: prev.shipments.map(s => s.id === shipmentId ? { ...s, ...updates } as Shipment : s)
-    }));
   }, [hasPermission]);
 
   const deleteShipment = React.useCallback(async (shipmentId: string) => {
       if (!hasPermission('manage_shipments')) return;
       await deleteItem('shipments', shipmentId);
-      setState(prev => ({
-          ...prev,
-          shipments: prev.shipments.filter(s => s.id !== shipmentId),
-      }));
   }, [hasPermission]);
 
   const addCupShipment = React.useCallback(async (data: Partial<Omit<CupShipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp'>>) => {
@@ -1960,12 +1753,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     
     const cleanData = removeUndefinedFields(newShipmentData);
 
-    const newShipment = await addItem<CupShipment>('cupShipments', cleanData as Omit<CupShipment, 'id'>);
-    setState(prev => ({
-        ...prev,
-        cupShipments: [newShipment, ...prev.cupShipments].sort((a,b) => new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime()),
-        pendingCupShipmentsCount: calculatePendingCupShipments([newShipment, ...prev.cupShipments])
-    }));
+    await addItem<CupShipment>('cupShipments', cleanData as Omit<CupShipment, 'id'>);
   }, [state.currentUser, hasPermission, calculatePendingCupShipments]);
 
   const reviewCupShipment = React.useCallback(async (shipmentId: string, decision: 'Onaylandı' | 'Reddet', notes: string) => {
@@ -2032,12 +1820,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     if(Object.keys(updates).length > 0) {
         await updateItem('cupShipments', shipmentId, updates);
-        const updatedShipments = state.cupShipments.map(s => s.id === shipmentId ? { ...s, ...updates } as CupShipment : s);
-        setState(prev => ({
-            ...prev,
-            cupShipments: updatedShipments,
-            pendingCupShipmentsCount: calculatePendingCupShipments(updatedShipments)
-        }));
     }
   }, [state.currentUser, state.cupShipments, hasPermission, calculatePendingCupShipments]);
   
@@ -2045,19 +1827,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!hasPermission('manage_users')) return;
     const cleanUpdates = removeUndefinedFields(updates);
     await updateItem('cupShipments', shipmentId, cleanUpdates);
-    const updatedShipments = state.cupShipments.map(s => s.id === shipmentId ? { ...s, ...cleanUpdates } : s);
-    setState(prev => ({ ...prev, cupShipments: updatedShipments }));
   }, [hasPermission, state.cupShipments]);
 
   const deleteCupShipment = React.useCallback(async (shipmentId: string) => {
       if (!hasPermission('manage_users')) return;
       await deleteItem('cupShipments', shipmentId);
-      const updatedShipments = state.cupShipments.filter(s => s.id !== shipmentId);
-      setState(prev => ({
-          ...prev,
-          cupShipments: updatedShipments,
-          pendingCupShipmentsCount: calculatePendingCupShipments(updatedShipments)
-      }));
   }, [hasPermission, state.cupShipments, calculatePendingCupShipments]);
 
   // Kovan Pres Logs
@@ -2073,21 +1847,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       const cleanData = removeUndefinedFields(newLogData);
       
-      const newLog = await addItem<MoldLog>('moldLogs', cleanData as Omit<MoldLog, 'id'>);
-      setState(prev => ({
-          ...prev,
-          moldLogs: [newLog, ...prev.moldLogs].sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
-      }));
+      await addItem<MoldLog>('moldLogs', cleanData as Omit<MoldLog, 'id'>);
   }, [state.currentUser, hasPermission]);
 
   const updateMoldLog = React.useCallback(async (logId: string, updates: Partial<Omit<MoldLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
     if (!hasPermission('manage_mold_logs')) return;
     const cleanUpdates: Partial<MoldLog> = removeUndefinedFields(updates);
     await updateItem('moldLogs', logId, cleanUpdates);
-    setState(prev => ({
-        ...prev,
-        moldLogs: prev.moldLogs.map(log => log.id === logId ? { ...log, ...cleanUpdates } : log)
-    }));
   }, [hasPermission]);
 
   const updateMoldLogSignature = React.useCallback(async (logId: string, signatureType: 'install' | 'scrap' | 'removal') => {
@@ -2110,19 +1876,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
 
       await updateItem('moldLogs', logId, updates);
-      setState(prev => ({
-          ...prev,
-          moldLogs: prev.moldLogs.map(log => log.id === logId ? { ...log, ...updates } : log)
-      }));
   }, [state.currentUser, state.moldLogs, hasPermission]);
 
   const deleteMoldLog = React.useCallback(async (logId: string) => {
       if (!hasPermission('manage_mold_logs')) return;
       await deleteItem('moldLogs', logId);
-      setState(prev => ({
-          ...prev,
-          moldLogs: prev.moldLogs.filter(log => log.id !== logId),
-      }));
   }, [hasPermission]);
 
   // Cup Logs
@@ -2138,21 +1896,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       const cleanData = removeUndefinedFields(newLogData);
       
-      const newLog = await addItem<CupLog>('cupLogs', cleanData as Omit<CupLog, 'id'>);
-      setState(prev => ({
-          ...prev,
-          cupLogs: [newLog, ...prev.cupLogs].sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
-      }));
+      await addItem<CupLog>('cupLogs', cleanData as Omit<CupLog, 'id'>);
   }, [state.currentUser, hasPermission]);
 
   const updateCupLog = React.useCallback(async (logId: string, updates: Partial<Omit<CupLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
     if (!hasPermission('manage_mold_logs')) return;
     const cleanUpdates: Partial<CupLog> = removeUndefinedFields(updates);
     await updateItem('cupLogs', logId, cleanUpdates);
-    setState(prev => ({
-        ...prev,
-        cupLogs: prev.cupLogs.map(log => log.id === logId ? { ...log, ...cleanUpdates } : log)
-    }));
   }, [hasPermission]);
 
   const updateCupLogSignature = React.useCallback(async (logId: string, signatureType: 'install' | 'scrap' | 'removal') => {
@@ -2175,19 +1925,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
 
       await updateItem('cupLogs', logId, updates);
-      setState(prev => ({
-          ...prev,
-          cupLogs: prev.cupLogs.map(log => log.id === logId ? { ...log, ...updates } : log)
-      }));
   }, [state.currentUser, state.cupLogs, hasPermission]);
 
   const deleteCupLog = React.useCallback(async (logId: string) => {
       if (!hasPermission('manage_mold_logs')) return;
       await deleteItem('cupLogs', logId);
-      setState(prev => ({
-          ...prev,
-          cupLogs: prev.cupLogs.filter(log => log.id !== logId),
-      }));
   }, [hasPermission]);
 
   // Ors Logs
@@ -2203,21 +1945,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       const cleanData = removeUndefinedFields(newLogData);
       
-      const newLog = await addItem<OrsLog>('orsLogs', cleanData as Omit<OrsLog, 'id'>);
-      setState(prev => ({
-          ...prev,
-          orsLogs: [newLog, ...prev.orsLogs].sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
-      }));
+      await addItem<OrsLog>('orsLogs', cleanData as Omit<OrsLog, 'id'>);
   }, [state.currentUser, hasPermission]);
 
   const updateOrsLog = React.useCallback(async (logId: string, updates: Partial<Omit<OrsLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
     if (!hasPermission('manage_mold_logs')) return;
     const cleanUpdates: Partial<OrsLog> = removeUndefinedFields(updates);
     await updateItem('orsLogs', logId, cleanUpdates);
-    setState(prev => ({
-        ...prev,
-        orsLogs: prev.orsLogs.map(log => log.id === logId ? { ...log, ...cleanUpdates } : log)
-    }));
   }, [hasPermission]);
 
   const updateOrsLogSignature = React.useCallback(async (logId: string, signatureType: 'install' | 'scrap' | 'removal') => {
@@ -2240,19 +1974,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
 
       await updateItem('orsLogs', logId, updates);
-      setState(prev => ({
-          ...prev,
-          orsLogs: prev.orsLogs.map(log => log.id === logId ? { ...log, ...updates } : log)
-      }));
   }, [state.currentUser, state.orsLogs, hasPermission]);
 
   const deleteOrsLog = React.useCallback(async (logId: string) => {
       if (!hasPermission('manage_mold_logs')) return;
       await deleteItem('orsLogs', logId);
-      setState(prev => ({
-          ...prev,
-          orsLogs: prev.orsLogs.filter(log => log.id !== logId),
-      }));
   }, [hasPermission]);
 
   // Leadcore Logs
@@ -2268,21 +1994,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       const cleanData = removeUndefinedFields(newLogData);
       
-      const newLog = await addItem<LeadcoreLog>('leadcoreLogs', cleanData as Omit<LeadcoreLog, 'id'>);
-      setState(prev => ({
-          ...prev,
-          leadcoreLogs: [newLog, ...prev.leadcoreLogs].sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
-      }));
+      await addItem<LeadcoreLog>('leadcoreLogs', cleanData as Omit<LeadcoreLog, 'id'>);
   }, [state.currentUser, hasPermission]);
 
   const updateLeadcoreLog = React.useCallback(async (logId: string, updates: Partial<Omit<LeadcoreLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
     if (!hasPermission('manage_mold_logs')) return;
     const cleanUpdates: Partial<LeadcoreLog> = removeUndefinedFields(updates);
     await updateItem('leadcoreLogs', logId, cleanUpdates);
-    setState(prev => ({
-        ...prev,
-        leadcoreLogs: prev.leadcoreLogs.map(log => log.id === logId ? { ...log, ...cleanUpdates } : log)
-    }));
   }, [hasPermission]);
 
   const updateLeadcoreLogSignature = React.useCallback(async (logId: string, signatureType: 'install' | 'scrap' | 'removal') => {
@@ -2305,19 +2023,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
 
       await updateItem('leadcoreLogs', logId, updates);
-      setState(prev => ({
-          ...prev,
-          leadcoreLogs: prev.leadcoreLogs.map(log => log.id === logId ? { ...log, ...updates } : log)
-      }));
   }, [state.currentUser, state.leadcoreLogs, hasPermission]);
 
   const deleteLeadcoreLog = React.useCallback(async (logId: string) => {
       if (!hasPermission('manage_mold_logs')) return;
       await deleteItem('leadcoreLogs', logId);
-      setState(prev => ({
-          ...prev,
-          leadcoreLogs: prev.leadcoreLogs.filter(log => log.id !== logId),
-      }));
   }, [hasPermission]);
 
   // FmjPres Logs
@@ -2333,21 +2043,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       const cleanData = removeUndefinedFields(newLogData);
       
-      const newLog = await addItem<FmjPresLog>('fmjPresLogs', cleanData as Omit<FmjPresLog, 'id'>);
-      setState(prev => ({
-          ...prev,
-          fmjPresLogs: [newLog, ...prev.fmjPresLogs].sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
-      }));
+      await addItem<FmjPresLog>('fmjPresLogs', cleanData as Omit<FmjPresLog, 'id'>);
   }, [state.currentUser, hasPermission]);
 
   const updateFmjPresLog = React.useCallback(async (logId: string, updates: Partial<Omit<FmjPresLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
     if (!hasPermission('manage_mold_logs')) return;
     const cleanUpdates: Partial<FmjPresLog> = removeUndefinedFields(updates);
     await updateItem('fmjPresLogs', logId, cleanUpdates);
-    setState(prev => ({
-        ...prev,
-        fmjPresLogs: prev.fmjPresLogs.map(log => log.id === logId ? { ...log, ...cleanUpdates } : log)
-    }));
   }, [hasPermission]);
 
   const updateFmjPresLogSignature = React.useCallback(async (logId: string, signatureType: 'install' | 'scrap' | 'removal') => {
@@ -2370,44 +2072,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
 
       await updateItem('fmjPresLogs', logId, updates);
-      setState(prev => ({
-          ...prev,
-          fmjPresLogs: prev.fmjPresLogs.map(log => log.id === logId ? { ...log, ...updates } : log)
-      }));
   }, [state.currentUser, state.fmjPresLogs, hasPermission]);
 
   const deleteFmjPresLog = React.useCallback(async (logId: string) => {
       if (!hasPermission('manage_mold_logs')) return;
       await deleteItem('fmjPresLogs', logId);
-      setState(prev => ({
-          ...prev,
-          fmjPresLogs: prev.fmjPresLogs.filter(log => log.id !== logId),
-      }));
   }, [hasPermission]);
 
   // Part Mappings
   const addPartMapping = React.useCallback(async (data: Omit<PartMapping, 'id'>) => {
       if (!hasPermission('manage_mold_logs')) return;
-      const newPart = await addItem<PartMapping>('partMappings', data);
-      setState(prev => ({ ...prev, partMappings: [...prev.partMappings, newPart] }));
+      await addItem<PartMapping>('partMappings', data);
   }, [hasPermission]);
 
   const updatePartMapping = React.useCallback(async (partId: string, updates: Omit<PartMapping, 'id'>) => {
       if (!hasPermission('manage_mold_logs')) return;
       await updateItem('partMappings', partId, updates);
-      setState(prev => ({
-          ...prev,
-          partMappings: prev.partMappings.map(p => p.id === partId ? { id: partId, ...updates } : p)
-      }));
   }, [hasPermission]);
 
   const deletePartMapping = React.useCallback(async (partId: string) => {
       if (!hasPermission('manage_mold_logs')) return;
       await deleteItem('partMappings', partId);
-      setState(prev => ({
-          ...prev,
-          partMappings: prev.partMappings.filter(p => p.id !== partId)
-      }));
   }, [hasPermission]);
   
   // Quarantine Items
@@ -2435,21 +2120,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         entryDate: new Date().toISOString(),
         status: 'active' as const,
     };
-    const newItem = await addItem<QuarantineItem>('quarantineItems', newItemData);
-    setState(prev => ({
-        ...prev,
-        quarantineItems: [...prev.quarantineItems, newItem]
-    }));
+    await addItem<QuarantineItem>('quarantineItems', newItemData);
   }, [state.currentUser, hasPermission]);
   
   const updateQuarantineItem = React.useCallback(async (itemId: string, updates: Partial<Omit<QuarantineItem, 'id' | 'status' | 'enteredBy'>>) => {
     if (!hasPermission('manage_quarantine')) return;
     const cleanUpdates = removeUndefinedFields(updates);
     await updateItem('quarantineItems', itemId, cleanUpdates);
-    setState(prev => ({
-        ...prev,
-        quarantineItems: prev.quarantineItems.map(item => item.id === itemId ? { ...item, ...cleanUpdates } as QuarantineItem : item)
-    }));
   }, [hasPermission]);
 
   const releaseQuarantineItem = React.useCallback(async (itemId: string, quantityToRelease: number) => {
@@ -2505,10 +2182,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const deleteQuarantineItem = React.useCallback(async (itemId: string) => {
       if (!hasPermission('manage_quarantine')) return;
       await deleteItem('quarantineItems', itemId);
-      setState(prev => ({
-          ...prev,
-          quarantineItems: prev.quarantineItems.filter(item => item.id !== itemId)
-      }));
   }, [hasPermission]);
 
   // Chemical Logs
@@ -2525,29 +2198,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         userName: currentUser.name,
         timestamp: new Date().toISOString(),
     };
-    const newLog = await addItem<ChemicalLog>('chemicalLogs', newLogData);
-    setState(prev => ({
-        ...prev,
-        chemicalLogs: [newLog, ...prev.chemicalLogs].sort((a,b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()),
-    }));
+    await addItem<ChemicalLog>('chemicalLogs', newLogData);
   }, [state.currentUser, hasPermission]);
   
   const updateChemicalLog = React.useCallback(async (logId: string, updates: Partial<Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>>) => {
       if (!hasPermission('manage_users')) return;
       await updateItem('chemicalLogs', logId, updates);
-      setState(prev => ({
-          ...prev,
-          chemicalLogs: prev.chemicalLogs.map(log => log.id === logId ? { ...log, ...updates } as ChemicalLog : log)
-      }));
   }, [hasPermission]);
   
   const deleteChemicalLog = React.useCallback(async (logId: string) => {
       if (!hasPermission('manage_users')) return;
       await deleteItem('chemicalLogs', logId);
-      setState(prev => ({
-          ...prev,
-          chemicalLogs: prev.chemicalLogs.filter(log => log.id !== logId)
-      }));
   }, [hasPermission]);
 
 

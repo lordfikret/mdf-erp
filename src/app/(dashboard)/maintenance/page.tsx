@@ -47,7 +47,7 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
-import { parseTurkishDate as globalParseTurkishDate, cn } from "@/lib/utils"
+import { cn } from "@/lib/utils"
 import { renderToStaticMarkup } from 'react-dom/server';
 import { type DateRange } from "react-day-picker"
 import { format } from "date-fns"
@@ -56,12 +56,20 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar"
 
 
+const parseDateForSorting = (dateString: string): Date => {
+  const parts = dateString.match(/(\d{2})\.(\d{2})\.(\d{4})\s(\d{2}):(\d{2}):(\d{2})/)
+  if (!parts) return new Date(0)
+  // parts[2] is month, parts[1] is day. Month is 0-indexed in JS.
+  return new Date(+parts[3], +parts[2] - 1, +parts[1], +parts[4], +parts[5], +parts[6])
+}
+
+
 const calculateDuration = (openDateStr: string, closeDateStr: string | null): string => {
     if (!closeDateStr) return '—';
 
     try {
-        const openDate = globalParseTurkishDate(openDateStr);
-        const closeDate = globalParseTurkishDate(closeDateStr);
+        const openDate = parseDateForSorting(openDateStr);
+        const closeDate = parseDateForSorting(closeDateStr);
 
         let diff = closeDate.getTime() - openDate.getTime();
 
@@ -280,15 +288,15 @@ export default function MaintenancePage() {
 
             filtered = filtered.filter(malfunction => {
                 try {
-                    const malfunctionDate = globalParseTurkishDate(malfunction.openDate);
+                    const malfunctionDate = parseDateForSorting(malfunction.openDate);
                     return malfunctionDate >= fromDate && malfunctionDate <= toDate;
                 } catch (e) {
                     return false;
                 }
             });
         }
-        
-        return filtered;
+        // This is the correct way to sort dates
+        return filtered.sort((a,b) => parseDateForSorting(b.openDate).getTime() - parseDateForSorting(a.openDate).getTime());
     }, [malfunctions, selectedMachine, date]);
     
     const machineNameList = React.useMemo(() => Array.from(new Set(machines.map(m => m.name))).sort(), [machines]);
