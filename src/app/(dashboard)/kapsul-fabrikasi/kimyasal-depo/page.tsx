@@ -40,7 +40,7 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
-import { Loader2, ArrowUpCircle, ArrowDownCircle, Warehouse, Beaker, Package, MoreHorizontal, Printer, Download, Trash2, Edit } from "lucide-react"
+import { Loader2, ArrowUpCircle, ArrowDownCircle, Warehouse, Beaker, Package, MoreHorizontal, Printer, Download, Trash2, Edit, Calendar as CalendarIcon } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts"
@@ -56,6 +56,9 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as XLSX from "xlsx"
+import { type DateRange } from "react-day-picker"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Calendar } from "@/components/ui/calendar"
 
 const WAREHOUSE_53_PRODUCTS = ['Kurşun Stifnat (Kova)', 'Tetrazen (Kova)'];
 const WAREHOUSE_54_PRODUCTS = ['9mm Ecza (Şarj)', '5.56mm Ecza (Şarj)'];
@@ -253,6 +256,14 @@ export default function KimyasalDepoPage() {
   const [logToDelete, setLogToDelete] = React.useState<string | null>(null);
   const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
   
+  // Pagination and date filter state
+  const [currentPage, setCurrentPage] = React.useState(1);
+  const itemsPerPage = 10;
+  const [date, setDate] = React.useState<DateRange | undefined>({
+      from: subDays(new Date(), 30),
+      to: new Date(),
+  });
+
   const canAdd = hasPermission('add_chemical_warehouse');
   const canRemove = hasPermission('remove_chemical_warehouse');
   const canManageFully = hasPermission('manage_users');
@@ -282,6 +293,26 @@ export default function KimyasalDepoPage() {
   const sortedLogs = React.useMemo(() => {
     return [...chemicalLogs].sort((a,b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
   }, [chemicalLogs]);
+  
+  const filteredLogs = React.useMemo(() => {
+      if (!date?.from) return sortedLogs;
+      
+      const fromDate = startOfDay(date.from);
+      const toDate = date.to ? endOfDay(date.to) : endOfDay(date.from);
+      
+      return sortedLogs.filter(log => {
+          const logDate = parseISO(log.timestamp);
+          return logDate >= fromDate && logDate <= toDate;
+      });
+  }, [sortedLogs, date]);
+  
+  const paginatedLogs = React.useMemo(() => {
+      const startIndex = (currentPage - 1) * itemsPerPage;
+      return filteredLogs.slice(startIndex, startIndex + itemsPerPage);
+  }, [filteredLogs, currentPage, itemsPerPage]);
+
+  const totalPages = Math.ceil(filteredLogs.length / itemsPerPage);
+
 
   const weeklyChartData = React.useMemo(() => {
     const today = new Date();
@@ -392,11 +423,11 @@ export default function KimyasalDepoPage() {
   };
   
    const handleExport = () => {
-        if (sortedLogs.length === 0) {
+        if (filteredLogs.length === 0) {
             toast({ title: "Veri Yok", description: "Dışa aktarılacak veri bulunamadı." });
             return;
         }
-        const dataToExport = sortedLogs.map(s => ({
+        const dataToExport = filteredLogs.map(s => ({
             'Tarih': new Date(s.timestamp).toLocaleString('tr-TR'),
             'Depo': `${s.warehouseId}. Depo`,
             'Ürün Adı': s.productName,
@@ -498,10 +529,21 @@ export default function KimyasalDepoPage() {
                 <div className="flex items-center justify-between">
                     <CardDescription>Yapılan tüm giriş ve çıkış işlemleri.</CardDescription>
                     <div className="flex items-center justify-end gap-2">
-                        <Button onClick={() => setIsPrintDialogOpen(true)} variant="outline" disabled={sortedLogs.length === 0}>
+                        <Popover>
+                            <PopoverTrigger asChild>
+                                <Button id="date" variant={"outline"} className={cn("w-[260px] justify-start text-left font-normal",!date && "text-muted-foreground")}>
+                                    <CalendarIcon className="mr-2 h-4 w-4" />
+                                    {date?.from ? ( date.to ? (<> {format(date.from, "d MMM, yyyy", { locale: tr })} - {format(date.to, "d MMM, yyyy", { locale: tr })} </>) : (format(date.from, "d MMM, yyyy", { locale: tr })) ) : ( <span>Tarih aralığı seçin</span> )}
+                                </Button>
+                            </PopoverTrigger>
+                            <PopoverContent className="w-auto p-0" align="end">
+                                <Calendar initialFocus mode="range" defaultMonth={date?.from} selected={date} onSelect={setDate} numberOfMonths={2} locale={tr}/>
+                            </PopoverContent>
+                        </Popover>
+                        <Button onClick={() => setIsPrintDialogOpen(true)} variant="outline" disabled={filteredLogs.length === 0}>
                             <Printer className="mr-2 h-4 w-4" /> Yazdır
                         </Button>
-                        <Button onClick={handleExport} variant="outline" disabled={sortedLogs.length === 0}>
+                        <Button onClick={handleExport} variant="outline" disabled={filteredLogs.length === 0}>
                             <Download className="mr-2 h-4 w-4" />
                             Excel'e Aktar
                         </Button>
@@ -522,7 +564,7 @@ export default function KimyasalDepoPage() {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {sortedLogs.map(log => (
+                        {paginatedLogs.map(log => (
                             <TableRow key={log.id}>
                                 <TableCell>{new Date(log.timestamp).toLocaleString('tr-TR')}</TableCell>
                                 <TableCell>{log.warehouseId}. Depo</TableCell>
@@ -560,6 +602,29 @@ export default function KimyasalDepoPage() {
                         ))}
                     </TableBody>
                 </Table>
+                <div className="flex items-center justify-end space-x-2 py-4">
+                    <div className="flex-1 text-sm text-muted-foreground">
+                        Toplam {filteredLogs.length} kayıttan {((currentPage - 1) * itemsPerPage) + 1} - {Math.min(currentPage * itemsPerPage, filteredLogs.length)} arası gösteriliyor.
+                    </div>
+                    <div className="space-x-2">
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                            disabled={currentPage === 1}
+                        >
+                            Önceki
+                        </Button>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
+                            disabled={currentPage === totalPages || totalPages === 0}
+                        >
+                            Sonraki
+                        </Button>
+                    </div>
+                </div>
             </CardContent>
         </Card>
       </div>
@@ -608,7 +673,7 @@ export default function KimyasalDepoPage() {
         open={isPrintDialogOpen} 
         onOpenChange={setIsPrintDialogOpen}
       >
-        <PrintableTable logs={sortedLogs} />
+        <PrintableTable logs={filteredLogs} />
       </PrintDialog>
     </>
   );
