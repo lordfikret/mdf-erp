@@ -279,8 +279,12 @@ export default function MaintenancePage() {
             toDate.setHours(23, 59, 59, 999);
 
             filtered = filtered.filter(malfunction => {
-                const malfunctionDate = parseTurkishDate(malfunction.openDate);
-                return malfunctionDate >= fromDate && malfunctionDate <= toDate;
+                try {
+                    const malfunctionDate = parseTurkishDate(malfunction.openDate);
+                    return malfunctionDate >= fromDate && malfunctionDate <= toDate;
+                } catch (e) {
+                    return false;
+                }
             });
         }
         

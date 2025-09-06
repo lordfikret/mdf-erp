@@ -246,8 +246,12 @@ export default function DurusBakimPage() {
             toDate.setHours(23, 59, 59, 999);
 
             filtered = filtered.filter(downtime => {
-                const downtimeDate = parseTurkishDate(downtime.openDate);
-                return downtimeDate >= fromDate && downtimeDate <= toDate;
+                try {
+                    const downtimeDate = parseTurkishDate(downtime.openDate);
+                    return downtimeDate >= fromDate && downtimeDate <= toDate;
+                } catch(e) {
+                    return false;
+                }
             });
         }
         

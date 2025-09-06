@@ -20,15 +20,23 @@ export function removeUndefinedFields<T extends object>(obj: T): Partial<T> {
 export function parseTurkishDate(dateString: string): Date {
   if (!dateString) return new Date(0); // Return epoch for invalid input
 
-  // First, try parsing with a standard format if possible
   const isoDate = new Date(dateString);
   if (!isNaN(isoDate.getTime())) {
-      return isoDate;
+    return isoDate;
   }
 
-  // Fallback to custom Turkish format parsing
+  // Handle "GG.AA.YYYY SS:dd:ss" format
+  const regex = /(\d{2})\.(\d{2})\.(\d{4})\s(\d{2}):(\d{2}):(\d{2})/;
+  const match = dateString.match(regex);
+  
+  if (match) {
+    const [, day, month, year, hours, minutes, seconds] = match.map(Number);
+    // Month is 0-indexed in JavaScript Date
+    return new Date(year, month - 1, day, hours, minutes, seconds);
+  }
+
+  // Handle formats like "12 Tem 2024"
   try {
-    // Handle formats like "12 Tem 2024" or "12.07.2024 15:30:00"
     const months: { [key: string]: number } = {
       'Oca': 0, 'Şub': 1, 'Mar': 2, 'Nis': 3, 'May': 4, 'Haz': 5,
       'Tem': 6, 'Ağu': 7, 'Eyl': 8, 'Eki': 9, 'Kas': 10, 'Ara': 11
@@ -37,30 +45,18 @@ export function parseTurkishDate(dateString: string): Date {
     const parts = dateString.split(' ');
     
     let day: number, month: number, year: number;
-    let hours = 0, minutes = 0, seconds = 0;
-
-    if (parts[0].includes('.')) { // Format: 12.07.2024 15:30:00
-      const datePart = parts[0].split('.').map(Number);
-      [day, month, year] = datePart;
-      month -= 1; // Adjust month to be 0-indexed
-
-      if (parts.length > 1) {
-        const timePart = parts[1].split(':').map(Number);
-        [hours, minutes, seconds] = timePart;
-      }
-    } else { // Format: 12 Tem 2024
-      day = parseInt(parts[0], 10);
-      month = months[parts[1]];
-      year = parseInt(parts[2], 10);
-    }
+    
+    day = parseInt(parts[0], 10);
+    month = months[parts[1]];
+    year = parseInt(parts[2], 10);
     
     if (isNaN(day) || isNaN(month) || isNaN(year)) {
       return new Date(0);
     }
     
-    return new Date(year, month, day, hours, minutes, seconds || 0);
+    return new Date(year, month, day);
   } catch (e) {
-    console.error("Failed to parse Turkish date:", dateString, e);
+    console.error("Failed to parse Turkish date with textual month:", dateString, e);
     return new Date(0); // Return a default value on failure
   }
 }
