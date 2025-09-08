@@ -2,7 +2,7 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default function KaliteVerileriPage() {
-  const iframeSrc = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRoICjVSp3tJceSKY3EBWhuAJNeOAw-4pfVAcs-NMToswOr0hJ-pINRB0HVY-0yACSXs3knNpb6w-2P/pubhtml?gid=542573811&single=true&widget=true&headers=false";
+  const iframeSrc = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRoICjVSp3tJceSKY3EBWhuAJNeOAw-4pfVAcs-NMToswOr0hJ-pINRB0HVY-0yACSXs3knNpb6w-2P/pubhtml";
 
   return (
     <div className="flex flex-col gap-8">
