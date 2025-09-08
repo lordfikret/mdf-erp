@@ -129,11 +129,11 @@ export async function setupInitialDataIfNeeded() {
       },
       { 
         id: 'CEO', 
-        permissions: { ...managementPermissions, view_users: true, add_user: true, edit_user: true, delete_user: true, assign_machine_auth: true, manage_roles: true }
+        permissions: { ...managementPermissions, view_users: true, add_user: true, edit_user: true, delete_user: true, assign_machine_auth: true, manage_roles: true, view_permissions: true }
       },
       { 
         id: 'ÜRETİM DİREKTÖRÜ', 
-        permissions: { ...managementPermissions, view_users: true, add_user: true, edit_user: true, delete_user: true, assign_machine_auth: true, manage_roles: true }
+        permissions: { ...managementPermissions, view_users: true, add_user: true, edit_user: true, delete_user: true, assign_machine_auth: true, manage_roles: true, view_permissions: true }
       },
       { 
         id: 'Yönetici', 
@@ -160,8 +160,6 @@ export async function setupInitialDataIfNeeded() {
           view_chemical_warehouse: true,
           view_mold_logs: true,
           manage_mold_logs: true,
-          view_shipments: true,
-          view_quarantine: true,
           view_maintenance: true,
           manage_malfunctions: true,
           view_downtime: true,
@@ -198,14 +196,12 @@ export async function setupInitialDataIfNeeded() {
         permissions: {
           view_dashboard: true,
           view_operator_screen: true,
-          view_factory_view: true,
           view_machines: true,
           view_work_orders: true,
           enter_direct_production: true,
           view_mold_logs: true,
-          manage_mold_logs: true, // Operatörlerin kalıp/zımba ekleyip düzenleyebilmesi için
+          manage_mold_logs: true,
           view_maintenance: true,
-          // Arıza ve duruş sadece bildirebilir, yönetemez.
           view_downtime: true,
           view_announcements: true,
           view_settings: true,
