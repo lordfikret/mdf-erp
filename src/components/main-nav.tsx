@@ -150,6 +150,12 @@ const allLinks: NavLink[] = [
     permission: 'view_detailed_reports',
   },
   {
+    name: "Google Tablolar",
+    href: "/google-sheets",
+    icon: FileSpreadsheet,
+    permission: 'view_dashboard', // Using a generic permission
+  },
+  {
     name: "Duyurular",
     href: "/announcements",
     icon: Megaphone,
