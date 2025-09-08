@@ -141,17 +141,56 @@ export async function setupInitialDataIfNeeded() {
       },
       { 
         id: 'Mühendis', 
-        permissions: managementPermissions
+        permissions: {
+          view_dashboard: true,
+          view_operator_screen: true,
+          view_factory_view: true,
+          view_machines: true,
+          manage_categories: true,
+          manage_hats: true,
+          manage_departments: true,
+          add_machine: true,
+          edit_machine: true,
+          delete_machine: true,
+          view_work_orders: true,
+          manage_work_orders: true,
+          enter_direct_production: true,
+          manage_production_entries: true,
+          view_kapsul_fabrikasi: true,
+          view_chemical_warehouse: true,
+          view_mold_logs: true,
+          manage_mold_logs: true,
+          view_shipments: true,
+          view_quarantine: true,
+          view_maintenance: true,
+          manage_malfunctions: true,
+          view_downtime: true,
+          manage_downtime: true,
+          view_detailed_reports: true,
+          export_reports: true,
+          view_announcements: true,
+          view_settings: true,
+          view_quality_control: true,
+        }
       },
       {
         id: 'Usta',
         permissions: {
-          ...basePermissions,
-          manage_work_orders: true,
+          view_dashboard: true,
+          view_operator_screen: true,
+          view_factory_view: true,
+          view_machines: true,
+          view_work_orders: true,
+          enter_direct_production: true,
           manage_production_entries: true,
+          view_mold_logs: true,
           manage_mold_logs: true,
+          view_maintenance: true,
           manage_malfunctions: true,
+          view_downtime: true,
           manage_downtime: true,
+          view_announcements: true,
+          view_settings: true,
         }
       },
       {
@@ -164,11 +203,10 @@ export async function setupInitialDataIfNeeded() {
           view_work_orders: true,
           enter_direct_production: true,
           view_mold_logs: true,
-          manage_mold_logs: true,
+          manage_mold_logs: true, // Operatörlerin kalıp/zımba ekleyip düzenleyebilmesi için
           view_maintenance: true,
-          manage_malfunctions: true,
+          // Arıza ve duruş sadece bildirebilir, yönetemez.
           view_downtime: true,
-          manage_downtime: true,
           view_announcements: true,
           view_settings: true,
         }
@@ -196,6 +234,7 @@ export async function setupInitialDataIfNeeded() {
           add_chemical_warehouse: true,
           remove_chemical_warehouse: true,
           view_settings: true,
+          view_announcements: true,
         }
       }
     ];
