@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -237,10 +238,9 @@ const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor="workOrderId">İş Emri (İsteğe Bağlı)</Label>
-                            <Select value={workOrderId} onValueChange={setWorkOrderId}>
+                            <Select value={workOrderId} onValueChange={(value) => setWorkOrderId(value || '')} allowDeselect>
                                 <SelectTrigger id="workOrderId"><SelectValue placeholder="İş Emri Seçin" /></SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="">İş Emri Yok</SelectItem>
                                     {activeWorkOrders.map(wo => (
                                         <SelectItem key={wo.id} value={wo.id}>{wo.id_custom} - {wo.markalama}</SelectItem>
                                     ))}
