@@ -53,6 +53,33 @@ import { useToast } from "@/hooks/use-toast"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { format } from "date-fns"
 
+const calculateQuarantineDuration = (entryDateStr: string, releaseDateStr?: string): string => {
+    if (!releaseDateStr) return '—';
+
+    try {
+        const entryDate = new Date(entryDateStr);
+        const releaseDate = new Date(releaseDateStr);
+        let diff = releaseDate.getTime() - entryDate.getTime();
+
+        if (isNaN(diff) || diff < 0) return '—';
+        if (diff < 60000) return "< 1 dk";
+
+        const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+        const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
+        const minutes = Math.floor((diff / 1000 / 60) % 60);
+
+        const parts = [];
+        if (days > 0) parts.push(`${days} gün`);
+        if (hours > 0) parts.push(`${hours} saat`);
+        if (minutes > 0 && days === 0) parts.push(`${minutes} dk`);
+        
+        return parts.length > 0 ? parts.join(' ') : "< 1 dk";
+    } catch (e) {
+        console.error("Error calculating duration:", e);
+        return 'Hata';
+    }
+};
+
 export default function KarantinaPage() {
     const { 
         quarantineItems, 
@@ -223,6 +250,7 @@ export default function KarantinaPage() {
                             <TableRow>
                                 <TableHead>Giriş Tarihi</TableHead>
                                 <TableHead>Çıkış Tarihi</TableHead>
+                                <TableHead>Karantinada Kalma Süresi</TableHead>
                                 <TableHead>Karantina Kodu</TableHead>
                                 <TableHead>İş Emri No</TableHead>
                                 <TableHead>Kalibre</TableHead>
@@ -240,6 +268,7 @@ export default function KarantinaPage() {
                                 <TableRow key={item.id}>
                                     <TableCell>{new Date(item.entryDate).toLocaleDateString('tr-TR')}</TableCell>
                                     <TableCell>{item.releaseDate ? new Date(item.releaseDate).toLocaleDateString('tr-TR') : '—'}</TableCell>
+                                    <TableCell>{calculateQuarantineDuration(item.entryDate, item.releaseDate)}</TableCell>
                                     <TableCell className="font-mono">{item.quarantineCode}</TableCell>
                                     <TableCell>{item.workOrderNumber}</TableCell>
                                     <TableCell>{item.caliber}</TableCell>
