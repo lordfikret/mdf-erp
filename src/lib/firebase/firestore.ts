@@ -196,7 +196,6 @@ export async function setupInitialDataIfNeeded() {
           add_chemical_warehouse: true,
           remove_chemical_warehouse: true,
           view_settings: true,
-          view_quality_control: true,
         }
       }
     ];
