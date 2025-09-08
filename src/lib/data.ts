@@ -248,6 +248,7 @@ export type BaseMoldLog = {
     };
     removalReason?: string;
     totalProductionCount: number;
+    workOrderId?: string;
     creatorId: string;
     creatorName: string;
     createdAt: string; // ISO String

@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { useStore, type CupLog as MoldLog, type Machine, type PartMapping } from "@/lib/store"
+import { useStore, type CupLog as MoldLog, type Machine, type PartMapping, type WorkOrder } from "@/lib/store"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -71,7 +71,7 @@ import { type DateRange } from "react-day-picker"
 // import { runMoldUsageAnalysis } from "../actions" 
 // import { type MoldAnalysisOutput from "@/ai/flows/analyze-mold-usage-flow"
 
-const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: MoldLog | null, machines: Machine[], partMappings: PartMapping[], onSave: (data: any) => Promise<void>, onCancel: () => void }) => {
+const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }: { log?: MoldLog | null, machines: Machine[], partMappings: PartMapping[], workOrders: WorkOrder[], onSave: (data: any) => Promise<void>, onCancel: () => void }) => {
     const { toast } = useToast();
     const { categories, hats, departments, currentUser } = useStore();
     const isEditing = !!log;
@@ -100,6 +100,8 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
     const [removalDate, setRemovalDate] = React.useState(log?.removalDate || '');
     const [removalReason, setRemovalReason] = React.useState(log?.removalReason || "")
     const [totalProductionCount, setTotalProductionCount] = React.useState(String(log?.totalProductionCount || "0"))
+    const [workOrderId, setWorkOrderId] = React.useState(log?.workOrderId || "");
+
 
     React.useEffect(() => {
         if (partId) {
@@ -147,6 +149,10 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
         });
     }, [machines, categories, hats, departments, sortedCategories, currentUser]);
 
+     const activeWorkOrders = React.useMemo(() => {
+        return workOrders.filter(wo => wo.status === 'Devam Ediyor' || wo.status === 'Bekliyor');
+    }, [workOrders]);
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         const selectedPart = partMappings.find(p => p.id === partId);
@@ -170,6 +176,7 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
             removalDate: removalDate || undefined,
             removalReason,
             totalProductionCount: parseInt(totalProductionCount),
+            workOrderId: workOrderId || undefined,
         };
         
         await onSave(dataToSave);
@@ -190,7 +197,7 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
                     </DialogDescription>
                 </DialogHeader>
                 <div className="py-4 space-y-4">
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
                         <div className="space-y-2">
                             <Label htmlFor="machineName">Makine Adı <span className="text-red-500">*</span></Label>
                             <Select value={machineName} onValueChange={setMachineName}>
@@ -227,6 +234,18 @@ const LogDialog = ({ log, machines, partMappings, onSave, onCancel }: { log?: Mo
                         <div className="space-y-2">
                             <Label htmlFor="partNumberSuffix">Parça Kodu <span className="text-red-500">*</span></Label>
                             <Input id="partNumberSuffix" value={partNumberSuffix} onChange={e => setPartNumberSuffix(e.target.value)} placeholder="örn: 001B" />
+                        </div>
+                         <div className="space-y-2">
+                            <Label htmlFor="workOrderId">İş Emri (İsteğe Bağlı)</Label>
+                            <Select value={workOrderId} onValueChange={setWorkOrderId}>
+                                <SelectTrigger id="workOrderId"><SelectValue placeholder="İş Emri Seçin" /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="">İş Emri Yok</SelectItem>
+                                    {activeWorkOrders.map(wo => (
+                                        <SelectItem key={wo.id} value={wo.id}>{wo.id_custom} - {wo.markalama}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                         </div>
                     </div>
                     <div className="space-y-2">
@@ -400,13 +419,15 @@ const FormPrintDialog = ({
     );
 };
 
-const PrintableTable = ({ logs }: { logs: MoldLog[] }) => {
+const PrintableTable = ({ logs, workOrders }: { logs: MoldLog[], workOrders: WorkOrder[] }) => {
+    const workOrderMap = new Map(workOrders.map(wo => [wo.id, wo.id_custom]));
     return (
         <div className="printable-table printable-landscape bg-white text-black p-4">
             <h1 className="text-2xl font-bold mb-4 text-center">Cup Kalıp Zımba Geçmişi</h1>
             <Table>
                 <TableHeader>
                     <TableRow>
+                        <TableHead>İş Emri No</TableHead>
                         <TableHead>Makine / İstasyon</TableHead>
                         <TableHead>Parça Bilgisi</TableHead>
                         <TableHead>Durum</TableHead>
@@ -421,6 +442,7 @@ const PrintableTable = ({ logs }: { logs: MoldLog[] }) => {
                 <TableBody>
                     {logs.map((log) => (
                         <TableRow key={log.id}>
+                            <TableCell>{log.workOrderId ? workOrderMap.get(log.workOrderId) || 'N/A' : '—'}</TableCell>
                              <TableCell>
                                 <div className="font-medium">{log.machineName}</div>
                                 <div className="text-sm text-muted-foreground">{log.station}</div>
@@ -515,9 +537,11 @@ export default function CupTakipPage() {
         deleteCupLog,
         machines,
         partMappings,
+        workOrders,
         fetchCupLogs,
         fetchMachines,
         fetchPartMappings,
+        fetchWorkOrders,
         hasPermission,
         dataLoaded 
     } = useStore()
@@ -541,6 +565,8 @@ export default function CupTakipPage() {
       from: new Date(new Date().setDate(new Date().getDate() - 30)),
       to: new Date(),
     });
+    
+    const workOrderMap = React.useMemo(() => new Map(workOrders.map(wo => [wo.id, wo.id_custom])), [workOrders]);
 
     const triggerIndividualPrint = (log: MoldLog) => {
         setLogToPrint(log);
@@ -553,14 +579,16 @@ export default function CupTakipPage() {
         fetchCupLogs()
         fetchMachines()
         fetchPartMappings()
-    }, [fetchCupLogs, fetchMachines, fetchPartMappings])
+        fetchWorkOrders()
+    }, [fetchCupLogs, fetchMachines, fetchPartMappings, fetchWorkOrders])
     
     const filteredLogs = React.useMemo(() => {
         let logs = cupLogs.filter(log => 
             log.machineName.toLowerCase().includes(searchTerm.toLowerCase()) ||
             log.station.toLowerCase().includes(searchTerm.toLowerCase()) ||
             log.partName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            (log.partNumber || '').toLowerCase().includes(searchTerm.toLowerCase())
+            (log.partNumber || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+            (log.workOrderId && workOrderMap.get(log.workOrderId)?.toLowerCase().includes(searchTerm.toLowerCase()))
         );
 
         if (date?.from) {
@@ -575,7 +603,7 @@ export default function CupTakipPage() {
         }
         
         return logs;
-    }, [cupLogs, searchTerm, date]);
+    }, [cupLogs, searchTerm, date, workOrderMap]);
 
     const handleOpenDialog = (log: MoldLog | null = null) => {
         setEditingLog(log);
@@ -618,6 +646,7 @@ export default function CupTakipPage() {
             return;
         }
         const dataToExport = filteredLogs.map(log => ({
+            'İş Emri No': log.workOrderId ? workOrderMap.get(log.workOrderId) || 'N/A' : '',
             'Makine Adı': log.machineName,
             'İstasyon': log.station,
             'Parça Adı / Lazer Kodu': log.partName,
@@ -729,6 +758,7 @@ export default function CupTakipPage() {
                 <Table>
                     <TableHeader>
                         <TableRow>
+                            <TableHead>İş Emri No</TableHead>
                             <TableHead>Makine / İstasyon</TableHead>
                             <TableHead>Parça Bilgisi</TableHead>
                             <TableHead>Durum</TableHead>
@@ -747,6 +777,7 @@ export default function CupTakipPage() {
 
                             return (
                             <TableRow key={log.id}>
+                                <TableCell>{log.workOrderId ? workOrderMap.get(log.workOrderId) || 'N/A' : '—'}</TableCell>
                                 <TableCell>
                                     <div className="font-medium">{log.machineName}</div>
                                     <div className="text-sm text-muted-foreground">{log.station}</div>
@@ -828,6 +859,7 @@ export default function CupTakipPage() {
                 log={editingLog}
                 machines={machines}
                 partMappings={partMappings}
+                workOrders={workOrders}
                 onSave={handleSaveLog}
                 onCancel={() => setDialogOpen(false)}
             />
@@ -838,7 +870,7 @@ export default function CupTakipPage() {
         </FormPrintDialog>
         
         <TablePrintDialog open={isTablePrintDialogOpen} onOpenChange={setIsTablePrintDialogOpen}>
-            <PrintableTable logs={filteredLogs} />
+            <PrintableTable logs={filteredLogs} workOrders={workOrders} />
         </TablePrintDialog>
 
         <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
