@@ -196,7 +196,6 @@ export async function setupInitialDataIfNeeded() {
         permissions: {
           view_dashboard: true,
           view_operator_screen: true,
-          view_machines: true,
           view_work_orders: true,
           enter_direct_production: true,
           view_mold_logs: true,
