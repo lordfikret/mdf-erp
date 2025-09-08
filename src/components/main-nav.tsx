@@ -1,4 +1,3 @@
-
 "use client";
 
 import * as React from "react";
@@ -129,6 +128,7 @@ const allLinks: NavLink[] = [
     permission: 'view_quality_control',
      subItems: [
         { name: "Barut Hesaplama", href: "/kalite-kontrol/barut-hesaplama", icon: Dot},
+        { name: "Kalite Verileri", href: "/kalite-kontrol/kalite-verileri", icon: Dot},
     ]
   },
   {
