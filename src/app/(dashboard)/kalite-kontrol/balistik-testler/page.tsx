@@ -22,7 +22,7 @@ export default function BalistikTestlerPage() {
             <CardContent>
                 <iframe
                     src={iframeSrc}
-                    className="w-full h-[calc(100vh-350px)] border rounded-md overflow-hidden"
+                    className="w-full h-[calc(100vh-280px)] border rounded-md overflow-hidden"
                     title="Balistik Testler Google Sheet"
                 ></iframe>
             </CardContent>
