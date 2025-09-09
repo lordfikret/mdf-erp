@@ -2,7 +2,7 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default function BalistikTestlerPage() {
-  const iframeSrc = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQZYeOJmWGTKQkzqesfC-7YZucAS5He33F7G4sUSlEr6XiyIoofHGfdcaFoKKw4Ig/pubhtml?gid=1034504234&single=true";
+  const iframeSrc = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQ5QNTygxwtKtubBfcVtXmiC4FpkY-gPyhAyXNjdFd-XZ35keknlB-mMZHz8iWP5A/pubhtml?gid=514167369&single=true";
 
   return (
     <div className="flex flex-col gap-8">
