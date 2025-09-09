@@ -130,6 +130,7 @@ const allLinks: NavLink[] = [
      subItems: [
         { name: "Barut Hesaplama", href: "/kalite-kontrol/barut-hesaplama", icon: Dot},
         { name: "Kalite Verileri", href: "/kalite-kontrol/kalite-verileri", icon: Dot},
+        { name: "Balistik Testler", href: "/kalite-kontrol/balistik-testler", icon: Dot},
     ]
   },
   {
