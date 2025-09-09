@@ -156,7 +156,6 @@ const PrintDialog = ({
             printWindow.document.close();
             printWindow.focus();
             printWindow.print();
-            printWindow.close();
         }
     };
 
@@ -199,7 +198,7 @@ export default function DurusBakimPage() {
     const [selectedMachine, setSelectedMachine] = React.useState("all");
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
     const [date, setDate] = React.useState<DateRange | undefined>({
-      from: new Date(new Date().setDate(new Date().getDate() - 30)),
+      from: new Date(new Date().setDate(new Date().getDate() - 7)),
       to: new Date(),
     });
 
