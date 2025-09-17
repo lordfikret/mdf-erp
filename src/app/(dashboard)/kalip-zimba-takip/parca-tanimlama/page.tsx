@@ -69,6 +69,7 @@ const SECTIONS = [
     "Leadcore",
     "FMJ Pres",
     "Kovan Pres",
+    "Tırnak Açma",
 ];
 
 const PartDialog = ({

@@ -259,6 +259,7 @@ export type OrsLog = BaseMoldLog;
 export type CupLog = BaseMoldLog;
 export type LeadcoreLog = BaseMoldLog;
 export type FmjPresLog = BaseMoldLog;
+export type TirnakAcmaLog = BaseMoldLog;
 
 export type QuarantineItem = {
     id: string;

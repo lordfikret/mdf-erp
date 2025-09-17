@@ -27,6 +27,7 @@ export function GlobalDataLoader() {
     fetchOrsLogs,
     fetchLeadcoreLogs,
     fetchFmjPresLogs,
+    fetchTirnakAcmaLogs,
     fetchPartMappings,
     fetchQuarantineItems,
     fetchChemicalLogs,
@@ -53,6 +54,7 @@ export function GlobalDataLoader() {
     fetchOrsLogs()
     fetchLeadcoreLogs()
     fetchFmjPresLogs()
+    fetchTirnakAcmaLogs()
     fetchPartMappings()
     fetchQuarantineItems()
     fetchChemicalLogs()
@@ -75,6 +77,7 @@ export function GlobalDataLoader() {
     fetchOrsLogs,
     fetchLeadcoreLogs,
     fetchFmjPresLogs,
+    fetchTirnakAcmaLogs,
     fetchPartMappings,
     fetchQuarantineItems,
     fetchChemicalLogs,
