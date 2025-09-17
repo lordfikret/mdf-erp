@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -94,10 +95,6 @@ const PartDialog = ({
             toast({ title: "Eksik Bilgi", description: "Lütfen tüm alanları doldurun.", variant: "destructive" });
             return;
         }
-        if (partPrefix.length > 4) {
-            toast({ title: "Hatalı Giriş", description: "Parça Ön Eki 4 karakterden uzun olamaz.", variant: "destructive" });
-            return;
-        }
         await onSave({ section, partName, partPrefix });
         onCancel();
     };
@@ -108,7 +105,7 @@ const PartDialog = ({
                 <DialogHeader>
                     <DialogTitle>{isEditing ? 'Parçayı Düzenle' : 'Yeni Parça Tanımla'}</DialogTitle>
                     <DialogDescription>
-                       İlgili bölüm için yeni parça adı ve 4 haneli sabit ön eki tanımlayın.
+                       İlgili bölüm için yeni parça adı ve sabit ön eki tanımlayın.
                     </DialogDescription>
                 </DialogHeader>
                 <div className="py-4 space-y-4">
@@ -126,8 +123,8 @@ const PartDialog = ({
                         <Input id="partName" value={partName} onChange={e => setPartName(e.target.value)} placeholder="örn: Kalıp Zımbası" />
                     </div>
                     <div className="space-y-2">
-                        <Label htmlFor="partPrefix">Parça Ön Eki (4 Haneli)</Label>
-                        <Input id="partPrefix" value={partPrefix} onChange={e => setPartPrefix(e.target.value.toUpperCase())} placeholder="örn: 42PC" maxLength={4} />
+                        <Label htmlFor="partPrefix">Parça Ön Eki</Label>
+                        <Input id="partPrefix" value={partPrefix} onChange={e => setPartPrefix(e.target.value.toUpperCase())} placeholder="örn: 42PC" />
                     </div>
                 </div>
                 <DialogFooter>
