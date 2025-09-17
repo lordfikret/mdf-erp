@@ -29,6 +29,7 @@ import {
   type OrsLog as OrsLogType,
   type LeadcoreLog as LeadcoreLogType,
   type FmjPresLog as FmjPresLogType,
+  type TirnakAcmaLog as TirnakAcmaLogType,
   type PartMapping as PartMappingType,
   type QuarantineItem as QuarantineItemType,
   type ChemicalLog as ChemicalLogType,
@@ -72,6 +73,7 @@ export type CupLog = CupLogType;
 export type OrsLog = OrsLogType;
 export type LeadcoreLog = LeadcoreLogType;
 export type FmjPresLog = FmjPresLogType;
+export type TirnakAcmaLog = TirnakAcmaLogType;
 export type PartMapping = PartMappingType;
 export type QuarantineItem = QuarantineItemType;
 export type ChemicalLog = ChemicalLogType;
@@ -97,6 +99,7 @@ type StoreState = {
   orsLogs: OrsLog[];
   leadcoreLogs: FmjPresLog[];
   fmjPresLogs: FmjPresLog[];
+  tirnakAcmaLogs: TirnakAcmaLog[];
   partMappings: PartMapping[];
   quarantineItems: QuarantineItem[];
   chemicalLogs: ChemicalLog[];
@@ -124,6 +127,7 @@ type StoreState = {
     orsLogs: boolean;
     leadcoreLogs: boolean;
     fmjPresLogs: boolean;
+    tirnakAcmaLogs: boolean;
     partMappings: boolean;
     quarantineItems: boolean;
     chemicalLogs: boolean;
@@ -152,6 +156,7 @@ type StoreActions = {
   fetchOrsLogs: () => Promise<void>;
   fetchLeadcoreLogs: () => Promise<void>;
   fetchFmjPresLogs: () => Promise<void>;
+  fetchTirnakAcmaLogs: () => Promise<void>;
   fetchPartMappings: () => Promise<void>;
   fetchQuarantineItems: () => Promise<void>;
   fetchChemicalLogs: () => Promise<void>;
@@ -234,6 +239,10 @@ type StoreActions = {
   updateFmjPresLog: (logId: string, updates: Partial<Omit<FmjPresLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => Promise<void>;
   updateFmjPresLogSignature: (logId: string, signatureType: 'install' | 'scrap' | 'removal') => Promise<void>;
   deleteFmjPresLog: (logId: string) => Promise<void>;
+  addTirnakAcmaLog: (newLogData: Partial<Omit<TirnakAcmaLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => Promise<void>;
+  updateTirnakAcmaLog: (logId: string, updates: Partial<Omit<TirnakAcmaLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => Promise<void>;
+  updateTirnakAcmaLogSignature: (logId: string, signatureType: 'install' | 'scrap' | 'removal') => Promise<void>;
+  deleteTirnakAcmaLog: (logId: string) => Promise<void>;
   addPartMapping: (newPartData: Omit<PartMapping, 'id'>) => Promise<void>;
   updatePartMapping: (partId: string, updates: Omit<PartMapping, 'id'>) => Promise<void>;
   deletePartMapping: (partId: string) => Promise<void>;
@@ -374,6 +383,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     orsLogs: [],
     leadcoreLogs: [],
     fmjPresLogs: [],
+    tirnakAcmaLogs: [],
     partMappings: [],
     quarantineItems: [],
     chemicalLogs: [],
@@ -401,6 +411,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         orsLogs: false,
         leadcoreLogs: false,
         fmjPresLogs: false,
+        tirnakAcmaLogs: false,
         partMappings: false,
         quarantineItems: false,
         chemicalLogs: false,
@@ -482,6 +493,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             orsLogs: [],
             leadcoreLogs: [],
             fmjPresLogs: [],
+            tirnakAcmaLogs: [],
             partMappings: [],
             quarantineItems: [],
             chemicalLogs: [],
@@ -509,6 +521,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               orsLogs: false,
               leadcoreLogs: false,
               fmjPresLogs: false,
+              tirnakAcmaLogs: false,
               partMappings: false,
               quarantineItems: false,
               chemicalLogs: false,
@@ -802,6 +815,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           ...prev,
           fmjPresLogs: loadedLogs,
           dataLoaded: { ...prev.dataLoaded, fmjPresLogs: true },
+      }));
+    });
+    return () => unsubscribe();
+  }, []);
+
+  const fetchTirnakAcmaLogs = React.useCallback(async () => {
+    if (state.dataLoaded.tirnakAcmaLogs) return;
+    const unsubscribe = onSnapshot(query(collection(db, 'tirnakAcmaLogs'), orderBy('createdAt', 'desc')), (snapshot) => {
+      const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as TirnakAcmaLog));
+      setState(prev => ({
+          ...prev,
+          tirnakAcmaLogs: loadedLogs,
+          dataLoaded: { ...prev.dataLoaded, tirnakAcmaLogs: true },
       }));
     });
     return () => unsubscribe();
@@ -2079,6 +2105,54 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       await deleteItem('fmjPresLogs', logId);
   }, [hasPermission]);
 
+  const addTirnakAcmaLog = React.useCallback(async (data: Partial<Omit<TirnakAcmaLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
+      const currentUser = state.currentUser;
+      if (!currentUser || !hasPermission('manage_mold_logs')) return;
+      const newLogData: Omit<TirnakAcmaLog, 'id'> = {
+          creatorId: currentUser.id,
+          creatorName: currentUser.name,
+          createdAt: new Date().toISOString(),
+          ...(data as any)
+      };
+
+      const cleanData = removeUndefinedFields(newLogData);
+      
+      await addItem<TirnakAcmaLog>('tirnakAcmaLogs', cleanData as Omit<TirnakAcmaLog, 'id'>);
+  }, [state.currentUser, hasPermission]);
+
+  const updateTirnakAcmaLog = React.useCallback(async (logId: string, updates: Partial<Omit<TirnakAcmaLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
+    if (!hasPermission('manage_mold_logs')) return;
+    const cleanUpdates: Partial<TirnakAcmaLog> = removeUndefinedFields(updates);
+    await updateItem('tirnakAcmaLogs', logId, cleanUpdates);
+  }, [hasPermission]);
+
+  const updateTirnakAcmaLogSignature = React.useCallback(async (logId: string, signatureType: 'install' | 'scrap' | 'removal') => {
+      const currentUser = state.currentUser;
+      if (!currentUser || !hasPermission('manage_mold_logs')) return;
+      
+      const signature = {
+          userId: currentUser.id,
+          userName: currentUser.name,
+          timestamp: new Date().toISOString(),
+      };
+
+      const updates: Partial<TirnakAcmaLog> = {
+          [`${signatureType}Signature`]: signature
+      };
+      
+      const log = state.tirnakAcmaLogs.find(l => l.id === logId);
+      if(log && !log[`${signatureType}Date` as keyof TirnakAcmaLog]) {
+        updates[`${signatureType}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
+      }
+
+      await updateItem('tirnakAcmaLogs', logId, updates);
+  }, [state.currentUser, state.tirnakAcmaLogs, hasPermission]);
+
+  const deleteTirnakAcmaLog = React.useCallback(async (logId: string) => {
+      if (!hasPermission('manage_mold_logs')) return;
+      await deleteItem('tirnakAcmaLogs', logId);
+  }, [hasPermission]);
+
   // Part Mappings
   const addPartMapping = React.useCallback(async (data: Omit<PartMapping, 'id'>) => {
       if (!hasPermission('manage_mold_logs')) return;
@@ -2234,6 +2308,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fetchOrsLogs,
     fetchLeadcoreLogs,
     fetchFmjPresLogs,
+    fetchTirnakAcmaLogs,
     fetchPartMappings,
     fetchQuarantineItems,
     fetchChemicalLogs,
@@ -2309,6 +2384,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateFmjPresLog,
     updateFmjPresLogSignature,
     deleteFmjPresLog,
+    addTirnakAcmaLog,
+    updateTirnakAcmaLog,
+    updateTirnakAcmaLogSignature,
+    deleteTirnakAcmaLog,
     addPartMapping,
     updatePartMapping,
     deletePartMapping,
@@ -2319,7 +2398,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addChemicalLog,
     updateChemicalLog,
     deleteChemicalLog,
-  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog]);
+  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, updateTirnakAcmaLogSignature, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
