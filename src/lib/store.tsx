@@ -894,7 +894,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setState(prev => {
             const userMap = new Map(prev.users.map(u => [u.id, u]));
             const populatedTasks = loadedTasks.map(task => {
-                const assignees = task.assigneeIds.map(id => userMap.get(id)).filter(Boolean) as User[];
+                const assignees = (task.assigneeIds || []).map(id => userMap.get(id)).filter(Boolean) as User[];
                 return {
                     ...task,
                     assigneeNames: assignees.map(u => u.name),
