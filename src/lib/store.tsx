@@ -34,6 +34,7 @@ import {
   type QuarantineItem as QuarantineItemType,
   type ChemicalLog as ChemicalLogType,
   type Task as TaskType,
+  type TaskComment,
 } from '@/lib/data';
 import {
   getItems,
@@ -45,7 +46,7 @@ import {
   setupInitialDataIfNeeded,
 } from '@/lib/firebase/firestore';
 import { auth, db, storage } from './firebase/config';
-import { collection, doc, writeBatch, query, orderBy, onSnapshot, updateDoc, getDocs, where, limit, getDoc, QueryConstraint, runTransaction, Timestamp, increment, startAt, endAt } from 'firebase/firestore';
+import { collection, doc, writeBatch, query, orderBy, onSnapshot, updateDoc, getDocs, where, limit, getDoc, QueryConstraint, runTransaction, Timestamp, increment, startAt, endAt, arrayUnion } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { parseTurkishDate, removeUndefinedFields } from './utils';
 import { type Permission } from './permissions';
@@ -258,8 +259,10 @@ type StoreActions = {
   addChemicalLog: (newItemData: Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>) => Promise<void>;
   updateChemicalLog: (logId: string, updates: Partial<Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>>) => Promise<void>;
   deleteChemicalLog: (logId: string) => Promise<void>;
-  addTask: (newTaskData: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeName' | 'assigneeAvatar'>) => Promise<void>;
+  addTask: (newTaskData: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeName' | 'assigneeAvatar' | 'comments'>) => Promise<void>;
   updateTaskStatus: (taskId: string, newStatus: Task['status']) => Promise<void>;
+  addComment: (taskId: string, commentText: string) => Promise<void>;
+  deleteTask: (taskId: string) => Promise<void>;
 };
 
 const StoreContext = React.createContext<(StoreState & StoreActions) | null>(null);
@@ -361,10 +364,10 @@ const calculateEstimatedRemainingTime = (workOrder: WorkOrder, dailyWorkHours = 
 
     let result = '';
     if (totalDays > 0) {
-        result += `${'${totalDays}'} gün `;
+        result += `${totalDays} gün `;
     }
     if (remainingHours > 0) {
-        result += `${'${remainingHours}'} saat`;
+        result += `${remainingHours} saat`;
     }
     
     return result.trim() || 'Hesaplanıyor...';
@@ -448,7 +451,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const userProfile = await getUserProfile(authUser.uid);
 
           if (!userProfile) {
-             console.warn(`User with UID ${'${authUser.uid}'} exists in Firebase Auth but not in Firestore. They will not be able to log in.`);
+             console.warn(`User with UID ${authUser.uid} exists in Firebase Auth but not in Firestore. They will not be able to log in.`);
              await signOut(auth);
              setState(prevState => ({ ...prevState, currentUser: null, loggedInUserEmail: null, isLoading: false }));
              return;
@@ -580,7 +583,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
     
     if (roles.length === 0) {
-        console.warn(`Permission check for '${'${permission}'}' failed for user '${'${currentUser.email}'}' because roles are not loaded yet.`);
+        console.warn(`Permission check for '${permission}' failed for user '${currentUser.email}' because roles are not loaded yet.`);
         return false;
     }
 
@@ -979,7 +982,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return recentEntries.sort((a,b) => new Date(b.queryTimestamp).getTime() - new Date(a.queryTimestamp).getTime());
 
     } catch (error) {
-        console.error(`Error fetching production entries for machine ${'${machineName}'}:`, error);
+        console.error(`Error fetching production entries for machine ${machineName}:`, error);
         return [];
     }
   }, []);
@@ -996,7 +999,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     try {
         const workOrderDoc = await getDoc(workOrderDocRef);
         if (!workOrderDoc.exists()) {
-            console.error(`Work order with ID ${'${orderId}'} not found for recalculation.`);
+            console.error(`Work order with ID ${orderId} not found for recalculation.`);
             return;
         }
 
@@ -1031,7 +1034,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }));
 
     } catch (error) {
-        console.error(`Error recalculating work order ${'${orderId}'}:`, error);
+        console.error(`Error recalculating work order ${orderId}:`, error);
     }
   }, []);
 
@@ -1082,7 +1085,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const updates = { status, closeDate: status === 'Kapalı' ? new Date().toLocaleString('tr-TR') : null };
     await updateItem('downtimes', id, updates);
   }, [hasPermission, _recalculateAndSaveWorkOrder]);
-
+  
   const deleteDowntime = React.useCallback(async (downtimeId: string) => {
       if (!hasPermission('manage_downtime')) return;
       await deleteItem('downtimes', downtimeId);
@@ -1733,7 +1736,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       if (simpleStatusChange) {
           updates.status = decision;
-          updates.qcNotes = `${'${shipment.qcNotes || \'\'}'}\n\nYönetici Kararı: Durum ${'${currentUser.name}'} tarafından "${'${decision}'}" olarak güncellendi. Not: "${'${notes}'}"`.trim();
+          updates.qcNotes = `${shipment.qcNotes || ''}\n\nYönetici Kararı: Durum ${currentUser.name} tarafından "${decision}" olarak güncellendi. Not: "${notes}"`.trim();
       }
       else if (shipment.status === 'Onay Bekliyor') {
           updates = {
@@ -1744,7 +1747,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               status: decision === 'Onaylandı' ? 'Kapsül Fabrikası Onayı Bekliyor' : 'Şartlı Kabul Bekliyor'
           };
       } else if (shipment.status === 'Kapsül Fabrikası Onayı Bekliyor') {
-           updates = { qcNotes: `${'${shipment.qcNotes || \'\'}'}\n\nKapsül Fab. Notu: ${'${notes}'}`.trim()};
+           updates = { qcNotes: `${shipment.qcNotes || ''}\n\nKapsül Fab. Notu: ${notes}`.trim()};
           if (decision === 'Reddedildi') {
               updates.status = 'Şartlı Kabul Bekliyor';
           }
@@ -1759,7 +1762,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           
           updates = {
               status: decision === 'Onaylandı' ? 'Onaylandı' : 'Reddedildi', 
-              qcNotes: `${'${shipment.qcNotes || \'\'}'}\n\nYönetici Kararı (${'${decision}'}): ${'${notes}'}`.trim(),
+              qcNotes: `${shipment.qcNotes || ''}\n\nYönetici Kararı (${decision}): ${notes}`.trim(),
           };
           if (decision === 'Onaylandı') {
                updates.capsuleFactoryApproverName = currentUser.name;
@@ -1771,7 +1774,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           if (simpleStatusChange) {
               updates.status = decision;
           } else {
-              console.warn(`Cannot perform complex review action on shipment with status: ${'${shipment.status}'}`);
+              console.warn(`Cannot perform complex review action on shipment with status: ${shipment.status}`);
               return;
           }
       }
@@ -1917,12 +1920,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       };
 
       const updates: Partial<MoldLog> = {
-          [`${'${signatureType}'}Signature`]: signature
+          [`${signatureType}Signature`]: signature
       };
       
       const log = state.moldLogs.find(l => l.id === logId);
-      if(log && !log[`${'${signatureType}'}Date` as keyof MoldLog]) {
-        updates[`${'${signatureType}'}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
+      if(log && !log[`${signatureType}Date` as keyof MoldLog]) {
+        updates[`${signatureType}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
       }
 
       await updateItem('moldLogs', logId, updates);
@@ -1966,12 +1969,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       };
 
       const updates: Partial<CupLog> = {
-          [`${'${signatureType}'}Signature`]: signature
+          [`${signatureType}Signature`]: signature
       };
       
       const log = state.cupLogs.find(l => l.id === logId);
-      if(log && !log[`${'${signatureType}'}Date` as keyof CupLog]) {
-        updates[`${'${signatureType}'}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
+      if(log && !log[`${signatureType}Date` as keyof CupLog]) {
+        updates[`${signatureType}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
       }
 
       await updateItem('cupLogs', logId, updates);
@@ -2015,12 +2018,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       };
 
       const updates: Partial<OrsLog> = {
-          [`${'${signatureType}'}Signature`]: signature
+          [`${signatureType}Signature`]: signature
       };
       
       const log = state.orsLogs.find(l => l.id === logId);
-      if(log && !log[`${'${signatureType}'}Date` as keyof OrsLog]) {
-        updates[`${'${signatureType}'}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
+      if(log && !log[`${signatureType}Date` as keyof OrsLog]) {
+        updates[`${signatureType}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
       }
 
       await updateItem('orsLogs', logId, updates);
@@ -2064,12 +2067,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       };
 
       const updates: Partial<LeadcoreLog> = {
-          [`${'${signatureType}'}Signature`]: signature
+          [`${signatureType}Signature`]: signature
       };
       
       const log = state.leadcoreLogs.find(l => l.id === logId);
-      if(log && !log[`${'${signatureType}'}Date` as keyof LeadcoreLog]) {
-        updates[`${'${signatureType}'}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
+      if(log && !log[`${signatureType}Date` as keyof LeadcoreLog]) {
+        updates[`${signatureType}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
       }
 
       await updateItem('leadcoreLogs', logId, updates);
@@ -2113,12 +2116,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       };
 
       const updates: Partial<FmjPresLog> = {
-          [`${'${signatureType}'}Signature`]: signature
+          [`${signatureType}Signature`]: signature
       };
       
       const log = state.fmjPresLogs.find(l => l.id === logId);
-      if(log && !log[`${'${signatureType}'}Date` as keyof FmjPresLog]) {
-        updates[`${'${signatureType}'}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
+      if(log && !log[`${signatureType}Date` as keyof FmjPresLog]) {
+        updates[`${signatureType}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
       }
 
       await updateItem('fmjPresLogs', logId, updates);
@@ -2161,12 +2164,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       };
 
       const updates: Partial<TirnakAcmaLog> = {
-          [`${'${signatureType}'}Signature`]: signature
+          [`${signatureType}Signature`]: signature
       };
       
       const log = state.tirnakAcmaLogs.find(l => l.id === logId);
-      if(log && !log[`${'${signatureType}'}Date` as keyof TirnakAcmaLog]) {
-        updates[`${'${signatureType}'}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
+      if(log && !log[`${signatureType}Date` as keyof TirnakAcmaLog]) {
+        updates[`${signatureType}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
       }
 
       await updateItem('tirnakAcmaLogs', logId, updates);
@@ -2202,13 +2205,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!finalCode) {
         const today = new Date();
         const dateStr = format(today, 'yyyy-MM-dd');
-        const q = query(collection(db, 'quarantineItems'), where('entryDate', '>=', `${'${dateStr}'}T00:00:00.000Z`), where('entryDate', '<=', `${'${dateStr}'}T23:59:59.999Z`));
+        const q = query(collection(db, 'quarantineItems'), where('entryDate', '>=', `${dateStr}T00:00:00.000Z`), where('entryDate', '<=', `${dateStr}T23:59:59.999Z`));
         const todaysItems = await getDocs(q);
         const nextId = todaysItems.size + 1;
         const year = format(today, 'yy');
         const month = format(today, 'MM');
         const day = format(today, 'dd');
-        finalCode = `QA${'${year}'}${'${month}'}${'${day}'}${'${String(nextId).padStart(2, \'0\')}'}`;
+        finalCode = `QA${year}${month}${day}${String(nextId).padStart(2, '0')}`;
     }
 
     const newItemData = {
@@ -2267,7 +2270,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 status: 'released',
                 releaseDate: new Date().toISOString(),
                 releasedBy: currentUser.name,
-                reason: `${'${item.reason}'} (Kısmi Çıkarma - Orijinal Kod: ${'${item.quarantineCode}'})`,
+                reason: `${item.reason} (Kısmi Çıkarma - Orijinal Kod: ${item.quarantineCode})`,
             };
             const newDocRef = doc(collection(db, "quarantineItems"));
             transaction.set(newDocRef, newReleasedItemData);
@@ -2310,7 +2313,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [hasPermission]);
 
   // Tasks
-  const addTask = React.useCallback(async (data: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeName' | 'assigneeAvatar'>) => {
+  const addTask = React.useCallback(async (data: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeName' | 'assigneeAvatar' | 'comments'>) => {
     const currentUser = state.currentUser;
     if (!currentUser) return;
 
@@ -2324,13 +2327,41 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         assigneeName: assignee.name,
         assigneeAvatar: assignee.avatar,
         createdAt: new Date().toISOString(),
+        comments: [],
     };
     await addItem<Task>('tasks', newTaskData);
   }, [state.currentUser, state.users]);
 
   const updateTaskStatus = React.useCallback(async (taskId: string, newStatus: Task['status']) => {
-    await updateItem('tasks', taskId, { status: newStatus });
+    const updates: Partial<Task> = { status: newStatus };
+    if (newStatus === 'Done') {
+        updates.completedAt = new Date().toISOString();
+    }
+    await updateItem('tasks', taskId, updates);
   }, []);
+  
+  const addComment = React.useCallback(async (taskId: string, commentText: string) => {
+    const currentUser = state.currentUser;
+    if (!currentUser) return;
+
+    const newComment: TaskComment = {
+        id: new Date().getTime().toString(), // Simple unique ID
+        text: commentText,
+        authorId: currentUser.id,
+        authorName: currentUser.name,
+        authorAvatar: currentUser.avatar,
+        timestamp: new Date().toISOString(),
+    };
+
+    await updateItem('tasks', taskId, {
+        comments: arrayUnion(newComment)
+    });
+  }, [state.currentUser]);
+
+  const deleteTask = React.useCallback(async (taskId: string) => {
+      if (!hasPermission('manage_tasks')) return;
+      await deleteItem('tasks', taskId);
+  }, [hasPermission]);
 
   const contextValue = React.useMemo(() => ({
     ...state,
@@ -2447,7 +2478,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     deleteChemicalLog,
     addTask,
     updateTaskStatus,
-  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, updateTirnakAcmaLogSignature, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus]);
+    addComment,
+    deleteTask,
+  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, updateTirnakAcmaLogSignature, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
+    

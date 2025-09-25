@@ -89,3 +89,5 @@ export function GlobalDataLoader() {
 
   return null // This component does not render anything.
 }
+
+    
