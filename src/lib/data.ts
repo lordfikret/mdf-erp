@@ -207,6 +207,7 @@ export type CupShipment = {
   isKfConditionalApproved: boolean | null;
   kfConditionalApproverName: string | null;
   kfConditionalApproverEmail: string | null;
+  kfConditionalApprovalTimestamp: string | null;
   kfConditionalApprovalNotes: string | null;
 };
 
@@ -290,6 +291,15 @@ export type ChemicalLog = {
   timestamp: string; // ISO string
 };
 
+export type TaskComment = {
+  id: string;
+  text: string;
+  authorId: string;
+  authorName: string;
+  authorAvatar?: string;
+  timestamp: string; // ISO string
+};
+
 export type Task = {
   id: string;
   title: string;
@@ -303,4 +313,7 @@ export type Task = {
   creatorId: string;
   creatorName: string;
   createdAt: string; // ISO string
+  completedAt?: string; // ISO string, set when status becomes 'Done'
+  comments: TaskComment[];
 };
+

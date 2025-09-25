@@ -1,8 +1,9 @@
 
+
 "use client";
 
 import * as React from "react";
-import { useStore, type Task, type User } from "@/lib/store";
+import { useStore, type Task, type User, type TaskComment } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -10,8 +11,9 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  CardFooter,
 } from "@/components/ui/card";
-import { PlusCircle, Loader2, GripVertical } from "lucide-react";
+import { PlusCircle, Loader2, GripVertical, MessageSquare, Trash2, Send } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -35,17 +37,29 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CalendarIcon } from "lucide-react";
 import { Calendar } from "@/components/ui/calendar";
-import { format } from "date-fns";
+import { format, formatDistanceToNow } from "date-fns";
 import { tr } from 'date-fns/locale';
 import { cn } from "@/lib/utils";
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 
 type ColumnId = 'Yapılacak' | 'Devam Ediyor' | 'Tamamlandı';
 
-const TaskCard = ({ task }: { task: Task }) => {
+const TaskCard = ({ task, onCardClick }: { task: Task, onCardClick: () => void }) => {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: task.id, data: { status: task.status } });
   
   const style = {
@@ -54,18 +68,17 @@ const TaskCard = ({ task }: { task: Task }) => {
   };
 
   const priorityClasses = {
-    'Yüksek': 'border-red-500/50 bg-red-500/5',
-    'Orta': 'border-yellow-500/50 bg-yellow-500/5',
-    'Düşük': 'border-green-500/50 bg-green-500/5',
+    'Yüksek': 'border-l-4 border-l-red-500',
+    'Orta': 'border-l-4 border-l-yellow-500',
+    'Düşük': 'border-l-4 border-l-green-500',
   }
 
   return (
     <div ref={setNodeRef} style={style} {...attributes} >
-      <Card className={cn("mb-4", priorityClasses[task.priority])}>
+      <Card className={cn("mb-4 cursor-pointer hover:bg-muted/80", priorityClasses[task.priority])} onClick={onCardClick}>
         <CardHeader className="p-4 flex flex-row items-start justify-between">
            <div className="space-y-1">
              <CardTitle className="text-base">{task.title}</CardTitle>
-             <CardDescription className="text-xs">{task.description}</CardDescription>
            </div>
            <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0 cursor-grab" {...listeners}>
               <GripVertical className="h-4 w-4" />
@@ -80,20 +93,19 @@ const TaskCard = ({ task }: { task: Task }) => {
                 </Avatar>
                 <span>{task.assigneeName}</span>
              </div>
+             <div className="flex items-center gap-1">
+                <MessageSquare className="h-4 w-4" />
+                <span>{task.comments?.length || 0}</span>
+             </div>
              {task.dueDate && <span>Son Tarih: {format(new Date(task.dueDate), 'd MMM', { locale: tr })}</span>}
           </div>
-           <Badge variant={
-               task.priority === 'Yüksek' ? 'destructive' :
-               task.priority === 'Orta' ? 'secondary' :
-               'outline'
-            }>{task.priority}</Badge>
         </CardContent>
       </Card>
     </div>
   )
 }
 
-const TaskColumn = ({ id, title, tasks }: { id: ColumnId, title: string, tasks: Task[] }) => {
+const TaskColumn = ({ id, title, tasks, onCardClick }: { id: ColumnId, title: string, tasks: Task[], onCardClick: (task: Task) => void }) => {
   const { setNodeRef } = useSortable({ id });
 
   return (
@@ -101,7 +113,7 @@ const TaskColumn = ({ id, title, tasks }: { id: ColumnId, title: string, tasks: 
       <h3 className="text-lg font-semibold mb-4">{title} ({tasks.length})</h3>
       <SortableContext items={tasks.map(t => t.id)} strategy={verticalListSortingStrategy}>
         <div className="min-h-[200px] space-y-4">
-          {tasks.map(task => <TaskCard key={task.id} task={task} />)}
+          {tasks.map(task => <TaskCard key={task.id} task={task} onCardClick={() => onCardClick(task)} />)}
         </div>
       </SortableContext>
     </div>
@@ -110,14 +122,21 @@ const TaskColumn = ({ id, title, tasks }: { id: ColumnId, title: string, tasks: 
 
 
 export default function TasksPage() {
-  const { tasks, fetchTasks, addTask, updateTaskStatus, dataLoaded, users, currentUser, hasPermission } = useStore();
+  const { tasks, fetchTasks, addTask, updateTaskStatus, deleteTask, addComment, dataLoaded, users, currentUser, hasPermission } = useStore();
   const { toast } = useToast();
 
   React.useEffect(() => {
     fetchTasks();
   }, [fetchTasks]);
 
-  const [isDialogOpen, setDialogOpen] = React.useState(false);
+  const [isNewTaskDialogOpen, setNewTaskDialogOpen] = React.useState(false);
+  const [isTaskDetailOpen, setTaskDetailOpen] = React.useState(false);
+  const [selectedTask, setSelectedTask] = React.useState<Task | null>(null);
+  const [showArchived, setShowArchived] = React.useState(false);
+  
+  const [isDeleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
+  const [taskToDelete, setTaskToDelete] = React.useState<Task | null>(null);
+
   const canManageTasks = hasPermission('manage_tasks');
 
   const sensors = useSensors(
@@ -132,44 +151,68 @@ export default function TasksPage() {
 
     if (over && active.id !== over.id) {
         const activeTask = tasks.find(t => t.id === active.id);
-        const overId = over.id;
         
         let newStatus: Task['status'] | undefined = undefined;
 
-        // If we're dropping onto a column
-        if(['Yapılacak', 'Devam Ediyor', 'Tamamlandı'].includes(overId as string)) {
-            const statusMap: Record<string, Task['status']> = {
-                'Yapılacak': 'To-do',
-                'Devam Ediyor': 'In Progress',
-                'Tamamlandı': 'Done',
-            };
-          newStatus = statusMap[overId as string];
+        if(['Yapılacak', 'Devam Ediyor', 'Tamamlandı'].includes(over.id as string)) {
+          const statusMap: Record<string, Task['status']> = {
+              'Yapılacak': 'To-do',
+              'Devam Ediyor': 'In Progress',
+              'Tamamlandı': 'Done',
+          };
+          newStatus = statusMap[over.id as string];
         } else {
-            // If we're dropping onto another task, get its status
             const overTask = tasks.find(t => t.id === over.id);
-            if(overTask) {
-                newStatus = overTask.status;
-            }
+            if(overTask) newStatus = overTask.status;
         }
         
         if (activeTask && newStatus && activeTask.status !== newStatus) {
             updateTaskStatus(activeTask.id, newStatus);
             toast({
               title: "Görev Güncellendi",
-              description: `"${activeTask.title}" görevinin durumu "${Object.entries({
-                'To-do': 'Yapılacak',
-                'In Progress': 'Devam Ediyor',
-                'Done': 'Tamamlandı'
-              }).find(([key, val]) => key === newStatus)?.[1]}" olarak değiştirildi.`
+              description: `"${activeTask.title}" görevinin durumu güncellendi.`
             })
         }
     }
   };
+  
+  const handleCardClick = (task: Task) => {
+    setSelectedTask(task);
+    setTaskDetailOpen(true);
+  };
+
+  const handleDeleteClick = (task: Task) => {
+    setTaskToDelete(task);
+    setDeleteDialogOpen(true);
+  };
+  
+  const handleConfirmDelete = async () => {
+    if (taskToDelete) {
+        await deleteTask(taskToDelete.id);
+        toast({ title: "Görev Silindi", description: `"${taskToDelete.title}" görevi kalıcı olarak silindi.` });
+        setDeleteDialogOpen(false);
+        setTaskToDelete(null);
+        setTaskDetailOpen(false); // Close detail view if open
+    }
+  };
+
+  const filteredTasks = React.useMemo(() => {
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+    return tasks.filter(task => {
+        if (task.status === 'Done' && !showArchived) {
+            return task.completedAt && new Date(task.completedAt) > thirtyDaysAgo;
+        }
+        return true;
+    });
+  }, [tasks, showArchived]);
+
 
   const columns: Record<ColumnId, Task[]> = {
-    'Yapılacak': tasks.filter(t => t.status === 'To-do'),
-    'Devam Ediyor': tasks.filter(t => t.status === 'In Progress'),
-    'Tamamlandı': tasks.filter(t => t.status === 'Done'),
+    'Yapılacak': filteredTasks.filter(t => t.status === 'To-do'),
+    'Devam Ediyor': filteredTasks.filter(t => t.status === 'In Progress'),
+    'Tamamlandı': filteredTasks.filter(t => t.status === 'Done'),
   }
 
   if (!dataLoaded.tasks || !dataLoaded.users) {
@@ -181,60 +224,97 @@ export default function TasksPage() {
   }
 
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">Görevlerim</h1>
-          <p className="text-muted-foreground">
-            Size atanan ve sizin oluşturduğunuz görevleri takip edin.
-          </p>
+    <>
+      <div className="flex flex-col gap-8">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold">Görevlerim</h1>
+            <p className="text-muted-foreground">
+              Size atanan ve sizin oluşturduğunuz görevleri takip edin.
+            </p>
+          </div>
+           <div className="flex items-center gap-4">
+              <div className="flex items-center space-x-2">
+                <Switch
+                  id="show-archived"
+                  checked={showArchived}
+                  onCheckedChange={setShowArchived}
+                />
+                <Label htmlFor="show-archived">Arşivlenmiş Görevleri Göster</Label>
+              </div>
+              {canManageTasks && (
+                  <Button onClick={() => setNewTaskDialogOpen(true)}>
+                      <PlusCircle className="h-4 w-4 mr-2" />
+                      Yeni Görev Oluştur
+                  </Button>
+              )}
+           </div>
         </div>
-        {canManageTasks && (
-            <Button onClick={() => setDialogOpen(true)}>
-                <PlusCircle className="h-4 w-4 mr-2" />
-                Yeni Görev Oluştur
-            </Button>
-        )}
-      </div>
 
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-        <div className="flex gap-8">
-            {Object.entries(columns).map(([id, tasks]) => (
-                <TaskColumn key={id} id={id as ColumnId} title={id} tasks={tasks} />
-            ))}
-        </div>
-      </DndContext>
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+          <div className="flex gap-8">
+              {Object.entries(columns).map(([id, tasks]) => (
+                  <TaskColumn key={id} id={id as ColumnId} title={id} tasks={tasks} onCardClick={handleCardClick} />
+              ))}
+          </div>
+        </DndContext>
+      </div>
       
-      <TaskDialog
-        isOpen={isDialogOpen}
-        setOpen={setDialogOpen}
+      <NewTaskDialog
+        isOpen={isNewTaskDialogOpen}
+        setOpen={setNewTaskDialogOpen}
         onSave={async (data) => {
             await addTask(data);
             toast({
                 title: "Görev Oluşturuldu",
                 description: "Yeni görev başarıyla eklendi."
             });
-            setDialogOpen(false);
+            setNewTaskDialogOpen(false);
         }}
         users={users}
         currentUser={currentUser!}
         canAssignToAnyone={canManageTasks}
       />
-    </div>
+      
+      <TaskDetailDialog 
+        task={selectedTask}
+        isOpen={isTaskDetailOpen}
+        onOpenChange={setTaskDetailOpen}
+        onAddComment={addComment}
+        currentUser={currentUser!}
+        onDelete={handleDeleteClick}
+        canDelete={canManageTasks}
+      />
+
+      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Bu görev kalıcı olarak silinecektir. Bu işlem geri alınamaz.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>İptal</AlertDialogCancel>
+            <AlertDialogAction onClick={handleConfirmDelete}>Sil</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }
 
 
-type TaskDialogProps = {
+type NewTaskDialogProps = {
     isOpen: boolean;
     setOpen: (isOpen: boolean) => void;
-    onSave: (data: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeName' | 'assigneeAvatar'>) => void;
+    onSave: (data: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeName' | 'assigneeAvatar' | 'comments' | 'completedAt'>) => void;
     users: User[];
     currentUser: User;
     canAssignToAnyone: boolean;
 };
 
-function TaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignToAnyone }: TaskDialogProps) {
+function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignToAnyone }: NewTaskDialogProps) {
     const [title, setTitle] = React.useState("");
     const [description, setDescription] = React.useState("");
     const [status, setStatus] = React.useState<Task['status']>('To-do');
@@ -330,6 +410,107 @@ function TaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignToAn
                 <DialogFooter>
                      <Button variant="outline" onClick={() => setOpen(false)}>İptal</Button>
                      <Button onClick={handleSubmit}>Görevi Oluştur</Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+type TaskDetailDialogProps = {
+    isOpen: boolean;
+    onOpenChange: (isOpen: boolean) => void;
+    task: Task | null;
+    currentUser: User;
+    onAddComment: (taskId: string, commentText: string) => void;
+    onDelete: (task: Task) => void;
+    canDelete: boolean;
+};
+
+function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddComment, onDelete, canDelete }: TaskDetailDialogProps) {
+    const [newComment, setNewComment] = React.useState("");
+
+    const handleAddComment = () => {
+        if (!task || !newComment.trim()) return;
+        onAddComment(task.id, newComment.trim());
+        setNewComment("");
+    };
+
+    if (!task) return null;
+
+    return (
+        <Dialog open={isOpen} onOpenChange={onOpenChange}>
+            <DialogContent className="max-w-2xl">
+                <DialogHeader>
+                    <DialogTitle>{task.title}</DialogTitle>
+                    <DialogDescription>
+                        Oluşturan: {task.creatorName} • Oluşturulma Tarihi: {new Date(task.createdAt).toLocaleString('tr-TR')}
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="py-4 space-y-6 max-h-[60vh]">
+                    <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                            <Label>Atanan Kişi:</Label>
+                            <Avatar className="h-6 w-6">
+                                <AvatarImage src={task.assigneeAvatar} data-ai-hint="person" />
+                                <AvatarFallback>{task.assigneeName.charAt(0)}</AvatarFallback>
+                            </Avatar>
+                            <span className="text-sm font-medium">{task.assigneeName}</span>
+                        </div>
+                        <Badge variant={task.priority === 'Yüksek' ? 'destructive' : task.priority === 'Orta' ? 'secondary' : 'outline'}>
+                            Öncelik: {task.priority}
+                        </Badge>
+                    </div>
+                    {task.description && (
+                        <div>
+                            <Label>Açıklama</Label>
+                            <p className="text-sm p-3 bg-muted/50 rounded-md whitespace-pre-wrap">{task.description}</p>
+                        </div>
+                    )}
+                    <div>
+                        <Label>Yorumlar</Label>
+                        <ScrollArea className="h-48 mt-2 border rounded-md">
+                            <div className="p-4 space-y-4">
+                                {task.comments && task.comments.length > 0 ? (
+                                    task.comments.map(comment => (
+                                        <div key={comment.id} className="flex items-start gap-3">
+                                            <Avatar className="h-8 w-8">
+                                                <AvatarImage src={comment.authorAvatar} />
+                                                <AvatarFallback>{comment.authorName.charAt(0)}</AvatarFallback>
+                                            </Avatar>
+                                            <div className="flex-1">
+                                                <div className="flex items-center justify-between">
+                                                    <p className="font-semibold text-sm">{comment.authorName}</p>
+                                                    <p className="text-xs text-muted-foreground">{formatDistanceToNow(new Date(comment.timestamp), { addSuffix: true, locale: tr })}</p>
+                                                </div>
+                                                <p className="text-sm mt-1">{comment.text}</p>
+                                            </div>
+                                        </div>
+                                    ))
+                                ) : (
+                                    <p className="text-sm text-center text-muted-foreground py-4">Henüz yorum yok.</p>
+                                )}
+                            </div>
+                        </ScrollArea>
+                    </div>
+                     <div className="space-y-2">
+                        <Label htmlFor="new-comment">Yeni Yorum Ekle</Label>
+                        <div className="flex gap-2">
+                            <Textarea
+                                id="new-comment"
+                                value={newComment}
+                                onChange={(e) => setNewComment(e.target.value)}
+                                placeholder="Yorumunuzu buraya yazın..."
+                                rows={2}
+                            />
+                            <Button onClick={handleAddComment} disabled={!newComment.trim()}>
+                                <Send className="h-4 w-4" />
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+                <DialogFooter>
+                    {canDelete && <Button variant="destructive" onClick={() => onDelete(task)}><Trash2 className="mr-2 h-4 w-4" /> Görevi Sil</Button>}
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

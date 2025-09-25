@@ -51,7 +51,7 @@ export type Permission =
   | 'manage_announcements'
   // Tasks
   | 'view_tasks'
-  | 'manage_tasks'
+  | 'manage_tasks' // Includes assigning to anyone and deleting
   // Admin
   | 'view_users'
   | 'add_user'
@@ -70,6 +70,7 @@ type PermissionInfo = {
 export const allPermissions: PermissionInfo[] = [
   { id: 'view_dashboard', label: 'Gösterge Panelini Görüntüle' },
   { id: 'view_operator_screen', label: 'Operatör Ekranını Görüntüle' },
+  { id: 'view_settings', label: 'Kişisel Ayarları Görüntüle' },
   { id: 'view_factory_view', label: 'Fabrika Görünümünü Görüntüle' },
   { id: 'view_machines', label: 'Makineleri Görüntüle' },
   { id: 'manage_categories', label: 'Kategorileri Yönet (Ekle/Sil/Düzenle)'},
@@ -104,14 +105,13 @@ export const allPermissions: PermissionInfo[] = [
   { id: 'view_announcements', label: 'Duyuruları Görüntüle' },
   { id: 'manage_announcements', label: 'Duyuruları Yönet' },
   { id: 'view_tasks', label: 'Görevleri Görüntüle' },
-  { id: 'manage_tasks', label: 'Görevleri Yönet (Ekle/Ata/Sil)' },
+  { id: 'manage_tasks', label: 'Görevleri Yönet (Ata/Sil/Yorumla)' },
   { id: 'view_users', label: 'Kullanıcıları Görüntüle' },
   { id: 'add_user', label: 'Yeni Kullanıcı Ekle' },
   { id: 'edit_user', label: 'Kullanıcı Düzenle' },
   { id: 'delete_user', label: 'Kullanıcı Sil' },
   { id: 'assign_machine_auth', label: 'Kullanıcıya Makine Yetkisi Ata' },
   { id: 'manage_roles', label: 'Rolleri ve Yetkilerini Yönet' },
-  { id: 'view_settings', label: 'Kişisel Ayarları Görüntüle' },
 ];
 
 export const permissionGroups: Record<string, { label: string, permissions: PermissionInfo[] }> = {
@@ -151,7 +151,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         label: "Görev Yönetimi",
         permissions: [
             { id: 'view_tasks', label: 'Görevleri Görüntüle' },
-            { id: 'manage_tasks', label: 'Görevleri Yönet (Ekle/Ata/Sil)' },
+            { id: 'manage_tasks', label: 'Görevleri Yönet (Ata/Sil/Yorumla)' },
         ]
     },
     kapsulFabrikasi: {
