@@ -890,12 +890,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const fetchTasks = React.useCallback(async () => {
     if (state.dataLoaded.tasks) return;
     const unsubscribe = onSnapshot(query(collection(db, 'tasks'), orderBy('createdAt', 'desc')), (snapshot) => {
-      const loadedTasks = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Task));
-      setState(prev => ({
-          ...prev,
-          tasks: loadedTasks,
-          dataLoaded: { ...prev.dataLoaded, tasks: true },
-      }));
+        const loadedTasks = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Task));
+        setState(prev => {
+            const userMap = new Map(prev.users.map(u => [u.id, u]));
+            const populatedTasks = loadedTasks.map(task => {
+                const assignees = task.assigneeIds.map(id => userMap.get(id)).filter(Boolean) as User[];
+                return {
+                    ...task,
+                    assigneeNames: assignees.map(u => u.name),
+                    assigneeAvatars: assignees.map(u => u.avatar),
+                };
+            });
+            return {
+                ...prev,
+                tasks: populatedTasks,
+                dataLoaded: { ...prev.dataLoaded, tasks: true },
+            };
+        });
     });
     return () => unsubscribe();
   }, []);
