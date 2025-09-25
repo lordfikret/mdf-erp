@@ -43,7 +43,7 @@ import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalList
 import { CSS } from '@dnd-kit/utilities';
 import { Badge } from "@/components/ui/badge";
 
-type ColumnId = 'To-do' | 'In Progress' | 'Done';
+type ColumnId = 'Yapılacak' | 'Devam Ediyor' | 'Tamamlandı';
 
 const TaskCard = ({ task }: { task: Task }) => {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: task.id, data: { status: task.status } });
@@ -134,11 +134,16 @@ export default function TasksPage() {
         const activeTask = tasks.find(t => t.id === active.id);
         const overId = over.id;
         
-        let newStatus: ColumnId | undefined = undefined;
+        let newStatus: Task['status'] | undefined = undefined;
 
         // If we're dropping onto a column
-        if(['To-do', 'In Progress', 'Done'].includes(overId as string)) {
-          newStatus = overId as ColumnId;
+        if(['Yapılacak', 'Devam Ediyor', 'Tamamlandı'].includes(overId as string)) {
+            const statusMap: Record<string, Task['status']> = {
+                'Yapılacak': 'To-do',
+                'Devam Ediyor': 'In Progress',
+                'Tamamlandı': 'Done',
+            };
+          newStatus = statusMap[overId as string];
         } else {
             // If we're dropping onto another task, get its status
             const overTask = tasks.find(t => t.id === over.id);
@@ -151,16 +156,20 @@ export default function TasksPage() {
             updateTaskStatus(activeTask.id, newStatus);
             toast({
               title: "Görev Güncellendi",
-              description: `"${activeTask.title}" görevinin durumu "${newStatus}" olarak değiştirildi.`
+              description: `"${activeTask.title}" görevinin durumu "${Object.entries({
+                'To-do': 'Yapılacak',
+                'In Progress': 'Devam Ediyor',
+                'Done': 'Tamamlandı'
+              }).find(([key, val]) => key === newStatus)?.[1]}" olarak değiştirildi.`
             })
         }
     }
   };
 
-  const columns = {
-    'To-do': tasks.filter(t => t.status === 'To-do'),
-    'In Progress': tasks.filter(t => t.status === 'In Progress'),
-    'Done': tasks.filter(t => t.status === 'Done'),
+  const columns: Record<ColumnId, Task[]> = {
+    'Yapılacak': tasks.filter(t => t.status === 'To-do'),
+    'Devam Ediyor': tasks.filter(t => t.status === 'In Progress'),
+    'Tamamlandı': tasks.filter(t => t.status === 'Done'),
   }
 
   if (!dataLoaded.tasks || !dataLoaded.users) {
