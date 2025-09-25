@@ -307,13 +307,12 @@ export type Task = {
   status: 'To-do' | 'In Progress' | 'Done';
   priority: 'Düşük' | 'Orta' | 'Yüksek';
   dueDate?: string; // ISO string
-  assigneeId: string;
-  assigneeName: string;
-  assigneeAvatar?: string;
+  assigneeIds: string[];
+  assigneeNames: string[];
+  assigneeAvatars: (string | undefined)[];
   creatorId: string;
   creatorName: string;
   createdAt: string; // ISO string
   completedAt?: string; // ISO string, set when status becomes 'Done'
   comments: TaskComment[];
 };
-

@@ -8,10 +8,8 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
-  CardFooter,
 } from "@/components/ui/card";
 import { PlusCircle, Loader2, GripVertical, MessageSquare, Trash2, Send } from "lucide-react";
 import {
@@ -56,6 +54,15 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { Check, X } from "lucide-react"
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command"
 
 type ColumnId = 'Yapılacak' | 'Devam Ediyor' | 'Tamamlandı';
 
@@ -87,11 +94,19 @@ const TaskCard = ({ task, onCardClick }: { task: Task, onCardClick: () => void }
         <CardContent className="p-4 pt-0 space-y-3 text-xs">
           <div className="flex items-center justify-between text-muted-foreground">
              <div className="flex items-center gap-2">
-                <Avatar className="h-6 w-6">
-                    <AvatarImage src={task.assigneeAvatar} data-ai-hint="person" />
-                    <AvatarFallback>{task.assigneeName.charAt(0)}</AvatarFallback>
-                </Avatar>
-                <span>{task.assigneeName}</span>
+                 <div className="flex -space-x-2">
+                    {task.assigneeAvatars.slice(0, 3).map((avatar, index) => (
+                        <Avatar key={`${task.id}-assignee-${index}`} className="h-6 w-6 border-2 border-background">
+                            <AvatarImage src={avatar} />
+                            <AvatarFallback>{task.assigneeNames[index]?.[0]}</AvatarFallback>
+                        </Avatar>
+                    ))}
+                    {task.assigneeAvatars.length > 3 && (
+                         <Avatar className="h-6 w-6 border-2 border-background">
+                            <AvatarFallback>+{task.assigneeAvatars.length - 3}</AvatarFallback>
+                        </Avatar>
+                    )}
+                </div>
              </div>
              <div className="flex items-center gap-1">
                 <MessageSquare className="h-4 w-4" />
@@ -308,7 +323,7 @@ export default function TasksPage() {
 type NewTaskDialogProps = {
     isOpen: boolean;
     setOpen: (isOpen: boolean) => void;
-    onSave: (data: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeName' | 'assigneeAvatar' | 'comments' | 'completedAt'>) => void;
+    onSave: (data: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeNames' | 'assigneeAvatars'| 'comments' | 'completedAt'>) => void;
     users: User[];
     currentUser: User;
     canAssignToAnyone: boolean;
@@ -320,7 +335,9 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
     const [status, setStatus] = React.useState<Task['status']>('To-do');
     const [priority, setPriority] = React.useState<Task['priority']>('Orta');
     const [dueDate, setDueDate] = React.useState<Date | undefined>();
-    const [assigneeId, setAssigneeId] = React.useState(currentUser.id);
+    const [assigneeIds, setAssigneeIds] = React.useState<string[]>([currentUser.id]);
+    const [openCombobox, setOpenCombobox] = React.useState(false);
+
 
     const handleSubmit = () => {
         onSave({
@@ -329,18 +346,20 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
             status,
             priority,
             dueDate: dueDate?.toISOString(),
-            assigneeId,
+            assigneeIds,
         });
     };
     
     const assignableUsers = canAssignToAnyone ? users : [currentUser];
+
+    const selectedUsers = users.filter(user => assigneeIds.includes(user.id));
 
     return (
         <Dialog open={isOpen} onOpenChange={setOpen}>
             <DialogContent className="sm:max-w-xl">
                 <DialogHeader>
                     <DialogTitle>Yeni Görev Oluştur</DialogTitle>
-                    <DialogDescription>Görev detaylarını girin ve bir kullanıcıya atayın.</DialogDescription>
+                    <DialogDescription>Görev detaylarını girin ve bir veya daha fazla kullanıcıya atayın.</DialogDescription>
                 </DialogHeader>
                 <div className="grid gap-4 py-4">
                      <div className="space-y-2">
@@ -352,18 +371,58 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
                         <Textarea id="description" value={description} onChange={(e) => setDescription(e.target.value)} />
                     </div>
                     <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-2">
-                            <Label htmlFor="assigneeId">Atanan Kişi</Label>
-                            <Select value={assigneeId} onValueChange={setAssigneeId}>
-                                <SelectTrigger id="assigneeId">
-                                    <SelectValue placeholder="Kullanıcı seçin" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {assignableUsers.map(user => (
-                                        <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                       <div className="space-y-2">
+                            <Label>Atanan Kişiler</Label>
+                            <Popover open={openCombobox} onOpenChange={setOpenCombobox}>
+                              <PopoverTrigger asChild>
+                                <Button
+                                  variant="outline"
+                                  className="w-full justify-start"
+                                >
+                                  <div className="flex gap-2 items-center flex-wrap">
+                                    {selectedUsers.length > 0 ? selectedUsers.map(user => (
+                                        <Badge
+                                            key={user.id}
+                                            variant="secondary"
+                                            className="rounded-sm px-1 font-normal"
+                                        >
+                                            {user.name}
+                                        </Badge>
+                                    )) : "Kullanıcı seçin"}
+                                  </div>
+                                </Button>
+                              </PopoverTrigger>
+                              <PopoverContent className="w-[300px] p-0" align="start">
+                                <Command>
+                                  <CommandInput placeholder="Kullanıcı ara..." />
+                                  <CommandList>
+                                    <CommandEmpty>Kullanıcı bulunamadı.</CommandEmpty>
+                                    <CommandGroup>
+                                      {assignableUsers.map((user) => {
+                                        const isSelected = assigneeIds.includes(user.id);
+                                        return (
+                                          <CommandItem
+                                            key={user.id}
+                                            onSelect={() => {
+                                              if (isSelected) {
+                                                setAssigneeIds(assigneeIds.filter((id) => id !== user.id));
+                                              } else {
+                                                setAssigneeIds([...assigneeIds, user.id]);
+                                              }
+                                            }}
+                                          >
+                                            <div className={cn( "mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary", isSelected ? "bg-primary text-primary-foreground" : "opacity-50 [&_svg]:invisible" )}>
+                                              <Check className={cn("h-4 w-4")} />
+                                            </div>
+                                            <span>{user.name}</span>
+                                          </CommandItem>
+                                        );
+                                      })}
+                                    </CommandGroup>
+                                  </CommandList>
+                                </Command>
+                              </PopoverContent>
+                            </Popover>
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor="dueDate">Son Teslim Tarihi</Label>
@@ -448,13 +507,19 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                 </DialogHeader>
                 <div className="py-4 space-y-6 max-h-[60vh]">
                     <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                            <Label>Atanan Kişi:</Label>
-                            <Avatar className="h-6 w-6">
-                                <AvatarImage src={task.assigneeAvatar} data-ai-hint="person" />
-                                <AvatarFallback>{task.assigneeName.charAt(0)}</AvatarFallback>
-                            </Avatar>
-                            <span className="text-sm font-medium">{task.assigneeName}</span>
+                        <div className="space-y-2">
+                          <Label>Atanan Kişiler:</Label>
+                          <div className="flex flex-wrap gap-2">
+                             {task.assigneeNames.map((name, index) => (
+                                 <div key={index} className="flex items-center gap-2 p-1 bg-muted rounded-md">
+                                     <Avatar className="h-6 w-6">
+                                         <AvatarImage src={task.assigneeAvatars[index]} />
+                                         <AvatarFallback>{name.charAt(0)}</AvatarFallback>
+                                     </Avatar>
+                                     <span className="text-sm font-medium">{name}</span>
+                                 </div>
+                             ))}
+                          </div>
                         </div>
                         <Badge variant={task.priority === 'Yüksek' ? 'destructive' : task.priority === 'Orta' ? 'secondary' : 'outline'}>
                             Öncelik: {task.priority}

@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import * as React from 'react';
@@ -259,7 +260,7 @@ type StoreActions = {
   addChemicalLog: (newItemData: Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>) => Promise<void>;
   updateChemicalLog: (logId: string, updates: Partial<Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>>) => Promise<void>;
   deleteChemicalLog: (logId: string) => Promise<void>;
-  addTask: (newTaskData: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeName' | 'assigneeAvatar' | 'comments'>) => Promise<void>;
+  addTask: (newTaskData: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeNames' | 'assigneeAvatars' | 'comments'>) => Promise<void>;
   updateTaskStatus: (taskId: string, newStatus: Task['status']) => Promise<void>;
   addComment: (taskId: string, commentText: string) => Promise<void>;
   deleteTask: (taskId: string) => Promise<void>;
@@ -2313,19 +2314,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [hasPermission]);
 
   // Tasks
-  const addTask = React.useCallback(async (data: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeName' | 'assigneeAvatar' | 'comments'>) => {
+  const addTask = React.useCallback(async (data: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeNames' | 'assigneeAvatars' | 'comments'>) => {
     const currentUser = state.currentUser;
     if (!currentUser) return;
 
-    const assignee = state.users.find(u => u.id === data.assigneeId);
-    if (!assignee) return;
+    const assignees = state.users.filter(u => data.assigneeIds.includes(u.id));
+    if (assignees.length === 0) return;
 
     const newTaskData: Omit<Task, 'id'> = {
         ...data,
         creatorId: currentUser.id,
         creatorName: currentUser.name,
-        assigneeName: assignee.name,
-        assigneeAvatar: assignee.avatar,
+        assigneeNames: assignees.map(u => u.name),
+        assigneeAvatars: assignees.map(u => u.avatar),
         createdAt: new Date().toISOString(),
         comments: [],
     };
@@ -2484,5 +2485,3 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
-
-    
