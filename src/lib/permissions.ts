@@ -49,6 +49,9 @@ export type Permission =
   // Communication
   | 'view_announcements'
   | 'manage_announcements'
+  // Tasks
+  | 'view_tasks'
+  | 'manage_tasks'
   // Admin
   | 'view_users'
   | 'add_user'
@@ -100,6 +103,8 @@ export const allPermissions: PermissionInfo[] = [
   { id: 'export_reports', label: 'Raporları Dışa Aktar' },
   { id: 'view_announcements', label: 'Duyuruları Görüntüle' },
   { id: 'manage_announcements', label: 'Duyuruları Yönet' },
+  { id: 'view_tasks', label: 'Görevleri Görüntüle' },
+  { id: 'manage_tasks', label: 'Görevleri Yönet (Ekle/Ata/Sil)' },
   { id: 'view_users', label: 'Kullanıcıları Görüntüle' },
   { id: 'add_user', label: 'Yeni Kullanıcı Ekle' },
   { id: 'edit_user', label: 'Kullanıcı Düzenle' },
@@ -140,6 +145,13 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'manage_production_entries', label: 'Üretim Girişlerini Yönet' },
             { id: 'view_mold_logs', label: 'Kalıp/Zımba Kayıtlarını Görüntüle' },
             { id: 'manage_mold_logs', label: 'Kalıp/Zımba Kayıtlarını Yönet' },
+        ]
+    },
+    tasks: {
+        label: "Görev Yönetimi",
+        permissions: [
+            { id: 'view_tasks', label: 'Görevleri Görüntüle' },
+            { id: 'manage_tasks', label: 'Görevleri Yönet (Ekle/Ata/Sil)' },
         ]
     },
     kapsulFabrikasi: {

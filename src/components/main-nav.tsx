@@ -50,6 +50,12 @@ const allLinks: NavLink[] = [
     permission: 'view_dashboard',
   },
   {
+    name: "Görevlerim",
+    href: "/tasks",
+    icon: ClipboardCheck,
+    permission: 'view_tasks',
+  },
+  {
     name: "Operatör Ekranı",
     href: "/operator-view",
     icon: PersonStanding,

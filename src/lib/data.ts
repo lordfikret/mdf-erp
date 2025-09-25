@@ -289,3 +289,18 @@ export type ChemicalLog = {
   userName: string;
   timestamp: string; // ISO string
 };
+
+export type Task = {
+  id: string;
+  title: string;
+  description?: string;
+  status: 'To-do' | 'In Progress' | 'Done';
+  priority: 'Düşük' | 'Orta' | 'Yüksek';
+  dueDate?: string; // ISO string
+  assigneeId: string;
+  assigneeName: string;
+  assigneeAvatar?: string;
+  creatorId: string;
+  creatorName: string;
+  createdAt: string; // ISO string
+};
