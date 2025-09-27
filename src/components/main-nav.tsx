@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import * as React from "react";
@@ -38,7 +39,7 @@ type NavLink = {
   href: string;
   icon: React.ElementType;
   permission: Permission;
-  badge?: 'announcements' | 'pendingCupShipments';
+  badge?: 'announcements' | 'cupShipmentCounts';
   subItems?: Omit<NavLink, 'subItems' | 'badge' | 'permission'>[];
 };
 
@@ -115,7 +116,7 @@ const allLinks: NavLink[] = [
     href: "/cup-ors-sevkiyat",
     icon: Truck,
     permission: 'view_shipments',
-    badge: 'pendingCupShipments',
+    badge: 'cupShipmentCounts',
   },
   {
     name: "Karantina",
@@ -181,7 +182,7 @@ const allLinks: NavLink[] = [
 
 export function MainNav({ className }: { className?: string }) {
   const pathname = usePathname();
-  const { unreadAnnouncementsCount, pendingCupShipmentsCount, hasPermission } = useStore();
+  const { unreadAnnouncementsCount, pendingQcApprovalCount, pendingKfApprovalCount, hasPermission } = useStore();
   
   const isSubItemActive = (subItems: NavLink['subItems']) => {
       return subItems ? subItems.some(item => pathname.startsWith(item.href)) : false;
@@ -192,13 +193,6 @@ export function MainNav({ className }: { className?: string }) {
       {allLinks.map((link) => {
         if (!hasPermission(link.permission)) {
           return null;
-        }
-
-        let badgeCount: number = 0;
-        if (link.badge === 'announcements') {
-          badgeCount = unreadAnnouncementsCount;
-        } else if (link.badge === 'pendingCupShipments') {
-          badgeCount = pendingCupShipmentsCount;
         }
 
         const Icon = link.icon;
@@ -252,10 +246,16 @@ export function MainNav({ className }: { className?: string }) {
                   <Icon />
                   <span>{link.name}</span>
                 </div>
-                {badgeCount > 0 && (
+                {link.badge === 'announcements' && unreadAnnouncementsCount > 0 && (
                   <Badge className="h-5 w-5 p-0 flex items-center justify-center rounded-full">
-                    {badgeCount}
+                    {unreadAnnouncementsCount}
                   </Badge>
+                )}
+                {link.badge === 'cupShipmentCounts' && (pendingQcApprovalCount > 0 || pendingKfApprovalCount > 0) && (
+                    <div className="flex items-center gap-1">
+                        {pendingQcApprovalCount > 0 && <Badge className="h-5 w-5 p-0 flex items-center justify-center rounded-full bg-yellow-500 text-black">{pendingQcApprovalCount}</Badge>}
+                        {pendingKfApprovalCount > 0 && <Badge className="h-5 w-5 p-0 flex items-center justify-center rounded-full bg-blue-500 text-white">{pendingKfApprovalCount}</Badge>}
+                    </div>
                 )}
               </Link>
             </SidebarMenuButton>

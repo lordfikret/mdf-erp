@@ -113,7 +113,8 @@ type StoreState = {
   isLoading: boolean;
   isFetchingProductionEntries: boolean;
   unreadAnnouncementsCount: number;
-  pendingCupShipmentsCount: number;
+  pendingQcApprovalCount: number;
+  pendingKfApprovalCount: number;
   dataLoaded: {
     machines: boolean;
     malfunctions: boolean;
@@ -404,7 +405,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     isLoading: true,
     isFetchingProductionEntries: false,
     unreadAnnouncementsCount: 0,
-    pendingCupShipmentsCount: 0,
+    pendingQcApprovalCount: 0,
+    pendingKfApprovalCount: 0,
     dataLoaded: {
         machines: false,
         malfunctions: false,
@@ -438,8 +440,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const calculatePendingCupShipments = React.useCallback((shipmentsToCount: CupShipment[]) => {
-      const pendingStatuses: CupShipment['status'][] = ['Onay Bekliyor', 'Kapsül Fabrikası Onayı Bekliyor', 'Şartlı Kabul Bekliyor (KK)', 'Şartlı Kabul Bekliyor (KF)'];
-      return shipmentsToCount.filter(s => pendingStatuses.includes(s.status)).length;
+      const qcStatuses: CupShipment['status'][] = ['Onay Bekliyor', 'Şartlı Kabul Bekliyor (KK)'];
+      const kfStatuses: CupShipment['status'][] = ['Kapsül Fabrikası Onayı Bekliyor', 'Şartlı Kabul Bekliyor (KF)'];
+      
+      const qcCount = shipmentsToCount.filter(s => qcStatuses.includes(s.status)).length;
+      const kfCount = shipmentsToCount.filter(s => kfStatuses.includes(s.status)).length;
+      
+      return { qcCount, kfCount };
   }, []);
 
   React.useEffect(() => {
@@ -516,7 +523,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             isLoading: false,
             isFetchingProductionEntries: false,
             unreadAnnouncementsCount: 0,
-            pendingCupShipmentsCount: 0,
+            pendingQcApprovalCount: 0,
+            pendingKfApprovalCount: 0,
             dataLoaded: {
               machines: false,
               malfunctions: false,
@@ -657,7 +665,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         constraints.push(where('uretimBaslamaTarihi', '>=', fromDate));
 
         if(dateRange.to) {
-             const toDate = format(dateRange.to, 'd MMM yyyy', { locale: tr });
+             const toDate = format(dateRange.to, 'd MMMM yyyy', { locale: tr });
              constraints.push(where('uretimBaslamaTarihi', '<=', toDate));
         }
     } else {
@@ -701,10 +709,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (state.dataLoaded.cupShipments) return;
     const unsubscribe = onSnapshot(query(collection(db, 'cupShipments'), orderBy('submissionTimestamp', 'desc')), (snapshot) => {
       const loadedShipments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CupShipment));
+      const { qcCount, kfCount } = calculatePendingCupShipments(loadedShipments);
       setState(prev => ({
           ...prev,
           cupShipments: loadedShipments,
-          pendingCupShipmentsCount: calculatePendingCupShipments(loadedShipments),
+          pendingQcApprovalCount: qcCount,
+          pendingKfApprovalCount: kfCount,
           dataLoaded: { ...prev.dataLoaded, cupShipments: true },
       }));
     });

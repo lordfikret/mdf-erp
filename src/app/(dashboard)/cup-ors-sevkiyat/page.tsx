@@ -1,4 +1,5 @@
 
+
 "use client"
 
 import * as React from "react"
@@ -393,7 +394,7 @@ const TablePrintDialog = ({
 
 
 export default function SevkiyatPage() {
-    const { cupShipments, addCupShipment, reviewCupShipment, deleteCupShipment, updateCupShipment, hasPermission, dataLoaded, fetchCupShipments, pendingCupShipmentsCount } = useStore()
+    const { cupShipments, addCupShipment, reviewCupShipment, deleteCupShipment, updateCupShipment, hasPermission, dataLoaded, fetchCupShipments, pendingQcApprovalCount, pendingKfApprovalCount } = useStore()
     const { toast } = useToast()
     
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
@@ -454,19 +455,6 @@ export default function SevkiyatPage() {
             return shipmentDate >= fromDate && shipmentDate <= toDate;
         });
     }, [cupShipments, date]);
-
-    const summaryStats = React.useMemo(() => {
-        return filteredShipments.reduce((acc, shipment) => {
-            if (['Onaylandı'].includes(shipment.status)) {
-                acc.totalApprovedKg += shipment.quantity;
-            } else if (shipment.status.startsWith('Reddedildi')) {
-                acc.totalRejectedKg += shipment.quantity;
-            } else {
-                 acc.pendingCount++;
-            }
-            return acc;
-        }, { totalApprovedKg: 0, totalRejectedKg: 0, pendingCount: 0 });
-    }, [filteredShipments]);
 
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -660,35 +648,25 @@ export default function SevkiyatPage() {
                     </Popover>
                 </div>
 
-                <div className="grid gap-4 md:grid-cols-3">
+                <div className="grid gap-4 md:grid-cols-2">
                     <Card>
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <CardTitle className="text-sm font-medium">Onaylanan Miktar (kg)</CardTitle>
-                        <CheckCircle className="h-4 w-4 text-green-500" />
+                        <CardTitle className="text-sm font-medium">Kalite Kontrol Onayı Bekleyenler</CardTitle>
+                        <UserCheck className="h-4 w-4 text-yellow-500" />
                         </CardHeader>
                         <CardContent>
-                        <div className="text-2xl font-bold">{summaryStats.totalApprovedKg.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} kg</div>
-                        <p className="text-xs text-muted-foreground">Seçili aralıkta onaylanan toplam miktar</p>
+                        <div className="text-2xl font-bold">{pendingQcApprovalCount}</div>
+                        <p className="text-xs text-muted-foreground">Kalite kontrol onayı bekleyen sevkiyat sayısı</p>
                         </CardContent>
                     </Card>
                     <Card>
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <CardTitle className="text-sm font-medium">Reddedilen Miktar (kg)</CardTitle>
-                        <XCircle className="h-4 w-4 text-red-500" />
+                        <CardTitle className="text-sm font-medium">Kapsül Fabrikası Onayı Bekleyenler</CardTitle>
+                        <Factory className="h-4 w-4 text-blue-500" />
                         </CardHeader>
                         <CardContent>
-                        <div className="text-2xl font-bold">{summaryStats.totalRejectedKg.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} kg</div>
-                        <p className="text-xs text-muted-foreground">Seçili aralıkta reddedilen toplam miktar</p>
-                        </CardContent>
-                    </Card>
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <CardTitle className="text-sm font-medium">Bekleyen Sevkiyat (Adet)</CardTitle>
-                        <PackageCheck className="h-4 w-4 text-muted-foreground" />
-                        </CardHeader>
-                        <CardContent>
-                        <div className="text-2xl font-bold">{pendingCupShipmentsCount}</div>
-                        <p className="text-xs text-muted-foreground">Onay sürecinde olan sevkiyat sayısı</p>
+                        <div className="text-2xl font-bold">{pendingKfApprovalCount}</div>
+                        <p className="text-xs text-muted-foreground">Kapsül fabrikası onayı bekleyen sevkiyat sayısı</p>
                         </CardContent>
                     </Card>
                 </div>
