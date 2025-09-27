@@ -1,5 +1,4 @@
 
-
 "use client"
 
 import * as React from "react"
@@ -431,11 +430,13 @@ export default function SevkiyatPage() {
     const [shipmentToDelete, setShipmentToDelete] = React.useState<string | null>(null);
     const [isAlertOpen, setIsAlertOpen] = React.useState(false);
 
-    // Date filter state
+    // Date filter and pagination state
     const [date, setDate] = React.useState<DateRange | undefined>({
       from: new Date(new Date().setDate(new Date().getDate() - 30)),
       to: new Date(),
     });
+    const [currentPage, setCurrentPage] = React.useState(1);
+    const itemsPerPage = 50;
 
     const canSubmit = hasPermission('create_shipments');
     const canReviewQc = hasPermission('review_shipments');
@@ -455,6 +456,13 @@ export default function SevkiyatPage() {
             return shipmentDate >= fromDate && shipmentDate <= toDate;
         });
     }, [cupShipments, date]);
+
+    const paginatedShipments = React.useMemo(() => {
+      const startIndex = (currentPage - 1) * itemsPerPage;
+      return filteredShipments.slice(startIndex, startIndex + itemsPerPage);
+    }, [filteredShipments, currentPage]);
+
+    const totalPages = Math.ceil(filteredShipments.length / itemsPerPage);
 
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -609,46 +617,8 @@ export default function SevkiyatPage() {
                             Ürünleri tartıp kalite kontrol onayı için sevkiyat kaydı oluşturun.
                         </p>
                     </div>
-                     <Popover>
-                        <PopoverTrigger asChild>
-                        <Button
-                            id="date"
-                            variant={"outline"}
-                            className={cn(
-                            "w-[300px] justify-start text-left font-normal",
-                            !date && "text-muted-foreground"
-                            )}
-                        >
-                            <CalendarIcon className="mr-2 h-4 w-4" />
-                            {date?.from ? (
-                            date.to ? (
-                                <>
-                                    {format(date.from, "d MMM, yyyy", { locale: tr })} -{" "}
-                                    {format(date.to, "d MMM, yyyy", { locale: tr })}
-                                </>
-                            ) : (
-                                format(date.from, "d MMM, yyyy", { locale: tr })
-                            )
-                            ) : (
-                            <span>Tarih aralığı seçin</span>
-                            )}
-                        </Button>
-                        </PopoverTrigger>
-                        <PopoverContent className="w-auto p-0" align="end">
-                        <Calendar
-                            initialFocus
-                            mode="range"
-                            defaultMonth={date?.from}
-                            selected={date}
-                            onSelect={setDate}
-                            numberOfMonths={2}
-                            locale={tr}
-                        />
-                        </PopoverContent>
-                    </Popover>
                 </div>
-
-                <div className="grid gap-4 md:grid-cols-2">
+                 <div className="grid gap-4 md:grid-cols-2">
                     <Card>
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">Kalite Kontrol Onayı Bekleyenler</CardTitle>
@@ -748,12 +718,25 @@ export default function SevkiyatPage() {
 
                 <Card>
                     <CardHeader>
-                        <CardTitle>Sevkiyat Geçmişi</CardTitle>
-                        <div className="flex items-center justify-between">
-                            <CardDescription>
-                                Tüm sevkiyat kayıtları ve onay durumları.
-                            </CardDescription>
-                             <div className="flex items-center justify-end gap-2">
+                         <div className="flex items-center justify-between">
+                            <div>
+                                <CardTitle>Sevkiyat Geçmişi</CardTitle>
+                                <CardDescription>
+                                    Tüm sevkiyat kayıtları ve onay durumları.
+                                </CardDescription>
+                            </div>
+                            <div className="flex items-center justify-end gap-2">
+                                <Popover>
+                                    <PopoverTrigger asChild>
+                                        <Button id="date" variant={"outline"} className={cn("w-[300px] justify-start text-left font-normal", !date && "text-muted-foreground")}>
+                                            <CalendarIcon className="mr-2 h-4 w-4" />
+                                            {date?.from ? (date.to ? (<>{format(date.from, "d MMM, yyyy", { locale: tr })} - {format(date.to, "d MMM, yyyy", { locale: tr })}</>) : (format(date.from, "d MMM, yyyy", { locale: tr }))) : (<span>Tarih aralığı seçin</span>)}
+                                        </Button>
+                                    </PopoverTrigger>
+                                    <PopoverContent className="w-auto p-0" align="end">
+                                        <Calendar initialFocus mode="range" defaultMonth={date?.from} selected={date} onSelect={setDate} numberOfMonths={2} locale={tr} />
+                                    </PopoverContent>
+                                </Popover>
                                 <Button onClick={() => setIsTablePrintDialogOpen(true)} variant="outline" disabled={filteredShipments.length === 0}>
                                     <Printer className="mr-2 h-4 w-4" /> Yazdır
                                 </Button>
@@ -781,7 +764,7 @@ export default function SevkiyatPage() {
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {filteredShipments.map((shipment) => {
+                                {paginatedShipments.map((shipment) => {
                                     const showQcActions = canReviewQc && shipment.status === 'Onay Bekliyor';
                                     const showKkManagerActions = isAdminOrManager && shipment.status === 'Şartlı Kabul Bekliyor (KK)';
                                     const showKfActions = canReviewQc && shipment.status === 'Kapsül Fabrikası Onayı Bekliyor';
@@ -940,6 +923,29 @@ export default function SevkiyatPage() {
                                 )})}
                             </TableBody>
                         </Table>
+                        <div className="flex items-center justify-end space-x-2 py-4">
+                            <div className="flex-1 text-sm text-muted-foreground">
+                                Toplam {filteredShipments.length} kayıttan {Math.min((currentPage - 1) * itemsPerPage + 1, filteredShipments.length)}-{Math.min(currentPage * itemsPerPage, filteredShipments.length)} arası gösteriliyor.
+                            </div>
+                            <div className="space-x-2">
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setCurrentPage(p => Math.max(p - 1, 1))}
+                                    disabled={currentPage === 1}
+                                >
+                                    Önceki
+                                </Button>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setCurrentPage(p => Math.min(p + 1, totalPages))}
+                                    disabled={currentPage === totalPages || totalPages === 0}
+                                >
+                                    Sonraki
+                                </Button>
+                            </div>
+                        </div>
                     </CardContent>
                 </Card>
             </div>
@@ -1117,5 +1123,5 @@ function EditShipmentDialog({
     );
 }
 
-
+    
     
