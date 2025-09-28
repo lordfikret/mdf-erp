@@ -173,6 +173,7 @@ export type CupShipment = {
   quantity: number;
   operatorName: string;
   operatorEmail: string;
+  operatorNotes?: string;
   submissionTimestamp: string;
   status: 
     | 'Onay Bekliyor' // KK onayı bekliyor

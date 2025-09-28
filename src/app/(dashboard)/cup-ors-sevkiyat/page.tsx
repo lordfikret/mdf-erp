@@ -88,13 +88,13 @@ type ApprovalType = 'qc' | 'kf' | 'kk_conditional' | 'kf_conditional';
 
 
 const CheckIcon = () => (
-    <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+    <svg className="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
         <polyline points="20 6 9 17 4 12" />
     </svg>
 );
 
 const CrossIcon = () => (
-    <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+    <svg className="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
         <line x1="18" y1="6" x2="6" y2="18" />
         <line x1="6" y1="6" x2="18" y2="18" />
     </svg>
@@ -310,9 +310,9 @@ const PrintableTable = ({ shipments }: { shipments: CupShipment[] }) => {
                         <TableHead>Operatör</TableHead>
                         <TableHead>Kayıt Tarihi</TableHead>
                         <TableHead>Durum</TableHead>
+                        <TableHead>Notlar</TableHead>
                         <TableHead>K.K. Onaycısı</TableHead>
                         <TableHead>KK Onay Tarihi</TableHead>
-                        <TableHead>Notlar</TableHead>
                     </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -326,9 +326,9 @@ const PrintableTable = ({ shipments }: { shipments: CupShipment[] }) => {
                             <TableCell>{shipment.operatorName}</TableCell>
                             <TableCell>{new Date(shipment.submissionTimestamp).toLocaleString('tr-TR')}</TableCell>
                             <TableCell>{shipment.status}</TableCell>
+                            <TableCell className="max-w-[200px] whitespace-pre-wrap break-words">{`${shipment.operatorNotes || ''} ${shipment.qcNotes || ''} ${shipment.kfNotes || ''} ${shipment.kkConditionalApprovalNotes || ''} ${shipment.kfConditionalApprovalNotes || ''}`.trim() || '—'}</TableCell>
                             <TableCell>{shipment.qcTechnicianName || '—'}</TableCell>
                             <TableCell>{shipment.qcTimestamp ? new Date(shipment.qcTimestamp).toLocaleString('tr-TR') : '—'}</TableCell>
-                            <TableCell>{`${shipment.qcNotes || ''} ${shipment.kfNotes || ''} ${shipment.kkConditionalApprovalNotes || ''} ${shipment.kfConditionalApprovalNotes || ''}`.trim() || '—'}</TableCell>
                         </TableRow>
                     ))}
                 </TableBody>
@@ -422,6 +422,7 @@ export default function SevkiyatPage() {
     const [stripLotNumber, setStripLotNumber] = React.useState("")
     const [stripThickness, setStripThickness] = React.useState<number | null>(null);
     const [quantity, setQuantity] = React.useState("")
+    const [description, setDescription] = React.useState("");
 
     // QC Dialog state
     const [isReviewDialogOpen, setReviewDialogOpen] = React.useState(false)
@@ -488,12 +489,14 @@ export default function SevkiyatPage() {
             stripLotNumber: stripLotNumber || undefined,
             stripThickness: stripThickness || undefined,
             quantity: parseFloat(quantity),
+            operatorNotes: description || undefined,
         })
         setProductName("")
         setLotNumber("")
         setStripLotNumber("")
         setStripThickness(null)
         setQuantity("")
+        setDescription("");
         toast({ title: "Başarılı", description: "Sevkiyat kaydı oluşturuldu ve onaya gönderildi." })
     }
 
@@ -554,6 +557,7 @@ export default function SevkiyatPage() {
             'Operatör': s.operatorName,
             'Kayıt Tarihi': new Date(s.submissionTimestamp).toLocaleString('tr-TR'),
             'Durum': s.status,
+            'Notlar': `${s.operatorNotes || ''} ${s.qcNotes || ''} ${s.kfNotes || ''} ${s.kkConditionalApprovalNotes || ''} ${s.kfConditionalApprovalNotes || ''}`.trim(),
             'Kalite Kontrolcü': s.qcTechnicianName || '—',
             'KK Onay Tarihi': s.qcTimestamp ? new Date(s.qcTimestamp).toLocaleString('tr-TR') : '—',
             'Kapsül Fab. Onaycısı': s.capsuleFactoryApproverName || '—',
@@ -562,7 +566,6 @@ export default function SevkiyatPage() {
             'KK Şartlı Onay Tarihi': s.kkConditionalApprovalTimestamp ? new Date(s.kkConditionalApprovalTimestamp).toLocaleString('tr-TR') : '—',
             'KF Şartlı Onaycı': s.kfConditionalApproverName || '—',
             'KF Şartlı Onay Tarihi': s.kfConditionalApprovalTimestamp ? new Date(s.kfConditionalApprovalTimestamp).toLocaleString('tr-TR') : '—',
-            'Notlar': `${s.qcNotes || ''} ${s.kfNotes || ''} ${s.kkConditionalApprovalNotes || ''} ${s.kfConditionalApprovalNotes || ''}`.trim(),
         }));
     
         const worksheet = XLSX.utils.json_to_sheet(dataToExport);
@@ -727,19 +730,31 @@ export default function SevkiyatPage() {
                                         />
                                     </div>
                                 </div>
-                                <div className="space-y-2">
-                                    <Label>Şerit Kalınlığı</Label>
-                                    <div className="flex gap-2">
-                                        {[0.42, 0.52, 0.61, 0.67].map((thickness) => (
-                                            <Button
-                                                key={thickness}
-                                                type="button"
-                                                variant={stripThickness === thickness ? "default" : "outline"}
-                                                onClick={() => setStripThickness(thickness)}
-                                            >
-                                                {String(thickness).replace('.', ',')}
-                                            </Button>
-                                        ))}
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div className="space-y-2">
+                                        <Label>Şerit Kalınlığı</Label>
+                                        <div className="flex gap-2">
+                                            {[0.42, 0.52, 0.61, 0.67].map((thickness) => (
+                                                <Button
+                                                    key={thickness}
+                                                    type="button"
+                                                    variant={stripThickness === thickness ? "default" : "outline"}
+                                                    onClick={() => setStripThickness(thickness)}
+                                                >
+                                                    {String(thickness).replace('.', ',')}
+                                                </Button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                     <div className="space-y-2">
+                                        <Label htmlFor="description">Açıklama</Label>
+                                        <Textarea 
+                                            id="description" 
+                                            value={description}
+                                            onChange={(e) => setDescription(e.target.value)}
+                                            placeholder="Sevkiyat ile ilgili ek notlar..."
+                                            rows={2}
+                                        />
                                     </div>
                                 </div>
                             </CardContent>
@@ -789,6 +804,7 @@ export default function SevkiyatPage() {
                                     <TableHead>Şerit Bilgisi</TableHead>
                                     <TableHead>Miktar (kg)</TableHead>
                                     <TableHead>Durum</TableHead>
+                                    <TableHead>Notlar</TableHead>
                                     <TableHead>Operatör</TableHead>
                                     <TableHead>K.K. Onaycısı</TableHead>
                                     <TableHead>KK Şartlı Onaycısı</TableHead>
@@ -808,6 +824,10 @@ export default function SevkiyatPage() {
 
                                     const isRejectedByQc = shipment.isQcApproved === false;
                                     const isRejectedByKf = shipment.isKfApproved === false;
+                                    
+                                    const combinedNotes = [shipment.operatorNotes, shipment.qcNotes, shipment.kfNotes, shipment.kkConditionalApprovalNotes, shipment.kfConditionalApprovalNotes]
+                                      .filter(Boolean)
+                                      .join(' / ');
 
                                     return (
                                     <TableRow key={shipment.id} className={cn(getRowColorClass(shipment.productName))}>
@@ -834,6 +854,7 @@ export default function SevkiyatPage() {
                                                 {shipment.status}
                                             </Badge>
                                         </TableCell>
+                                        <TableCell className="max-w-[150px] whitespace-pre-wrap break-words text-xs">{combinedNotes || '—'}</TableCell>
                                         <TableCell>
                                             <div className="flex items-center justify-between">
                                                 <div>
@@ -1080,6 +1101,7 @@ function EditShipmentDialog({
                 stripLotNumber: shipment.stripLotNumber,
                 stripThickness: shipment.stripThickness,
                 quantity: shipment.quantity,
+                operatorNotes: shipment.operatorNotes,
                 qcNotes: shipment.qcNotes,
                 kfNotes: shipment.kfNotes,
                 kkConditionalApprovalNotes: shipment.kkConditionalApprovalNotes,
@@ -1137,6 +1159,10 @@ function EditShipmentDialog({
                         <Input id="edit-quantity" type="number" value={formData.quantity} onChange={(e) => handleChange('quantity', parseFloat(e.target.value))} />
                     </div>
                     <div className="space-y-2">
+                        <Label htmlFor="edit-operatorNotes">Operatör Notları</Label>
+                        <Textarea id="edit-operatorNotes" value={formData.operatorNotes || ''} onChange={(e) => handleChange('operatorNotes', e.target.value)} />
+                    </div>
+                    <div className="space-y-2">
                         <Label htmlFor="edit-qcNotes">Kalite Kontrol Notları</Label>
                         <Textarea id="edit-qcNotes" value={formData.qcNotes || ''} onChange={(e) => handleChange('qcNotes', e.target.value)} />
                     </div>
@@ -1165,4 +1191,5 @@ function EditShipmentDialog({
     
     
     
+
 
