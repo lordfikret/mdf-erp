@@ -338,6 +338,16 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
     const [assigneeIds, setAssigneeIds] = React.useState<string[]>([]);
     const [openCombobox, setOpenCombobox] = React.useState(false);
 
+    React.useEffect(() => {
+        if (!isOpen) {
+            setTitle("");
+            setDescription("");
+            setStatus('To-do');
+            setPriority('Orta');
+            setDueDate(undefined);
+            setAssigneeIds([]);
+        }
+    }, [isOpen]);
 
     const handleSubmit = () => {
         onSave({
@@ -389,16 +399,9 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
                                             {user.name}
                                             <button
                                                 className="ml-1 rounded-full outline-none ring-offset-background focus:ring-2 focus:ring-ring focus:ring-offset-2"
-                                                onKeyDown={(e) => {
-                                                    if (e.key === "Enter") {
-                                                        setAssigneeIds(assigneeIds.filter((id) => id !== user.id));
-                                                    }
-                                                }}
                                                 onMouseDown={(e) => {
                                                     e.preventDefault();
                                                     e.stopPropagation();
-                                                }}
-                                                onClick={() => {
                                                     setAssigneeIds(assigneeIds.filter((id) => id !== user.id));
                                                 }}
                                             >
@@ -420,7 +423,7 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
                                         return (
                                           <CommandItem
                                             key={user.id}
-                                            onSelect={(e) => {
+                                            onSelect={() => {
                                               if (isSelected) {
                                                 setAssigneeIds(assigneeIds.filter((id) => id !== user.id));
                                               } else {
