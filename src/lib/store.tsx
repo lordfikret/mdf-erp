@@ -228,6 +228,7 @@ type StoreActions = {
   reviewCupShipment: (shipmentId: string, decision: 'Onaylandı' | 'Reddet', notes: string) => Promise<void>;
   updateCupShipment: (shipmentId: string, updates: Partial<CupShipment>) => Promise<void>;
   deleteCupShipment: (shipmentId: string) => Promise<void>;
+  revertCupShipmentStatus: (shipmentId: string) => Promise<void>;
   addMoldLog: (newLogData: Partial<Omit<MoldLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => Promise<void>;
   updateMoldLog: (logId: string, updates: Partial<Omit<MoldLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => Promise<void>;
   updateMoldLogSignature: (logId: string, signatureType: 'install' | 'scrap' | 'removal') => Promise<void>;
@@ -612,9 +613,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const loadedMachines = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Machine));
         setState(prev => {
             if (_.isEqual(prev.machines, loadedMachines)) return prev;
+             const finalMachines = _recalculateMachineStatuses(loadedMachines, prev.malfunctions, prev.downtimes);
             return {
                 ...prev,
-                machines: loadedMachines,
+                machines: finalMachines,
                 dataLoaded: { ...prev.dataLoaded, machines: true },
             };
         });
@@ -1849,7 +1851,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const addCupShipment = React.useCallback(async (data: Partial<Omit<CupShipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp'>>) => {
     const currentUser = state.currentUser;
     if (!currentUser) return;
-    if (!hasPermission('create_shipments')) return;
+    if (!hasPermission('create_cup_shipment')) return;
     const newShipmentData: Partial<CupShipment> = {
       ...data,
       operatorName: currentUser.name,
@@ -1872,8 +1874,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     let updates: Partial<CupShipment> = {};
     const timestamp = new Date().toISOString();
     
-    const canReviewQc = hasPermission('review_shipments');
-    const isAdminOrManager = hasPermission('manage_users');
+    const canReviewQc = hasPermission('review_cup_shipment_qc');
+    const canReviewKf = hasPermission('review_cup_shipment_kf');
+    const canReviewConditional = hasPermission('review_cup_shipment_conditional');
 
     switch (shipment.status) {
         case 'Onay Bekliyor':
@@ -1889,7 +1892,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             break;
 
         case 'Şartlı Kabul Bekliyor (KK)':
-            if (!isAdminOrManager) return;
+            if (!canReviewConditional) return;
             updates = {
                 kkConditionalApproverName: currentUser.name,
                 kkConditionalApproverEmail: currentUser.email,
@@ -1901,7 +1904,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             break;
         
         case 'Kapsül Fabrikası Onayı Bekliyor':
-             if (!canReviewQc) return;
+             if (!canReviewKf) return;
              updates = {
                 kfNotes: notes,
                 capsuleFactoryApproverName: currentUser.name,
@@ -1913,7 +1916,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
              break;
         
         case 'Şartlı Kabul Bekliyor (KF)':
-            if (!isAdminOrManager) return;
+            if (!canReviewConditional) return;
             updates = {
                 kfConditionalApproverName: currentUser.name,
                 kfConditionalApproverEmail: currentUser.email,
@@ -1937,9 +1940,98 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [hasPermission, state.cupShipments]);
 
   const deleteCupShipment = React.useCallback(async (shipmentId: string) => {
-      if (!hasPermission('manage_users')) return;
+      if (!hasPermission('delete_cup_shipment')) return;
       await deleteItem('cupShipments', shipmentId);
   }, [hasPermission, state.cupShipments, calculatePendingCupShipments]);
+  
+  const revertCupShipmentStatus = React.useCallback(async (shipmentId: string) => {
+    if (!hasPermission('revert_cup_shipment_status')) return;
+    const shipment = state.cupShipments.find(s => s.id === shipmentId);
+    if (!shipment || shipment.status === 'Onay Bekliyor') return;
+    
+    let updates: Partial<CupShipment> = {};
+
+    switch(shipment.status) {
+        case 'Kapsül Fabrikası Onayı Bekliyor':
+            // Revert to QC pending
+            updates = {
+                status: 'Onay Bekliyor',
+                isQcApproved: null,
+                qcTechnicianName: null,
+                qcTechnicianEmail: null,
+                qcTimestamp: null,
+                qcNotes: shipment.qcNotes ? `[GERİ ALINDI] ${shipment.qcNotes}` : null,
+                isKkConditionalApproved: null,
+                kkConditionalApproverName: null,
+                kkConditionalApproverEmail: null,
+                kkConditionalApprovalTimestamp: null,
+                kkConditionalApprovalNotes: null,
+            };
+            break;
+        case 'Şartlı Kabul Bekliyor (KK)':
+            // Revert to QC pending
+             updates = {
+                status: 'Onay Bekliyor',
+                isQcApproved: null,
+                qcTechnicianName: null,
+                qcTechnicianEmail: null,
+                qcTimestamp: null,
+                 qcNotes: shipment.qcNotes ? `[GERİ ALINDI] ${shipment.qcNotes}` : null,
+            };
+            break;
+        case 'Şartlı Kabul Bekliyor (KF)':
+            // Revert to KF pending
+            updates = {
+                status: 'Kapsül Fabrikası Onayı Bekliyor',
+                isKfApproved: null,
+                capsuleFactoryApproverName: null,
+                capsuleFactoryApproverEmail: null,
+                capsuleFactoryApprovalTimestamp: null,
+                kfNotes: shipment.kfNotes ? `[GERİ ALINDI] ${shipment.kfNotes}` : null,
+            };
+            break;
+        case 'Onaylandı':
+        case 'Reddedildi (Şartlı)':
+            // If it came from KF conditional, revert to KF conditional
+            if(shipment.kfConditionalApproverName) {
+                updates = {
+                    status: 'Şartlı Kabul Bekliyor (KF)',
+                    isKfConditionalApproved: null,
+                    kfConditionalApproverName: null,
+                    kfConditionalApproverEmail: null,
+                    kfConditionalApprovalTimestamp: null,
+                    kfConditionalApprovalNotes: null,
+                };
+            }
+            // If it came from KF direct, revert to KF pending
+            else if (shipment.capsuleFactoryApproverName) {
+                updates = {
+                    status: 'Kapsül Fabrikası Onayı Bekliyor',
+                    isKfApproved: null,
+                    capsuleFactoryApproverName: null,
+                    capsuleFactoryApproverEmail: null,
+                    capsuleFactoryApprovalTimestamp: null,
+                    kfNotes: shipment.kfNotes ? `[GERİ ALINDI] ${shipment.kfNotes}` : null,
+                };
+            }
+             // If it came from KK conditional, revert to KK conditional
+            else if (shipment.kkConditionalApproverName) {
+                updates = {
+                    status: 'Şartlı Kabul Bekliyor (KK)',
+                    isKkConditionalApproved: null,
+                    kkConditionalApproverName: null,
+                    kkConditionalApproverEmail: null,
+                    kkConditionalApprovalTimestamp: null,
+                    kkConditionalApprovalNotes: null,
+                };
+            }
+            break;
+    }
+    
+    if (Object.keys(updates).length > 0) {
+        await updateItem('cupShipments', shipmentId, updates);
+    }
+  }, [hasPermission, state.cupShipments]);
 
   // Kovan Pres Logs
   const addMoldLog = React.useCallback(async (data: Partial<Omit<MoldLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
@@ -2498,6 +2590,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     reviewCupShipment,
     updateCupShipment,
     deleteCupShipment,
+    revertCupShipmentStatus,
     addMoldLog,
     updateMoldLog,
     updateMoldLogSignature,
@@ -2536,10 +2629,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateTaskStatus,
     addComment,
     deleteTask,
-  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, updateTirnakAcmaLogSignature, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask]);
+  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, updateTirnakAcmaLogSignature, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
 
 
 

@@ -33,6 +33,7 @@ export type Permission =
   | 'review_cup_shipment_qc'
   | 'review_cup_shipment_kf'
   | 'review_cup_shipment_conditional'
+  | 'revert_cup_shipment_status'
   | 'delete_cup_shipment'
   | 'manage_shipments'
   // Quarantine
@@ -84,7 +85,7 @@ export const allPermissions: PermissionInfo[] = [
   { id: 'delete_machine', label: 'Makine Sil' },
   { id: 'view_work_orders', label: 'İş Emirlerini Görüntüle' },
   { id: 'manage_work_orders', label: 'İş Emirlerini Yönet (Oluştur/Kapat)' },
-  { id: 'enter_direct_production', label: 'Doğrudan Üretim Girişi Yap' },
+  { id: 'enter_direct_production', label: 'Doğrudan Üretim Girişi' },
   { id: 'manage_production_entries', label: 'Üretim Girişlerini Yönet (Düzenle/Sil)' },
   { id: 'view_mold_logs', label: 'Kalıp/Zımba Kayıtlarını Görüntüle' },
   { id: 'manage_mold_logs', label: 'Kalıp/Zımba Kayıtlarını Yönet' },
@@ -97,6 +98,7 @@ export const allPermissions: PermissionInfo[] = [
   { id: 'review_cup_shipment_qc', label: 'Cup/Örs KK Onayı Ver' },
   { id: 'review_cup_shipment_kf', label: 'Cup/Örs KF Onayı Ver' },
   { id: 'review_cup_shipment_conditional', label: 'Cup/Örs Şartlı Onay Ver' },
+  { id: 'revert_cup_shipment_status', label: 'Cup/Örs İşlemini Geri Al' },
   { id: 'delete_cup_shipment', label: 'Cup/Örs Sevkiyatı Sil' },
   { id: 'manage_shipments', label: 'Genel Sevkiyatları Yönet' },
   { id: 'view_quarantine', label: 'Karantina Sayfasını Görüntüle'},
@@ -177,6 +179,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'review_cup_shipment_qc', label: 'Cup/Örs KK Onayı Ver' },
             { id: 'review_cup_shipment_kf', label: 'Cup/Örs KF Onayı Ver' },
             { id: 'review_cup_shipment_conditional', label: 'Cup/Örs Şartlı Onay Ver' },
+            { id: 'revert_cup_shipment_status', label: 'Cup/Örs İşlemini Geri Al' },
             { id: 'delete_cup_shipment', label: 'Cup/Örs Sevkiyatı Sil' },
             { id: 'manage_shipments', label: 'Genel Sevkiyatları Yönet' },
             { id: 'view_quarantine', label: 'Karantina Sayfasını Görüntüle'},
@@ -219,3 +222,4 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         ]
     }
 };
+

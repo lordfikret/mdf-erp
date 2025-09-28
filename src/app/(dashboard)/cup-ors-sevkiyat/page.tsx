@@ -1,4 +1,5 @@
 
+
 "use client"
 
 import * as React from "react"
@@ -28,7 +29,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, Printer, Trash2, Loader2, Calendar as CalendarIcon, PackageCheck, Factory, AlertTriangle, Download, UserCheck, Edit, CheckCircle, XCircle } from "lucide-react"
+import { MoreHorizontal, Printer, Trash2, Loader2, Calendar as CalendarIcon, PackageCheck, Factory, AlertTriangle, Download, UserCheck, Edit, CheckCircle, XCircle, Undo2 } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -399,7 +400,7 @@ const TablePrintDialog = ({
 
 
 export default function SevkiyatPage() {
-    const { cupShipments, addCupShipment, reviewCupShipment, deleteCupShipment, updateCupShipment, hasPermission, dataLoaded, fetchCupShipments, pendingQcApprovalCount, pendingKfApprovalCount } = useStore()
+    const { cupShipments, addCupShipment, reviewCupShipment, revertCupShipmentStatus, deleteCupShipment, updateCupShipment, hasPermission, dataLoaded, fetchCupShipments, pendingQcApprovalCount, pendingKfApprovalCount } = useStore()
     const { toast } = useToast()
     
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
@@ -448,6 +449,7 @@ export default function SevkiyatPage() {
     const canReviewQc = hasPermission('review_cup_shipment_qc');
     const canReviewKf = hasPermission('review_cup_shipment_kf');
     const canReviewConditional = hasPermission('review_cup_shipment_conditional');
+    const canRevert = hasPermission('revert_cup_shipment_status');
     const canDelete = hasPermission('delete_cup_shipment');
     const canEdit = hasPermission('manage_users'); // Only Admin/Yonetici can edit
 
@@ -528,6 +530,14 @@ export default function SevkiyatPage() {
           setShipmentToDelete(null);
           setIsAlertOpen(false);
         }
+    };
+    
+    const handleRevertStatus = async (shipmentId: string) => {
+        await revertCupShipmentStatus(shipmentId);
+        toast({
+            title: "Başarılı",
+            description: "İşlem durumu bir önceki adıma geri alındı.",
+        });
     };
     
     const handleExport = () => {
@@ -794,7 +804,7 @@ export default function SevkiyatPage() {
                                     const showKfActions = canReviewKf && shipment.status === 'Kapsül Fabrikası Onayı Bekliyor';
                                     const showKfManagerActions = canReviewConditional && shipment.status === 'Şartlı Kabul Bekliyor (KF)';
                                     
-                                    const canPerformAction = showQcActions || showKkManagerActions || showKfActions || showKfManagerActions || canDelete || canEdit;
+                                    const canPerformAction = showQcActions || showKkManagerActions || showKfActions || showKfManagerActions || canDelete || canEdit || canRevert;
 
                                     const isRejectedByQc = shipment.isQcApproved === false;
                                     const isRejectedByKf = shipment.isKfApproved === false;
@@ -912,10 +922,10 @@ export default function SevkiyatPage() {
                                                         {(showQcActions || showKfActions || showKkManagerActions || showKfManagerActions) && (
                                                           <>
                                                             <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenReviewDialog(shipment, 'Onaylandı')}}>
-                                                                Onayla
+                                                                <CheckCircle className="mr-2 h-4 w-4" /> Onayla
                                                             </DropdownMenuItem>
                                                             <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenReviewDialog(shipment, 'Reddet')}} className="text-destructive">
-                                                                Reddet
+                                                                <XCircle className="mr-2 h-4 w-4" /> Reddet
                                                             </DropdownMenuItem>
                                                           </>
                                                         )}
@@ -926,6 +936,11 @@ export default function SevkiyatPage() {
                                                             }}>
                                                                 <Edit className="mr-2 h-4 w-4" /> Düzenle
                                                             </DropdownMenuItem>
+                                                        )}
+                                                        {canRevert && shipment.status !== 'Onay Bekliyor' && (
+                                                          <DropdownMenuItem onSelect={() => handleRevertStatus(shipment.id)}>
+                                                              <Undo2 className="mr-2 h-4 w-4" /> İşlemi Geri Al
+                                                          </DropdownMenuItem>
                                                         )}
                                                         {canDelete && (
                                                             <>
@@ -1150,3 +1165,4 @@ function EditShipmentDialog({
     
     
     
+
