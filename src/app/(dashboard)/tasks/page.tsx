@@ -420,7 +420,7 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
                                         return (
                                           <CommandItem
                                             key={user.id}
-                                            onSelect={() => {
+                                            onSelect={(e) => {
                                               if (isSelected) {
                                                 setAssigneeIds(assigneeIds.filter((id) => id !== user.id));
                                               } else {
@@ -522,7 +522,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                         Oluşturan: {task.creatorName} • Oluşturulma Tarihi: {new Date(task.createdAt).toLocaleString('tr-TR')}
                     </DialogDescription>
                 </DialogHeader>
-                <div className="py-4 space-y-6 max-h-[60vh]">
+                <div className="py-4 space-y-6 max-h-[60vh] overflow-y-auto">
                     <div className="flex items-center justify-between">
                         <div className="space-y-2">
                           <Label>Atanan Kişiler:</Label>
