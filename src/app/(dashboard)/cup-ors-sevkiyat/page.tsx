@@ -443,10 +443,13 @@ export default function SevkiyatPage() {
     });
     const [currentPage, setCurrentPage] = React.useState(1);
     const itemsPerPage = 50;
-
-    const canSubmit = hasPermission('create_shipments');
-    const canReviewQc = hasPermission('review_shipments');
-    const isAdminOrManager = hasPermission('manage_users');
+    
+    const canCreate = hasPermission('create_cup_shipment');
+    const canReviewQc = hasPermission('review_cup_shipment_qc');
+    const canReviewKf = hasPermission('review_cup_shipment_kf');
+    const canReviewConditional = hasPermission('review_cup_shipment_conditional');
+    const canDelete = hasPermission('delete_cup_shipment');
+    const canEdit = hasPermission('manage_users'); // Only Admin/Yonetici can edit
 
     const filteredShipments = React.useMemo(() => {
         if (!date?.from) return cupShipments;
@@ -663,7 +666,7 @@ export default function SevkiyatPage() {
                 </div>
 
 
-                {canSubmit && (
+                {canCreate && (
                     <Card>
                         <form onSubmit={handleSubmit}>
                             <CardHeader>
@@ -787,11 +790,11 @@ export default function SevkiyatPage() {
                             <TableBody>
                                 {paginatedShipments.map((shipment) => {
                                     const showQcActions = canReviewQc && shipment.status === 'Onay Bekliyor';
-                                    const showKkManagerActions = isAdminOrManager && shipment.status === 'Şartlı Kabul Bekliyor (KK)';
-                                    const showKfActions = canReviewQc && shipment.status === 'Kapsül Fabrikası Onayı Bekliyor';
-                                    const showKfManagerActions = isAdminOrManager && shipment.status === 'Şartlı Kabul Bekliyor (KF)';
-                                    const canDelete = isAdminOrManager;
-                                    const canEdit = isAdminOrManager;
+                                    const showKkManagerActions = canReviewConditional && shipment.status === 'Şartlı Kabul Bekliyor (KK)';
+                                    const showKfActions = canReviewKf && shipment.status === 'Kapsül Fabrikası Onayı Bekliyor';
+                                    const showKfManagerActions = canReviewConditional && shipment.status === 'Şartlı Kabul Bekliyor (KF)';
+                                    
+                                    const canPerformAction = showQcActions || showKkManagerActions || showKfActions || showKfManagerActions || canDelete || canEdit;
 
                                     const isRejectedByQc = shipment.isQcApproved === false;
                                     const isRejectedByKf = shipment.isKfApproved === false;
@@ -896,7 +899,7 @@ export default function SevkiyatPage() {
 
                                         <TableCell className="text-right">
                                         <div className="flex items-center justify-end gap-2">
-                                            {(showQcActions || showKfActions || showKkManagerActions || showKfManagerActions || canDelete || canEdit) && (
+                                            {canPerformAction && (
                                                 <DropdownMenu>
                                                     <DropdownMenuTrigger asChild>
                                                         <Button aria-haspopup="true" size="icon" variant="ghost" className="h-8 w-8">

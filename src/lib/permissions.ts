@@ -29,8 +29,11 @@ export type Permission =
   | 'remove_chemical_warehouse'
   // Shipments
   | 'view_shipments'
-  | 'create_shipments'
-  | 'review_shipments'
+  | 'create_cup_shipment'
+  | 'review_cup_shipment_qc'
+  | 'review_cup_shipment_kf'
+  | 'review_cup_shipment_conditional'
+  | 'delete_cup_shipment'
   | 'manage_shipments'
   // Quarantine
   | 'view_quarantine'
@@ -90,8 +93,11 @@ export const allPermissions: PermissionInfo[] = [
   { id: 'add_chemical_warehouse', label: 'Kimyasal Depoya Giriş Yap'},
   { id: 'remove_chemical_warehouse', label: 'Kimyasal Depodan Çıkış Yap'},
   { id: 'view_shipments', label: 'Sevkiyatları Görüntüle' },
-  { id: 'create_shipments', label: 'Cup/Örs Sevkiyat Oluştur' },
-  { id: 'review_shipments', label: 'Cup/Örs Sevkiyatları Onayla/Reddet' },
+  { id: 'create_cup_shipment', label: 'Cup/Örs Sevkiyatı Oluştur' },
+  { id: 'review_cup_shipment_qc', label: 'Cup/Örs KK Onayı Ver' },
+  { id: 'review_cup_shipment_kf', label: 'Cup/Örs KF Onayı Ver' },
+  { id: 'review_cup_shipment_conditional', label: 'Cup/Örs Şartlı Onay Ver' },
+  { id: 'delete_cup_shipment', label: 'Cup/Örs Sevkiyatı Sil' },
   { id: 'manage_shipments', label: 'Genel Sevkiyatları Yönet' },
   { id: 'view_quarantine', label: 'Karantina Sayfasını Görüntüle'},
   { id: 'manage_quarantine', label: 'Karantinayı Yönet (Ekle/Çıkar)'},
@@ -167,8 +173,11 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         label: "Kalite ve Sevkiyat",
         permissions: [
             { id: 'view_shipments', label: 'Sevkiyatları Görüntüle' },
-            { id: 'create_shipments', label: 'Cup/Örs Sevkiyat Oluştur' },
-            { id: 'review_shipments', label: 'Cup/Örs Sevkiyatları Onayla/Reddet' },
+            { id: 'create_cup_shipment', label: 'Cup/Örs Sevkiyatı Oluştur' },
+            { id: 'review_cup_shipment_qc', label: 'Cup/Örs KK Onayı Ver' },
+            { id: 'review_cup_shipment_kf', label: 'Cup/Örs KF Onayı Ver' },
+            { id: 'review_cup_shipment_conditional', label: 'Cup/Örs Şartlı Onay Ver' },
+            { id: 'delete_cup_shipment', label: 'Cup/Örs Sevkiyatı Sil' },
             { id: 'manage_shipments', label: 'Genel Sevkiyatları Yönet' },
             { id: 'view_quarantine', label: 'Karantina Sayfasını Görüntüle'},
             { id: 'manage_quarantine', label: 'Karantinayı Yönet (Ekle/Çıkar)'},
