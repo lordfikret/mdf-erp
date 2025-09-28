@@ -898,49 +898,71 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const fetchTasks = React.useCallback(async () => {
-    if (!state.currentUser) {
-        if (state.dataLoaded.tasks) {
+    const { currentUser, dataLoaded, users } = state;
+    if (!currentUser) {
+        if (dataLoaded.tasks) {
              setState(prev => ({ ...prev, tasks: [], dataLoaded: { ...prev.dataLoaded, tasks: false }}));
         }
         return;
     }
     
-    // Unsubscribe from existing listener if there is one
-    const existingUnsubscribe = (window as any).tasksUnsubscribe;
-    if (existingUnsubscribe) {
-        existingUnsubscribe();
-    }
+    // Unsubscribe from existing listeners if there are any
+    if ((window as any).tasksAssignedUnsubscribe) (window as any).tasksAssignedUnsubscribe();
+    if ((window as any).tasksCreatedUnsubscribe) (window as any).tasksCreatedUnsubscribe();
 
-    const q = query(
+    const assignedQuery = query(
         collection(db, "tasks"), 
-        where("assigneeIds", "array-contains", state.currentUser.id)
+        where("assigneeIds", "array-contains", currentUser.id)
+    );
+    const createdQuery = query(
+        collection(db, "tasks"), 
+        where("creatorId", "==", currentUser.id)
     );
 
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-        const loadedTasks = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Task));
-        
-        setState(prev => {
-            const userMap = new Map(prev.users.map(u => [u.id, u]));
-            const populatedTasks = loadedTasks.map(task => {
-                const assignees = (task.assigneeIds || []).map(id => userMap.get(id)).filter(Boolean) as User[];
-                return {
-                    ...task,
-                    assigneeNames: assignees.map(u => u.name),
-                    assigneeAvatars: assignees.map(u => u.avatar),
-                };
-            }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    let assignedTasks: Task[] = [];
+    let createdTasks: Task[] = [];
+    let combinedTasks: Task[] = [];
 
+    const updateUserTasks = () => {
+        const uniqueTasks = Array.from(new Map(combinedTasks.map(task => [task.id, task])).values());
+        
+        const userMap = new Map(state.users.map(u => [u.id, u]));
+        const populatedTasks = uniqueTasks.map(task => {
+            const assignees = (task.assigneeIds || []).map(id => userMap.get(id)).filter(Boolean) as User[];
             return {
-                ...prev,
-                tasks: populatedTasks,
-                dataLoaded: { ...prev.dataLoaded, tasks: true },
+                ...task,
+                assigneeNames: assignees.map(u => u.name),
+                assigneeAvatars: assignees.map(u => u.avatar),
             };
-        });
+        }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        
+        setState(prev => ({
+            ...prev,
+            tasks: populatedTasks,
+            dataLoaded: { ...prev.dataLoaded, tasks: true },
+        }));
+    };
+
+    const assignedUnsubscribe = onSnapshot(assignedQuery, (snapshot) => {
+        assignedTasks = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Task));
+        combinedTasks = [...assignedTasks, ...createdTasks];
+        updateUserTasks();
+    }, (error) => {
+        console.error("Error fetching assigned tasks:", error);
     });
 
-    (window as any).tasksUnsubscribe = unsubscribe;
-    return unsubscribe;
-  }, [state.currentUser?.id, state.users]);
+    const createdUnsubscribe = onSnapshot(createdQuery, (snapshot) => {
+        createdTasks = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Task));
+        combinedTasks = [...assignedTasks, ...createdTasks];
+        updateUserTasks();
+    }, (error) => {
+        console.error("Error fetching created tasks:", error);
+    });
+
+    (window as any).tasksAssignedUnsubscribe = assignedUnsubscribe;
+    (window as any).tasksCreatedUnsubscribe = createdUnsubscribe;
+
+  }, [state.currentUser?.id, state.users, state.dataLoaded.tasks]);
 
 
   const fetchAndSetProductionEntries = React.useCallback(async (filters: {
@@ -2529,4 +2551,5 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
 
