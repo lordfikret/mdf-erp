@@ -54,6 +54,7 @@ import { type Permission } from './permissions';
 import { type DateRange } from 'react-day-picker';
 import { addDays, format, isSunday, isSaturday, startOfDay, endOfDay } from 'date-fns';
 import { tr } from 'date-fns/locale';
+import _ from 'lodash';
 
 
 // Re-export types for use in components
@@ -608,18 +609,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const fetchMachines = React.useCallback(async () => {
     if (state.dataLoaded.machines) return;
     const unsubscribe = onSnapshot(query(collection(db, 'machines')), (snapshot) => {
-      const loadedMachines = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Machine));
-      setState(prev => {
-          const finalMachines = _recalculateMachineStatuses(loadedMachines, prev.malfunctions, prev.downtimes);
-          return {
-              ...prev,
-              machines: finalMachines,
-              dataLoaded: { ...prev.dataLoaded, machines: true },
-          };
-      });
+        const loadedMachines = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Machine));
+        setState(prev => {
+            if (_.isEqual(prev.machines, loadedMachines)) return prev;
+            return {
+                ...prev,
+                machines: loadedMachines,
+                dataLoaded: { ...prev.dataLoaded, machines: true },
+            };
+        });
     });
     return () => unsubscribe();
-  }, []);
+}, [state.dataLoaded.machines]);
+
 
   const fetchMalfunctions = React.useCallback(async () => {
     if (state.dataLoaded.malfunctions) return;
@@ -627,6 +629,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const loadedMalfunctions = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Malfunction));
       const sortedMalfunctions = loadedMalfunctions.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
       setState(prev => {
+         if (_.isEqual(prev.malfunctions, sortedMalfunctions)) return prev;
           const finalMachines = _recalculateMachineStatuses(prev.machines, sortedMalfunctions, prev.downtimes);
           return {
               ...prev,
@@ -637,7 +640,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       });
     });
     return () => unsubscribe();
-  }, []);
+  }, [state.dataLoaded.malfunctions]);
   
   const fetchDowntimes = React.useCallback(async () => {
     if (state.dataLoaded.downtimes) return;
@@ -645,6 +648,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
        const loadedDowntimes = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Downtime));
        const sortedDowntimes = loadedDowntimes.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
        setState(prev => {
+          if (_.isEqual(prev.downtimes, sortedDowntimes)) return prev;
           const finalMachines = _recalculateMachineStatuses(prev.machines, prev.malfunctions, sortedDowntimes);
           return {
               ...prev,
@@ -655,7 +659,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       });
     });
     return () => unsubscribe();
-  }, []);
+  }, [state.dataLoaded.downtimes]);
 
   const fetchWorkOrders = React.useCallback(async (dateRange?: DateRange, recordLimit?: number) => {
     let constraints: QueryConstraint[] = [];
@@ -703,7 +707,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
     });
     return () => unsubscribe();
-  }, []);
+  }, [state.dataLoaded.shipments]);
 
   const fetchCupShipments = React.useCallback(async () => {
     if (state.dataLoaded.cupShipments) return;
@@ -719,7 +723,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
     });
     return () => unsubscribe();
-  }, [calculatePendingCupShipments]);
+  }, [state.dataLoaded.cupShipments, calculatePendingCupShipments]);
 
   const fetchUsers = React.useCallback(async () => {
     if (state.dataLoaded.users) return;
@@ -728,7 +732,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setState(prev => ({ ...prev, users: loadedUsers, dataLoaded: { ...prev.dataLoaded, users: true }}));
     });
     return () => unsubscribe();
-  }, []);
+  }, [state.dataLoaded.users]);
   
   const fetchRoles = React.useCallback(async () => {
     if (state.dataLoaded.roles) return;
@@ -737,7 +741,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setState(prev => ({ ...prev, roles: loadedRoles, dataLoaded: { ...prev.dataLoaded, roles: true }}));
     });
     return () => unsubscribe();
-  }, []);
+  }, [state.dataLoaded.roles]);
   
   const fetchDepartments = React.useCallback(async () => {
     if (state.dataLoaded.departments) return;
@@ -746,7 +750,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setState(prev => ({ ...prev, departments: loaded, dataLoaded: { ...prev.dataLoaded, departments: true }}));
     });
     return () => unsubscribe();
-  }, []);
+  }, [state.dataLoaded.departments]);
   
   const fetchHats = React.useCallback(async () => {
     if (state.dataLoaded.hats) return;
@@ -755,7 +759,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setState(prev => ({ ...prev, hats: loaded, dataLoaded: { ...prev.dataLoaded, hats: true }}));
     });
     return () => unsubscribe();
-  }, []);
+  }, [state.dataLoaded.hats]);
   
   const fetchCategories = React.useCallback(async () => {
     if (state.dataLoaded.categories) return;
@@ -764,7 +768,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setState(prev => ({ ...prev, categories: loaded, dataLoaded: { ...prev.dataLoaded, categories: true }}));
     });
     return () => unsubscribe();
-  }, []);
+  }, [state.dataLoaded.categories]);
   
   const fetchAnnouncements = React.useCallback(async () => {
     if (state.dataLoaded.announcements) return;
@@ -778,7 +782,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
     });
     return () => unsubscribe();
-  }, [state.currentUser, calculateUnreadAnnouncements]);
+  }, [state.dataLoaded.announcements, state.currentUser, calculateUnreadAnnouncements]);
 
   const fetchMoldLogs = React.useCallback(async () => {
     if (state.dataLoaded.moldLogs) return;
@@ -791,7 +795,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
     });
     return () => unsubscribe();
-  }, []);
+  }, [state.dataLoaded.moldLogs]);
 
   const fetchCupLogs = React.useCallback(async () => {
     if (state.dataLoaded.cupLogs) return;
@@ -804,7 +808,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
     });
     return () => unsubscribe();
-  }, []);
+  }, [state.dataLoaded.cupLogs]);
 
   const fetchOrsLogs = React.useCallback(async () => {
     if (state.dataLoaded.orsLogs) return;
@@ -817,7 +821,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
     });
     return () => unsubscribe();
-  }, []);
+  }, [state.dataLoaded.orsLogs]);
 
   const fetchLeadcoreLogs = React.useCallback(async () => {
     if (state.dataLoaded.leadcoreLogs) return;
@@ -830,7 +834,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
     });
     return () => unsubscribe();
-  }, []);
+  }, [state.dataLoaded.leadcoreLogs]);
 
   const fetchFmjPresLogs = React.useCallback(async () => {
     if (state.dataLoaded.fmjPresLogs) return;
@@ -843,7 +847,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
     });
     return () => unsubscribe();
-  }, []);
+  }, [state.dataLoaded.fmjPresLogs]);
 
   const fetchTirnakAcmaLogs = React.useCallback(async () => {
     if (state.dataLoaded.tirnakAcmaLogs) return;
@@ -856,7 +860,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
     });
     return () => unsubscribe();
-  }, []);
+  }, [state.dataLoaded.tirnakAcmaLogs]);
   
   const fetchPartMappings = React.useCallback(async () => {
     if (state.dataLoaded.partMappings) return;
@@ -869,7 +873,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
     });
     return () => unsubscribe();
-  }, []);
+  }, [state.dataLoaded.partMappings]);
 
   const fetchQuarantineItems = React.useCallback(async () => {
     if (state.dataLoaded.quarantineItems) return;
@@ -882,7 +886,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
     });
     return () => unsubscribe();
-  }, []);
+  }, [state.dataLoaded.quarantineItems]);
   
   const fetchChemicalLogs = React.useCallback(async () => {
     if (state.dataLoaded.chemicalLogs) return;
@@ -895,35 +899,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
     });
     return () => unsubscribe();
-  }, []);
+  }, [state.dataLoaded.chemicalLogs]);
 
   const fetchTasks = React.useCallback(async () => {
     const { currentUser, dataLoaded, users } = state;
-    if (!currentUser) {
-        if (dataLoaded.tasks) {
-             setState(prev => ({ ...prev, tasks: [], dataLoaded: { ...prev.dataLoaded, tasks: false }}));
-        }
+    if (!currentUser || dataLoaded.tasks) {
         return;
     }
-    
-    // Unsubscribe from existing listeners if there are any
+
+    // Unsubscribe from existing listeners to avoid duplicates
     if ((window as any).tasksAssignedUnsubscribe) (window as any).tasksAssignedUnsubscribe();
     if ((window as any).tasksCreatedUnsubscribe) (window as any).tasksCreatedUnsubscribe();
-
-    const assignedQuery = query(
-        collection(db, "tasks"), 
-        where("assigneeIds", "array-contains", currentUser.id)
-    );
-    const createdQuery = query(
-        collection(db, "tasks"), 
-        where("creatorId", "==", currentUser.id)
-    );
+    
+    const assignedQuery = query(collection(db, "tasks"), where("assigneeIds", "array-contains", currentUser.id));
+    const createdQuery = query(collection(db, "tasks"), where("creatorId", "==", currentUser.id));
 
     let assignedTasks: Task[] = [];
     let createdTasks: Task[] = [];
-    let combinedTasks: Task[] = [];
 
     const updateUserTasks = () => {
+        const combinedTasks = [...assignedTasks, ...createdTasks];
         const uniqueTasks = Array.from(new Map(combinedTasks.map(task => [task.id, task])).values());
         
         const userMap = new Map(state.users.map(u => [u.id, u]));
@@ -945,24 +940,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     const assignedUnsubscribe = onSnapshot(assignedQuery, (snapshot) => {
         assignedTasks = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Task));
-        combinedTasks = [...assignedTasks, ...createdTasks];
         updateUserTasks();
-    }, (error) => {
-        console.error("Error fetching assigned tasks:", error);
-    });
+    }, (error) => console.error("Error fetching assigned tasks:", error));
 
     const createdUnsubscribe = onSnapshot(createdQuery, (snapshot) => {
         createdTasks = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Task));
-        combinedTasks = [...assignedTasks, ...createdTasks];
         updateUserTasks();
-    }, (error) => {
-        console.error("Error fetching created tasks:", error);
-    });
+    }, (error) => console.error("Error fetching created tasks:", error));
 
+    // Store unsubscribe functions to be called on cleanup
     (window as any).tasksAssignedUnsubscribe = assignedUnsubscribe;
     (window as any).tasksCreatedUnsubscribe = createdUnsubscribe;
-
-  }, [state.currentUser?.id, state.users, state.dataLoaded.tasks]);
+  }, [state.currentUser, state.users, state.dataLoaded.tasks]);
 
 
   const fetchAndSetProductionEntries = React.useCallback(async (filters: {
@@ -2396,7 +2385,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     await addItem<Task>('tasks', newTaskData);
     fetchTasks(); // Refetch to get the latest tasks for the user
-  }, [state.currentUser, state.users]);
+  }, [state.currentUser, state.users, fetchTasks]);
 
   const updateTaskStatus = React.useCallback(async (taskId: string, newStatus: Task['status']) => {
     const updates: Partial<Task> = { status: newStatus };
@@ -2428,7 +2417,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!hasPermission('manage_tasks')) return;
       await deleteItem('tasks', taskId);
       fetchTasks(); // Refetch to update the UI
-  }, [hasPermission]);
+  }, [hasPermission, fetchTasks]);
 
   const contextValue = React.useMemo(() => ({
     ...state,
@@ -2551,5 +2540,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
 
 
