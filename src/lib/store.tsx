@@ -629,13 +629,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (state.dataLoaded.malfunctions) return;
     const unsubscribe = onSnapshot(query(collection(db, 'malfunctions')), (snapshot) => {
       const loadedMalfunctions = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Malfunction));
-      const sortedMalfunctions = loadedMalfunctions.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
       setState(prev => {
-         if (_.isEqual(prev.malfunctions, sortedMalfunctions)) return prev;
-          const finalMachines = _recalculateMachineStatuses(prev.machines, sortedMalfunctions, prev.downtimes);
+         if (_.isEqual(prev.malfunctions, loadedMalfunctions)) return prev;
+          const finalMachines = _recalculateMachineStatuses(prev.machines, loadedMalfunctions, prev.downtimes);
           return {
               ...prev,
-              malfunctions: sortedMalfunctions,
+              malfunctions: loadedMalfunctions,
               machines: finalMachines,
               dataLoaded: { ...prev.dataLoaded, malfunctions: true },
           };
@@ -648,13 +647,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (state.dataLoaded.downtimes) return;
      const unsubscribe = onSnapshot(query(collection(db, 'downtimes')), (snapshot) => {
        const loadedDowntimes = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Downtime));
-       const sortedDowntimes = loadedDowntimes.sort((a,b) => parseTurkishDate(b.openDate).getTime() - parseTurkishDate(a.openDate).getTime());
        setState(prev => {
-          if (_.isEqual(prev.downtimes, sortedDowntimes)) return prev;
-          const finalMachines = _recalculateMachineStatuses(prev.machines, prev.malfunctions, sortedDowntimes);
+          if (_.isEqual(prev.downtimes, loadedDowntimes)) return prev;
+          const finalMachines = _recalculateMachineStatuses(prev.machines, prev.malfunctions, loadedDowntimes);
           return {
               ...prev,
-              downtimes: sortedDowntimes,
+              downtimes: loadedDowntimes,
               machines: finalMachines,
               dataLoaded: { ...prev.dataLoaded, downtimes: true },
           };
@@ -1862,8 +1860,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     
     const cleanData = removeUndefinedFields(newShipmentData);
 
-    await addItem<CupShipment>('cupShipments', cleanData as Omit<CupShipment, 'id'>);
-  }, [state.currentUser, hasPermission, calculatePendingCupShipments]);
+    const docRef = await addItem<CupShipment>('cupShipments', cleanData as Omit<CupShipment, 'id'>);
+
+    // Send notification to Google Chat
+    const webhookUrl = process.env.NEXT_PUBLIC_GOOGLE_CHAT_WEBHOOK_URL;
+    if (webhookUrl) {
+        const payload = {
+            "text": `*Yeni Cup/Örs Sevkiyatı Oluşturuldu*\n\n*Ürün:* ${data.productName}\n*Lot No:* ${data.lotNumber}\n*Miktar:* ${data.quantity} kg\n*Operatör:* ${currentUser.name}\n\nKalite kontrol onayı bekleniyor.`
+        };
+        try {
+            await fetch(webhookUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+                body: JSON.stringify(payload),
+            });
+        } catch (error) {
+            console.error("Failed to send Google Chat notification:", error);
+        }
+    } else {
+        console.warn("Google Chat webhook URL is not defined in environment variables. Skipping notification.");
+    }
+  }, [state.currentUser, hasPermission]);
 
   const reviewCupShipment = React.useCallback(async (shipmentId: string, decision: 'Onaylandı' | 'Reddet', notes: string) => {
     const currentUser = state.currentUser;
@@ -1931,18 +1948,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if(Object.keys(updates).length > 0) {
         await updateItem('cupShipments', shipmentId, updates);
     }
-  }, [state.currentUser, state.cupShipments, hasPermission, calculatePendingCupShipments]);
+  }, [state.currentUser, state.cupShipments, hasPermission]);
   
   const updateCupShipment = React.useCallback(async (shipmentId: string, updates: Partial<CupShipment>) => {
     if (!hasPermission('manage_users')) return;
     const cleanUpdates = removeUndefinedFields(updates);
     await updateItem('cupShipments', shipmentId, cleanUpdates);
-  }, [hasPermission, state.cupShipments]);
+  }, [hasPermission]);
 
   const deleteCupShipment = React.useCallback(async (shipmentId: string) => {
       if (!hasPermission('delete_cup_shipment')) return;
       await deleteItem('cupShipments', shipmentId);
-  }, [hasPermission, state.cupShipments, calculatePendingCupShipments]);
+  }, [hasPermission]);
   
   const revertCupShipmentStatus = React.useCallback(async (shipmentId: string) => {
     if (!hasPermission('revert_cup_shipment_status')) return;
@@ -2633,6 +2650,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
 
 
 
