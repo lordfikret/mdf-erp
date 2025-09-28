@@ -397,16 +397,25 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
                                             className="rounded-sm px-1 font-normal"
                                         >
                                             {user.name}
-                                            <button
+                                            <div
+                                                role="button"
+                                                tabIndex={0}
                                                 className="ml-1 rounded-full outline-none ring-offset-background focus:ring-2 focus:ring-ring focus:ring-offset-2"
-                                                onMouseDown={(e) => {
+                                                onClick={(e) => {
                                                     e.preventDefault();
                                                     e.stopPropagation();
                                                     setAssigneeIds(assigneeIds.filter((id) => id !== user.id));
                                                 }}
+                                                onKeyDown={(e) => {
+                                                  if (e.key === "Enter" || e.key === " ") {
+                                                    e.preventDefault();
+                                                    e.stopPropagation();
+                                                    setAssigneeIds(assigneeIds.filter((id) => id !== user.id));
+                                                  }
+                                                }}
                                             >
                                                 <X className="h-3 w-3 text-muted-foreground hover:text-foreground" />
-                                            </button>
+                                            </div>
                                         </Badge>
                                     )) : "Kullanıcı seçin"}
                                   </div>
@@ -423,13 +432,14 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
                                         return (
                                           <CommandItem
                                             key={user.id}
-                                            onSelect={() => {
-                                              if (isSelected) {
-                                                setAssigneeIds(assigneeIds.filter((id) => id !== user.id));
-                                              } else {
-                                                setAssigneeIds([...assigneeIds, user.id]);
-                                              }
+                                            onSelect={(e) => {
+                                                if (isSelected) {
+                                                    setAssigneeIds(assigneeIds.filter((id) => id !== user.id));
+                                                } else {
+                                                    setAssigneeIds([...assigneeIds, user.id]);
+                                                }
                                             }}
+                                            
                                           >
                                             <div className={cn( "mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary", isSelected ? "bg-primary text-primary-foreground" : "opacity-50 [&_svg]:invisible" )}>
                                               <Check className={cn("h-4 w-4")} />
