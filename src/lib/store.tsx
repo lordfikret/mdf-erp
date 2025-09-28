@@ -898,9 +898,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const fetchTasks = React.useCallback(async () => {
-    if (state.dataLoaded.tasks) return;
-    const unsubscribe = onSnapshot(query(collection(db, 'tasks'), orderBy('createdAt', 'desc')), (snapshot) => {
+    if (!state.currentUser) {
+        if (state.dataLoaded.tasks) {
+             setState(prev => ({ ...prev, tasks: [], dataLoaded: { ...prev.dataLoaded, tasks: false }}));
+        }
+        return;
+    }
+    
+    // Unsubscribe from existing listener if there is one
+    const existingUnsubscribe = (window as any).tasksUnsubscribe;
+    if (existingUnsubscribe) {
+        existingUnsubscribe();
+    }
+
+    const q = query(
+        collection(db, "tasks"), 
+        where("assigneeIds", "array-contains", state.currentUser.id)
+    );
+
+    const unsubscribe = onSnapshot(q, (snapshot) => {
         const loadedTasks = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Task));
+        
         setState(prev => {
             const userMap = new Map(prev.users.map(u => [u.id, u]));
             const populatedTasks = loadedTasks.map(task => {
@@ -910,7 +928,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     assigneeNames: assignees.map(u => u.name),
                     assigneeAvatars: assignees.map(u => u.avatar),
                 };
-            });
+            }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
             return {
                 ...prev,
                 tasks: populatedTasks,
@@ -918,8 +937,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             };
         });
     });
-    return () => unsubscribe();
-  }, []);
+
+    (window as any).tasksUnsubscribe = unsubscribe;
+    return unsubscribe;
+  }, [state.currentUser?.id, state.users]);
 
 
   const fetchAndSetProductionEntries = React.useCallback(async (filters: {
@@ -2352,6 +2373,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         comments: [],
     };
     await addItem<Task>('tasks', newTaskData);
+    fetchTasks(); // Refetch to get the latest tasks for the user
   }, [state.currentUser, state.users]);
 
   const updateTaskStatus = React.useCallback(async (taskId: string, newStatus: Task['status']) => {
@@ -2383,6 +2405,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const deleteTask = React.useCallback(async (taskId: string) => {
       if (!hasPermission('manage_tasks')) return;
       await deleteItem('tasks', taskId);
+      fetchTasks(); // Refetch to update the UI
   }, [hasPermission]);
 
   const contextValue = React.useMemo(() => ({
@@ -2506,3 +2529,4 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+

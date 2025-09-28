@@ -95,13 +95,13 @@ const TaskCard = ({ task, onCardClick }: { task: Task, onCardClick: () => void }
           <div className="flex items-center justify-between text-muted-foreground">
              <div className="flex items-center gap-2">
                  <div className="flex -space-x-2">
-                    {task.assigneeAvatars.slice(0, 3).map((avatar, index) => (
+                    {task.assigneeAvatars && task.assigneeAvatars.slice(0, 3).map((avatar, index) => (
                         <Avatar key={`${task.id}-assignee-${index}`} className="h-6 w-6 border-2 border-background">
                             <AvatarImage src={avatar} />
                             <AvatarFallback>{task.assigneeNames[index]?.[0]}</AvatarFallback>
                         </Avatar>
                     ))}
-                    {task.assigneeAvatars.length > 3 && (
+                    {task.assigneeAvatars && task.assigneeAvatars.length > 3 && (
                          <Avatar className="h-6 w-6 border-2 border-background">
                             <AvatarFallback>+{task.assigneeAvatars.length - 3}</AvatarFallback>
                         </Avatar>
