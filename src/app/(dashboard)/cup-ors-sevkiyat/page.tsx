@@ -605,6 +605,21 @@ export default function SevkiyatPage() {
         }
     }
 
+    const getRowColorClass = (productName: string) => {
+        switch (productName) {
+            case "Cup (9mm)":
+                return "bg-yellow-50 dark:bg-yellow-900/20 hover:bg-yellow-100 dark:hover:bg-yellow-900/30";
+            case "Örs (9mm)":
+                return "bg-orange-50 dark:bg-orange-900/20 hover:bg-orange-100 dark:hover:bg-orange-900/30";
+            case "Cup (5.56mm)":
+                return "bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/30";
+            case "Örs (5.56mm)":
+                return "bg-red-100 dark:bg-red-800/20 hover:bg-red-200 dark:hover:bg-red-800/30";
+            default:
+                return "";
+        }
+    };
+
     if (!dataLoaded.cupShipments) {
         return (
             <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
@@ -782,7 +797,7 @@ export default function SevkiyatPage() {
                                     const isRejectedByKf = shipment.isKfApproved === false;
 
                                     return (
-                                    <TableRow key={shipment.id}>
+                                    <TableRow key={shipment.id} className={cn(getRowColorClass(shipment.productName))}>
                                         <TableCell>
                                             <div className="font-medium">{shipment.productName}</div>
                                             <div className="text-xs text-muted-foreground">Lot: {shipment.lotNumber}</div>
