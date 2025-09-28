@@ -610,7 +610,7 @@ export default function SevkiyatPage() {
             case "Cup (9mm)":
                 return "bg-yellow-50 dark:bg-yellow-900/20 hover:bg-yellow-100 dark:hover:bg-yellow-900/30";
             case "Örs (9mm)":
-                return "bg-orange-50 dark:bg-orange-900/20 hover:bg-orange-100 dark:hover:bg-orange-900/30";
+                return "bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/30";
             case "Cup (5.56mm)":
                 return "bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/30";
             case "Örs (5.56mm)":
