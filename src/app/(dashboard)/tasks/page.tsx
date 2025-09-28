@@ -335,7 +335,7 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
     const [status, setStatus] = React.useState<Task['status']>('To-do');
     const [priority, setPriority] = React.useState<Task['priority']>('Orta');
     const [dueDate, setDueDate] = React.useState<Date | undefined>();
-    const [assigneeIds, setAssigneeIds] = React.useState<string[]>([currentUser.id]);
+    const [assigneeIds, setAssigneeIds] = React.useState<string[]>([]);
     const [openCombobox, setOpenCombobox] = React.useState(false);
 
 
