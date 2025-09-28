@@ -222,7 +222,13 @@ const ApprovalLabel = ({ shipment, type }: { shipment: CupShipment; type: Approv
     if (!approvalData) return <div className="p-4">Bu işlem için yazdırılacak veri yok.</div>;
 
     return (
-        <div className="printable-label bg-white text-black p-4 border rounded-md font-sans">
+        <div className="printable-label bg-white text-black p-4 border rounded-md font-sans space-y-2">
+            <div className="border-b pb-2 text-sm">
+                <h3 className="font-bold text-center mb-1">ONAYLANAN ÜRÜN BİLGİSİ</h3>
+                <div className="flex justify-between"><span className="font-bold">Ürün Adı:</span> <span className="font-semibold">{shipment.productName}</span></div>
+                <div className="flex justify-between"><span className="font-bold">Lot No:</span> <span className="font-semibold">{shipment.lotNumber}</span></div>
+                <div className="flex justify-between"><span className="font-bold">Miktar:</span> <span className="font-semibold">{shipment.quantity.toLocaleString('tr-TR')} kg</span></div>
+            </div>
             <ApprovalBox {...approvalData} />
         </div>
     );
@@ -1123,5 +1129,6 @@ function EditShipmentDialog({
     );
 }
 
+    
     
     
