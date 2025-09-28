@@ -387,6 +387,23 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
                                             className="rounded-sm px-1 font-normal"
                                         >
                                             {user.name}
+                                            <button
+                                                className="ml-1 rounded-full outline-none ring-offset-background focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                                                onKeyDown={(e) => {
+                                                    if (e.key === "Enter") {
+                                                        setAssigneeIds(assigneeIds.filter((id) => id !== user.id));
+                                                    }
+                                                }}
+                                                onMouseDown={(e) => {
+                                                    e.preventDefault();
+                                                    e.stopPropagation();
+                                                }}
+                                                onClick={() => {
+                                                    setAssigneeIds(assigneeIds.filter((id) => id !== user.id));
+                                                }}
+                                            >
+                                                <X className="h-3 w-3 text-muted-foreground hover:text-foreground" />
+                                            </button>
                                         </Badge>
                                     )) : "Kullanıcı seçin"}
                                   </div>
