@@ -363,6 +363,14 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
     const assignableUsers = canAssignToAnyone ? users : [currentUser];
 
     const selectedUsers = users.filter(user => assigneeIds.includes(user.id));
+    
+    const toggleUserSelection = (userId: string) => {
+        setAssigneeIds(prev =>
+            prev.includes(userId)
+                ? prev.filter(id => id !== userId)
+                : [...prev, userId]
+        );
+    };
 
     return (
         <Dialog open={isOpen} onOpenChange={setOpen}>
@@ -404,14 +412,7 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
                                                 onClick={(e) => {
                                                     e.preventDefault();
                                                     e.stopPropagation();
-                                                    setAssigneeIds(assigneeIds.filter((id) => id !== user.id));
-                                                }}
-                                                onKeyDown={(e) => {
-                                                  if (e.key === "Enter" || e.key === " ") {
-                                                    e.preventDefault();
-                                                    e.stopPropagation();
-                                                    setAssigneeIds(assigneeIds.filter((id) => id !== user.id));
-                                                  }
+                                                    toggleUserSelection(user.id);
                                                 }}
                                             >
                                                 <X className="h-3 w-3 text-muted-foreground hover:text-foreground" />
@@ -434,11 +435,7 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
                                             key={user.id}
                                             value={user.name}
                                             onSelect={() => {
-                                                if (isSelected) {
-                                                    setAssigneeIds(assigneeIds.filter((id) => id !== user.id));
-                                                } else {
-                                                    setAssigneeIds([...assigneeIds, user.id]);
-                                                }
+                                                toggleUserSelection(user.id);
                                             }}
                                           >
                                             <div className={cn( "mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary", isSelected ? "bg-primary text-primary-foreground" : "opacity-50 [&_svg]:invisible" )}>
