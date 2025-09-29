@@ -432,8 +432,8 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
                                         return (
                                           <CommandItem
                                             key={user.id}
-                                            onSelect={(e) => {
-                                                e.preventDefault();
+                                            value={user.name}
+                                            onSelect={() => {
                                                 if (isSelected) {
                                                     setAssigneeIds(assigneeIds.filter((id) => id !== user.id));
                                                 } else {
