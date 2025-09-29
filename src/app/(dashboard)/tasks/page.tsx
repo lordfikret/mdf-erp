@@ -408,6 +408,10 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
                                                 role="button"
                                                 tabIndex={0}
                                                 className="ml-1 rounded-full outline-none ring-offset-background focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                                                onMouseDown={(e) => {
+                                                  e.preventDefault();
+                                                  e.stopPropagation();
+                                                }}
                                                 onClick={(e) => {
                                                     e.preventDefault();
                                                     e.stopPropagation();
@@ -430,18 +434,25 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
                                       {assignableUsers.map((user) => {
                                         const isSelected = assigneeIds.includes(user.id);
                                         return (
-                                          <CommandItem
+                                          <div
                                             key={user.id}
-                                            value={user.name}
-                                            onSelect={() => {
+                                            className="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none hover:bg-accent"
+                                            role="button"
+                                            onClick={() => {
                                                 toggleUserSelection(user.id);
                                             }}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') {
+                                                    toggleUserSelection(user.id);
+                                                }
+                                            }}
+                                            tabIndex={0}
                                           >
                                             <div className={cn( "mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary", isSelected ? "bg-primary text-primary-foreground" : "opacity-50 [&_svg]:invisible" )}>
                                               <Check className={cn("h-4 w-4")} />
                                             </div>
                                             <span>{user.name}</span>
-                                          </CommandItem>
+                                          </div>
                                         );
                                       })}
                                     </CommandGroup>
