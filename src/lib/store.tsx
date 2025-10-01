@@ -1867,7 +1867,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const docRef = await addItem<CupShipment>('cupShipments', cleanData as Omit<CupShipment, 'id'>);
 
     // Send notification to Google Chat
-    const webhookUrl = process.env.NEXT_PUBLIC_GOOGLE_CHAT_WEBHOOK_URL;
+    const webhookUrl = "https://chat.googleapis.com/v1/spaces/AAQAaxDwdQA/messages?key=AIzaSyDdI0hCZtE6vySjMm-WEfRq3CPzqKqqsHI&token=PUF3os2Hjh7Ewr80hPHB0jKZHHIVFdLLTggqh-nIEWQ";
     if (webhookUrl) {
         const payload = {
             "text": `*Yeni Cup/Örs Sevkiyatı Oluşturuldu*\n\n*Ürün:* ${data.productName}\n*Lot No:* ${data.lotNumber}\n*Miktar:* ${data.quantity} kg\n*Operatör:* ${currentUser.name}\n\nKalite kontrol onayı bekleniyor.`
@@ -2654,4 +2654,5 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
 
