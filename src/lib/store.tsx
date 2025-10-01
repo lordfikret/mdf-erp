@@ -280,10 +280,6 @@ export function useStore() {
 }
 
 const _recalculateMachineStatuses = (machines: Machine[], malfunctions: Malfunction[], downtimes: Downtime[]): Machine[] => {
-    if (_.isEqual(machines, state.machines) && _.isEqual(malfunctions, state.malfunctions) && _.isEqual(downtimes, state.downtimes)) {
-        return machines;
-    }
-
     const malfunctioningMachineNames = new Set(
         malfunctions.filter(m => m.status === 'Açık').map(m => m.machine)
     );
@@ -2654,5 +2650,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
 
 
