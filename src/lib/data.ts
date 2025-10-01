@@ -181,7 +181,7 @@ export type CupShipment = {
     | 'Şartlı Kabul Bekliyor (KK)' // KK reddetti, yönetici onayı bekliyor
     | 'Şartlı Kabul Bekliyor (KF)' // KF reddetti, yönetici onayı bekliyor
     | 'Onaylandı' // Son durum: Başarılı
-    | 'Reddedildi (Şartlı)'; // Son durum: Başarısız (Yönetici reddi)
+    | 'Reddedildi'; // Son durum: Başarısız (Yönetici reddi)
 
   // Quality Control Stage
   isQcApproved: boolean | null;

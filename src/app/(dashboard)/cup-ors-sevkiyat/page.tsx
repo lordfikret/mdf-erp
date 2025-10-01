@@ -108,7 +108,7 @@ const ApprovalBox = ({ title, approverName, timestamp, notes, status }: { title:
     let statusText = 'ONAYLANDI';
     if (status === 'rejected') statusText = 'REDDEDİLDİ';
     if (status === 'conditionally_accepted') statusText = 'ŞARTLI KABUL EDİLDİ';
-    if (status === 'conditionally_rejected') statusText = 'ŞARTLI REDDEDİLDİ';
+    if (status === 'conditionally_rejected') statusText = 'REDDEDİLDİ';
 
     return (
         <div className={`p-2 border rounded-md text-xs space-y-1 ${bgColor}`}>
@@ -888,7 +888,7 @@ export default function SevkiyatPage() {
                                                     <div>
                                                         <span className={cn(shipment.isKkConditionalApproved && 'text-green-600 font-bold', !shipment.isKkConditionalApproved && 'text-destructive font-bold')}>{shipment.kkConditionalApproverName}</span>
                                                         {shipment.kkConditionalApprovalTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.kkConditionalApprovalTimestamp).toLocaleString('tr-TR')}</div>}
-                                                        <Badge className={cn({'bg-green-600 text-white': shipment.isKkConditionalApproved, 'bg-destructive': !shipment.isKkConditionalApproved})} >{shipment.isKkConditionalApproved ? 'ŞARTLI KABUL' : 'ŞARTLI RED'}</Badge>
+                                                        <Badge className={cn({'bg-green-600 text-white': shipment.isKkConditionalApproved, 'bg-destructive': !shipment.isKkConditionalApproved})} >{shipment.isKkConditionalApproved ? 'ŞARTLI KABUL' : 'RED'}</Badge>
                                                     </div>
                                                     <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment, 'kk_conditional')}>
                                                         <Printer className="h-4 w-4" />
@@ -918,7 +918,7 @@ export default function SevkiyatPage() {
                                                     <div>
                                                         <span className={cn(shipment.isKfConditionalApproved && 'text-green-600 font-bold', !shipment.isKfConditionalApproved && 'text-destructive font-bold')}>{shipment.kfConditionalApproverName}</span>
                                                         {shipment.kfConditionalApprovalTimestamp && <div className="text-xs text-muted-foreground">{new Date(shipment.kfConditionalApprovalTimestamp).toLocaleString('tr-TR')}</div>}
-                                                        <Badge className={cn({'bg-green-600 text-white': shipment.isKfConditionalApproved, 'bg-destructive': !shipment.isKfConditionalApproved})} >{shipment.isKfConditionalApproved ? 'ŞARTLI KABUL' : 'ŞARTLI RED'}</Badge>
+                                                        <Badge className={cn({'bg-green-600 text-white': shipment.isKfConditionalApproved, 'bg-destructive': !shipment.isKfConditionalApproved})} >{shipment.isKfConditionalApproved ? 'ŞARTLI KABUL' : 'RED'}</Badge>
                                                     </div>
                                                      <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment, 'kf_conditional')}>
                                                         <Printer className="h-4 w-4" />
@@ -1191,6 +1191,7 @@ function EditShipmentDialog({
     
     
     
+
 
 
 

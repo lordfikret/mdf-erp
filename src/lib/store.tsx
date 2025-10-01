@@ -280,6 +280,10 @@ export function useStore() {
 }
 
 const _recalculateMachineStatuses = (machines: Machine[], malfunctions: Malfunction[], downtimes: Downtime[]): Machine[] => {
+    if (_.isEqual(machines, state.machines) && _.isEqual(malfunctions, state.malfunctions) && _.isEqual(downtimes, state.downtimes)) {
+        return machines;
+    }
+
     const malfunctioningMachineNames = new Set(
         malfunctions.filter(m => m.status === 'Açık').map(m => m.machine)
     );
@@ -1916,7 +1920,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 kkConditionalApprovalTimestamp: timestamp,
                 kkConditionalApprovalNotes: notes,
                 isKkConditionalApproved: decision === 'Onaylandı',
-                status: decision === 'Onaylandı' ? 'Kapsül Fabrikası Onayı Bekliyor' : 'Reddedildi (Şartlı)',
+                status: decision === 'Onaylandı' ? 'Kapsül Fabrikası Onayı Bekliyor' : 'Reddedildi',
             };
             break;
         
@@ -1940,7 +1944,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 kfConditionalApprovalTimestamp: timestamp,
                 kfConditionalApprovalNotes: notes,
                 isKfConditionalApproved: decision === 'Onaylandı',
-                status: decision === 'Onaylandı' ? 'Onaylandı' : 'Reddedildi (Şartlı)',
+                status: decision === 'Onaylandı' ? 'Onaylandı' : 'Reddedildi',
             };
             break;
     }
@@ -2008,7 +2012,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             };
             break;
         case 'Onaylandı':
-        case 'Reddedildi (Şartlı)':
+        case 'Reddedildi':
             // If it came from KF conditional, revert to KF conditional
             if(shipment.kfConditionalApproverName) {
                 updates = {
@@ -2650,8 +2654,4 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
-
-
-
-
 
