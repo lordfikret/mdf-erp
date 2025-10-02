@@ -394,6 +394,7 @@ export default function WorkOrdersPage() {
     const { toast } = useToast();
     
     const [date, setDate] = React.useState<DateRange | undefined>(undefined);
+    const [selectedHat, setSelectedHat] = React.useState<string>("all");
     const [isFetching, setIsFetching] = React.useState(false);
 
     React.useEffect(() => {
@@ -457,6 +458,13 @@ export default function WorkOrdersPage() {
     
     // State for editing work order
     const [editingOrder, setEditingOrder] = React.useState<WorkOrder | null>(null);
+
+    const filteredWorkOrders = React.useMemo(() => {
+        if (selectedHat === "all") {
+            return workOrders;
+        }
+        return workOrders.filter(wo => wo.hat === selectedHat);
+    }, [workOrders, selectedHat]);
     
 
     const machinesForSelectedOrderHat = React.useMemo(() => {
@@ -649,7 +657,7 @@ export default function WorkOrdersPage() {
               Üretim iş emirlerini üretim hatlarına göre oluşturun ve takip edin.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center flex-wrap gap-2">
             <Popover>
                 <PopoverTrigger asChild>
                 <Button
@@ -720,8 +728,27 @@ export default function WorkOrdersPage() {
         <Card>
           <CardHeader>
             <CardTitle>İş Emirleri Listesi</CardTitle>
-            <CardDescription>
-              Devam eden, bekleyen ve tamamlanmış iş emirleri.
+            <CardDescription className="flex justify-between items-center">
+              <span>Devam eden, bekleyen ve tamamlanmış iş emirleri.</span>
+              <div className="flex items-center gap-2">
+                <Button 
+                    variant={selectedHat === "all" ? "default" : "outline"}
+                    onClick={() => setSelectedHat("all")}
+                    size="sm"
+                >
+                    Tüm Hatlar
+                </Button>
+                {hats.map(hat => (
+                    <Button 
+                        key={hat.id} 
+                        variant={selectedHat === hat.name ? "default" : "outline"}
+                        onClick={() => setSelectedHat(hat.name)}
+                        size="sm"
+                    >
+                        {hat.name}
+                    </Button>
+                ))}
+              </div>
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -740,7 +767,7 @@ export default function WorkOrdersPage() {
                   </TableHead>
                 </TableRow>
               </TableHeader>
-                {workOrders.map((order) => {
+                {filteredWorkOrders.map((order) => {
                     const deptsInHat = (order.activeDepartments || departments.filter(d => d.hat === order.hat).map(d => d.name))
                         .map(deptName => departments.find(d => d.name === deptName))
                         .filter(Boolean)
