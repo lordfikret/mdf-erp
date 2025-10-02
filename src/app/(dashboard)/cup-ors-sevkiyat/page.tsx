@@ -441,7 +441,7 @@ export default function SevkiyatPage() {
     // Date and product filter, and pagination state
     const [productFilter, setProductFilter] = React.useState<'all' | 'cup' | 'ors'>('all');
     const [date, setDate] = React.useState<DateRange | undefined>({
-      from: new Date(new Date().setDate(new Date().getDate() - 30)),
+      from: new Date(new Date().setDate(new Date().getDate() - 2)),
       to: new Date(),
     });
     const [currentPage, setCurrentPage] = React.useState(1);
@@ -1215,6 +1215,7 @@ function EditShipmentDialog({
     
     
     
+
 
 
 
