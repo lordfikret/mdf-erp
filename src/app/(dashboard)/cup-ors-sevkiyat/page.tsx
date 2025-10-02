@@ -438,7 +438,8 @@ export default function SevkiyatPage() {
     const [shipmentToDelete, setShipmentToDelete] = React.useState<string | null>(null);
     const [isAlertOpen, setIsAlertOpen] = React.useState(false);
 
-    // Date filter and pagination state
+    // Date and product filter, and pagination state
+    const [productFilter, setProductFilter] = React.useState<'all' | 'cup' | 'ors'>('all');
     const [date, setDate] = React.useState<DateRange | undefined>({
       from: new Date(new Date().setDate(new Date().getDate() - 30)),
       to: new Date(),
@@ -455,19 +456,32 @@ export default function SevkiyatPage() {
     const canEdit = hasPermission('manage_users'); // Only Admin/Yonetici can edit
 
     const filteredShipments = React.useMemo(() => {
-        if (!date?.from) return cupShipments;
-        
-        const fromDate = new Date(date.from);
-        fromDate.setHours(0, 0, 0, 0);
+        let shipments = cupShipments;
 
-        const toDate = date.to ? new Date(date.to) : new Date(date.from);
-        toDate.setHours(23, 59, 59, 999);
+        // Filter by date
+        if (date?.from) {
+          const fromDate = new Date(date.from);
+          fromDate.setHours(0, 0, 0, 0);
+          const toDate = date.to ? new Date(date.to) : new Date(date.from);
+          toDate.setHours(23, 59, 59, 999);
+          shipments = shipments.filter(shipment => {
+              const shipmentDate = new Date(shipment.submissionTimestamp);
+              return shipmentDate >= fromDate && shipmentDate <= toDate;
+          });
+        }
 
-        return cupShipments.filter(shipment => {
-            const shipmentDate = new Date(shipment.submissionTimestamp);
-            return shipmentDate >= fromDate && shipmentDate <= toDate;
-        });
-    }, [cupShipments, date]);
+        // Filter by product type
+        if (productFilter !== 'all') {
+            shipments = shipments.filter(shipment => {
+                const lowerCaseProduct = shipment.productName.toLowerCase();
+                if (productFilter === 'cup') return lowerCaseProduct.includes('cup');
+                if (productFilter === 'ors') return lowerCaseProduct.includes('örs');
+                return true;
+            });
+        }
+
+        return shipments;
+    }, [cupShipments, date, productFilter]);
 
     const paginatedShipments = React.useMemo(() => {
       const startIndex = (currentPage - 1) * itemsPerPage;
@@ -775,6 +789,16 @@ export default function SevkiyatPage() {
                                 </CardDescription>
                             </div>
                             <div className="flex items-center justify-end gap-2">
+                                <Select value={productFilter} onValueChange={(value) => setProductFilter(value as any)}>
+                                    <SelectTrigger className="w-[180px]">
+                                        <SelectValue placeholder="Ürün Türü Seçin" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="all">Tüm Ürünler</SelectItem>
+                                        <SelectItem value="cup">Cup Ürünleri</SelectItem>
+                                        <SelectItem value="ors">Örs Ürünleri</SelectItem>
+                                    </SelectContent>
+                                </Select>
                                 <Popover>
                                     <PopoverTrigger asChild>
                                         <Button id="date" variant={"outline"} className={cn("w-[300px] justify-start text-left font-normal", !date && "text-muted-foreground")}>
@@ -1191,6 +1215,7 @@ function EditShipmentDialog({
     
     
     
+
 
 
 
