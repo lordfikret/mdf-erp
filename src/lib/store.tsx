@@ -55,6 +55,8 @@ import { type DateRange } from 'react-day-picker';
 import { addDays, format, isSunday, isSaturday, startOfDay, endOfDay } from 'date-fns';
 import { tr } from 'date-fns/locale';
 import _ from 'lodash';
+import { errorEmitter } from '@/firebase/error-emitter';
+import { FirestorePermissionError } from '@/firebase/errors';
 
 
 // Re-export types for use in components
@@ -609,43 +611,63 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const fetchMachines = React.useCallback(async () => {
     if (state.dataLoaded.machines) return;
-    const unsubscribe = onSnapshot(query(collection(db, 'machines')), (snapshot) => {
+    const q = query(collection(db, 'machines'));
+    const unsubscribe = onSnapshot(q, 
+      (snapshot) => {
         const loadedMachines = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Machine));
         setState(prev => {
             if (_.isEqual(prev.machines, loadedMachines)) return prev;
-             const finalMachines = _recalculateMachineStatuses(loadedMachines, prev.malfunctions, prev.downtimes);
+            const finalMachines = _recalculateMachineStatuses(loadedMachines, prev.malfunctions, prev.downtimes);
             return {
                 ...prev,
                 machines: finalMachines,
                 dataLoaded: { ...prev.dataLoaded, machines: true },
             };
         });
-    });
+      },
+      (error) => {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: 'machines',
+              operation: 'list',
+          }));
+      }
+    );
     return () => unsubscribe();
 }, [state.dataLoaded.machines]);
 
 
   const fetchMalfunctions = React.useCallback(async () => {
     if (state.dataLoaded.malfunctions) return;
-    const unsubscribe = onSnapshot(query(collection(db, 'malfunctions')), (snapshot) => {
-      const loadedMalfunctions = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Malfunction));
-      setState(prev => {
-         if (_.isEqual(prev.malfunctions, loadedMalfunctions)) return prev;
-          const finalMachines = _recalculateMachineStatuses(prev.machines, loadedMalfunctions, prev.downtimes);
-          return {
-              ...prev,
-              malfunctions: loadedMalfunctions,
-              machines: finalMachines,
-              dataLoaded: { ...prev.dataLoaded, malfunctions: true },
-          };
-      });
-    });
+    const q = query(collection(db, 'malfunctions'));
+    const unsubscribe = onSnapshot(q, 
+      (snapshot) => {
+        const loadedMalfunctions = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Malfunction));
+        setState(prev => {
+           if (_.isEqual(prev.malfunctions, loadedMalfunctions)) return prev;
+            const finalMachines = _recalculateMachineStatuses(prev.machines, loadedMalfunctions, prev.downtimes);
+            return {
+                ...prev,
+                malfunctions: loadedMalfunctions,
+                machines: finalMachines,
+                dataLoaded: { ...prev.dataLoaded, malfunctions: true },
+            };
+        });
+      },
+      (error) => {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: 'malfunctions',
+              operation: 'list',
+          }));
+      }
+    );
     return () => unsubscribe();
   }, [state.dataLoaded.malfunctions]);
   
   const fetchDowntimes = React.useCallback(async () => {
     if (state.dataLoaded.downtimes) return;
-     const unsubscribe = onSnapshot(query(collection(db, 'downtimes')), (snapshot) => {
+    const q = query(collection(db, 'downtimes'));
+    const unsubscribe = onSnapshot(q, 
+      (snapshot) => {
        const loadedDowntimes = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Downtime));
        setState(prev => {
           if (_.isEqual(prev.downtimes, loadedDowntimes)) return prev;
@@ -657,7 +679,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               dataLoaded: { ...prev.dataLoaded, downtimes: true },
           };
       });
-    });
+    },
+      (error) => {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: 'downtimes',
+              operation: 'list',
+          }));
+      }
+    );
     return () => unsubscribe();
   }, [state.dataLoaded.downtimes]);
 
@@ -681,7 +710,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
 
     const q = query(collection(db, 'workOrders'), ...constraints);
-    const unsubscribe = onSnapshot(q, (snapshot) => {
+    const unsubscribe = onSnapshot(q, 
+      (snapshot) => {
         const loadedWorkOrders = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as WorkOrder));
         setState(prev => ({
             ...prev,
@@ -692,26 +722,44 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }),
             dataLoaded: { ...prev.dataLoaded, workOrders: true },
         }));
-    });
+    },
+      (error) => {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: 'workOrders',
+              operation: 'list',
+          }));
+      }
+    );
     return () => unsubscribe();
   }, []);
 
   const fetchShipments = React.useCallback(async () => {
     if (state.dataLoaded.shipments) return;
-    const unsubscribe = onSnapshot(query(collection(db, 'shipments'), orderBy('submissionTimestamp', 'desc')), (snapshot) => {
+    const q = query(collection(db, 'shipments'), orderBy('submissionTimestamp', 'desc'));
+    const unsubscribe = onSnapshot(q, 
+      (snapshot) => {
       const loadedShipments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Shipment));
       setState(prev => ({
           ...prev,
           shipments: loadedShipments,
           dataLoaded: { ...prev.dataLoaded, shipments: true },
       }));
-    });
+    },
+      (error) => {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: 'shipments',
+              operation: 'list',
+          }));
+      }
+    );
     return () => unsubscribe();
   }, [state.dataLoaded.shipments]);
 
   const fetchCupShipments = React.useCallback(async () => {
     if (state.dataLoaded.cupShipments) return;
-    const unsubscribe = onSnapshot(query(collection(db, 'cupShipments'), orderBy('submissionTimestamp', 'desc')), (snapshot) => {
+    const q = query(collection(db, 'cupShipments'), orderBy('submissionTimestamp', 'desc'));
+    const unsubscribe = onSnapshot(q, 
+      (snapshot) => {
       const loadedShipments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CupShipment));
       const { qcCount, kfCount } = calculatePendingCupShipments(loadedShipments);
       setState(prev => ({
@@ -721,58 +769,112 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           pendingKfApprovalCount: kfCount,
           dataLoaded: { ...prev.dataLoaded, cupShipments: true },
       }));
-    });
+    },
+      (error) => {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: 'cupShipments',
+              operation: 'list',
+          }));
+      }
+    );
     return () => unsubscribe();
   }, [state.dataLoaded.cupShipments, calculatePendingCupShipments]);
 
   const fetchUsers = React.useCallback(async () => {
     if (state.dataLoaded.users) return;
-    const unsubscribe = onSnapshot(query(collection(db, 'users')), (snapshot) => {
+    const q = query(collection(db, 'users'));
+    const unsubscribe = onSnapshot(q, 
+      (snapshot) => {
       const loadedUsers = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as User));
       setState(prev => ({ ...prev, users: loadedUsers, dataLoaded: { ...prev.dataLoaded, users: true }}));
-    });
+    },
+      (error) => {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: 'users',
+              operation: 'list',
+          }));
+      }
+    );
     return () => unsubscribe();
   }, [state.dataLoaded.users]);
   
   const fetchRoles = React.useCallback(async () => {
     if (state.dataLoaded.roles) return;
-    const unsubscribe = onSnapshot(query(collection(db, 'roles')), (snapshot) => {
+    const q = query(collection(db, 'roles'));
+    const unsubscribe = onSnapshot(q, 
+      (snapshot) => {
       const loadedRoles = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Role));
       setState(prev => ({ ...prev, roles: loadedRoles, dataLoaded: { ...prev.dataLoaded, roles: true }}));
-    });
+    },
+      (error) => {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: 'roles',
+              operation: 'list',
+          }));
+      }
+    );
     return () => unsubscribe();
   }, [state.dataLoaded.roles]);
   
   const fetchDepartments = React.useCallback(async () => {
     if (state.dataLoaded.departments) return;
-    const unsubscribe = onSnapshot(query(collection(db, 'departments'), orderBy('sortOrder')), (snapshot) => {
+    const q = query(collection(db, 'departments'), orderBy('sortOrder'));
+    const unsubscribe = onSnapshot(q, 
+      (snapshot) => {
       const loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Department));
       setState(prev => ({ ...prev, departments: loaded, dataLoaded: { ...prev.dataLoaded, departments: true }}));
-    });
+    },
+      (error) => {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: 'departments',
+              operation: 'list',
+          }));
+      }
+    );
     return () => unsubscribe();
   }, [state.dataLoaded.departments]);
   
   const fetchHats = React.useCallback(async () => {
     if (state.dataLoaded.hats) return;
-    const unsubscribe = onSnapshot(query(collection(db, 'hats'), orderBy('sortOrder')), (snapshot) => {
+    const q = query(collection(db, 'hats'), orderBy('sortOrder'));
+    const unsubscribe = onSnapshot(q, 
+      (snapshot) => {
       const loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Hat));
       setState(prev => ({ ...prev, hats: loaded, dataLoaded: { ...prev.dataLoaded, hats: true }}));
-    });
+    },
+      (error) => {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: 'hats',
+              operation: 'list',
+          }));
+      }
+    );
     return () => unsubscribe();
   }, [state.dataLoaded.hats]);
   
   const fetchCategories = React.useCallback(async () => {
     if (state.dataLoaded.categories) return;
-    const unsubscribe = onSnapshot(query(collection(db, 'categories'), orderBy('sortOrder')), (snapshot) => {
+    const q = query(collection(db, 'categories'), orderBy('sortOrder'));
+    const unsubscribe = onSnapshot(q, 
+      (snapshot) => {
       const loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Category));
       setState(prev => ({ ...prev, categories: loaded, dataLoaded: { ...prev.dataLoaded, categories: true }}));
-    });
+    },
+      (error) => {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: 'categories',
+              operation: 'list',
+          }));
+      }
+    );
     return () => unsubscribe();
   }, [state.dataLoaded.categories]);
   
   const fetchAnnouncements = React.useCallback(async () => {
     if (state.dataLoaded.announcements) return;
-    const unsubscribe = onSnapshot(query(collection(db, 'announcements'), orderBy('timestamp', 'desc')), (snapshot) => {
+    const q = query(collection(db, 'announcements'), orderBy('timestamp', 'desc'));
+    const unsubscribe = onSnapshot(q, 
+      (snapshot) => {
       const loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Announcement));
       setState(prev => ({
           ...prev,
@@ -780,124 +882,212 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           unreadAnnouncementsCount: calculateUnreadAnnouncements(loaded, prev.currentUser),
           dataLoaded: { ...prev.dataLoaded, announcements: true }
       }));
-    });
+    },
+      (error) => {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: 'announcements',
+              operation: 'list',
+          }));
+      }
+    );
     return () => unsubscribe();
   }, [state.dataLoaded.announcements, state.currentUser, calculateUnreadAnnouncements]);
 
   const fetchMoldLogs = React.useCallback(async () => {
     if (state.dataLoaded.moldLogs) return;
-    const unsubscribe = onSnapshot(query(collection(db, 'moldLogs'), orderBy('createdAt', 'desc')), (snapshot) => {
+    const q = query(collection(db, 'moldLogs'), orderBy('createdAt', 'desc'));
+    const unsubscribe = onSnapshot(q, 
+      (snapshot) => {
       const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as MoldLog));
       setState(prev => ({
           ...prev,
           moldLogs: loadedLogs,
           dataLoaded: { ...prev.dataLoaded, moldLogs: true },
       }));
-    });
+    },
+      (error) => {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: 'moldLogs',
+              operation: 'list',
+          }));
+      }
+    );
     return () => unsubscribe();
   }, [state.dataLoaded.moldLogs]);
 
   const fetchCupLogs = React.useCallback(async () => {
     if (state.dataLoaded.cupLogs) return;
-    const unsubscribe = onSnapshot(query(collection(db, 'cupLogs'), orderBy('createdAt', 'desc')), (snapshot) => {
+    const q = query(collection(db, 'cupLogs'), orderBy('createdAt', 'desc'));
+    const unsubscribe = onSnapshot(q, 
+      (snapshot) => {
       const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CupLog));
       setState(prev => ({
           ...prev,
           cupLogs: loadedLogs,
           dataLoaded: { ...prev.dataLoaded, cupLogs: true },
       }));
-    });
+    },
+      (error) => {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: 'cupLogs',
+              operation: 'list',
+          }));
+      }
+    );
     return () => unsubscribe();
   }, [state.dataLoaded.cupLogs]);
 
   const fetchOrsLogs = React.useCallback(async () => {
     if (state.dataLoaded.orsLogs) return;
-    const unsubscribe = onSnapshot(query(collection(db, 'orsLogs'), orderBy('createdAt', 'desc')), (snapshot) => {
+    const q = query(collection(db, 'orsLogs'), orderBy('createdAt', 'desc'));
+    const unsubscribe = onSnapshot(q, 
+      (snapshot) => {
       const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as OrsLog));
       setState(prev => ({
           ...prev,
           orsLogs: loadedLogs,
           dataLoaded: { ...prev.dataLoaded, orsLogs: true },
       }));
-    });
+    },
+      (error) => {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: 'orsLogs',
+              operation: 'list',
+          }));
+      }
+    );
     return () => unsubscribe();
   }, [state.dataLoaded.orsLogs]);
 
   const fetchLeadcoreLogs = React.useCallback(async () => {
     if (state.dataLoaded.leadcoreLogs) return;
-    const unsubscribe = onSnapshot(query(collection(db, 'leadcoreLogs'), orderBy('createdAt', 'desc')), (snapshot) => {
+    const q = query(collection(db, 'leadcoreLogs'), orderBy('createdAt', 'desc'));
+    const unsubscribe = onSnapshot(q, 
+      (snapshot) => {
       const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as LeadcoreLog));
       setState(prev => ({
           ...prev,
           leadcoreLogs: loadedLogs,
           dataLoaded: { ...prev.dataLoaded, leadcoreLogs: true },
       }));
-    });
+    },
+      (error) => {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: 'leadcoreLogs',
+              operation: 'list',
+          }));
+      }
+    );
     return () => unsubscribe();
   }, [state.dataLoaded.leadcoreLogs]);
 
   const fetchFmjPresLogs = React.useCallback(async () => {
     if (state.dataLoaded.fmjPresLogs) return;
-    const unsubscribe = onSnapshot(query(collection(db, 'fmjPresLogs'), orderBy('createdAt', 'desc')), (snapshot) => {
+    const q = query(collection(db, 'fmjPresLogs'), orderBy('createdAt', 'desc'));
+    const unsubscribe = onSnapshot(q, 
+      (snapshot) => {
       const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as FmjPresLog));
       setState(prev => ({
           ...prev,
           fmjPresLogs: loadedLogs,
           dataLoaded: { ...prev.dataLoaded, fmjPresLogs: true },
       }));
-    });
+    },
+      (error) => {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: 'fmjPresLogs',
+              operation: 'list',
+          }));
+      }
+    );
     return () => unsubscribe();
   }, [state.dataLoaded.fmjPresLogs]);
 
   const fetchTirnakAcmaLogs = React.useCallback(async () => {
     if (state.dataLoaded.tirnakAcmaLogs) return;
-    const unsubscribe = onSnapshot(query(collection(db, 'tirnakAcmaLogs'), orderBy('createdAt', 'desc')), (snapshot) => {
+    const q = query(collection(db, 'tirnakAcmaLogs'), orderBy('createdAt', 'desc'));
+    const unsubscribe = onSnapshot(q, 
+      (snapshot) => {
       const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as TirnakAcmaLog));
       setState(prev => ({
           ...prev,
           tirnakAcmaLogs: loadedLogs,
           dataLoaded: { ...prev.dataLoaded, tirnakAcmaLogs: true },
       }));
-    });
+    },
+      (error) => {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: 'tirnakAcmaLogs',
+              operation: 'list',
+          }));
+      }
+    );
     return () => unsubscribe();
   }, [state.dataLoaded.tirnakAcmaLogs]);
   
   const fetchPartMappings = React.useCallback(async () => {
     if (state.dataLoaded.partMappings) return;
-    const unsubscribe = onSnapshot(query(collection(db, 'partMappings')), (snapshot) => {
+    const q = query(collection(db, 'partMappings'));
+    const unsubscribe = onSnapshot(q, 
+      (snapshot) => {
       const loadedPartMappings = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as PartMapping));
       setState(prev => ({
           ...prev,
           partMappings: loadedPartMappings,
           dataLoaded: { ...prev.dataLoaded, partMappings: true },
       }));
-    });
+    },
+      (error) => {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: 'partMappings',
+              operation: 'list',
+          }));
+      }
+    );
     return () => unsubscribe();
   }, [state.dataLoaded.partMappings]);
 
   const fetchQuarantineItems = React.useCallback(async () => {
     if (state.dataLoaded.quarantineItems) return;
-    const unsubscribe = onSnapshot(query(collection(db, 'quarantineItems')), (snapshot) => {
+    const q = query(collection(db, 'quarantineItems'));
+    const unsubscribe = onSnapshot(q, 
+      (snapshot) => {
       const loadedItems = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as QuarantineItem));
       setState(prev => ({
           ...prev,
           quarantineItems: loadedItems,
           dataLoaded: { ...prev.dataLoaded, quarantineItems: true },
       }));
-    });
+    },
+      (error) => {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: 'quarantineItems',
+              operation: 'list',
+          }));
+      }
+    );
     return () => unsubscribe();
   }, [state.dataLoaded.quarantineItems]);
   
   const fetchChemicalLogs = React.useCallback(async () => {
     if (state.dataLoaded.chemicalLogs) return;
-    const unsubscribe = onSnapshot(query(collection(db, 'chemicalLogs'), orderBy('timestamp', 'desc')), (snapshot) => {
+    const q = query(collection(db, 'chemicalLogs'), orderBy('timestamp', 'desc'));
+    const unsubscribe = onSnapshot(q, 
+      (snapshot) => {
       const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ChemicalLog));
       setState(prev => ({
           ...prev,
           chemicalLogs: loadedLogs,
           dataLoaded: { ...prev.dataLoaded, chemicalLogs: true },
       }));
-    });
+    },
+      (error) => {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: 'chemicalLogs',
+              operation: 'list',
+          }));
+      }
+    );
     return () => unsubscribe();
   }, [state.dataLoaded.chemicalLogs]);
 
@@ -938,15 +1128,33 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }));
     };
 
-    const assignedUnsubscribe = onSnapshot(assignedQuery, (snapshot) => {
+    const assignedUnsubscribe = onSnapshot(assignedQuery, 
+      (snapshot) => {
         assignedTasks = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Task));
         updateUserTasks();
-    }, (error) => console.error("Error fetching assigned tasks:", error));
+    }, 
+      (error) => {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: 'tasks',
+              operation: 'list',
+              queryConstraints: `where("assigneeIds", "array-contains", "${currentUser.id}")`
+          }));
+      }
+    );
 
-    const createdUnsubscribe = onSnapshot(createdQuery, (snapshot) => {
+    const createdUnsubscribe = onSnapshot(createdQuery, 
+      (snapshot) => {
         createdTasks = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Task));
         updateUserTasks();
-    }, (error) => console.error("Error fetching created tasks:", error));
+    }, 
+      (error) => {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: 'tasks',
+              operation: 'list',
+              queryConstraints: `where("creatorId", "==", "${currentUser.id}")`
+          }));
+      }
+    );
 
     // Store unsubscribe functions to be called on cleanup
     (window as any).tasksAssignedUnsubscribe = assignedUnsubscribe;
@@ -2650,6 +2858,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
 
 
 

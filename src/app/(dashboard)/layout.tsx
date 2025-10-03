@@ -20,6 +20,7 @@ import { Loader2 } from "lucide-react";
 import { GlobalDataLoader } from "@/components/global-data-loader";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { FirebaseErrorListener } from "@/components/FirebaseErrorListener";
 
 
 const sidebarContent = (
@@ -66,6 +67,7 @@ export default function DashboardLayout({
   return (
     <SidebarProvider>
       <GlobalDataLoader />
+      <FirebaseErrorListener />
       <Sidebar>{sidebarContent}</Sidebar>
       <SidebarInset>
         <header className="sticky top-0 z-10 w-full bg-background/95 backdrop-blur-sm">
