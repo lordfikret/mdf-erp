@@ -89,7 +89,6 @@ export default function KarantinaPage() {
         updateQuarantineItem,
         deleteQuarantineItem,
         hasPermission,
-        currentUser,
         dataLoaded 
     } = useStore()
     const { toast } = useToast()
@@ -108,7 +107,6 @@ export default function KarantinaPage() {
     const [itemToEdit, setItemToEdit] = React.useState<QuarantineItem | null>(null);
 
     const canManage = hasPermission('manage_quarantine');
-    const canManageQuarantineFully = currentUser?.role === 'Admin' || currentUser?.role === 'CEO' || currentUser?.role === 'ÜRETİM DİREKTÖRÜ';
 
     const activeItems = React.useMemo(() => quarantineItems.filter(item => item.status === 'active').sort((a, b) => new Date(b.entryDate).getTime() - new Date(a.entryDate).getTime()), [quarantineItems]);
     const historyItems = React.useMemo(() => quarantineItems.filter(item => item.status === 'released').sort((a, b) => (b.releaseDate ? new Date(b.releaseDate).getTime() : 0) - (a.releaseDate ? new Date(a.releaseDate).getTime() : 0)), [quarantineItems]);
@@ -193,7 +191,7 @@ export default function KarantinaPage() {
                                 <TableHead>Ağırlık (KG)</TableHead>
                                 <TableHead>Sebep</TableHead>
                                 <TableHead>Ekleyen</TableHead>
-                                {canManageQuarantineFully && <TableHead className="text-right">Eylemler</TableHead>}
+                                {canManage && <TableHead className="text-right">Eylemler</TableHead>}
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -209,9 +207,9 @@ export default function KarantinaPage() {
                                     <TableCell>{item.grain}</TableCell>
                                     <TableCell>{item.approxQuantity.toLocaleString('tr-TR')}</TableCell>
                                     <TableCell>{item.weightKg.toLocaleString('tr-TR')}</TableCell>
-                                    <TableCell className="max-w-xs truncate">{item.reason}</TableCell>
+                                    <TableCell className="whitespace-pre-wrap">{item.reason}</TableCell>
                                     <TableCell>{item.enteredBy}</TableCell>
-                                    {canManageQuarantineFully && (
+                                    {canManage && (
                                         <TableCell className="text-right">
                                             <DropdownMenu>
                                                 <DropdownMenuTrigger asChild>
@@ -260,7 +258,7 @@ export default function KarantinaPage() {
                                 <TableHead>Ağırlık (KG)</TableHead>
                                 <TableHead>Sebep</TableHead>
                                 <TableHead>Çıkaran</TableHead>
-                                {canManageQuarantineFully && <TableHead className="text-right">Eylemler</TableHead>}
+                                {canManage && <TableHead className="text-right">Eylemler</TableHead>}
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -276,9 +274,9 @@ export default function KarantinaPage() {
                                     <TableCell>{item.lotNumber}</TableCell>
                                     <TableCell>{item.approxQuantity.toLocaleString('tr-TR')}</TableCell>
                                     <TableCell>{item.weightKg.toLocaleString('tr-TR')}</TableCell>
-                                    <TableCell className="max-w-xs truncate">{item.reason}</TableCell>
+                                    <TableCell className="whitespace-pre-wrap">{item.reason}</TableCell>
                                     <TableCell>{item.releasedBy}</TableCell>
-                                    {canManageQuarantineFully && (
+                                    {canManage && (
                                         <TableCell className="text-right">
                                             <Button variant="destructive" size="icon" onClick={() => deleteQuarantineItem(item.id)}>
                                                 <Trash2 className="h-4 w-4"/>
