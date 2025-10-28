@@ -1,5 +1,4 @@
 
-
 "use client";
 
 import * as React from "react";
@@ -29,7 +28,7 @@ import {
   ClipboardCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { SidebarMenu, SidebarMenuItem, SidebarMenuButton } from "@/components/ui/sidebar";
+import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarSeparator } from "@/components/ui/sidebar";
 import { Badge } from "@/components/ui/badge";
 import { type Permission } from "@/lib/permissions";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -43,7 +42,7 @@ type NavLink = {
   subItems?: Omit<NavLink, 'subItems' | 'badge' | 'permission'>[];
 };
 
-const allLinks: NavLink[] = [
+const mainFactoryLinks: NavLink[] = [
   {
     name: "Gösterge Paneli",
     href: "/dashboard",
@@ -85,15 +84,6 @@ const allLinks: NavLink[] = [
     href: "/uretim-girisi",
     icon: ClipboardPlus,
     permission: 'enter_direct_production',
-  },
-  {
-    name: "Kapsül Fabrikası",
-    href: "/kapsul-fabrikasi",
-    icon: FlaskConical,
-    permission: 'view_kapsul_fabrikasi',
-    subItems: [
-        { name: "Kimyasal Depo", href: "/kapsul-fabrikasi/kimyasal-depo", icon: Dot},
-    ]
   },
   {
     name: "Kalıp/Zımba Takip",
@@ -178,88 +168,116 @@ const allLinks: NavLink[] = [
   },
 ];
 
-export function MainNav({ className }: { className?: string }) {
-  const pathname = usePathname();
-  const { unreadAnnouncementsCount, pendingQcApprovalCount, pendingKfApprovalCount, hasPermission } = useStore();
-  
-  const isSubItemActive = (subItems: NavLink['subItems']) => {
+const capsuleFactoryLinks: NavLink[] = [
+    {
+    name: "Kapsül Fabrikası",
+    href: "/kapsul-fabrikasi",
+    icon: FlaskConical,
+    permission: 'view_kapsul_fabrikasi',
+    subItems: [
+        { name: "Kimyasal Depo", href: "/kapsul-fabrikasi/kimyasal-depo", icon: Dot},
+    ]
+  },
+]
+
+const NavContent = ({ links }: { links: NavLink[] }) => {
+    const pathname = usePathname();
+    const { unreadAnnouncementsCount, pendingQcApprovalCount, pendingKfApprovalCount, hasPermission } = useStore();
+
+    const isSubItemActive = (subItems: NavLink['subItems']) => {
       return subItems ? subItems.some(item => pathname.startsWith(item.href)) : false;
-  }
+    }
 
-  return (
-    <SidebarMenu className={cn("w-full", className)}>
-      {allLinks.map((link) => {
-        if (!hasPermission(link.permission)) {
-          return null;
-        }
+    return (
+        <>
+            {links.map((link) => {
+                if (!hasPermission(link.permission)) {
+                    return null;
+                }
 
-        const Icon = link.icon;
-        
-        if (!Icon) {
-          return null;
-        }
+                const Icon = link.icon;
 
-        if (link.subItems) {
-            const isActive = isSubItemActive(link.subItems);
-            return (
-                <Collapsible key={link.name} asChild>
-                    <SidebarMenuItem>
-                        <CollapsibleTrigger asChild>
-                            <SidebarMenuButton isActive={isActive} className="justify-between">
+                if (!Icon) {
+                    return null;
+                }
+
+                if (link.subItems) {
+                    const isActive = isSubItemActive(link.subItems);
+                    return (
+                        <Collapsible key={link.name} asChild>
+                            <SidebarMenuItem>
+                                <CollapsibleTrigger asChild>
+                                    <SidebarMenuButton isActive={isActive} className="justify-between">
+                                        <div className="flex items-center gap-2">
+                                            <Icon />
+                                            <span>{link.name}</span>
+                                        </div>
+                                        <ChevronDown className="h-4 w-4 transition-transform data-[state=open]:rotate-180" />
+                                    </SidebarMenuButton>
+                                </CollapsibleTrigger>
+                                <CollapsibleContent className="pl-6 pt-1">
+                                    <SidebarMenu>
+                                        {link.subItems.map(subItem => {
+                                            const SubIcon = subItem.icon;
+                                            return (
+                                                <SidebarMenuItem key={subItem.name}>
+                                                    <SidebarMenuButton asChild isActive={pathname.startsWith(subItem.href)}>
+                                                        <Link href={subItem.href} className="flex items-center gap-2">
+                                                            {SubIcon && <SubIcon className="h-4 w-4 text-muted-foreground" />}
+                                                            <span>{subItem.name}</span>
+                                                        </Link>
+                                                    </SidebarMenuButton>
+                                                </SidebarMenuItem>
+                                            )
+                                        })}
+                                    </SidebarMenu>
+                                </CollapsibleContent>
+                            </SidebarMenuItem>
+                        </Collapsible>
+                    )
+                }
+
+                const isActive = pathname.startsWith(link.href) && (link.href !== "/dashboard" || pathname === "/dashboard");
+
+                return (
+                    <SidebarMenuItem key={link.name}>
+                        <SidebarMenuButton asChild isActive={isActive}>
+                            <Link href={link.href} className="flex items-center justify-between w-full">
                                 <div className="flex items-center gap-2">
                                     <Icon />
                                     <span>{link.name}</span>
                                 </div>
-                                <ChevronDown className="h-4 w-4 transition-transform data-[state=open]:rotate-180" />
-                            </SidebarMenuButton>
-                        </CollapsibleTrigger>
-                        <CollapsibleContent className="pl-6 pt-1">
-                             <SidebarMenu>
-                                {link.subItems.map(subItem => {
-                                  const SubIcon = subItem.icon;
-                                  return (
-                                    <SidebarMenuItem key={subItem.name}>
-                                        <SidebarMenuButton asChild isActive={pathname.startsWith(subItem.href)}>
-                                             <Link href={subItem.href} className="flex items-center gap-2">
-                                               {SubIcon && <SubIcon className="h-4 w-4 text-muted-foreground" />}
-                                               <span>{subItem.name}</span>
-                                             </Link>
-                                        </SidebarMenuButton>
-                                    </SidebarMenuItem>
-                                )})}
-                            </SidebarMenu>
-                        </CollapsibleContent>
+                                {link.badge === 'announcements' && unreadAnnouncementsCount > 0 && (
+                                    <Badge className="h-5 w-5 p-0 flex items-center justify-center rounded-full">
+                                        {unreadAnnouncementsCount}
+                                    </Badge>
+                                )}
+                                {link.badge === 'cupShipmentCounts' && (pendingQcApprovalCount > 0 || pendingKfApprovalCount > 0) && (
+                                    <div className="flex items-center gap-1">
+                                        {pendingQcApprovalCount > 0 && <Badge className="h-5 w-5 p-0 flex items-center justify-center rounded-full bg-yellow-500 text-black">{pendingQcApprovalCount}</Badge>}
+                                        {pendingKfApprovalCount > 0 && <Badge className="h-5 w-5 p-0 flex items-center justify-center rounded-full bg-blue-500 text-white">{pendingKfApprovalCount}</Badge>}
+                                    </div>
+                                )}
+                            </Link>
+                        </SidebarMenuButton>
                     </SidebarMenuItem>
-                </Collapsible>
-            )
-        }
-        
-        const isActive = pathname.startsWith(link.href) && (link.href !== "/dashboard" || pathname === "/dashboard");
+                );
+            })}
+        </>
+    )
+}
 
-        return (
-          <SidebarMenuItem key={link.name}>
-            <SidebarMenuButton asChild isActive={isActive}>
-              <Link href={link.href} className="flex items-center justify-between w-full">
-                <div className="flex items-center gap-2">
-                  <Icon />
-                  <span>{link.name}</span>
-                </div>
-                {link.badge === 'announcements' && unreadAnnouncementsCount > 0 && (
-                  <Badge className="h-5 w-5 p-0 flex items-center justify-center rounded-full">
-                    {unreadAnnouncementsCount}
-                  </Badge>
-                )}
-                {link.badge === 'cupShipmentCounts' && (pendingQcApprovalCount > 0 || pendingKfApprovalCount > 0) && (
-                    <div className="flex items-center gap-1">
-                        {pendingQcApprovalCount > 0 && <Badge className="h-5 w-5 p-0 flex items-center justify-center rounded-full bg-yellow-500 text-black">{pendingQcApprovalCount}</Badge>}
-                        {pendingKfApprovalCount > 0 && <Badge className="h-5 w-5 p-0 flex items-center justify-center rounded-full bg-blue-500 text-white">{pendingKfApprovalCount}</Badge>}
-                    </div>
-                )}
-              </Link>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        );
-      })}
+export function MainNav({ className }: { className?: string }) {
+  return (
+    <SidebarMenu className={cn("w-full", className)}>
+        <NavContent links={mainFactoryLinks} />
+        <div className="my-4">
+            <SidebarSeparator className="mx-2 my-0" />
+            <div className="px-4 py-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                Kapsül Montaj Fabrikası
+            </div>
+        </div>
+        <NavContent links={capsuleFactoryLinks} />
     </SidebarMenu>
   );
 }
