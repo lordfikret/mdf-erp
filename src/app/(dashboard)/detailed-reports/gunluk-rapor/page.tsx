@@ -39,9 +39,16 @@ type DetailedReportRow = {
   netProduction: number;
 };
 
-const PrintableTable = ({ data, columns }: { data: DetailedReportRow[], columns: { key: string, label: string }[] }) => (
-    <div className="printable-table bg-white text-black p-4">
-        <h1 className="text-xl font-bold mb-4 text-center">Günlük Rapor</h1>
+const PrintableTable = ({ data, columns, reportTitle }: { data: DetailedReportRow[], columns: { key: string, label: string }[], reportTitle: string }) => (
+    <div className="printable-form-container bg-white text-black p-4 font-sans">
+         <header className="flex justify-between items-center mb-4 border-b-2 border-black pb-2">
+            <img src="https://images.crunchbase.com/image/upload/c_pad,h_256,w_256,f_auto,q_auto:eco,dpr_1/54a422821e1b446994fa413bb11a79ac" alt="Medefence Logo" className="h-20"/>
+            <div className="text-center">
+                <h1 className="text-2xl font-bold">GÜNLÜK ÜRETİM RAPORU</h1>
+                <p className="text-sm text-gray-600">{reportTitle}</p>
+            </div>
+            <div className="w-20"></div>
+        </header>
         <Table>
             <TableHeader>
                 <TableRow>
@@ -66,6 +73,9 @@ const PrintableTable = ({ data, columns }: { data: DetailedReportRow[], columns:
                 ))}
             </TableBody>
         </Table>
+         <footer className="mt-8 text-center text-xs text-gray-500">
+            <p>Bu rapor Medef Defence ERP sistemi tarafından {new Date().toLocaleString('tr-TR')} tarihinde oluşturulmuştur.</p>
+        </footer>
     </div>
 );
 
@@ -392,9 +402,8 @@ export default function GunlukRaporPage() {
         ) : null }
     </div>
     <PrintDialog open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen}>
-        <PrintableTable data={reportData} columns={reportColumns} />
+        <PrintableTable data={reportData} columns={reportColumns} reportTitle={lastGeneratedReportTitle} />
     </PrintDialog>
     </>
   );
 }
-
