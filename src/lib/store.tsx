@@ -187,6 +187,7 @@ type StoreActions = {
   updateMalfunctionStatus: (id: string, status: 'Açık' | 'Kapalı') => Promise<void>;
   deleteMalfunction: (malfunctionId: string) => Promise<void>;
   addDowntime: (newDowntimeData: Omit<Downtime, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => Promise<void>;
+  updateDowntime: (id: string, updates: Partial<Omit<Downtime, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => Promise<void>;
   updateDowntimeStatus: (id: string, status: 'Açık' | 'Kapalı') => Promise<void>;
   deleteDowntime: (downtimeId: string) => Promise<void>;
   addWorkOrder: (newOrderData: Partial<WorkOrder>) => Promise<void>;
@@ -1341,6 +1342,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     await addItem<Downtime>('downtimes', newDowntimeData);
   }, [state.currentUser, hasPermission, _recalculateAndSaveWorkOrder]);
+
+  const updateDowntime = React.useCallback(async (id: string, updates: Partial<Omit<Downtime, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => {
+    if (!hasPermission('manage_downtime')) return;
+    await updateItem('downtimes', id, updates);
+  }, [hasPermission]);
 
   const updateDowntimeStatus = React.useCallback(async (id: string, status: 'Açık' | 'Kapalı') => {
     if (!hasPermission('manage_downtime')) return;
@@ -2782,6 +2788,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateMalfunctionStatus,
     deleteMalfunction,
     addDowntime,
+    updateDowntime,
     updateDowntimeStatus,
     deleteDowntime,
     addWorkOrder,
@@ -2864,10 +2871,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateTaskStatus,
     addComment,
     deleteTask,
-  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, updateTirnakAcmaLogSignature, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask]);
+  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, updateTirnakAcmaLogSignature, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
 
 
 

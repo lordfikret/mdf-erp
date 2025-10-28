@@ -34,6 +34,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Label } from "@/components/ui/label"
 import {
   Select,
@@ -66,6 +76,8 @@ export default function OperatorViewPage() {
 
   const [isMalfunctionDialogOpen, setMalfunctionDialogOpen] = React.useState(false);
   const [isDowntimeDialogOpen, setDowntimeDialogOpen] = React.useState(false);
+  const [isConfirmCloseOpen, setConfirmCloseOpen] = React.useState(false);
+  const [itemToClose, setItemToClose] = React.useState<{id: string, type: 'malfunction' | 'downtime', name: string} | null>(null);
   
   React.useEffect(() => {
     fetchWorkOrders();
@@ -114,16 +126,27 @@ export default function OperatorViewPage() {
     toast({ title: "Başarılı", description: "Duruş kaydı oluşturuldu." });
     setDowntimeDialogOpen(false);
   }
+
+  const handleOpenConfirmClose = (item: {id: string, type: 'malfunction' | 'downtime', name: string}) => {
+    setItemToClose(item);
+    setConfirmCloseOpen(true);
+  };
   
-  const handleCloseMalfunction = async (id: string) => {
-    await updateMalfunctionStatus(id, 'Kapalı');
-    toast({ title: "Başarılı", description: "Arıza kaydı kapatıldı." });
+  const handleConfirmClose = async () => {
+    if (!itemToClose) return;
+
+    if (itemToClose.type === 'malfunction') {
+      await updateMalfunctionStatus(itemToClose.id, 'Kapalı');
+      toast({ title: "Başarılı", description: "Arıza kaydı kapatıldı." });
+    } else if (itemToClose.type === 'downtime') {
+      await updateDowntimeStatus(itemToClose.id, 'Kapalı');
+      toast({ title: "Başarılı", description: "Duruş kaydı kapatıldı." });
+    }
+    
+    setConfirmCloseOpen(false);
+    setItemToClose(null);
   };
 
-  const handleCloseDowntime = async (id: string) => {
-    await updateDowntimeStatus(id, 'Kapalı');
-    toast({ title: "Başarılı", description: "Duruş kaydı kapatıldı." });
-  };
 
   if (!dataLoaded.workOrders || !dataLoaded.machines || !currentUser || !dataLoaded.malfunctions || !dataLoaded.downtimes) {
     return (
@@ -208,7 +231,7 @@ export default function OperatorViewPage() {
                                           <TableRow key={m.id}>
                                               <TableCell className="font-medium">{m.machine}</TableCell>
                                               <TableCell className="text-right">
-                                                  <Button size="sm" variant="outline" onClick={() => handleCloseMalfunction(m.id)}>
+                                                  <Button size="sm" variant="outline" onClick={() => handleOpenConfirmClose({ id: m.id, type: 'malfunction', name: m.machine })}>
                                                       <CheckCircle className="h-4 w-4 mr-2" /> Kapat
                                                   </Button>
                                               </TableCell>
@@ -236,7 +259,7 @@ export default function OperatorViewPage() {
                                           <TableRow key={d.id}>
                                               <TableCell className="font-medium">{d.machine}</TableCell>
                                               <TableCell className="text-right">
-                                                   <Button size="sm" variant="outline" onClick={() => handleCloseDowntime(d.id)}>
+                                                   <Button size="sm" variant="outline" onClick={() => handleOpenConfirmClose({ id: d.id, type: 'downtime', name: d.machine })}>
                                                       <CheckCircle className="h-4 w-4 mr-2" /> Kapat
                                                   </Button>
                                               </TableCell>
@@ -326,6 +349,21 @@ export default function OperatorViewPage() {
         machines={assignedMachines}
         onSubmit={handleCreateDowntime}
       />
+
+       <AlertDialog open={isConfirmCloseOpen} onOpenChange={setConfirmCloseOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {itemToClose?.name} makinesindeki {itemToClose?.type === 'malfunction' ? 'arıza' : 'duruş'} kaydını kapatmak istediğinizden emin misiniz?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>İptal</AlertDialogCancel>
+            <AlertDialogAction onClick={handleConfirmClose}>Evet, Kapat</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   )
 }

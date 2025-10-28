@@ -186,7 +186,7 @@ const PrintDialog = ({
 
 
 export default function DurusBakimPage() {
-    const { downtimes, addDowntime, updateDowntimeStatus, deleteDowntime, machines, dataLoaded, hasPermission, fetchDowntimes, fetchMachines } = useStore();
+    const { downtimes, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, machines, dataLoaded, hasPermission, fetchDowntimes, fetchMachines } = useStore();
     const { toast } = useToast();
 
     React.useEffect(() => {
@@ -195,6 +195,8 @@ export default function DurusBakimPage() {
     }, [fetchDowntimes, fetchMachines]);
 
     const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);
+    const [isEditDialogOpen, setEditDialogOpen] = React.useState(false);
+
     const [selectedMachine, setSelectedMachine] = React.useState("all");
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
     const [date, setDate] = React.useState<DateRange | undefined>({
@@ -206,6 +208,10 @@ export default function DurusBakimPage() {
     // State for new downtime form
     const [newDowntimeMachine, setNewDowntimeMachine] = React.useState("");
     const [newDowntimeDescription, setNewDowntimeDescription] = React.useState("");
+
+    // State for edit downtime form
+    const [editingDowntime, setEditingDowntime] = React.useState<Downtime | null>(null);
+    const [editDowntimeDescription, setEditDowntimeDescription] = React.useState("");
     
     const canManage = hasPermission('manage_downtime');
     
@@ -237,6 +243,25 @@ export default function DurusBakimPage() {
         setNewDowntimeMachine("");
         setNewDowntimeDescription("");
         toast({ title: "Başarılı", description: "Duruş kaydı oluşturuldu." });
+    };
+
+    const handleOpenEditDialog = (downtime: Downtime) => {
+        setEditingDowntime(downtime);
+        setEditDowntimeDescription(downtime.description);
+        setEditDialogOpen(true);
+    };
+
+    const handleUpdateDowntime = async () => {
+        if (!editingDowntime || !editDowntimeDescription) {
+            toast({ title: "Hata", description: "Lütfen açıklama girin.", variant: "destructive" });
+            return;
+        }
+        await updateDowntime(editingDowntime.id, {
+            description: editDowntimeDescription,
+        });
+        setEditDialogOpen(false);
+        setEditingDowntime(null);
+        toast({ title: "Başarılı", description: "Duruş kaydı güncellendi." });
     };
 
     const filteredDowntimes = React.useMemo(() => {
@@ -401,6 +426,7 @@ export default function DurusBakimPage() {
                             <DropdownMenuContent align="end">
                                 <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
                                 <DropdownMenuItem onSelect={() => handleCloseDowntime(downtime.id)} disabled={downtime.status === 'Kapalı'}>Duruşu Kapat</DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => handleOpenEditDialog(downtime)} disabled={downtime.status === 'Kapalı'}>Düzenle</DropdownMenuItem>
                                 <DropdownMenuItem onSelect={() => handleDeleteClick(downtime.id)} className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground">
                                     <Trash2 className="mr-2 h-4 w-4" /> Sil
                                 </DropdownMenuItem>
@@ -462,6 +488,29 @@ export default function DurusBakimPage() {
         </DialogContent>
       </Dialog>
       
+        <Dialog open={isEditDialogOpen} onOpenChange={setEditDialogOpen}>
+            <DialogContent className="sm:max-w-[525px]">
+            <DialogHeader>
+                <DialogTitle>Duruş Kaydını Düzenle</DialogTitle>
+                <DialogDescription>
+                {editingDowntime?.machine} makinesindeki duruşun detaylarını güncelleyin.
+                </DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-4 py-4">
+                <div className="grid grid-cols-4 items-start gap-4">
+                <Label htmlFor="edit-description" className="text-right pt-2">
+                    Açıklama
+                </Label>
+                <Textarea id="edit-description" value={editDowntimeDescription} onChange={(e) => setEditDowntimeDescription(e.target.value)} placeholder="Duruş veya bakımla ilgili detayları buraya yazın..." className="col-span-3" rows={4} />
+                </div>
+            </div>
+            <DialogFooter>
+                <Button variant="outline" onClick={() => setEditDialogOpen(false)}>İptal</Button>
+                <Button type="submit" onClick={handleUpdateDowntime}>Değişiklikleri Kaydet</Button>
+            </DialogFooter>
+            </DialogContent>
+        </Dialog>
+
       <PrintDialog 
         open={isPrintDialogOpen} 
         onOpenChange={setIsPrintDialogOpen}
