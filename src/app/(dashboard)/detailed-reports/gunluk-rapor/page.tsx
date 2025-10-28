@@ -20,10 +20,12 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Loader2, Search, Download, FileType } from "lucide-react"
+import { Loader2, Search, Download, FileType, Printer } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { startOfDay, endOfDay, startOfYesterday, endOfYesterday, startOfWeek, format } from "date-fns"
 import * as XLSX from "xlsx"
+import { renderToStaticMarkup } from "react-dom/server"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 
 type DetailedReportRow = {
   id: string;
@@ -36,6 +38,90 @@ type DetailedReportRow = {
   metrics: Record<string, string | number>;
   netProduction: number;
 };
+
+const PrintableTable = ({ data, columns }: { data: DetailedReportRow[], columns: { key: string, label: string }[] }) => (
+    <div className="printable-table bg-white text-black p-4">
+        <h1 className="text-xl font-bold mb-4 text-center">Günlük Rapor</h1>
+        <Table>
+            <TableHeader>
+                <TableRow>
+                    {columns.map(col => <TableHead key={col.key}>{col.label}</TableHead>)}
+                </TableRow>
+            </TableHeader>
+            <TableBody>
+                {data.map(row => (
+                    <TableRow key={row.id}>
+                        <TableCell>{row.timestamp}</TableCell>
+                        <TableCell>{row.operator}</TableCell>
+                        <TableCell>{row.machine}</TableCell>
+                        <TableCell>{row.workOrderCustomId || '—'}</TableCell>
+                        <TableCell className="text-xs">
+                        {Object.entries(row.metrics).map(([key, value]) => (
+                              <div key={key}>
+                                <span className="text-gray-500">{key}:</span> {typeof value === 'number' ? value.toLocaleString('tr-TR') : value}
+                              </div>
+                          ))}
+                        </TableCell>
+                    </TableRow>
+                ))}
+            </TableBody>
+        </Table>
+    </div>
+);
+
+const PrintDialog = ({ open, onOpenChange, children }: { open: boolean, onOpenChange: (open: boolean) => void, children: React.ReactNode }) => {
+    const handlePrint = () => {
+        const content = renderToStaticMarkup(children);
+        const printWindow = window.open('', '', 'height=800,width=1200');
+        if (printWindow) {
+            printWindow.document.write('<html><head><title>Rapor Yazdır</title>');
+            const styles = Array.from(document.styleSheets)
+              .map(styleSheet => {
+                  try {
+                      return Array.from(styleSheet.cssRules)
+                          .map(rule => rule.cssText)
+                          .join('');
+                  } catch (e) {
+                      return '';
+                  }
+              })
+              .join('\n');
+            printWindow.document.write(`<style>${styles}</style>`);
+            printWindow.document.write('</head><body>');
+            printWindow.document.write(content);
+            printWindow.document.write('</body></html>');
+            printWindow.document.close();
+            printWindow.focus();
+            printWindow.print();
+            printWindow.close();
+        }
+    };
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="sm:max-w-4xl">
+                <DialogHeader>
+                    <DialogTitle>Rapor Yazdırma Önizlemesi</DialogTitle>
+                    <DialogDescription>
+                        Aşağıdaki rapor yazdırılacak. Tarayıcınızın yazdırma menüsünden "PDF olarak kaydet" seçeneğini kullanabilirsiniz.
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="max-h-[60vh] overflow-auto border rounded-md">
+                    {children}
+                </div>
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>
+                        Kapat
+                    </Button>
+                    <Button onClick={handlePrint}>
+                        <Printer className="mr-2 h-4 w-4" /> Yazdır
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+};
+
 
 export default function GunlukRaporPage() {
   const {
@@ -62,6 +148,7 @@ export default function GunlukRaporPage() {
   const [reportData, setReportData] = React.useState<DetailedReportRow[]>([]);
   const [isLoading, setIsLoading] = React.useState(false);
   const [lastGeneratedReportTitle, setLastGeneratedReportTitle] = React.useState<string>("");
+  const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
 
   React.useEffect(() => {
     fetchMachines();
@@ -87,8 +174,6 @@ export default function GunlukRaporPage() {
   }, [selectedDepartment]);
 
   React.useEffect(() => {
-    if (isLoading) return; // Don't process if a fetch is in progress
-
     const workOrderMap = new Map(workOrders.map(wo => [wo.id, wo]));
     const machinesByName = new Map(machines.map(m => [m.name, m]));
     
@@ -108,7 +193,7 @@ export default function GunlukRaporPage() {
 
     setReportData(processedData);
 
-  }, [productionEntries, isLoading, workOrders, machines]);
+  }, [productionEntries, workOrders, machines]);
 
   const handleGenerateReport = async (period: 'today' | 'yesterday' | 'week') => {
     setIsLoading(true);
@@ -197,10 +282,19 @@ export default function GunlukRaporPage() {
     }
     return machines.filter(m => m.department === selectedDepartment);
   }, [machines, selectedDepartment, departmentsForSelectedHat]);
+  
+  const reportColumns = [
+    { key: 'timestamp', label: 'Tarih' },
+    { key: 'operator', label: 'Operatör' },
+    { key: 'machine', label: 'Makine' },
+    { key: 'workOrderCustomId', label: 'İş Emri' },
+    { key: 'metrics', label: 'Veriler' },
+  ];
 
   const allDataLoaded = dataLoaded.machines && dataLoaded.workOrders && dataLoaded.departments && dataLoaded.hats && dataLoaded.categories;
 
   return (
+    <>
     <div className="flex flex-col gap-8">
         <div>
             <h1 className="text-3xl font-bold">Günlük Rapor</h1>
@@ -249,7 +343,7 @@ export default function GunlukRaporPage() {
                     <Button onClick={() => handleGenerateReport('yesterday')} disabled={isLoading}>Dün</Button>
                     <Button onClick={() => handleGenerateReport('week')} disabled={isLoading}>Bu Hafta</Button>
                      <Button onClick={handleExportExcel} variant="outline" disabled={isLoading || reportData.length === 0}><Download className="mr-2 h-4 w-4" /> Excel</Button>
-                      <Button variant="outline" disabled={true}><FileType className="mr-2 h-4 w-4" /> PDF</Button>
+                      <Button variant="outline" onClick={() => setIsPrintDialogOpen(true)} disabled={isLoading || reportData.length === 0}><FileType className="mr-2 h-4 w-4" /> PDF</Button>
                  </div>
             </CardContent>
         </Card>
@@ -297,5 +391,10 @@ export default function GunlukRaporPage() {
             <div className="text-center py-16 text-muted-foreground">Seçilen kriterlere uygun kayıt bulunamadı.</div>
         ) : null }
     </div>
+    <PrintDialog open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen}>
+        <PrintableTable data={reportData} columns={reportColumns} />
+    </PrintDialog>
+    </>
   );
 }
+

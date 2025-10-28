@@ -107,7 +107,7 @@
   .printable-table th,
   .printable-table td {
       padding: 2px 4px;
-      font-size: 8px;
+      font-size: 8px !important;
   }
 
   .printable-form-container {
