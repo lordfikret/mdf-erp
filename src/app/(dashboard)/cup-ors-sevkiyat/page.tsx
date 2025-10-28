@@ -135,6 +135,14 @@ const productOptions = [
   "Örs (5.56mm)",
 ];
 
+const statusOptions = [
+    'Onay Bekliyor',
+    'Kapsül Fabrikası Onayı Bekliyor',
+    'Şartlı Kabul Bekliyor (KK)',
+    'Şartlı Kabul Bekliyor (KF)',
+    'Reddedildi'
+];
+
 const OperatorLabel = ({ shipment }: { shipment: CupShipment }) => {
     return (
         <div className="printable-label bg-white text-black p-4 border rounded-md font-sans text-sm">
@@ -438,7 +446,9 @@ export default function SevkiyatPage() {
     const [shipmentToDelete, setShipmentToDelete] = React.useState<string | null>(null);
     const [isAlertOpen, setIsAlertOpen] = React.useState(false);
 
-    // Date and product filter, and pagination state
+    // Filter and pagination state
+    const [searchFilter, setSearchFilter] = React.useState("");
+    const [statusFilter, setStatusFilter] = React.useState<'all' | string>('all');
     const [productFilter, setProductFilter] = React.useState<'all' | 'cup' | 'ors'>('all');
     const [date, setDate] = React.useState<DateRange | undefined>({
       from: new Date(new Date().setDate(new Date().getDate() - 2)),
@@ -479,9 +489,32 @@ export default function SevkiyatPage() {
                 return true;
             });
         }
+        
+        // Filter by status
+        if (statusFilter !== 'all') {
+            if(statusFilter === 'Şartlı Kabul Bekliyor') {
+                shipments = shipments.filter(s => s.status.startsWith('Şartlı Kabul Bekliyor'));
+            } else if(statusFilter === 'Reddedildi') {
+                 shipments = shipments.filter(s => s.status === 'Reddedildi');
+            }
+             else {
+                shipments = shipments.filter(s => s.status === statusFilter);
+            }
+        }
+        
+        // Filter by search term
+        if (searchFilter) {
+            const lowercasedFilter = searchFilter.toLowerCase();
+            shipments = shipments.filter(s =>
+                s.productName.toLowerCase().includes(lowercasedFilter) ||
+                s.lotNumber.toLowerCase().includes(lowercasedFilter) ||
+                s.operatorName.toLowerCase().includes(lowercasedFilter) ||
+                (s.stripLotNumber && s.stripLotNumber.toLowerCase().includes(lowercasedFilter))
+            );
+        }
 
         return shipments;
-    }, [cupShipments, date, productFilter]);
+    }, [cupShipments, date, productFilter, statusFilter, searchFilter]);
 
     const paginatedShipments = React.useMemo(() => {
       const startIndex = (currentPage - 1) * itemsPerPage;
@@ -789,6 +822,21 @@ export default function SevkiyatPage() {
                                 </CardDescription>
                             </div>
                             <div className="flex items-center justify-end gap-2">
+                                 <Input
+                                    placeholder="Ara (Lot, Ürün, Operatör...)"
+                                    value={searchFilter}
+                                    onChange={(e) => setSearchFilter(e.target.value)}
+                                    className="max-w-xs"
+                                />
+                                <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as any)}>
+                                    <SelectTrigger className="w-[220px]">
+                                        <SelectValue placeholder="Duruma Göre Filtrele" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="all">Tüm Durumlar</SelectItem>
+                                        {statusOptions.map(opt => <SelectItem key={opt} value={opt}>{opt}</SelectItem>)}
+                                    </SelectContent>
+                                </Select>
                                 <Select value={productFilter} onValueChange={(value) => setProductFilter(value as any)}>
                                     <SelectTrigger className="w-[180px]">
                                         <SelectValue placeholder="Ürün Türü Seçin" />
@@ -1215,6 +1263,7 @@ function EditShipmentDialog({
     
     
     
+
 
 
 
