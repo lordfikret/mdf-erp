@@ -146,6 +146,9 @@ const mainFactoryLinks: NavLink[] = [
     href: "/detailed-reports",
     icon: FileSpreadsheet,
     permission: 'view_detailed_reports',
+    subItems: [
+      { name: "Günlük Rapor", href: "/detailed-reports/gunluk-rapor", icon: Dot },
+    ]
   },
   {
     name: "Duyurular",
