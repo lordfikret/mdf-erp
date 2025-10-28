@@ -1,4 +1,5 @@
 
+
 "use client"
 
 import * as React from "react"
@@ -63,6 +64,14 @@ const MetricDefinitionsEditor = ({ definitions, setDefinitions }: { definitions:
         setDefinitions(newDefinitions);
     };
 
+    const handleMoveDefinition = (index: number, direction: 'up' | 'down') => {
+        const newDefinitions = [...definitions];
+        const newIndex = direction === 'up' ? index - 1 : index + 1;
+        if (newIndex < 0 || newIndex >= newDefinitions.length) return;
+        [newDefinitions[index], newDefinitions[newIndex]] = [newDefinitions[newIndex], newDefinitions[index]];
+        setDefinitions(newDefinitions);
+    };
+
     return (
         <div className="space-y-4">
             <Label>Metrik Tanımları</Label>
@@ -72,7 +81,15 @@ const MetricDefinitionsEditor = ({ definitions, setDefinitions }: { definitions:
                 )}
                 {definitions.map((def, index) => (
                     <div key={index} className="flex items-start gap-2 p-2 border rounded-md bg-background">
-                       <GripVertical className="h-5 w-5 text-muted-foreground cursor-grab mt-2" />
+                       <div className="flex flex-col items-center">
+                           <Button variant="ghost" size="icon" className="h-5 w-5" onClick={() => handleMoveDefinition(index, 'up')} disabled={index === 0}>
+                               <ArrowUp className="h-3 w-3" />
+                           </Button>
+                           <GripVertical className="h-5 w-5 text-muted-foreground cursor-grab" />
+                           <Button variant="ghost" size="icon" className="h-5 w-5" onClick={() => handleMoveDefinition(index, 'down')} disabled={index === definitions.length - 1}>
+                               <ArrowDown className="h-3 w-3" />
+                           </Button>
+                       </div>
                        <div className="flex-grow space-y-2">
                             <div className="flex items-center gap-2">
                                 <Input 
