@@ -45,7 +45,7 @@ type DetailedReportRow = {
   netProduction: number;
 };
 
-const PrintableTable = ({ data, columns, reportTitle }: { data: DetailedReportRow[], columns: { key: string, label: string }[], reportTitle: string }) => (
+const PrintableTable = ({ data, columns, reportTitle, summary }: { data: DetailedReportRow[], columns: { key: string, label: string }[], reportTitle: string, summary: Record<string, number> | null }) => (
     <div className="printable-form-container bg-white text-black p-4 font-sans">
          <header className="flex justify-between items-center mb-4 border-b-2 border-black pb-2">
             <img src="https://images.crunchbase.com/image/upload/c_pad,h_256,w_256,f_auto,q_auto:eco,dpr_1/54a422821e1b446994fa413bb11a79ac" alt="Medefence Logo" className="h-20"/>
@@ -79,6 +79,27 @@ const PrintableTable = ({ data, columns, reportTitle }: { data: DetailedReportRo
                 ))}
             </TableBody>
         </Table>
+         {summary && (
+            <div className="mt-6">
+                <h2 className="text-xl font-bold mb-2 text-center">Genel Toplamlar</h2>
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>Metrik</TableHead>
+                            <TableHead className="text-right">Toplam Değer</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {Object.entries(summary).map(([key, value]) => (
+                            <TableRow key={key}>
+                                <TableCell className="font-medium">{key}</TableCell>
+                                <TableCell className="text-right font-bold">{value.toLocaleString('tr-TR')}</TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            </div>
+        )}
          <footer className="mt-8 text-center text-xs text-gray-500">
             <p>Bu rapor Medef Defence ERP sistemi tarafından {new Date().toLocaleString('tr-TR')} tarihinde oluşturulmuştur.</p>
         </footer>
@@ -213,6 +234,35 @@ export default function UretimRaporuPage() {
     setReportData(processedData);
 
   }, [productionEntries, workOrders, machines]);
+
+    const reportSummary = React.useMemo(() => {
+        if (!reportData || reportData.length === 0) {
+            return null;
+        }
+
+        const totals: Record<string, number> = {};
+        const metricKeys = new Set<string>();
+
+        reportData.forEach(row => {
+            Object.entries(row.metrics).forEach(([key, value]) => {
+                if (typeof value === 'number') {
+                    metricKeys.add(key);
+                    totals[key] = (totals[key] || 0) + value;
+                }
+            });
+        });
+        
+        // Return only keys that have a total greater than 0
+        const finalTotals: Record<string, number> = {};
+        for(const key of Array.from(metricKeys).sort()){
+            if(totals[key] > 0){
+                finalTotals[key] = totals[key];
+            }
+        }
+
+        return Object.keys(finalTotals).length > 0 ? finalTotals : null;
+
+    }, [reportData]);
 
   const handleGenerateReport = async () => {
     if (!date || !date.from) {
@@ -427,6 +477,27 @@ export default function UretimRaporuPage() {
                                 ))}
                             </TableBody>
                         </Table>
+                        {reportSummary && (
+                            <div className="mt-8">
+                                <h3 className="text-lg font-semibold mb-4 text-center">Genel Toplamlar</h3>
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>Metrik</TableHead>
+                                            <TableHead className="text-right">Toplam Değer</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {Object.entries(reportSummary).map(([key, value]) => (
+                                            <TableRow key={key}>
+                                                <TableCell className="font-medium">{key}</TableCell>
+                                                <TableCell className="text-right font-bold">{value.toLocaleString('tr-TR')}</TableCell>
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                </Table>
+                            </div>
+                        )}
                     </CardContent>
                 </Card>
             ) : (
@@ -437,7 +508,7 @@ export default function UretimRaporuPage() {
         )}
     </div>
     <PrintDialog open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen}>
-        <PrintableTable data={reportData} columns={reportColumns} reportTitle={lastGeneratedReportTitle} />
+        <PrintableTable data={reportData} columns={reportColumns} reportTitle={lastGeneratedReportTitle} summary={reportSummary} />
     </PrintDialog>
     </>
   );
