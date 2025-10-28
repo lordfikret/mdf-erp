@@ -50,7 +50,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 const MetricDefinitionsEditor = ({ definitions, setDefinitions }: { definitions: MetricDefinition[], setDefinitions: React.Dispatch<React.SetStateAction<MetricDefinition[]>> }) => {
     
     const handleAddDefinition = () => {
-        setDefinitions([...definitions, { name: '', type: 'number', role: 'info' }]);
+        setDefinitions([...definitions, { name: '', type: 'number', role: 'info', options: [] }]);
     };
 
     const handleRemoveDefinition = (index: number) => {
@@ -71,42 +71,58 @@ const MetricDefinitionsEditor = ({ definitions, setDefinitions }: { definitions:
                      <p className="text-sm text-center text-muted-foreground py-4">Henüz metrik tanımlanmadı.</p>
                 )}
                 {definitions.map((def, index) => (
-                    <div key={index} className="flex items-center gap-2 p-2 border rounded-md bg-background">
-                       <GripVertical className="h-5 w-5 text-muted-foreground cursor-grab" />
-                       <Input 
-                           value={def.name} 
-                           onChange={(e) => handleDefinitionChange(index, 'name', e.target.value)} 
-                           placeholder="Metrik Adı (örn: Üretilen Adet)"
-                           className="flex-grow"
-                        />
-                        <Select value={def.type} onValueChange={(v) => handleDefinitionChange(index, 'type', v as MetricDefinition['type'])}>
-                            <SelectTrigger className="w-[120px]">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="number">Sayı</SelectItem>
-                                <SelectItem value="text">Metin</SelectItem>
-                                <SelectItem value="textarea">Açıklama</SelectItem>
-                            </SelectContent>
-                        </Select>
-                        <Select value={def.role} onValueChange={(v) => handleDefinitionChange(index, 'role', v as MetricDefinition['role'])}>
-                            <SelectTrigger className="w-[180px]">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="primary">Birincil Üretim</SelectItem>
-                                <SelectItem value="secondary">İkincil Üretim</SelectItem>
-                                <SelectItem value="Toplam">Toplam (Paketleme)</SelectItem>
-                                <SelectItem value="scrap">Hurda</SelectItem>
-                                <SelectItem value="secondary_scrap">İkinci Seçim Hurda</SelectItem>
-                                <SelectItem value="salvage">Kurtarılan (2. Seçim)</SelectItem>
-                                <SelectItem value="tertiary_salvage">Kurtarılan (3. Seçim)</SelectItem>
-                                <SelectItem value="info">Bilgi</SelectItem>
-                            </SelectContent>
-                        </Select>
-                        <Button variant="ghost" size="icon" onClick={() => handleRemoveDefinition(index)}>
-                            <X className="h-4 w-4" />
-                        </Button>
+                    <div key={index} className="flex items-start gap-2 p-2 border rounded-md bg-background">
+                       <GripVertical className="h-5 w-5 text-muted-foreground cursor-grab mt-2" />
+                       <div className="flex-grow space-y-2">
+                            <div className="flex items-center gap-2">
+                                <Input 
+                                   value={def.name} 
+                                   onChange={(e) => handleDefinitionChange(index, 'name', e.target.value)} 
+                                   placeholder="Metrik Adı (örn: Üretilen Adet)"
+                                   className="flex-grow"
+                                />
+                                <Select value={def.type} onValueChange={(v) => handleDefinitionChange(index, 'type', v as MetricDefinition['type'])}>
+                                    <SelectTrigger className="w-[120px]">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="number">Sayı</SelectItem>
+                                        <SelectItem value="text">Metin</SelectItem>
+                                        <SelectItem value="textarea">Açıklama</SelectItem>
+                                        <SelectItem value="select">Seçenek</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                                <Select value={def.role} onValueChange={(v) => handleDefinitionChange(index, 'role', v as MetricDefinition['role'])}>
+                                    <SelectTrigger className="w-[180px]">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="primary">Birincil Üretim</SelectItem>
+                                        <SelectItem value="secondary">İkincil Üretim</SelectItem>
+                                        <SelectItem value="Toplam">Toplam (Paketleme)</SelectItem>
+                                        <SelectItem value="scrap">Hurda</SelectItem>
+                                        <SelectItem value="secondary_scrap">İkinci Seçim Hurda</SelectItem>
+                                        <SelectItem value="salvage">Kurtarılan (2. Seçim)</SelectItem>
+                                        <SelectItem value="tertiary_salvage">Kurtarılan (3. Seçim)</SelectItem>
+                                        <SelectItem value="info">Bilgi</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                                <Button variant="ghost" size="icon" onClick={() => handleRemoveDefinition(index)}>
+                                    <X className="h-4 w-4" />
+                                </Button>
+                            </div>
+                            {def.type === 'select' && (
+                                <div className="pl-2">
+                                    <Label className="text-xs text-muted-foreground">Seçenekler (virgülle ayırın)</Label>
+                                    <Input
+                                        value={(def.options || []).join(', ')}
+                                        onChange={(e) => handleDefinitionChange(index, 'options', e.target.value.split(',').map(s => s.trim()))}
+                                        placeholder="örn: 9mm, 5.56mm, 7.62mm"
+                                        className="mt-1 h-8"
+                                    />
+                                </div>
+                            )}
+                       </div>
                     </div>
                 ))}
             </div>

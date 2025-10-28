@@ -72,6 +72,24 @@ const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefin
     };
     const className = roleClasses[metric.role];
 
+    if (metric.type === 'select' && metric.options && metric.options.length > 0) {
+        return (
+            <div className="flex flex-wrap gap-2">
+                {metric.options.map(option => (
+                     <Button
+                        key={option}
+                        type="button"
+                        variant={value === option ? "default" : "outline"}
+                        onClick={() => onChange(option)}
+                        className="flex-grow"
+                    >
+                        {option}
+                    </Button>
+                ))}
+            </div>
+        )
+    }
+
     switch (metric.type) {
         case 'textarea':
             return <Textarea value={value} onChange={(e) => onChange(e.target.value)} placeholder={metric.name} className={cn(className)} />
@@ -639,6 +657,3 @@ export default function UretimGirisiPage() {
     </>
   )
 }
-
-    
-

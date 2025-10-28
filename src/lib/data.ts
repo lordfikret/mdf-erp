@@ -21,8 +21,9 @@ export type User = {
 
 export type MetricDefinition = {
   name: string;
-  type: 'number' | 'text' | 'textarea';
+  type: 'number' | 'text' | 'textarea' | 'select';
   role: 'primary' | 'secondary' | 'scrap' | 'secondary_scrap' | 'info' | 'Toplam' | 'salvage' | 'tertiary_salvage';
+  options?: string[]; // Used for 'select' type
 };
 
 export type Machine = {
