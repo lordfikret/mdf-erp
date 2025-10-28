@@ -24,6 +24,13 @@ export type MetricDefinition = {
   type: 'number' | 'text' | 'textarea' | 'select';
   role: 'primary' | 'secondary' | 'scrap' | 'secondary_scrap' | 'info' | 'Toplam' | 'salvage' | 'tertiary_salvage';
   options?: string[]; // Used for 'select' type
+  optionListId?: string; // New field to link to a selectableOptionList
+};
+
+export type SelectableOptionList = {
+    id: string; // e.g., 'calibers', 'markings'
+    name: string; // e.g., 'Kalibreler', 'Markalamalar'
+    options: string[]; // e.g., ['9mm', '5.56mm']
 };
 
 export type Machine = {
@@ -36,6 +43,7 @@ export type Machine = {
   sortOrder: number;
   imageUrl?: string;
   responsibleUserIds?: string[];
+  factory: 'Fişek' | 'Kapsül';
 };
 
 export type Department = {
@@ -44,6 +52,7 @@ export type Department = {
     hat: string;
     sortOrder: number;
     responsibleUserId?: string;
+    factory: 'Fişek' | 'Kapsül';
 };
 
 export type Hat = {
@@ -52,6 +61,7 @@ export type Hat = {
     category: string;
     sortOrder: number;
     responsibleUserId?: string;
+    factory: 'Fişek' | 'Kapsül';
 };
 
 export type Category = {
@@ -59,6 +69,7 @@ export type Category = {
     name: string;
     sortOrder: number;
     responsibleUserId?: string;
+    factory: 'Fişek' | 'Kapsül';
 };
 
 export type Malfunction = {
@@ -70,6 +81,7 @@ export type Malfunction = {
     status: "Açık" | "Kapalı";
     openDate: string;
     closeDate: string | null;
+    factory: 'Fişek' | 'Kapsül';
 };
 
 export type Downtime = {
@@ -80,6 +92,7 @@ export type Downtime = {
     status: "Açık" | "Kapalı";
     openDate: string;
     closeDate: string | null;
+    factory: 'Fişek' | 'Kapsül';
 };
 
 export type WorkOrder = { 
@@ -132,6 +145,7 @@ export type ProductionEntry = {
     hat: string;
     category: string;
     workOrderId?: string;
+    factory: 'Fişek' | 'Kapsül';
 };
 
 export type Announcement = {
@@ -181,6 +195,7 @@ export type CupShipment = {
     | 'Kapsül Fabrikası Onayı Bekliyor' // KF onayı bekliyor
     | 'Şartlı Kabul Bekliyor (KK)' // KK reddetti, yönetici onayı bekliyor
     | 'Şartlı Kabul Bekliyor (KF)' // KF reddetti, yönetici onayı bekliyor
+    | 'Beklemede' // KK tarafından beklemeye alındı
     | 'Onaylandı' // Son durum: Başarılı
     | 'Reddedildi'; // Son durum: Başarısız (Yönetici reddi)
 
@@ -315,6 +330,6 @@ export type Task = {
   creatorId: string;
   creatorName: string;
   createdAt: string; // ISO string
-  completedAt?: string; // ISO string, set when status becomes 'Done'
+  completedAt?: string; // ISO string
   comments: TaskComment[];
 };
