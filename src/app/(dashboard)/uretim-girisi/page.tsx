@@ -48,7 +48,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { MoreHorizontal, Loader2, Trash2 } from "lucide-react"
+import { MoreHorizontal, Loader2, Trash2, Sun, Moon, Sunset } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -478,9 +478,18 @@ export default function UretimGirisiPage() {
                       <div className="space-y-2">
                           <Label>Vardiya Hızlı Seçim</Label>
                           <div className="flex gap-2">
-                              <Button type="button" variant={metricValues['Vardiya'] === 'X' ? "default" : "outline"} size="sm" onClick={() => setVardiya('X')}>X Gündüz</Button>
-                              <Button type="button" variant={metricValues['Vardiya'] === 'Y' ? "default" : "outline"} size="sm" onClick={() => setVardiya('Y')}>Y Akşam</Button>
-                              <Button type="button" variant={metricValues['Vardiya'] === 'Z' ? "default" : "outline"} size="sm" onClick={() => setVardiya('Z')}>Z Gece</Button>
+                              <Button type="button" variant={metricValues['Vardiya'] === 'X' ? "default" : "outline"} size="sm" onClick={() => setVardiya('X')}>
+                                <Sun className="mr-2 h-4 w-4" />
+                                X Gündüz
+                              </Button>
+                              <Button type="button" variant={metricValues['Vardiya'] === 'Y' ? "default" : "outline"} size="sm" onClick={() => setVardiya('Y')}>
+                                <Sunset className="mr-2 h-4 w-4" />
+                                Y Akşam
+                              </Button>
+                              <Button type="button" variant={metricValues['Vardiya'] === 'Z' ? "default" : "outline"} size="sm" onClick={() => setVardiya('Z')}>
+                                <Moon className="mr-2 h-4 w-4" />
+                                Z Gece
+                              </Button>
                           </div>
                       </div>
 
