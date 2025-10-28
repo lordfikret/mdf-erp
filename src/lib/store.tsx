@@ -227,7 +227,7 @@ type StoreActions = {
   updateShipment: (shipmentId: string, updates: Partial<Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp'>>) => Promise<void>;
   deleteShipment: (shipmentId: string) => Promise<void>;
   addCupShipment: (newShipmentData: Partial<Omit<CupShipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp'>>) => Promise<void>;
-  reviewCupShipment: (shipmentId: string, decision: 'Onaylandı' | 'Reddet', notes: string) => Promise<void>;
+  reviewCupShipment: (shipmentId: string, decision: 'Onaylandı' | 'Reddet' | 'Beklemede', notes: string) => Promise<void>;
   updateCupShipment: (shipmentId: string, updates: Partial<CupShipment>) => Promise<void>;
   deleteCupShipment: (shipmentId: string) => Promise<void>;
   revertCupShipmentStatus: (shipmentId: string) => Promise<void>;
@@ -444,7 +444,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const calculatePendingCupShipments = React.useCallback((shipmentsToCount: CupShipment[]) => {
-      const qcStatuses: CupShipment['status'][] = ['Onay Bekliyor', 'Şartlı Kabul Bekliyor (KK)'];
+      const qcStatuses: CupShipment['status'][] = ['Onay Bekliyor', 'Şartlı Kabul Bekliyor (KK)','Beklemede'];
       const kfStatuses: CupShipment['status'][] = ['Kapsül Fabrikası Onayı Bekliyor', 'Şartlı Kabul Bekliyor (KF)'];
       
       const qcCount = shipmentsToCount.filter(s => qcStatuses.includes(s.status)).length;
@@ -2090,7 +2090,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, [state.currentUser, hasPermission]);
 
-  const reviewCupShipment = React.useCallback(async (shipmentId: string, decision: 'Onaylandı' | 'Reddet', notes: string) => {
+  const reviewCupShipment = React.useCallback(async (shipmentId: string, decision: 'Onaylandı' | 'Reddet' | 'Beklemede', notes: string) => {
     const currentUser = state.currentUser;
     if (!currentUser) return;
     const shipment = state.cupShipments.find(s => s.id === shipmentId);
@@ -2105,15 +2105,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     switch (shipment.status) {
         case 'Onay Bekliyor':
+        case 'Beklemede':
             if (!canReviewQc) return;
-            updates = {
+             updates = {
                 qcNotes: notes,
                 qcTechnicianName: currentUser.name,
                 qcTechnicianEmail: currentUser.email,
                 qcTimestamp: timestamp,
-                isQcApproved: decision === 'Onaylandı',
-                status: decision === 'Onaylandı' ? 'Kapsül Fabrikası Onayı Bekliyor' : 'Şartlı Kabul Bekliyor (KK)',
-            };
+             };
+             if (decision === 'Onaylandı') {
+                 updates.isQcApproved = true;
+                 updates.status = 'Kapsül Fabrikası Onayı Bekliyor';
+             } else if (decision === 'Reddet') {
+                 updates.isQcApproved = false;
+                 updates.status = 'Şartlı Kabul Bekliyor (KK)';
+             } else if (decision === 'Beklemede') {
+                 updates.status = 'Beklemede';
+                 updates.isQcApproved = null; // Reset approval state
+             }
             break;
 
         case 'Şartlı Kabul Bekliyor (KK)':
@@ -2858,6 +2867,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
 
 
 

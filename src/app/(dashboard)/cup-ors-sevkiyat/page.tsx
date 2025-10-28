@@ -29,7 +29,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, Printer, Trash2, Loader2, Calendar as CalendarIcon, PackageCheck, Factory, AlertTriangle, Download, UserCheck, Edit, CheckCircle, XCircle, Undo2 } from "lucide-react"
+import { MoreHorizontal, Printer, Trash2, Loader2, Calendar as CalendarIcon, PackageCheck, Factory, AlertTriangle, Download, UserCheck, Edit, CheckCircle, XCircle, Undo2, PauseCircle } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -137,6 +137,7 @@ const productOptions = [
 
 const statusOptions = [
     'Onay Bekliyor',
+    'Beklemede',
     'Kapsül Fabrikası Onayı Bekliyor',
     'Şartlı Kabul Bekliyor (KK)',
     'Şartlı Kabul Bekliyor (KF)',
@@ -436,7 +437,7 @@ export default function SevkiyatPage() {
     const [isReviewDialogOpen, setReviewDialogOpen] = React.useState(false)
     const [selectedShipment, setSelectedShipment] = React.useState<CupShipment | null>(null)
     const [qcNotes, setQcNotes] = React.useState("")
-    const [reviewDecision, setReviewDecision] = React.useState<'Onaylandı' | 'Reddet' | null>(null)
+    const [reviewDecision, setReviewDecision] = React.useState<'Onaylandı' | 'Reddet' | 'Beklemede' | null>(null)
 
     // Edit Dialog state
     const [isEditDialogOpen, setEditDialogOpen] = React.useState(false);
@@ -547,7 +548,7 @@ export default function SevkiyatPage() {
         toast({ title: "Başarılı", description: "Sevkiyat kaydı oluşturuldu ve onaya gönderildi." })
     }
 
-    const handleOpenReviewDialog = (shipment: CupShipment, decision: 'Onaylandı' | 'Reddet') => {
+    const handleOpenReviewDialog = (shipment: CupShipment, decision: 'Onaylandı' | 'Reddet' | 'Beklemede') => {
         setSelectedShipment(shipment)
         setReviewDecision(decision)
         setQcNotes(""); // Always start with empty notes for a new review
@@ -632,7 +633,9 @@ export default function SevkiyatPage() {
         
         switch(selectedShipment.status) {
             case 'Onay Bekliyor':
-                return `KK Değerlendirmesi`;
+                 return `KK Değerlendirmesi`;
+            case 'Beklemede':
+                 return `KK Değerlendirmesi (Beklemeden Çıkar)`;
             case 'Kapsül Fabrikası Onayı Bekliyor':
                  return `Kapsül Fabrikası Değerlendirmesi`;
             case 'Şartlı Kabul Bekliyor (KK)':
@@ -657,6 +660,8 @@ export default function SevkiyatPage() {
         switch (selectedShipment.status) {
             case 'Onay Bekliyor':
                 return <>Kalite kontrol değerlendirmenizi ve notlarınızı girin. {baseDescription}</>;
+            case 'Beklemede':
+                return <>Beklemeye alınan bu ürün için nihai kararınızı girin. {baseDescription}</>;
             case 'Kapsül Fabrikası Onayı Bekliyor':
                 return <>Kapsül fabrikası olarak onayınızı veya reddinizi belirtin. {baseDescription}</>;
             case 'Şartlı Kabul Bekliyor (KK)':
@@ -887,7 +892,7 @@ export default function SevkiyatPage() {
                             </TableHeader>
                             <TableBody>
                                 {paginatedShipments.map((shipment) => {
-                                    const showQcActions = canReviewQc && shipment.status === 'Onay Bekliyor';
+                                    const showQcActions = canReviewQc && (shipment.status === 'Onay Bekliyor' || shipment.status === 'Beklemede');
                                     const showKkManagerActions = canReviewConditional && shipment.status === 'Şartlı Kabul Bekliyor (KK)';
                                     const showKfActions = canReviewKf && shipment.status === 'Kapsül Fabrikası Onayı Bekliyor';
                                     const showKfManagerActions = canReviewConditional && shipment.status === 'Şartlı Kabul Bekliyor (KF)';
@@ -921,6 +926,7 @@ export default function SevkiyatPage() {
                                                 "bg-green-600 hover:bg-green-700 text-white": shipment.status.startsWith("Onaylandı"),
                                                 "bg-yellow-500 hover:bg-yellow-600 text-white": shipment.status.includes("Onay Bekliyor"),
                                                 "bg-blue-500 hover:bg-blue-600 text-white": shipment.status.includes("Şartlı Kabul"),
+                                                "bg-orange-500 hover:bg-orange-600 text-white": shipment.status === 'Beklemede',
                                                 "bg-red-700 hover:bg-red-800": shipment.status.startsWith("Reddedildi"),
                                             })}>
                                                 {shipment.status}
@@ -1020,6 +1026,11 @@ export default function SevkiyatPage() {
                                                             <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenReviewDialog(shipment, 'Reddet')}} className="text-destructive">
                                                                 <XCircle className="mr-2 h-4 w-4" /> Reddet
                                                             </DropdownMenuItem>
+                                                            {showQcActions && shipment.status !== 'Beklemede' && (
+                                                                <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenReviewDialog(shipment, 'Beklemede')}} className="text-amber-600">
+                                                                    <PauseCircle className="mr-2 h-4 w-4" /> Beklemeye Al
+                                                                </DropdownMenuItem>
+                                                            )}
                                                           </>
                                                         )}
                                                         {canEdit && (
@@ -1106,7 +1117,7 @@ export default function SevkiyatPage() {
                     </DialogHeader>
                     <div className="py-4">
                         <Label htmlFor="qcNotes">
-                            Açıklamalar {reviewDecision === 'Reddet' && <span className="text-red-500">* (Zorunlu)</span>}
+                            Açıklamalar {(reviewDecision === 'Reddet' || reviewDecision === 'Beklemede') && <span className="text-red-500">* (Zorunlu)</span>}
                         </Label>
                         <Textarea
                             id="qcNotes"
@@ -1263,6 +1274,7 @@ function EditShipmentDialog({
     
     
     
+
 
 
 
