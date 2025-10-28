@@ -39,6 +39,7 @@ type DetailedReportRow = {
 
 export default function GunlukRaporPage() {
   const {
+    productionEntries,
     machines,
     workOrders,
     departments,
@@ -49,6 +50,7 @@ export default function GunlukRaporPage() {
     fetchDepartments,
     fetchHats,
     fetchCategories,
+    fetchAndSetProductionEntries,
     dataLoaded
   } = useStore();
   const { toast } = useToast();
@@ -84,7 +86,29 @@ export default function GunlukRaporPage() {
     setSelectedMachine("all");
   }, [selectedDepartment]);
 
-  const { fetchAndSetProductionEntries } = useStore();
+  React.useEffect(() => {
+    if (isLoading) return; // Don't process if a fetch is in progress
+
+    const workOrderMap = new Map(workOrders.map(wo => [wo.id, wo]));
+    const machinesByName = new Map(machines.map(m => [m.name, m]));
+    
+    const processedData: DetailedReportRow[] = productionEntries.map(entry => {
+        const machine = machinesByName.get(entry.machine);
+        const workOrder = entry.workOrderId ? workOrderMap.get(entry.workOrderId) : undefined;
+        const grossProduction = machine?.metricDefinitions
+            .filter(def => ['primary', 'secondary', 'Toplam'].includes(def.role))
+            .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
+
+        return {
+            id: entry.id, machine: entry.machine, department: entry.department, operator: entry.operator,
+            timestamp: entry.timestamp, workOrderId: entry.workOrderId, workOrderCustomId: workOrder?.id_custom,
+            metrics: entry.metrics, netProduction: grossProduction || 0,
+        };
+    });
+
+    setReportData(processedData);
+
+  }, [productionEntries, isLoading, workOrders, machines]);
 
   const handleGenerateReport = async (period: 'today' | 'yesterday' | 'week') => {
     setIsLoading(true);
@@ -119,34 +143,8 @@ export default function GunlukRaporPage() {
       selectedWorkOrder: "all",
     };
     
-    // This is a temporary solution. Ideally, store would expose a function
-    // to fetch and return data instead of just setting it.
-    // We'll fetch, then read from the store after a short delay.
     await fetchAndSetProductionEntries(filters);
-    
-    // Hacky way to wait for store to update
-    setTimeout(() => {
-        const { productionEntries } = useStore.getState();
-        const workOrderMap = new Map(workOrders.map(wo => [wo.id, wo]));
-        const machinesByName = new Map(machines.map(m => [m.name, m]));
-        
-        const processedData: DetailedReportRow[] = productionEntries.map(entry => {
-            const machine = machinesByName.get(entry.machine);
-            const workOrder = entry.workOrderId ? workOrderMap.get(entry.workOrderId) : undefined;
-            const grossProduction = machine?.metricDefinitions
-                .filter(def => ['primary', 'secondary', 'Toplam'].includes(def.role))
-                .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
-
-            return {
-                id: entry.id, machine: entry.machine, department: entry.department, operator: entry.operator,
-                timestamp: entry.timestamp, workOrderId: entry.workOrderId, workOrderCustomId: workOrder?.id_custom,
-                metrics: entry.metrics, netProduction: grossProduction || 0,
-            };
-        });
-
-        setReportData(processedData);
-        setIsLoading(false);
-    }, 1500); // 1.5 seconds delay
+    setIsLoading(false);
   }
 
   const handleExportExcel = () => {
@@ -195,7 +193,7 @@ export default function GunlukRaporPage() {
   const machinesForSelectedDepartment = React.useMemo(() => {
     if (selectedDepartment === "all") {
         const departmentNames = new Set(departmentsForSelectedHat.map(d => d.name));
-        return machines.filter(m => departmentNames.has(m.name));
+        return machines.filter(m => departmentNames.has(m.department));
     }
     return machines.filter(m => m.department === selectedDepartment);
   }, [machines, selectedDepartment, departmentsForSelectedHat]);
