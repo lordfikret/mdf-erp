@@ -22,7 +22,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Loader2, Search, Download, FileType, Printer, Calendar as CalendarIcon } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
-import { format } from "date-fns"
+import { format, startOfWeek, subDays } from "date-fns"
 import { tr } from "date-fns/locale"
 import * as XLSX from "xlsx"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -241,6 +241,18 @@ export default function GunlukRaporPage() {
     setIsLoading(false);
   }
 
+  const setQuickDateRange = (range: 'today' | 'yesterday' | 'this_week') => {
+    const today = new Date();
+    if (range === 'today') {
+        setDate({ from: today, to: today });
+    } else if (range === 'yesterday') {
+        const yesterday = subDays(today, 1);
+        setDate({ from: yesterday, to: yesterday });
+    } else if (range === 'this_week') {
+        setDate({ from: startOfWeek(today, { weekStartsOn: 1 }), to: today });
+    }
+  };
+
   const handleExportExcel = () => {
     if (reportData.length === 0) {
       toast({ title: "Veri Yok", description: "Dışa aktarılacak veri bulunamadı." });
@@ -366,6 +378,11 @@ export default function GunlukRaporPage() {
                         {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <Search className="mr-2 h-4 w-4" />}
                         Raporu Oluştur
                     </Button>
+                    <div className="flex gap-2 border-l ml-2 pl-4">
+                        <Button variant="outline" onClick={() => setQuickDateRange('today')}>Bugün</Button>
+                        <Button variant="outline" onClick={() => setQuickDateRange('yesterday')}>Dün</Button>
+                        <Button variant="outline" onClick={() => setQuickDateRange('this_week')}>Bu Hafta</Button>
+                    </div>
                     <Button onClick={handleExportExcel} variant="outline" disabled={isLoading || reportData.length === 0}><Download className="mr-2 h-4 w-4" /> Excel</Button>
                     <Button variant="outline" onClick={() => setIsPrintDialogOpen(true)} disabled={isLoading || reportData.length === 0}><FileType className="mr-2 h-4 w-4" /> PDF</Button>
                  </div>
