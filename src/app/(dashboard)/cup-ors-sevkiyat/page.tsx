@@ -441,7 +441,11 @@ const TablePrintDialog = ({
 
 
 export default function SevkiyatPage() {
-    const { cupShipments, addCupShipment, reviewCupShipment, revertCupShipmentStatus, deleteCupShipment, updateCupShipment, hasPermission, dataLoaded, fetchCupShipments, pendingQcApprovalCount, pendingKfApprovalCount } = useStore()
+    const { 
+        cupShipments, addCupShipment, reviewCupShipment, revertCupShipmentStatus, 
+        deleteCupShipment, updateCupShipment, hasPermission, dataLoaded, fetchCupShipments, 
+        pendingQcApprovalCount, pendingKfApprovalCount, pendingKkConditionalApprovalCount, pendingKfConditionalApprovalCount
+    } = useStore()
     const { toast } = useToast()
     
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
@@ -739,7 +743,7 @@ export default function SevkiyatPage() {
                         </p>
                     </div>
                 </div>
-                 <div className="grid gap-4 md:grid-cols-2">
+                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                     <Card>
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">Kalite Kontrol Onayı Bekleyenler</CardTitle>
@@ -747,7 +751,17 @@ export default function SevkiyatPage() {
                         </CardHeader>
                         <CardContent>
                         <div className="text-2xl font-bold">{pendingQcApprovalCount}</div>
-                        <p className="text-xs text-muted-foreground">Kalite kontrol onayı bekleyen sevkiyat sayısı</p>
+                        <p className="text-xs text-muted-foreground">Kalite kontrol onayı veya bekletilen sevkiyat sayısı</p>
+                        </CardContent>
+                    </Card>
+                     <Card>
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                        <CardTitle className="text-sm font-medium">KK Şartlı Kabul Bekleyenler</CardTitle>
+                        <AlertTriangle className="h-4 w-4 text-amber-500" />
+                        </CardHeader>
+                        <CardContent>
+                        <div className="text-2xl font-bold">{pendingKkConditionalApprovalCount}</div>
+                        <p className="text-xs text-muted-foreground">KK reddi sonrası yönetici onayı bekleyenler</p>
                         </CardContent>
                     </Card>
                     <Card>
@@ -758,6 +772,16 @@ export default function SevkiyatPage() {
                         <CardContent>
                         <div className="text-2xl font-bold">{pendingKfApprovalCount}</div>
                         <p className="text-xs text-muted-foreground">Kapsül fabrikası onayı bekleyen sevkiyat sayısı</p>
+                        </CardContent>
+                    </Card>
+                    <Card>
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                        <CardTitle className="text-sm font-medium">KF Şartlı Kabul Bekleyenler</CardTitle>
+                        <AlertTriangle className="h-4 w-4 text-red-500" />
+                        </CardHeader>
+                        <CardContent>
+                        <div className="text-2xl font-bold">{pendingKfConditionalApprovalCount}</div>
+                        <p className="text-xs text-muted-foreground">KF reddi sonrası yönetici onayı bekleyenler</p>
                         </CardContent>
                     </Card>
                 </div>
@@ -1306,6 +1330,7 @@ function EditShipmentDialog({
     
     
     
+
 
 
 

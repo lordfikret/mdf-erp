@@ -118,6 +118,8 @@ type StoreState = {
   unreadAnnouncementsCount: number;
   pendingQcApprovalCount: number;
   pendingKfApprovalCount: number;
+  pendingKkConditionalApprovalCount: number;
+  pendingKfConditionalApprovalCount: number;
   dataLoaded: {
     machines: boolean;
     malfunctions: boolean;
@@ -412,6 +414,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     unreadAnnouncementsCount: 0,
     pendingQcApprovalCount: 0,
     pendingKfApprovalCount: 0,
+    pendingKkConditionalApprovalCount: 0,
+    pendingKfConditionalApprovalCount: 0,
     dataLoaded: {
         machines: false,
         malfunctions: false,
@@ -445,13 +449,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const calculatePendingCupShipments = React.useCallback((shipmentsToCount: CupShipment[]) => {
-      const qcStatuses: CupShipment['status'][] = ['Onay Bekliyor', 'Şartlı Kabul Bekliyor (KK)','Beklemede'];
-      const kfStatuses: CupShipment['status'][] = ['Kapsül Fabrikası Onayı Bekliyor', 'Şartlı Kabul Bekliyor (KF)'];
+      const qcCount = shipmentsToCount.filter(s => s.status === 'Onay Bekliyor' || s.status === 'Beklemede').length;
+      const kkConditionalCount = shipmentsToCount.filter(s => s.status === 'Şartlı Kabul Bekliyor (KK)').length;
+      const kfCount = shipmentsToCount.filter(s => s.status === 'Kapsül Fabrikası Onayı Bekliyor').length;
+      const kfConditionalCount = shipmentsToCount.filter(s => s.status === 'Şartlı Kabul Bekliyor (KF)').length;
       
-      const qcCount = shipmentsToCount.filter(s => qcStatuses.includes(s.status)).length;
-      const kfCount = shipmentsToCount.filter(s => kfStatuses.includes(s.status)).length;
-      
-      return { qcCount, kfCount };
+      return { qcCount, kkConditionalCount, kfCount, kfConditionalCount };
   }, []);
 
   React.useEffect(() => {
@@ -530,6 +533,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             unreadAnnouncementsCount: 0,
             pendingQcApprovalCount: 0,
             pendingKfApprovalCount: 0,
+            pendingKkConditionalApprovalCount: 0,
+            pendingKfConditionalApprovalCount: 0,
             dataLoaded: {
               machines: false,
               malfunctions: false,
@@ -762,12 +767,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
       const loadedShipments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CupShipment));
-      const { qcCount, kfCount } = calculatePendingCupShipments(loadedShipments);
+      const { qcCount, kkConditionalCount, kfCount, kfConditionalCount } = calculatePendingCupShipments(loadedShipments);
       setState(prev => ({
           ...prev,
           cupShipments: loadedShipments,
           pendingQcApprovalCount: qcCount,
+          pendingKkConditionalApprovalCount: kkConditionalCount,
           pendingKfApprovalCount: kfCount,
+          pendingKfConditionalApprovalCount: kfConditionalCount,
           dataLoaded: { ...prev.dataLoaded, cupShipments: true },
       }));
     },
@@ -2875,6 +2882,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
 
 
 
