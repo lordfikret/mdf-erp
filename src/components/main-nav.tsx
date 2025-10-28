@@ -147,7 +147,7 @@ const mainFactoryLinks: NavLink[] = [
     icon: FileSpreadsheet,
     permission: 'view_detailed_reports',
     subItems: [
-      { name: "Günlük Rapor", href: "/detailed-reports/gunluk-rapor", icon: Dot },
+      { name: "Üretim Raporu", href: "/detailed-reports/gunluk-rapor", icon: Dot },
     ]
   },
   {
@@ -284,3 +284,5 @@ export function MainNav({ className }: { className?: string }) {
     </SidebarMenu>
   );
 }
+
+    

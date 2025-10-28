@@ -50,7 +50,7 @@ const PrintableTable = ({ data, columns, reportTitle }: { data: DetailedReportRo
          <header className="flex justify-between items-center mb-4 border-b-2 border-black pb-2">
             <img src="https://images.crunchbase.com/image/upload/c_pad,h_256,w_256,f_auto,q_auto:eco,dpr_1/54a422821e1b446994fa413bb11a79ac" alt="Medefence Logo" className="h-20"/>
             <div className="text-center">
-                <h1 className="text-2xl font-bold">GÜNLÜK ÜRETİM RAPORU</h1>
+                <h1 className="text-2xl font-bold">ÜRETİM RAPORU</h1>
                 <p className="text-sm text-gray-600">{reportTitle}</p>
             </div>
             <div className="w-20"></div>
@@ -139,7 +139,7 @@ const PrintDialog = ({ open, onOpenChange, children }: { open: boolean, onOpenCh
 };
 
 
-export default function GunlukRaporPage() {
+export default function UretimRaporuPage() {
   const {
     productionEntries,
     machines,
@@ -273,14 +273,14 @@ export default function GunlukRaporPage() {
 
     const worksheet = XLSX.utils.json_to_sheet(dataToExport);
     const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Gunluk Rapor");
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Uretim Raporu");
     
     const colWidths = Object.keys(dataToExport[0]).map(key => ({
         wch: Math.max(key.length, ...dataToExport.map(row => String(row[key] || '').length)) + 2
     }));
     worksheet["!cols"] = colWidths;
 
-    XLSX.writeFile(workbook, `GunlukRapor_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
+    XLSX.writeFile(workbook, `UretimRaporu_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
   };
 
   const hatsForSelectedCategory = React.useMemo(() => {
@@ -318,7 +318,7 @@ export default function GunlukRaporPage() {
     <>
     <div className="flex flex-col gap-8">
         <div>
-            <h1 className="text-3xl font-bold">Günlük Rapor</h1>
+            <h1 className="text-3xl font-bold">Üretim Raporu</h1>
             <p className="text-muted-foreground">
             Filtreleme seçeneklerini kullanarak hızlı üretim raporları oluşturun.
             </p>
@@ -443,3 +443,5 @@ export default function GunlukRaporPage() {
   );
 }
 
+
+    
