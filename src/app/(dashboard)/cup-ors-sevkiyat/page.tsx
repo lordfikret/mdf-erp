@@ -84,7 +84,7 @@ const isSameDay = (dateString: string | null, otherDate: Date) => {
 };
 
 type PrintType = 'operator' | 'qc' | 'kf' | 'kk_conditional' | 'kf_conditional';
-type ApprovalType = 'qc' | 'kf' | 'kk_conditional' | 'kf_conditional';
+type ApprovalType = 'qc' | 'kf' | 'kk_conditional' | 'kf_conditional' | 'pending';
 
 
 const CheckIcon = () => (
@@ -100,21 +100,43 @@ const CrossIcon = () => (
     </svg>
 );
 
-const ApprovalBox = ({ title, approverName, timestamp, notes, status }: { title: string, approverName: string | null, timestamp: string | null, notes: string | null, status: 'approved' | 'rejected' | 'conditionally_accepted' | 'conditionally_rejected' }) => {
-    const isPositive = status === 'approved' || status === 'conditionally_accepted';
-    const colorClass = isPositive ? "border-green-600 text-green-700" : "border-red-600 text-red-700";
-    const bgColor = isPositive ? "bg-green-50" : "bg-red-50";
+const PendingIcon = () => (
+    <svg className="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="10" />
+      <line x1="12" y1="8" x2="12" y2="12" />
+      <line x1="12" y1="16" x2="12.01" y2="16" />
+    </svg>
+);
 
-    let statusText = 'ONAYLANDI';
-    if (status === 'rejected') statusText = 'REDDEDİLDİ';
-    if (status === 'conditionally_accepted') statusText = 'ŞARTLI KABUL EDİLDİ';
-    if (status === 'conditionally_rejected') statusText = 'REDDEDİLDİ';
+const ApprovalBox = ({ title, approverName, timestamp, notes, status }: { title: string, approverName: string | null, timestamp: string | null, notes: string | null, status: 'approved' | 'rejected' | 'conditionally_accepted' | 'conditionally_rejected' | 'pending' }) => {
+    const isPositive = status === 'approved' || status === 'conditionally_accepted';
+    const isPending = status === 'pending';
+    
+    let colorClass, bgColor, icon, statusText;
+
+    if (isPending) {
+        colorClass = "border-orange-600 text-orange-700";
+        bgColor = "bg-orange-50";
+        icon = <PendingIcon />;
+        statusText = "BEKLEMEDE";
+    } else if (isPositive) {
+        colorClass = "border-green-600 text-green-700";
+        bgColor = "bg-green-50";
+        icon = <CheckIcon />;
+        statusText = status === 'approved' ? 'ONAYLANDI' : 'ŞARTLI KABUL EDİLDİ';
+    } else { // Rejected
+        colorClass = "border-red-600 text-red-700";
+        bgColor = "bg-red-50";
+        icon = <CrossIcon />;
+        statusText = 'REDDEDİLDİ';
+    }
+
 
     return (
         <div className={`p-2 border rounded-md text-xs space-y-1 ${bgColor}`}>
             <div className="flex justify-between items-center font-bold text-sm">
                 <div className="flex items-center gap-2">
-                    {isPositive ? <CheckIcon /> : <CrossIcon />}
+                    {icon}
                     <span className={colorClass}>{title}</span>
                 </div>
                 <span className={colorClass}>{statusText}</span>
@@ -184,18 +206,28 @@ const OperatorLabel = ({ shipment }: { shipment: CupShipment }) => {
 };
 
 const ApprovalLabel = ({ shipment, type }: { shipment: CupShipment; type: ApprovalType }) => {
-    let approvalData = null;
+    let approvalData: any = null;
 
     switch (type) {
         case 'qc':
             if (!shipment.qcTechnicianName) return null;
-            approvalData = {
-                title: "Kalite Kontrol",
-                approverName: shipment.qcTechnicianName,
-                timestamp: shipment.qcTimestamp,
-                notes: shipment.qcNotes,
-                status: shipment.isQcApproved ? 'approved' : 'rejected'
-            };
+            if (shipment.status === 'Beklemede') {
+                approvalData = {
+                    title: "Kalite Kontrol",
+                    approverName: shipment.qcTechnicianName,
+                    timestamp: shipment.qcTimestamp,
+                    notes: shipment.qcNotes,
+                    status: 'pending'
+                };
+            } else {
+                 approvalData = {
+                    title: "Kalite Kontrol",
+                    approverName: shipment.qcTechnicianName,
+                    timestamp: shipment.qcTimestamp,
+                    notes: shipment.qcNotes,
+                    status: shipment.isQcApproved ? 'approved' : 'rejected'
+                };
+            }
             break;
         case 'kk_conditional':
             if (!shipment.kkConditionalApproverName) return null;
@@ -1274,6 +1306,7 @@ function EditShipmentDialog({
     
     
     
+
 
 
 

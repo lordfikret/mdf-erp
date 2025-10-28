@@ -2186,6 +2186,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     let updates: Partial<CupShipment> = {};
 
     switch(shipment.status) {
+        case 'Beklemede':
         case 'Kapsül Fabrikası Onayı Bekliyor':
             // Revert to QC pending
             updates = {
@@ -2867,6 +2868,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
 
 
 
