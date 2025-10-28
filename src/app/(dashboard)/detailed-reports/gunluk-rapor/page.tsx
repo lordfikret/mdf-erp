@@ -45,7 +45,7 @@ type DetailedReportRow = {
   netProduction: number;
 };
 
-const PrintableTable = ({ data, columns, reportTitle, summary }: { data: DetailedReportRow[], columns: { key: string, label: string }[], reportTitle: string, summary: Record<string, number> | null }) => (
+const PrintableTable = ({ data, columns, reportTitle, summaryByMachine }: { data: DetailedReportRow[], columns: { key: string, label: string }[], reportTitle: string, summaryByMachine: Record<string, Record<string, number>> | null }) => (
     <div className="printable-form-container bg-white text-black p-4 font-sans">
          <header className="flex justify-between items-center mb-4 border-b-2 border-black pb-2">
             <img src="https://images.crunchbase.com/image/upload/c_pad,h_256,w_256,f_auto,q_auto:eco,dpr_1/54a422821e1b446994fa413bb11a79ac" alt="Medefence Logo" className="h-20"/>
@@ -79,25 +79,32 @@ const PrintableTable = ({ data, columns, reportTitle, summary }: { data: Detaile
                 ))}
             </TableBody>
         </Table>
-         {summary && (
+         {summaryByMachine && (
             <div className="mt-6">
-                <h2 className="text-xl font-bold mb-2 text-center">Genel Toplamlar</h2>
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>Metrik</TableHead>
-                            <TableHead className="text-right">Toplam Değer</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {Object.entries(summary).map(([key, value]) => (
-                            <TableRow key={key}>
-                                <TableCell className="font-medium">{key}</TableCell>
-                                <TableCell className="text-right font-bold">{value.toLocaleString('tr-TR')}</TableCell>
-                            </TableRow>
-                        ))}
-                    </TableBody>
-                </Table>
+                <h2 className="text-xl font-bold mb-2 text-center">Makine Bazında Toplamlar</h2>
+                <div className="space-y-4">
+                {Object.entries(summaryByMachine).map(([machineName, totals]) => (
+                    <div key={machineName}>
+                        <h3 className="font-semibold">{machineName}</h3>
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>Metrik</TableHead>
+                                    <TableHead className="text-right">Toplam Değer</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {Object.entries(totals).map(([key, value]) => (
+                                    <TableRow key={key}>
+                                        <TableCell className="font-medium">{key}</TableCell>
+                                        <TableCell className="text-right font-bold">{value.toLocaleString('tr-TR')}</TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    </div>
+                ))}
+                </div>
             </div>
         )}
          <footer className="mt-8 text-center text-xs text-gray-500">
@@ -199,21 +206,6 @@ export default function UretimRaporuPage() {
   }, [fetchMachines, fetchWorkOrders, fetchDepartments, fetchHats, fetchCategories]);
 
   React.useEffect(() => {
-    setSelectedHat("all");
-    setSelectedDepartment("all");
-    setSelectedMachine("all");
-  }, [selectedCategory]);
-
-  React.useEffect(() => {
-    setSelectedDepartment("all");
-    setSelectedMachine("all");
-  }, [selectedHat]);
-  
-  React.useEffect(() => {
-    setSelectedMachine("all");
-  }, [selectedDepartment]);
-
-  React.useEffect(() => {
     const workOrderMap = new Map(workOrders.map(wo => [wo.id, wo]));
     const machinesByName = new Map(machines.map(m => [m.name, m]));
     
@@ -235,32 +227,41 @@ export default function UretimRaporuPage() {
 
   }, [productionEntries, workOrders, machines]);
 
-    const reportSummary = React.useMemo(() => {
+    const reportSummaryByMachine = React.useMemo(() => {
         if (!reportData || reportData.length === 0) {
             return null;
         }
 
-        const totals: Record<string, number> = {};
-        const metricKeys = new Set<string>();
+        const totalsByMachine: Record<string, Record<string, number>> = {};
 
         reportData.forEach(row => {
+            if (!totalsByMachine[row.machine]) {
+                totalsByMachine[row.machine] = {};
+            }
+
             Object.entries(row.metrics).forEach(([key, value]) => {
                 if (typeof value === 'number') {
-                    metricKeys.add(key);
-                    totals[key] = (totals[key] || 0) + value;
+                    const currentTotal = totalsByMachine[row.machine][key] || 0;
+                    totalsByMachine[row.machine][key] = currentTotal + value;
                 }
             });
         });
         
-        // Return only keys that have a total greater than 0
-        const finalTotals: Record<string, number> = {};
-        for(const key of Array.from(metricKeys).sort()){
-            if(totals[key] > 0){
-                finalTotals[key] = totals[key];
+        // Filter out metrics with a total of 0 for each machine
+        Object.keys(totalsByMachine).forEach(machineName => {
+            Object.keys(totalsByMachine[machineName]).forEach(metricKey => {
+                if (totalsByMachine[machineName][metricKey] === 0) {
+                    delete totalsByMachine[machineName][metricKey];
+                }
+            });
+            // if machine has no metrics left, remove it
+            if(Object.keys(totalsByMachine[machineName]).length === 0) {
+                delete totalsByMachine[machineName];
             }
-        }
+        });
+        
 
-        return Object.keys(finalTotals).length > 0 ? finalTotals : null;
+        return Object.keys(totalsByMachine).length > 0 ? totalsByMachine : null;
 
     }, [reportData]);
 
@@ -333,6 +334,21 @@ export default function UretimRaporuPage() {
     XLSX.writeFile(workbook, `UretimRaporu_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
   };
 
+  React.useEffect(() => {
+    setSelectedHat("all");
+    setSelectedDepartment("all");
+    setSelectedMachine("all");
+  }, [selectedCategory]);
+
+  React.useEffect(() => {
+    setSelectedDepartment("all");
+    setSelectedMachine("all");
+  }, [selectedHat]);
+  
+  React.useEffect(() => {
+    setSelectedMachine("all");
+  }, [selectedDepartment]);
+  
   const hatsForSelectedCategory = React.useMemo(() => {
     if (selectedCategory === "all") return hats;
     return hats.filter(h => h.category === selectedCategory);
@@ -477,25 +493,32 @@ export default function UretimRaporuPage() {
                                 ))}
                             </TableBody>
                         </Table>
-                        {reportSummary && (
+                        {reportSummaryByMachine && (
                             <div className="mt-8">
-                                <h3 className="text-lg font-semibold mb-4 text-center">Genel Toplamlar</h3>
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>Metrik</TableHead>
-                                            <TableHead className="text-right">Toplam Değer</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {Object.entries(reportSummary).map(([key, value]) => (
-                                            <TableRow key={key}>
-                                                <TableCell className="font-medium">{key}</TableCell>
-                                                <TableCell className="text-right font-bold">{value.toLocaleString('tr-TR')}</TableCell>
-                                            </TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
+                                <h3 className="text-lg font-semibold mb-4 text-center">Makine Bazında Toplamlar</h3>
+                                <div className="space-y-6">
+                                {Object.entries(reportSummaryByMachine).map(([machineName, totals]) => (
+                                    <div key={machineName}>
+                                        <h4 className="font-semibold">{machineName}</h4>
+                                        <Table>
+                                            <TableHeader>
+                                                <TableRow>
+                                                    <TableHead>Metrik</TableHead>
+                                                    <TableHead className="text-right">Toplam Değer</TableHead>
+                                                </TableRow>
+                                            </TableHeader>
+                                            <TableBody>
+                                                {Object.entries(totals).map(([key, value]) => (
+                                                    <TableRow key={key}>
+                                                        <TableCell className="font-medium">{key}</TableCell>
+                                                        <TableCell className="text-right font-bold">{value.toLocaleString('tr-TR')}</TableCell>
+                                                    </TableRow>
+                                                ))}
+                                            </TableBody>
+                                        </Table>
+                                    </div>
+                                ))}
+                                </div>
                             </div>
                         )}
                     </CardContent>
@@ -508,7 +531,7 @@ export default function UretimRaporuPage() {
         )}
     </div>
     <PrintDialog open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen}>
-        <PrintableTable data={reportData} columns={reportColumns} reportTitle={lastGeneratedReportTitle} summary={reportSummary} />
+        <PrintableTable data={reportData} columns={reportColumns} reportTitle={lastGeneratedReportTitle} summaryByMachine={reportSummaryByMachine} />
     </PrintDialog>
     </>
   );
