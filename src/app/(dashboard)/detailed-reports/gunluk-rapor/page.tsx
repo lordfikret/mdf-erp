@@ -20,12 +20,18 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Loader2, Search, Download, FileType, Printer } from "lucide-react"
+import { Loader2, Search, Download, FileType, Printer, Calendar as CalendarIcon } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
-import { startOfDay, endOfDay, startOfYesterday, endOfYesterday, startOfWeek, format } from "date-fns"
+import { format } from "date-fns"
+import { tr } from "date-fns/locale"
 import * as XLSX from "xlsx"
 import { renderToStaticMarkup } from "react-dom/server"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Calendar } from "@/components/ui/calendar"
+import { type DateRange } from "react-day-picker"
+import { cn } from "@/lib/utils"
+
 
 type DetailedReportRow = {
   id: string;
@@ -155,8 +161,11 @@ export default function GunlukRaporPage() {
   const [selectedHat, setSelectedHat] = React.useState<string>("all");
   const [selectedDepartment, setSelectedDepartment] = React.useState<string>("all");
   const [selectedMachine, setSelectedMachine] = React.useState<string>("all");
+  const [date, setDate] = React.useState<DateRange | undefined>(undefined);
+
   const [reportData, setReportData] = React.useState<DetailedReportRow[]>([]);
   const [isLoading, setIsLoading] = React.useState(false);
+  const [wasReportGenerated, setWasReportGenerated] = React.useState(false);
   const [lastGeneratedReportTitle, setLastGeneratedReportTitle] = React.useState<string>("");
   const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
 
@@ -205,32 +214,22 @@ export default function GunlukRaporPage() {
 
   }, [productionEntries, workOrders, machines]);
 
-  const handleGenerateReport = async (period: 'today' | 'yesterday' | 'week') => {
-    setIsLoading(true);
-    setReportData([]);
-    let title = "";
-    let startDate: Date;
-    let endDate: Date;
-
-    const now = new Date();
-    if (period === 'today') {
-      startDate = startOfDay(now);
-      endDate = endOfDay(now);
-      title = "Bugünkü Rapor";
-    } else if (period === 'yesterday') {
-      startDate = startOfYesterday();
-      endDate = endOfYesterday();
-      title = "Dünkü Rapor";
-    } else { // week
-      startDate = startOfWeek(now, { weekStartsOn: 1 }); // Monday
-      endDate = endOfDay(now);
-      title = "Bu Haftanın Raporu";
+  const handleGenerateReport = async () => {
+    if (!date || !date.from) {
+        toast({ title: "Tarih Gerekli", description: "Lütfen bir tarih aralığı seçin.", variant: "destructive" });
+        return;
     }
+    setIsLoading(true);
+    setWasReportGenerated(true);
+    setReportData([]);
     
-    setLastGeneratedReportTitle(`${title} (${format(startDate, 'dd/MM/yy')} - ${format(endDate, 'dd/MM/yy')})`);
+    const toDate = date.to || date.from;
+    const title = `Rapor (${format(date.from, 'dd/MM/yy')} - ${format(toDate, 'dd/MM/yy')})`;
+    
+    setLastGeneratedReportTitle(title);
 
     const filters = {
-      date: { from: startDate, to: endDate },
+      date: { from: date.from, to: toDate },
       selectedCategory,
       selectedHat,
       selectedDepartment,
@@ -347,59 +346,78 @@ export default function GunlukRaporPage() {
                             <SelectContent><SelectItem value="all">Tüm Makineler</SelectItem>{machinesForSelectedDepartment.map(m => <SelectItem key={m.id} value={m.name}>{m.name}</SelectItem>)}</SelectContent>
                         </Select>
                     </div>
+                    <div className="space-y-1">
+                        <Label>Tarih Aralığı</Label>
+                        <Popover>
+                            <PopoverTrigger asChild>
+                                <Button id="date" variant={"outline"} className={cn("w-[260px] justify-start text-left font-normal bg-background",!date && "text-muted-foreground")}>
+                                    <CalendarIcon className="mr-2 h-4 w-4" />
+                                    {date?.from ? ( date.to ? (<>{format(date.from, "d MMM, yyyy", { locale: tr })} - {format(date.to, "d MMM, yyyy", { locale: tr })}</>) : (format(date.from, "d MMM, yyyy", { locale: tr }))) : (<span>Tarih aralığı seçin</span>)}
+                                </Button>
+                            </PopoverTrigger>
+                            <PopoverContent className="w-auto p-0" align="start">
+                                <Calendar initialFocus mode="range" defaultMonth={date?.from} selected={date} onSelect={setDate} numberOfMonths={2} locale={tr}/>
+                            </PopoverContent>
+                        </Popover>
+                    </div>
                 </div>
                  <div className="flex flex-wrap items-end gap-2">
-                    <Button onClick={() => handleGenerateReport('today')} disabled={isLoading}>Bugün</Button>
-                    <Button onClick={() => handleGenerateReport('yesterday')} disabled={isLoading}>Dün</Button>
-                    <Button onClick={() => handleGenerateReport('week')} disabled={isLoading}>Bu Hafta</Button>
-                     <Button onClick={handleExportExcel} variant="outline" disabled={isLoading || reportData.length === 0}><Download className="mr-2 h-4 w-4" /> Excel</Button>
-                      <Button variant="outline" onClick={() => setIsPrintDialogOpen(true)} disabled={isLoading || reportData.length === 0}><FileType className="mr-2 h-4 w-4" /> PDF</Button>
+                    <Button onClick={handleGenerateReport} disabled={isLoading}>
+                        {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <Search className="mr-2 h-4 w-4" />}
+                        Raporu Oluştur
+                    </Button>
+                    <Button onClick={handleExportExcel} variant="outline" disabled={isLoading || reportData.length === 0}><Download className="mr-2 h-4 w-4" /> Excel</Button>
+                    <Button variant="outline" onClick={() => setIsPrintDialogOpen(true)} disabled={isLoading || reportData.length === 0}><FileType className="mr-2 h-4 w-4" /> PDF</Button>
                  </div>
             </CardContent>
         </Card>
 
         {isLoading ? (
              <div className="flex justify-center items-center h-64"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
-        ) : reportData.length > 0 ? (
-            <Card>
-                <CardHeader>
-                    <CardTitle>{lastGeneratedReportTitle}</CardTitle>
-                    <CardDescription>{reportData.length} kayıt bulundu.</CardDescription>
-                </CardHeader>
-                <CardContent>
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>Tarih</TableHead>
-                                <TableHead>Operatör</TableHead>
-                                <TableHead>Makine</TableHead>
-                                <TableHead>İş Emri</TableHead>
-                                <TableHead>Veriler</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {reportData.map(row => (
-                                <TableRow key={row.id}>
-                                    <TableCell>{row.timestamp}</TableCell>
-                                    <TableCell>{row.operator}</TableCell>
-                                    <TableCell>{row.machine}</TableCell>
-                                    <TableCell>{row.workOrderCustomId || '—'}</TableCell>
-                                    <TableCell className="text-xs">
-                                    {Object.entries(row.metrics).map(([key, value]) => (
-                                          <div key={key}>
-                                            <span className="text-muted-foreground">{key}:</span> {typeof value === 'number' ? value.toLocaleString('tr-TR') : value}
-                                          </div>
-                                      ))}
-                                    </TableCell>
+        ) : wasReportGenerated ? (
+            reportData.length > 0 ? (
+                <Card>
+                    <CardHeader>
+                        <CardTitle>{lastGeneratedReportTitle}</CardTitle>
+                        <CardDescription>{reportData.length} kayıt bulundu.</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>Tarih</TableHead>
+                                    <TableHead>Operatör</TableHead>
+                                    <TableHead>Makine</TableHead>
+                                    <TableHead>İş Emri</TableHead>
+                                    <TableHead>Veriler</TableHead>
                                 </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
-                </CardContent>
-            </Card>
-        ) : lastGeneratedReportTitle ? (
-            <div className="text-center py-16 text-muted-foreground">Seçilen kriterlere uygun kayıt bulunamadı.</div>
-        ) : null }
+                            </TableHeader>
+                            <TableBody>
+                                {reportData.map(row => (
+                                    <TableRow key={row.id}>
+                                        <TableCell>{row.timestamp}</TableCell>
+                                        <TableCell>{row.operator}</TableCell>
+                                        <TableCell>{row.machine}</TableCell>
+                                        <TableCell>{row.workOrderCustomId || '—'}</TableCell>
+                                        <TableCell className="text-xs">
+                                        {Object.entries(row.metrics).map(([key, value]) => (
+                                            <div key={key}>
+                                                <span className="text-muted-foreground">{key}:</span> {typeof value === 'number' ? value.toLocaleString('tr-TR') : value}
+                                            </div>
+                                        ))}
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    </CardContent>
+                </Card>
+            ) : (
+                <div className="text-center py-16 text-muted-foreground">Seçilen kriterlere uygun kayıt bulunamadı.</div>
+            )
+        ) : (
+           <div className="text-center py-16 text-muted-foreground">Rapor oluşturmak için lütfen yukarıdan filtreleri ve tarih aralığını seçin.</div>
+        )}
     </div>
     <PrintDialog open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen}>
         <PrintableTable data={reportData} columns={reportColumns} reportTitle={lastGeneratedReportTitle} />
@@ -407,3 +425,4 @@ export default function GunlukRaporPage() {
     </>
   );
 }
+
