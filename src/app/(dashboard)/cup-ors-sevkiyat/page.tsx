@@ -465,7 +465,7 @@ export default function SevkiyatPage() {
     const [productName, setProductName] = React.useState("")
     const [lotNumber, setLotNumber] = React.useState("")
     const [stripLotNumber, setStripLotNumber] = React.useState("")
-    const [stripThickness, setStripThickness] = React.useState<number | null>(null);
+    const [stripThickness, setStripThickness] = React.useState<string>("");
     const [quantity, setQuantity] = React.useState("")
     const [description, setDescription] = React.useState("");
 
@@ -502,17 +502,8 @@ export default function SevkiyatPage() {
     const canDelete = hasPermission('delete_cup_shipment');
     const canEdit = hasPermission('manage_users'); // Only Admin/Yonetici can edit
 
-    const handleStripThicknessChange = (value: string) => {
-        const parsed = parseFloat(value.replace(',', '.'));
-        if (!isNaN(parsed)) {
-            setStripThickness(parsed);
-        } else if (value === '') {
-            setStripThickness(null);
-        }
-    };
-
     const handleStripThicknessButtonClick = (value: number) => {
-        setStripThickness(value);
+        setStripThickness(String(value).replace('.', ','));
     };
 
     const filteredShipments = React.useMemo(() => {
@@ -580,18 +571,25 @@ export default function SevkiyatPage() {
             toast({ title: "Hata", description: "Lütfen ürün, lot numarası ve miktar alanlarını doldurun.", variant: "destructive" })
             return
         }
+
+        const parsedStripThickness = stripThickness ? parseFloat(stripThickness.replace(',', '.')) : undefined;
+        if (stripThickness && isNaN(parsedStripThickness as any)) {
+            toast({ title: "Hata", description: "Lütfen geçerli bir şerit kalınlığı girin.", variant: "destructive" });
+            return;
+        }
+
         await addCupShipment({
             productName,
             lotNumber,
             stripLotNumber: stripLotNumber || undefined,
-            stripThickness: stripThickness || undefined,
+            stripThickness: parsedStripThickness,
             quantity: parseFloat(quantity),
             operatorNotes: description || undefined,
         })
         setProductName("")
         setLotNumber("")
         setStripLotNumber("")
-        setStripThickness(null)
+        setStripThickness("")
         setQuantity("")
         setDescription("");
         toast({ title: "Başarılı", description: "Sevkiyat kaydı oluşturuldu ve onaya gönderildi." })
@@ -859,7 +857,7 @@ export default function SevkiyatPage() {
                                                 <Button
                                                     key={thickness}
                                                     type="button"
-                                                    variant={stripThickness === thickness ? "default" : "outline"}
+                                                    variant={stripThickness === String(thickness).replace('.', ',') ? "default" : "outline"}
                                                     onClick={() => handleStripThicknessButtonClick(thickness)}
                                                 >
                                                     {String(thickness).replace('.', ',')}
@@ -867,8 +865,8 @@ export default function SevkiyatPage() {
                                             ))}
                                             <Input
                                                 type="text"
-                                                value={stripThickness === null ? '' : String(stripThickness).replace('.', ',')}
-                                                onChange={(e) => handleStripThicknessChange(e.target.value)}
+                                                value={stripThickness}
+                                                onChange={(e) => setStripThickness(e.target.value)}
                                                 placeholder="Diğer..."
                                                 className="w-24"
                                             />
@@ -1350,6 +1348,7 @@ function EditShipmentDialog({
     
     
     
+
 
 
 
