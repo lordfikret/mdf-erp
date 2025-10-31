@@ -502,6 +502,19 @@ export default function SevkiyatPage() {
     const canDelete = hasPermission('delete_cup_shipment');
     const canEdit = hasPermission('manage_users'); // Only Admin/Yonetici can edit
 
+    const handleStripThicknessChange = (value: string) => {
+        const parsed = parseFloat(value.replace(',', '.'));
+        if (!isNaN(parsed)) {
+            setStripThickness(parsed);
+        } else if (value === '') {
+            setStripThickness(null);
+        }
+    };
+
+    const handleStripThicknessButtonClick = (value: number) => {
+        setStripThickness(value);
+    };
+
     const filteredShipments = React.useMemo(() => {
         let shipments = cupShipments;
 
@@ -839,19 +852,26 @@ export default function SevkiyatPage() {
                                     </div>
                                 </div>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div className="space-y-2">
+                                     <div className="space-y-2">
                                         <Label>Şerit Kalınlığı</Label>
-                                        <div className="flex gap-2">
-                                            {[0.42, 0.52, 0.61, 0.67].map((thickness) => (
+                                        <div className="flex items-center gap-2">
+                                            {[0.42, 0.52, 0.61, 0.67, 0.98].map((thickness) => (
                                                 <Button
                                                     key={thickness}
                                                     type="button"
                                                     variant={stripThickness === thickness ? "default" : "outline"}
-                                                    onClick={() => setStripThickness(thickness)}
+                                                    onClick={() => handleStripThicknessButtonClick(thickness)}
                                                 >
                                                     {String(thickness).replace('.', ',')}
                                                 </Button>
                                             ))}
+                                            <Input
+                                                type="text"
+                                                value={stripThickness === null ? '' : String(stripThickness).replace('.', ',')}
+                                                onChange={(e) => handleStripThicknessChange(e.target.value)}
+                                                placeholder="Diğer..."
+                                                className="w-24"
+                                            />
                                         </div>
                                     </div>
                                      <div className="space-y-2">
@@ -1330,6 +1350,7 @@ function EditShipmentDialog({
     
     
     
+
 
 
 
