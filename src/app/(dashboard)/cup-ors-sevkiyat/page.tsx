@@ -1045,7 +1045,7 @@ export default function SevkiyatPage() {
                                                         <Badge className={cn({'bg-green-600 text-white': shipment.isKkConditionalApproved, 'bg-destructive': !shipment.isKkConditionalApproved})} >{shipment.isKkConditionalApproved ? 'ŞARTLI KABUL' : 'RED'}</Badge>
                                                     </div>
                                                     <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => triggerIndividualPrint(shipment, 'kk_conditional')}>
-                                                        <Printer className="h-4 w-4" />
+                                                        <Printer className="mr-2 h-4 w-4" />
                                                         <span className="sr-only">KK Şartlı Kabul Etiketi Yazdır</span>
                                                     </Button>
                                                 </div>
@@ -1350,6 +1350,7 @@ function EditShipmentDialog({
     
     
     
+
 
 
 
