@@ -1,5 +1,4 @@
 
-
 "use client";
 
 import * as React from "react";
@@ -189,6 +188,12 @@ const capsuleFactoryLinks: NavLink[] = [
       icon: Wand2,
       permission: 'manage_chemical_lots',
     },
+    {
+        name: "Kapsül Raporu",
+        href: "/kapsul-fabrikasi/kapsul-raporu",
+        icon: FileSpreadsheet,
+        permission: 'view_detailed_reports',
+    }
 ]
 
 const NavContent = ({ links }: { links: NavLink[] }) => {
