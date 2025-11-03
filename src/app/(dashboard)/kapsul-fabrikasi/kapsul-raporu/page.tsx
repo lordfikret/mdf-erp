@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -67,11 +68,10 @@ export default function KapsulRaporuPage() {
     fetchHats();
   }, [fetchMachines, fetchDepartments, fetchHats]);
 
-  const kapsulHats = React.useMemo(() => hats.filter(h => h.category === 'Kapsül Montaj'), [hats]);
   const kapsulDepartments = React.useMemo(() => {
-    const hatNames = new Set(kapsulHats.map(h => h.name));
+    const hatNames = new Set(hats.filter(h => h.category === 'Kapsül Montaj').map(h => h.name));
     return departments.filter(d => hatNames.has(d.hat)).sort((a, b) => a.sortOrder - b.sortOrder);
-  }, [departments, kapsulHats]);
+  }, [departments, hats]);
 
   const processEntries = React.useCallback((entries: ProductionEntry[], machines: Machine[], departments: Department[]): { reportData: ReportRow[], totals: any } => {
     const groupedByDateVardiyaKalibre = _.groupBy(entries, (entry) => {
@@ -200,6 +200,16 @@ export default function KapsulRaporuPage() {
     return <TableCell className={cn("text-center p-2 border-l font-bold", verim < 90 ? 'text-red-600' : 'text-green-600' )}>{verim > 0 ? `%${verim.toFixed(2).replace('.', ',')}` : '-'}</TableCell>
   }
 
+  const allDataLoaded = dataLoaded.machines && dataLoaded.departments && dataLoaded.hats;
+  
+  if (!allDataLoaded) {
+    return (
+        <div className="flex h-full w-full items-center justify-center">
+            <Loader2 className="h-8 w-8 animate-spin" />
+        </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-8">
       <Card>
@@ -255,6 +265,8 @@ export default function KapsulRaporuPage() {
                                 {kapsulDepartments.map(dept => (
                                     <TableHead key={dept.id} colSpan={6} className="text-center p-2 border-l">{dept.name}</TableHead>
                                 ))}
+                                <TableHead className="text-center p-2 border-l" colSpan={2}>Genel Toplam (1.Hat)</TableHead>
+                                <TableHead className="text-center p-2 border-l" colSpan={2}>Genel Toplam (2.Hat)</TableHead>
                             </TableRow>
                             <TableRow className="bg-muted/50">
                                 {kapsulDepartments.map(dept => (
@@ -267,8 +279,10 @@ export default function KapsulRaporuPage() {
                                         <TableHead className="text-center p-2 border-l">2.Hat OK</TableHead>
                                     </React.Fragment>
                                 ))}
-                                <TableHead className="text-center p-2 border-l">1.Hat Verim</TableHead>
-                                <TableHead className="text-center p-2 border-l">2.Hat Verim</TableHead>
+                                <TableHead className="text-center p-2 border-l">OK</TableHead>
+                                <TableHead className="text-center p-2 border-l">Verim</TableHead>
+                                <TableHead className="text-center p-2 border-l">OK</TableHead>
+                                <TableHead className="text-center p-2 border-l">Verim</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -293,7 +307,9 @@ export default function KapsulRaporuPage() {
                                             {renderOkCell(row.hat2[dept.name].uretim, row.hat2[dept.name].hurda)}
                                         </React.Fragment>
                                     ))}
+                                    {renderOkCell(totalHat1Uretim, totalHat1Hurda)}
                                     {renderVerimCell(totalHat1Uretim, totalHat1Hurda)}
+                                    {renderOkCell(totalHat2Uretim, totalHat2Hurda)}
                                     {renderVerimCell(totalHat2Uretim, totalHat2Hurda)}
                                 </TableRow>
                                 )
@@ -311,9 +327,17 @@ export default function KapsulRaporuPage() {
                                         {renderOkCell(reportTotals.hat2[dept.name].uretim, reportTotals.hat2[dept.name].hurda)}
                                     </React.Fragment>
                                 ))}
+                                {renderOkCell(
+                                    _.sumBy(Object.values(reportTotals.hat1), 'uretim'),
+                                    _.sumBy(Object.values(reportTotals.hat1), 'hurda')
+                                )}
                                 {renderVerimCell(
                                     _.sumBy(Object.values(reportTotals.hat1), 'uretim'),
                                     _.sumBy(Object.values(reportTotals.hat1), 'hurda')
+                                )}
+                                {renderOkCell(
+                                    _.sumBy(Object.values(reportTotals.hat2), 'uretim'),
+                                    _.sumBy(Object.values(reportTotals.hat2), 'hurda')
                                 )}
                                 {renderVerimCell(
                                     _.sumBy(Object.values(reportTotals.hat2), 'uretim'),
