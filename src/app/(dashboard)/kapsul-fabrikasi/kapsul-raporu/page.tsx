@@ -145,10 +145,10 @@ export default function KapsulRaporuPage() {
       const deptMachines = machinesByDepartment[dept.name] || [];
       deptMachines.forEach(machine => {
         if(machine.name.includes('1.Hat')) {
-             totals.hat1[machine.name] = { uretim: 0, hurda: 0 };
+             if (!totals.hat1[machine.name]) totals.hat1[machine.name] = { uretim: 0, hurda: 0 };
         }
          if(machine.name.includes('2.Hat')) {
-             totals.hat2[machine.name] = { uretim: 0, hurda: 0 };
+             if (!totals.hat2[machine.name]) totals.hat2[machine.name] = { uretim: 0, hurda: 0 };
         }
       })
     });
@@ -158,10 +158,12 @@ export default function KapsulRaporuPage() {
         const deptMachines = machinesByDepartment[dept.name] || [];
         deptMachines.forEach(machine => {
             if(row.hat1[machine.name]){
+                 if (!totals.hat1[machine.name]) totals.hat1[machine.name] = { uretim: 0, hurda: 0 };
                 totals.hat1[machine.name].uretim += row.hat1[machine.name].uretim;
                 totals.hat1[machine.name].hurda += row.hat1[machine.name].hurda;
             }
             if(row.hat2[machine.name]){
+                 if (!totals.hat2[machine.name]) totals.hat2[machine.name] = { uretim: 0, hurda: 0 };
                 totals.hat2[machine.name].uretim += row.hat2[machine.name].uretim;
                 totals.hat2[machine.name].hurda += row.hat2[machine.name].hurda;
             }
@@ -183,7 +185,7 @@ export default function KapsulRaporuPage() {
 
     // Fetch entries for the selected date range and category
     await fetchAndSetProductionEntries({
-      date: { from: date.from, to: date.to || date.from },
+      date: { from: startOfDay(date.from), to: endOfDay(date.to || date.from) },
       selectedCategory: "Kapsül Montaj",
       selectedHat: "all",
       selectedDepartment: "all",
@@ -223,13 +225,6 @@ export default function KapsulRaporuPage() {
     return <TableCell className="text-center p-1 border-l font-semibold text-xs bg-green-50 dark:bg-green-900/20">{ok > 0 ? ok.toLocaleString('tr-TR') : '-'}</TableCell>
   }
   
-  const renderVerimCell = (uretim: number | undefined, hurda: number | undefined) => {
-    uretim = uretim || 0;
-    hurda = hurda || 0;
-    const verim = uretim > 0 ? ((uretim - hurda) / uretim) * 100 : 0;
-    return <TableCell className={cn("text-center p-1 border-l font-bold text-xs", verim < 90 ? 'text-red-600' : 'text-green-600' )}>{verim > 0 ? `%${verim.toFixed(2).replace('.', ',')}` : '-'}</TableCell>
-  }
-
   const allDataLoaded = dataLoaded.machines && dataLoaded.departments && dataLoaded.hats;
   
   if (!allDataLoaded) {
@@ -388,5 +383,3 @@ export default function KapsulRaporuPage() {
     </div>
   );
 }
-
-    
