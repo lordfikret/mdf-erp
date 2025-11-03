@@ -333,3 +333,11 @@ export type Task = {
   completedAt?: string; // ISO string
   comments: TaskComment[];
 };
+
+export type GeneratedLot = {
+  id: string;
+  lotNumber: string;
+  createdAt: string; // ISO String
+  creatorName: string;
+  status: 'Kullanılabilir' | 'Kullanıldı';
+};

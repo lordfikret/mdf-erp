@@ -27,6 +27,7 @@ export type Permission =
   | 'view_chemical_warehouse'
   | 'add_chemical_warehouse'
   | 'remove_chemical_warehouse'
+  | 'manage_chemical_lots'
   // Shipments
   | 'view_shipments'
   | 'create_cup_shipment'
@@ -93,6 +94,7 @@ export const allPermissions: PermissionInfo[] = [
   { id: 'view_chemical_warehouse', label: 'Kimyasal Depoyu Görüntüle' },
   { id: 'add_chemical_warehouse', label: 'Kimyasal Depoya Giriş Yap'},
   { id: 'remove_chemical_warehouse', label: 'Kimyasal Depodan Çıkış Yap'},
+  { id: 'manage_chemical_lots', label: 'Kimyasal Lotları Yönet' },
   { id: 'view_shipments', label: 'Sevkiyatları Görüntüle' },
   { id: 'create_cup_shipment', label: 'Cup/Örs Sevkiyatı Oluştur' },
   { id: 'review_cup_shipment_qc', label: 'Cup/Örs KK Onayı Ver' },
@@ -169,6 +171,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'view_chemical_warehouse', label: 'Kimyasal Depoyu Görüntüle' },
             { id: 'add_chemical_warehouse', label: 'Kimyasal Depoya Giriş Yap' },
             { id: 'remove_chemical_warehouse', label: 'Kimyasal Depodan Çıkış Yap' },
+            { id: 'manage_chemical_lots', label: 'Kimyasal Lotları Yönet' },
         ]
     },
     quality: {
@@ -222,5 +225,6 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         ]
     }
 };
+
 
 

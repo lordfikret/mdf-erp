@@ -183,6 +183,7 @@ const capsuleFactoryLinks: NavLink[] = [
     permission: 'view_kapsul_fabrikasi',
     subItems: [
         { name: "Kimyasal Depo", href: "/kapsul-fabrikasi/kimyasal-depo", icon: Dot},
+        { name: "Lot Generator", href: "/kapsul-fabrikasi/lot-generator", icon: Dot},
     ]
   },
 ]
