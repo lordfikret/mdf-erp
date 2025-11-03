@@ -21,7 +21,7 @@ export type User = {
 
 export type MetricDefinition = {
   name: string;
-  type: 'number' | 'text' | 'textarea' | 'select';
+  type: 'number' | 'text' | 'textarea' | 'select' | 'capsule_lot';
   role: 'primary' | 'secondary' | 'scrap' | 'secondary_scrap' | 'info' | 'Toplam' | 'salvage' | 'tertiary_salvage';
   options?: string[]; // Used for 'select' type
   optionListId?: string; // New field to link to a selectableOptionList
@@ -43,7 +43,6 @@ export type Machine = {
   sortOrder: number;
   imageUrl?: string;
   responsibleUserIds?: string[];
-  factory: 'Fişek' | 'Kapsül';
 };
 
 export type Department = {
@@ -52,7 +51,6 @@ export type Department = {
     hat: string;
     sortOrder: number;
     responsibleUserId?: string;
-    factory: 'Fişek' | 'Kapsül';
 };
 
 export type Hat = {
@@ -61,7 +59,6 @@ export type Hat = {
     category: string;
     sortOrder: number;
     responsibleUserId?: string;
-    factory: 'Fişek' | 'Kapsül';
 };
 
 export type Category = {
@@ -69,7 +66,6 @@ export type Category = {
     name: string;
     sortOrder: number;
     responsibleUserId?: string;
-    factory: 'Fişek' | 'Kapsül';
 };
 
 export type Malfunction = {
@@ -81,7 +77,6 @@ export type Malfunction = {
     status: "Açık" | "Kapalı";
     openDate: string;
     closeDate: string | null;
-    factory: 'Fişek' | 'Kapsül';
 };
 
 export type Downtime = {
@@ -92,7 +87,6 @@ export type Downtime = {
     status: "Açık" | "Kapalı";
     openDate: string;
     closeDate: string | null;
-    factory: 'Fişek' | 'Kapsül';
 };
 
 export type WorkOrder = { 
@@ -145,7 +139,6 @@ export type ProductionEntry = {
     hat: string;
     category: string;
     workOrderId?: string;
-    factory: 'Fişek' | 'Kapsül';
 };
 
 export type Announcement = {

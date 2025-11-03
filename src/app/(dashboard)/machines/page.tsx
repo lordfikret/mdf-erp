@@ -107,6 +107,7 @@ const MetricDefinitionsEditor = ({ definitions, setDefinitions }: { definitions:
                                         <SelectItem value="text">Metin</SelectItem>
                                         <SelectItem value="textarea">Açıklama</SelectItem>
                                         <SelectItem value="select">Seçenek</SelectItem>
+                                        <SelectItem value="capsule_lot">Kapsül Lot</SelectItem>
                                     </SelectContent>
                                 </Select>
                                 <Select value={def.role} onValueChange={(v) => handleDefinitionChange(index, 'role', v as MetricDefinition['role'])}>

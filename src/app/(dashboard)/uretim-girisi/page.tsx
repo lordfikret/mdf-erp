@@ -1,9 +1,10 @@
 
+
 "use client"
 
 import * as React from "react"
 import Link from "next/link"
-import { useStore, type ProductionEntry, type WorkOrder, type Machine } from "@/lib/store"
+import { useStore, type ProductionEntry, type WorkOrder, type Machine, type GeneratedLot } from "@/lib/store"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -60,7 +61,7 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 
-const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefinitions'][0], value: string, onChange: (value: string) => void }) => {
+const MetricInput = ({ metric, value, onChange, availableLots, onLotSelect }: { metric: Machine['metricDefinitions'][0], value: string, onChange: (value: string) => void, availableLots: GeneratedLot[], onLotSelect: (lotNumber: string) => void }) => {
     const roleClasses = {
         primary: 'bg-green-50 dark:bg-green-900/30 border-green-500/30 focus-visible:ring-green-400',
         secondary: 'bg-green-50 dark:bg-green-900/30 border-green-500/30 focus-visible:ring-green-400',
@@ -73,6 +74,28 @@ const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefin
     };
     const className = roleClasses[metric.role];
 
+    if (metric.type === 'capsule_lot') {
+      return (
+          <div className="space-y-2">
+              <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder="Lot seçmek için butona tıklayın" className={cn(className)} />
+              <div className="flex flex-wrap gap-2 pt-1">
+                  {availableLots.map(lot => (
+                      <Button
+                          key={lot.id}
+                          type="button"
+                          variant={value === lot.lotNumber ? "default" : "outline"}
+                          onClick={() => onLotSelect(lot.lotNumber)}
+                          className="flex-grow font-mono text-xs h-8"
+                      >
+                          {lot.lotNumber}
+                      </Button>
+                  ))}
+                  {availableLots.length === 0 && <p className="text-xs text-muted-foreground p-2">Kullanılabilir lot bulunamadı.</p>}
+              </div>
+          </div>
+      );
+    }
+    
     if (metric.type === 'select' && metric.options && metric.options.length > 0) {
         return (
             <div className="flex flex-wrap gap-2">
@@ -127,6 +150,7 @@ export default function UretimGirisiPage() {
         departments,
         hats,
         categories,
+        generatedLots,
         dataLoaded,
         fetchRecentProductionEntries,
         fetchMachines,
@@ -134,6 +158,7 @@ export default function UretimGirisiPage() {
         fetchDepartments,
         fetchHats,
         fetchCategories,
+        fetchGeneratedLots,
     } = useStore();
     const { toast } = useToast();
 
@@ -172,7 +197,8 @@ export default function UretimGirisiPage() {
         fetchDepartments();
         fetchHats();
         fetchCategories();
-    }, [fetchMachines, fetchWorkOrders, fetchDepartments, fetchHats, fetchCategories]);
+        fetchGeneratedLots();
+    }, [fetchMachines, fetchWorkOrders, fetchDepartments, fetchHats, fetchCategories, fetchGeneratedLots]);
     
     // Fetch recent entries when filters change
     React.useEffect(() => {
@@ -214,6 +240,10 @@ export default function UretimGirisiPage() {
         if (!selectedHat) return [];
         return workOrders.filter(wo => wo.hat === selectedHat && (wo.status === 'Devam Ediyor' || wo.status === 'Bekliyor'));
     }, [selectedHat, workOrders]);
+    
+    const availableLots = React.useMemo(() => {
+        return generatedLots.filter(lot => lot.status === 'Kullanılabilir');
+    }, [generatedLots]);
 
     // Derived state for filter options
     const filterHatsOptions = React.useMemo(() => filterCategory === "all" ? hats : hats.filter(h => h.category === filterCategory), [hats, filterCategory]);
@@ -376,7 +406,7 @@ export default function UretimGirisiPage() {
         }
     };
     
-    const allDataLoaded = dataLoaded.machines && dataLoaded.workOrders && dataLoaded.departments && dataLoaded.hats && dataLoaded.categories;
+    const allDataLoaded = dataLoaded.machines && dataLoaded.workOrders && dataLoaded.departments && dataLoaded.hats && dataLoaded.categories && dataLoaded.generatedLots;
 
     if (!allDataLoaded) {
          return (
@@ -523,6 +553,8 @@ export default function UretimGirisiPage() {
                                     metric={metric}
                                     value={metricValues[metric.name] || ""}
                                     onChange={value => setMetricValues(prev => ({ ...prev, [metric.name]: value }))}
+                                    availableLots={availableLots}
+                                    onLotSelect={(lotNumber) => setMetricValues(prev => ({ ...prev, [metric.name]: lotNumber }))}
                                 />
                             </div>
                         ))
@@ -657,6 +689,8 @@ export default function UretimGirisiPage() {
                               metric={metric}
                               value={editMetricValues[metric.name] || ""}
                               onChange={value => setEditMetricValues(prev => ({...prev, [metric.name]: value}))}
+                              availableLots={availableLots}
+                              onLotSelect={(lotNumber) => setEditMetricValues(prev => ({ ...prev, [metric.name]: lotNumber }))}
                           />
                         </div>
                     </div>
