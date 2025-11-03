@@ -27,6 +27,7 @@ import {
   FlaskConical,
   Dot,
   ClipboardCheck,
+  Wand2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarSeparator } from "@/components/ui/sidebar";
@@ -177,15 +178,17 @@ const mainFactoryLinks: NavLink[] = [
 
 const capsuleFactoryLinks: NavLink[] = [
     {
-    name: "Kapsül Fabrikası",
-    href: "/kapsul-fabrikasi",
-    icon: FlaskConical,
-    permission: 'view_kapsul_fabrikasi',
-    subItems: [
-        { name: "Kimyasal Depo", href: "/kapsul-fabrikasi/kimyasal-depo", icon: Dot},
-        { name: "Lot Generator", href: "/kapsul-fabrikasi/lot-generator", icon: Dot},
-    ]
-  },
+      name: "Kimyasal Depo",
+      href: "/kapsul-fabrikasi/kimyasal-depo",
+      icon: FlaskConical,
+      permission: 'view_chemical_warehouse',
+    },
+    {
+      name: "Lot Generator",
+      href: "/kapsul-fabrikasi/lot-generator",
+      icon: Wand2,
+      permission: 'manage_chemical_lots',
+    },
 ]
 
 const NavContent = ({ links }: { links: NavLink[] }) => {
@@ -289,5 +292,3 @@ export function MainNav({ className }: { className?: string }) {
     </SidebarMenu>
   );
 }
-
-    
