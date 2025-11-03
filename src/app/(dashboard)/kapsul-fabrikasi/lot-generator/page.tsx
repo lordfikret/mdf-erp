@@ -46,8 +46,8 @@ const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ".split(""); // I, O excluded
 const MONTHS = [
     { code: "A", name: "Ocak" }, { code: "B", name: "Şubat" }, { code: "C", name: "Mart" },
     { code: "D", name: "Nisan" }, { code: "E", name: "Mayıs" }, { code: "F", name: "Haziran" },
-    { code: "G", name: "Temmuz" }, { code: "H", name: "Ağustos" }, { code: "J", name: "Eylül" },
-    { code: "K", name: "Ekim" }, { code: "L", name: "Kasım" }, { code: "M", name: "Aralık" }
+    { code: "G", name: "Temmuz" }, { code: "H", name: "Ağustos" }, { code: "I", name: "Eylül" },
+    { code: "J", name: "Ekim" }, { code: "K", name: "Kasım" }, { code: "L", name: "Aralık" }
 ];
 
 export default function LotGeneratorPage() {
@@ -62,8 +62,8 @@ export default function LotGeneratorPage() {
     const [eczaAyi, setEczaAyi] = React.useState("A");
     const [eczaGunu, setEczaGunu] = React.useState("01");
     const [eczaPkNo, setEczaPkNo] = React.useState("");
-    const [montajAyi, setMontajAyi] = React.useState("01");
-    const [montajGunu, setMontajGunu] = React.useState("01");
+    const [montajAyi, setMontajAyi] = React.useState(() => format(new Date(), 'MM'));
+    const [montajGunu, setMontajGunu] = React.useState(() => format(new Date(), 'dd'));
 
     const [isSubmitting, setIsSubmitting] = React.useState(false);
     const [isAlertOpen, setIsAlertOpen] = React.useState(false);
