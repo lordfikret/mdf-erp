@@ -36,6 +36,7 @@ import {
   type ChemicalLog as ChemicalLogType,
   type Task as TaskType,
   type TaskComment,
+  type GeneratedLot as GeneratedLotType,
 } from '@/lib/data';
 import {
   getItems,
@@ -84,6 +85,7 @@ export type PartMapping = PartMappingType;
 export type QuarantineItem = QuarantineItemType;
 export type ChemicalLog = ChemicalLogType;
 export type Task = TaskType;
+export type GeneratedLot = GeneratedLotType;
 
 
 // Store context
@@ -111,6 +113,7 @@ type StoreState = {
   quarantineItems: QuarantineItem[];
   chemicalLogs: ChemicalLog[];
   tasks: Task[];
+  generatedLots: GeneratedLot[];
   currentUser: User | null;
   loggedInUserEmail: string | null;
   isLoading: boolean;
@@ -143,6 +146,7 @@ type StoreState = {
     quarantineItems: boolean;
     chemicalLogs: boolean;
     tasks: boolean;
+    generatedLots: boolean;
   };
 };
 
@@ -173,6 +177,7 @@ type StoreActions = {
   fetchQuarantineItems: () => Promise<void>;
   fetchChemicalLogs: () => Promise<void>;
   fetchTasks: () => Promise<void>;
+  fetchGeneratedLots: () => Promise<void>;
   fetchAndSetProductionEntries: (filters: {
     date: DateRange | undefined;
     selectedCategory: string;
@@ -272,6 +277,8 @@ type StoreActions = {
   updateTaskStatus: (taskId: string, newStatus: Task['status']) => Promise<void>;
   addComment: (taskId: string, commentText: string) => Promise<void>;
   deleteTask: (taskId: string) => Promise<void>;
+  addGeneratedLot: (lotNumber: string) => Promise<void>;
+  deleteGeneratedLot: (lotId: string) => Promise<void>;
 };
 
 const StoreContext = React.createContext<(StoreState & StoreActions) | null>(null);
@@ -407,6 +414,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     quarantineItems: [],
     chemicalLogs: [],
     tasks: [],
+    generatedLots: [],
     currentUser: null,
     loggedInUserEmail: null,
     isLoading: true,
@@ -439,6 +447,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         quarantineItems: false,
         chemicalLogs: false,
         tasks: false,
+        generatedLots: false,
     },
   });
   
@@ -526,6 +535,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             quarantineItems: [],
             chemicalLogs: [],
             tasks: [],
+            generatedLots: [],
             currentUser: null,
             loggedInUserEmail: null,
             isLoading: false,
@@ -558,6 +568,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               quarantineItems: false,
               chemicalLogs: false,
               tasks: false,
+              generatedLots: false,
             },
           });
         }
@@ -1169,6 +1180,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     (window as any).tasksCreatedUnsubscribe = createdUnsubscribe;
   }, [state.currentUser, state.users, state.dataLoaded.tasks]);
 
+  const fetchGeneratedLots = React.useCallback(async () => {
+    if (state.dataLoaded.generatedLots) return;
+    const q = query(collection(db, 'generatedLots'), orderBy('createdAt', 'desc'));
+    const unsubscribe = onSnapshot(q, 
+      (snapshot) => {
+        const loadedLots = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as GeneratedLot));
+        setState(prev => ({
+            ...prev,
+            generatedLots: loadedLots,
+            dataLoaded: { ...prev.dataLoaded, generatedLots: true },
+        }));
+      },
+      (error) => {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: 'generatedLots',
+              operation: 'list',
+          }));
+      }
+    );
+    return () => unsubscribe();
+  }, [state.dataLoaded.generatedLots]);
 
   const fetchAndSetProductionEntries = React.useCallback(async (filters: {
     date: DateRange | undefined;
@@ -1891,8 +1923,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const updateHat = React.useCallback(async (hatId: string, updates: Partial<Hat>) => {
     if (!hasPermission('manage_hats')) return;
-    await updateItem('hats', hatId, updates);
-  }, [hasPermission]);
+    const hat = state.hats.find(h => h.id === hatId);
+    const newName = updates.name;
+    if (hat && newName && hat.name !== newName) {
+        // Name is changing, we need to update all departments under this hat
+        const batch = writeBatch(db);
+        const departmentsToUpdate = state.departments.filter(d => d.hat === hat.name);
+        
+        departmentsToUpdate.forEach(dept => {
+            const deptRef = doc(db, "departments", dept.id);
+            batch.update(deptRef, { hat: newName });
+        });
+        
+        const hatRef = doc(db, "hats", hatId);
+        batch.update(hatRef, updates);
+        
+        await batch.commit();
+    } else {
+       await updateItem('hats', hatId, updates);
+    }
+  }, [hasPermission, state.hats, state.departments]);
   
   const updateHatOrder = React.useCallback(async (hats: Hat[]) => {
     if (!hasPermission('manage_hats')) return;
@@ -2758,6 +2808,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       await deleteItem('tasks', taskId);
       fetchTasks(); // Refetch to update the UI
   }, [hasPermission, fetchTasks]);
+  
+  // Generated Lots
+  const addGeneratedLot = React.useCallback(async (lotNumber: string) => {
+    if (!hasPermission('manage_chemical_lots') || !state.currentUser) return;
+    const newLotData: Omit<GeneratedLot, 'id'> = {
+        lotNumber,
+        createdAt: new Date().toISOString(),
+        creatorName: state.currentUser.name,
+        status: 'Kullanılabilir',
+    };
+    await addItem<GeneratedLot>('generatedLots', newLotData);
+  }, [hasPermission, state.currentUser]);
+  
+  const deleteGeneratedLot = React.useCallback(async (lotId: string) => {
+      if (!hasPermission('manage_chemical_lots')) return;
+      await deleteItem('generatedLots', lotId);
+  }, [hasPermission]);
 
   const contextValue = React.useMemo(() => ({
     ...state,
@@ -2786,6 +2853,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fetchQuarantineItems,
     fetchChemicalLogs,
     fetchTasks,
+    fetchGeneratedLots,
     fetchAndSetProductionEntries,
     fetchRecentProductionEntries,
     fetchProductionEntriesForMachine,
@@ -2878,15 +2946,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateTaskStatus,
     addComment,
     deleteTask,
-  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, updateTirnakAcmaLogSignature, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask]);
+    addGeneratedLot,
+    deleteGeneratedLot,
+  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, updateTirnakAcmaLogSignature, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
-
-
-
-
-
-
-
-
