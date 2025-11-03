@@ -2,6 +2,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { useStore, type ProductionEntry, type WorkOrder, type Machine } from "@/lib/store"
 import { Button } from "@/components/ui/button"
 import {
@@ -48,7 +49,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { MoreHorizontal, Loader2, Trash2, Sun, Moon, Sunset } from "lucide-react"
+import { MoreHorizontal, Loader2, Trash2, Sun, Moon, Sunset, Package, Workflow, HardDrive } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -158,6 +159,10 @@ export default function UretimGirisiPage() {
     const [editWorkOrder, setEditWorkOrder] = React.useState<WorkOrder | null>(null);
     const [isSaving, setIsSaving] = React.useState(false);
     
+    // Confirmation Dialog state
+    const [isConfirmDialogOpen, setConfirmDialogOpen] = React.useState(false);
+    const [entryToConfirm, setEntryToConfirm] = React.useState<any>(null);
+
     const canManageEntries = hasPermission('manage_production_entries');
     
     // Initial data fetch
@@ -261,11 +266,24 @@ export default function UretimGirisiPage() {
             });
             return;
         }
+        
+        const workOrder = workOrders.find(wo => wo.id === selectedWorkOrder);
 
+        setEntryToConfirm({
+            machine: selectedMachine,
+            workOrder: workOrder,
+            metrics: metrics,
+        });
+        setConfirmDialogOpen(true);
+    }
+    
+    const handleConfirmAndSave = async () => {
+        if (!entryToConfirm) return;
+        
         await addProductionEntry({ 
-            machine: selectedMachine, 
-            metrics, 
-            workOrderId: selectedWorkOrder,
+            machine: entryToConfirm.machine,
+            metrics: entryToConfirm.metrics, 
+            workOrderId: entryToConfirm.workOrder.id,
         });
 
         // Reset form
@@ -275,7 +293,11 @@ export default function UretimGirisiPage() {
             title: "Başarılı",
             description: "Üretim verisi başarıyla kaydedildi.",
         });
+
+        setConfirmDialogOpen(false);
+        setEntryToConfirm(null);
     }
+
 
     const setVardiya = (vardiya: 'X' | 'Y' | 'Z') => {
         const vardiyaMetricName = selectedMachineObject?.metricDefinitions.find(
@@ -661,6 +683,55 @@ export default function UretimGirisiPage() {
                   Değişiklikleri Kaydet
                 </Button>
             </DialogFooter>
+        </DialogContent>
+      </Dialog>
+       <Dialog open={isConfirmDialogOpen} onOpenChange={setConfirmDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Girişi Onayla</DialogTitle>
+            <DialogDescription>
+              Lütfen girdiğiniz verileri son bir kez kontrol edin.
+            </DialogDescription>
+          </DialogHeader>
+          {entryToConfirm && (
+            <div className="py-4 space-y-4 text-sm">
+                <div className="grid grid-cols-2 gap-2 p-3 rounded-md border bg-muted/50">
+                    <div className="flex items-center gap-2">
+                        <HardDrive className="h-4 w-4 text-muted-foreground" />
+                        <span className="font-semibold">Makine:</span>
+                    </div>
+                    <span className="text-right font-medium">{entryToConfirm.machine}</span>
+
+                    <div className="flex items-center gap-2">
+                         <Workflow className="h-4 w-4 text-muted-foreground" />
+                        <span className="font-semibold">İş Emri:</span>
+                    </div>
+                    <span className="text-right font-medium">{entryToConfirm.workOrder.id_custom}</span>
+                </div>
+                 <div className="p-3 rounded-md border">
+                    <p className="font-semibold mb-2 text-center">Girilen Değerler</p>
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+                        {Object.entries(entryToConfirm.metrics).map(([key, value]) => {
+                            if ((typeof value === 'number' && value > 0) || (typeof value === 'string' && value.trim() !== '')) {
+                                return (
+                                    <React.Fragment key={key}>
+                                        <span className="text-muted-foreground">{key}:</span>
+                                        <span className="text-right font-medium">{String(value)}</span>
+                                    </React.Fragment>
+                                )
+                            }
+                            return null;
+                        })}
+                    </div>
+                 </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmDialogOpen(false)}>
+              İptal
+            </Button>
+            <Button onClick={handleConfirmAndSave}>Onayla ve Kaydet</Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </>
