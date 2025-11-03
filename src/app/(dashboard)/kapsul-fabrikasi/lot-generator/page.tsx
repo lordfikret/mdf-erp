@@ -77,7 +77,7 @@ export default function LotGeneratorPage() {
     
     const recentLots = React.useMemo(() => {
         const threeDaysAgo = subDays(new Date(), 3);
-        return generatedLots
+        return (generatedLots || [])
             .filter(lot => new Date(lot.createdAt) > threeDaysAgo)
             .sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     }, [generatedLots]);
