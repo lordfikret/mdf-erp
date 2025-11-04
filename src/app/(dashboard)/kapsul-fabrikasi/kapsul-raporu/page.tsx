@@ -28,12 +28,8 @@ type ReportRow = {
   date: string;
   vardiya: string;
   kalibre: string;
-  hat1: Record<string, { metrics: Record<string, number> }>;
-  hat2: Record<string, { metrics: Record<string, number> }>;
-};
-
-type DepartmentMetrics = {
-    metrics: Record<string, number>;
+  hat1: Record<string, { uretim: number; hurda: number }>;
+  hat2: Record<string, { uretim: number; hurda: number }>;
 };
 
 // Main component
@@ -77,7 +73,7 @@ export default function KapsulRaporuPage() {
   }, [machines]);
 
 
-  const processEntries = React.useCallback((entries: ProductionEntry[], machines: Machine[]): { reportData: ReportRow[], totals: any } => {
+  const processEntries = React.useCallback((entries: ProductionEntry[]): { reportData: ReportRow[], totals: any } => {
     const groupedByDateVardiyaKalibre = _.groupBy(entries, (entry) => {
         const vardiya = entry.metrics['Vardiya'] || 'Bilinmiyor';
         const kalibre = entry.metrics['Kalibre'] || 'Bilinmiyor';
@@ -86,58 +82,56 @@ export default function KapsulRaporuPage() {
 
     const reportData: ReportRow[] = Object.entries(groupedByDateVardiyaKalibre).map(([key, groupEntries]) => {
         const [date, vardiya, kalibre] = key.split('#');
-        const hat1Data: Record<string, DepartmentMetrics> = {};
-        const hat2Data: Record<string, DepartmentMetrics> = {};
+        const hat1Data: Record<string, { uretim: number; hurda: number }> = {};
+        const hat2Data: Record<string, { uretim: number; hurda: number }> = {};
 
         groupEntries.forEach(entry => {
             const machine = machines.find(m => m.name === entry.machine);
             if (!machine) return;
-            
+
+            const uretim = Number(entry.metrics['Üretim Adedi']) || Number(entry.metrics['Paketlenen Adet']) || 0;
+            const hurda = Number(entry.metrics['Hurda']) || Number(entry.metrics['Fire']) || 0;
+
             const targetHatData = machine.name.includes('1.Hat') ? hat1Data : hat2Data;
             if (!targetHatData[machine.name]) {
-                targetHatData[machine.name] = { metrics: {} };
+                targetHatData[machine.name] = { uretim: 0, hurda: 0 };
             }
-
-            for (const def of machine.metricDefinitions) {
-                if(def.type === 'number') {
-                    const value = Number(entry.metrics[def.name]) || 0;
-                    targetHatData[machine.name].metrics[def.name] = (targetHatData[machine.name].metrics[def.name] || 0) + value;
-                }
-            }
+            targetHatData[machine.name].uretim += uretim;
+            targetHatData[machine.name].hurda += hurda;
         });
 
         return { date, vardiya, kalibre, hat1: hat1Data, hat2: hat2Data };
     });
-
+    
     const totals: any = { hat1: {}, hat2: {} };
-     kapsulDepartments.forEach(dept => {
+    kapsulDepartments.forEach(dept => {
       const deptMachines = machinesByDepartment[dept.name] || [];
       deptMachines.forEach(machine => {
         const targetHatTotals = machine.name.includes('1.Hat') ? totals.hat1 : totals.hat2;
         if (!targetHatTotals[machine.name]) {
-            targetHatTotals[machine.name] = { metrics: {} };
-            machine.metricDefinitions.forEach(def => {
-                if(def.type === 'number') targetHatTotals[machine.name].metrics[def.name] = 0;
-            })
+            targetHatTotals[machine.name] = { uretim: 0, hurda: 0 };
         }
       })
     });
 
     reportData.forEach(row => {
-        [row.hat1, row.hat2].forEach((hatData, index) => {
-            const targetHatTotals = index === 0 ? totals.hat1 : totals.hat2;
-            Object.entries(hatData).forEach(([machineName, machineData]) => {
-                if (targetHatTotals[machineName]) {
-                    Object.entries(machineData.metrics).forEach(([metricName, value]) => {
-                        targetHatTotals[machineName].metrics[metricName] = (targetHatTotals[machineName].metrics[metricName] || 0) + value;
-                    });
+        kapsulDepartments.forEach(dept => {
+            const deptMachines = machinesByDepartment[dept.name] || [];
+            deptMachines.forEach(machine => {
+                if(row.hat1[machine.name]){
+                    totals.hat1[machine.name].uretim += row.hat1[machine.name].uretim;
+                    totals.hat1[machine.name].hurda += row.hat1[machine.name].hurda;
                 }
-            });
-        });
+                if(row.hat2[machine.name]){
+                    totals.hat2[machine.name].uretim += row.hat2[machine.name].uretim;
+                    totals.hat2[machine.name].hurda += row.hat2[machine.name].hurda;
+                }
+            })
+        })
     });
 
     return { reportData, totals };
-  }, [kapsulDepartments, machinesByDepartment]);
+  }, [machines, kapsulDepartments, machinesByDepartment]);
 
 
   const handleGenerateReport = async () => {
@@ -148,9 +142,9 @@ export default function KapsulRaporuPage() {
     setIsLoading(true);
     setWasReportGenerated(true);
 
-    // Fetch entries for the selected date range and category
+    // We fetch all "Kapsul Montaj" entries and then filter by date in the client.
     await fetchAndSetProductionEntries({
-      date: { from: startOfDay(date.from), to: endOfDay(date.to || date.from) },
+      date: undefined, // Fetch all
       selectedCategory: "Kapsül Montaj",
       selectedHat: "all",
       selectedDepartment: "all",
@@ -161,12 +155,22 @@ export default function KapsulRaporuPage() {
 
   React.useEffect(() => {
     if (wasReportGenerated) {
-        const { reportData, totals } = processEntries(productionEntries, machines);
+        let entriesToProcess = productionEntries;
+        if (date && date.from) {
+            const from = startOfDay(date.from);
+            const to = endOfDay(date.to || date.from);
+            entriesToProcess = productionEntries.filter(entry => {
+                const entryDate = new Date(entry.queryTimestamp);
+                return entryDate >= from && entryDate <= to;
+            });
+        }
+        
+        const { reportData, totals } = processEntries(entriesToProcess);
         setReportData(reportData);
         setReportTotals(totals);
         setIsLoading(false);
     }
-  }, [productionEntries, wasReportGenerated, processEntries, machines]);
+  }, [productionEntries, wasReportGenerated, date, processEntries]);
 
   const setQuickDateRange = (range: 'today' | 'this_week' | 'this_month') => {
     const today = new Date();
@@ -177,27 +181,6 @@ export default function KapsulRaporuPage() {
     } else if (range === 'this_month') {
         setDate({ from: startOfMonth(today), to: endOfMonth(today) });
     }
-  };
-
-  const getMetricValue = (metrics: Record<string, number>, machine: Machine, roles: ('primary' | 'secondary' | 'scrap' | 'secondary_scrap' | 'Toplam')[]): number => {
-    if (!machine) return 0;
-    
-    // Prioritize 'Toplam' role for production
-    if (roles.includes('Toplam')) {
-      const toplamMetric = machine.metricDefinitions.find(def => def.role === 'Toplam');
-      if (toplamMetric && metrics[toplamMetric.name]) {
-          return metrics[toplamMetric.name];
-      }
-    }
-    
-    let total = 0;
-    const relevantMetrics = machine.metricDefinitions.filter(def => roles.includes(def.role as any));
-    
-    for (const metric of relevantMetrics) {
-        total += metrics[metric.name] || 0;
-    }
-
-    return total;
   };
 
   const allDataLoaded = dataLoaded.machines && dataLoaded.departments && dataLoaded.hats;
@@ -262,35 +245,39 @@ export default function KapsulRaporuPage() {
                                 <TableHead className="text-center p-2 sticky left-0 bg-muted z-20" rowSpan={3}>Tarih</TableHead>
                                 <TableHead className="text-center p-2 sticky left-[120px] bg-muted z-20" rowSpan={3}>Vardiya</TableHead>
                                 <TableHead className="text-center p-2 sticky left-[200px] bg-muted z-20" rowSpan={3}>Kalibre</TableHead>
-                                {kapsulDepartments.map(dept => {
+                                {kapsulDepartments.map(dept => (
+                                    <TableHead key={dept.id} colSpan={6} className="text-center p-2 border-l">{dept.name}</TableHead>
+                                ))}
+                            </TableRow>
+                            <TableRow className="bg-muted/50">
+                                {kapsulDepartments.flatMap(dept => {
                                     const hat1Machines = (machinesByDepartment[dept.name] || []).filter(m => m.name.includes('1.Hat'));
                                     const hat2Machines = (machinesByDepartment[dept.name] || []).filter(m => m.name.includes('2.Hat'));
-                                    let colSpan = 0;
-                                    hat1Machines.forEach(m => colSpan += (m.metricDefinitions?.filter(def => def.type === 'number').length || 0) + 2); // metrics + OK + Hata
-                                    hat2Machines.forEach(m => colSpan += (m.metricDefinitions?.filter(def => def.type === 'number').length || 0) + 2);
-
-                                    return <TableHead key={dept.id} colSpan={colSpan} className="text-center p-2 border-l">{dept.name}</TableHead>
+                                    return [
+                                        ...hat1Machines.map(m => <TableHead key={m.id} colSpan={m.name.includes('Ecza Sürme') ? 1 : 4} className="text-center p-1 border-l text-xs font-semibold">{m.name}</TableHead>),
+                                        ...hat2Machines.map(m => <TableHead key={m.id} colSpan={m.name.includes('Ecza Sürme') ? 1 : 4} className="text-center p-1 border-l text-xs font-semibold">{m.name}</TableHead>)
+                                    ];
                                 })}
                             </TableRow>
-                             <TableRow className="bg-muted/50">
+                            <TableRow className="bg-muted/50">
                                 {kapsulDepartments.flatMap(dept =>
                                     (machinesByDepartment[dept.name] || []).flatMap(machine => {
-                                        const colSpan = (machine.metricDefinitions?.filter(def => def.type === 'number').length || 0) + 2; // + OK and Hata Oranı
-                                        return <TableHead key={`${machine.id}-header`} colSpan={colSpan} className="text-center p-1 border-l text-xs font-semibold">{machine.name}</TableHead>
-                                    })
-                                )}
-                            </TableRow>
-                             <TableRow className="bg-muted/50">
-                                {kapsulDepartments.flatMap(dept =>
-                                    (machinesByDepartment[dept.name] || []).flatMap(machine => 
-                                        [
-                                            ...(machine.metricDefinitions || []).filter(def => def.type === 'number').map(def => (
-                                                <TableHead key={`${machine.id}-${def.name}`} className="text-center p-1 border-l text-xs">{def.name}</TableHead>
-                                            )),
+                                        const isEczaSurme = machine.name.includes('Ecza Sürme');
+                                        const isOptikOrPaketleme = machine.name.includes('Optik Kontrol') || machine.name.includes('Paketleme');
+                                        
+                                        if (isEczaSurme) {
+                                            return [
+                                                <TableHead key={`${machine.id}-uretim`} className="text-center p-1 border-l text-xs">Üretim Adedi</TableHead>
+                                            ];
+                                        }
+                                        
+                                        return [
+                                            <TableHead key={`${machine.id}-uretim`} className="text-center p-1 border-l text-xs">Üretim Adedi</TableHead>,
+                                            <TableHead key={`${machine.id}-hurda`} className="text-center p-1 border-l text-xs">Hurda</TableHead>,
                                             <TableHead key={`${machine.id}-ok`} className="text-center p-1 border-l text-xs font-bold bg-green-50 dark:bg-green-900/20">OK</TableHead>,
                                             <TableHead key={`${machine.id}-hata`} className="text-center p-1 border-l text-xs font-bold bg-red-50 dark:bg-red-900/20">HATA ORANI</TableHead>
-                                        ]
-                                    )
+                                        ];
+                                    })
                                 )}
                             </TableRow>
                         </TableHeader>
@@ -302,19 +289,22 @@ export default function KapsulRaporuPage() {
                                     <TableCell className="text-center sticky left-[200px] bg-background z-10 text-xs">{row.kalibre}</TableCell>
                                     {kapsulDepartments.flatMap(dept =>
                                         (machinesByDepartment[dept.name] || []).flatMap(machine => {
+                                            const isEczaSurme = machine.name.includes('Ecza Sürme');
                                             const machineData = machine.name.includes('1.Hat') ? row.hat1[machine.name] : row.hat2[machine.name];
-                                            const metrics = machineData?.metrics || {};
-                                            const uretim = getMetricValue(metrics, machine, ['Toplam', 'primary', 'secondary']);
-                                            const hurda = getMetricValue(metrics, machine, ['scrap', 'secondary_scrap']);
+                                            const uretim = machineData?.uretim || 0;
+                                            const hurda = machineData?.hurda || 0;
                                             const ok = uretim - hurda;
                                             const hataOrani = uretim > 0 ? (hurda / uretim) * 100 : 0;
                                             
+                                            if (isEczaSurme) {
+                                                return [
+                                                    <TableCell key={`${machine.id}-uretim-data`} className="text-center p-1 border-l text-xs">{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>
+                                                ];
+                                            }
+
                                             return [
-                                                ...(machine.metricDefinitions || []).filter(def => def.type === 'number').map(def => (
-                                                    <TableCell key={`${machine.id}-${def.name}-data`} className="text-center p-1 border-l text-xs">
-                                                        {(metrics[def.name] || 0) > 0 ? (metrics[def.name] || 0).toLocaleString('tr-TR') : '-'}
-                                                    </TableCell>
-                                                )),
+                                                <TableCell key={`${machine.id}-uretim-data`} className="text-center p-1 border-l text-xs">{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                                <TableCell key={`${machine.id}-hurda-data`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>,
                                                 <TableCell key={`${machine.id}-ok-data`} className="text-center p-1 border-l font-semibold text-xs bg-green-50 dark:bg-green-900/20">{ok > 0 ? ok.toLocaleString('tr-TR') : '-'}</TableCell>,
                                                 <TableCell key={`${machine.id}-hata-data`} className="text-center p-1 border-l font-semibold text-xs bg-red-50 dark:bg-red-900/20">{hataOrani > 0 ? `%${hataOrani.toFixed(2).replace('.',',')}` : '-'}</TableCell>
                                             ]
@@ -326,19 +316,22 @@ export default function KapsulRaporuPage() {
                                 <TableCell colSpan={3} className="text-center sticky left-0 bg-muted z-10 text-xs">AY TOPLAMI</TableCell>
                                  {kapsulDepartments.flatMap(dept =>
                                     (machinesByDepartment[dept.name] || []).flatMap(machine => {
+                                        const isEczaSurme = machine.name.includes('Ecza Sürme');
                                         const hatData = machine.name.includes('1.Hat') ? reportTotals.hat1 : reportTotals.hat2;
-                                        const metrics = hatData[machine.name]?.metrics || {};
-                                        const uretim = getMetricValue(metrics, machine, ['Toplam', 'primary', 'secondary']);
-                                        const hurda = getMetricValue(metrics, machine, ['scrap', 'secondary_scrap']);
+                                        const uretim = hatData[machine.name]?.uretim || 0;
+                                        const hurda = hatData[machine.name]?.hurda || 0;
                                         const ok = uretim - hurda;
                                         const hataOrani = uretim > 0 ? (hurda / uretim) * 100 : 0;
+                                        
+                                        if (isEczaSurme) {
+                                            return [
+                                                <TableCell key={`${machine.id}-uretim-total`} className="text-center p-1 border-l text-xs">{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>
+                                            ];
+                                        }
 
                                         return [
-                                            ...(machine.metricDefinitions || []).filter(def => def.type === 'number').map(def => (
-                                                <TableCell key={`${machine.id}-${def.name}-total`} className="text-center p-1 border-l text-xs">
-                                                    {(metrics[def.name] || 0) > 0 ? (metrics[def.name] || 0).toLocaleString('tr-TR') : '-'}
-                                                </TableCell>
-                                            )),
+                                            <TableCell key={`${machine.id}-uretim-total`} className="text-center p-1 border-l text-xs">{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                            <TableCell key={`${machine.id}-hurda-total`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>,
                                             <TableCell key={`${machine.id}-ok-total`} className="text-center p-1 border-l font-semibold text-xs bg-green-50 dark:bg-green-900/20">{ok > 0 ? ok.toLocaleString('tr-TR') : '-'}</TableCell>,
                                             <TableCell key={`${machine.id}-hata-total`} className="text-center p-1 border-l font-semibold text-xs bg-red-50 dark:bg-red-900/20">{hataOrani > 0 ? `%${hataOrani.toFixed(2).replace('.',',')}` : '-'}</TableCell>
                                         ]
