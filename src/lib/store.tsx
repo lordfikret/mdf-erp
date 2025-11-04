@@ -1213,32 +1213,33 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setState(prev => ({ ...prev, isFetchingProductionEntries: true }));
       try {
           const { date, selectedCategory, selectedHat, selectedDepartment, selectedMachine, selectedWorkOrder } = filters;
-          let constraints: QueryConstraint[] = [];
-
-          if (selectedWorkOrder !== 'all') {
-              constraints.push(where('workOrderId', '==', selectedWorkOrder));
-          } else if (selectedMachine !== 'all') {
-              constraints.push(where('machine', '==', selectedMachine));
-          } else if (selectedDepartment !== 'all') {
-              constraints.push(where('department', '==', selectedDepartment));
-          } else if (selectedHat !== 'all') {
-              constraints.push(where('hat', '==', selectedHat));
-          } else if (selectedCategory !== 'all') {
-              constraints.push(where('category', '==', selectedCategory));
-          }
-          constraints.push(orderBy('queryTimestamp', 'desc'), limit(2000));
           
-          const q = query(collection(db, 'productionEntries'), ...constraints);
+          // Step 1: Fetch all data from Firestore without date filtering
+          const q = query(collection(db, 'productionEntries'), orderBy('queryTimestamp', 'desc'), limit(2000));
           const querySnapshot = await getDocs(q);
           let entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
           
-          // Client-side date filtering using the editable 'timestamp' field
+          // Step 2: Apply all filters client-side
+          if (selectedWorkOrder !== 'all') {
+              entries = entries.filter(e => e.workOrderId === selectedWorkOrder);
+          } else if (selectedMachine !== 'all') {
+              entries = entries.filter(e => e.machine === selectedMachine);
+          } else if (selectedDepartment !== 'all') {
+              entries = entries.filter(e => e.department === selectedDepartment);
+          } else if (selectedHat !== 'all') {
+              entries = entries.filter(e => e.hat === selectedHat);
+          } else if (selectedCategory !== 'all') {
+              entries = entries.filter(e => e.category === selectedCategory);
+          }
+          
           if (date?.from) {
               const from = startOfDay(date.from);
               const to = date.to ? endOfDay(date.to) : endOfDay(date.from);
               entries = entries.filter(e => {
+                  // Use the user-editable `timestamp` for filtering
                   const entryDate = parseTurkishDate(e.timestamp);
-                  return entryDate >= from && entryDate <= to;
+                  // Ensure we have a valid date before comparing
+                  return !isNaN(entryDate.getTime()) && entryDate >= from && entryDate <= to;
               });
           }
           
@@ -1246,6 +1247,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       } catch (error: any) {
           console.error("Error fetching production entries:", error);
+          if (error.code === 'failed-precondition') {
+             errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: 'productionEntries',
+              operation: 'list',
+              queryConstraints: 'Requires a composite index. Check console for link.'
+          }));
+          }
           setState(prev => ({ ...prev, productionEntries: [], isFetchingProductionEntries: false }));
       }
   }, []);
