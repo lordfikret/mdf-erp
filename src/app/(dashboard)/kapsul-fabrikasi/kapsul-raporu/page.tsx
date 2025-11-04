@@ -65,11 +65,13 @@ export default function KapsulRaporuPage() {
 
   const kapsulDepartments = React.useMemo(() => {
     const hatNames = new Set(hats.filter(h => h.category === 'Kapsül Montaj').map(h => h.name));
-    return departments.filter(d => hatNames.has(d.hat)).sort((a, b) => a.sortOrder - b.sortOrder);
+    // Exclude "Manuel Kontrol" department
+    return departments.filter(d => hatNames.has(d.hat) && !d.name.toLowerCase().includes('manuel kontrol')).sort((a, b) => a.sortOrder - b.sortOrder);
   }, [departments, hats]);
 
   const machinesByDepartment = React.useMemo(() => {
-    return _.groupBy(machines, 'department');
+    const sortedMachines = [...machines].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+    return _.groupBy(sortedMachines, 'department');
   }, [machines]);
 
 
