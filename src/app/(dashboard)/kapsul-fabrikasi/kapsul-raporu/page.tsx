@@ -289,7 +289,7 @@ export default function KapsulRaporuPage() {
         return `${datePart}#${vardiya}#${kalibre}`;
     });
 
-    const reportData: ReportRow[] = Object.entries(groupedByDateVardiyaKalibre).map(([key, groupEntries]) => {
+    let reportData: ReportRow[] = Object.entries(groupedByDateVardiyaKalibre).map(([key, groupEntries]) => {
         const [date, vardiya, kalibre] = key.split('#');
         const hat1Data: Record<string, { uretim: number; hurda: number }> = {};
         const hat2Data: Record<string, { uretim: number; hurda: number }> = {};
@@ -311,6 +311,9 @@ export default function KapsulRaporuPage() {
 
         return { date, vardiya, kalibre, hat1: hat1Data, hat2: hat2Data };
     });
+    
+    // Sort the data by date
+    reportData.sort((a, b) => parseTurkishDate(a.date).getTime() - parseTurkishDate(b.date).getTime());
     
     const totals: any = { hat1: {}, hat2: {} };
     kapsulDepartments.forEach(dept => {
@@ -767,3 +770,5 @@ export default function KapsulRaporuPage() {
     </>
   );
 }
+
+    
