@@ -25,6 +25,8 @@ import _ from 'lodash';
 import * as XLSX from "xlsx"
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import jsPDF from 'jspdf';
+import html2canvas from 'html2canvas';
 
 
 // Data structures for the report
@@ -36,8 +38,8 @@ type ReportRow = {
   hat2: Record<string, { uretim: number; hurda: number }>;
 };
 
-const PrintableTable = ({ data, totals, departments, machinesByDepartment }: { data: ReportRow[], totals: any, departments: Department[], machinesByDepartment: _.Dictionary<Machine[]> }) => (
-    <div className="printable-table printable-landscape bg-white text-black p-4 font-sans text-xs">
+const PrintableTable = ({ id, data, totals, departments, machinesByDepartment }: { id: string, data: ReportRow[], totals: any, departments: Department[], machinesByDepartment: _.Dictionary<Machine[]> }) => (
+    <div id={id} className="printable-table printable-landscape bg-white text-black p-4 font-sans text-xs">
         <h1 className="text-xl font-bold mb-4 text-center">Kapsül Raporu</h1>
         <Table>
             <TableHeader>
@@ -46,7 +48,7 @@ const PrintableTable = ({ data, totals, departments, machinesByDepartment }: { d
                     <TableHead rowSpan={3} className="sticky left-28 bg-white z-30 w-20">Vardiya</TableHead>
                     <TableHead rowSpan={3} className="sticky left-48 bg-white z-30 w-20">Kalibre</TableHead>
                     {departments.map(dept => {
-                        const deptMachines = (machinesByDepartment[dept.name] || []);
+                        const deptMachines = (machinesByDepartment[dept.name] || []).filter(m => !m.name.toLowerCase().includes('manuel kontrol'));
                         if (deptMachines.length === 0) return null;
                         const colSpan = deptMachines.reduce((acc, m) => {
                              if (m.name.toLowerCase().includes('manuel kontrol')) return acc; // Exclude from count
@@ -100,9 +102,9 @@ const PrintableTable = ({ data, totals, departments, machinesByDepartment }: { d
             <TableBody>
                 {data.map((row, index) => (
                     <TableRow key={index} className={cn(
-                        { "bg-green-100": row.kalibre === "SP" },
-                        { "bg-red-100": row.kalibre === "SR" },
-                        { "bg-blue-100": row.kalibre === "LR" }
+                        { "bg-green-100 dark:bg-green-900/20 hover:bg-green-200 dark:hover:bg-green-900/30": row.kalibre === "SP" },
+                        { "bg-red-100 dark:bg-red-900/20 hover:bg-red-200 dark:hover:bg-red-900/30": row.kalibre === "SR" },
+                        { "bg-blue-100 dark:bg-blue-900/20 hover:bg-blue-200 dark:hover:bg-blue-900/30": row.kalibre === "LR" }
                     )}>
                         <TableCell className="sticky left-0 bg-inherit z-10 w-28">{row.date}</TableCell>
                         <TableCell className="text-center sticky left-28 bg-inherit z-10 w-20">{row.vardiya}</TableCell>
@@ -260,6 +262,8 @@ export default function KapsulRaporuPage() {
   const [isLoading, setIsLoading] = React.useState(false);
   const [wasReportGenerated, setWasReportGenerated] = React.useState(false);
   const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
+  const [isDownloadingPdf, setIsDownloadingPdf] = React.useState(false);
+
 
   React.useEffect(() => {
     fetchMachines();
@@ -501,6 +505,40 @@ export default function KapsulRaporuPage() {
         XLSX.writeFile(workbook, `KapsulRaporu_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
     };
 
+    const handleDownloadPdf = async () => {
+        setIsDownloadingPdf(true);
+        const reportElement = document.getElementById('printable-report-area');
+        if (!reportElement) {
+            toast({ title: "Hata", description: "Rapor içeriği bulunamadı.", variant: "destructive" });
+            setIsDownloadingPdf(false);
+            return;
+        }
+
+        try {
+            const canvas = await html2canvas(reportElement, { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
+            const imgData = canvas.toDataURL('image/png');
+            const pdf = new jsPDF({
+                orientation: 'landscape',
+                unit: 'pt',
+                format: 'a4',
+            });
+            const pdfWidth = pdf.internal.pageSize.getWidth();
+            const pdfHeight = pdf.internal.pageSize.getHeight();
+            const imgWidth = canvas.width;
+            const imgHeight = canvas.height;
+            const ratio = imgWidth / imgHeight;
+            const width = pdfWidth;
+            const height = width / ratio;
+            pdf.addImage(imgData, 'PNG', 0, 0, width, height);
+            pdf.save('KapsulRaporu.pdf');
+        } catch (error) {
+            console.error("PDF oluşturma hatası:", error);
+            toast({ title: "PDF Oluşturma Hatası", description: "PDF oluşturulurken bir sorun oluştu.", variant: "destructive" });
+        } finally {
+            setIsDownloadingPdf(false);
+        }
+    };
+
 
   const allDataLoaded = dataLoaded.machines && dataLoaded.departments && dataLoaded.hats;
   
@@ -547,6 +585,9 @@ export default function KapsulRaporuPage() {
                      <Button onClick={() => setIsPrintDialogOpen(true)} variant="outline" disabled={!wasReportGenerated || reportData.length === 0}>
                         <Printer className="mr-2 h-4 w-4" /> PDF Olarak Yazdır
                     </Button>
+                     <Button onClick={handleDownloadPdf} variant="outline" disabled={!wasReportGenerated || reportData.length === 0 || isDownloadingPdf}>
+                        {isDownloadingPdf ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />} PDF İndir
+                    </Button>
                     <Button onClick={handleExportExcel} variant="outline" disabled={!wasReportGenerated || reportData.length === 0}>
                         <Download className="mr-2 h-4 w-4" /> Excel'e Aktar
                     </Button>
@@ -560,7 +601,7 @@ export default function KapsulRaporuPage() {
             )}
             {wasReportGenerated && !isLoading && (
                 reportData.length > 0 ? (
-                <Card>
+                <Card id="printable-report-area">
                     <CardHeader>
                         <CardTitle>Üretim Verileri</CardTitle>
                     </CardHeader>
@@ -568,9 +609,9 @@ export default function KapsulRaporuPage() {
                         <Table className="min-w-full border-collapse border">
                             <TableHeader>
                                 <TableRow className="bg-muted/50">
-                                    <TableHead className="text-center p-2 sticky left-0 bg-muted z-30 w-28" rowSpan={3}>Tarih</TableHead>
-                                    <TableHead className="text-center p-2 sticky left-28 bg-muted z-30 w-20" rowSpan={3}>Vardiya</TableHead>
-                                    <TableHead className="text-center p-2 sticky left-48 bg-muted z-30 w-20" rowSpan={3}>Kalibre</TableHead>
+                                    <TableHead className="text-center p-2 sticky left-0 bg-muted z-30 w-[112px]" rowSpan={3}>Tarih</TableHead>
+                                    <TableHead className="text-center p-2 sticky left-[112px] bg-muted z-30 w-[80px]" rowSpan={3}>Vardiya</TableHead>
+                                    <TableHead className="text-center p-2 sticky left-[192px] bg-muted z-30 w-[80px]" rowSpan={3}>Kalibre</TableHead>
                                     {kapsulDepartments.map(dept => {
                                         const deptMachines = (machinesByDepartment[dept.name] || []).filter(m => !m.name.toLowerCase().includes('manuel kontrol'));
                                         if (deptMachines.length === 0) return null;
@@ -632,14 +673,14 @@ export default function KapsulRaporuPage() {
                             </TableHeader>
                             <TableBody>
                                  {reportData.map((row, index) => (
-                                    <TableRow key={index} className={cn(
+                                     <TableRow key={index} className={cn(
                                         { "bg-green-100 dark:bg-green-900/20 hover:bg-green-200 dark:hover:bg-green-900/30": row.kalibre === "SP" },
                                         { "bg-red-100 dark:bg-red-900/20 hover:bg-red-200 dark:hover:bg-red-900/30": row.kalibre === "SR" },
                                         { "bg-blue-100 dark:bg-blue-900/20 hover:bg-blue-200 dark:hover:bg-blue-900/30": row.kalibre === "LR" }
                                     )}>
-                                        <TableCell className="font-medium sticky left-0 bg-inherit z-10 w-28 text-xs">{row.date}</TableCell>
-                                        <TableCell className="text-center sticky left-28 bg-inherit z-10 text-xs w-20">{row.vardiya}</TableCell>
-                                        <TableCell className="text-center sticky left-48 bg-inherit z-10 text-xs w-20">{row.kalibre}</TableCell>
+                                        <TableCell className="font-medium sticky left-0 bg-inherit z-10 w-[112px] text-xs">{row.date}</TableCell>
+                                        <TableCell className="text-center sticky left-[112px] bg-inherit z-10 text-xs w-[80px]">{row.vardiya}</TableCell>
+                                        <TableCell className="text-center sticky left-[192px] bg-inherit z-10 text-xs w-[80px]">{row.kalibre}</TableCell>
                                         {kapsulDepartments.flatMap(dept =>
                                             (machinesByDepartment[dept.name] || []).filter(m => !m.name.toLowerCase().includes('manuel kontrol')).flatMap(machine => {
                                                 const isSimpleMachine = machine.name.includes('Ecza Sürme') || machine.name.includes('Kağıt Kesme');
@@ -721,7 +762,7 @@ export default function KapsulRaporuPage() {
             )}
         </div>
         <PrintDialog open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen}>
-            <PrintableTable data={reportData} totals={reportTotals} departments={kapsulDepartments} machinesByDepartment={machinesByDepartment} />
+            <PrintableTable id="print-dialog-table" data={reportData} totals={reportTotals} departments={kapsulDepartments} machinesByDepartment={machinesByDepartment} />
         </PrintDialog>
     </>
   );
