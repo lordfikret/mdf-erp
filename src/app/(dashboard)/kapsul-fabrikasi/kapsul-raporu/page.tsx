@@ -376,7 +376,7 @@ export default function KapsulRaporuPage() {
             const to = date.to ? endOfDay(date.to) : endOfDay(date.from);
             entriesToProcess = productionEntries.filter(entry => {
                 const entryDate = parseTurkishDate(entry.timestamp);
-                return entryDate >= from && entryDate <= to;
+                return !isNaN(entryDate.getTime()) && entryDate >= from && entryDate <= to;
             });
         }
         
