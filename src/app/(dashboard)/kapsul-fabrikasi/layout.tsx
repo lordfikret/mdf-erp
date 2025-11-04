@@ -10,7 +10,7 @@ export default function KapsulFabrikasiLayout({
         <div>
             <h1 className="text-3xl font-bold">Kapsül Fabrikası</h1>
             <p className="text-muted-foreground">
-                Kapsül fabrikası yönetimi ve depo takibi.
+                kapsül fabrikası yönetimi ve üretim verileri takibi.
             </p>
         </div>
         <div className="mt-4">{children}</div>
