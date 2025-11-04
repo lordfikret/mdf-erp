@@ -289,7 +289,7 @@ export default function KapsulRaporuPage() {
         return `${datePart}#${vardiya}#${kalibre}`;
     });
 
-    let reportData: ReportRow[] = Object.entries(groupedByDateVardiyaKalibre).map(([key, groupEntries]) => {
+    const reportData: ReportRow[] = Object.entries(groupedByDateVardiyaKalibre).map(([key, groupEntries]) => {
         const [date, vardiya, kalibre] = key.split('#');
         const hat1Data: Record<string, { uretim: number; hurda: number }> = {};
         const hat2Data: Record<string, { uretim: number; hurda: number }> = {};
@@ -312,7 +312,7 @@ export default function KapsulRaporuPage() {
         return { date, vardiya, kalibre, hat1: hat1Data, hat2: hat2Data };
     });
     
-    // Sort the data by date
+    // Sort the data by date in ascending order (oldest to newest)
     reportData.sort((a, b) => parseTurkishDate(a.date).getTime() - parseTurkishDate(b.date).getTime());
     
     const totals: any = { hat1: {}, hat2: {} };
@@ -373,7 +373,7 @@ export default function KapsulRaporuPage() {
         let entriesToProcess = productionEntries;
         if (date && date.from) {
             const from = startOfDay(date.from);
-            const to = endOfDay(date.to || date.from);
+            const to = date.to ? endOfDay(date.to) : endOfDay(date.from);
             entriesToProcess = productionEntries.filter(entry => {
                 const entryDate = parseTurkishDate(entry.timestamp);
                 return entryDate >= from && entryDate <= to;
@@ -770,5 +770,3 @@ export default function KapsulRaporuPage() {
     </>
   );
 }
-
-    
