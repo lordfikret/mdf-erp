@@ -310,7 +310,11 @@ export default function KapsulRaporuPage() {
                         </TableHeader>
                         <TableBody>
                              {reportData.map((row, index) => (
-                                <TableRow key={index}>
+                                <TableRow key={index} className={cn(
+                                    { "bg-green-100 dark:bg-green-900/20 hover:bg-green-200 dark:hover:bg-green-900/30": row.kalibre === "SP" },
+                                    { "bg-red-100 dark:bg-red-900/20 hover:bg-red-200 dark:hover:bg-red-900/30": row.kalibre === "SR" },
+                                    { "bg-blue-100 dark:bg-blue-900/20 hover:bg-blue-200 dark:hover:bg-blue-900/30": row.kalibre === "LR" }
+                                )}>
                                     <TableCell className="font-medium sticky left-0 bg-background z-10 text-xs w-28">{row.date}</TableCell>
                                     <TableCell className="text-center sticky left-28 bg-background z-10 text-xs w-20">{row.vardiya}</TableCell>
                                     <TableCell className="text-center sticky left-48 bg-background z-10 text-xs w-20">{row.kalibre}</TableCell>
