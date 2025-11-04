@@ -65,7 +65,7 @@ export default function KapsulRaporuPage() {
 
   const kapsulDepartments = React.useMemo(() => {
     const hatNames = new Set(hats.filter(h => h.category === 'Kapsül Montaj').map(h => h.name));
-    return departments.filter(d => hatNames.has(d.hat) && !d.name.toLowerCase().includes('manuel kontrol')).sort((a, b) => a.sortOrder - b.sortOrder);
+    return departments.filter(d => hatNames.has(d.hat)).sort((a, b) => a.sortOrder - b.sortOrder);
   }, [departments, hats]);
 
   const machinesByDepartment = React.useMemo(() => {
@@ -246,14 +246,14 @@ export default function KapsulRaporuPage() {
                     <Table className="min-w-full border-collapse border">
                         <TableHeader>
                             <TableRow className="bg-muted/50">
-                                <TableHead className="text-center p-2 sticky left-0 bg-muted z-20 w-[112px]" rowSpan={3}>Tarih</TableHead>
-                                <TableHead className="text-center p-2 sticky left-[112px] bg-muted z-20 w-[80px]" rowSpan={3}>Vardiya</TableHead>
-                                <TableHead className="text-center p-2 sticky left-[192px] bg-muted z-20 w-[80px]" rowSpan={3}>Kalibre</TableHead>
+                                <TableHead className="text-center p-2 sticky left-0 bg-muted z-20 w-28" rowSpan={3}>Tarih</TableHead>
+                                <TableHead className="text-center p-2 sticky left-28 bg-muted z-20 w-20" rowSpan={3}>Vardiya</TableHead>
+                                <TableHead className="text-center p-2 sticky left-48 bg-muted z-20 w-20" rowSpan={3}>Kalibre</TableHead>
                                 {kapsulDepartments.map(dept => {
-                                    const deptMachines = (machinesByDepartment[dept.name] || []);
+                                    const deptMachines = (machinesByDepartment[dept.name] || []).filter(m => !m.name.toLowerCase().includes('manuel kontrol'));
+                                    if(deptMachines.length === 0) return null;
                                     
                                     const colSpan = deptMachines.reduce((acc, m) => {
-                                        if (m.name.toLowerCase().includes('manuel kontrol')) return acc + 1;
                                         if (m.name.includes('Ecza Sürme') || m.name.includes('Kağıt Kesme')) return acc + 1;
                                         if (m.name.includes('Laklama')) return acc + 2;
                                         return acc + 4;
@@ -268,11 +268,8 @@ export default function KapsulRaporuPage() {
                             </TableRow>
                             <TableRow className="bg-muted/50">
                                 {kapsulDepartments.flatMap(dept => {
-                                    const deptMachines = (machinesByDepartment[dept.name] || []);
+                                    const deptMachines = (machinesByDepartment[dept.name] || []).filter(m => !m.name.toLowerCase().includes('manuel kontrol'));
                                     return deptMachines.map(m => {
-                                        if (m.name.toLowerCase().includes('manuel kontrol')) {
-                                          return <TableHead key={m.id} colSpan={1} className="text-center p-1 text-xs font-semibold border-l">{m.name}</TableHead>
-                                        }
                                         const isSimpleMachine = m.name.includes('Ecza Sürme') || m.name.includes('Kağıt Kesme');
                                         const isLaklama = m.name.includes('Laklama');
                                         const colSpan = isSimpleMachine ? 1 : isLaklama ? 2 : 4;
@@ -283,10 +280,7 @@ export default function KapsulRaporuPage() {
                             </TableRow>
                             <TableRow className="bg-muted/50">
                                 {kapsulDepartments.flatMap(dept =>
-                                    (machinesByDepartment[dept.name] || []).flatMap(machine => {
-                                        if (machine.name.toLowerCase().includes('manuel kontrol')) {
-                                          return [<TableHead key={`${machine.id}-uretim`} className="text-center p-1 text-xs border-l">Üretim Adedi</TableHead>];
-                                        }
+                                    (machinesByDepartment[dept.name] || []).filter(m => !m.name.toLowerCase().includes('manuel kontrol')).flatMap(machine => {
                                         const isSimpleMachine = machine.name.includes('Ecza Sürme') || machine.name.includes('Kağıt Kesme');
                                         const isLaklama = machine.name.includes('Laklama');
                                         const borderClass = machine.name === 'Ecza Sürme (2.Hat)' ? 'border-l-2 border-gray-400 dark:border-gray-600' : 'border-l';
@@ -317,16 +311,11 @@ export default function KapsulRaporuPage() {
                         <TableBody>
                              {reportData.map((row, index) => (
                                 <TableRow key={index}>
-                                    <TableCell className="font-medium sticky left-0 bg-background z-10 text-xs w-[112px]">{row.date}</TableCell>
-                                    <TableCell className="text-center sticky left-[112px] bg-background z-10 text-xs w-[80px]">{row.vardiya}</TableCell>
-                                    <TableCell className="text-center sticky left-[192px] bg-background z-10 text-xs w-[80px]">{row.kalibre}</TableCell>
+                                    <TableCell className="font-medium sticky left-0 bg-background z-10 text-xs w-28">{row.date}</TableCell>
+                                    <TableCell className="text-center sticky left-28 bg-background z-10 text-xs w-20">{row.vardiya}</TableCell>
+                                    <TableCell className="text-center sticky left-48 bg-background z-10 text-xs w-20">{row.kalibre}</TableCell>
                                     {kapsulDepartments.flatMap(dept =>
-                                        (machinesByDepartment[dept.name] || []).flatMap(machine => {
-                                            if (machine.name.toLowerCase().includes('manuel kontrol')) {
-                                              const machineData = machine.name.includes('1.Hat') ? row.hat1[machine.name] : row.hat2[machine.name];
-                                              const uretim = machineData?.uretim || 0;
-                                              return [<TableCell key={`${machine.id}-uretim-data`} className="text-center p-1 text-xs border-l">{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>];
-                                            }
+                                        (machinesByDepartment[dept.name] || []).filter(m => !m.name.toLowerCase().includes('manuel kontrol')).flatMap(machine => {
                                             const isSimpleMachine = machine.name.includes('Ecza Sürme') || machine.name.includes('Kağıt Kesme');
                                             const isLaklama = machine.name.includes('Laklama');
                                             const machineData = machine.name.includes('1.Hat') ? row.hat1[machine.name] : row.hat2[machine.name];
@@ -363,12 +352,7 @@ export default function KapsulRaporuPage() {
                             <TableRow className="bg-muted/80 font-bold">
                                 <TableCell colSpan={3} className="text-center sticky left-0 bg-muted z-10 text-xs w-[272px]">AY TOPLAMI</TableCell>
                                  {kapsulDepartments.flatMap(dept =>
-                                    (machinesByDepartment[dept.name] || []).flatMap(machine => {
-                                        if (machine.name.toLowerCase().includes('manuel kontrol')) {
-                                          const hatData = machine.name.includes('1.Hat') ? reportTotals.hat1 : reportTotals.hat2;
-                                          const uretim = hatData[machine.name]?.uretim || 0;
-                                          return [<TableCell key={`${machine.id}-uretim-total`} className="text-center p-1 text-xs border-l">{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>];
-                                        }
+                                    (machinesByDepartment[dept.name] || []).filter(m => !m.name.toLowerCase().includes('manuel kontrol')).flatMap(machine => {
                                         const isSimpleMachine = machine.name.includes('Ecza Sürme') || machine.name.includes('Kağıt Kesme');
                                         const isLaklama = machine.name.includes('Laklama');
                                         const hatData = machine.name.includes('1.Hat') ? reportTotals.hat1 : reportTotals.hat2;
