@@ -313,7 +313,11 @@ export default function KapsulRaporuPage() {
     });
     
     // Sort the data by date in ascending order (oldest to newest)
-    reportData.sort((a, b) => parseTurkishDate(a.date).getTime() - parseTurkishDate(b.date).getTime());
+    reportData.sort((a, b) => {
+        const dateA = a.date.split('.').reverse().join('-');
+        const dateB = b.date.split('.').reverse().join('-');
+        return dateA.localeCompare(dateB);
+    });
     
     const totals: any = { hat1: {}, hat2: {} };
     kapsulDepartments.forEach(dept => {
