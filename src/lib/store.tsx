@@ -1212,33 +1212,37 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }) => {
       setState(prev => ({ ...prev, isFetchingProductionEntries: true }));
       try {
-          const q = query(collection(db, 'productionEntries'), orderBy('queryTimestamp', 'desc'), limit(2000));
+          const { date, selectedCategory, selectedHat, selectedDepartment, selectedMachine, selectedWorkOrder } = filters;
+          let constraints: QueryConstraint[] = [];
+
+          if (selectedWorkOrder !== 'all') {
+              constraints.push(where('workOrderId', '==', selectedWorkOrder));
+          } else if (selectedMachine !== 'all') {
+              constraints.push(where('machine', '==', selectedMachine));
+          } else if (selectedDepartment !== 'all') {
+              constraints.push(where('department', '==', selectedDepartment));
+          } else if (selectedHat !== 'all') {
+              constraints.push(where('hat', '==', selectedHat));
+          } else if (selectedCategory !== 'all') {
+              constraints.push(where('category', '==', selectedCategory));
+          }
+          constraints.push(orderBy('queryTimestamp', 'desc'), limit(2000));
+          
+          const q = query(collection(db, 'productionEntries'), ...constraints);
           const querySnapshot = await getDocs(q);
           let entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
           
-          const { date, selectedCategory, selectedHat, selectedDepartment, selectedMachine, selectedWorkOrder } = filters;
+          // Client-side date filtering using the editable 'timestamp' field
           if (date?.from) {
-              const from = new Date(date.from);
-              from.setHours(0, 0, 0, 0);
-              const to = date.to ? new Date(date.to) : new Date(date.from);
-              to.setHours(23, 59, 59, 999);
+              const from = startOfDay(date.from);
+              const to = date.to ? endOfDay(date.to) : endOfDay(date.from);
               entries = entries.filter(e => {
-                  const entryDate = new Date(e.queryTimestamp);
+                  const entryDate = parseTurkishDate(e.timestamp);
                   return entryDate >= from && entryDate <= to;
               });
           }
-          if (selectedWorkOrder !== 'all') {
-              entries = entries.filter(e => e.workOrderId === selectedWorkOrder);
-          } else if (selectedMachine !== 'all') {
-              entries = entries.filter(e => e.machine === selectedMachine);
-          } else if (selectedDepartment !== 'all') {
-              entries = entries.filter(e => e.department === selectedDepartment);
-          } else if (selectedHat !== 'all') {
-              entries = entries.filter(e => e.hat === selectedHat);
-          } else if (selectedCategory !== 'all') {
-              entries = entries.filter(e => e.category === selectedCategory);
-          }
-           setState(prev => ({...prev, productionEntries: entries, isFetchingProductionEntries: false}));
+          
+          setState(prev => ({...prev, productionEntries: entries, isFetchingProductionEntries: false}));
 
       } catch (error: any) {
           console.error("Error fetching production entries:", error);

@@ -1,4 +1,5 @@
 
+
 "use client"
 
 import * as React from "react"
@@ -20,7 +21,7 @@ import { tr } from "date-fns/locale"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Calendar } from "@/components/ui/calendar"
 import { type DateRange } from "react-day-picker"
-import { cn } from "@/lib/utils"
+import { cn, parseTurkishDate } from "@/lib/utils"
 import _ from 'lodash';
 import * as XLSX from "xlsx"
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -184,30 +185,28 @@ const PrintDialog = ({
     onOpenChange: (open: boolean) => void;
     children: React.ReactNode;
 }) => {
-    const handlePrint = () => {
-        const content = renderToStaticMarkup(children);
-        const printWindow = window.open('', '', 'height=800,width=1200');
-        if (printWindow) {
-            printWindow.document.write('<html><head><title>Rapor Yazdır</title>');
-            const styles = Array.from(document.styleSheets)
-              .map(styleSheet => {
-                  try {
-                      return Array.from(styleSheet.cssRules)
-                          .map(rule => rule.cssText)
-                          .join('');
-                  } catch (e) {
-                      return '';
-                  }
-              })
-              .join('\n');
-            printWindow.document.write(`<style>${styles}</style>`);
-            printWindow.document.write('</head><body>');
-            printWindow.document.write(content);
-            printWindow.document.write('</body></html>');
-            printWindow.document.close();
-            printWindow.focus();
-            printWindow.print();
-            printWindow.close();
+    const handlePrint = async () => {
+        const contentElement = document.getElementById('print-dialog-table');
+        if (contentElement) {
+            const canvas = await html2canvas(contentElement, { scale: 2 });
+            const imgData = canvas.toDataURL('image/png');
+            
+            const printWindow = window.open('', '', 'height=800,width=1200');
+            if (printWindow) {
+                printWindow.document.write('<html><head><title>Rapor Yazdır</title>');
+                printWindow.document.write('<style>@page { size: landscape; margin: 0.5cm; } body { margin: 0; }</style>');
+                printWindow.document.write('</head><body>');
+                printWindow.document.write(`<img src="${imgData}" style="width: 100%;" />`);
+                printWindow.document.write('</body></html>');
+                printWindow.document.close();
+                printWindow.focus();
+                
+                // Wait for image to load before printing
+                printWindow.onload = function() {
+                    printWindow.print();
+                    printWindow.close();
+                };
+            }
         }
     };
 
@@ -286,7 +285,8 @@ export default function KapsulRaporuPage() {
     const groupedByDateVardiyaKalibre = _.groupBy(entries, (entry) => {
         const vardiya = entry.metrics['Vardiya'] || 'Bilinmiyor';
         const kalibre = entry.metrics['Kalibre'] || 'Bilinmiyor';
-        return `${entry.timestamp.split(' ')[0]}#${vardiya}#${kalibre}`;
+        const datePart = parseTurkishDate(entry.timestamp).toLocaleDateString('tr-TR');
+        return `${datePart}#${vardiya}#${kalibre}`;
     });
 
     const reportData: ReportRow[] = Object.entries(groupedByDateVardiyaKalibre).map(([key, groupEntries]) => {
@@ -372,7 +372,7 @@ export default function KapsulRaporuPage() {
             const from = startOfDay(date.from);
             const to = endOfDay(date.to || date.from);
             entriesToProcess = productionEntries.filter(entry => {
-                const entryDate = new Date(entry.queryTimestamp);
+                const entryDate = parseTurkishDate(entry.timestamp);
                 return entryDate >= from && entryDate <= to;
             });
         }
