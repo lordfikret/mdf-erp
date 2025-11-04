@@ -37,7 +37,7 @@ type ReportRow = {
 };
 
 const PrintableTable = ({ data, totals, departments, machinesByDepartment }: { data: ReportRow[], totals: any, departments: Department[], machinesByDepartment: _.Dictionary<Machine[]> }) => (
-    <div className="printable-table bg-white text-black p-4 font-sans text-xs">
+    <div className="printable-table printable-landscape bg-white text-black p-4 font-sans text-xs">
         <h1 className="text-xl font-bold mb-4 text-center">Kapsül Raporu</h1>
         <Table>
             <TableHeader>
