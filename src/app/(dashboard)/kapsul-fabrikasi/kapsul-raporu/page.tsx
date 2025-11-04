@@ -123,6 +123,9 @@ export default function KapsulRaporuPage() {
                     totals.hat1[machine.name].hurda += row.hat1[machine.name].hurda;
                 }
                 if(row.hat2[machine.name]){
+                    if (!totals.hat2[machine.name]) {
+                         totals.hat2[machine.name] = { uretim: 0, hurda: 0 };
+                    }
                     totals.hat2[machine.name].uretim += row.hat2[machine.name].uretim;
                     totals.hat2[machine.name].hurda += row.hat2[machine.name].hurda;
                 }
@@ -251,18 +254,20 @@ export default function KapsulRaporuPage() {
                             </TableRow>
                             <TableRow className="bg-muted/50">
                                 {kapsulDepartments.flatMap(dept => {
-                                    const hat1Machines = (machinesByDepartment[dept.name] || []).filter(m => m.name.includes('1.Hat'));
-                                    const hat2Machines = (machinesByDepartment[dept.name] || []).filter(m => m.name.includes('2.Hat'));
-                                    return [
-                                        ...hat1Machines.map(m => <TableHead key={m.id} colSpan={m.name.includes('Ecza Sürme') || m.name.includes('Kağıt Kesme') ? 1 : 4} className="text-center p-1 border-l text-xs font-semibold">{m.name}</TableHead>),
-                                        ...hat2Machines.map(m => <TableHead key={m.id} colSpan={m.name.includes('Ecza Sürme') || m.name.includes('Kağıt Kesme') ? 1 : 4} className="text-center p-1 border-l text-xs font-semibold">{m.name}</TableHead>)
-                                    ];
+                                    const deptMachines = (machinesByDepartment[dept.name] || []);
+                                    return deptMachines.map(m => {
+                                        const isSimpleMachine = m.name.includes('Ecza Sürme') || m.name.includes('Kağıt Kesme');
+                                        const isLaklama = m.name.includes('Laklama');
+                                        const colSpan = isSimpleMachine ? 1 : isLaklama ? 2 : 4;
+                                        return <TableHead key={m.id} colSpan={colSpan} className="text-center p-1 border-l text-xs font-semibold">{m.name}</TableHead>
+                                    });
                                 })}
                             </TableRow>
                             <TableRow className="bg-muted/50">
                                 {kapsulDepartments.flatMap(dept =>
                                     (machinesByDepartment[dept.name] || []).flatMap(machine => {
                                         const isSimpleMachine = machine.name.includes('Ecza Sürme') || machine.name.includes('Kağıt Kesme');
+                                        const isLaklama = machine.name.includes('Laklama');
                                         
                                         if (isSimpleMachine) {
                                             return [
@@ -270,6 +275,13 @@ export default function KapsulRaporuPage() {
                                             ];
                                         }
                                         
+                                        if (isLaklama) {
+                                            return [
+                                                <TableHead key={`${machine.id}-uretim`} className="text-center p-1 border-l text-xs">Üretim Adedi</TableHead>,
+                                                <TableHead key={`${machine.id}-hurda`} className="text-center p-1 border-l text-xs">Hurda</TableHead>,
+                                            ];
+                                        }
+
                                         return [
                                             <TableHead key={`${machine.id}-uretim`} className="text-center p-1 border-l text-xs">Üretim Adedi</TableHead>,
                                             <TableHead key={`${machine.id}-hurda`} className="text-center p-1 border-l text-xs">Hurda</TableHead>,
@@ -289,17 +301,26 @@ export default function KapsulRaporuPage() {
                                     {kapsulDepartments.flatMap(dept =>
                                         (machinesByDepartment[dept.name] || []).flatMap(machine => {
                                             const isSimpleMachine = machine.name.includes('Ecza Sürme') || machine.name.includes('Kağıt Kesme');
+                                            const isLaklama = machine.name.includes('Laklama');
                                             const machineData = machine.name.includes('1.Hat') ? row.hat1[machine.name] : row.hat2[machine.name];
                                             const uretim = machineData?.uretim || 0;
                                             const hurda = machineData?.hurda || 0;
-                                            const ok = uretim - hurda;
-                                            const hataOrani = uretim > 0 ? (hurda / uretim) * 100 : 0;
                                             
                                             if (isSimpleMachine) {
                                                 return [
                                                     <TableCell key={`${machine.id}-uretim-data`} className="text-center p-1 border-l text-xs">{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>
                                                 ];
                                             }
+
+                                            if (isLaklama) {
+                                                return [
+                                                    <TableCell key={`${machine.id}-uretim-data`} className="text-center p-1 border-l text-xs">{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                                    <TableCell key={`${machine.id}-hurda-data`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                                ];
+                                            }
+
+                                            const ok = uretim - hurda;
+                                            const hataOrani = uretim > 0 ? (hurda / uretim) * 100 : 0;
 
                                             return [
                                                 <TableCell key={`${machine.id}-uretim-data`} className="text-center p-1 border-l text-xs">{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
@@ -316,18 +337,27 @@ export default function KapsulRaporuPage() {
                                  {kapsulDepartments.flatMap(dept =>
                                     (machinesByDepartment[dept.name] || []).flatMap(machine => {
                                         const isSimpleMachine = machine.name.includes('Ecza Sürme') || machine.name.includes('Kağıt Kesme');
+                                        const isLaklama = machine.name.includes('Laklama');
                                         const hatData = machine.name.includes('1.Hat') ? reportTotals.hat1 : reportTotals.hat2;
                                         const uretim = hatData[machine.name]?.uretim || 0;
                                         const hurda = hatData[machine.name]?.hurda || 0;
-                                        const ok = uretim - hurda;
-                                        const hataOrani = uretim > 0 ? (hurda / uretim) * 100 : 0;
-                                        
+
                                         if (isSimpleMachine) {
                                             return [
                                                 <TableCell key={`${machine.id}-uretim-total`} className="text-center p-1 border-l text-xs">{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>
                                             ];
                                         }
 
+                                        if (isLaklama) {
+                                            return [
+                                                <TableCell key={`${machine.id}-uretim-total`} className="text-center p-1 border-l text-xs">{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                                <TableCell key={`${machine.id}-hurda-total`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                            ];
+                                        }
+
+                                        const ok = uretim - hurda;
+                                        const hataOrani = uretim > 0 ? (hurda / uretim) * 100 : 0;
+                                        
                                         return [
                                             <TableCell key={`${machine.id}-uretim-total`} className="text-center p-1 border-l text-xs">{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
                                             <TableCell key={`${machine.id}-hurda-total`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>,
