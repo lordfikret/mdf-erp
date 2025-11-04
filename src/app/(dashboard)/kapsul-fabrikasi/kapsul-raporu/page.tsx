@@ -583,7 +583,7 @@ export default function KapsulRaporuPage() {
                      <Button variant="outline" onClick={() => setQuickDateRange('this_week')}>Haftalık</Button>
                      <Button variant="outline" onClick={() => setQuickDateRange('this_month')}>Aylık</Button>
                      <Button onClick={() => setIsPrintDialogOpen(true)} variant="outline" disabled={!wasReportGenerated || reportData.length === 0}>
-                        <Printer className="mr-2 h-4 w-4" /> PDF Olarak Yazdır
+                        <Printer className="mr-2 h-4 w-4" /> Yazdır
                     </Button>
                      <Button onClick={handleDownloadPdf} variant="outline" disabled={!wasReportGenerated || reportData.length === 0 || isDownloadingPdf}>
                         {isDownloadingPdf ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />} PDF İndir
