@@ -53,7 +53,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, Loader2, Save, Trash2 } from "lucide-react"
+import { MoreHorizontal, Loader2, Save, Trash2, PlusCircle } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { useToast } from "@/hooks/use-toast"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -84,6 +84,8 @@ export default function PermissionsPage() {
     currentUser, 
     updateUserMachineAuth, 
     machines,
+    addRole,
+    deleteRole,
     updateRolePermissions,
     hasPermission,
     dataLoaded,
@@ -134,6 +136,13 @@ export default function PermissionsPage() {
   // Delete Dialog State
   const [isDeleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
   const [userToDelete, setUserToDelete] = React.useState<User | null>(null);
+
+  // Role Management State
+  const [isNewRoleDialogOpen, setNewRoleDialogOpen] = React.useState(false);
+  const [isDeleteRoleDialogOpen, setDeleteRoleDialogOpen] = React.useState(false);
+  const [newRoleName, setNewRoleName] = React.useState("");
+  const [roleToDelete, setRoleToDelete] = React.useState<Role | null>(null);
+
 
   // Centralized state for all roles' permissions
   const [initialPermissions, setInitialPermissions] = React.useState<Record<string, Role['permissions']>>({});
@@ -289,6 +298,42 @@ export default function PermissionsPage() {
     setDeleteDialogOpen(false);
     setUserToDelete(null);
   };
+
+  const handleAddNewRole = async () => {
+    if (!newRoleName.trim()) {
+        toast({ title: "Hata", description: "Lütfen bir rol adı girin.", variant: "destructive" });
+        return;
+    }
+    const result = await addRole(newRoleName.trim());
+    if (result.success) {
+        setNewRoleDialogOpen(false);
+        setNewRoleName("");
+        toast({ title: "Başarılı", description: `"${newRoleName.trim()}" rolü eklendi.` });
+    } else {
+        toast({ title: "Hata", description: result.error, variant: "destructive" });
+    }
+  }
+
+  const handleDeleteRoleClick = (role: Role) => {
+      if (role.id === 'Admin' || role.id === 'Operatör' || role.id === 'Yönetici') {
+          toast({ title: "İşlem Reddedildi", description: "Bu temel rol silinemez.", variant: "destructive" });
+          return;
+      }
+      setRoleToDelete(role);
+      setDeleteRoleDialogOpen(true);
+  };
+
+  const handleConfirmDeleteRole = async () => {
+      if (!roleToDelete) return;
+      const result = await deleteRole(roleToDelete.id);
+      if (result.success) {
+          toast({ title: "Başarılı", description: `"${roleToDelete.id}" rolü silindi.` });
+      } else {
+          toast({ title: "Hata", description: result.error, variant: "destructive" });
+      }
+      setDeleteRoleDialogOpen(false);
+      setRoleToDelete(null);
+  }
   
   const sortedUsers = [...users].sort((a, b) => {
     const roleA = roleOrder[a.role] || 99;
@@ -438,10 +483,15 @@ export default function PermissionsPage() {
           <TabsContent value="roles">
             <Card>
                 <CardHeader>
-                    <CardTitle>Rol Yetki Matrisi</CardTitle>
-                    <CardDescription>
-                        Her rol için uygulama içi yetkileri toplu olarak düzenleyin.
-                    </CardDescription>
+                    <div className="flex justify-between items-center">
+                        <div>
+                            <CardTitle>Rol Yetki Matrisi</CardTitle>
+                            <CardDescription>
+                                Her rol için uygulama içi yetkileri toplu olarak düzenleyin.
+                            </CardDescription>
+                        </div>
+                        {canManageRoles && <Button onClick={() => setNewRoleDialogOpen(true)}><PlusCircle className="mr-2 h-4 w-4"/> Yeni Rol Ekle</Button>}
+                    </div>
                 </CardHeader>
                 <CardContent className="overflow-auto max-h-[calc(100vh-25rem)]">
                     <Table className="border">
@@ -449,7 +499,16 @@ export default function PermissionsPage() {
                             <TableRow>
                                 <TableHead className="w-1/4 font-semibold sticky left-0 bg-background z-40">Yetki</TableHead>
                                 {sortedRoles.map(role => (
-                                    <TableHead key={role.id} className="text-center font-semibold sticky top-0 bg-background">{role.id}</TableHead>
+                                    <TableHead key={role.id} className="text-center font-semibold sticky top-0 bg-background">
+                                        <div className="flex items-center justify-center gap-2">
+                                            <span>{role.id}</span>
+                                             {canManageRoles && role.id !== 'Admin' && role.id !== 'Operatör' && role.id !== 'Yönetici' && (
+                                                <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-destructive" onClick={() => handleDeleteRoleClick(role)}>
+                                                    <Trash2 className="h-4 w-4" />
+                                                </Button>
+                                             )}
+                                        </div>
+                                    </TableHead>
                                 ))}
                             </TableRow>
                         </TableHeader>
@@ -691,6 +750,44 @@ export default function PermissionsPage() {
             </DialogFooter>
         </DialogContent>
       </Dialog>
+      
+       <Dialog open={isNewRoleDialogOpen} onOpenChange={setNewRoleDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Yeni Rol Ekle</DialogTitle>
+            <DialogDescription>
+              Sistemde kullanılacak yeni bir rol adı tanımlayın. Yetkileri daha sonra matristen atayabilirsiniz.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="new-role-name" className="text-right">
+                Rol Adı
+              </Label>
+              <Input id="new-role-name" value={newRoleName} onChange={(e) => setNewRoleName(e.target.value)} className="col-span-3" placeholder="örn: Bakım Sorumlusu" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setNewRoleDialogOpen(false)}>İptal</Button>
+            <Button onClick={handleAddNewRole}>Rolü Oluştur</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      
+      <AlertDialog open={isDeleteRoleDialogOpen} onOpenChange={setDeleteRoleDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Rolü Silmek İstediğinizden Emin misiniz?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Bu işlem geri alınamaz. "{roleToDelete?.id}" rolü kalıcı olarak silinecektir. Bu role sahip kullanıcılar varsa, silme işlemi başarısız olacaktır.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>İptal</AlertDialogCancel>
+            <AlertDialogAction onClick={handleConfirmDeleteRole}>Evet, Sil</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   )
 }
