@@ -1,5 +1,4 @@
 
-
 "use client"
 
 import * as React from "react"
@@ -53,9 +52,8 @@ const PrintableTable = ({ id, data, totals, departments, machinesByDepartment }:
                         if (deptMachines.length === 0) return null;
                         const colSpan = deptMachines.reduce((acc, m) => {
                              if (m.name.toLowerCase().includes('manuel kontrol')) return acc; // Exclude from count
-                            if (m.name.includes('Ecza Sürme') || m.name.includes('Kağıt Kesme') || m.name.includes('Paketleme')) return acc + 2;
-                            if (m.name.includes('Laklama')) return acc + 2;
-                            return acc + 4;
+                            const isSimple = m.name.includes('Ecza Sürme') || m.name.includes('Kağıt Kesme') || m.name.includes('Paketleme');
+                            return acc + (isSimple ? 2 : 4);
                         }, 0);
                         if (colSpan === 0) return null;
                         const deptName = dept.name.replace("Kapsül Montaj", "").trim();
@@ -67,10 +65,9 @@ const PrintableTable = ({ id, data, totals, departments, machinesByDepartment }:
                         const deptMachines = (machinesByDepartment[dept.name] || []).filter(m => !m.name.toLowerCase().includes('manuel kontrol'));
                         return deptMachines.map(m => {
                             const isSimpleMachine = m.name.includes('Ecza Sürme') || m.name.includes('Kağıt Kesme') || m.name.includes('Paketleme');
-                            const isLaklama = m.name.includes('Laklama');
-                            const colSpan = isSimpleMachine ? 2 : isLaklama ? 2 : 4;
+                            const colSpan = isSimpleMachine ? 2 : 4;
                             const borderClass = m.name === 'Ecza Sürme (2.Hat)' ? 'border-l-2 border-gray-400' : 'border-l';
-                            return <TableHead key={`${m.id}-mach-header`} colSpan={colSpan} className={cn("text-center p-1 text-[10px] font-semibold", borderClass)}>{m.name}</TableHead>
+                            return <TableHead key={`${dept.id}-${m.id}-mach-header`} colSpan={colSpan} className={cn("text-center p-1 text-[10px] font-semibold", borderClass)}>{m.name}</TableHead>
                         });
                     })}
                 </TableRow>
@@ -78,26 +75,19 @@ const PrintableTable = ({ id, data, totals, departments, machinesByDepartment }:
                     {departments.flatMap(dept =>
                         (machinesByDepartment[dept.name] || []).filter(m => !m.name.toLowerCase().includes('manuel kontrol')).flatMap(machine => {
                             const isSimpleMachine = machine.name.includes('Ecza Sürme') || machine.name.includes('Kağıt Kesme') || machine.name.includes('Paketleme');
-                            const isLaklama = machine.name.includes('Laklama');
                             const borderClass = machine.name === 'Ecza Sürme (2.Hat)' ? 'border-l-2 border-gray-400' : 'border-l';
                             
                             if (isSimpleMachine) {
                                 return [
-                                  <TableHead key={`${machine.id}-uretim-subheader`} className={cn("text-center p-1 text-[9px]", borderClass)}>Üretim</TableHead>,
-                                  <TableHead key={`${machine.id}-hurda-subheader`} className="text-center p-1 border-l text-[9px]">Hurda</TableHead>
-                                ];
-                            }
-                            if (isLaklama) {
-                                return [
-                                    <TableHead key={`${machine.id}-uretim-subheader`} className={cn("text-center p-1 text-[9px]", borderClass)}>Üretim</TableHead>,
-                                    <TableHead key={`${machine.id}-hurda-subheader`} className="text-center p-1 border-l text-[9px]">Hurda</TableHead>,
+                                  <TableHead key={`${dept.id}-${machine.id}-uretim-subheader`} className={cn("text-center p-1 text-[9px]", borderClass)}>Üretim</TableHead>,
+                                  <TableHead key={`${dept.id}-${machine.id}-hurda-subheader`} className="text-center p-1 border-l text-[9px]">Hurda</TableHead>
                                 ];
                             }
                             return [
-                                <TableHead key={`${machine.id}-uretim-subheader`} className={cn("text-center p-1 text-[9px]", borderClass)}>Üretim</TableHead>,
-                                <TableHead key={`${machine.id}-hurda-subheader`} className="text-center p-1 border-l text-[9px]">Hurda</TableHead>,
-                                <TableHead key={`${machine.id}-ok-subheader`} className="text-center p-1 border-l text-[9px] font-bold">OK</TableHead>,
-                                <TableHead key={`${machine.id}-hata-subheader`} className="text-center p-1 border-l text-[9px] font-bold">HATA %</TableHead>
+                                <TableHead key={`${dept.id}-${machine.id}-uretim-subheader`} className={cn("text-center p-1 text-[9px]", borderClass)}>Üretim</TableHead>,
+                                <TableHead key={`${dept.id}-${machine.id}-hurda-subheader`} className="text-center p-1 border-l text-[9px]">Hurda</TableHead>,
+                                <TableHead key={`${dept.id}-${machine.id}-ok-subheader`} className="text-center p-1 border-l text-[9px] font-bold">OK</TableHead>,
+                                <TableHead key={`${dept.id}-${machine.id}-hata-subheader`} className="text-center p-1 border-l text-[9px] font-bold">HATA %</TableHead>
                             ];
                         })
                     )}
@@ -116,7 +106,6 @@ const PrintableTable = ({ id, data, totals, departments, machinesByDepartment }:
                         {departments.flatMap(dept =>
                             (machinesByDepartment[dept.name] || []).filter(m => !m.name.toLowerCase().includes('manuel kontrol')).flatMap(machine => {
                                 const isSimpleMachine = machine.name.includes('Ecza Sürme') || machine.name.includes('Kağıt Kesme') || machine.name.includes('Paketleme');
-                                const isLaklama = machine.name.includes('Laklama');
                                 const machineData = machine.name.includes('1.Hat') ? row.hat1[machine.name] : row.hat2[machine.name];
                                 const uretim = machineData?.uretim || 0;
                                 const hurda = machineData?.hurda || 0;
@@ -124,23 +113,17 @@ const PrintableTable = ({ id, data, totals, departments, machinesByDepartment }:
                                 
                                 if (isSimpleMachine) {
                                     return [
-                                      <TableCell key={`${machine.id}-uretim-data-${index}`} className={cn("text-center", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                      <TableCell key={`${machine.id}-hurda-data-${index}`} className="text-center border-l">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>
-                                    ];
-                                }
-                                if (isLaklama) {
-                                    return [
-                                        <TableCell key={`${machine.id}-uretim-data-${index}`} className={cn("text-center", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                        <TableCell key={`${machine.id}-hurda-data-${index}`} className="text-center border-l">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                      <TableCell key={`${dept.id}-${machine.id}-uretim-data-${index}`} className={cn("text-center", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                      <TableCell key={`${dept.id}-${machine.id}-hurda-data-${index}`} className="text-center border-l">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>
                                     ];
                                 }
                                 const ok = uretim - hurda;
                                 const hataOrani = uretim > 0 ? (hurda / uretim) * 100 : 0;
                                 return [
-                                    <TableCell key={`${machine.id}-uretim-data-${index}`} className={cn("text-center", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                    <TableCell key={`${machine.id}-hurda-data-${index}`} className="text-center border-l">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                    <TableCell key={`${machine.id}-ok-data-${index}`} className="text-center border-l font-semibold">{ok > 0 ? ok.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                    <TableCell key={`${machine.id}-hata-data-${index}`} className="text-center border-l font-semibold">{hataOrani > 0 ? `%${hataOrani.toFixed(2).replace('.',',')}` : '-'}</TableCell>
+                                    <TableCell key={`${dept.id}-${machine.id}-uretim-data-${index}`} className={cn("text-center", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                    <TableCell key={`${dept.id}-${machine.id}-hurda-data-${index}`} className="text-center border-l">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                    <TableCell key={`${dept.id}-${machine.id}-ok-data-${index}`} className="text-center border-l font-semibold">{ok > 0 ? ok.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                    <TableCell key={`${dept.id}-${machine.id}-hata-data-${index}`} className="text-center border-l font-semibold">{hataOrani > 0 ? `%${hataOrani.toFixed(2).replace('.',',')}` : '-'}</TableCell>
                                 ]
                             })
                         )}
@@ -151,7 +134,6 @@ const PrintableTable = ({ id, data, totals, departments, machinesByDepartment }:
                     {departments.flatMap(dept =>
                         (machinesByDepartment[dept.name] || []).filter(m => !m.name.toLowerCase().includes('manuel kontrol')).flatMap(machine => {
                             const isSimpleMachine = machine.name.includes('Ecza Sürme') || machine.name.includes('Kağıt Kesme') || machine.name.includes('Paketleme');
-                            const isLaklama = machine.name.includes('Laklama');
                             const hatData = machine.name.includes('1.Hat') ? totals.hat1 : totals.hat2;
                             const uretim = hatData[machine.name]?.uretim || 0;
                             const hurda = hatData[machine.name]?.hurda || 0;
@@ -159,23 +141,17 @@ const PrintableTable = ({ id, data, totals, departments, machinesByDepartment }:
 
                             if (isSimpleMachine) {
                                 return [
-                                  <TableCell key={`${machine.id}-uretim-total`} className={cn("text-center", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                  <TableCell key={`${machine.id}-hurda-total`} className="text-center border-l">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>
-                                ];
-                            }
-                            if (isLaklama) {
-                                return [
-                                    <TableCell key={`${machine.id}-uretim-total`} className={cn("text-center", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                    <TableCell key={`${machine.id}-hurda-total`} className="text-center border-l">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                  <TableCell key={`${dept.id}-${machine.id}-uretim-total`} className={cn("text-center", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                  <TableCell key={`${dept.id}-${machine.id}-hurda-total`} className="text-center border-l">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>
                                 ];
                             }
                             const ok = uretim - hurda;
                             const hataOrani = uretim > 0 ? (hurda / uretim) * 100 : 0;
                             return [
-                                <TableCell key={`${machine.id}-uretim-total`} className={cn("text-center", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                <TableCell key={`${machine.id}-hurda-total`} className="text-center border-l">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                <TableCell key={`${machine.id}-ok-total`} className="text-center border-l">{ok > 0 ? ok.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                <TableCell key={`${machine.id}-hata-total`} className="text-center border-l">{hataOrani > 0 ? `%${hataOrani.toFixed(2).replace('.',',')}` : '-'}</TableCell>
+                                <TableCell key={`${dept.id}-${machine.id}-uretim-total`} className={cn("text-center", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                <TableCell key={`${dept.id}-${machine.id}-hurda-total`} className="text-center border-l">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                <TableCell key={`${dept.id}-${machine.id}-ok-total`} className="text-center border-l">{ok > 0 ? ok.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                <TableCell key={`${dept.id}-${machine.id}-hata-total`} className="text-center border-l">{hataOrani > 0 ? `%${hataOrani.toFixed(2).replace('.',',')}` : '-'}</TableCell>
                             ]
                         })
                     )}
@@ -330,7 +306,11 @@ export default function KapsulRaporuPage() {
     reportData.sort((a, b) => {
         const dateA = parseTurkishDate(a.date);
         const dateB = parseTurkishDate(b.date);
-        return dateA.getTime() - dateB.getTime();
+        if(dateA.getTime() !== dateB.getTime()) {
+           return dateA.getTime() - dateB.getTime();
+        }
+        // If dates are same, you might want to sort by vardiya or kalibre as a secondary criterion
+        return a.vardiya.localeCompare(b.vardiya);
     });
     
     const totals: any = { hat1: {}, hat2: {} };
@@ -456,16 +436,13 @@ export default function KapsulRaporuPage() {
             let colCount = 0;
             deptMachines.forEach(m => {
                 const isSimple = m.name.includes('Ecza Sürme') || m.name.includes('Kağıt Kesme') || m.name.includes('Paketleme');
-                const isLaklama = m.name.includes('Laklama');
-                const machineCols = isSimple ? 2 : isLaklama ? 2 : 4;
+                const machineCols = isSimple ? 2 : 4;
                 colCount += machineCols;
                 
                 subHeaders.push(m.name);
                 for (let i = 1; i < machineCols; i++) subHeaders.push('');
 
                 if(isSimple) {
-                    subSubHeaders.push('Üretim', 'Hurda');
-                } else if (isLaklama) {
                     subSubHeaders.push('Üretim', 'Hurda');
                 } else {
                     subSubHeaders.push('Üretim', 'Hurda', 'OK', 'HATA %');
@@ -485,12 +462,9 @@ export default function KapsulRaporuPage() {
                     const uretim = machineData?.uretim || 0;
                     const hurda = machineData?.hurda || 0;
                     const isSimple = m.name.includes('Ecza Sürme') || m.name.includes('Kağıt Kesme') || m.name.includes('Paketleme');
-                    const isLaklama = m.name.includes('Laklama');
 
                     if(isSimple) {
                         rowData.push(uretim, hurda);
-                    } else if (isLaklama) {
-                         rowData.push(uretim, hurda);
                     } else {
                         const ok = uretim - hurda;
                         const hataOrani = uretim > 0 ? `${((hurda / uretim) * 100).toFixed(2)}%` : '0.00%';
@@ -508,11 +482,8 @@ export default function KapsulRaporuPage() {
                  const uretim = hatData[m.name]?.uretim || 0;
                  const hurda = hatData[m.name]?.hurda || 0;
                  const isSimple = m.name.includes('Ecza Sürme') || m.name.includes('Kağıt Kesme') || m.name.includes('Paketleme');
-                 const isLaklama = m.name.includes('Laklama');
 
                  if(isSimple) {
-                     totalsRow.push(uretim, hurda);
-                 } else if (isLaklama) {
                      totalsRow.push(uretim, hurda);
                  } else {
                      const ok = uretim - hurda;
@@ -531,15 +502,13 @@ export default function KapsulRaporuPage() {
              if (deptMachines.length === 0) return;
             const deptColSpan = deptMachines.reduce((acc, m) => {
                 const isSimple = m.name.includes('Ecza Sürme') || m.name.includes('Kağıt Kesme') || m.name.includes('Paketleme');
-                const isLaklama = m.name.includes('Laklama');
-                return acc + (isSimple ? 2 : isLaklama ? 2 : 4);
+                return acc + (isSimple ? 2 : 4);
             }, 0);
             if (deptColSpan > 1) merges.push({ s: { r: 0, c: col }, e: { r: 0, c: col + deptColSpan - 1 } });
             
             deptMachines.forEach(m => {
                 const isSimple = m.name.includes('Ecza Sürme') || m.name.includes('Kağıt Kesme') || m.name.includes('Paketleme');
-                const isLaklama = m.name.includes('Laklama');
-                const machineColSpan = isSimple ? 2 : isLaklama ? 2 : 4;
+                const machineColSpan = isSimple ? 2 : 4;
                 if (machineColSpan > 1) merges.push({ s: { r: 1, c: col }, e: { r: 1, c: col + machineColSpan - 1 } });
                 col += machineColSpan;
             });
@@ -705,8 +674,7 @@ export default function KapsulRaporuPage() {
                                         
                                         const colSpan = deptMachines.reduce((acc, m) => {
                                             const isSimple = m.name.includes('Ecza Sürme') || m.name.includes('Kağıt Kesme') || m.name.includes('Paketleme');
-                                            const isLaklama = m.name.includes('Laklama');
-                                            return acc + (isSimple ? 2 : isLaklama ? 2 : 4);
+                                            return acc + (isSimple ? 2 : 4);
                                         }, 0);
                                         
                                         const deptName = dept.name.replace("Kapsül Montaj", "").trim();
@@ -721,10 +689,9 @@ export default function KapsulRaporuPage() {
                                         const deptMachines = (machinesByDepartment[dept.name] || []).filter(m => !m.name.toLowerCase().includes('manuel kontrol'));
                                         return deptMachines.map(m => {
                                             const isSimpleMachine = m.name.includes('Ecza Sürme') || m.name.includes('Kağıt Kesme') || m.name.includes('Paketleme');
-                                            const isLaklama = m.name.includes('Laklama');
-                                            const colSpan = isSimpleMachine ? 2 : isLaklama ? 2 : 4;
+                                            const colSpan = isSimpleMachine ? 2 : 4;
                                             const borderClass = m.name === 'Ecza Sürme (2.Hat)' ? 'border-l-2 border-gray-400 dark:border-gray-600' : 'border-l';
-                                            return <TableHead key={`${'${m.id}'}-mach-header`} colSpan={colSpan} className={cn("text-center p-1 text-xs font-semibold", borderClass)}>{m.name}</TableHead>
+                                            return <TableHead key={`${dept.id}-${m.id}-mach-header`} colSpan={colSpan} className={cn("text-center p-1 text-xs font-semibold", borderClass)}>{m.name}</TableHead>
                                         });
                                     })}
                                 </TableRow>
@@ -732,28 +699,20 @@ export default function KapsulRaporuPage() {
                                     {kapsulDepartments.flatMap(dept =>
                                         (machinesByDepartment[dept.name] || []).filter(m => !m.name.toLowerCase().includes('manuel kontrol')).flatMap(machine => {
                                             const isSimpleMachine = machine.name.includes('Ecza Sürme') || machine.name.includes('Kağıt Kesme') || machine.name.includes('Paketleme');
-                                            const isLaklama = machine.name.includes('Laklama');
                                             const borderClass = machine.name === 'Ecza Sürme (2.Hat)' ? 'border-l-2 border-gray-400 dark:border-gray-600' : 'border-l';
                                             
                                             if (isSimpleMachine) {
                                                 return [
-                                                    <TableHead key={`${'${machine.id}'}-uretim-subheader`} className={cn("text-center p-1 text-xs", borderClass)}>Üretim Adedi</TableHead>,
-                                                    <TableHead key={`${'${machine.id}'}-hurda-subheader`} className="text-center p-1 border-l text-xs">Hurda</TableHead>
-                                                ];
-                                            }
-                                            
-                                            if (isLaklama) {
-                                                return [
-                                                    <TableHead key={`${'${machine.id}'}-uretim-subheader`} className={cn("text-center p-1 text-xs", borderClass)}>Üretim Adedi</TableHead>,
-                                                    <TableHead key={`${'${machine.id}'}-hurda-subheader`} className="text-center p-1 border-l text-xs">Hurda</TableHead>,
+                                                    <TableHead key={`${dept.id}-${machine.id}-uretim-subheader`} className={cn("text-center p-1 text-xs", borderClass)}>Üretim Adedi</TableHead>,
+                                                    <TableHead key={`${dept.id}-${machine.id}-hurda-subheader`} className="text-center p-1 border-l text-xs">Hurda</TableHead>
                                                 ];
                                             }
 
                                             return [
-                                                <TableHead key={`${'${machine.id}'}-uretim-subheader`} className={cn("text-center p-1 text-xs", borderClass)}>Üretim Adedi</TableHead>,
-                                                <TableHead key={`${'${machine.id}'}-hurda-subheader`} className="text-center p-1 border-l text-xs">Hurda</TableHead>,
-                                                <TableHead key={`${'${machine.id}'}-ok-subheader`} className="text-center p-1 border-l text-xs font-bold bg-green-50 dark:bg-green-900/20">OK</TableHead>,
-                                                <TableHead key={`${'${machine.id}'}-hata-subheader`} className="text-center p-1 border-l text-xs font-bold bg-red-50 dark:bg-red-900/20">HATA ORANI</TableHead>
+                                                <TableHead key={`${dept.id}-${machine.id}-uretim-subheader`} className={cn("text-center p-1 text-xs", borderClass)}>Üretim Adedi</TableHead>,
+                                                <TableHead key={`${dept.id}-${machine.id}-hurda-subheader`} className="text-center p-1 border-l text-xs">Hurda</TableHead>,
+                                                <TableHead key={`${dept.id}-${machine.id}-ok-subheader`} className="text-center p-1 border-l text-xs font-bold bg-green-50 dark:bg-green-900/20">OK</TableHead>,
+                                                <TableHead key={`${dept.id}-${machine.id}-hata-subheader`} className="text-center p-1 border-l text-xs font-bold bg-red-50 dark:bg-red-900/20">HATA ORANI</TableHead>
                                             ];
                                         })
                                     )}
@@ -772,7 +731,6 @@ export default function KapsulRaporuPage() {
                                         {kapsulDepartments.flatMap(dept =>
                                             (machinesByDepartment[dept.name] || []).filter(m => !m.name.toLowerCase().includes('manuel kontrol')).flatMap(machine => {
                                                 const isSimpleMachine = machine.name.includes('Ecza Sürme') || machine.name.includes('Kağıt Kesme') || machine.name.includes('Paketleme');
-                                                const isLaklama = machine.name.includes('Laklama');
                                                 const machineData = machine.name.includes('1.Hat') ? row.hat1[machine.name] : row.hat2[machine.name];
                                                 const uretim = machineData?.uretim || 0;
                                                 const hurda = machineData?.hurda || 0;
@@ -780,15 +738,8 @@ export default function KapsulRaporuPage() {
                                                 
                                                 if (isSimpleMachine) {
                                                     return [
-                                                        <TableCell key={`${'${machine.id}'}-uretim-data-${'${index}'}`} className={cn("text-center p-1 text-xs", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                                        <TableCell key={`${'${machine.id}'}-hurda-data-${'${index}'}`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>
-                                                    ];
-                                                }
-
-                                                if (isLaklama) {
-                                                    return [
-                                                        <TableCell key={`${'${machine.id}'}-uretim-data-${'${index}'}`} className={cn("text-center p-1 text-xs", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                                        <TableCell key={`${'${machine.id}'}-hurda-data-${'${index}'}`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                                        <TableCell key={`${dept.id}-${machine.id}-uretim-data-${index}`} className={cn("text-center p-1 text-xs", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                                        <TableCell key={`${dept.id}-${machine.id}-hurda-data-${index}`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>
                                                     ];
                                                 }
 
@@ -796,10 +747,10 @@ export default function KapsulRaporuPage() {
                                                 const hataOrani = uretim > 0 ? (hurda / uretim) * 100 : 0;
 
                                                 return [
-                                                    <TableCell key={`${'${machine.id}'}-uretim-data-${'${index}'}`} className={cn("text-center p-1 text-xs", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                                    <TableCell key={`${'${machine.id}'}-hurda-data-${'${index}'}`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                                    <TableCell key={`${'${machine.id}'}-ok-data-${'${index}'}`} className="text-center p-1 border-l font-semibold text-xs bg-green-50/50 dark:bg-green-900/10">{ok > 0 ? ok.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                                    <TableCell key={`${'${machine.id}'}-hata-data-${'${index}'}`} className="text-center p-1 border-l font-semibold text-xs bg-red-50/50 dark:bg-red-900/10">{hataOrani > 0 ? `%${'${hataOrani.toFixed(2).replace(\'.\',\',\')}'}` : '-'}</TableCell>
+                                                    <TableCell key={`${dept.id}-${machine.id}-uretim-data-${index}`} className={cn("text-center p-1 text-xs", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                                    <TableCell key={`${dept.id}-${machine.id}-hurda-data-${index}`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                                    <TableCell key={`${dept.id}-${machine.id}-ok-data-${index}`} className="text-center p-1 border-l font-semibold text-xs bg-green-50/50 dark:bg-green-900/10">{ok > 0 ? ok.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                                    <TableCell key={`${dept.id}-${machine.id}-hata-data-${index}`} className="text-center p-1 border-l font-semibold text-xs bg-red-50/50 dark:bg-red-900/10">{hataOrani > 0 ? `%${hataOrani.toFixed(2).replace('.',',')}` : '-'}</TableCell>
                                                 ]
                                             })
                                         )}
@@ -810,7 +761,6 @@ export default function KapsulRaporuPage() {
                                      {kapsulDepartments.flatMap(dept =>
                                         (machinesByDepartment[dept.name] || []).filter(m => !m.name.toLowerCase().includes('manuel kontrol')).flatMap(machine => {
                                             const isSimpleMachine = machine.name.includes('Ecza Sürme') || machine.name.includes('Kağıt Kesme') || machine.name.includes('Paketleme');
-                                            const isLaklama = machine.name.includes('Laklama');
                                             const hatData = machine.name.includes('1.Hat') ? reportTotals.hat1 : reportTotals.hat2;
                                             const uretim = hatData[machine.name]?.uretim || 0;
                                             const hurda = hatData[machine.name]?.hurda || 0;
@@ -818,15 +768,8 @@ export default function KapsulRaporuPage() {
 
                                             if (isSimpleMachine) {
                                                 return [
-                                                    <TableCell key={`${'${machine.id}'}-uretim-total`} className={cn("text-center p-1 text-xs", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                                    <TableCell key={`${'${machine.id}'}-hurda-total`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>
-                                                ];
-                                            }
-
-                                            if (isLaklama) {
-                                                return [
-                                                    <TableCell key={`${'${machine.id}'}-uretim-total`} className={cn("text-center p-1 text-xs", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                                    <TableCell key={`${'${machine.id}'}-hurda-total`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                                    <TableCell key={`${dept.id}-${machine.id}-uretim-total`} className={cn("text-center p-1 text-xs", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                                    <TableCell key={`${dept.id}-${machine.id}-hurda-total`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>
                                                 ];
                                             }
 
@@ -834,10 +777,10 @@ export default function KapsulRaporuPage() {
                                             const hataOrani = uretim > 0 ? (hurda / uretim) * 100 : 0;
                                             
                                             return [
-                                                <TableCell key={`${'${machine.id}'}-uretim-total`} className={cn("text-center p-1 text-xs", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                                <TableCell key={`${'${machine.id}'}-hurda-total`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                                <TableCell key={`${'${machine.id}'}-ok-total`} className="text-center p-1 border-l font-semibold text-xs bg-green-50/50 dark:bg-green-900/10">{ok > 0 ? ok.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                                <TableCell key={`${'${machine.id}'}-hata-total`} className="text-center p-1 border-l font-semibold text-xs bg-red-50/50 dark:bg-red-900/10">{hataOrani > 0 ? `%${'${hataOrani.toFixed(2).replace(\'.\',\',\')}'}` : '-'}</TableCell>
+                                                <TableCell key={`${dept.id}-${machine.id}-uretim-total`} className={cn("text-center p-1 text-xs", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                                <TableCell key={`${dept.id}-${machine.id}-hurda-total`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                                <TableCell key={`${dept.id}-${machine.id}-ok-total`} className="text-center p-1 border-l font-semibold text-xs bg-green-50/50 dark:bg-green-900/10">{ok > 0 ? ok.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                                <TableCell key={`${dept.id}-${machine.id}-hata-total`} className="text-center p-1 border-l font-semibold text-xs bg-red-50/50 dark:bg-red-900/10">{hataOrani > 0 ? `%${hataOrani.toFixed(2).replace('.',',')}` : '-'}</TableCell>
                                             ]
                                         })
                                     )}
@@ -858,3 +801,5 @@ export default function KapsulRaporuPage() {
   );
 }
 
+
+    
