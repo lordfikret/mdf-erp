@@ -173,7 +173,7 @@ export default function UretimGirisiPage() {
     const [selectedMachine, setSelectedMachine] = React.useState("");
     const [selectedWorkOrder, setSelectedWorkOrder] = React.useState("");
     const [metricValues, setMetricValues] = React.useState<Record<string, string>>({});
-    const [entryDate, setEntryDate] = React.useState<Date | undefined>(new Date());
+    const [entryDateString, setEntryDateString] = React.useState(format(new Date(), 'dd.MM.yyyy HH:mm:ss'));
 
     // Filter state for recent entries
     const [filterCategory, setFilterCategory] = React.useState("all");
@@ -308,7 +308,7 @@ export default function UretimGirisiPage() {
             machine: selectedMachine,
             workOrder: workOrder,
             metrics: metrics,
-            date: entryDate,
+            date: entryDateString,
         });
         setConfirmDialogOpen(true);
     }
@@ -320,7 +320,7 @@ export default function UretimGirisiPage() {
             machine: entryToConfirm.machine,
             metrics: entryToConfirm.metrics, 
             workOrderId: entryToConfirm.workOrder.id,
-            entryDate: entryToConfirm.date,
+            entryDateString: entryToConfirm.date,
         });
 
         // Reset form
@@ -551,17 +551,14 @@ export default function UretimGirisiPage() {
                                 </Button>
                             </div>
                         </div>
-                        <div className="space-y-2">
-                          <Label htmlFor="entry-date">Giriş Tarihi</Label>
-                          <Popover>
-                              <PopoverTrigger asChild>
-                                  <Button id="entry-date" variant={"outline"} className={cn("w-full justify-start text-left font-normal", !entryDate && "text-muted-foreground")}>
-                                      <CalendarIcon className="mr-2 h-4 w-4" />
-                                      {entryDate ? format(entryDate, "d MMMM yyyy", { locale: tr }) : <span>Tarih seçin</span>}
-                                  </Button>
-                              </PopoverTrigger>
-                              <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={entryDate} onSelect={setEntryDate} initialFocus /></PopoverContent>
-                          </Popover>
+                         <div className="space-y-2">
+                          <Label htmlFor="entry-date">Giriş Tarihi ve Saati</Label>
+                           <Input 
+                              id="entry-date"
+                              value={entryDateString}
+                              onChange={(e) => setEntryDateString(e.target.value)}
+                              placeholder="GG.AA.YYYY SS:DD:ss"
+                           />
                         </div>
                       </div>
 
@@ -694,7 +691,7 @@ export default function UretimGirisiPage() {
                       </Label>
                       <Input
                           id="edit-work-order"
-                          value={editWorkOrder ? `${editWorkOrder.id_custom} - ${editWorkOrder.markalama}` : "İlişkili değil"}
+                          value={editWorkOrder ? `${'${editWorkOrder.id_custom}'} - ${'${editWorkOrder.markalama}'}` : "İlişkili değil"}
                           className="col-span-3"
                           disabled
                       />
