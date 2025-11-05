@@ -41,7 +41,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Loader2, Settings2, Calendar as CalendarIcon, ArrowUpDown, ChevronDown } from "lucide-react"
+import { Loader2, Settings2, Calendar as CalendarIcon, ArrowUpDown, ChevronDown, Search } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { format, subDays, startOfWeek, startOfMonth } from "date-fns"
 import { tr } from "date-fns/locale"
