@@ -29,14 +29,14 @@ export type Permission =
   | 'remove_chemical_warehouse'
   | 'manage_chemical_lots'
   // Shipments
-  | 'view_shipments'
+  | 'view_shipments' // Generic shipment view permission
   | 'create_cup_shipment'
   | 'review_cup_shipment_qc'
   | 'review_cup_shipment_kf'
   | 'review_cup_shipment_conditional'
   | 'revert_cup_shipment_status'
   | 'delete_cup_shipment'
-  | 'manage_shipments'
+  | 'manage_shipments' // Manages the old shipment page
   // Quarantine
   | 'view_quarantine'
   | 'manage_quarantine'
@@ -102,8 +102,13 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'manage_work_orders', label: 'İş Emirlerini Yönet' },
             { id: 'enter_direct_production', label: 'Doğrudan Üretim Girişi' },
             { id: 'manage_production_entries', label: 'Üretim Girişlerini Yönet' },
-            { id: 'view_mold_logs', label: 'Kalıp/Zımba Kayıtlarını Görüntüle' },
-            { id: 'manage_mold_logs', label: 'Kalıp/Zımba Kayıtlarını Yönet' },
+        ]
+    },
+    mold: {
+        label: "Kalıp/Zımba Takip",
+        permissions: [
+             { id: 'view_mold_logs', label: 'Kalıp/Zımba Kayıtlarını Görüntüle' },
+             { id: 'manage_mold_logs', label: 'Kalıp/Zımba Kayıtlarını Yönet' },
         ]
     },
     tasks: {
