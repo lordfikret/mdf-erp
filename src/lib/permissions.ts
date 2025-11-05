@@ -73,59 +73,6 @@ type PermissionInfo = {
   label: string;
 };
 
-export const allPermissions: PermissionInfo[] = [
-  { id: 'view_dashboard', label: 'Gösterge Panelini Görüntüle' },
-  { id: 'view_operator_screen', label: 'Operatör Ekranını Görüntüle' },
-  { id: 'view_settings', label: 'Kişisel Ayarları Görüntüle' },
-  { id: 'view_factory_view', label: 'Fabrika Görünümünü Görüntüle' },
-  { id: 'view_machines', label: 'Makineleri Görüntüle' },
-  { id: 'manage_categories', label: 'Kategorileri Yönet (Ekle/Sil/Düzenle)'},
-  { id: 'manage_hats', label: 'Hatları Yönet (Ekle/Sil/Düzenle)'},
-  { id: 'manage_departments', label: 'Bölümleri Yönet (Ekle/Sil/Düzenle)'},
-  { id: 'add_machine', label: 'Yeni Makine Ekle' },
-  { id: 'edit_machine', label: 'Makine Düzenle' },
-  { id: 'delete_machine', label: 'Makine Sil' },
-  { id: 'view_work_orders', label: 'İş Emirlerini Görüntüle' },
-  { id: 'manage_work_orders', label: 'İş Emirlerini Yönet (Oluştur/Kapat)' },
-  { id: 'enter_direct_production', label: 'Doğrudan Üretim Girişi' },
-  { id: 'manage_production_entries', label: 'Üretim Girişlerini Yönet (Düzenle/Sil)' },
-  { id: 'view_mold_logs', label: 'Kalıp/Zımba Kayıtlarını Görüntüle' },
-  { id: 'manage_mold_logs', label: 'Kalıp/Zımba Kayıtlarını Yönet' },
-  { id: 'view_kapsul_fabrikasi', label: 'Kapsül Fabrikası Menüsünü Görüntüle' },
-  { id: 'view_chemical_warehouse', label: 'Kimyasal Depoyu Görüntüle' },
-  { id: 'add_chemical_warehouse', label: 'Kimyasal Depoya Giriş Yap'},
-  { id: 'remove_chemical_warehouse', label: 'Kimyasal Depodan Çıkış Yap'},
-  { id: 'manage_chemical_lots', label: 'Kimyasal Lotları Yönet' },
-  { id: 'view_shipments', label: 'Sevkiyatları Görüntüle' },
-  { id: 'create_cup_shipment', label: 'Cup/Örs Sevkiyatı Oluştur' },
-  { id: 'review_cup_shipment_qc', label: 'Cup/Örs KK Onayı Ver' },
-  { id: 'review_cup_shipment_kf', label: 'Cup/Örs KF Onayı Ver' },
-  { id: 'review_cup_shipment_conditional', label: 'Cup/Örs Şartlı Onay Ver' },
-  { id: 'revert_cup_shipment_status', label: 'Cup/Örs İşlemini Geri Al' },
-  { id: 'delete_cup_shipment', label: 'Cup/Örs Sevkiyatı Sil' },
-  { id: 'manage_shipments', label: 'Genel Sevkiyatları Yönet' },
-  { id: 'view_quarantine', label: 'Karantina Sayfasını Görüntüle'},
-  { id: 'manage_quarantine', label: 'Karantinayı Yönet (Ekle/Çıkar)'},
-  { id: 'view_quality_control', label: 'Kalite Kontrol Sayfalarını Görüntüle' },
-  { id: 'view_maintenance', label: 'Arıza Yönetimini Görüntüle' },
-  { id: 'manage_malfunctions', label: 'Arızaları Yönet' },
-  { id: 'view_downtime', label: 'Duruş/Bakım Yönetimini Görüntüle' },
-  { id: 'manage_downtime', label: 'Duruşları Yönet' },
-  { id: 'view_detailed_reports', label: 'Detaylı Raporları Görüntüle' },
-  { id: 'export_reports', label: 'Raporları Dışa Aktar' },
-  { id: 'view_announcements', label: 'Duyuruları Görüntüle' },
-  { id: 'manage_announcements', label: 'Duyuruları Yönet' },
-  { id: 'view_tasks', label: 'Görevleri Görüntüle' },
-  { id: 'manage_tasks', label: 'Görevleri Yönet (Ata/Sil/Yorumla)' },
-  { id: 'view_permissions', label: 'Yetkileri Görüntüle' },
-  { id: 'view_users', label: 'Kullanıcıları Görüntüle' },
-  { id: 'add_user', label: 'Yeni Kullanıcı Ekle' },
-  { id: 'edit_user', label: 'Kullanıcı Düzenle' },
-  { id: 'delete_user', label: 'Kullanıcı Sil' },
-  { id: 'assign_machine_auth', label: 'Kullanıcıya Makine Yetkisi Ata' },
-  { id: 'manage_roles', label: 'Rolleri ve Yetkilerini Yönet' },
-];
-
 export const permissionGroups: Record<string, { label: string, permissions: PermissionInfo[] }> = {
     general: {
         label: "Genel",
@@ -229,6 +176,5 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
     }
 };
 
-
-
+export const allPermissions: PermissionInfo[] = Object.values(permissionGroups).flatMap(group => group.permissions);
 
