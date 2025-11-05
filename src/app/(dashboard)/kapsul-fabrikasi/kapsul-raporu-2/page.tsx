@@ -35,7 +35,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Loader2, Settings2, Calendar as CalendarIcon, ArrowUpDown, ChevronDown, Search, GripVertical } from "lucide-react"
+import { Loader2, Settings2, Calendar as CalendarIcon, ArrowUpDown, ChevronDown, Search, GripVertical, Save } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { format, startOfWeek, startOfMonth } from "date-fns"
 import { tr } from "date-fns/locale"
@@ -60,7 +60,6 @@ import {
 type Column = {
   id: string
   label: string
-  isMetric: boolean
 }
 
 type SortableColumnProps = {
@@ -113,7 +112,6 @@ export default function KapsulRaporu2Page() {
     return saved ? JSON.parse(saved) : {};
   });
   const [groupBy, setGroupBy] = React.useState<string>("gun")
-  const [sortBy, setSortBy] = React.useState<{ id: string; desc: boolean }>({ id: "tarih", desc: true })
 
   // UI State
   const [isConfigOpen, setConfigOpen] = React.useState(false)
@@ -127,6 +125,19 @@ export default function KapsulRaporu2Page() {
     return saved ? JSON.parse(saved) : [];
   });
 
+  const [initialColumnState, setInitialColumnState] = React.useState({
+      columns: reportColumns,
+      machines: selectedMachines,
+      metrics: selectedMetrics,
+  });
+
+  const hasConfigChanged = React.useMemo(() => {
+    return !_.isEqual(initialColumnState.columns, reportColumns) ||
+           !_.isEqual(initialColumnState.machines, selectedMachines) ||
+           !_.isEqual(initialColumnState.metrics, selectedMetrics);
+  }, [initialColumnState, reportColumns, selectedMachines, selectedMetrics]);
+
+
   const sensors = useSensors(useSensor(PointerSensor));
 
   React.useEffect(() => {
@@ -134,13 +145,18 @@ export default function KapsulRaporu2Page() {
     fetchDepartments()
     fetchHats()
   }, [fetchMachines, fetchDepartments, fetchHats])
-  
-  React.useEffect(() => {
+
+  const saveConfiguration = () => {
     localStorage.setItem('kapsulRaporu2_selectedMachines', JSON.stringify(selectedMachines));
     localStorage.setItem('kapsulRaporu2_selectedMetrics', JSON.stringify(selectedMetrics));
     localStorage.setItem('kapsulRaporu2_reportColumns', JSON.stringify(reportColumns));
-  }, [selectedMachines, selectedMetrics, reportColumns]);
-
+    setInitialColumnState({
+        columns: reportColumns,
+        machines: selectedMachines,
+        metrics: selectedMetrics,
+    });
+    toast({ title: "Başarılı", description: "Rapor yapılandırması kaydedildi." });
+  }
 
   const kapsulHats = React.useMemo(() => hats.filter(h => h.category === "Kapsül Montaj"), [hats])
   const kapsulDepartments = React.useMemo(() => departments.filter(d => kapsulHats.some(h => h.name === d.hat)), [departments, kapsulHats])
@@ -168,7 +184,7 @@ export default function KapsulRaporu2Page() {
   }
 
   React.useEffect(() => {
-    if (isLoading && productionEntries.length > 0) {
+    if (isLoading && productionEntries) {
         processReportData();
         setIsLoading(false);
     } else if (isLoading) { // Loading but no entries found
@@ -177,46 +193,51 @@ export default function KapsulRaporu2Page() {
     }
   }, [productionEntries, isLoading]);
 
-  const updateReportColumns = React.useCallback(() => {
-    const newColumns: Column[] = [];
-
-    // Add base columns based on grouping
-    if (groupBy === 'gun') newColumns.push({ id: 'tarih', label: 'Tarih', isMetric: false });
-    if (groupBy === 'vardiya') newColumns.push({ id: 'vardiya', label: 'Vardiya', isMetric: false });
-    if (groupBy === 'kalibre') newColumns.push({ id: 'kalibre', label: 'Kalibre', isMetric: false });
-    if (groupBy === 'vardiya_kalibre_gun') {
-        newColumns.push({ id: 'tarih', label: 'Tarih', isMetric: false });
-        newColumns.push({ id: 'vardiya', label: 'Vardiya', isMetric: false });
-        newColumns.push({ id: 'kalibre', label: 'Kalibre', isMetric: false });
+  const baseColumns = React.useMemo((): Column[] => {
+    const columns: Column[] = [];
+    if (groupBy === 'gun') {
+        columns.push({ id: 'tarih', label: 'Tarih' });
+    } else if (groupBy === 'vardiya') {
+        columns.push({ id: 'vardiya', label: 'Vardiya' });
+    } else if (groupBy === 'kalibre') {
+        columns.push({ id: 'kalibre', label: 'Kalibre' });
+    } else if (groupBy === 'vardiya_kalibre_gun') {
+        columns.push({ id: 'tarih', label: 'Tarih' });
+        columns.push({ id: 'vardiya', label: 'Vardiya' });
+        columns.push({ id: 'kalibre', label: 'Kalibre' });
     }
+    return columns;
+}, [groupBy]);
 
-    // Add metric columns
+
+  const updateReportColumns = React.useCallback(() => {
+    const newMetricColumns: Column[] = [];
     selectedMachines.forEach(machineName => {
         const machineMetrics = selectedMetrics[machineName] || [];
         machineMetrics.forEach(metricName => {
             const columnId = `${machineName}__${metricName}`;
-            newColumns.push({ id: columnId, label: `${machineName} - ${metricName}`, isMetric: true });
+            if (!newMetricColumns.some(c => c.id === columnId)) {
+              newMetricColumns.push({ id: columnId, label: `${machineName} - ${metricName}`});
+            }
         });
     });
 
     setReportColumns(currentColumns => {
-      // Preserve order of existing columns
-      const orderedNewColumns = currentColumns
-        .map(c => newColumns.find(nc => nc.id === c.id))
-        .filter(Boolean) as Column[];
-      
+      // Filter out columns that are no longer selected
+      const currentFiltered = currentColumns.filter(c => newMetricColumns.some(nc => nc.id === c.id));
+
       // Add any brand new columns that weren't there before
-      const existingIds = new Set(orderedNewColumns.map(c => c.id));
-      const brandNewColumns = newColumns.filter(nc => !existingIds.has(nc.id));
+      const existingIds = new Set(currentFiltered.map(c => c.id));
+      const brandNewColumns = newMetricColumns.filter(nc => !existingIds.has(nc.id));
       
-      return [...orderedNewColumns, ...brandNewColumns];
+      return [...currentFiltered, ...brandNewColumns];
     });
-  }, [groupBy, selectedMachines, selectedMetrics]);
+  }, [selectedMachines, selectedMetrics]);
 
 
   React.useEffect(() => {
     updateReportColumns();
-  }, [selectedMachines, selectedMetrics, groupBy, updateReportColumns]);
+  }, [selectedMachines, selectedMetrics, updateReportColumns]);
 
 
  const processReportData = () => {
@@ -271,8 +292,8 @@ export default function KapsulRaporu2Page() {
     });
 
     processedData.sort((a, b) => {
-        const dateA = parseTurkishDate(a.tarih).getTime();
-        const dateB = parseTurkishDate(b.tarih).getTime();
+        const dateA = a.tarih ? parseTurkishDate(a.tarih).getTime() : 0;
+        const dateB = b.tarih ? parseTurkishDate(b.tarih).getTime() : 0;
         return dateB - dateA; // Sort by date descending (newest first)
     });
 
@@ -305,9 +326,7 @@ export default function KapsulRaporu2Page() {
     if (!reportData || reportData.length === 0) return null;
     const totals: Record<string, number> = {};
     reportColumns.forEach(col => {
-        if (col.isMetric) {
-            totals[col.id] = _.sumBy(reportData, col.id);
-        }
+        totals[col.id] = _.sumBy(reportData, col.id);
     });
     return totals;
   }, [reportData, reportColumns]);
@@ -385,7 +404,13 @@ export default function KapsulRaporu2Page() {
           {/* Collapsible Configuration */}
           {isConfigOpen && (
             <div className="p-4 border rounded-lg bg-muted/50 space-y-4">
+                <div className="flex justify-between items-center">
                  <h3 className="text-lg font-medium">Sütunları Yapılandır</h3>
+                 <Button onClick={saveConfiguration} disabled={!hasConfigChanged || isLoading} size="sm">
+                     <Save className="mr-2 h-4 w-4" />
+                     Değişiklikleri Kaydet
+                 </Button>
+                </div>
                  <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                      <div>
                         <Label className="font-semibold mb-2 block">Makineler ve Metrikler</Label>
@@ -439,7 +464,7 @@ export default function KapsulRaporu2Page() {
                             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
                                 <SortableContext items={reportColumns.map(c => c.id)} strategy={verticalListSortingStrategy}>
                                     <div className="space-y-2">
-                                    {reportColumns.filter(c => c.isMetric).map(col => (
+                                    {reportColumns.map(col => (
                                         <SortableColumnItem key={col.id} column={col} onRemove={() => {}} />
                                     ))}
                                     </div>
@@ -466,6 +491,9 @@ export default function KapsulRaporu2Page() {
                 <Table>
                     <TableHeader>
                         <TableRow>
+                            {baseColumns.map(col => (
+                                <TableHead key={col.id}>{col.label}</TableHead>
+                            ))}
                             {reportColumns.map(col => (
                                 <TableHead key={col.id}>{col.label}</TableHead>
                             ))}
@@ -474,13 +502,18 @@ export default function KapsulRaporu2Page() {
                     <TableBody>
                         {isLoading ? (
                             <TableRow>
-                                <TableCell colSpan={reportColumns.length || 1} className="h-24 text-center">
+                                <TableCell colSpan={baseColumns.length + reportColumns.length || 1} className="h-24 text-center">
                                     <Loader2 className="h-6 w-6 animate-spin mx-auto" />
                                 </TableCell>
                             </TableRow>
                         ) : reportData.length > 0 ? (
                             reportData.map((row, index) => (
                                 <TableRow key={index}>
+                                    {baseColumns.map(col => (
+                                         <TableCell key={col.id}>
+                                            {row[col.id]}
+                                        </TableCell>
+                                    ))}
                                     {reportColumns.map(col => (
                                         <TableCell key={col.id}>
                                             {typeof row[col.id] === 'number' ? row[col.id].toLocaleString('tr-TR') : row[col.id]}
@@ -490,7 +523,7 @@ export default function KapsulRaporu2Page() {
                             ))
                         ) : (
                             <TableRow>
-                                <TableCell colSpan={reportColumns.length || 1} className="h-24 text-center">
+                                <TableCell colSpan={baseColumns.length + reportColumns.length || 1} className="h-24 text-center">
                                 Rapor oluşturmak için yukarıdaki kontrolleri kullanın.
                                 </TableCell>
                             </TableRow>
@@ -499,8 +532,8 @@ export default function KapsulRaporu2Page() {
                     {reportTotals && (
                          <TableFooter>
                             <TableRow>
-                                <TableCell colSpan={reportColumns.findIndex(c => c.isMetric)}>Genel Toplam</TableCell>
-                                {reportColumns.slice(reportColumns.findIndex(c => c.isMetric)).map(col => (
+                                <TableCell colSpan={baseColumns.length}>Genel Toplam</TableCell>
+                                {reportColumns.map(col => (
                                     <TableCell key={`total-${col.id}`} className="font-bold">
                                         {(reportTotals[col.id] || 0).toLocaleString('tr-TR')}
                                     </TableCell>
@@ -516,5 +549,3 @@ export default function KapsulRaporu2Page() {
     </div>
   )
 }
-
-    
