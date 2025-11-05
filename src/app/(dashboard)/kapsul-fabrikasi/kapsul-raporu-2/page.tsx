@@ -280,10 +280,13 @@ export default function KapsulRaporu2Page() {
     let processedData = Object.entries(groupedData).map(([key, entries]) => {
         const row: any = {};
         
-        if (groupBy === 'gun') row.tarih = key;
-        else if (groupBy === 'vardiya') row.vardiya = key;
-        else if (groupBy === 'kalibre') row.kalibre = key;
-        else if (groupBy === 'vardiya_kalibre_gun') {
+        if (groupBy === 'gun') {
+            row.tarih = key;
+        } else if (groupBy === 'vardiya') {
+            row.vardiya = key;
+        } else if (groupBy === 'kalibre') {
+            row.kalibre = key;
+        } else if (groupBy === 'vardiya_kalibre_gun') {
             const [date, vardiya, kalibre] = key.split('#');
             row.tarih = date;
             row.vardiya = vardiya;
@@ -305,7 +308,7 @@ export default function KapsulRaporu2Page() {
     processedData.sort((a, b) => {
         const dateA = a.tarih ? parseTurkishDate(a.tarih).getTime() : 0;
         const dateB = b.tarih ? parseTurkishDate(b.tarih).getTime() : 0;
-        return dateB - dateA; // Sort by date descending (newest first)
+        return dateA - dateB; // Sort by date ascending (oldest first)
     });
 
     setReportData(processedData);
