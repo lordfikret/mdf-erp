@@ -193,6 +193,12 @@ const capsuleFactoryLinks: NavLink[] = [
         href: "/kapsul-fabrikasi/kapsul-raporu",
         icon: FileSpreadsheet,
         permission: 'view_detailed_reports',
+    },
+    {
+        name: "Kapsül Raporu 2",
+        href: "/kapsul-fabrikasi/kapsul-raporu-2",
+        icon: FileSpreadsheet,
+        permission: 'view_detailed_reports',
     }
 ]
 
