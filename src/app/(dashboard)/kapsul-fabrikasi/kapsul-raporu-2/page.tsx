@@ -35,7 +35,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Loader2, Settings2, Calendar as CalendarIcon, ArrowUpDown, ChevronDown, Search, GripVertical, Save } from "lucide-react"
+import { Loader2, Settings2, Calendar as CalendarIcon, ArrowUpDown, ChevronDown, Search, GripVertical, Save, Printer, Download } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { format, startOfWeek, startOfMonth } from "date-fns"
 import { tr } from "date-fns/locale"
@@ -56,6 +56,12 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command"
+import * as XLSX from "xlsx"
+import { renderToStaticMarkup } from 'react-dom/server';
+import jsPDF from 'jspdf';
+import html2canvas from 'html2canvas';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
+
 
 type Column = {
   id: string
@@ -116,6 +122,8 @@ export default function KapsulRaporu2Page() {
   // UI State
   const [isConfigOpen, setConfigOpen] = React.useState(false)
   const [isLoading, setIsLoading] = React.useState(false)
+  const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
+  const [isDownloadingPdf, setIsDownloadingPdf] = React.useState(false);
 
   // Data State
   const [reportData, setReportData] = React.useState<any[]>([])
@@ -230,7 +238,10 @@ export default function KapsulRaporu2Page() {
       const existingIds = new Set(currentFiltered.map(c => c.id));
       const brandNewColumns = newMetricColumns.filter(nc => !existingIds.has(nc.id));
       
-      return [...currentFiltered, ...brandNewColumns];
+      const combined = [...currentFiltered, ...brandNewColumns];
+
+      // Use _.uniqBy to ensure no duplicates slip through, just in case
+      return _.uniqBy(combined, 'id');
     });
   }, [selectedMachines, selectedMetrics]);
 
@@ -321,6 +332,65 @@ export default function KapsulRaporu2Page() {
         setDateRange({ from: startOfMonth(today), to: new Date() });
     }
   };
+
+  const handleExportExcel = () => {
+    if (reportData.length === 0) {
+        toast({ title: "Veri Yok", description: "Dışa aktarılacak veri bulunamadı." });
+        return;
+    }
+
+    const headers = [...baseColumns, ...reportColumns].map(col => col.label);
+    const dataToExport = reportData.map(row => {
+        const rowData: (string | number)[] = [];
+        baseColumns.forEach(col => rowData.push(row[col.id] || ''));
+        reportColumns.forEach(col => rowData.push(row[col.id] || 0));
+        return rowData;
+    });
+    
+    const worksheet = XLSX.utils.aoa_to_sheet([headers, ...dataToExport]);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Dinamik Kapsül Raporu");
+    XLSX.writeFile(workbook, `DinamikRapor_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
+  };
+
+  const handleDownloadPdf = async () => {
+    if (reportData.length === 0) {
+        toast({ title: "Veri Yok", description: "PDF oluşturulacak veri bulunamadı." });
+        return;
+    }
+    setIsDownloadingPdf(true);
+    const reportElement = document.getElementById('report-table-area');
+    if (!reportElement) {
+        toast({ title: "Hata", description: "Rapor içeriği bulunamadı.", variant: "destructive" });
+        setIsDownloadingPdf(false);
+        return;
+    }
+
+    try {
+        const canvas = await html2canvas(reportElement, { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
+        const imgData = canvas.toDataURL('image/png');
+        const pdf = new jsPDF({
+            orientation: 'landscape',
+            unit: 'pt',
+            format: 'a2', // Use a larger format to fit more columns
+        });
+        const pdfWidth = pdf.internal.pageSize.getWidth();
+        const pdfHeight = pdf.internal.pageSize.getHeight();
+        const imgWidth = canvas.width;
+        const imgHeight = canvas.height;
+        const ratio = imgWidth / imgHeight;
+        const width = pdfWidth;
+        const height = width / ratio;
+
+        pdf.addImage(imgData, 'PNG', 0, 0, width, height > pdfHeight ? pdfHeight : width / ratio);
+        pdf.save('KapsulRaporu_Dinamik.pdf');
+    } catch (error) {
+        console.error("PDF oluşturma hatası:", error);
+        toast({ title: "PDF Oluşturma Hatası", description: "PDF oluşturulurken bir sorun oluştu.", variant: "destructive" });
+    } finally {
+        setIsDownloadingPdf(false);
+    }
+  };
   
   const reportTotals = React.useMemo(() => {
     if (!reportData || reportData.length === 0) return null;
@@ -334,6 +404,7 @@ export default function KapsulRaporu2Page() {
   const allDataLoaded = dataLoaded.machines && dataLoaded.departments && dataLoaded.hats
 
   return (
+    <>
     <div className="flex flex-col gap-8">
       <div>
         <h1 className="text-3xl font-bold">Dinamik Kapsül Raporu</h1>
@@ -393,11 +464,16 @@ export default function KapsulRaporu2Page() {
               </Select>
             </div>
             
-            <div className="border-l pl-4 ml-4">
+            <div className="border-l pl-4 ml-4 flex gap-2">
                <Button onClick={handleGenerateReport} disabled={isLoading}>
                 {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Search className="mr-2 h-4 w-4" />}
                 Raporu Oluştur
               </Button>
+              <Button onClick={() => setIsPrintDialogOpen(true)} variant="outline" disabled={isLoading || reportData.length === 0}><Printer className="mr-2 h-4 w-4" /> Yazdır</Button>
+              <Button onClick={handleDownloadPdf} variant="outline" disabled={isLoading || reportData.length === 0 || isDownloadingPdf}>
+                {isDownloadingPdf ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />} PDF İndir
+              </Button>
+              <Button onClick={handleExportExcel} variant="outline" disabled={isLoading || reportData.length === 0}><Download className="mr-2 h-4 w-4" /> Excel'e Aktar</Button>
             </div>
           </div>
           
@@ -479,7 +555,7 @@ export default function KapsulRaporu2Page() {
       </Card>
       
       {/* Report Table */}
-      <Card>
+      <Card id="report-table-area">
         <CardHeader>
           <CardTitle>Rapor Sonuçları</CardTitle>
           <CardDescription>
@@ -508,9 +584,13 @@ export default function KapsulRaporu2Page() {
                             </TableRow>
                         ) : reportData.length > 0 ? (
                             reportData.map((row, index) => (
-                                <TableRow key={index}>
+                                <TableRow key={index} className={cn(
+                                    { "bg-green-100 dark:bg-green-900/20 hover:bg-green-200 dark:hover:bg-green-900/30": row.kalibre === "SP" },
+                                    { "bg-red-100 dark:bg-red-900/20 hover:bg-red-200 dark:hover:bg-red-900/30": row.kalibre === "SR" },
+                                    { "bg-blue-100 dark:bg-blue-900/20 hover:bg-blue-200 dark:hover:bg-blue-900/30": row.kalibre === "LR" }
+                                )}>
                                     {baseColumns.map(col => (
-                                         <TableCell key={col.id}>
+                                         <TableCell key={col.id} className="font-semibold">
                                             {row[col.id]}
                                         </TableCell>
                                     ))}
@@ -545,7 +625,28 @@ export default function KapsulRaporu2Page() {
             </div>
         </CardContent>
       </Card>
-
     </div>
+     <Dialog open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen}>
+        <DialogContent className="sm:max-w-6xl">
+            <DialogHeader>
+                <DialogTitle>Rapor Yazdırma Önizlemesi</DialogTitle>
+                <DialogDescription>
+                    Aşağıdaki rapor yazdırılacak.
+                </DialogDescription>
+            </DialogHeader>
+            <div className="max-h-[70vh] overflow-auto border rounded-md">
+                {/* Printable content here */}
+            </div>
+            <DialogFooter>
+                <Button variant="outline" onClick={() => setIsPrintDialogOpen(false)}>
+                    Kapat
+                </Button>
+                <Button onClick={() => window.print()}>
+                    <Printer className="mr-2 h-4 w-4" /> Yazdır
+                </Button>
+            </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
