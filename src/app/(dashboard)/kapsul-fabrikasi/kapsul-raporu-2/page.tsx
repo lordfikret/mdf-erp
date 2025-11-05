@@ -45,6 +45,7 @@ import { DndContext, closestCenter, useSensor, useSensors, PointerSensor, DragEn
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Checkbox } from "@/components/ui/checkbox"
+import { ScrollArea } from "@/components/ui/scroll-area"
 
 type Column = {
   id: string
@@ -171,28 +172,23 @@ export default function KapsulRaporu2Page() {
  const processReportData = () => {
     const newColumns: Column[] = [];
     
-    const addColumn = (col: Column) => {
-      if (!newColumns.some(c => c.id === col.id)) {
-        newColumns.push(col);
-      }
-    };
-    
-    if (groupBy === 'gun') addColumn({ id: 'tarih', label: 'Tarih', isMetric: false });
-    if (groupBy === 'vardiya') addColumn({ id: 'vardiya', label: 'Vardiya', isMetric: false });
-    if (groupBy === 'kalibre') addColumn({ id: 'kalibre', label: 'Kalibre', isMetric: false });
+    if (groupBy === 'gun') newColumns.push({ id: 'tarih', label: 'Tarih', isMetric: false });
+    if (groupBy === 'vardiya') newColumns.push({ id: 'vardiya', label: 'Vardiya', isMetric: false });
+    if (groupBy === 'kalibre') newColumns.push({ id: 'kalibre', label: 'Kalibre', isMetric: false });
     if (groupBy === 'vardiya_kalibre_gun') {
-        addColumn({ id: 'tarih', label: 'Tarih', isMetric: false });
-        addColumn({ id: 'vardiya', label: 'Vardiya', isMetric: false });
-        addColumn({ id: 'kalibre', label: 'Kalibre', isMetric: false });
+        newColumns.push({ id: 'tarih', label: 'Tarih', isMetric: false });
+        newColumns.push({ id: 'vardiya', label: 'Vardiya', isMetric: false });
+        newColumns.push({ id: 'kalibre', label: 'Kalibre', isMetric: false });
     }
 
     selectedMachines.forEach(machineName => {
         const machineMetrics = selectedMetrics[machineName] || [];
         machineMetrics.forEach(metricName => {
-            addColumn({ id: `${'${machineName}'}__${'${metricName}'}`, label: `${'${machineName}'} - ${'${metricName}'}`, isMetric: true });
+            const columnId = `${machineName}__${metricName}`;
+            newColumns.push({ id: columnId, label: `${machineName} - ${metricName}`, isMetric: true });
         });
     });
-    setReportColumns(newColumns);
+    setReportColumns(_.uniqBy(newColumns, 'id'));
     
     let groupingKeyFn: (entry: ProductionEntry) => string;
 
@@ -208,7 +204,7 @@ export default function KapsulRaporu2Page() {
                 const datePart = parseTurkishDate(entry.timestamp).toLocaleDateString('tr-TR');
                 const vardiya = entry.metrics['Vardiya'] as string || 'Bilinmiyor';
                 const kalibre = entry.metrics['Kalibre'] as string || 'Bilinmiyor';
-                return `${'${datePart}'}#${'${vardiya}'}#${'${kalibre}'}`;
+                return `${datePart}#${vardiya}#${kalibre}`;
             };
             break;
         case 'gun':
@@ -238,7 +234,7 @@ export default function KapsulRaporu2Page() {
             
             machineMetrics.forEach(metricName => {
                 const total = _.sumBy(machineEntries, entry => Number(entry.metrics[metricName]) || 0);
-                row[`${'${machineName}'}__${'${metricName}'}`] = total;
+                row[`${machineName}__${metricName}`] = total;
             });
         });
         return row;
@@ -367,7 +363,7 @@ export default function KapsulRaporu2Page() {
                             {kapsulMachines.map(machine => (
                                 <div key={machine.id} className="p-3 border rounded-md bg-background">
                                     <div className="flex items-center space-x-2 mb-2">
-                                        <Checkbox id={`machine-${'${machine.id}'}`}
+                                        <Checkbox id={`machine-${machine.id}`}
                                             checked={selectedMachines.includes(machine.name)}
                                             onCheckedChange={(checked) => {
                                                 const isChecked = !!checked;
@@ -381,13 +377,13 @@ export default function KapsulRaporu2Page() {
                                                 }
                                             }}
                                         />
-                                        <label htmlFor={`machine-${'${machine.id}'}`} className="font-semibold text-sm">{machine.name}</label>
+                                        <label htmlFor={`machine-${machine.id}`} className="font-semibold text-sm">{machine.name}</label>
                                     </div>
                                     {selectedMachines.includes(machine.name) && (
                                         <div className="pl-4 mt-2 space-y-1 border-l ml-2">
                                             {machine.metricDefinitions.map(metric => (
                                                 <div key={metric.name} className="flex items-center space-x-2 text-xs">
-                                                     <Checkbox id={`metric-${'${machine.id}'}-${'${metric.name}'}`}
+                                                     <Checkbox id={`metric-${machine.id}-${metric.name}`}
                                                         checked={selectedMetrics[machine.name]?.includes(metric.name) || false}
                                                         onCheckedChange={(checked) => {
                                                             const isChecked = !!checked;
@@ -399,7 +395,7 @@ export default function KapsulRaporu2Page() {
                                                             }));
                                                         }}
                                                      />
-                                                     <label htmlFor={`metric-${'${machine.id}'}-${'${metric.name}'}`}>{metric.name}</label>
+                                                     <label htmlFor={`metric-${machine.id}-${metric.name}`}>{metric.name}</label>
                                                 </div>
                                             ))}
                                         </div>
@@ -475,7 +471,7 @@ export default function KapsulRaporu2Page() {
                             <TableRow>
                                 <TableCell colSpan={reportColumns.findIndex(c => c.isMetric)}>Genel Toplam</TableCell>
                                 {reportColumns.slice(reportColumns.findIndex(c => c.isMetric)).map(col => (
-                                    <TableCell key={`total-${'${col.id}'}`} className="font-bold">
+                                    <TableCell key={`total-${col.id}`} className="font-bold">
                                         {(reportTotals[col.id] || 0).toLocaleString('tr-TR')}
                                     </TableCell>
                                 ))}
