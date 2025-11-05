@@ -168,7 +168,7 @@ export default function ShipmentsPage() {
                             {shipment.qualityCertificates}
                         </Badge>
                     </TableCell>
-                    <TableCell className="max-w-[200px] truncate">{shipment.description || '—'}</TableCell>
+                    <TableCell className="whitespace-pre-wrap break-words">{shipment.description || '—'}</TableCell>
                     <TableCell>
                       <Badge className={cn({
                           "bg-blue-500": shipment.status === "Hazırlanıyor",
