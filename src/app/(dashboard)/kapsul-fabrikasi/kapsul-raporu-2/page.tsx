@@ -43,10 +43,10 @@ import {
 } from "@/components/ui/select"
 import { Loader2, Settings2, Calendar as CalendarIcon, ArrowUpDown, ChevronDown, Search } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
-import { format, subDays, startOfWeek, startOfMonth } from "date-fns"
+import { format, startOfWeek, startOfMonth } from "date-fns"
 import { tr } from "date-fns/locale"
 import { type DateRange } from "react-day-picker"
-import { cn } from "@/lib/utils"
+import { cn, parseTurkishDate } from "@/lib/utils"
 import _ from "lodash"
 
 type Column = {
@@ -56,7 +56,8 @@ type Column = {
 }
 
 export default function KapsulRaporu2Page() {
-  const { machines, departments, hats, fetchMachines, fetchDepartments, fetchHats, dataLoaded } = useStore()
+  const { machines, departments, hats, fetchMachines, fetchDepartments, fetchHats, dataLoaded, productionEntries, fetchAndSetProductionEntries } = useStore()
+  const { toast } = useToast();
 
   // State for report configuration
   const [dateRange, setDateRange] = React.useState<DateRange | undefined>({
@@ -86,15 +87,95 @@ export default function KapsulRaporu2Page() {
   const kapsulDepartments = React.useMemo(() => departments.filter(d => kapsulHats.some(h => h.name === d.hat)), [departments, kapsulHats])
   const kapsulMachines = React.useMemo(() => machines.filter(m => kapsulDepartments.some(d => d.name === m.department)), [machines, kapsulDepartments])
 
-  const handleGenerateReport = () => {
-    // This is where we will fetch and process data later.
-    console.log({
-      dateRange,
-      selectedMachines,
-      selectedMetrics,
-      groupBy,
-      sortBy,
-    })
+  const handleGenerateReport = async () => {
+    if (!dateRange || !dateRange.from) {
+        toast({ title: "Hata", description: "Lütfen bir tarih aralığı seçin.", variant: "destructive" });
+        return;
+    }
+    if (selectedMachines.length === 0) {
+        toast({ title: "Hata", description: "Lütfen en az bir makine seçin.", variant: "destructive" });
+        return;
+    }
+
+    setIsLoading(true);
+    await fetchAndSetProductionEntries({
+        date: dateRange,
+        selectedCategory: 'Kapsül Montaj',
+        selectedHat: 'all',
+        selectedDepartment: 'all',
+        selectedMachine: 'all',
+        selectedWorkOrder: 'all'
+    });
+  }
+
+  React.useEffect(() => {
+    if (productionEntries.length > 0 && isLoading) {
+        // This effect runs after fetchAndSetProductionEntries updates the store
+        processReportData();
+        setIsLoading(false);
+    } else if (isLoading) {
+        // This handles the case where fetch returns 0 entries
+        setReportData([]);
+        setIsLoading(false);
+    }
+  }, [productionEntries, isLoading]);
+
+
+  const processReportData = () => {
+    const newColumns: Column[] = [];
+    if (groupBy === 'gun') newColumns.push({ id: 'tarih', label: 'Tarih', isMetric: false });
+    if (groupBy === 'vardiya') newColumns.push({ id: 'vardiya', label: 'Vardiya', isMetric: false });
+    if (groupBy === 'kalibre') newColumns.push({ id: 'kalibre', label: 'Kalibre', isMetric: false });
+
+    selectedMachines.forEach(machineName => {
+        const machineMetrics = selectedMetrics[machineName] || [];
+        machineMetrics.forEach(metricName => {
+            newColumns.push({ id: `${'${machineName}'}__${'${metricName}'}`, label: `${'${machineName}'} - ${'${metricName}'}`, isMetric: true });
+        });
+    });
+    setReportColumns(newColumns);
+    
+    let groupingKeyFn: (entry: ProductionEntry) => string;
+    let baseColumns: Record<string, any>;
+
+    switch(groupBy) {
+        case 'vardiya':
+            groupingKeyFn = (entry) => entry.metrics['Vardiya'] as string || 'Bilinmiyor';
+            baseColumns = { 'vardiya': (key: string) => key };
+            break;
+        case 'kalibre':
+            groupingKeyFn = (entry) => entry.metrics['Kalibre'] as string || 'Bilinmiyor';
+            baseColumns = { 'kalibre': (key: string) => key };
+            break;
+        case 'gun':
+        default:
+            groupingKeyFn = (entry) => parseTurkishDate(entry.timestamp).toLocaleDateString('tr-TR');
+            baseColumns = { 'tarih': (key: string) => key };
+            break;
+    }
+
+    const groupedData = _.groupBy(productionEntries, groupingKeyFn);
+    
+    const processedData = Object.entries(groupedData).map(([key, entries]) => {
+        const row: any = baseColumns;
+        
+        Object.keys(baseColumns).forEach(col => {
+            row[col] = baseColumns[col](key);
+        });
+
+        selectedMachines.forEach(machineName => {
+            const machineEntries = entries.filter(e => e.machine === machineName);
+            const machineMetrics = selectedMetrics[machineName] || [];
+            
+            machineMetrics.forEach(metricName => {
+                const total = _.sumBy(machineEntries, entry => Number(entry.metrics[metricName]) || 0);
+                row[`${'${machineName}'}__${'${metricName}'}`] = total;
+            });
+        });
+        return row;
+    });
+
+    setReportData(processedData);
   }
   
   const setQuickDateRange = (range: 'today' | 'this_week' | 'this_month') => {
@@ -102,7 +183,7 @@ export default function KapsulRaporu2Page() {
     if (range === 'today') {
       setDateRange({ from: today, to: today });
     } else if (range === 'this_week') {
-      setDateRange({ from: startOfWeek(today, { weekStartsOn: 1 }), to: today });
+      setDateRange({ from: startOfWeek(today, { weekStartsOn: 1 }), to: new Date() });
     } else if (range === 'this_month') {
         setDateRange({ from: startOfMonth(today), to: new Date() });
     }
@@ -185,7 +266,7 @@ export default function KapsulRaporu2Page() {
                     {kapsulMachines.map(machine => (
                         <div key={machine.id} className="p-3 border rounded-md bg-background">
                             <div className="flex items-center space-x-2 mb-2">
-                                <input type="checkbox" id={`machine-${machine.id}`}
+                                <input type="checkbox" id={`machine-${'${machine.id}'}`}
                                     checked={selectedMachines.includes(machine.name)}
                                     onChange={(e) => {
                                         const checked = e.target.checked;
@@ -199,13 +280,13 @@ export default function KapsulRaporu2Page() {
                                         }
                                     }}
                                 />
-                                <label htmlFor={`machine-${machine.id}`} className="font-semibold text-sm">{machine.name}</label>
+                                <label htmlFor={`machine-${'${machine.id}'}`} className="font-semibold text-sm">{machine.name}</label>
                             </div>
                             {selectedMachines.includes(machine.name) && (
                                 <div className="pl-4 mt-2 space-y-1 border-l ml-2">
                                     {machine.metricDefinitions.map(metric => (
                                         <div key={metric.name} className="flex items-center space-x-2 text-xs">
-                                             <input type="checkbox" id={`metric-${machine.id}-${metric.name}`}
+                                             <input type="checkbox" id={`metric-${'${machine.id}'}-${'${metric.name}'}`}
                                                 checked={selectedMetrics[machine.name]?.includes(metric.name) || false}
                                                 onChange={(e) => {
                                                     const checked = e.target.checked;
@@ -217,7 +298,7 @@ export default function KapsulRaporu2Page() {
                                                     }));
                                                 }}
                                              />
-                                             <label htmlFor={`metric-${machine.id}-${metric.name}`}>{metric.name}</label>
+                                             <label htmlFor={`metric-${'${machine.id}'}-${'${metric.name}'}`}>{metric.name}</label>
                                         </div>
                                     ))}
                                 </div>
@@ -243,18 +324,36 @@ export default function KapsulRaporu2Page() {
             <div className="overflow-x-auto">
                 <Table>
                     <TableHeader>
-                    <TableRow>
-                        {/* Dynamic Headers will be rendered here */}
-                        <TableHead>Tarih</TableHead>
-                        <TableHead>Vardiya</TableHead>
-                    </TableRow>
+                        <TableRow>
+                            {reportColumns.map(col => (
+                                <TableHead key={col.id}>{col.label}</TableHead>
+                            ))}
+                        </TableRow>
                     </TableHeader>
                     <TableBody>
-                        <TableRow>
-                            <TableCell colSpan={reportColumns.length || 2} className="h-24 text-center">
-                            Rapor oluşturmak için yukarıdaki kontrolleri kullanın.
-                            </TableCell>
-                        </TableRow>
+                        {isLoading ? (
+                            <TableRow>
+                                <TableCell colSpan={reportColumns.length || 1} className="h-24 text-center">
+                                    <Loader2 className="h-6 w-6 animate-spin mx-auto" />
+                                </TableCell>
+                            </TableRow>
+                        ) : reportData.length > 0 ? (
+                            reportData.map((row, index) => (
+                                <TableRow key={index}>
+                                    {reportColumns.map(col => (
+                                        <TableCell key={col.id}>
+                                            {typeof row[col.id] === 'number' ? row[col.id].toLocaleString('tr-TR') : row[col.id]}
+                                        </TableCell>
+                                    ))}
+                                </TableRow>
+                            ))
+                        ) : (
+                            <TableRow>
+                                <TableCell colSpan={reportColumns.length || 1} className="h-24 text-center">
+                                Rapor oluşturmak için yukarıdaki kontrolleri kullanın.
+                                </TableCell>
+                            </TableRow>
+                        )}
                     </TableBody>
                 </Table>
             </div>
