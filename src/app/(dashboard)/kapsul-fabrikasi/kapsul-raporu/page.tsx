@@ -291,13 +291,18 @@ export default function KapsulRaporuPage() {
 
 
   const processEntries = React.useCallback((entries: ProductionEntry[]): { reportData: ReportRow[], totals: any } => {
-    const groupedByDateVardiyaKalibre = _.groupBy(entries, (entry) => {
+    // 1. Sort entries by date first to ensure chronological order
+    const sortedEntries = _.sortBy(entries, entry => parseTurkishDate(entry.timestamp).getTime());
+
+    // 2. Group sorted entries
+    const groupedByDateVardiyaKalibre = _.groupBy(sortedEntries, (entry) => {
         const vardiya = entry.metrics['Vardiya'] || 'Bilinmiyor';
         const kalibre = entry.metrics['Kalibre'] || 'Bilinmiyor';
         const datePart = parseTurkishDate(entry.timestamp).toLocaleDateString('tr-TR');
         return `${datePart}#${vardiya}#${kalibre}`;
     });
 
+    // 3. Process groups into report rows
     const reportData: ReportRow[] = Object.entries(groupedByDateVardiyaKalibre).map(([key, groupEntries]) => {
         const [date, vardiya, kalibre] = key.split('#');
         const hat1Data: Record<string, { uretim: number; hurda: number }> = {};
@@ -321,7 +326,7 @@ export default function KapsulRaporuPage() {
         return { date, vardiya, kalibre, hat1: hat1Data, hat2: hat2Data };
     });
     
-    // Sort the data by date in ascending order (oldest to newest)
+    // Sort final report data again to be absolutely sure, as object key order isn't guaranteed
     reportData.sort((a, b) => {
         const dateA = parseTurkishDate(a.date);
         const dateB = parseTurkishDate(b.date);
@@ -719,7 +724,7 @@ export default function KapsulRaporuPage() {
                                             const isLaklama = m.name.includes('Laklama');
                                             const colSpan = isSimpleMachine ? 2 : isLaklama ? 2 : 4;
                                             const borderClass = m.name === 'Ecza Sürme (2.Hat)' ? 'border-l-2 border-gray-400 dark:border-gray-600' : 'border-l';
-                                            return <TableHead key={`${m.id}-mach-header`} colSpan={colSpan} className={cn("text-center p-1 text-xs font-semibold", borderClass)}>{m.name}</TableHead>
+                                            return <TableHead key={`${'${m.id}'}-mach-header`} colSpan={colSpan} className={cn("text-center p-1 text-xs font-semibold", borderClass)}>{m.name}</TableHead>
                                         });
                                     })}
                                 </TableRow>
@@ -732,23 +737,23 @@ export default function KapsulRaporuPage() {
                                             
                                             if (isSimpleMachine) {
                                                 return [
-                                                    <TableHead key={`${machine.id}-uretim-subheader`} className={cn("text-center p-1 text-xs", borderClass)}>Üretim Adedi</TableHead>,
-                                                    <TableHead key={`${machine.id}-hurda-subheader`} className="text-center p-1 border-l text-xs">Hurda</TableHead>
+                                                    <TableHead key={`${'${machine.id}'}-uretim-subheader`} className={cn("text-center p-1 text-xs", borderClass)}>Üretim Adedi</TableHead>,
+                                                    <TableHead key={`${'${machine.id}'}-hurda-subheader`} className="text-center p-1 border-l text-xs">Hurda</TableHead>
                                                 ];
                                             }
                                             
                                             if (isLaklama) {
                                                 return [
-                                                    <TableHead key={`${machine.id}-uretim-subheader`} className={cn("text-center p-1 text-xs", borderClass)}>Üretim Adedi</TableHead>,
-                                                    <TableHead key={`${machine.id}-hurda-subheader`} className="text-center p-1 border-l text-xs">Hurda</TableHead>,
+                                                    <TableHead key={`${'${machine.id}'}-uretim-subheader`} className={cn("text-center p-1 text-xs", borderClass)}>Üretim Adedi</TableHead>,
+                                                    <TableHead key={`${'${machine.id}'}-hurda-subheader`} className="text-center p-1 border-l text-xs">Hurda</TableHead>,
                                                 ];
                                             }
 
                                             return [
-                                                <TableHead key={`${machine.id}-uretim-subheader`} className={cn("text-center p-1 text-xs", borderClass)}>Üretim Adedi</TableHead>,
-                                                <TableHead key={`${machine.id}-hurda-subheader`} className="text-center p-1 border-l text-xs">Hurda</TableHead>,
-                                                <TableHead key={`${machine.id}-ok-subheader`} className="text-center p-1 border-l text-xs font-bold bg-green-50 dark:bg-green-900/20">OK</TableHead>,
-                                                <TableHead key={`${machine.id}-hata-subheader`} className="text-center p-1 border-l text-xs font-bold bg-red-50 dark:bg-red-900/20">HATA ORANI</TableHead>
+                                                <TableHead key={`${'${machine.id}'}-uretim-subheader`} className={cn("text-center p-1 text-xs", borderClass)}>Üretim Adedi</TableHead>,
+                                                <TableHead key={`${'${machine.id}'}-hurda-subheader`} className="text-center p-1 border-l text-xs">Hurda</TableHead>,
+                                                <TableHead key={`${'${machine.id}'}-ok-subheader`} className="text-center p-1 border-l text-xs font-bold bg-green-50 dark:bg-green-900/20">OK</TableHead>,
+                                                <TableHead key={`${'${machine.id}'}-hata-subheader`} className="text-center p-1 border-l text-xs font-bold bg-red-50 dark:bg-red-900/20">HATA ORANI</TableHead>
                                             ];
                                         })
                                     )}
@@ -775,15 +780,15 @@ export default function KapsulRaporuPage() {
                                                 
                                                 if (isSimpleMachine) {
                                                     return [
-                                                        <TableCell key={`${machine.id}-uretim-data-${index}`} className={cn("text-center p-1 text-xs", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                                        <TableCell key={`${machine.id}-hurda-data-${index}`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>
+                                                        <TableCell key={`${'${machine.id}'}-uretim-data-${'${index}'}`} className={cn("text-center p-1 text-xs", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                                        <TableCell key={`${'${machine.id}'}-hurda-data-${'${index}'}`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>
                                                     ];
                                                 }
 
                                                 if (isLaklama) {
                                                     return [
-                                                        <TableCell key={`${machine.id}-uretim-data-${index}`} className={cn("text-center p-1 text-xs", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                                        <TableCell key={`${machine.id}-hurda-data-${index}`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                                        <TableCell key={`${'${machine.id}'}-uretim-data-${'${index}'}`} className={cn("text-center p-1 text-xs", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                                        <TableCell key={`${'${machine.id}'}-hurda-data-${'${index}'}`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>,
                                                     ];
                                                 }
 
@@ -791,10 +796,10 @@ export default function KapsulRaporuPage() {
                                                 const hataOrani = uretim > 0 ? (hurda / uretim) * 100 : 0;
 
                                                 return [
-                                                    <TableCell key={`${machine.id}-uretim-data-${index}`} className={cn("text-center p-1 text-xs", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                                    <TableCell key={`${machine.id}-hurda-data-${index}`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                                    <TableCell key={`${machine.id}-ok-data-${index}`} className="text-center p-1 border-l font-semibold text-xs bg-green-50/50 dark:bg-green-900/10">{ok > 0 ? ok.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                                    <TableCell key={`${machine.id}-hata-data-${index}`} className="text-center p-1 border-l font-semibold text-xs bg-red-50/50 dark:bg-red-900/10">{hataOrani > 0 ? `%${hataOrani.toFixed(2).replace('.',',')}` : '-'}</TableCell>
+                                                    <TableCell key={`${'${machine.id}'}-uretim-data-${'${index}'}`} className={cn("text-center p-1 text-xs", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                                    <TableCell key={`${'${machine.id}'}-hurda-data-${'${index}'}`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                                    <TableCell key={`${'${machine.id}'}-ok-data-${'${index}'}`} className="text-center p-1 border-l font-semibold text-xs bg-green-50/50 dark:bg-green-900/10">{ok > 0 ? ok.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                                    <TableCell key={`${'${machine.id}'}-hata-data-${'${index}'}`} className="text-center p-1 border-l font-semibold text-xs bg-red-50/50 dark:bg-red-900/10">{hataOrani > 0 ? `%${'${hataOrani.toFixed(2).replace(\'.\',\',\')}'}` : '-'}</TableCell>
                                                 ]
                                             })
                                         )}
@@ -813,15 +818,15 @@ export default function KapsulRaporuPage() {
 
                                             if (isSimpleMachine) {
                                                 return [
-                                                    <TableCell key={`${machine.id}-uretim-total`} className={cn("text-center p-1 text-xs", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                                    <TableCell key={`${machine.id}-hurda-total`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>
+                                                    <TableCell key={`${'${machine.id}'}-uretim-total`} className={cn("text-center p-1 text-xs", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                                    <TableCell key={`${'${machine.id}'}-hurda-total`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>
                                                 ];
                                             }
 
                                             if (isLaklama) {
                                                 return [
-                                                    <TableCell key={`${machine.id}-uretim-total`} className={cn("text-center p-1 text-xs", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                                    <TableCell key={`${machine.id}-hurda-total`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                                    <TableCell key={`${'${machine.id}'}-uretim-total`} className={cn("text-center p-1 text-xs", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                                    <TableCell key={`${'${machine.id}'}-hurda-total`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>,
                                                 ];
                                             }
 
@@ -829,10 +834,10 @@ export default function KapsulRaporuPage() {
                                             const hataOrani = uretim > 0 ? (hurda / uretim) * 100 : 0;
                                             
                                             return [
-                                                <TableCell key={`${machine.id}-uretim-total`} className={cn("text-center p-1 text-xs", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                                <TableCell key={`${machine.id}-hurda-total`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                                <TableCell key={`${machine.id}-ok-total`} className="text-center p-1 border-l font-semibold text-xs bg-green-50/50 dark:bg-green-900/10">{ok > 0 ? ok.toLocaleString('tr-TR') : '-'}</TableCell>,
-                                                <TableCell key={`${machine.id}-hata-total`} className="text-center p-1 border-l font-semibold text-xs bg-red-50/50 dark:bg-red-900/10">{hataOrani > 0 ? `%${hataOrani.toFixed(2).replace('.',',')}` : '-'}</TableCell>
+                                                <TableCell key={`${'${machine.id}'}-uretim-total`} className={cn("text-center p-1 text-xs", borderClass)}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                                <TableCell key={`${'${machine.id}'}-hurda-total`} className="text-center p-1 border-l text-xs">{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                                <TableCell key={`${'${machine.id}'}-ok-total`} className="text-center p-1 border-l font-semibold text-xs bg-green-50/50 dark:bg-green-900/10">{ok > 0 ? ok.toLocaleString('tr-TR') : '-'}</TableCell>,
+                                                <TableCell key={`${'${machine.id}'}-hata-total`} className="text-center p-1 border-l font-semibold text-xs bg-red-50/50 dark:bg-red-900/10">{hataOrani > 0 ? `%${'${hataOrani.toFixed(2).replace(\'.\',\',\')}'}` : '-'}</TableCell>
                                             ]
                                         })
                                     )}
@@ -852,3 +857,4 @@ export default function KapsulRaporuPage() {
     </>
   );
 }
+
