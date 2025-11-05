@@ -1,4 +1,5 @@
 
+
 "use client"
 
 import * as React from "react"
@@ -95,7 +96,7 @@ export default function ShipmentsPage() {
             // Using reviewShipment as a generic status updater. 
             // The second argument is a "decision" which we can map to our new statuses.
             // The third argument is notes, which we can leave empty for simple status changes.
-            await reviewShipment(shipmentId, status as any, `Durum manuel olarak "${status}" olarak değiştirildi.`);
+            await reviewShipment(shipmentId, status as any, `Durum manuel olarak "${status}" olarak güncellendi.`);
             toast({ title: "Başarılı", description: "Sevkiyat durumu güncellendi." });
         } catch (error) {
              toast({ title: "Hata", description: "Durum güncellenirken bir hata oluştu.", variant: "destructive" });
@@ -144,6 +145,7 @@ export default function ShipmentsPage() {
                   <TableHead>Palet Sayısı</TableHead>
                   <TableHead>Şahit Numune</TableHead>
                   <TableHead>Kalite Sertifikaları</TableHead>
+                  <TableHead>Açıklama</TableHead>
                   <TableHead>Durum</TableHead>
                   <TableHead>Oluşturan</TableHead>
                   <TableHead>Tarih</TableHead>
@@ -166,6 +168,7 @@ export default function ShipmentsPage() {
                             {shipment.qualityCertificates}
                         </Badge>
                     </TableCell>
+                    <TableCell className="max-w-[200px] truncate">{shipment.description || '—'}</TableCell>
                     <TableCell>
                       <Badge className={cn({
                           "bg-blue-500": shipment.status === "Hazırlanıyor",
