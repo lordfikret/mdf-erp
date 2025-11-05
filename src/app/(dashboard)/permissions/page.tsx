@@ -296,7 +296,7 @@ export default function PermissionsPage() {
     if (result.success) {
       toast({
         title: "Başarılı",
-        description: `Kullanıcı "${userToDelete.name}" başarıyla silindi.`
+        description: `Kullanıcı "${'${userToDelete.name}'}" başarıyla silindi.`
       });
     } else {
       toast({
@@ -318,7 +318,7 @@ export default function PermissionsPage() {
     if (result.success) {
         setNewRoleDialogOpen(false);
         setNewRoleName("");
-        toast({ title: "Başarılı", description: `"${newRoleName.trim()}" rolü eklendi.` });
+        toast({ title: "Başarılı", description: `"${'${newRoleName.trim()}'}" rolü eklendi.` });
     } else {
         toast({ title: "Hata", description: result.error, variant: "destructive" });
     }
@@ -337,7 +337,7 @@ export default function PermissionsPage() {
       if (!roleToDelete) return;
       const result = await deleteRole(roleToDelete.id);
       if (result.success) {
-          toast({ title: "Başarılı", description: `"${roleToDelete.id}" rolü silindi.` });
+          toast({ title: "Başarılı", description: `"${'${roleToDelete.id}'}" rolü silindi.` });
       } else {
           toast({ title: "Hata", description: result.error, variant: "destructive" });
       }
@@ -434,7 +434,7 @@ export default function PermissionsPage() {
                                   className="cursor-pointer transition-colors hover:bg-muted"
                                   onClick={() => handleOpenViewAuthDialog(user)}
                                 >
-                                  {user.role === 'Admin' ? 'Tümü' : `${user.assignedMachines?.length || 0} Makine`}
+                                  {user.role === 'Admin' ? 'Tümü' : `${'${user.assignedMachines?.length || 0}'} Makine`}
                                 </Badge>
                               </TableCell>
                               <TableCell>{user.lastLogin}</TableCell>
@@ -531,7 +531,7 @@ export default function PermissionsPage() {
                                         <TableRow key={permission.id}>
                                             <TableCell className="pl-8 sticky left-0 bg-background z-20">{permission.label}</TableCell>
                                             {orderedRoles.map(role => (
-                                                <TableCell key={`${role.id}-${permission.id}`} className="text-center">
+                                                <TableCell key={`${'${role.id}'}-${'${permission.id}'}`} className="text-center">
                                                     <Checkbox
                                                         checked={modifiedPermissions[role.id]?.[permission.id] || false}
                                                         onCheckedChange={(checked) => handlePermissionChange(role.id, permission.id, !!checked)}
@@ -576,12 +576,12 @@ export default function PermissionsPage() {
                     ) : machineNameList.map(machine => (
                         <div key={machine} className="flex items-center space-x-2">
                             <Checkbox 
-                                id={`auth-${machine}`}
+                                id={`auth-${'${machine}'}`}
                                 checked={tempAssignedMachines.includes(machine)}
                                 onCheckedChange={(checked) => handleMachineCheckboxChange(machine, checked)}
                             />
                             <label
-                                htmlFor={`auth-${machine}`}
+                                htmlFor={`auth-${'${machine}'}`}
                                 className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
                             >
                                 {machine}

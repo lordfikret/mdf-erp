@@ -58,6 +58,7 @@ export type Permission =
   | 'view_tasks'
   | 'manage_tasks' // Includes assigning to anyone and deleting
   // Admin
+  | 'view_permissions'
   | 'view_users'
   | 'add_user'
   | 'edit_user'
@@ -116,6 +117,7 @@ export const allPermissions: PermissionInfo[] = [
   { id: 'manage_announcements', label: 'Duyuruları Yönet' },
   { id: 'view_tasks', label: 'Görevleri Görüntüle' },
   { id: 'manage_tasks', label: 'Görevleri Yönet (Ata/Sil/Yorumla)' },
+  { id: 'view_permissions', label: 'Yetkileri Görüntüle' },
   { id: 'view_users', label: 'Kullanıcıları Görüntüle' },
   { id: 'add_user', label: 'Yeni Kullanıcı Ekle' },
   { id: 'edit_user', label: 'Kullanıcı Düzenle' },
@@ -216,6 +218,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
     admin: {
         label: "Yönetimsel",
         permissions: [
+            { id: 'view_permissions', label: 'Yetkileri Görüntüle' },
             { id: 'view_users', label: 'Kullanıcıları Görüntüle' },
             { id: 'add_user', label: 'Yeni Kullanıcı Ekle' },
             { id: 'edit_user', label: 'Kullanıcı Düzenle' },
@@ -225,6 +228,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         ]
     }
 };
+
 
 
 
