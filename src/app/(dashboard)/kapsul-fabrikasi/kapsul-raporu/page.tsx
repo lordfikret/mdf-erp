@@ -669,9 +669,9 @@ export default function KapsulRaporuPage() {
                         <div>
                              <h3 className="text-lg font-semibold mb-2">Renk Açıklamaları</h3>
                              <div className="space-y-2">
-                                <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-green-100 border border-green-600"></div><span className="text-sm">SP Kalibre</span></div>
-                                <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-red-100 border border-red-600"></div><span className="text-sm">SR Kalibre</span></div>
-                                <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-blue-100 border border-blue-600"></div><span className="text-sm">LR Kalibre</span></div>
+                                <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-green-100 border border-green-600"></div><span className="text-sm">SP 9mm</span></div>
+                                <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-red-100 border border-red-600"></div><span className="text-sm">SR 5.56mm</span></div>
+                                <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-blue-100 border border-blue-600"></div><span className="text-sm">LR 7.62mm</span></div>
                              </div>
                         </div>
                     </CardContent>

@@ -1,5 +1,4 @@
 
-
 "use client"
 
 import * as React from "react"
@@ -222,22 +221,50 @@ export default function UretimGirisiPage() {
 
 
     // Derived state for select options
-    const availableCategories = React.useMemo(() => categories.sort((a,b) => a.sortOrder - b.sortOrder), [categories]);
-    const availableHats = React.useMemo(() => !selectedCategory ? [] : hats.filter(h => h.category === selectedCategory).sort((a,b) => a.sortOrder - b.sortOrder), [hats, selectedCategory]);
-    const availableDepartments = React.useMemo(() => !selectedHat ? [] : departments.filter(d => d.hat === selectedHat).sort((a,b) => a.sortOrder - b.sortOrder), [departments, selectedHat]);
+    const isAdminOrManager = currentUser?.role === 'Admin' || currentUser?.role === 'Yönetici';
+    const userAssignedMachines = currentUser?.assignedMachines || [];
+    
+    const assignedMachineDetails = React.useMemo(() => {
+        if (isAdminOrManager) return machines;
+        return machines.filter(m => userAssignedMachines.includes(m.name));
+    }, [machines, userAssignedMachines, isAdminOrManager]);
+
+    const assignedDepartmentNames = React.useMemo(() => [...new Set(assignedMachineDetails.map(m => m.department))], [assignedMachineDetails]);
+    const assignedHatNames = React.useMemo(() => {
+        const depts = departments.filter(d => assignedDepartmentNames.includes(d.name));
+        return [...new Set(depts.map(d => d.hat))];
+    }, [departments, assignedDepartmentNames]);
+    const assignedCategoryNames = React.useMemo(() => {
+        const hts = hats.filter(h => assignedHatNames.includes(h.name));
+        return [...new Set(hts.map(h => h.category))];
+    }, [hats, assignedHatNames]);
+
+
+    const availableCategories = React.useMemo(() => {
+        if (isAdminOrManager) return categories.sort((a,b) => a.sortOrder - b.sortOrder);
+        return categories.filter(c => assignedCategoryNames.includes(c.name)).sort((a,b) => a.sortOrder - b.sortOrder);
+    }, [categories, assignedCategoryNames, isAdminOrManager]);
+
+    const availableHats = React.useMemo(() => {
+        if (!selectedCategory) return [];
+        const hatsInCategory = hats.filter(h => h.category === selectedCategory);
+        if (isAdminOrManager) return hatsInCategory.sort((a,b) => a.sortOrder - b.sortOrder);
+        return hatsInCategory.filter(h => assignedHatNames.includes(h.name)).sort((a,b) => a.sortOrder - b.sortOrder);
+    }, [hats, selectedCategory, assignedHatNames, isAdminOrManager]);
+
+    const availableDepartments = React.useMemo(() => {
+        if (!selectedHat) return [];
+        const deptsInHat = departments.filter(d => d.hat === selectedHat);
+        if (isAdminOrManager) return deptsInHat.sort((a,b) => a.sortOrder - b.sortOrder);
+        return deptsInHat.filter(d => assignedDepartmentNames.includes(d.name)).sort((a,b) => a.sortOrder - b.sortOrder);
+    }, [departments, selectedHat, assignedDepartmentNames, isAdminOrManager]);
     
     const availableMachines = React.useMemo(() => {
-        if (!currentUser || !selectedDepartment) return [];
-
-        const machinesInDept = machines
-            .filter(m => m.department === selectedDepartment)
-            .sort((a,b) => a.name.localeCompare(b.name));
-        
-        const isAdminOrManager = currentUser.role === 'Admin' || currentUser.role === 'Yönetici';
-        if (isAdminOrManager) return machinesInDept;
-        
-        return machinesInDept.filter(m => currentUser.assignedMachines?.includes(m.name));
-    }, [machines, selectedDepartment, currentUser]);
+        if (!selectedDepartment) return [];
+        const machinesInDept = machines.filter(m => m.department === selectedDepartment);
+        if (isAdminOrManager) return machinesInDept.sort((a,b) => a.name.localeCompare(b.name));
+        return machinesInDept.filter(m => userAssignedMachines.includes(m.name)).sort((a,b) => a.name.localeCompare(b.name));
+    }, [machines, selectedDepartment, userAssignedMachines, isAdminOrManager]);
     
     const selectedMachineObject = React.useMemo(() => machines.find(m => m.name === selectedMachine), [machines, selectedMachine]);
     
@@ -251,9 +278,23 @@ export default function UretimGirisiPage() {
     }, [generatedLots]);
 
     // Derived state for filter options
-    const filterHatsOptions = React.useMemo(() => filterCategory === "all" ? hats : hats.filter(h => h.category === filterCategory), [hats, filterCategory]);
-    const filterDepartmentsOptions = React.useMemo(() => filterHat === "all" ? departments.filter(d => filterHatsOptions.some(h => h.name === d.hat)) : departments.filter(d => d.hat === filterHat), [departments, filterHat, filterHatsOptions]);
-    const filterMachinesOptions = React.useMemo(() => filterDepartment === "all" ? machines.filter(m => filterDepartmentsOptions.some(d => d.name === m.department)) : machines.filter(m => m.department === filterDepartment), [machines, filterDepartment, filterDepartmentsOptions]);
+    const filterHatsOptions = React.useMemo(() => {
+      if (isAdminOrManager) return filterCategory === "all" ? hats : hats.filter(h => h.category === filterCategory);
+      return hats.filter(h => assignedHatNames.includes(h.name) && (filterCategory === 'all' || h.category === filterCategory));
+    }, [hats, filterCategory, assignedHatNames, isAdminOrManager]);
+
+    const filterDepartmentsOptions = React.useMemo(() => {
+        const deptsInHats = departments.filter(d => filterHatsOptions.some(h => h.name === d.hat));
+        if (isAdminOrManager) return filterHat === "all" ? deptsInHats : deptsInHats.filter(d => d.hat === filterHat);
+        return deptsInHats.filter(d => assignedDepartmentNames.includes(d.name) && (filterHat === 'all' || d.hat === filterHat));
+    }, [departments, filterHat, filterHatsOptions, assignedDepartmentNames, isAdminOrManager]);
+
+    const filterMachinesOptions = React.useMemo(() => {
+        const machinesInDepts = machines.filter(m => filterDepartmentsOptions.some(d => d.name === m.department));
+        if (isAdminOrManager) return filterDepartment === "all" ? machinesInDepts : machinesInDepts.filter(m => m.department === filterDepartment);
+        return machinesInDepts.filter(m => userAssignedMachines.includes(m.name) && (filterDepartment === 'all' || m.department === filterDepartment));
+    }, [machines, filterDepartment, filterDepartmentsOptions, userAssignedMachines, isAdminOrManager]);
+
 
     // Reset lower-level selections when a higher-level selection changes
     React.useEffect(() => { setSelectedHat(""); }, [selectedCategory]);
@@ -691,7 +732,7 @@ export default function UretimGirisiPage() {
                       </Label>
                       <Input
                           id="edit-work-order"
-                          value={editWorkOrder ? `${'${editWorkOrder.id_custom}'} - ${'${editWorkOrder.markalama}'}` : "İlişkili değil"}
+                          value={editWorkOrder ? `${editWorkOrder.id_custom} - ${editWorkOrder.markalama}` : "İlişkili değil"}
                           className="col-span-3"
                           disabled
                       />
@@ -788,3 +829,5 @@ export default function UretimGirisiPage() {
     </>
   )
 }
+
+    
