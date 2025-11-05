@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -14,18 +15,11 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import {
   Popover,
   PopoverContent,
@@ -40,19 +34,53 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Loader2, Settings2, Calendar as CalendarIcon, ArrowUpDown, ChevronDown, Search } from "lucide-react"
+import { Loader2, Settings2, Calendar as CalendarIcon, ArrowUpDown, ChevronDown, Search, GripVertical } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { format, startOfWeek, startOfMonth } from "date-fns"
 import { tr } from "date-fns/locale"
 import { type DateRange } from "react-day-picker"
 import { cn, parseTurkishDate } from "@/lib/utils"
 import _ from "lodash"
+import { DndContext, closestCenter, useSensor, useSensors, PointerSensor, DragEndEvent } from '@dnd-kit/core';
+import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { Checkbox } from "@/components/ui/checkbox"
 
 type Column = {
   id: string
   label: string
   isMetric: boolean
 }
+
+type SortableColumnProps = {
+  column: Column;
+  onRemove: (id: string) => void;
+};
+
+const SortableColumnItem: React.FC<SortableColumnProps> = ({ column, onRemove }) => {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+  } = useSortable({ id: column.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  };
+
+  return (
+    <div ref={setNodeRef} style={style} className="flex items-center gap-2 p-2 bg-background rounded-md border">
+        <Button variant="ghost" size="icon" className="cursor-grab h-8 w-8" {...listeners} {...attributes}>
+             <GripVertical className="h-4 w-4" />
+        </Button>
+        <span className="flex-grow text-sm">{column.label}</span>
+    </div>
+  );
+};
+
 
 export default function KapsulRaporu2Page() {
   const { machines, departments, hats, fetchMachines, fetchDepartments, fetchHats, dataLoaded, productionEntries, fetchAndSetProductionEntries } = useStore()
@@ -63,8 +91,16 @@ export default function KapsulRaporu2Page() {
     from: new Date(),
     to: new Date(),
   })
-  const [selectedMachines, setSelectedMachines] = React.useState<string[]>([])
-  const [selectedMetrics, setSelectedMetrics] = React.useState<Record<string, string[]>>({})
+  const [selectedMachines, setSelectedMachines] = React.useState<string[]>(() => {
+    if (typeof window === 'undefined') return [];
+    const saved = localStorage.getItem('kapsulRaporu2_selectedMachines');
+    return saved ? JSON.parse(saved) : [];
+  });
+  const [selectedMetrics, setSelectedMetrics] = React.useState<Record<string, string[]>>(() => {
+     if (typeof window === 'undefined') return {};
+    const saved = localStorage.getItem('kapsulRaporu2_selectedMetrics');
+    return saved ? JSON.parse(saved) : {};
+  });
   const [groupBy, setGroupBy] = React.useState<string>("gun")
   const [sortBy, setSortBy] = React.useState<{ id: string; desc: boolean }>({ id: "tarih", desc: true })
 
@@ -74,13 +110,26 @@ export default function KapsulRaporu2Page() {
 
   // Data State
   const [reportData, setReportData] = React.useState<any[]>([])
-  const [reportColumns, setReportColumns] = React.useState<Column[]>([])
+  const [reportColumns, setReportColumns] = React.useState<Column[]>(() => {
+    if (typeof window === 'undefined') return [];
+    const saved = localStorage.getItem('kapsulRaporu2_reportColumns');
+    return saved ? JSON.parse(saved) : [];
+  });
+
+  const sensors = useSensors(useSensor(PointerSensor));
 
   React.useEffect(() => {
     fetchMachines()
     fetchDepartments()
     fetchHats()
   }, [fetchMachines, fetchDepartments, fetchHats])
+  
+  React.useEffect(() => {
+    localStorage.setItem('kapsulRaporu2_selectedMachines', JSON.stringify(selectedMachines));
+    localStorage.setItem('kapsulRaporu2_selectedMetrics', JSON.stringify(selectedMetrics));
+    localStorage.setItem('kapsulRaporu2_reportColumns', JSON.stringify(reportColumns));
+  }, [selectedMachines, selectedMetrics, reportColumns]);
+
 
   const kapsulHats = React.useMemo(() => hats.filter(h => h.category === "Kapsül Montaj"), [hats])
   const kapsulDepartments = React.useMemo(() => departments.filter(d => kapsulHats.some(h => h.name === d.hat)), [departments, kapsulHats])
@@ -109,11 +158,9 @@ export default function KapsulRaporu2Page() {
 
   React.useEffect(() => {
     if (productionEntries.length > 0 && isLoading) {
-        // This effect runs after fetchAndSetProductionEntries updates the store
         processReportData();
         setIsLoading(false);
     } else if (isLoading) {
-        // This handles the case where fetch returns 0 entries
         setReportData([]);
         setReportColumns([]);
         setIsLoading(false);
@@ -121,16 +168,21 @@ export default function KapsulRaporu2Page() {
   }, [productionEntries, isLoading]);
 
 
-  const processReportData = () => {
+ const processReportData = () => {
     const newColumns: Column[] = [];
     if (groupBy === 'gun') newColumns.push({ id: 'tarih', label: 'Tarih', isMetric: false });
     if (groupBy === 'vardiya') newColumns.push({ id: 'vardiya', label: 'Vardiya', isMetric: false });
     if (groupBy === 'kalibre') newColumns.push({ id: 'kalibre', label: 'Kalibre', isMetric: false });
+    if (groupBy === 'vardiya_kalibre_gun') {
+        newColumns.push({ id: 'tarih', label: 'Tarih', isMetric: false });
+        newColumns.push({ id: 'vardiya', label: 'Vardiya', isMetric: false });
+        newColumns.push({ id: 'kalibre', label: 'Kalibre', isMetric: false });
+    }
 
     selectedMachines.forEach(machineName => {
         const machineMetrics = selectedMetrics[machineName] || [];
         machineMetrics.forEach(metricName => {
-            newColumns.push({ id: `${machineName}__${metricName}`, label: `${machineName} - ${metricName}`, isMetric: true });
+            newColumns.push({ id: `${'${machineName}'}__${'${metricName}'}`, label: `${'${machineName}'} - ${'${metricName}'}`, isMetric: true });
         });
     });
     setReportColumns(newColumns);
@@ -144,6 +196,14 @@ export default function KapsulRaporu2Page() {
         case 'kalibre':
             groupingKeyFn = (entry) => entry.metrics['Kalibre'] as string || 'Bilinmiyor';
             break;
+        case 'vardiya_kalibre_gun':
+            groupingKeyFn = (entry) => {
+                const datePart = parseTurkishDate(entry.timestamp).toLocaleDateString('tr-TR');
+                const vardiya = entry.metrics['Vardiya'] as string || 'Bilinmiyor';
+                const kalibre = entry.metrics['Kalibre'] as string || 'Bilinmiyor';
+                return `${'${datePart}'}#${'${vardiya}'}#${'${kalibre}'}`;
+            };
+            break;
         case 'gun':
         default:
             groupingKeyFn = (entry) => parseTurkishDate(entry.timestamp).toLocaleDateString('tr-TR');
@@ -152,12 +212,18 @@ export default function KapsulRaporu2Page() {
 
     const groupedData = _.groupBy(productionEntries, groupingKeyFn);
     
-    const processedData = Object.entries(groupedData).map(([key, entries]) => {
+    let processedData = Object.entries(groupedData).map(([key, entries]) => {
         const row: any = {};
         
         if (groupBy === 'gun') row.tarih = key;
-        if (groupBy === 'vardiya') row.vardiya = key;
-        if (groupBy === 'kalibre') row.kalibre = key;
+        else if (groupBy === 'vardiya') row.vardiya = key;
+        else if (groupBy === 'kalibre') row.kalibre = key;
+        else if (groupBy === 'vardiya_kalibre_gun') {
+            const [date, vardiya, kalibre] = key.split('#');
+            row.tarih = date;
+            row.vardiya = vardiya;
+            row.kalibre = kalibre;
+        }
 
         selectedMachines.forEach(machineName => {
             const machineEntries = entries.filter(e => e.machine === machineName);
@@ -165,14 +231,31 @@ export default function KapsulRaporu2Page() {
             
             machineMetrics.forEach(metricName => {
                 const total = _.sumBy(machineEntries, entry => Number(entry.metrics[metricName]) || 0);
-                row[`${machineName}__${metricName}`] = total;
+                row[`${'${machineName}'}__${'${metricName}'}`] = total;
             });
         });
         return row;
     });
 
+    processedData.sort((a, b) => {
+        const dateA = parseTurkishDate(a.tarih).getTime();
+        const dateB = parseTurkishDate(b.tarih).getTime();
+        return dateB - dateA; // Sort by date descending (newest first)
+    });
+
     setReportData(processedData);
   }
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (active.id !== over?.id) {
+        setReportColumns((items) => {
+            const oldIndex = items.findIndex(item => item.id === active.id);
+            const newIndex = items.findIndex(item => item.id === over?.id);
+            return arrayMove(items, oldIndex, newIndex);
+        });
+    }
+  };
   
   const setQuickDateRange = (range: 'today' | 'this_week' | 'this_month') => {
     const today = new Date();
@@ -184,6 +267,17 @@ export default function KapsulRaporu2Page() {
         setDateRange({ from: startOfMonth(today), to: new Date() });
     }
   };
+  
+  const reportTotals = React.useMemo(() => {
+    if (!reportData || reportData.length === 0) return null;
+    const totals: Record<string, number> = {};
+    reportColumns.forEach(col => {
+        if (col.isMetric) {
+            totals[col.id] = _.sumBy(reportData, col.id);
+        }
+    });
+    return totals;
+  }, [reportData, reportColumns]);
 
   const allDataLoaded = dataLoaded.machines && dataLoaded.departments && dataLoaded.hats
 
@@ -235,13 +329,14 @@ export default function KapsulRaporu2Page() {
             <div className="space-y-1">
               <Label>Gruplama Kriteri</Label>
               <Select value={groupBy} onValueChange={setGroupBy}>
-                <SelectTrigger className="w-[180px] bg-background">
+                <SelectTrigger className="w-[200px] bg-background">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="gun">Gün Bazında</SelectItem>
                   <SelectItem value="vardiya">Vardiya Bazında</SelectItem>
                   <SelectItem value="kalibre">Kalibre Bazında</SelectItem>
+                  <SelectItem value="vardiya_kalibre_gun">Vardiya, Kalibre ve Gün</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -258,49 +353,66 @@ export default function KapsulRaporu2Page() {
           {isConfigOpen && (
             <div className="p-4 border rounded-lg bg-muted/50 space-y-4">
                  <h3 className="text-lg font-medium">Sütunları Yapılandır</h3>
-                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                    {kapsulMachines.map(machine => (
-                        <div key={machine.id} className="p-3 border rounded-md bg-background">
-                            <div className="flex items-center space-x-2 mb-2">
-                                <input type="checkbox" id={`machine-${machine.id}`}
-                                    checked={selectedMachines.includes(machine.name)}
-                                    onChange={(e) => {
-                                        const checked = e.target.checked;
-                                        setSelectedMachines(prev => checked ? [...prev, machine.name] : prev.filter(m => m !== machine.name));
-                                        if (!checked) {
-                                            setSelectedMetrics(prev => {
-                                                const newState = { ...prev };
-                                                delete newState[machine.name];
-                                                return newState;
-                                            });
-                                        }
-                                    }}
-                                />
-                                <label htmlFor={`machine-${machine.id}`} className="font-semibold text-sm">{machine.name}</label>
-                            </div>
-                            {selectedMachines.includes(machine.name) && (
-                                <div className="pl-4 mt-2 space-y-1 border-l ml-2">
-                                    {machine.metricDefinitions.map(metric => (
-                                        <div key={metric.name} className="flex items-center space-x-2 text-xs">
-                                             <input type="checkbox" id={`metric-${machine.id}-${metric.name}`}
-                                                checked={selectedMetrics[machine.name]?.includes(metric.name) || false}
-                                                onChange={(e) => {
-                                                    const checked = e.target.checked;
-                                                    setSelectedMetrics(prev => ({
-                                                        ...prev,
-                                                        [machine.name]: checked
-                                                            ? [...(prev[machine.name] || []), metric.name]
-                                                            : (prev[machine.name] || []).filter(m => m !== metric.name)
-                                                    }));
-                                                }}
-                                             />
-                                             <label htmlFor={`metric-${machine.id}-${metric.name}`}>{metric.name}</label>
+                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                     <div>
+                        <Label className="font-semibold mb-2 block">Makineler ve Metrikler</Label>
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                            {kapsulMachines.map(machine => (
+                                <div key={machine.id} className="p-3 border rounded-md bg-background">
+                                    <div className="flex items-center space-x-2 mb-2">
+                                        <Checkbox id={`machine-${'${machine.id}'}`}
+                                            checked={selectedMachines.includes(machine.name)}
+                                            onCheckedChange={(checked) => {
+                                                const isChecked = !!checked;
+                                                setSelectedMachines(prev => isChecked ? [...prev, machine.name] : prev.filter(m => m !== machine.name));
+                                                if (!isChecked) {
+                                                    setSelectedMetrics(prev => {
+                                                        const newState = { ...prev };
+                                                        delete newState[machine.name];
+                                                        return newState;
+                                                    });
+                                                }
+                                            }}
+                                        />
+                                        <label htmlFor={`machine-${'${machine.id}'}`} className="font-semibold text-sm">{machine.name}</label>
+                                    </div>
+                                    {selectedMachines.includes(machine.name) && (
+                                        <div className="pl-4 mt-2 space-y-1 border-l ml-2">
+                                            {machine.metricDefinitions.map(metric => (
+                                                <div key={metric.name} className="flex items-center space-x-2 text-xs">
+                                                     <Checkbox id={`metric-${'${machine.id}'}-${'${metric.name}'}`}
+                                                        checked={selectedMetrics[machine.name]?.includes(metric.name) || false}
+                                                        onCheckedChange={(checked) => {
+                                                            const isChecked = !!checked;
+                                                            setSelectedMetrics(prev => ({
+                                                                ...prev,
+                                                                [machine.name]: isChecked
+                                                                    ? [...(prev[machine.name] || []), metric.name]
+                                                                    : (prev[machine.name] || []).filter(m => m !== metric.name)
+                                                            }));
+                                                        }}
+                                                     />
+                                                     <label htmlFor={`metric-${'${machine.id}'}-${'${metric.name}'}`}>{metric.name}</label>
+                                                </div>
+                                            ))}
                                         </div>
-                                    ))}
+                                    )}
                                 </div>
-                            )}
+                            ))}
                         </div>
-                    ))}
+                     </div>
+                      <div>
+                          <Label className="font-semibold mb-2 block">Sütun Sıralaması</Label>
+                            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+                                <SortableContext items={reportColumns.map(c => c.id)} strategy={verticalListSortingStrategy}>
+                                    <div className="space-y-2">
+                                    {reportColumns.filter(c => c.isMetric).map(col => (
+                                        <SortableColumnItem key={col.id} column={col} onRemove={() => {}} />
+                                    ))}
+                                    </div>
+                                </SortableContext>
+                            </DndContext>
+                      </div>
                  </div>
             </div>
           )}
@@ -351,6 +463,18 @@ export default function KapsulRaporu2Page() {
                             </TableRow>
                         )}
                     </TableBody>
+                    {reportTotals && (
+                         <TableFooter>
+                            <TableRow>
+                                <TableCell colSpan={reportColumns.findIndex(c => c.isMetric)}>Genel Toplam</TableCell>
+                                {reportColumns.slice(reportColumns.findIndex(c => c.isMetric)).map(col => (
+                                    <TableCell key={`total-${'${col.id}'}`} className="font-bold">
+                                        {(reportTotals[col.id] || 0).toLocaleString('tr-TR')}
+                                    </TableCell>
+                                ))}
+                            </TableRow>
+                        </TableFooter>
+                    )}
                 </Table>
             </div>
         </CardContent>
