@@ -201,7 +201,7 @@ type StoreActions = {
   updateWorkOrder: (orderId: string, updates: Partial<WorkOrder>) => Promise<void>;
   updateWorkOrderStatus: (orderId: string, status: WorkOrder['status'], closeNotes?: string) => Promise<void>;
   deleteWorkOrder: (orderId: string) => Promise<{ success: boolean; error?: string }>;
-  addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => Promise<void>;
+  addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'> & { entryDate?: Date }) => Promise<void>;
   updateProductionEntry: (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => Promise<void>;
   deleteProductionEntry: (entryId: string) => Promise<void>;
   addMachine: (newMachineData: Omit<Machine, 'id' | 'status'>) => Promise<void>;
@@ -1214,12 +1214,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       try {
           const { date, selectedCategory, selectedHat, selectedDepartment, selectedMachine, selectedWorkOrder } = filters;
           
-          // Step 1: Fetch all data from Firestore without date filtering
-          const q = query(collection(db, 'productionEntries'), orderBy('queryTimestamp', 'desc'), limit(2000));
+          let constraints: QueryConstraint[] = [orderBy('queryTimestamp', 'desc'), limit(2000)];
+
+          const q = query(collection(db, 'productionEntries'), ...constraints);
+
           const querySnapshot = await getDocs(q);
           let entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
           
-          // Step 2: Apply all filters client-side
+          // Apply filters client-side
           if (selectedWorkOrder !== 'all') {
               entries = entries.filter(e => e.workOrderId === selectedWorkOrder);
           } else if (selectedMachine !== 'all') {
@@ -1236,9 +1238,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               const from = startOfDay(date.from);
               const to = date.to ? endOfDay(date.to) : endOfDay(date.from);
               entries = entries.filter(e => {
-                  // Use the user-editable `timestamp` for filtering
                   const entryDate = parseTurkishDate(e.timestamp);
-                  // Ensure we have a valid date before comparing
                   return !isNaN(entryDate.getTime()) && entryDate >= from && entryDate <= to;
               });
           }
@@ -1470,7 +1470,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
   }, [hasPermission]);
   
-  const addProductionEntry = React.useCallback(async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'>) => {
+  const addProductionEntry = React.useCallback(async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'> & { entryDate?: Date }) => {
     if (!hasPermission('enter_direct_production')) return;
     const { machines, departments, hats, currentUser } = state;
     if (!currentUser || !data.workOrderId) return;
@@ -1492,11 +1492,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             
             const currentWorkOrder = workOrderDoc.data() as WorkOrder;
             
-            const now = new Date();
+            const entryTime = data.entryDate || new Date();
+
             const newEntryData: Omit<ProductionEntry, 'id'> = {
-                ...data,
-                timestamp: now.toLocaleString('tr-TR'),
-                queryTimestamp: now.toISOString(),
+                machine: data.machine,
+                metrics: data.metrics,
+                workOrderId: data.workOrderId,
+                timestamp: entryTime.toLocaleString('tr-TR', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+                queryTimestamp: entryTime.toISOString(),
                 operator: currentUser.name,
                 department: department.name,
                 hat: hat.name,

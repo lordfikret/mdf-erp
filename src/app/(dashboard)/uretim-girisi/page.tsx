@@ -50,7 +50,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { MoreHorizontal, Loader2, Trash2, Sun, Moon, Sunset, Package, Workflow, HardDrive } from "lucide-react"
+import { MoreHorizontal, Loader2, Trash2, Sun, Moon, Sunset, Package, Workflow, HardDrive, Calendar as CalendarIcon } from "lucide-react"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Calendar } from "@/components/ui/calendar"
+import { format } from "date-fns"
+import { tr } from "date-fns/locale"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -169,6 +173,7 @@ export default function UretimGirisiPage() {
     const [selectedMachine, setSelectedMachine] = React.useState("");
     const [selectedWorkOrder, setSelectedWorkOrder] = React.useState("");
     const [metricValues, setMetricValues] = React.useState<Record<string, string>>({});
+    const [entryDate, setEntryDate] = React.useState<Date | undefined>(new Date());
 
     // Filter state for recent entries
     const [filterCategory, setFilterCategory] = React.useState("all");
@@ -303,6 +308,7 @@ export default function UretimGirisiPage() {
             machine: selectedMachine,
             workOrder: workOrder,
             metrics: metrics,
+            date: entryDate,
         });
         setConfirmDialogOpen(true);
     }
@@ -314,6 +320,7 @@ export default function UretimGirisiPage() {
             machine: entryToConfirm.machine,
             metrics: entryToConfirm.metrics, 
             workOrderId: entryToConfirm.workOrder.id,
+            entryDate: entryToConfirm.date,
         });
 
         // Reset form
@@ -526,23 +533,36 @@ export default function UretimGirisiPage() {
                         </div>
                       )}
 
-
-                      <div className="space-y-2">
-                          <Label>Vardiya Hızlı Seçim</Label>
-                          <div className="flex gap-2">
-                              <Button type="button" variant={metricValues['Vardiya'] === 'X' ? "default" : "outline"} size="sm" onClick={() => setVardiya('X')}>
-                                <Sun className="mr-2 h-4 w-4" />
-                                X Gündüz
-                              </Button>
-                              <Button type="button" variant={metricValues['Vardiya'] === 'Y' ? "default" : "outline"} size="sm" onClick={() => setVardiya('Y')}>
-                                <Sunset className="mr-2 h-4 w-4" />
-                                Y Akşam
-                              </Button>
-                              <Button type="button" variant={metricValues['Vardiya'] === 'Z' ? "default" : "outline"} size="sm" onClick={() => setVardiya('Z')}>
-                                <Moon className="mr-2 h-4 w-4" />
-                                Z Gece
-                              </Button>
-                          </div>
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                            <Label>Vardiya Hızlı Seçim</Label>
+                            <div className="flex gap-2">
+                                <Button type="button" variant={metricValues['Vardiya'] === 'X' ? "default" : "outline"} size="sm" onClick={() => setVardiya('X')}>
+                                    <Sun className="mr-2 h-4 w-4" />
+                                    X Gündüz
+                                </Button>
+                                <Button type="button" variant={metricValues['Vardiya'] === 'Y' ? "default" : "outline"} size="sm" onClick={() => setVardiya('Y')}>
+                                    <Sunset className="mr-2 h-4 w-4" />
+                                    Y Akşam
+                                </Button>
+                                <Button type="button" variant={metricValues['Vardiya'] === 'Z' ? "default" : "outline"} size="sm" onClick={() => setVardiya('Z')}>
+                                    <Moon className="mr-2 h-4 w-4" />
+                                    Z Gece
+                                </Button>
+                            </div>
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="entry-date">Giriş Tarihi</Label>
+                          <Popover>
+                              <PopoverTrigger asChild>
+                                  <Button id="entry-date" variant={"outline"} className={cn("w-full justify-start text-left font-normal", !entryDate && "text-muted-foreground")}>
+                                      <CalendarIcon className="mr-2 h-4 w-4" />
+                                      {entryDate ? format(entryDate, "d MMMM yyyy", { locale: tr }) : <span>Tarih seçin</span>}
+                                  </Button>
+                              </PopoverTrigger>
+                              <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={entryDate} onSelect={setEntryDate} initialFocus /></PopoverContent>
+                          </Popover>
+                        </div>
                       </div>
 
                       {selectedMachineObject && selectedMachineObject.metricDefinitions && selectedMachineObject.metricDefinitions.length > 0 ? (
