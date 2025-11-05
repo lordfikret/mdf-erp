@@ -531,7 +531,7 @@ export default function PermissionsPage() {
                                         <TableRow key={`${groupKey}-${permission.id}`}>
                                             <TableCell className="pl-8 sticky left-0 bg-background z-20">{permission.label}</TableCell>
                                             {orderedRoles.map(role => (
-                                                <TableCell key={`${groupKey}-${permission.id}-${role.id}`} className="text-center">
+                                                <TableCell key={`${groupKey}-${role.id}-${permission.id}`} className="text-center">
                                                     <Checkbox
                                                         checked={modifiedPermissions[role.id]?.[permission.id] || false}
                                                         onCheckedChange={(checked) => handlePermissionChange(role.id, permission.id, !!checked)}
@@ -596,138 +596,6 @@ export default function PermissionsPage() {
               </DialogFooter>
           </DialogContent>
       </Dialog>
-
-      <Dialog open={isNewUserDialogOpen} onOpenChange={setNewUserDialogOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Yeni Kullanıcı Ekle</DialogTitle>
-            <DialogDescription>
-              Yeni kullanıcı bilgilerini girin ve rolünü atayın.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="new-name" className="text-right">
-                Ad Soyad
-              </Label>
-              <Input id="new-name" value={newUserName} onChange={(e) => setNewUserName(e.target.value)} className="col-span-3" placeholder="örn: Ali Veli" />
-            </div>
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="new-email" className="text-right">
-                E-posta
-              </Label>
-              <Input id="new-email" type="email" value={newUserEmail} onChange={(e) => setNewUserEmail(e.target.value)} className="col-span-3" placeholder="örn: ali.veli@medefence.net" />
-            </div>
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="new-password" className="text-right">
-                Şifre
-              </Label>
-              <Input id="new-password" type="password" value={newUserPassword} onChange={(e) => setNewUserPassword(e.target.value)} className="col-span-3" placeholder="Yeni kullanıcı için şifre" />
-            </div>
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="new-role" className="text-right">
-                Rol
-              </Label>
-              <Select value={newUserRole} onValueChange={(value) => setNewUserRole(value)}>
-                <SelectTrigger className="col-span-3">
-                  <SelectValue placeholder="Rol Seçin" />
-                </SelectTrigger>
-                <SelectContent>
-                  {orderedRoles.map(r => <SelectItem key={r.id} value={r.id}>{r.id}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setNewUserDialogOpen(false)}>İptal</Button>
-            <Button onClick={handleAddNewUser}>Kaydet</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      
-      <Dialog open={isEditDialogOpen} onOpenChange={setEditDialogOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Kullanıcıyı Düzenle</DialogTitle>
-            <DialogDescription>
-              Kullanıcı bilgilerini güncelleyin. E-posta adresi değiştirilemez.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="edit-name" className="text-right">
-                Ad Soyad
-              </Label>
-              <Input
-                id="edit-name"
-                value={editedName}
-                onChange={(e) => setEditedName(e.target.value)}
-                className="col-span-3"
-              />
-            </div>
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="edit-email" className="text-right">
-                E-posta
-              </Label>
-              <Input
-                id="edit-email"
-                type="email"
-                value={editingUser?.email || ""}
-                className="col-span-3"
-                disabled
-              />
-            </div>
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="edit-role" className="text-right">
-                Rol
-              </Label>
-              <Select
-                value={editedRole}
-                onValueChange={(value) => setEditedRole(value)}
-                disabled={editingUser?.role === 'Admin'}
-              >
-                <SelectTrigger className="col-span-3">
-                  <SelectValue placeholder="Rol Seçin" />
-                </SelectTrigger>
-                <SelectContent>
-                   {orderedRoles.map(r => <SelectItem key={r.id} value={r.id} disabled={r.id === 'Admin'}>{r.id}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-             <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="edit-avatar" className="text-right">
-                Avatar URL
-              </Label>
-              <Input
-                id="edit-avatar"
-                value={editedAvatar}
-                onChange={(e) => setEditedAvatar(e.target.value)}
-                className="col-span-3"
-                placeholder="https://example.com/image.png"
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditDialogOpen(false)}>İptal</Button>
-            <Button onClick={handleUpdateUser}>Değişiklikleri Kaydet</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      
-      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Kullanıcıyı Silmek İstediğinizden Emin misiniz?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Bu işlem geri alınamaz. Kullanıcı "{userToDelete?.name}" kalıcı olarak silinecektir.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setDeleteDialogOpen(false)}>İptal</AlertDialogCancel>
-            <AlertDialogAction onClick={handleConfirmDelete}>Sil</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
 
       <Dialog open={isViewAuthDialogOpen} onOpenChange={setViewAuthDialogOpen}>
         <DialogContent className="sm:max-w-md">

@@ -217,6 +217,7 @@ type StoreActions = {
   addRole: (roleName: string) => Promise<{ success: boolean, error?: string }>;
   deleteRole: (roleId: string) => Promise<{ success: boolean, error?: string }>;
   updateRolePermissions: (roleId: string, permissions: Role['permissions']) => Promise<void>;
+  updateRoleOrder: (roles: Role[]) => Promise<void>;
   addCategory: (newCategoryData: Omit<Category, 'id'>) => Promise<void>;
   updateCategory: (categoryId: string, updates: Partial<Category>) => Promise<void>;
   updateCategoryOrder: (categories: Category[]) => Promise<void>;
@@ -1894,7 +1895,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (state.roles.some(r => r.id.toLowerCase() === roleName.toLowerCase())) {
           return { success: false, error: "Bu rol zaten mevcut." };
       }
-      await setDoc(doc(db, 'roles', roleName), { permissions: {} });
+      const highestSortOrder = Math.max(...state.roles.map(r => r.sortOrder), 0);
+      await setDoc(doc(db, 'roles', roleName), { permissions: {}, sortOrder: highestSortOrder + 1 });
       return { success: true };
   }, [hasPermission, state.roles]);
   
@@ -1910,6 +1912,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const updateRolePermissions = React.useCallback(async (roleId: string, permissions: Role['permissions']) => {
     if (!hasPermission('manage_roles') || roleId === 'Admin') return;
     await updateItem('roles', roleId, { permissions });
+  }, [hasPermission]);
+
+  const updateRoleOrder = React.useCallback(async (roles: Role[]) => {
+    if (!hasPermission('manage_roles')) return;
+    const batch = writeBatch(db);
+    roles.forEach((role, index) => {
+      const roleRef = doc(db, 'roles', role.id);
+      batch.update(roleRef, { sortOrder: index });
+    });
+    await batch.commit();
   }, [hasPermission]);
   
   const addCategory = React.useCallback(async (data: Omit<Category, 'id'>) => {
@@ -2921,6 +2933,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addRole,
     deleteRole,
     updateRolePermissions,
+    updateRoleOrder,
     addCategory,
     updateCategory,
     updateCategoryOrder,
