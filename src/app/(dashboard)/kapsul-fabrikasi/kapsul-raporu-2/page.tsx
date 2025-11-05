@@ -170,19 +170,26 @@ export default function KapsulRaporu2Page() {
 
  const processReportData = () => {
     const newColumns: Column[] = [];
-    if (groupBy === 'gun') newColumns.push({ id: 'tarih', label: 'Tarih', isMetric: false });
-    if (groupBy === 'vardiya') newColumns.push({ id: 'vardiya', label: 'Vardiya', isMetric: false });
-    if (groupBy === 'kalibre') newColumns.push({ id: 'kalibre', label: 'Kalibre', isMetric: false });
+    
+    const addColumn = (col: Column) => {
+      if (!newColumns.some(c => c.id === col.id)) {
+        newColumns.push(col);
+      }
+    };
+    
+    if (groupBy === 'gun') addColumn({ id: 'tarih', label: 'Tarih', isMetric: false });
+    if (groupBy === 'vardiya') addColumn({ id: 'vardiya', label: 'Vardiya', isMetric: false });
+    if (groupBy === 'kalibre') addColumn({ id: 'kalibre', label: 'Kalibre', isMetric: false });
     if (groupBy === 'vardiya_kalibre_gun') {
-        newColumns.push({ id: 'tarih', label: 'Tarih', isMetric: false });
-        newColumns.push({ id: 'vardiya', label: 'Vardiya', isMetric: false });
-        newColumns.push({ id: 'kalibre', label: 'Kalibre', isMetric: false });
+        addColumn({ id: 'tarih', label: 'Tarih', isMetric: false });
+        addColumn({ id: 'vardiya', label: 'Vardiya', isMetric: false });
+        addColumn({ id: 'kalibre', label: 'Kalibre', isMetric: false });
     }
 
     selectedMachines.forEach(machineName => {
         const machineMetrics = selectedMetrics[machineName] || [];
         machineMetrics.forEach(metricName => {
-            newColumns.push({ id: `${'${machineName}'}__${'${metricName}'}`, label: `${'${machineName}'} - ${'${metricName}'}`, isMetric: true });
+            addColumn({ id: `${'${machineName}'}__${'${metricName}'}`, label: `${'${machineName}'} - ${'${metricName}'}`, isMetric: true });
         });
     });
     setReportColumns(newColumns);
@@ -312,7 +319,7 @@ export default function KapsulRaporu2Page() {
                 <PopoverTrigger asChild>
                   <Button id="date" variant={"outline"} className={cn("w-[260px] justify-start text-left font-normal bg-background", !dateRange && "text-muted-foreground")}>
                     <CalendarIcon className="mr-2 h-4 w-4" />
-                    {dateRange?.from ? (dateRange.to ? (<>{format(dateRange.from, "d MMM, yyyy", { locale: tr })} - {format(dateRange.to, "d MMM, yyyy", { locale: tr })}</>) : (format(dateRange.from, "d MMM, yyyy", { locale: tr }))) : (<span>Tarih aralığı seçin</span>)}
+                    {dateRange?.from ? (dateRange.to ? (<>{format(dateRange.from, "d MMM, yyyy", { locale: tr })} - {format(dateRange.to, "d MMMM yyyy", { locale: tr })}</>) : (format(dateRange.from, "d MMMM yyyy", { locale: tr }))) : (<span>Tarih aralığı seçin</span>)}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
