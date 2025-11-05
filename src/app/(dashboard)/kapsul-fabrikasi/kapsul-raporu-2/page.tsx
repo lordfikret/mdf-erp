@@ -1,4 +1,3 @@
-
 "use client"
 
 import * as React from "react"
@@ -116,6 +115,7 @@ export default function KapsulRaporu2Page() {
     } else if (isLoading) {
         // This handles the case where fetch returns 0 entries
         setReportData([]);
+        setReportColumns([]);
         setIsLoading(false);
     }
   }, [productionEntries, isLoading]);
@@ -130,38 +130,34 @@ export default function KapsulRaporu2Page() {
     selectedMachines.forEach(machineName => {
         const machineMetrics = selectedMetrics[machineName] || [];
         machineMetrics.forEach(metricName => {
-            newColumns.push({ id: `${'${machineName}'}__${'${metricName}'}`, label: `${'${machineName}'} - ${'${metricName}'}`, isMetric: true });
+            newColumns.push({ id: `${machineName}__${metricName}`, label: `${machineName} - ${metricName}`, isMetric: true });
         });
     });
     setReportColumns(newColumns);
     
     let groupingKeyFn: (entry: ProductionEntry) => string;
-    let baseColumns: Record<string, any>;
 
     switch(groupBy) {
         case 'vardiya':
             groupingKeyFn = (entry) => entry.metrics['Vardiya'] as string || 'Bilinmiyor';
-            baseColumns = { 'vardiya': (key: string) => key };
             break;
         case 'kalibre':
             groupingKeyFn = (entry) => entry.metrics['Kalibre'] as string || 'Bilinmiyor';
-            baseColumns = { 'kalibre': (key: string) => key };
             break;
         case 'gun':
         default:
             groupingKeyFn = (entry) => parseTurkishDate(entry.timestamp).toLocaleDateString('tr-TR');
-            baseColumns = { 'tarih': (key: string) => key };
             break;
     }
 
     const groupedData = _.groupBy(productionEntries, groupingKeyFn);
     
     const processedData = Object.entries(groupedData).map(([key, entries]) => {
-        const row: any = baseColumns;
+        const row: any = {};
         
-        Object.keys(baseColumns).forEach(col => {
-            row[col] = baseColumns[col](key);
-        });
+        if (groupBy === 'gun') row.tarih = key;
+        if (groupBy === 'vardiya') row.vardiya = key;
+        if (groupBy === 'kalibre') row.kalibre = key;
 
         selectedMachines.forEach(machineName => {
             const machineEntries = entries.filter(e => e.machine === machineName);
@@ -169,7 +165,7 @@ export default function KapsulRaporu2Page() {
             
             machineMetrics.forEach(metricName => {
                 const total = _.sumBy(machineEntries, entry => Number(entry.metrics[metricName]) || 0);
-                row[`${'${machineName}'}__${'${metricName}'}`] = total;
+                row[`${machineName}__${metricName}`] = total;
             });
         });
         return row;
@@ -266,7 +262,7 @@ export default function KapsulRaporu2Page() {
                     {kapsulMachines.map(machine => (
                         <div key={machine.id} className="p-3 border rounded-md bg-background">
                             <div className="flex items-center space-x-2 mb-2">
-                                <input type="checkbox" id={`machine-${'${machine.id}'}`}
+                                <input type="checkbox" id={`machine-${machine.id}`}
                                     checked={selectedMachines.includes(machine.name)}
                                     onChange={(e) => {
                                         const checked = e.target.checked;
@@ -280,13 +276,13 @@ export default function KapsulRaporu2Page() {
                                         }
                                     }}
                                 />
-                                <label htmlFor={`machine-${'${machine.id}'}`} className="font-semibold text-sm">{machine.name}</label>
+                                <label htmlFor={`machine-${machine.id}`} className="font-semibold text-sm">{machine.name}</label>
                             </div>
                             {selectedMachines.includes(machine.name) && (
                                 <div className="pl-4 mt-2 space-y-1 border-l ml-2">
                                     {machine.metricDefinitions.map(metric => (
                                         <div key={metric.name} className="flex items-center space-x-2 text-xs">
-                                             <input type="checkbox" id={`metric-${'${machine.id}'}-${'${metric.name}'}`}
+                                             <input type="checkbox" id={`metric-${machine.id}-${metric.name}`}
                                                 checked={selectedMetrics[machine.name]?.includes(metric.name) || false}
                                                 onChange={(e) => {
                                                     const checked = e.target.checked;
@@ -298,7 +294,7 @@ export default function KapsulRaporu2Page() {
                                                     }));
                                                 }}
                                              />
-                                             <label htmlFor={`metric-${'${machine.id}'}-${'${metric.name}'}`}>{metric.name}</label>
+                                             <label htmlFor={`metric-${machine.id}-${metric.name}`}>{metric.name}</label>
                                         </div>
                                     ))}
                                 </div>
