@@ -177,4 +177,3 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
 };
 
 export const allPermissions: PermissionInfo[] = Object.values(permissionGroups).flatMap(group => group.permissions);
-
