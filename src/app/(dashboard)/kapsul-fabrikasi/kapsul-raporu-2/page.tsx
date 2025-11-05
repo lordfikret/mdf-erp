@@ -2,6 +2,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { useStore, type ProductionEntry, type Machine, type Department, type Hat } from "@/lib/store"
 import { Button } from "@/components/ui/button"
 import {
@@ -46,6 +47,15 @@ import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } 
 import { CSS } from '@dnd-kit/utilities';
 import { Checkbox } from "@/components/ui/checkbox"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { X } from "lucide-react"
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command"
 
 type Column = {
   id: string
@@ -158,20 +168,19 @@ export default function KapsulRaporu2Page() {
   }
 
   React.useEffect(() => {
-    if (productionEntries.length > 0 && isLoading) {
+    if (isLoading && productionEntries.length > 0) {
         processReportData();
         setIsLoading(false);
-    } else if (isLoading) {
+    } else if (isLoading) { // Loading but no entries found
         setReportData([]);
-        setReportColumns([]);
         setIsLoading(false);
     }
   }, [productionEntries, isLoading]);
 
-
- const processReportData = () => {
+  const updateReportColumns = React.useCallback(() => {
     const newColumns: Column[] = [];
-    
+
+    // Add base columns based on grouping
     if (groupBy === 'gun') newColumns.push({ id: 'tarih', label: 'Tarih', isMetric: false });
     if (groupBy === 'vardiya') newColumns.push({ id: 'vardiya', label: 'Vardiya', isMetric: false });
     if (groupBy === 'kalibre') newColumns.push({ id: 'kalibre', label: 'Kalibre', isMetric: false });
@@ -181,6 +190,7 @@ export default function KapsulRaporu2Page() {
         newColumns.push({ id: 'kalibre', label: 'Kalibre', isMetric: false });
     }
 
+    // Add metric columns
     selectedMachines.forEach(machineName => {
         const machineMetrics = selectedMetrics[machineName] || [];
         machineMetrics.forEach(metricName => {
@@ -188,8 +198,28 @@ export default function KapsulRaporu2Page() {
             newColumns.push({ id: columnId, label: `${machineName} - ${metricName}`, isMetric: true });
         });
     });
-    setReportColumns(_.uniqBy(newColumns, 'id'));
-    
+
+    setReportColumns(currentColumns => {
+      // Preserve order of existing columns
+      const orderedNewColumns = currentColumns
+        .map(c => newColumns.find(nc => nc.id === c.id))
+        .filter(Boolean) as Column[];
+      
+      // Add any brand new columns that weren't there before
+      const existingIds = new Set(orderedNewColumns.map(c => c.id));
+      const brandNewColumns = newColumns.filter(nc => !existingIds.has(nc.id));
+      
+      return [...orderedNewColumns, ...brandNewColumns];
+    });
+  }, [groupBy, selectedMachines, selectedMetrics]);
+
+
+  React.useEffect(() => {
+    updateReportColumns();
+  }, [selectedMachines, selectedMetrics, groupBy, updateReportColumns]);
+
+
+ const processReportData = () => {
     let groupingKeyFn: (entry: ProductionEntry) => string;
 
     switch(groupBy) {
@@ -486,3 +516,5 @@ export default function KapsulRaporu2Page() {
     </div>
   )
 }
+
+    
