@@ -14,7 +14,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Loader2, Search, Calendar as CalendarIcon, Download, Printer } from "lucide-react"
+import { Loader2, Search, Calendar as CalendarIcon, Download, Printer, Box } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { format, startOfWeek, subDays, startOfMonth, endOfMonth, startOfDay, endOfDay } from "date-fns"
 import { tr } from "date-fns/locale"
@@ -314,9 +314,9 @@ export default function KapsulRaporuPage() {
     
     // Sort the data by date in ascending order (oldest to newest)
     reportData.sort((a, b) => {
-        const dateA = a.date.split('.').reverse().join('-');
-        const dateB = b.date.split('.').reverse().join('-');
-        return dateA.localeCompare(dateB);
+        const dateA = parseTurkishDate(a.date);
+        const dateB = parseTurkishDate(b.date);
+        return dateA.getTime() - dateB.getTime();
     });
     
     const totals: any = { hat1: {}, hat2: {} };
@@ -351,6 +351,31 @@ export default function KapsulRaporuPage() {
 
     return { reportData, totals };
   }, [machines, kapsulDepartments, machinesByDepartment]);
+  
+  const packageTotals = React.useMemo(() => {
+    if (!reportData) return { SP: 0, SR: 0, LR: 0 };
+    
+    const totals = { SP: 0, SR: 0, LR: 0 };
+    const paketleme1 = machines.find(m => m.name.includes('Paketleme (1.Hat)'));
+    const paketleme2 = machines.find(m => m.name.includes('Paketleme (2.Hat)'));
+
+    reportData.forEach(row => {
+        let rowTotal = 0;
+        if (paketleme1 && row.hat1[paketleme1.name]) {
+            rowTotal += row.hat1[paketleme1.name].uretim;
+        }
+        if (paketleme2 && row.hat2[paketleme2.name]) {
+            rowTotal += row.hat2[paketleme2.name].uretim;
+        }
+        
+        if (row.kalibre === 'SP') totals.SP += rowTotal;
+        else if (row.kalibre === 'SR') totals.SR += rowTotal;
+        else if (row.kalibre === 'LR') totals.LR += rowTotal;
+    });
+
+    return totals;
+
+  }, [reportData, machines]);
 
 
   const handleGenerateReport = async () => {
@@ -602,6 +627,47 @@ export default function KapsulRaporuPage() {
               </div>
             </CardContent>
           </Card>
+          
+            {wasReportGenerated && !isLoading && reportData.length > 0 && (
+                 <Card>
+                    <CardHeader>
+                        <CardTitle>Dönem Özeti</CardTitle>
+                    </CardHeader>
+                    <CardContent className="flex items-start justify-between">
+                        <div className="space-y-4">
+                            <h3 className="text-lg font-semibold">Toplam Paketlenen Adetler</h3>
+                            <div className="flex gap-8">
+                                {Object.entries(packageTotals).map(([kalibre, total]) => (
+                                    total > 0 && (
+                                        <div key={kalibre} className="flex flex-col items-center gap-2">
+                                            <div className="flex items-center gap-2">
+                                                <div className={cn("w-4 h-4 rounded-sm", {
+                                                    "bg-green-100 border border-green-600": kalibre === "SP",
+                                                    "bg-red-100 border border-red-600": kalibre === "SR",
+                                                    "bg-blue-100 border border-blue-600": kalibre === "LR",
+                                                })}></div>
+                                                <span className="font-bold text-lg">{kalibre}</span>
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                                 <Box className="h-6 w-6 text-muted-foreground"/>
+                                                <span className="text-2xl font-bold">{total.toLocaleString('tr-TR')}</span>
+                                            </div>
+                                        </div>
+                                    )
+                                ))}
+                            </div>
+                        </div>
+                        <div>
+                             <h3 className="text-lg font-semibold mb-2">Renk Açıklamaları</h3>
+                             <div className="space-y-2">
+                                <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-green-100 border border-green-600"></div><span className="text-sm">SP Kalibre</span></div>
+                                <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-red-100 border border-red-600"></div><span className="text-sm">SR Kalibre</span></div>
+                                <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-blue-100 border border-blue-600"></div><span className="text-sm">LR Kalibre</span></div>
+                             </div>
+                        </div>
+                    </CardContent>
+                </Card>
+            )}
           
             {isLoading && (
                 <div className="flex justify-center items-center h-64"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
