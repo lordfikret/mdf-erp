@@ -53,7 +53,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, Loader2, Save, Trash2, PlusCircle } from "lucide-react"
+import { MoreHorizontal, Loader2, Save, Trash2, PlusCircle, ArrowUp, ArrowDown } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { useToast } from "@/hooks/use-toast"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -61,18 +61,6 @@ import { type Permission, permissionGroups } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
 import _ from 'lodash';
 
-
-const roleOrder: Record<string, number> = {
-  'CEO': 1,
-  'ÜRETİM DİREKTÖRÜ': 2,
-  'Admin': 3,
-  'Yönetici': 4,
-  'Mühendis': 5,
-  'Usta': 6,
-  'Kalite Kontrol Teknisyeni': 7,
-  'Kimyasal Üretim Kalite': 8,
-  'Operatör': 9,
-};
 
 export default function PermissionsPage() {
   const { 
@@ -87,6 +75,7 @@ export default function PermissionsPage() {
     addRole,
     deleteRole,
     updateRolePermissions,
+    updateRoleOrder,
     hasPermission,
     dataLoaded,
     fetchUsers,
@@ -144,22 +133,29 @@ export default function PermissionsPage() {
   const [roleToDelete, setRoleToDelete] = React.useState<Role | null>(null);
 
 
-  // Centralized state for all roles' permissions
+  // Centralized state for all roles' permissions and order
   const [initialPermissions, setInitialPermissions] = React.useState<Record<string, Role['permissions']>>({});
   const [modifiedPermissions, setModifiedPermissions] = React.useState<Record<string, Role['permissions']>>({});
+  const [orderedRoles, setOrderedRoles] = React.useState<Role[]>([]);
+  const [hasRoleOrderChanged, setHasRoleOrderChanged] = React.useState(false);
   const [isSaving, setIsSaving] = React.useState(false);
 
-  const hasChanges = React.useMemo(() => !_.isEqual(initialPermissions, modifiedPermissions), [initialPermissions, modifiedPermissions]);
+  const hasPermissionChanges = React.useMemo(() => !_.isEqual(initialPermissions, modifiedPermissions), [initialPermissions, modifiedPermissions]);
+  const hasChanges = hasPermissionChanges || hasRoleOrderChanged;
 
   // Initialize and sync state when roles from store change
   React.useEffect(() => {
     if (roles.length > 0) {
+      const sorted = [...roles].sort((a,b) => a.sortOrder - b.sortOrder);
+      setOrderedRoles(sorted);
+
       const perms = roles.reduce((acc, role) => {
         acc[role.id] = { ...(role.permissions || {}) };
         return acc;
       }, {} as Record<string, Role['permissions']>);
       setInitialPermissions(_.cloneDeep(perms));
       setModifiedPermissions(_.cloneDeep(perms));
+      setHasRoleOrderChanged(false);
     }
   }, [roles]);
 
@@ -177,29 +173,43 @@ export default function PermissionsPage() {
     if (!canManageRoles) return;
     setIsSaving(true);
     try {
-      const changedRoles = sortedRoles.filter(role => !_.isEqual(initialPermissions[role.id], modifiedPermissions[role.id]));
-      
-      for (const role of changedRoles) {
-        if (role.id !== 'Admin') { // Admin role is sacred
-          await updateRolePermissions(role.id, modifiedPermissions[role.id]);
-        }
+      if (hasPermissionChanges) {
+          const changedRoles = orderedRoles.filter(role => !_.isEqual(initialPermissions[role.id], modifiedPermissions[role.id]));
+          for (const role of changedRoles) {
+            if (role.id !== 'Admin') { // Admin role is sacred
+              await updateRolePermissions(role.id, modifiedPermissions[role.id]);
+            }
+          }
+          setInitialPermissions(_.cloneDeep(modifiedPermissions));
       }
-
-      setInitialPermissions(_.cloneDeep(modifiedPermissions));
+      
+      if (hasRoleOrderChanged) {
+        await updateRoleOrder(orderedRoles);
+        setHasRoleOrderChanged(false);
+      }
 
       toast({
         title: "Başarılı",
-        description: "Rol yetkileri güncellendi."
+        description: "Rol ve yetki değişiklikleri kaydedildi."
       });
     } catch (error) {
        toast({
         title: "Hata",
-        description: "Yetkiler güncellenirken bir hata oluştu.",
+        description: "Değişiklikler kaydedilirken bir hata oluştu.",
         variant: "destructive",
       });
     } finally {
         setIsSaving(false);
     }
+  };
+
+  const handleMoveRole = (index: number, direction: 'up' | 'down') => {
+    const newList = [...orderedRoles];
+    const newIndex = direction === 'up' ? index - 1 : index + 1;
+    if (newIndex < 0 || newIndex >= newList.length) return;
+    [newList[index], newList[newIndex]] = [newList[newIndex], newList[index]];
+    setOrderedRoles(newList);
+    setHasRoleOrderChanged(true);
   };
 
   const handleOpenAuthDialog = (user: User) => {
@@ -315,7 +325,7 @@ export default function PermissionsPage() {
   }
 
   const handleDeleteRoleClick = (role: Role) => {
-      if (role.id === 'Admin' || role.id === 'Operatör' || role.id === 'Yönetici') {
+      if (['Admin', 'Operatör', 'Yönetici', 'CEO', 'ÜRETİM DİREKTÖRÜ'].includes(role.id)) {
           toast({ title: "İşlem Reddedildi", description: "Bu temel rol silinemez.", variant: "destructive" });
           return;
       }
@@ -336,21 +346,12 @@ export default function PermissionsPage() {
   }
   
   const sortedUsers = [...users].sort((a, b) => {
-    const roleA = roleOrder[a.role] || 99;
-    const roleB = roleOrder[b.role] || 99;
+    const roleA = orderedRoles.findIndex(r => r.id === a.role) ?? 99;
+    const roleB = orderedRoles.findIndex(r => r.id === b.role) ?? 99;
     if (roleA !== roleB) {
       return roleA - roleB;
     }
     return a.name.localeCompare(b.name);
-  });
-  
-  const sortedRoles = [...roles].sort((a, b) => {
-    const roleA = roleOrder[a.id] || 99;
-    const roleB = roleOrder[b.id] || 99;
-    if (roleA !== roleB) {
-      return roleA - roleB;
-    }
-    return a.id.localeCompare(b.id);
   });
 
   const allDataLoaded = currentUser && dataLoaded.users && dataLoaded.roles && dataLoaded.machines;
@@ -498,11 +499,17 @@ export default function PermissionsPage() {
                         <TableHeader className="sticky top-0 bg-background z-30">
                             <TableRow>
                                 <TableHead className="w-1/4 font-semibold sticky left-0 bg-background z-40">Yetki</TableHead>
-                                {sortedRoles.map(role => (
+                                {orderedRoles.map((role, index) => (
                                     <TableHead key={role.id} className="text-center font-semibold sticky top-0 bg-background">
                                         <div className="flex items-center justify-center gap-2">
                                             <span>{role.id}</span>
-                                             {canManageRoles && role.id !== 'Admin' && role.id !== 'Operatör' && role.id !== 'Yönetici' && (
+                                            {canManageRoles && (
+                                                <div className="flex flex-col -mr-2 -my-2 opacity-50 hover:opacity-100 transition-opacity">
+                                                    <Button variant="ghost" size="icon" className="h-5 w-5" onClick={() => handleMoveRole(index, 'up')} disabled={index === 0}><ArrowUp className="h-3 w-3"/></Button>
+                                                    <Button variant="ghost" size="icon" className="h-5 w-5" onClick={() => handleMoveRole(index, 'down')} disabled={index === orderedRoles.length - 1}><ArrowDown className="h-3 w-3"/></Button>
+                                                </div>
+                                             )}
+                                             {canManageRoles && !['Admin', 'Operatör', 'Yönetici', 'CEO', 'ÜRETİM DİREKTÖRÜ'].includes(role.id) && (
                                                 <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-destructive" onClick={() => handleDeleteRoleClick(role)}>
                                                     <Trash2 className="h-4 w-4" />
                                                 </Button>
@@ -516,14 +523,14 @@ export default function PermissionsPage() {
                            {Object.entries(permissionGroups).map(([groupKey, group]) => (
                                 <React.Fragment key={groupKey}>
                                     <TableRow className="bg-muted/50 hover:bg-muted/50">
-                                        <TableCell colSpan={sortedRoles.length + 1} className="font-semibold text-primary sticky left-0 bg-muted/50 z-20">
+                                        <TableCell colSpan={orderedRoles.length + 1} className="font-semibold text-primary sticky left-0 bg-muted/50 z-20">
                                             {group.label}
                                         </TableCell>
                                     </TableRow>
                                     {group.permissions.map(permission => (
                                         <TableRow key={permission.id}>
                                             <TableCell className="pl-8 sticky left-0 bg-background z-20">{permission.label}</TableCell>
-                                            {sortedRoles.map(role => (
+                                            {orderedRoles.map(role => (
                                                 <TableCell key={`${role.id}-${permission.id}`} className="text-center">
                                                     <Checkbox
                                                         checked={modifiedPermissions[role.id]?.[permission.id] || false}
@@ -626,7 +633,7 @@ export default function PermissionsPage() {
                   <SelectValue placeholder="Rol Seçin" />
                 </SelectTrigger>
                 <SelectContent>
-                  {sortedRoles.map(r => <SelectItem key={r.id} value={r.id}>{r.id}</SelectItem>)}
+                  {orderedRoles.map(r => <SelectItem key={r.id} value={r.id}>{r.id}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
@@ -683,7 +690,7 @@ export default function PermissionsPage() {
                   <SelectValue placeholder="Rol Seçin" />
                 </SelectTrigger>
                 <SelectContent>
-                   {sortedRoles.map(r => <SelectItem key={r.id} value={r.id} disabled={r.id === 'Admin'}>{r.id}</SelectItem>)}
+                   {orderedRoles.map(r => <SelectItem key={r.id} value={r.id} disabled={r.id === 'Admin'}>{r.id}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>

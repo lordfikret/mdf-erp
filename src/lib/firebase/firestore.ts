@@ -122,25 +122,24 @@ export async function setupInitialDataIfNeeded() {
       manage_announcements: true,
     };
 
-    const defaultRoles: Role[] = [
+    const defaultRoles: Omit<Role, 'id'>[] = [
       {
-        id: 'Admin',
-        permissions: allPermissions.reduce((acc, p) => ({ ...acc, [p.id]: true }), {})
+        permissions: allPermissions.reduce((acc, p) => ({ ...acc, [p.id]: true }), {}),
+        sortOrder: 0,
       },
       { 
-        id: 'CEO', 
-        permissions: { ...managementPermissions, view_users: true, add_user: true, edit_user: true, delete_user: true, assign_machine_auth: true, manage_roles: true, view_permissions: true }
+        permissions: { ...managementPermissions, view_users: true, add_user: true, edit_user: true, delete_user: true, assign_machine_auth: true, manage_roles: true, view_permissions: true },
+        sortOrder: 1,
       },
       { 
-        id: 'ÜRETİM DİREKTÖRÜ', 
-        permissions: { ...managementPermissions, view_users: true, add_user: true, edit_user: true, delete_user: true, assign_machine_auth: true, manage_roles: true, view_permissions: true }
+        permissions: { ...managementPermissions, view_users: true, add_user: true, edit_user: true, delete_user: true, assign_machine_auth: true, manage_roles: true, view_permissions: true },
+        sortOrder: 2,
       },
       { 
-        id: 'Yönetici', 
-        permissions: { ...managementPermissions, view_users: true, add_user: true, edit_user: true, assign_machine_auth: true }
+        permissions: { ...managementPermissions, view_users: true, add_user: true, edit_user: true, assign_machine_auth: true },
+        sortOrder: 3,
       },
       { 
-        id: 'Mühendis', 
         permissions: {
           view_dashboard: true,
           view_operator_screen: true,
@@ -169,10 +168,10 @@ export async function setupInitialDataIfNeeded() {
           view_announcements: true,
           view_settings: true,
           view_quality_control: true,
-        }
+        },
+        sortOrder: 4,
       },
       {
-        id: 'Usta',
         permissions: {
           view_dashboard: true,
           view_operator_screen: true,
@@ -189,10 +188,10 @@ export async function setupInitialDataIfNeeded() {
           manage_downtime: true,
           view_announcements: true,
           view_settings: true,
-        }
+        },
+        sortOrder: 5,
       },
       {
-        id: 'Operatör',
         permissions: {
           view_dashboard: true,
           view_operator_screen: true,
@@ -204,10 +203,10 @@ export async function setupInitialDataIfNeeded() {
           view_downtime: true,
           view_announcements: true,
           view_settings: true,
-        }
+        },
+        sortOrder: 8,
       },
       {
-        id: 'Kalite Kontrol Teknisyeni',
         permissions: { 
             view_dashboard: true,
             view_shipments: true, 
@@ -218,10 +217,10 @@ export async function setupInitialDataIfNeeded() {
             view_announcements: true, 
             view_settings: true,
             view_quality_control: true,
-        }
+        },
+        sortOrder: 6,
       },
       {
-        id: 'Kimyasal Üretim Kalite',
         permissions: {
           view_dashboard: true,
           view_kapsul_fabrikasi: true,
@@ -230,13 +229,16 @@ export async function setupInitialDataIfNeeded() {
           remove_chemical_warehouse: true,
           view_settings: true,
           view_announcements: true,
-        }
+        },
+        sortOrder: 7,
       }
     ];
 
-    defaultRoles.forEach(role => {
-        const docRef = doc(db, 'roles', role.id);
-        batch.set(docRef, { permissions: role.permissions }, { merge: true });
+    const roleNames = ['Admin', 'CEO', 'ÜRETİM DİREKTÖRÜ', 'Yönetici', 'Mühendis', 'Usta', 'Operatör', 'Kalite Kontrol Teknisyeni', 'Kimyasal Üretim Kalite'];
+
+    roleNames.forEach((roleName, index) => {
+        const docRef = doc(db, 'roles', roleName);
+        batch.set(docRef, defaultRoles[index], { merge: true });
     });
 
     const partMappings: Omit<PartMapping, 'id'>[] = [

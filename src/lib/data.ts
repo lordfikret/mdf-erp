@@ -5,6 +5,7 @@ import { type Permission } from "./permissions";
 export type Role = {
   id: string; // The role name, e.g., "Admin", "Operatör"
   permissions: Partial<Record<Permission, boolean>>;
+  sortOrder: number;
 };
 
 export type User = {
