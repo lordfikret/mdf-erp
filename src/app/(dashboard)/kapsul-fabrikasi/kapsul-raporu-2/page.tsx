@@ -386,7 +386,7 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
 };
 
 export default function KapsulRaporu2Page() {
-    const { machines, hats, dataLoaded, fetchAndSetProductionEntries, productionEntries: allProductionEntries } = useStore();
+    const { machines, hats, dataLoaded, departments, fetchAndSetProductionEntries, productionEntries: allProductionEntries } = useStore();
     const { toast } = useToast();
 
     // Shared State
@@ -425,7 +425,7 @@ export default function KapsulRaporu2Page() {
     }, [dateRange, groupBy]);
 
     const kapsulHats = React.useMemo(() => hats.filter(h => h.category === "Kapsül Montaj"), [hats]);
-    const kapsulDepartments = React.useMemo(() => dataLoaded.departments.filter(d => kapsulHats.some(h => h.name === d.hat)), [dataLoaded.departments, kapsulHats]);
+    const kapsulDepartments = React.useMemo(() => departments.filter(d => kapsulHats.some(h => h.name === d.hat)), [departments, kapsulHats]);
     const kapsulMachines = React.useMemo(() => machines.filter(m => kapsulDepartments.some(d => d.name === m.department)), [machines, kapsulDepartments]);
 
     const baseColumns = React.useMemo((): Column[] => {
@@ -639,8 +639,8 @@ export default function KapsulRaporu2Page() {
                 </CardContent>
             </Card>
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-8" id="pdf-export-area">
-                <ReportPanel reportId="A" reportTitle="Hat 1" kapsulMachines={kapsulMachines} isLoading={isLoading} allProductionEntries={allProductionEntries} groupBy={groupBy} reportColumns={reportColumnsA} setReportColumns={setReportColumnsA} baseColumns={baseColumns} reportData={reportDataA} setReportData={setReportDataA} />
-                <ReportPanel reportId="B" reportTitle="Hat 2" kapsulMachines={kapsulMachines} isLoading={isLoading} allProductionEntries={allProductionEntries} groupBy={groupBy} reportColumns={reportColumnsB} setReportColumns={setReportColumnsB} baseColumns={baseColumns} reportData={reportDataB} setReportData={setReportDataB} />
+                <ReportPanel reportId="A" reportTitle="Rapor A" kapsulMachines={kapsulMachines} isLoading={isLoading} allProductionEntries={allProductionEntries} groupBy={groupBy} reportColumns={reportColumnsA} setReportColumns={setReportColumnsA} baseColumns={baseColumns} reportData={reportDataA} setReportData={setReportDataA} />
+                <ReportPanel reportId="B" reportTitle="Rapor B" kapsulMachines={kapsulMachines} isLoading={isLoading} allProductionEntries={allProductionEntries} groupBy={groupBy} reportColumns={reportColumnsB} setReportColumns={setReportColumnsB} baseColumns={baseColumns} reportData={reportDataB} setReportData={setReportDataB} />
             </div>
         </div>
     );
