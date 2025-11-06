@@ -326,24 +326,32 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
                  <div className="overflow-x-auto" id={`report-table-area-${reportId}`}>
                     <Table className="table-fixed min-w-full">
                         <TableHeader><TableRow>
-                            {baseColumns.map(col => (<TableHead key={col.id} className="w-24">{col.label}</TableHead>))}
-                            {reportColumns.map(col => (<TableHead key={col.id} className="w-40">{col.label}</TableHead>))}
+                            {baseColumns.map(col => (<TableHead key={col.id} className="w-24 p-2 text-xs">{col.label}</TableHead>))}
+                            {reportColumns.map(col => (<TableHead key={col.id} className="w-40 p-2 text-xs">{col.label}</TableHead>))}
                         </TableRow></TableHeader>
                         <TableBody>
                             {isLoading ? (<TableRow><TableCell colSpan={baseColumns.length + reportColumns.length || 1} className="h-24 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></TableCell></TableRow>)
                             : reportData.length > 0 ? (
                                 reportData.map((row, index) => (
                                     <TableRow key={index} className={cn({"bg-green-100/70 dark:bg-green-900/20": row.kalibre === "SP"},{"bg-red-100/70 dark:bg-red-900/20": row.kalibre === "SR"},{"bg-blue-100/70 dark:bg-blue-900/20": row.kalibre === "LR"})}>
-                                        {baseColumns.map(col => (<TableCell key={col.id} className="font-semibold">{row[col.id]}</TableCell>))}
-                                        {reportColumns.map(col => (<TableCell key={col.id}>{(typeof row[col.id] === 'number' && row[col.id] !== 0) ? row[col.id].toLocaleString('tr-TR') : (typeof row[col.id] === 'number' && row[col.id] === 0) ? '-' : row[col.id]}</TableCell>))}
+                                        {baseColumns.map(col => (<TableCell key={col.id} className="font-semibold p-2 text-xs">{row[col.id]}</TableCell>))}
+                                        {reportColumns.map(col => {
+                                            const cellValue = row[col.id];
+                                            const displayValue = (typeof cellValue === 'number' && cellValue !== 0) ? cellValue.toLocaleString('tr-TR') : null;
+                                            return <TableCell key={col.id} className={cn("p-2 text-xs", !displayValue && "invisible")}>{displayValue}</TableCell>
+                                        })}
                                     </TableRow>
                                 ))
                             ) : (<TableRow><TableCell colSpan={baseColumns.length + reportColumns.length || 1} className="h-24 text-center">Rapor oluşturmak için yukarıdaki kontrolleri kullanın.</TableCell></TableRow>)}
                         </TableBody>
                         {reportTotals && (
                             <TableFooter><TableRow>
-                                <TableCell colSpan={baseColumns.length}>Genel Toplam</TableCell>
-                                {reportColumns.map(col => (<TableCell key={`total-${col.id}`} className="font-bold">{(reportTotals[col.id] || 0) > 0 ? (reportTotals[col.id] || 0).toLocaleString('tr-TR') : '-'}</TableCell>))}
+                                <TableCell colSpan={baseColumns.length} className="p-2 text-xs">Genel Toplam</TableCell>
+                                {reportColumns.map(col => {
+                                    const totalValue = reportTotals[col.id] || 0;
+                                    const displayTotal = totalValue > 0 ? totalValue.toLocaleString('tr-TR') : null;
+                                    return <TableCell key={`total-${col.id}`} className={cn("font-bold p-2 text-xs", !displayTotal && "invisible")}>{displayTotal}</TableCell>
+                                })}
                             </TableRow></TableFooter>
                         )}
                     </Table>
