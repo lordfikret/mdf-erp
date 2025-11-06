@@ -527,38 +527,44 @@ export default function KapsulRaporu2Page() {
 
     const handleDownloadPdf = async () => {
         setIsDownloadingPdf(true);
-        const reportA = document.getElementById('report-table-area-A');
-        const reportB = document.getElementById('report-table-area-B');
-
-        if (!reportA || !reportB) {
+        const reportArea = document.getElementById('pdf-export-area');
+        
+        if (!reportArea) {
             toast({ title: "Hata", description: "Rapor içeriği bulunamadı.", variant: "destructive" });
             setIsDownloadingPdf(false);
             return;
         }
 
         try {
-            const canvasA = await html2canvas(reportA, { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
-            const canvasB = await html2canvas(reportB, { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
+            const canvas = await html2canvas(reportArea, { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
+            const imgData = canvas.toDataURL('image/png');
             
             const pdf = new jsPDF({
                 orientation: 'landscape',
                 unit: 'pt',
-                format: [canvasA.width + canvasB.width + 60, Math.max(canvasA.height, canvasB.height) + 40], // Custom size based on content
+                format: 'a2', // Use a large standard format
             });
 
-            const margin = 20;
-            const addImageToPdf = (canvas: HTMLCanvasElement, x: number) => {
-                const imgData = canvas.toDataURL('image/png');
-                const imgWidth = canvas.width;
-                const imgHeight = canvas.height;
-                pdf.addImage(imgData, 'PNG', x, margin, imgWidth, imgHeight);
-            };
+            const pdfWidth = pdf.internal.pageSize.getWidth();
+            const pdfHeight = pdf.internal.pageSize.getHeight();
+            const imgWidth = canvas.width;
+            const imgHeight = canvas.height;
+            const ratio = imgWidth / imgHeight;
 
-            addImageToPdf(canvasA, margin);
-            addImageToPdf(canvasB, canvasA.width + margin * 2);
+            let finalImgWidth = pdfWidth;
+            let finalImgHeight = pdfWidth / ratio;
+            
+            if (finalImgHeight > pdfHeight) {
+                finalImgHeight = pdfHeight;
+                finalImgWidth = pdfHeight * ratio;
+            }
+
+            const x = (pdfWidth - finalImgWidth) / 2;
+            const y = (pdfHeight - finalImgHeight) / 2;
+
+            pdf.addImage(imgData, 'PNG', x, y, finalImgWidth, finalImgHeight);
             
             pdf.save('KapsulRaporlari.pdf');
-
         } catch (error) {
             console.error("PDF oluşturma hatası:", error);
             toast({ title: "PDF Oluşturma Hatası", description: "PDF oluşturulurken bir sorun oluştu.", variant: "destructive" });
@@ -621,7 +627,7 @@ export default function KapsulRaporu2Page() {
                     </div>
                 </CardContent>
             </Card>
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-8" id="pdf-export-area">
                 <ReportPanel reportId="A" reportTitle="Hat 1" kapsulMachines={kapsulMachines} isLoading={isLoading} allProductionEntries={allProductionEntries} groupBy={groupBy} reportColumns={reportColumnsA} setReportColumns={setReportColumnsA} baseColumns={baseColumns} reportData={reportDataA} setReportData={setReportDataA} />
                 <ReportPanel reportId="B" reportTitle="Hat 2" kapsulMachines={kapsulMachines} isLoading={isLoading} allProductionEntries={allProductionEntries} groupBy={groupBy} reportColumns={reportColumnsB} setReportColumns={setReportColumnsB} baseColumns={baseColumns} reportData={reportDataB} setReportData={setReportDataB} />
             </div>
