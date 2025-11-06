@@ -341,8 +341,8 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
                  <div className="overflow-auto flex-1" id={`report-table-area-${reportId}`}>
                     <Table style={{ tableLayout: 'fixed', minWidth: '100%' }}>
                          <TableHeader><TableRow>
-                            {baseColumns.map(col => (<TableHead key={col.id} className="p-1 text-[9px] w-20">{col.label}</TableHead>))}
-                            {reportColumns.map(col => (<TableHead key={col.id} className="p-1 text-[9px] w-20 text-center">{col.label}</TableHead>))}
+                            {baseColumns.map(col => (<TableHead key={col.id} className="p-1 text-xs w-20">{col.label}</TableHead>))}
+                            {reportColumns.map(col => (<TableHead key={col.id} className="p-1 text-xs w-24 text-center">{col.label}</TableHead>))}
                         </TableRow></TableHeader>
                         <TableBody>
                             {isLoading ? (<TableRow><TableCell colSpan={baseColumns.length + reportColumns.length || 1} className="h-24 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></TableCell></TableRow>)
@@ -357,11 +357,11 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
 
                                     return(
                                     <TableRow key={index} className={cn({"bg-green-100/60 dark:bg-green-900/30": row.kalibre === "SP"},{"bg-red-100/60 dark:bg-red-900/30": row.kalibre === "SR"},{"bg-blue-100/60 dark:bg-blue-900/30": row.kalibre === "LR"})}>
-                                        {baseColumns.map(col => (<TableCell key={col.id} className={cn("font-semibold p-1 text-[10px]", !row[col.id] && 'invisible')}>{row[col.id]}</TableCell>))}
+                                        {baseColumns.map(col => (<TableCell key={col.id} className={cn("font-semibold p-1 text-xs", !row[col.id] && 'invisible')}>{row[col.id]}</TableCell>))}
                                         {reportColumns.map(col => {
                                             const cellValue = row[col.id];
                                             const displayValue = (typeof cellValue === 'number' && cellValue !== 0) ? cellValue.toLocaleString('tr-TR') : null;
-                                            return <TableCell key={col.id} className={cn("p-1 text-[10px] text-center", !displayValue && 'invisible')}>{displayValue}</TableCell>
+                                            return <TableCell key={col.id} className={cn("p-1 text-xs text-center", !displayValue && 'invisible')}>{displayValue}</TableCell>
                                         })}
                                     </TableRow>
                                 )})
@@ -369,11 +369,11 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
                         </TableBody>
                         {reportTotals && (
                             <TableFooter><TableRow className="bg-muted/80 font-bold">
-                                <TableCell colSpan={baseColumns.length} className="p-1 text-[10px]">Genel Toplam</TableCell>
+                                <TableCell colSpan={baseColumns.length} className="p-1 text-xs">Genel Toplam</TableCell>
                                 {reportColumns.map(col => {
                                     const totalValue = reportTotals[col.id] || 0;
                                     const displayTotal = totalValue > 0 ? totalValue.toLocaleString('tr-TR') : null;
-                                    return <TableCell key={`total-${col.id}`} className={cn("p-1 text-[10px] text-center", !displayTotal && 'invisible')}>{displayTotal}</TableCell>
+                                    return <TableCell key={`total-${col.id}`} className={cn("p-1 text-xs text-center", !displayTotal && 'invisible')}>{displayTotal}</TableCell>
                                 })}
                             </TableRow></TableFooter>
                         )}
@@ -447,7 +447,7 @@ export default function KapsulRaporu2Page() {
         
         const totals = { SP: 0, SR: 0, LR: 0 };
         const paketlemeMachines = ["Paketleme (1.Hat)", "Paketleme (2.hat)"];
-
+    
         allProductionEntries.forEach(entry => {
             if (paketlemeMachines.includes(entry.machine)) {
                 const kalibre = entry.metrics['Kalibre'] as 'SP' | 'SR' | 'LR';
@@ -573,7 +573,7 @@ export default function KapsulRaporu2Page() {
             const style = document.createElement('style');
             style.innerHTML = `
                 #print-container-for-pdf { font-family: sans-serif; color: black; }
-                #print-container-for-pdf table { border-collapse: collapse !important; width: 100% !important; table-layout: auto !important; }
+                #print-container-for-pdf table { border-collapse: collapse !important; width: auto !important; table-layout: auto !important; }
                 #print-container-for-pdf th, #print-container-for-pdf td { 
                     padding: 1px 2px !important; 
                     font-size: 8px !important; 
@@ -582,7 +582,7 @@ export default function KapsulRaporu2Page() {
                 }
                 #print-container-for-pdf th { font-weight: bold; background-color: #f2f2f2 !important; }
                 #print-container-for-pdf h3 { font-size: 14px; font-weight: bold; }
-                #print-container-for-pdf .card-header, #print-container-for-pdf .overflow-auto { display: none; }
+                #print-container-for-pdf .card-header, #print-container-for-pdf .overflow-auto { display: block !important; }
                 #print-container-for-pdf .summary-section { margin-top: 20px; border-top: 2px solid #333; padding-top: 10px; display: flex; justify-content: space-between; align-items: center; }
                 #print-container-for-pdf .summary-totals { font-size: 12px; }
                 #print-container-for-pdf .summary-totals div { margin-bottom: 5px; }
@@ -778,4 +778,3 @@ export default function KapsulRaporu2Page() {
         </div>
     );
 }
-
