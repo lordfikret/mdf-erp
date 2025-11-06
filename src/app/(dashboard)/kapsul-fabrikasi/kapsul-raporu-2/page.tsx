@@ -36,7 +36,7 @@ import {
 } from "@/components/ui/select"
 import { Loader2, Settings2, Calendar as CalendarIcon, Save, Printer, Download, Search } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
-import { format, startOfWeek, startOfMonth, endOfMonth, parseISO, isAfter, endOfDay } from "date-fns"
+import { format, startOfWeek, startOfMonth, endOfMonth } from "date-fns"
 import { tr } from "date-fns/locale"
 import { type DateRange } from "react-day-picker"
 import { cn, parseTurkishDate } from "@/lib/utils"
@@ -208,6 +208,7 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
         }
 
         const groupedData = _.groupBy(allProductionEntries, groupingKeyFn);
+        
         let processedData = Object.entries(groupedData).map(([key, entries]) => {
             const row: any = {};
             if (groupBy === 'gun') row.tarih = key;
@@ -537,9 +538,40 @@ export default function KapsulRaporu2Page() {
         }
 
         try {
-            const canvasA = await html2canvas(reportAreaA, { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
-            const canvasB = await html2canvas(reportAreaB, { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
+            // Create a temporary container for printing
+            const printContainer = document.createElement('div');
+            printContainer.style.position = 'absolute';
+            printContainer.style.left = '-9999px';
+            printContainer.style.top = '0';
+            printContainer.style.minWidth = '2400px'; // Wide container to prevent wrapping
+            printContainer.style.display = 'flex';
+            printContainer.style.gap = '16px';
+            printContainer.style.background = 'white';
+            document.body.appendChild(printContainer);
+
+            // Clone report cards into the container
+            const cloneA = document.getElementById('report-card-A')?.cloneNode(true) as HTMLElement;
+            const cloneB = document.getElementById('report-card-B')?.cloneNode(true) as HTMLElement;
             
+            // Remove config sections and make tables fully visible
+            cloneA.querySelector('.overflow-auto')?.classList.remove('overflow-auto');
+            cloneA.querySelector('[aria-label="Raporu Yapılandır"]')?.parentElement?.remove();
+            cloneA.querySelector('.p-4.border.rounded-lg')?.remove();
+
+
+            cloneB.querySelector('.overflow-auto')?.classList.remove('overflow-auto');
+            cloneB.querySelector('[aria-label="Raporu Yapılandır"]')?.parentElement?.remove();
+            cloneB.querySelector('.p-4.border.rounded-lg')?.remove();
+
+            printContainer.appendChild(cloneA);
+            printContainer.appendChild(cloneB);
+
+            const canvas = await html2canvas(printContainer, { scale: 2, useCORS: true });
+            
+            // Clean up the temporary container
+            document.body.removeChild(printContainer);
+
+            const imgData = canvas.toDataURL('image/png');
             const pdf = new jsPDF({
                 orientation: 'landscape',
                 unit: 'pt',
@@ -549,33 +581,26 @@ export default function KapsulRaporu2Page() {
             const pdfWidth = pdf.internal.pageSize.getWidth();
             const pdfHeight = pdf.internal.pageSize.getHeight();
             const margin = 40;
+            const availableWidth = pdfWidth - (margin * 2);
 
-            const addImageToPdf = (canvas: HTMLCanvasElement, yPos: number) => {
-                const imgData = canvas.toDataURL('image/png');
-                const imgWidth = canvas.width;
-                const imgHeight = canvas.height;
-                const ratio = imgWidth / imgHeight;
-                const availableWidth = pdfWidth - (margin * 2);
-                
-                let finalImgWidth = availableWidth;
-                let finalImgHeight = availableWidth / ratio;
-                
-                pdf.addImage(imgData, 'PNG', margin, yPos, finalImgWidth, finalImgHeight);
-                return finalImgHeight;
-            };
-
-            let currentY = margin;
-            currentY += addImageToPdf(canvasA, currentY);
-            currentY += 20; // Add some space between tables
+            const imgWidth = canvas.width;
+            const imgHeight = canvas.height;
+            const ratio = imgWidth / imgHeight;
             
-            if (currentY + (pdfWidth / (canvasB.width / canvasB.height)) > pdfHeight - margin) {
-                pdf.addPage();
-                currentY = margin;
+            let finalImgWidth = availableWidth;
+            let finalImgHeight = availableWidth / ratio;
+
+            if (finalImgHeight > pdfHeight - (margin * 2)) {
+                finalImgHeight = pdfHeight - (margin * 2);
+                finalImgWidth = finalImgHeight * ratio;
             }
 
-            addImageToPdf(canvasB, currentY);
+            const x = (pdfWidth - finalImgWidth) / 2;
+            const y = (pdfHeight - finalImgHeight) / 2;
             
+            pdf.addImage(imgData, 'PNG', x, y, finalImgWidth, finalImgHeight);
             pdf.save('KapsulRaporlari.pdf');
+
         } catch (error) {
             console.error("PDF oluşturma hatası:", error);
             toast({ title: "PDF Oluşturma Hatası", description: "PDF oluşturulurken bir sorun oluştu.", variant: "destructive" });
@@ -638,9 +663,9 @@ export default function KapsulRaporu2Page() {
                     </div>
                 </CardContent>
             </Card>
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-8" id="pdf-export-area">
-                <ReportPanel reportId="A" reportTitle="Rapor A" kapsulMachines={kapsulMachines} isLoading={isLoading} allProductionEntries={allProductionEntries} groupBy={groupBy} reportColumns={reportColumnsA} setReportColumns={setReportColumnsA} baseColumns={baseColumns} reportData={reportDataA} setReportData={setReportDataA} />
-                <ReportPanel reportId="B" reportTitle="Rapor B" kapsulMachines={kapsulMachines} isLoading={isLoading} allProductionEntries={allProductionEntries} groupBy={groupBy} reportColumns={reportColumnsB} setReportColumns={setReportColumnsB} baseColumns={baseColumns} reportData={reportDataB} setReportData={setReportDataB} />
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
+                <ReportPanel reportId="A" reportTitle="Hat 1" kapsulMachines={kapsulMachines} isLoading={isLoading} allProductionEntries={allProductionEntries} groupBy={groupBy} reportColumns={reportColumnsA} setReportColumns={setReportColumnsA} baseColumns={baseColumns} reportData={reportDataA} setReportData={setReportDataA} />
+                <ReportPanel reportId="B" reportTitle="Hat 2" kapsulMachines={kapsulMachines} isLoading={isLoading} allProductionEntries={allProductionEntries} groupBy={groupBy} reportColumns={reportColumnsB} setReportColumns={setReportColumnsB} baseColumns={baseColumns} reportData={reportDataB} setReportData={setReportDataB} />
             </div>
         </div>
     );
