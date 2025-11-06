@@ -456,10 +456,10 @@ export default function KapsulRaporu2Page() {
             const kalibre = entry.metrics['Kalibre'] as 'SP' | 'SR' | 'LR';
             const adet = Number(entry.metrics['Paketlenen Adet']) || 0;
             
-            if (kalibre && acc.hat1.hasOwnProperty(kalibre)) {
+            if (kalibre && acc.hat1.hasOwnProperty(kalibre) && adet > 0) {
                 if (entry.machine.includes('(1.Hat)')) {
                     acc.hat1[kalibre] += adet;
-                } else if (entry.machine.includes('(2.hat)')) {
+                } else if (entry.machine.includes('(2.Hat)')) {
                     acc.hat2[kalibre] += adet;
                 }
             }
