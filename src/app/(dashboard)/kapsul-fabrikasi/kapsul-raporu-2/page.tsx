@@ -443,27 +443,29 @@ export default function KapsulRaporu2Page() {
     }, [groupBy]);
 
     const packageTotals = React.useMemo(() => {
+        const initialTotals = {
+            hat1: { SP: 0, SR: 0, LR: 0 },
+            hat2: { SP: 0, SR: 0, LR: 0 },
+        };
+    
         if (!allProductionEntries || allProductionEntries.length === 0) {
-            return { SP: 0, SR: 0, LR: 0 };
+            return initialTotals;
         }
     
-        const paketlemeMachines = ["Paketleme (1.Hat)", "Paketleme (2.hat)"];
-    
-        const totals = allProductionEntries.reduce(
-            (acc, entry) => {
-                if (paketlemeMachines.includes(entry.machine)) {
-                    const kalibre = entry.metrics['Kalibre'] as 'SP' | 'SR' | 'LR';
-                    const adet = Number(entry.metrics['Paketlenen Adet']) || 0;
-                    if (kalibre && acc.hasOwnProperty(kalibre)) {
-                        acc[kalibre] += adet;
-                    }
+        return allProductionEntries.reduce((acc, entry) => {
+            const kalibre = entry.metrics['Kalibre'] as 'SP' | 'SR' | 'LR';
+            const adet = Number(entry.metrics['Paketlenen Adet']) || 0;
+            
+            if (kalibre && acc.hat1.hasOwnProperty(kalibre)) {
+                if (entry.machine.includes('(1.Hat)')) {
+                    acc.hat1[kalibre] += adet;
+                } else if (entry.machine.includes('(2.hat)')) {
+                    acc.hat2[kalibre] += adet;
                 }
-                return acc;
-            },
-            { SP: 0, SR: 0, LR: 0 }
-        );
+            }
+            return acc;
+        }, initialTotals);
     
-        return totals;
     }, [allProductionEntries]);
 
 
@@ -554,96 +556,87 @@ export default function KapsulRaporu2Page() {
 
     const handleDownloadPdf = async () => {
         setIsDownloadingPdf(true);
-        const reportAreaA = document.getElementById('report-table-area-A');
-        const reportAreaB = document.getElementById('report-table-area-B');
+        const printContainer = document.createElement('div');
+        printContainer.id = "print-container-for-pdf";
+        printContainer.style.position = 'absolute';
+        printContainer.style.left = '-9999px';
+        printContainer.style.top = '0';
+        printContainer.style.display = 'flex';
+        printContainer.style.flexDirection = 'column'; 
+        printContainer.style.gap = '16px';
+        printContainer.style.background = 'white';
+        printContainer.style.padding = '1rem';
+        printContainer.style.width = 'fit-content';
+        printContainer.style.minWidth = '2400px';
+
+        const style = document.createElement('style');
+        style.innerHTML = `
+            #print-container-for-pdf { font-family: sans-serif; color: black; }
+            #print-container-for-pdf table { border-collapse: collapse !important; width: auto !important; table-layout: auto !important; }
+            #print-container-for-pdf th, #print-container-for-pdf td { 
+                padding: 1px 2px !important; 
+                font-size: 8px !important; 
+                white-space: nowrap !important;
+                border: 1px solid #ccc !important;
+            }
+            #print-container-for-pdf th { font-weight: bold; background-color: #f2f2f2 !important; }
+            #print-container-for-pdf .card-header, #print-container-for-pdf .overflow-auto { display: block !important; }
+            #print-container-for-pdf .summary-section { margin-top: 20px; border-top: 2px solid #333; padding-top: 10px; display: flex; justify-content: space-between; align-items: center; }
+            #print-container-for-pdf .summary-totals { font-size: 12px; }
+            #print-container-for-pdf .summary-totals div { margin-bottom: 5px; }
+            #print-container-for-pdf .summary-legend { font-size: 12px; }
+            #print-container-for-pdf .legend-item { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+            #print-container-for-pdf .color-box { width: 14px; height: 14px; border: 1px solid #000; }
+        `;
+        printContainer.appendChild(style);
+
+        const tablesContainer = document.createElement('div');
+        tablesContainer.style.display = 'flex';
+        tablesContainer.style.gap = '16px';
         
-        if (!reportAreaA || !reportAreaB) {
-            toast({ title: "Hata", description: "Rapor içeriği bulunamadı.", variant: "destructive" });
-            setIsDownloadingPdf(false);
-            return;
-        }
+        const cloneA = document.getElementById('report-table-area-A')?.cloneNode(true) as HTMLElement;
+        const cloneB = document.getElementById('report-table-area-B')?.cloneNode(true) as HTMLElement;
+        
+        if (cloneA) tablesContainer.appendChild(cloneA);
+        if (cloneB) tablesContainer.appendChild(cloneB);
+        printContainer.appendChild(tablesContainer);
+        
+        const summarySection = document.createElement('div');
+        summarySection.className = 'summary-section';
+
+        const totalsDiv = document.createElement('div');
+        totalsDiv.className = 'summary-totals';
+        totalsDiv.innerHTML = `
+            <h3 style="font-weight: bold; font-size: 14px; margin-bottom: 10px;">Toplam Paketlenen Adetler</h3>
+            <div><strong>SP:</strong> ${(packageTotals.hat1.SP + packageTotals.hat2.SP).toLocaleString('tr-TR')}</div>
+            <div><strong>SR:</strong> ${(packageTotals.hat1.SR + packageTotals.hat2.SR).toLocaleString('tr-TR')}</div>
+            <div><strong>LR:</strong> ${(packageTotals.hat1.LR + packageTotals.hat2.LR).toLocaleString('tr-TR')}</div>
+        `;
+        summarySection.appendChild(totalsDiv);
+
+        const legendDiv = document.createElement('div');
+        legendDiv.className = 'summary-legend';
+        legendDiv.innerHTML = `
+             <div class="legend-item">
+                <div class="color-box" style="background-color: #dcfce7; border-color: #16a34a;"></div>
+                <span>SP 9mm</span>
+            </div>
+            <div class="legend-item">
+                <div class="color-box" style="background-color: #fee2e2; border-color: #dc2626;"></div>
+                <span>SR 5.56mm</span>
+            </div>
+            <div class="legend-item">
+                <div class="color-box" style="background-color: #dbeafe; border-color: #2563eb;"></div>
+                <span>LR 7.62mm</span>
+            </div>
+        `;
+        summarySection.appendChild(legendDiv);
+
+        printContainer.appendChild(summarySection);
+
+        document.body.appendChild(printContainer);
 
         try {
-            const printContainer = document.createElement('div');
-            printContainer.id = "print-container-for-pdf";
-            printContainer.style.position = 'absolute';
-            printContainer.style.left = '-9999px';
-            printContainer.style.top = '0';
-            printContainer.style.display = 'flex';
-            printContainer.style.flexDirection = 'column'; 
-            printContainer.style.gap = '16px';
-            printContainer.style.background = 'white';
-            printContainer.style.padding = '1rem';
-            printContainer.style.width = '2400px'; 
-
-            const style = document.createElement('style');
-            style.innerHTML = `
-                #print-container-for-pdf { font-family: sans-serif; color: black; }
-                #print-container-for-pdf table { border-collapse: collapse !important; width: auto !important; table-layout: auto !important; }
-                #print-container-for-pdf th, #print-container-for-pdf td { 
-                    padding: 1px 2px !important; 
-                    font-size: 8px !important; 
-                    white-space: nowrap !important;
-                    border: 1px solid #ccc !important;
-                }
-                #print-container-for-pdf th { font-weight: bold; background-color: #f2f2f2 !important; }
-                #print-container-for-pdf h3 { font-size: 14px; font-weight: bold; }
-                #print-container-for-pdf .card-header, #print-container-for-pdf .overflow-auto { display: block !important; }
-                #print-container-for-pdf .summary-section { margin-top: 20px; border-top: 2px solid #333; padding-top: 10px; display: flex; justify-content: space-between; align-items: center; }
-                #print-container-for-pdf .summary-totals { font-size: 12px; }
-                #print-container-for-pdf .summary-totals div { margin-bottom: 5px; }
-                #print-container-for-pdf .summary-legend { font-size: 12px; }
-                #print-container-for-pdf .legend-item { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
-                #print-container-for-pdf .color-box { width: 14px; height: 14px; border: 1px solid #000; }
-            `;
-            printContainer.appendChild(style);
-
-            const tablesContainer = document.createElement('div');
-            tablesContainer.style.display = 'flex';
-            tablesContainer.style.gap = '16px';
-            
-            const cloneA = reportAreaA.cloneNode(true) as HTMLElement;
-            const cloneB = reportAreaB.cloneNode(true) as HTMLElement;
-            
-            tablesContainer.appendChild(cloneA);
-            tablesContainer.appendChild(cloneB);
-            printContainer.appendChild(tablesContainer);
-            
-            const summarySection = document.createElement('div');
-            summarySection.className = 'summary-section';
-
-            const totalsDiv = document.createElement('div');
-            totalsDiv.className = 'summary-totals';
-            totalsDiv.innerHTML = `
-                <h3 style="font-weight: bold; font-size: 14px; margin-bottom: 10px;">Toplam Paketlenen Adetler</h3>
-                <div><strong>SP:</strong> ${packageTotals.SP.toLocaleString('tr-TR')}</div>
-                <div><strong>SR:</strong> ${packageTotals.SR.toLocaleString('tr-TR')}</div>
-                <div><strong>LR:</strong> ${packageTotals.LR.toLocaleString('tr-TR')}</div>
-            `;
-            summarySection.appendChild(totalsDiv);
-
-            const legendDiv = document.createElement('div');
-            legendDiv.className = 'summary-legend';
-            legendDiv.innerHTML = `
-                 <div class="legend-item">
-                    <div class="color-box" style="background-color: #dcfce7; border-color: #16a34a;"></div>
-                    <span>SP 9mm</span>
-                </div>
-                <div class="legend-item">
-                    <div class="color-box" style="background-color: #fee2e2; border-color: #dc2626;"></div>
-                    <span>SR 5.56mm</span>
-                </div>
-                <div class="legend-item">
-                    <div class="color-box" style="background-color: #dbeafe; border-color: #2563eb;"></div>
-                    <span>LR 7.62mm</span>
-                </div>
-            `;
-            summarySection.appendChild(legendDiv);
-
-            printContainer.appendChild(summarySection);
-
-            document.body.appendChild(printContainer);
-
             const canvas = await html2canvas(printContainer, {
                 scale: 2,
                 useCORS: true,
@@ -672,8 +665,8 @@ export default function KapsulRaporu2Page() {
             
             pdf.addImage(imgData, 'PNG', x, y, finalImgWidth, finalImgHeight);
             pdf.save('KapsulRaporlari.pdf');
-
         } catch (error) {
+            document.body.removeChild(printContainer);
             console.error("PDF oluşturma hatası:", error);
             toast({ title: "PDF Oluşturma Hatası", description: "PDF oluşturulurken bir sorun oluştu.", variant: "destructive" });
         } finally {
@@ -742,28 +735,38 @@ export default function KapsulRaporu2Page() {
                         <CardTitle>Dönem Özeti</CardTitle>
                     </CardHeader>
                     <CardContent className="flex items-start justify-between">
-                        <div className="space-y-4">
-                            <h3 className="text-lg font-semibold">Toplam Paketlenen Adetler</h3>
-                            <div className="flex gap-8">
-                                {Object.entries(packageTotals).map(([kalibre, total]) => (
-                                    total > 0 && (
-                                        <div key={kalibre} className="flex flex-col items-center gap-2">
-                                            <div className="flex items-center gap-2">
-                                                <div className={cn("w-4 h-4 rounded-sm", {
-                                                    "bg-green-100 border border-green-600": kalibre === "SP",
-                                                    "bg-red-100 border border-red-600": kalibre === "SR",
-                                                    "bg-blue-100 border border-blue-600": kalibre === "LR",
-                                                })}></div>
-                                                <span className="font-bold text-lg">{kalibre}</span>
-                                            </div>
-                                            <div className="flex items-center gap-2">
-                                                 <Box className="h-6 w-6 text-muted-foreground"/>
-                                                <span className="text-2xl font-bold">{total.toLocaleString('tr-TR')}</span>
-                                            </div>
-                                        </div>
-                                    )
-                                ))}
-                            </div>
+                        <div className="flex gap-8">
+                            {(['SP', 'SR', 'LR'] as const).map(kalibre => {
+                                const hat1Total = packageTotals.hat1[kalibre] || 0;
+                                const hat2Total = packageTotals.hat2[kalibre] || 0;
+                                const total = hat1Total + hat2Total;
+                                if (total === 0) return null;
+                                return (
+                                <div key={kalibre} className="flex flex-col items-center gap-2">
+                                    <div className="flex items-center gap-2">
+                                        <div className={cn("w-4 h-4 rounded-sm", {
+                                            "bg-green-100 border border-green-600": kalibre === "SP",
+                                            "bg-red-100 border border-red-600": kalibre === "SR",
+                                            "bg-blue-100 border border-blue-600": kalibre === "LR",
+                                        })}></div>
+                                        <span className="font-bold text-lg">{kalibre}</span>
+                                    </div>
+                                    <div className="flex items-center gap-4">
+                                         <div className="flex flex-col items-center">
+                                            <span className="text-xs text-muted-foreground">Hat 1</span>
+                                            <span className="font-semibold">{hat1Total.toLocaleString('tr-TR')}</span>
+                                         </div>
+                                         <div className="flex flex-col items-center">
+                                            <span className="text-xs text-muted-foreground">Hat 2</span>
+                                            <span className="font-semibold">{hat2Total.toLocaleString('tr-TR')}</span>
+                                         </div>
+                                          <div className="flex flex-col items-center border-l pl-4 ml-2">
+                                            <span className="text-xs text-muted-foreground">TOPLAM</span>
+                                            <span className="text-2xl font-bold">{total.toLocaleString('tr-TR')}</span>
+                                         </div>
+                                    </div>
+                                </div>
+                            )})}
                         </div>
                         <div>
                              <h3 className="text-lg font-semibold mb-2">Renk Açıklamaları</h3>
