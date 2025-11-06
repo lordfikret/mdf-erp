@@ -443,20 +443,26 @@ export default function KapsulRaporu2Page() {
     }, [groupBy]);
 
     const packageTotals = React.useMemo(() => {
-        if (!allProductionEntries) return { SP: 0, SR: 0, LR: 0 };
-        
-        const totals = { SP: 0, SR: 0, LR: 0 };
+        if (!allProductionEntries || allProductionEntries.length === 0) {
+            return { SP: 0, SR: 0, LR: 0 };
+        }
+    
         const paketlemeMachines = ["Paketleme (1.Hat)", "Paketleme (2.hat)"];
     
-        allProductionEntries.forEach(entry => {
-            if (paketlemeMachines.includes(entry.machine)) {
-                const kalibre = entry.metrics['Kalibre'] as 'SP' | 'SR' | 'LR';
-                const adet = Number(entry.metrics['Paketlenen Adet']) || 0;
-                if (kalibre && totals.hasOwnProperty(kalibre)) {
-                    totals[kalibre] += adet;
+        const totals = allProductionEntries.reduce(
+            (acc, entry) => {
+                if (paketlemeMachines.includes(entry.machine)) {
+                    const kalibre = entry.metrics['Kalibre'] as 'SP' | 'SR' | 'LR';
+                    const adet = Number(entry.metrics['Paketlenen Adet']) || 0;
+                    if (kalibre && acc.hasOwnProperty(kalibre)) {
+                        acc[kalibre] += adet;
+                    }
                 }
-            }
-        });
+                return acc;
+            },
+            { SP: 0, SR: 0, LR: 0 }
+        );
+    
         return totals;
     }, [allProductionEntries]);
 
@@ -620,15 +626,15 @@ export default function KapsulRaporu2Page() {
             legendDiv.className = 'summary-legend';
             legendDiv.innerHTML = `
                  <div class="legend-item">
-                    <div class="color-box" style="background-color: #a7f3d0;"></div>
+                    <div class="color-box" style="background-color: #dcfce7; border-color: #16a34a;"></div>
                     <span>SP 9mm</span>
                 </div>
                 <div class="legend-item">
-                    <div class="color-box" style="background-color: #fecaca;"></div>
+                    <div class="color-box" style="background-color: #fee2e2; border-color: #dc2626;"></div>
                     <span>SR 5.56mm</span>
                 </div>
                 <div class="legend-item">
-                    <div class="color-box" style="background-color: #bfdbfe;"></div>
+                    <div class="color-box" style="background-color: #dbeafe; border-color: #2563eb;"></div>
                     <span>LR 7.62mm</span>
                 </div>
             `;
