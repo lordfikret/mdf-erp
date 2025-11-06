@@ -36,7 +36,7 @@ import {
 } from "@/components/ui/select"
 import { Loader2, Settings2, Calendar as CalendarIcon, Save, Printer, Download, Search } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
-import { format, startOfWeek, startOfMonth, endOfMonth } from "date-fns"
+import { format, startOfWeek, startOfMonth, endOfMonth, parseISO, isAfter, endOfDay } from "date-fns"
 import { tr } from "date-fns/locale"
 import { type DateRange } from "react-day-picker"
 import { cn, parseTurkishDate } from "@/lib/utils"
@@ -338,10 +338,10 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
                     </div>
                 )}
                  <div className="overflow-auto flex-1" id={`report-table-area-${reportId}`}>
-                    <Table className="min-w-full" style={{ tableLayout: 'fixed' }}>
+                    <Table style={{ tableLayout: 'fixed', minWidth: '100%' }}>
                         <TableHeader><TableRow>
-                            {baseColumns.map(col => (<TableHead key={col.id} className="p-1 text-[10px] w-20">{col.label}</TableHead>))}
-                            {reportColumns.map(col => (<TableHead key={col.id} className="p-1 text-[10px] w-24 text-center">{col.label}</TableHead>))}
+                            {baseColumns.map(col => (<TableHead key={col.id} className="p-1 text-[9px] w-20">{col.label}</TableHead>))}
+                            {reportColumns.map(col => (<TableHead key={col.id} className="p-1 text-[9px] w-20 text-center">{col.label}</TableHead>))}
                         </TableRow></TableHeader>
                         <TableBody>
                             {isLoading ? (<TableRow><TableCell colSpan={baseColumns.length + reportColumns.length || 1} className="h-24 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></TableCell></TableRow>)
@@ -358,11 +358,11 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
 
                                     return(
                                     <TableRow key={index} className={cn({"bg-green-100/60 dark:bg-green-900/30": row.kalibre === "SP"},{"bg-red-100/60 dark:bg-red-900/30": row.kalibre === "SR"},{"bg-blue-100/60 dark:bg-blue-900/30": row.kalibre === "LR"})}>
-                                        {baseColumns.map(col => (<TableCell key={col.id} className="font-semibold p-1 text-[11px]">{row[col.id]}</TableCell>))}
+                                        {baseColumns.map(col => (<TableCell key={col.id} className="font-semibold p-1 text-[10px]">{row[col.id]}</TableCell>))}
                                         {reportColumns.map(col => {
                                             const cellValue = row[col.id];
                                             const displayValue = (typeof cellValue === 'number' && cellValue !== 0) ? cellValue.toLocaleString('tr-TR') : null;
-                                            return <TableCell key={col.id} className={cn("p-1 text-[11px] text-center", !displayValue && 'invisible')}>{displayValue}</TableCell>
+                                            return <TableCell key={col.id} className={cn("p-1 text-[10px] text-center", !displayValue && 'invisible')}>{displayValue}</TableCell>
                                         })}
                                     </TableRow>
                                 )})
@@ -370,11 +370,11 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
                         </TableBody>
                         {reportTotals && (
                             <TableFooter><TableRow className="bg-muted/80 font-bold">
-                                <TableCell colSpan={baseColumns.length} className="p-1 text-xs">Genel Toplam</TableCell>
+                                <TableCell colSpan={baseColumns.length} className="p-1 text-[10px]">Genel Toplam</TableCell>
                                 {reportColumns.map(col => {
                                     const totalValue = reportTotals[col.id] || 0;
                                     const displayTotal = totalValue > 0 ? totalValue.toLocaleString('tr-TR') : null;
-                                    return <TableCell key={`total-${col.id}`} className={cn("p-1 text-xs text-center", !displayTotal && 'invisible')}>{displayTotal}</TableCell>
+                                    return <TableCell key={`total-${col.id}`} className={cn("p-1 text-[10px] text-center", !displayTotal && 'invisible')}>{displayTotal}</TableCell>
                                 })}
                             </TableRow></TableFooter>
                         )}
@@ -386,7 +386,7 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
 };
 
 export default function KapsulRaporu2Page() {
-    const { machines, departments, hats, dataLoaded, fetchAndSetProductionEntries, productionEntries: allProductionEntries } = useStore();
+    const { machines, hats, dataLoaded, fetchAndSetProductionEntries, productionEntries: allProductionEntries } = useStore();
     const { toast } = useToast();
 
     // Shared State
@@ -425,7 +425,7 @@ export default function KapsulRaporu2Page() {
     }, [dateRange, groupBy]);
 
     const kapsulHats = React.useMemo(() => hats.filter(h => h.category === "Kapsül Montaj"), [hats]);
-    const kapsulDepartments = React.useMemo(() => departments.filter(d => kapsulHats.some(h => h.name === d.hat)), [departments, kapsulHats]);
+    const kapsulDepartments = React.useMemo(() => dataLoaded.departments.filter(d => kapsulHats.some(h => h.name === d.hat)), [dataLoaded.departments, kapsulHats]);
     const kapsulMachines = React.useMemo(() => machines.filter(m => kapsulDepartments.some(d => d.name === m.department)), [machines, kapsulDepartments]);
 
     const baseColumns = React.useMemo((): Column[] => {
@@ -527,42 +527,53 @@ export default function KapsulRaporu2Page() {
 
     const handleDownloadPdf = async () => {
         setIsDownloadingPdf(true);
-        const reportArea = document.getElementById('pdf-export-area');
+        const reportAreaA = document.getElementById('report-table-area-A');
+        const reportAreaB = document.getElementById('report-table-area-B');
         
-        if (!reportArea) {
+        if (!reportAreaA || !reportAreaB) {
             toast({ title: "Hata", description: "Rapor içeriği bulunamadı.", variant: "destructive" });
             setIsDownloadingPdf(false);
             return;
         }
 
         try {
-            const canvas = await html2canvas(reportArea, { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
-            const imgData = canvas.toDataURL('image/png');
+            const canvasA = await html2canvas(reportAreaA, { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
+            const canvasB = await html2canvas(reportAreaB, { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
             
             const pdf = new jsPDF({
                 orientation: 'landscape',
                 unit: 'pt',
-                format: 'a2', // Use a large standard format
+                format: 'a2',
             });
 
             const pdfWidth = pdf.internal.pageSize.getWidth();
             const pdfHeight = pdf.internal.pageSize.getHeight();
-            const imgWidth = canvas.width;
-            const imgHeight = canvas.height;
-            const ratio = imgWidth / imgHeight;
+            const margin = 40;
 
-            let finalImgWidth = pdfWidth;
-            let finalImgHeight = pdfWidth / ratio;
+            const addImageToPdf = (canvas: HTMLCanvasElement, yPos: number) => {
+                const imgData = canvas.toDataURL('image/png');
+                const imgWidth = canvas.width;
+                const imgHeight = canvas.height;
+                const ratio = imgWidth / imgHeight;
+                const availableWidth = pdfWidth - (margin * 2);
+                
+                let finalImgWidth = availableWidth;
+                let finalImgHeight = availableWidth / ratio;
+                
+                pdf.addImage(imgData, 'PNG', margin, yPos, finalImgWidth, finalImgHeight);
+                return finalImgHeight;
+            };
+
+            let currentY = margin;
+            currentY += addImageToPdf(canvasA, currentY);
+            currentY += 20; // Add some space between tables
             
-            if (finalImgHeight > pdfHeight) {
-                finalImgHeight = pdfHeight;
-                finalImgWidth = pdfHeight * ratio;
+            if (currentY + (pdfWidth / (canvasB.width / canvasB.height)) > pdfHeight - margin) {
+                pdf.addPage();
+                currentY = margin;
             }
 
-            const x = (pdfWidth - finalImgWidth) / 2;
-            const y = (pdfHeight - finalImgHeight) / 2;
-
-            pdf.addImage(imgData, 'PNG', x, y, finalImgWidth, finalImgHeight);
+            addImageToPdf(canvasB, currentY);
             
             pdf.save('KapsulRaporlari.pdf');
         } catch (error) {
