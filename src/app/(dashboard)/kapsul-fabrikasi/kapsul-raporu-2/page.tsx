@@ -333,8 +333,8 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
                  <div className="overflow-x-auto" id={`report-table-area-${reportId}`}>
                     <Table className="table-fixed min-w-full">
                         <TableHeader><TableRow>
-                            {baseColumns.map(col => (<TableHead key={col.id} className="w-24 p-2 text-xs">{col.label}</TableHead>))}
-                            {reportColumns.map(col => (<TableHead key={col.id} className="w-40 p-2 text-xs">{col.label}</TableHead>))}
+                            {baseColumns.map(col => (<TableHead key={col.id} className="w-24 p-1 text-xs">{col.label}</TableHead>))}
+                            {reportColumns.map(col => (<TableHead key={col.id} className="w-40 p-1 text-xs">{col.label}</TableHead>))}
                         </TableRow></TableHeader>
                         <TableBody>
                             {isLoading ? (<TableRow><TableCell colSpan={baseColumns.length + reportColumns.length || 1} className="h-24 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></TableCell></TableRow>)
@@ -345,13 +345,17 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
                                         return typeof cellValue === 'number' && cellValue !== 0;
                                     });
 
+                                    if (!hasNumericData) {
+                                      return null; // Don't render the row if all numeric data is zero
+                                    }
+
                                     return(
-                                    <TableRow key={index} className={cn({"bg-green-200/70 dark:bg-green-800/20": row.kalibre === "SP"},{"bg-red-200/70 dark:bg-red-800/20": row.kalibre === "SR"},{"bg-blue-200/70 dark:bg-blue-800/20": row.kalibre === "LR"})}>
-                                        {baseColumns.map(col => (<TableCell key={col.id} className={cn("font-semibold p-1 text-xs", !hasNumericData && "invisible")}>{row[col.id]}</TableCell>))}
+                                    <TableRow key={index} className={cn({"bg-green-200/20 dark:bg-green-800/20": row.kalibre === "SP"},{"bg-red-200/20 dark:bg-red-800/20": row.kalibre === "SR"},{"bg-blue-200/20 dark:bg-blue-800/20": row.kalibre === "LR"})}>
+                                        {baseColumns.map(col => (<TableCell key={col.id} className="font-semibold p-1 text-xs">{row[col.id]}</TableCell>))}
                                         {reportColumns.map(col => {
                                             const cellValue = row[col.id];
                                             const displayValue = (typeof cellValue === 'number' && cellValue !== 0) ? cellValue.toLocaleString('tr-TR') : null;
-                                            return <TableCell key={col.id} className={cn("p-1 text-xs text-center", !displayValue && "invisible")}>{displayValue}</TableCell>
+                                            return <TableCell key={col.id} className="p-1 text-xs text-center">{displayValue}</TableCell>
                                         })}
                                     </TableRow>
                                 )})
@@ -359,11 +363,11 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
                         </TableBody>
                         {reportTotals && (
                             <TableFooter><TableRow>
-                                <TableCell colSpan={baseColumns.length} className="p-2 text-xs">Genel Toplam</TableCell>
+                                <TableCell colSpan={baseColumns.length} className="p-1 text-xs">Genel Toplam</TableCell>
                                 {reportColumns.map(col => {
                                     const totalValue = reportTotals[col.id] || 0;
                                     const displayTotal = totalValue > 0 ? totalValue.toLocaleString('tr-TR') : null;
-                                    return <TableCell key={`total-${col.id}`} className={cn("font-bold p-2 text-xs text-center", !displayTotal && "invisible")}>{displayTotal}</TableCell>
+                                    return <TableCell key={`total-${col.id}`} className="font-bold p-1 text-xs text-center">{displayTotal}</TableCell>
                                 })}
                             </TableRow></TableFooter>
                         )}
