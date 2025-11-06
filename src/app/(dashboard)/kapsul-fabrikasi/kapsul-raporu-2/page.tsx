@@ -340,7 +340,7 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
                 )}
                  <div className="overflow-auto flex-1" id={`report-table-area-${reportId}`}>
                     <Table style={{ tableLayout: 'fixed', minWidth: '100%' }}>
-                        <TableHeader><TableRow>
+                         <TableHeader><TableRow>
                             {baseColumns.map(col => (<TableHead key={col.id} className="p-1 text-[9px] w-20">{col.label}</TableHead>))}
                             {reportColumns.map(col => (<TableHead key={col.id} className="p-1 text-[9px] w-20 text-center">{col.label}</TableHead>))}
                         </TableRow></TableHeader>
@@ -548,8 +548,8 @@ export default function KapsulRaporu2Page() {
 
     const handleDownloadPdf = async () => {
         setIsDownloadingPdf(true);
-        const reportAreaA = document.getElementById('report-card-A');
-        const reportAreaB = document.getElementById('report-card-B');
+        const reportAreaA = document.getElementById('report-table-area-A');
+        const reportAreaB = document.getElementById('report-table-area-B');
         
         if (!reportAreaA || !reportAreaB) {
             toast({ title: "Hata", description: "Rapor içeriği bulunamadı.", variant: "destructive" });
@@ -558,7 +558,6 @@ export default function KapsulRaporu2Page() {
         }
 
         try {
-            // --- Create print container ---
             const printContainer = document.createElement('div');
             printContainer.id = "print-container-for-pdf";
             printContainer.style.position = 'absolute';
@@ -573,8 +572,8 @@ export default function KapsulRaporu2Page() {
 
             const style = document.createElement('style');
             style.innerHTML = `
-                #print-container-for-pdf { font-family: sans-serif; }
-                #print-container-for-pdf table { border-collapse: collapse !important; table-layout: auto !important; width: 100% !important; }
+                #print-container-for-pdf { font-family: sans-serif; color: black; }
+                #print-container-for-pdf table { border-collapse: collapse !important; width: 100% !important; table-layout: auto !important; }
                 #print-container-for-pdf th, #print-container-for-pdf td { 
                     padding: 1px 2px !important; 
                     font-size: 8px !important; 
@@ -583,8 +582,7 @@ export default function KapsulRaporu2Page() {
                 }
                 #print-container-for-pdf th { font-weight: bold; background-color: #f2f2f2 !important; }
                 #print-container-for-pdf h3 { font-size: 14px; font-weight: bold; }
-                #print-container-for-pdf .card-header { display: none; }
-                #print-container-for-pdf .overflow-auto { overflow: visible !important; }
+                #print-container-for-pdf .card-header, #print-container-for-pdf .overflow-auto { display: none; }
                 #print-container-for-pdf .summary-section { margin-top: 20px; border-top: 2px solid #333; padding-top: 10px; display: flex; justify-content: space-between; align-items: center; }
                 #print-container-for-pdf .summary-totals { font-size: 12px; }
                 #print-container-for-pdf .summary-totals div { margin-bottom: 5px; }
@@ -600,15 +598,11 @@ export default function KapsulRaporu2Page() {
             
             const cloneA = reportAreaA.cloneNode(true) as HTMLElement;
             const cloneB = reportAreaB.cloneNode(true) as HTMLElement;
-
-            Array.from(cloneA.querySelectorAll('.overflow-auto')).forEach(el => el.classList.remove('overflow-auto'));
-            Array.from(cloneB.querySelectorAll('.overflow-auto')).forEach(el => el.classList.remove('overflow-auto'));
             
             tablesContainer.appendChild(cloneA);
             tablesContainer.appendChild(cloneB);
             printContainer.appendChild(tablesContainer);
             
-            // --- Create and append summary section ---
             const summarySection = document.createElement('div');
             summarySection.className = 'summary-section';
 
