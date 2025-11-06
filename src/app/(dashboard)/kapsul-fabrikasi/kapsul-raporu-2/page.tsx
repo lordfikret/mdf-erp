@@ -340,8 +340,8 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
                  <div className="overflow-auto flex-1" id={`report-table-area-${reportId}`}>
                     <Table className="min-w-full" style={{ tableLayout: 'fixed' }}>
                         <TableHeader><TableRow>
-                            {baseColumns.map(col => (<TableHead key={col.id} className="p-1 text-xs w-20">{col.label}</TableHead>))}
-                            {reportColumns.map(col => (<TableHead key={col.id} className="p-1 text-xs w-32">{col.label}</TableHead>))}
+                            {baseColumns.map(col => (<TableHead key={col.id} className="p-1 text-[10px] w-20">{col.label}</TableHead>))}
+                            {reportColumns.map(col => (<TableHead key={col.id} className="p-1 text-[10px] w-24 text-center">{col.label}</TableHead>))}
                         </TableRow></TableHeader>
                         <TableBody>
                             {isLoading ? (<TableRow><TableCell colSpan={baseColumns.length + reportColumns.length || 1} className="h-24 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></TableCell></TableRow>)
@@ -357,12 +357,12 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
                                     }
 
                                     return(
-                                    <TableRow key={index} className={cn({"bg-green-200/40 dark:bg-green-900/30": row.kalibre === "SP"},{"bg-red-200/40 dark:bg-red-900/30": row.kalibre === "SR"},{"bg-blue-200/40 dark:bg-blue-900/30": row.kalibre === "LR"})}>
-                                        {baseColumns.map(col => (<TableCell key={col.id} className="font-semibold p-1 text-xs">{row[col.id]}</TableCell>))}
+                                    <TableRow key={index} className={cn({"bg-green-100/60 dark:bg-green-900/30": row.kalibre === "SP"},{"bg-red-100/60 dark:bg-red-900/30": row.kalibre === "SR"},{"bg-blue-100/60 dark:bg-blue-900/30": row.kalibre === "LR"})}>
+                                        {baseColumns.map(col => (<TableCell key={col.id} className="font-semibold p-1 text-[11px]">{row[col.id]}</TableCell>))}
                                         {reportColumns.map(col => {
                                             const cellValue = row[col.id];
-                                            const displayValue = (typeof cellValue === 'number' && cellValue !== 0) ? cellValue.toLocaleString('tr-TR') : "-";
-                                            return <TableCell key={col.id} className={cn("p-1 text-xs text-center", displayValue === '-' && 'invisible')}>{displayValue}</TableCell>
+                                            const displayValue = (typeof cellValue === 'number' && cellValue !== 0) ? cellValue.toLocaleString('tr-TR') : null;
+                                            return <TableCell key={col.id} className={cn("p-1 text-[11px] text-center", !displayValue && 'invisible')}>{displayValue}</TableCell>
                                         })}
                                     </TableRow>
                                 )})
@@ -373,8 +373,8 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
                                 <TableCell colSpan={baseColumns.length} className="p-1 text-xs">Genel Toplam</TableCell>
                                 {reportColumns.map(col => {
                                     const totalValue = reportTotals[col.id] || 0;
-                                    const displayTotal = totalValue > 0 ? totalValue.toLocaleString('tr-TR') : "-";
-                                    return <TableCell key={`total-${col.id}`} className={cn("p-1 text-xs text-center", displayTotal === '-' && 'invisible')}>{displayTotal}</TableCell>
+                                    const displayTotal = totalValue > 0 ? totalValue.toLocaleString('tr-TR') : null;
+                                    return <TableCell key={`total-${col.id}`} className={cn("p-1 text-xs text-center", !displayTotal && 'invisible')}>{displayTotal}</TableCell>
                                 })}
                             </TableRow></TableFooter>
                         )}
@@ -480,11 +480,11 @@ export default function KapsulRaporu2Page() {
         const combinedHeaders = [
             ...baseColumns.map(c => c.label),
             ...reportColumnsA.map(c => c.label),
+            '---', // Separator
             ...reportColumnsB.map(c => c.label),
         ];
 
         const combinedReportMap = new Map<string, any>();
-        
         const getRowKey = (row: any) => baseColumns.map(c => row[c.id]).join('-');
 
         reportDataA.forEach(row => {
@@ -496,13 +496,25 @@ export default function KapsulRaporu2Page() {
             const existing = combinedReportMap.get(key) || {};
             combinedReportMap.set(key, { ...existing, ...row });
         });
+        
+        const combinedData = Array.from(combinedReportMap.values()).sort((a,b) => {
+             const dateA = a.tarih ? parseTurkishDate(a.tarih).getTime() : 0;
+            const dateB = b.tarih ? parseTurkishDate(b.tarih).getTime() : 0;
+            if (dateA !== dateB) return dateA - dateB;
 
-        const combinedData = Array.from(combinedReportMap.values());
+            const vardiyaOrder = ['X', 'Y', 'Z'];
+            const vardiyaA = a.vardiya ? vardiyaOrder.indexOf(a.vardiya) : -1;
+            const vardiyaB = b.vardiya ? vardiyaOrder.indexOf(b.vardiya) : -1;
+            if (vardiyaA !== vardiyaB) return vardiyaA - vardiyaB;
+
+            return (a.kalibre || '').localeCompare(b.kalibre || '');
+        });
 
         const dataToExport = combinedData.map(row => {
             const rowData: (string | number | null)[] = [];
             baseColumns.forEach(c => rowData.push(row[c.id] || null));
             reportColumnsA.forEach(c => rowData.push(row[c.id] || null));
+            rowData.push(null); // Separator column
             reportColumnsB.forEach(c => rowData.push(row[c.id] || null));
             return rowData;
         });
@@ -531,25 +543,19 @@ export default function KapsulRaporu2Page() {
             const pdf = new jsPDF({
                 orientation: 'landscape',
                 unit: 'pt',
-                format: 'a3',
+                format: [canvasA.width + canvasB.width + 60, Math.max(canvasA.height, canvasB.height) + 40], // Custom size based on content
             });
 
-            const pdfWidth = pdf.internal.pageSize.getWidth();
             const margin = 20;
-            const usableWidth = pdfWidth - (2 * margin);
-            const reportWidth = usableWidth / 2 - (margin / 2);
-
             const addImageToPdf = (canvas: HTMLCanvasElement, x: number) => {
                 const imgData = canvas.toDataURL('image/png');
                 const imgWidth = canvas.width;
                 const imgHeight = canvas.height;
-                const ratio = imgWidth / imgHeight;
-                const height = reportWidth / ratio;
-                pdf.addImage(imgData, 'PNG', x, margin, reportWidth, height);
+                pdf.addImage(imgData, 'PNG', x, margin, imgWidth, imgHeight);
             };
 
             addImageToPdf(canvasA, margin);
-            addImageToPdf(canvasB, margin + reportWidth + (margin / 2));
+            addImageToPdf(canvasB, canvasA.width + margin * 2);
             
             pdf.save('KapsulRaporlari.pdf');
 
