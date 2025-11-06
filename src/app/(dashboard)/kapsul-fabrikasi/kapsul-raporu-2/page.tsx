@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -35,7 +36,7 @@ import {
 } from "@/components/ui/select"
 import { Loader2, Settings2, Calendar as CalendarIcon, Save, Printer, Download } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
-import { format, startOfWeek, startOfMonth } from "date-fns"
+import { format, startOfWeek, startOfMonth, endOfMonth } from "date-fns"
 import { tr } from "date-fns/locale"
 import { type DateRange } from "react-day-picker"
 import { cn, parseTurkishDate } from "@/lib/utils"
@@ -304,6 +305,17 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
         });
         return totals;
     }, [reportData, reportColumns]);
+
+    const setQuickDateRange = (range: 'today' | 'this_week' | 'this_month') => {
+        const today = new Date();
+        if (range === 'today') {
+          setDateRange({ from: today, to: today });
+        } else if (range === 'this_week') {
+          setDateRange({ from: startOfWeek(today, { weekStartsOn: 1 }), to: today });
+        } else if (range === 'this_month') {
+            setDateRange({ from: startOfMonth(today), to: endOfMonth(today) });
+        }
+    };
     
     return (
         <Card className="flex-1">
@@ -343,6 +355,11 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
                     <Button onClick={handleGenerateReport} disabled={isLoading}>
                         {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : "Raporu Oluştur"}
                     </Button>
+                    <div className="flex gap-2 border-l pl-2 ml-2">
+                        <Button variant="outline" size="sm" onClick={() => setQuickDateRange('today')}>Günlük</Button>
+                        <Button variant="outline" size="sm" onClick={() => setQuickDateRange('this_week')}>Haftalık</Button>
+                        <Button variant="outline" size="sm" onClick={() => setQuickDateRange('this_month')}>Aylık</Button>
+                    </div>
                 </div>
             </CardHeader>
              <CardContent>
@@ -394,18 +411,18 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
                     </div>
                 )}
                  <div className="overflow-x-auto" id={`report-table-area-${reportId}`}>
-                    <Table>
+                    <Table className="table-fixed">
                         <TableHeader><TableRow>
-                            {baseColumns.map(col => (<TableHead key={col.id}>{col.label}</TableHead>))}
-                            {reportColumns.map(col => (<TableHead key={col.id}>{col.label}</TableHead>))}
+                            {baseColumns.map(col => (<TableHead key={col.id} className="w-24">{col.label}</TableHead>))}
+                            {reportColumns.map(col => (<TableHead key={col.id} className="w-40">{col.label}</TableHead>))}
                         </TableRow></TableHeader>
                         <TableBody>
                             {isLoading ? (<TableRow><TableCell colSpan={baseColumns.length + reportColumns.length || 1} className="h-24 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></TableCell></TableRow>)
                             : reportData.length > 0 ? (
                                 reportData.map((row, index) => (
-                                    <TableRow key={index} className={cn({"bg-green-100 dark:bg-green-900/20": row.kalibre === "SP"},{"bg-red-100 dark:bg-red-900/20": row.kalibre === "SR"},{"bg-blue-100 dark:bg-blue-900/20": row.kalibre === "LR"})}>
+                                    <TableRow key={index} className={cn({"bg-green-100/70 dark:bg-green-900/20": row.kalibre === "SP"},{"bg-red-100/70 dark:bg-red-900/20": row.kalibre === "SR"},{"bg-blue-100/70 dark:bg-blue-900/20": row.kalibre === "LR"})}>
                                         {baseColumns.map(col => (<TableCell key={col.id} className="font-semibold">{row[col.id]}</TableCell>))}
-                                        {reportColumns.map(col => (<TableCell key={col.id}>{typeof row[col.id] === 'number' ? row[col.id].toLocaleString('tr-TR') : row[col.id]}</TableCell>))}
+                                        {reportColumns.map(col => (<TableCell key={col.id}>{(typeof row[col.id] === 'number' && row[col.id] !== 0) ? row[col.id].toLocaleString('tr-TR') : (typeof row[col.id] === 'number' && row[col.id] === 0) ? '-' : row[col.id]}</TableCell>))}
                                     </TableRow>
                                 ))
                             ) : (<TableRow><TableCell colSpan={baseColumns.length + reportColumns.length || 1} className="h-24 text-center">Rapor oluşturmak için yukarıdaki kontrolleri kullanın.</TableCell></TableRow>)}
@@ -413,7 +430,7 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
                         {reportTotals && (
                             <TableFooter><TableRow>
                                 <TableCell colSpan={baseColumns.length}>Genel Toplam</TableCell>
-                                {reportColumns.map(col => (<TableCell key={`total-${col.id}`} className="font-bold">{(reportTotals[col.id] || 0).toLocaleString('tr-TR')}</TableCell>))}
+                                {reportColumns.map(col => (<TableCell key={`total-${col.id}`} className="font-bold">{(reportTotals[col.id] || 0) > 0 ? (reportTotals[col.id] || 0).toLocaleString('tr-TR') : '-'}</TableCell>))}
                             </TableRow></TableFooter>
                         )}
                     </Table>
@@ -529,3 +546,4 @@ export default function KapsulRaporu2Page() {
         </div>
     );
 }
+
