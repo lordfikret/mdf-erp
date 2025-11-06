@@ -528,8 +528,8 @@ export default function KapsulRaporu2Page() {
 
     const handleDownloadPdf = async () => {
         setIsDownloadingPdf(true);
-        const reportAreaA = document.getElementById('report-table-area-A');
-        const reportAreaB = document.getElementById('report-table-area-B');
+        const reportAreaA = document.getElementById('report-card-A');
+        const reportAreaB = document.getElementById('report-card-B');
         
         if (!reportAreaA || !reportAreaB) {
             toast({ title: "Hata", description: "Rapor içeriği bulunamadı.", variant: "destructive" });
@@ -538,37 +538,54 @@ export default function KapsulRaporu2Page() {
         }
 
         try {
-            // Create a temporary container for printing
             const printContainer = document.createElement('div');
+            printContainer.id = "print-container-for-pdf";
             printContainer.style.position = 'absolute';
             printContainer.style.left = '-9999px';
             printContainer.style.top = '0';
-            printContainer.style.minWidth = '2400px'; // Wide container to prevent wrapping
             printContainer.style.display = 'flex';
             printContainer.style.gap = '16px';
             printContainer.style.background = 'white';
-            document.body.appendChild(printContainer);
+            printContainer.style.padding = '1rem';
+             printContainer.style.minWidth = '2400px';
 
-            // Clone report cards into the container
-            const cloneA = document.getElementById('report-card-A')?.cloneNode(true) as HTMLElement;
-            const cloneB = document.getElementById('report-card-B')?.cloneNode(true) as HTMLElement;
-            
-            // Remove config sections and make tables fully visible
-            cloneA.querySelector('.overflow-auto')?.classList.remove('overflow-auto');
+            const style = document.createElement('style');
+            style.innerHTML = `
+                #print-container-for-pdf table { border-collapse: collapse; }
+                #print-container-for-pdf th, #print-container-for-pdf td { 
+                    border: 1px solid #ddd; 
+                    padding: 2px 4px; 
+                    font-size: 9px; 
+                    white-space: nowrap;
+                }
+                #print-container-for-pdf th { font-weight: bold; background-color: #f2f2f2; }
+                #print-container-for-pdf h3 { font-size: 14px; font-weight: bold; }
+                #print-container-for-pdf .card-header { padding-bottom: 8px; }
+            `;
+            printContainer.appendChild(style);
+
+
+            const cloneA = reportAreaA.cloneNode(true) as HTMLElement;
+            const cloneB = reportAreaB.cloneNode(true) as HTMLElement;
+
+            Array.from(cloneA.querySelectorAll('.overflow-auto')).forEach(el => el.classList.remove('overflow-auto'));
+            Array.from(cloneB.querySelectorAll('.overflow-auto')).forEach(el => el.classList.remove('overflow-auto'));
             cloneA.querySelector('[aria-label="Raporu Yapılandır"]')?.parentElement?.remove();
-            cloneA.querySelector('.p-4.border.rounded-lg')?.remove();
-
-
-            cloneB.querySelector('.overflow-auto')?.classList.remove('overflow-auto');
             cloneB.querySelector('[aria-label="Raporu Yapılandır"]')?.parentElement?.remove();
+            cloneA.querySelector('.p-4.border.rounded-lg')?.remove();
             cloneB.querySelector('.p-4.border.rounded-lg')?.remove();
+
 
             printContainer.appendChild(cloneA);
             printContainer.appendChild(cloneB);
+            document.body.appendChild(printContainer);
 
-            const canvas = await html2canvas(printContainer, { scale: 2, useCORS: true });
+            const canvas = await html2canvas(printContainer, {
+                scale: 2,
+                useCORS: true,
+                backgroundColor: '#ffffff'
+            });
             
-            // Clean up the temporary container
             document.body.removeChild(printContainer);
 
             const imgData = canvas.toDataURL('image/png');
@@ -579,24 +596,15 @@ export default function KapsulRaporu2Page() {
             });
 
             const pdfWidth = pdf.internal.pageSize.getWidth();
-            const pdfHeight = pdf.internal.pageSize.getHeight();
             const margin = 40;
             const availableWidth = pdfWidth - (margin * 2);
-
             const imgWidth = canvas.width;
             const imgHeight = canvas.height;
             const ratio = imgWidth / imgHeight;
-            
             let finalImgWidth = availableWidth;
             let finalImgHeight = availableWidth / ratio;
-
-            if (finalImgHeight > pdfHeight - (margin * 2)) {
-                finalImgHeight = pdfHeight - (margin * 2);
-                finalImgWidth = finalImgHeight * ratio;
-            }
-
-            const x = (pdfWidth - finalImgWidth) / 2;
-            const y = (pdfHeight - finalImgHeight) / 2;
+            const x = margin;
+            const y = margin;
             
             pdf.addImage(imgData, 'PNG', x, y, finalImgWidth, finalImgHeight);
             pdf.save('KapsulRaporlari.pdf');
