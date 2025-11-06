@@ -231,7 +231,14 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
         processedData.sort((a, b) => {
             const dateA = a.tarih ? parseTurkishDate(a.tarih).getTime() : 0;
             const dateB = b.tarih ? parseTurkishDate(b.tarih).getTime() : 0;
-            return dateA - dateB;
+            if (dateA !== dateB) return dateA - dateB;
+
+            const vardiyaOrder = ['X', 'Y', 'Z'];
+            const vardiyaA = a.vardiya ? vardiyaOrder.indexOf(a.vardiya) : -1;
+            const vardiyaB = b.vardiya ? vardiyaOrder.indexOf(b.vardiya) : -1;
+            if (vardiyaA !== vardiyaB) return vardiyaA - vardiyaB;
+
+            return (a.kalibre || '').localeCompare(b.kalibre || '');
         });
 
         setReportData(processedData);
@@ -266,7 +273,7 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
     }, [reportData, reportColumns]);
     
     return (
-        <Card className="flex-1" id={`report-card-${reportId}`}>
+        <Card className="flex-1 flex flex-col" id={`report-card-${reportId}`}>
             <CardHeader>
                 <div className="flex justify-between items-center">
                     <CardTitle>{reportTitle}</CardTitle>
@@ -282,7 +289,7 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
                     </div>
                 </div>
             </CardHeader>
-             <CardContent>
+             <CardContent className="flex-1 flex flex-col">
                 {isConfigOpen && (
                     <div className="p-4 border rounded-lg bg-muted/50 space-y-4 mb-4">
                         <h3 className="text-lg font-medium">Sütunları Yapılandır</h3>
@@ -330,11 +337,11 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
                         </div>
                     </div>
                 )}
-                 <div className="overflow-x-auto" id={`report-table-area-${reportId}`}>
-                    <Table className="table-fixed min-w-full">
+                 <div className="overflow-auto flex-1" id={`report-table-area-${reportId}`}>
+                    <Table className="min-w-full" style={{ tableLayout: 'fixed' }}>
                         <TableHeader><TableRow>
-                            {baseColumns.map(col => (<TableHead key={col.id} className="w-24 p-1 text-xs">{col.label}</TableHead>))}
-                            {reportColumns.map(col => (<TableHead key={col.id} className="w-40 p-1 text-xs">{col.label}</TableHead>))}
+                            {baseColumns.map(col => (<TableHead key={col.id} className="p-1 text-xs w-20">{col.label}</TableHead>))}
+                            {reportColumns.map(col => (<TableHead key={col.id} className="p-1 text-xs w-32">{col.label}</TableHead>))}
                         </TableRow></TableHeader>
                         <TableBody>
                             {isLoading ? (<TableRow><TableCell colSpan={baseColumns.length + reportColumns.length || 1} className="h-24 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></TableCell></TableRow>)
@@ -346,28 +353,28 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
                                     });
 
                                     if (!hasNumericData) {
-                                      return null; // Don't render the row if all numeric data is zero
+                                      return null;
                                     }
 
                                     return(
-                                    <TableRow key={index} className={cn({"bg-green-200/20 dark:bg-green-800/20": row.kalibre === "SP"},{"bg-red-200/20 dark:bg-red-800/20": row.kalibre === "SR"},{"bg-blue-200/20 dark:bg-blue-800/20": row.kalibre === "LR"})}>
+                                    <TableRow key={index} className={cn({"bg-green-200/40 dark:bg-green-900/30": row.kalibre === "SP"},{"bg-red-200/40 dark:bg-red-900/30": row.kalibre === "SR"},{"bg-blue-200/40 dark:bg-blue-900/30": row.kalibre === "LR"})}>
                                         {baseColumns.map(col => (<TableCell key={col.id} className="font-semibold p-1 text-xs">{row[col.id]}</TableCell>))}
                                         {reportColumns.map(col => {
                                             const cellValue = row[col.id];
-                                            const displayValue = (typeof cellValue === 'number' && cellValue !== 0) ? cellValue.toLocaleString('tr-TR') : null;
-                                            return <TableCell key={col.id} className="p-1 text-xs text-center">{displayValue}</TableCell>
+                                            const displayValue = (typeof cellValue === 'number' && cellValue !== 0) ? cellValue.toLocaleString('tr-TR') : "-";
+                                            return <TableCell key={col.id} className={cn("p-1 text-xs text-center", displayValue === '-' && 'invisible')}>{displayValue}</TableCell>
                                         })}
                                     </TableRow>
                                 )})
                             ) : (<TableRow><TableCell colSpan={baseColumns.length + reportColumns.length || 1} className="h-24 text-center">Rapor oluşturmak için yukarıdaki kontrolleri kullanın.</TableCell></TableRow>)}
                         </TableBody>
                         {reportTotals && (
-                            <TableFooter><TableRow>
+                            <TableFooter><TableRow className="bg-muted/80 font-bold">
                                 <TableCell colSpan={baseColumns.length} className="p-1 text-xs">Genel Toplam</TableCell>
                                 {reportColumns.map(col => {
                                     const totalValue = reportTotals[col.id] || 0;
-                                    const displayTotal = totalValue > 0 ? totalValue.toLocaleString('tr-TR') : null;
-                                    return <TableCell key={`total-${col.id}`} className="font-bold p-1 text-xs text-center">{displayTotal}</TableCell>
+                                    const displayTotal = totalValue > 0 ? totalValue.toLocaleString('tr-TR') : "-";
+                                    return <TableCell key={`total-${col.id}`} className={cn("p-1 text-xs text-center", displayTotal === '-' && 'invisible')}>{displayTotal}</TableCell>
                                 })}
                             </TableRow></TableFooter>
                         )}
@@ -478,7 +485,6 @@ export default function KapsulRaporu2Page() {
 
         const combinedReportMap = new Map<string, any>();
         
-        // Helper to get a unique key for a row
         const getRowKey = (row: any) => baseColumns.map(c => row[c.id]).join('-');
 
         reportDataA.forEach(row => {
@@ -509,8 +515,8 @@ export default function KapsulRaporu2Page() {
 
     const handleDownloadPdf = async () => {
         setIsDownloadingPdf(true);
-        const reportA = document.getElementById('report-card-A');
-        const reportB = document.getElementById('report-card-B');
+        const reportA = document.getElementById('report-table-area-A');
+        const reportB = document.getElementById('report-table-area-B');
 
         if (!reportA || !reportB) {
             toast({ title: "Hata", description: "Rapor içeriği bulunamadı.", variant: "destructive" });
