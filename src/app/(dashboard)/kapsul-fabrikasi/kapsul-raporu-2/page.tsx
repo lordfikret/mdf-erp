@@ -56,6 +56,7 @@ import {
   CommandList,
 } from "@/components/ui/command"
 import * as XLSX from "xlsx"
+import { Badge } from "@/components/ui/badge"
 
 
 type Column = {
