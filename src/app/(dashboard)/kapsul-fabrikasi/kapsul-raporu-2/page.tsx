@@ -57,6 +57,8 @@ import {
 } from "@/components/ui/command"
 import * as XLSX from "xlsx"
 import { Badge } from "@/components/ui/badge"
+import jsPDF from 'jspdf';
+import html2canvas from 'html2canvas';
 
 
 type Column = {
@@ -95,6 +97,7 @@ const SortableColumnItem: React.FC<SortableColumnProps> = ({ column }) => {
 
 type ReportPanelProps = {
     reportId: 'A' | 'B';
+    reportTitle: string;
     kapsulMachines: Machine[];
     isLoading: boolean;
     allProductionEntries: ProductionEntry[];
@@ -102,17 +105,22 @@ type ReportPanelProps = {
     reportColumns: Column[];
     setReportColumns: (columns: Column[] | ((prev: Column[]) => Column[])) => void;
     baseColumns: Column[];
+    reportData: any[];
+    setReportData: React.Dispatch<React.SetStateAction<any[]>>;
 };
 
 const ReportPanel: React.FC<ReportPanelProps> = ({
     reportId,
+    reportTitle,
     kapsulMachines,
     isLoading,
     allProductionEntries,
     groupBy,
     reportColumns,
     setReportColumns,
-    baseColumns
+    baseColumns,
+    reportData,
+    setReportData,
 }) => {
     const { toast } = useToast();
 
@@ -128,7 +136,6 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
         return saved ? JSON.parse(saved) : {};
     });
 
-    const [reportData, setReportData] = React.useState<any[]>([]);
     const [isConfigOpen, setConfigOpen] = React.useState(false);
 
     const [initialColumnState, setInitialColumnState] = React.useState({
@@ -155,7 +162,7 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
             machines: selectedMachines,
             metrics: selectedMetrics,
         });
-        toast({ title: `Rapor ${reportId} Kaydedildi`, description: "Rapor yapılandırması kaydedildi." });
+        toast({ title: `${reportTitle} Kaydedildi`, description: "Rapor yapılandırması kaydedildi." });
     }
 
     const updateReportColumns = React.useCallback(() => {
@@ -228,7 +235,7 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
         });
 
         setReportData(processedData);
-    }, [allProductionEntries, groupBy, selectedMachines, selectedMetrics]);
+    }, [allProductionEntries, groupBy, selectedMachines, selectedMetrics, setReportData]);
     
      React.useEffect(() => {
         if(allProductionEntries.length > 0) {
@@ -236,7 +243,7 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
         } else {
             setReportData([]);
         }
-    }, [allProductionEntries, processReportData]);
+    }, [allProductionEntries, processReportData, setReportData]);
 
     const handleDragEnd = (event: DragEndEvent) => {
         const { active, over } = event;
@@ -259,10 +266,10 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
     }, [reportData, reportColumns]);
     
     return (
-        <Card className="flex-1">
+        <Card className="flex-1" id={`report-card-${reportId}`}>
             <CardHeader>
                 <div className="flex justify-between items-center">
-                    <CardTitle>Rapor {reportId}</CardTitle>
+                    <CardTitle>{reportTitle}</CardTitle>
                     <div className="flex items-center gap-2">
                         {hasConfigChanged && (
                             <Badge variant="destructive">Kaydedilmedi</Badge>
@@ -332,16 +339,22 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
                         <TableBody>
                             {isLoading ? (<TableRow><TableCell colSpan={baseColumns.length + reportColumns.length || 1} className="h-24 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></TableCell></TableRow>)
                             : reportData.length > 0 ? (
-                                reportData.map((row, index) => (
-                                    <TableRow key={index} className={cn({"bg-green-100/70 dark:bg-green-900/20": row.kalibre === "SP"},{"bg-red-100/70 dark:bg-red-900/20": row.kalibre === "SR"},{"bg-blue-100/70 dark:bg-blue-900/20": row.kalibre === "LR"})}>
-                                        {baseColumns.map(col => (<TableCell key={col.id} className="font-semibold p-2 text-xs">{row[col.id]}</TableCell>))}
+                                reportData.map((row, index) => {
+                                    const hasNumericData = reportColumns.some(col => {
+                                        const cellValue = row[col.id];
+                                        return typeof cellValue === 'number' && cellValue !== 0;
+                                    });
+
+                                    return(
+                                    <TableRow key={index} className={cn({"bg-green-200/70 dark:bg-green-800/20": row.kalibre === "SP"},{"bg-red-200/70 dark:bg-red-800/20": row.kalibre === "SR"},{"bg-blue-200/70 dark:bg-blue-800/20": row.kalibre === "LR"})}>
+                                        {baseColumns.map(col => (<TableCell key={col.id} className={cn("font-semibold p-1 text-xs", !hasNumericData && "invisible")}>{row[col.id]}</TableCell>))}
                                         {reportColumns.map(col => {
                                             const cellValue = row[col.id];
                                             const displayValue = (typeof cellValue === 'number' && cellValue !== 0) ? cellValue.toLocaleString('tr-TR') : null;
-                                            return <TableCell key={col.id} className={cn("p-2 text-xs", !displayValue && "invisible")}>{displayValue}</TableCell>
+                                            return <TableCell key={col.id} className={cn("p-1 text-xs text-center", !displayValue && "invisible")}>{displayValue}</TableCell>
                                         })}
                                     </TableRow>
-                                ))
+                                )})
                             ) : (<TableRow><TableCell colSpan={baseColumns.length + reportColumns.length || 1} className="h-24 text-center">Rapor oluşturmak için yukarıdaki kontrolleri kullanın.</TableCell></TableRow>)}
                         </TableBody>
                         {reportTotals && (
@@ -350,7 +363,7 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
                                 {reportColumns.map(col => {
                                     const totalValue = reportTotals[col.id] || 0;
                                     const displayTotal = totalValue > 0 ? totalValue.toLocaleString('tr-TR') : null;
-                                    return <TableCell key={`total-${col.id}`} className={cn("font-bold p-2 text-xs", !displayTotal && "invisible")}>{displayTotal}</TableCell>
+                                    return <TableCell key={`total-${col.id}`} className={cn("font-bold p-2 text-xs text-center", !displayTotal && "invisible")}>{displayTotal}</TableCell>
                                 })}
                             </TableRow></TableFooter>
                         )}
@@ -383,6 +396,7 @@ export default function KapsulRaporu2Page() {
         const saved = localStorage.getItem('kapsulRaporu2_reportColumnsA');
         return saved ? JSON.parse(saved) : [];
     });
+    const [reportDataA, setReportDataA] = React.useState<any[]>([]);
     
     // Report B State
     const [reportColumnsB, setReportColumnsB] = React.useState<Column[]>(() => {
@@ -390,6 +404,9 @@ export default function KapsulRaporu2Page() {
         const saved = localStorage.getItem('kapsulRaporu2_reportColumnsB');
         return saved ? JSON.parse(saved) : [];
     });
+    const [reportDataB, setReportDataB] = React.useState<any[]>([]);
+
+    const [isDownloadingPdf, setIsDownloadingPdf] = React.useState(false);
     
     React.useEffect(() => {
         localStorage.setItem('kapsulRaporu2_dateRange', JSON.stringify(dateRange));
@@ -449,10 +466,91 @@ export default function KapsulRaporu2Page() {
     };
     
     const handleExportExcel = () => {
-        // This function will need to be adapted to combine data from both reports.
-        // For now, let's leave it as a placeholder.
-        toast({ title: "TODO", description: "Excel export for combined reports is not yet implemented." });
+        const combinedHeaders = [
+            ...baseColumns.map(c => c.label),
+            ...reportColumnsA.map(c => c.label),
+            ...reportColumnsB.map(c => c.label),
+        ];
+
+        const combinedReportMap = new Map<string, any>();
+        
+        // Helper to get a unique key for a row
+        const getRowKey = (row: any) => baseColumns.map(c => row[c.id]).join('-');
+
+        reportDataA.forEach(row => {
+            combinedReportMap.set(getRowKey(row), { ...row });
+        });
+
+        reportDataB.forEach(row => {
+            const key = getRowKey(row);
+            const existing = combinedReportMap.get(key) || {};
+            combinedReportMap.set(key, { ...existing, ...row });
+        });
+
+        const combinedData = Array.from(combinedReportMap.values());
+
+        const dataToExport = combinedData.map(row => {
+            const rowData: (string | number | null)[] = [];
+            baseColumns.forEach(c => rowData.push(row[c.id] || null));
+            reportColumnsA.forEach(c => rowData.push(row[c.id] || null));
+            reportColumnsB.forEach(c => rowData.push(row[c.id] || null));
+            return rowData;
+        });
+
+        const worksheet = XLSX.utils.aoa_to_sheet([combinedHeaders, ...dataToExport]);
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, "Kapsül Raporu");
+        XLSX.writeFile(workbook, `KapsulRaporu_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
     };
+
+    const handleDownloadPdf = async () => {
+        setIsDownloadingPdf(true);
+        const reportA = document.getElementById('report-card-A');
+        const reportB = document.getElementById('report-card-B');
+
+        if (!reportA || !reportB) {
+            toast({ title: "Hata", description: "Rapor içeriği bulunamadı.", variant: "destructive" });
+            setIsDownloadingPdf(false);
+            return;
+        }
+
+        try {
+            const canvasA = await html2canvas(reportA, { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
+            const canvasB = await html2canvas(reportB, { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
+            
+            const pdf = new jsPDF({
+                orientation: 'landscape',
+                unit: 'pt',
+                format: 'a3',
+            });
+
+            const pdfWidth = pdf.internal.pageSize.getWidth();
+            const margin = 20;
+            const usableWidth = pdfWidth - (2 * margin);
+            const reportWidth = usableWidth / 2 - (margin / 2);
+
+            const addImageToPdf = (canvas: HTMLCanvasElement, x: number) => {
+                const imgData = canvas.toDataURL('image/png');
+                const imgWidth = canvas.width;
+                const imgHeight = canvas.height;
+                const ratio = imgWidth / imgHeight;
+                const height = reportWidth / ratio;
+                pdf.addImage(imgData, 'PNG', x, margin, reportWidth, height);
+            };
+
+            addImageToPdf(canvasA, margin);
+            addImageToPdf(canvasB, margin + reportWidth + (margin / 2));
+            
+            pdf.save('KapsulRaporlari.pdf');
+
+        } catch (error) {
+            console.error("PDF oluşturma hatası:", error);
+            toast({ title: "PDF Oluşturma Hatası", description: "PDF oluşturulurken bir sorun oluştu.", variant: "destructive" });
+        } finally {
+            setIsDownloadingPdf(false);
+        }
+    };
+
 
     const allDataLoaded = dataLoaded.machines && dataLoaded.departments && dataLoaded.hats;
     if (!allDataLoaded) return <div className="flex h-full w-full items-center justify-center"><Loader2 className="h-8 w-8 animate-spin" /></div>;
@@ -503,12 +601,13 @@ export default function KapsulRaporu2Page() {
                             <Button variant="outline" size="sm" onClick={() => setQuickDateRange('this_month')}>Aylık</Button>
                         </div>
                          <Button onClick={handleExportExcel} variant="outline" disabled={isLoading}><Download className="mr-2 h-4 w-4" /> Excel'e Aktar</Button>
+                         <Button onClick={handleDownloadPdf} variant="outline" disabled={isDownloadingPdf}><Download className="mr-2 h-4 w-4" /> PDF İndir</Button>
                     </div>
                 </CardContent>
             </Card>
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
-                <ReportPanel reportId="A" kapsulMachines={kapsulMachines} isLoading={isLoading} allProductionEntries={allProductionEntries} groupBy={groupBy} reportColumns={reportColumnsA} setReportColumns={setReportColumnsA} baseColumns={baseColumns}/>
-                <ReportPanel reportId="B" kapsulMachines={kapsulMachines} isLoading={isLoading} allProductionEntries={allProductionEntries} groupBy={groupBy} reportColumns={reportColumnsB} setReportColumns={setReportColumnsB} baseColumns={baseColumns}/>
+                <ReportPanel reportId="A" reportTitle="Hat 1" kapsulMachines={kapsulMachines} isLoading={isLoading} allProductionEntries={allProductionEntries} groupBy={groupBy} reportColumns={reportColumnsA} setReportColumns={setReportColumnsA} baseColumns={baseColumns} reportData={reportDataA} setReportData={setReportDataA} />
+                <ReportPanel reportId="B" reportTitle="Hat 2" kapsulMachines={kapsulMachines} isLoading={isLoading} allProductionEntries={allProductionEntries} groupBy={groupBy} reportColumns={reportColumnsB} setReportColumns={setReportColumnsB} baseColumns={baseColumns} reportData={reportDataB} setReportData={setReportDataB} />
             </div>
         </div>
     );
