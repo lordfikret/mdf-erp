@@ -133,7 +133,7 @@ const ApprovalBox = ({ title, approverName, timestamp, notes, status }: { title:
 
 
     return (
-        <div className={`p-2 border rounded-md text-xs space-y-1 ${'${bgColor}'}`}>
+        <div className={`p-2 border rounded-md text-xs space-y-1 ${bgColor}`}>
             <div className="flex justify-between items-center font-bold text-sm">
                 <div className="flex items-center gap-2">
                     {icon}
@@ -302,7 +302,7 @@ const PrintDialog = ({
                   }
               })
               .join('\n');
-            printWindow.document.write(`<style>${'${styles}'}</style>`);
+            printWindow.document.write(`<style>${styles}</style>`);
             printWindow.document.write('</head><body>');
             printWindow.document.write(content);
             printWindow.document.write('</body></html>');
@@ -367,7 +367,7 @@ const PrintableTable = ({ shipments }: { shipments: CupShipment[] }) => {
                             <TableCell>{shipment.operatorName}</TableCell>
                             <TableCell>{new Date(shipment.submissionTimestamp).toLocaleString('tr-TR')}</TableCell>
                             <TableCell>{shipment.status}</TableCell>
-                            <TableCell className="max-w-[200px] whitespace-pre-wrap break-words">{`${'${shipment.operatorNotes || \'\'}'} ${'${shipment.qcNotes || \'\'}'} ${'${shipment.kfNotes || \'\'}'} ${'${shipment.kkConditionalApprovalNotes || \'\'}'} ${'${shipment.kfConditionalApprovalNotes || \'\'}'}`.trim() || '—'}</TableCell>
+                            <TableCell className="max-w-[200px] whitespace-pre-wrap break-words">{`${shipment.operatorNotes || ''} ${shipment.qcNotes || ''} ${shipment.kfNotes || ''} ${shipment.kkConditionalApprovalNotes || ''} ${shipment.kfConditionalApprovalNotes || ''}`.trim() || '—'}</TableCell>
                             <TableCell>{shipment.qcTechnicianName || '—'}</TableCell>
                             <TableCell>{shipment.qcTimestamp ? new Date(shipment.qcTimestamp).toLocaleString('tr-TR') : '—'}</TableCell>
                         </TableRow>
@@ -403,7 +403,7 @@ const TablePrintDialog = ({
                   }
               })
               .join('\n');
-            printWindow.document.write(`<style>${'${styles}'}</style>`);
+            printWindow.document.write(`<style>${styles}</style>`);
             printWindow.document.write('</head><body>');
             printWindow.document.write(content);
             printWindow.document.write('</body></html>');
@@ -652,7 +652,7 @@ export default function SevkiyatPage() {
             'Operatör': s.operatorName,
             'Kayıt Tarihi': new Date(s.submissionTimestamp).toLocaleString('tr-TR'),
             'Durum': s.status,
-            'Notlar': `${'${s.operatorNotes || \'\'}'} ${'${s.qcNotes || \'\'}'} ${'${s.kfNotes || \'\'}'} ${'${s.kkConditionalApprovalNotes || \'\'}'} ${'${s.kfConditionalApprovalNotes || \'\'}'}`.trim(),
+            'Notlar': `${s.operatorNotes || ''} ${s.qcNotes || ''} ${s.kfNotes || ''} ${s.kkConditionalApprovalNotes || ''} ${s.kfConditionalApprovalNotes || ''}`.trim(),
             'Kalite Kontrolcü': s.qcTechnicianName || '—',
             'KK Onay Tarihi': s.qcTimestamp ? new Date(s.qcTimestamp).toLocaleString('tr-TR') : '—',
             'Kapsül Fab. Onaycısı': s.capsuleFactoryApproverName || '—',
@@ -672,7 +672,7 @@ export default function SevkiyatPage() {
         }));
         worksheet["!cols"] = colWidths;
     
-        XLSX.writeFile(workbook, `CupOrsSevkiyat_${'${format(new Date(), \'yyyy-MM-dd\')}'}.xlsx`);
+        XLSX.writeFile(workbook, `CupOrsSevkiyat_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
     };
 
     const getDialogTitle = () => {
@@ -988,7 +988,7 @@ export default function SevkiyatPage() {
                                         </TableCell>
                                         <TableCell>
                                             <div className="font-medium">{shipment.stripLotNumber || '—'}</div>
-                                            <div className="text-xs text-muted-foreground">{shipment.stripThickness ? `${'${String(shipment.stripThickness).replace(\'.\', \',\')}'}mm` : '—'}</div>
+                                            <div className="text-xs text-muted-foreground">{shipment.stripThickness ? `${String(shipment.stripThickness).replace('.', ',')}mm` : '—'}</div>
                                         </TableCell>
                                         <TableCell className="font-medium">{shipment.quantity.toLocaleString('tr-TR')} kg</TableCell>
                                         <TableCell>
@@ -1364,3 +1364,6 @@ function EditShipmentDialog({
 
 
 
+
+
+    
