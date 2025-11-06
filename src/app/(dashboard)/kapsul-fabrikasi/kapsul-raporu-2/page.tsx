@@ -34,9 +34,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Loader2, Settings2, Calendar as CalendarIcon, Save, Printer, Download, Search } from "lucide-react"
+import { Loader2, Settings2, Calendar as CalendarIcon, Save, Printer, Download, Search, Box } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
-import { format, startOfWeek, startOfMonth, endOfMonth } from "date-fns"
+import { format, startOfWeek, startOfMonth, endOfMonth, endOfDay, startOfDay } from "date-fns"
 import { tr } from "date-fns/locale"
 import { type DateRange } from "react-day-picker"
 import { cn, parseTurkishDate } from "@/lib/utils"
@@ -417,6 +417,8 @@ export default function KapsulRaporu2Page() {
     const [reportDataB, setReportDataB] = React.useState<any[]>([]);
 
     const [isDownloadingPdf, setIsDownloadingPdf] = React.useState(false);
+    const [wasReportGenerated, setWasReportGenerated] = React.useState(false);
+
     
     React.useEffect(() => {
         localStorage.setItem('kapsulRaporu2_dateRange', JSON.stringify(dateRange));
@@ -440,12 +442,32 @@ export default function KapsulRaporu2Page() {
         return columns;
     }, [groupBy]);
 
+    const packageTotals = React.useMemo(() => {
+        if (!allProductionEntries) return { SP: 0, SR: 0, LR: 0 };
+        
+        const totals = { SP: 0, SR: 0, LR: 0 };
+        const paketlemeMachines = ["Paketleme (1.Hat)", "Paketleme (2.hat)"];
+
+        allProductionEntries.forEach(entry => {
+            if (paketlemeMachines.includes(entry.machine)) {
+                const kalibre = entry.metrics['Kalibre'] as 'SP' | 'SR' | 'LR';
+                const adet = Number(entry.metrics['Paketlenen Adet']) || 0;
+                if (kalibre && totals.hasOwnProperty(kalibre)) {
+                    totals[kalibre] += adet;
+                }
+            }
+        });
+        return totals;
+    }, [allProductionEntries]);
+
+
     const handleGenerateReport = async () => {
         if (!dateRange || !dateRange.from) {
             toast({ title: "Hata", description: "Lütfen bir tarih aralığı seçin.", variant: "destructive" });
             return;
         }
         setIsLoading(true);
+        setWasReportGenerated(true);
         await fetchAndSetProductionEntries({
             date: dateRange,
             selectedCategory: 'Kapsül Montaj',
@@ -536,21 +558,6 @@ export default function KapsulRaporu2Page() {
         }
 
         try {
-            // --- Calculate totals ---
-            const totals = { SP: 0, SR: 0, LR: 0 };
-            const paketlemeMachines = ["Paketleme (1.Hat)", "Paketleme (2.hat)"]; // Corrected name
-            allProductionEntries.forEach(entry => {
-                // Assuming "Paketleme (2.hat)" is the correct machine name
-                if (paketlemeMachines.includes(entry.machine)) {
-                    const kalibre = entry.metrics['Kalibre'] as 'SP' | 'SR' | 'LR';
-                    const adet = Number(entry.metrics['Paketlenen Adet']) || 0;
-                    if (kalibre && totals.hasOwnProperty(kalibre)) {
-                        totals[kalibre] += adet;
-                    }
-                }
-            });
-
-
             // --- Create print container ---
             const printContainer = document.createElement('div');
             printContainer.id = "print-container-for-pdf";
@@ -558,18 +565,18 @@ export default function KapsulRaporu2Page() {
             printContainer.style.left = '-9999px';
             printContainer.style.top = '0';
             printContainer.style.display = 'flex';
-            printContainer.style.flexDirection = 'column'; // Changed to column for summary
+            printContainer.style.flexDirection = 'column'; 
             printContainer.style.gap = '16px';
             printContainer.style.background = 'white';
             printContainer.style.padding = '1rem';
-            printContainer.style.width = '2400px'; // Wide container
+            printContainer.style.width = '2400px'; 
 
             const style = document.createElement('style');
             style.innerHTML = `
                 #print-container-for-pdf { font-family: sans-serif; }
                 #print-container-for-pdf table { border-collapse: collapse !important; table-layout: auto !important; width: 100% !important; }
                 #print-container-for-pdf th, #print-container-for-pdf td { 
-                    padding: 2px 4px !important; 
+                    padding: 1px 2px !important; 
                     font-size: 8px !important; 
                     white-space: nowrap !important;
                     border: 1px solid #ccc !important;
@@ -609,9 +616,9 @@ export default function KapsulRaporu2Page() {
             totalsDiv.className = 'summary-totals';
             totalsDiv.innerHTML = `
                 <h3 style="font-weight: bold; font-size: 14px; margin-bottom: 10px;">Toplam Paketlenen Adetler</h3>
-                <div><strong>SP:</strong> ${totals.SP.toLocaleString('tr-TR')}</div>
-                <div><strong>SR:</strong> ${totals.SR.toLocaleString('tr-TR')}</div>
-                <div><strong>LR:</strong> ${totals.LR.toLocaleString('tr-TR')}</div>
+                <div><strong>SP:</strong> ${packageTotals.SP.toLocaleString('tr-TR')}</div>
+                <div><strong>SR:</strong> ${packageTotals.SR.toLocaleString('tr-TR')}</div>
+                <div><strong>LR:</strong> ${packageTotals.LR.toLocaleString('tr-TR')}</div>
             `;
             summarySection.appendChild(totalsDiv);
 
@@ -634,7 +641,6 @@ export default function KapsulRaporu2Page() {
             summarySection.appendChild(legendDiv);
 
             printContainer.appendChild(summarySection);
-
 
             document.body.appendChild(printContainer);
 
@@ -729,6 +735,48 @@ export default function KapsulRaporu2Page() {
                     </div>
                 </CardContent>
             </Card>
+
+            {wasReportGenerated && !isLoading && allProductionEntries.length > 0 && (
+                 <Card>
+                    <CardHeader>
+                        <CardTitle>Dönem Özeti</CardTitle>
+                    </CardHeader>
+                    <CardContent className="flex items-start justify-between">
+                        <div className="space-y-4">
+                            <h3 className="text-lg font-semibold">Toplam Paketlenen Adetler</h3>
+                            <div className="flex gap-8">
+                                {Object.entries(packageTotals).map(([kalibre, total]) => (
+                                    total > 0 && (
+                                        <div key={kalibre} className="flex flex-col items-center gap-2">
+                                            <div className="flex items-center gap-2">
+                                                <div className={cn("w-4 h-4 rounded-sm", {
+                                                    "bg-green-100 border border-green-600": kalibre === "SP",
+                                                    "bg-red-100 border border-red-600": kalibre === "SR",
+                                                    "bg-blue-100 border border-blue-600": kalibre === "LR",
+                                                })}></div>
+                                                <span className="font-bold text-lg">{kalibre}</span>
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                                 <Box className="h-6 w-6 text-muted-foreground"/>
+                                                <span className="text-2xl font-bold">{total.toLocaleString('tr-TR')}</span>
+                                            </div>
+                                        </div>
+                                    )
+                                ))}
+                            </div>
+                        </div>
+                        <div>
+                             <h3 className="text-lg font-semibold mb-2">Renk Açıklamaları</h3>
+                             <div className="space-y-2">
+                                <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-green-100 border border-green-600"></div><span className="text-sm">SP 9mm</span></div>
+                                <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-red-100 border border-red-600"></div><span className="text-sm">SR 5.56mm</span></div>
+                                <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-blue-100 border border-blue-600"></div><span className="text-sm">LR 7.62mm</span></div>
+                             </div>
+                        </div>
+                    </CardContent>
+                </Card>
+            )}
+
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
                 <ReportPanel reportId="A" reportTitle="Hat 1" kapsulMachines={kapsulMachines} isLoading={isLoading} allProductionEntries={allProductionEntries} groupBy={groupBy} reportColumns={reportColumnsA} setReportColumns={setReportColumnsA} baseColumns={baseColumns} reportData={reportDataA} setReportData={setReportDataA} />
                 <ReportPanel reportId="B" reportTitle="Hat 2" kapsulMachines={kapsulMachines} isLoading={isLoading} allProductionEntries={allProductionEntries} groupBy={groupBy} reportColumns={reportColumnsB} setReportColumns={setReportColumnsB} baseColumns={baseColumns} reportData={reportDataB} setReportData={setReportDataB} />
