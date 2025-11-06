@@ -784,3 +784,5 @@ export default function KapsulRaporu2Page() {
         </div>
     );
 }
+
+    
