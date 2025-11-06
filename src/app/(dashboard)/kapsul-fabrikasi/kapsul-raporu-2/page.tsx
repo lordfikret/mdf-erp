@@ -353,9 +353,7 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
                                         return typeof cellValue === 'number' && cellValue !== 0;
                                     });
 
-                                    if (!hasNumericData) {
-                                      return null;
-                                    }
+                                    if (!hasNumericData) return null;
 
                                     return(
                                     <TableRow key={index} className={cn({"bg-green-100/60 dark:bg-green-900/30": row.kalibre === "SP"},{"bg-red-100/60 dark:bg-red-900/30": row.kalibre === "SR"},{"bg-blue-100/60 dark:bg-blue-900/30": row.kalibre === "LR"})}>
@@ -538,45 +536,106 @@ export default function KapsulRaporu2Page() {
         }
 
         try {
+            // --- Calculate totals ---
+            const totals = { SP: 0, SR: 0, LR: 0 };
+            const paketlemeMachines = ["Paketleme (1.Hat)", "Paketleme (2.hat)"]; // Corrected name
+            allProductionEntries.forEach(entry => {
+                // Assuming "Paketleme (2.hat)" is the correct machine name
+                if (paketlemeMachines.includes(entry.machine)) {
+                    const kalibre = entry.metrics['Kalibre'] as 'SP' | 'SR' | 'LR';
+                    const adet = Number(entry.metrics['Paketlenen Adet']) || 0;
+                    if (kalibre && totals.hasOwnProperty(kalibre)) {
+                        totals[kalibre] += adet;
+                    }
+                }
+            });
+
+
+            // --- Create print container ---
             const printContainer = document.createElement('div');
             printContainer.id = "print-container-for-pdf";
             printContainer.style.position = 'absolute';
             printContainer.style.left = '-9999px';
             printContainer.style.top = '0';
             printContainer.style.display = 'flex';
+            printContainer.style.flexDirection = 'column'; // Changed to column for summary
             printContainer.style.gap = '16px';
             printContainer.style.background = 'white';
             printContainer.style.padding = '1rem';
-            printContainer.style.minWidth = '2400px'; // Force a wide container to prevent wrapping
+            printContainer.style.width = '2400px'; // Wide container
 
             const style = document.createElement('style');
             style.innerHTML = `
-                #print-container-for-pdf table { border-collapse: collapse; table-layout: auto !important; width: auto !important; }
+                #print-container-for-pdf { font-family: sans-serif; }
+                #print-container-for-pdf table { border-collapse: collapse !important; table-layout: auto !important; width: 100% !important; }
                 #print-container-for-pdf th, #print-container-for-pdf td { 
-                    padding: 1px 2px !important; 
+                    padding: 2px 4px !important; 
                     font-size: 8px !important; 
-                    white-space: nowrap;
-                    width: auto !important;
+                    white-space: nowrap !important;
+                    border: 1px solid #ccc !important;
                 }
-                #print-container-for-pdf th { font-weight: bold; background-color: #f2f2f2; }
-                #print-container-for-pdf h3 { font-size: 12px; font-weight: bold; }
-                #print-container-for-pdf .card-header { padding-bottom: 4px; }
+                #print-container-for-pdf th { font-weight: bold; background-color: #f2f2f2 !important; }
+                #print-container-for-pdf h3 { font-size: 14px; font-weight: bold; }
+                #print-container-for-pdf .card-header { display: none; }
+                #print-container-for-pdf .overflow-auto { overflow: visible !important; }
+                #print-container-for-pdf .summary-section { margin-top: 20px; border-top: 2px solid #333; padding-top: 10px; display: flex; justify-content: space-between; align-items: center; }
+                #print-container-for-pdf .summary-totals { font-size: 12px; }
+                #print-container-for-pdf .summary-totals div { margin-bottom: 5px; }
+                #print-container-for-pdf .summary-legend { font-size: 12px; }
+                #print-container-for-pdf .legend-item { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+                #print-container-for-pdf .color-box { width: 14px; height: 14px; border: 1px solid #000; }
             `;
             printContainer.appendChild(style);
 
+            const tablesContainer = document.createElement('div');
+            tablesContainer.style.display = 'flex';
+            tablesContainer.style.gap = '16px';
+            
             const cloneA = reportAreaA.cloneNode(true) as HTMLElement;
             const cloneB = reportAreaB.cloneNode(true) as HTMLElement;
 
             Array.from(cloneA.querySelectorAll('.overflow-auto')).forEach(el => el.classList.remove('overflow-auto'));
             Array.from(cloneB.querySelectorAll('.overflow-auto')).forEach(el => el.classList.remove('overflow-auto'));
-            cloneA.querySelector('[aria-label="Raporu Yapılandır"]')?.parentElement?.remove();
-            cloneB.querySelector('[aria-label="Raporu Yapılandır"]')?.parentElement?.remove();
-            cloneA.querySelector('.p-4.border.rounded-lg')?.remove();
-            cloneB.querySelector('.p-4.border.rounded-lg')?.remove();
+            
+            tablesContainer.appendChild(cloneA);
+            tablesContainer.appendChild(cloneB);
+            printContainer.appendChild(tablesContainer);
+            
+            // --- Create and append summary section ---
+            const summarySection = document.createElement('div');
+            summarySection.className = 'summary-section';
+
+            const totalsDiv = document.createElement('div');
+            totalsDiv.className = 'summary-totals';
+            totalsDiv.innerHTML = `
+                <h3 style="font-weight: bold; font-size: 14px; margin-bottom: 10px;">Toplam Paketlenen Adetler</h3>
+                <div><strong>SP:</strong> ${totals.SP.toLocaleString('tr-TR')}</div>
+                <div><strong>SR:</strong> ${totals.SR.toLocaleString('tr-TR')}</div>
+                <div><strong>LR:</strong> ${totals.LR.toLocaleString('tr-TR')}</div>
+            `;
+            summarySection.appendChild(totalsDiv);
+
+            const legendDiv = document.createElement('div');
+            legendDiv.className = 'summary-legend';
+            legendDiv.innerHTML = `
+                 <div class="legend-item">
+                    <div class="color-box" style="background-color: #a7f3d0;"></div>
+                    <span>SP 9mm</span>
+                </div>
+                <div class="legend-item">
+                    <div class="color-box" style="background-color: #fecaca;"></div>
+                    <span>SR 5.56mm</span>
+                </div>
+                <div class="legend-item">
+                    <div class="color-box" style="background-color: #bfdbfe;"></div>
+                    <span>LR 7.62mm</span>
+                </div>
+            `;
+            summarySection.appendChild(legendDiv);
+
+            printContainer.appendChild(summarySection);
 
 
-            printContainer.appendChild(cloneA);
-            printContainer.appendChild(cloneB);
             document.body.appendChild(printContainer);
 
             const canvas = await html2canvas(printContainer, {
