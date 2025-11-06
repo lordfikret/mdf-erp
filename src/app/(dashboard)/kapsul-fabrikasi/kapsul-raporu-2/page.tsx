@@ -359,7 +359,7 @@ const ReportPanel: React.FC<ReportPanelProps> = ({
 
                                     return(
                                     <TableRow key={index} className={cn({"bg-green-100/60 dark:bg-green-900/30": row.kalibre === "SP"},{"bg-red-100/60 dark:bg-red-900/30": row.kalibre === "SR"},{"bg-blue-100/60 dark:bg-blue-900/30": row.kalibre === "LR"})}>
-                                        {baseColumns.map(col => (<TableCell key={col.id} className="font-semibold p-1 text-[10px]">{row[col.id]}</TableCell>))}
+                                        {baseColumns.map(col => (<TableCell key={col.id} className={cn("font-semibold p-1 text-[10px]", !row[col.id] && 'invisible')}>{row[col.id]}</TableCell>))}
                                         {reportColumns.map(col => {
                                             const cellValue = row[col.id];
                                             const displayValue = (typeof cellValue === 'number' && cellValue !== 0) ? cellValue.toLocaleString('tr-TR') : null;
@@ -547,23 +547,22 @@ export default function KapsulRaporu2Page() {
             printContainer.style.gap = '16px';
             printContainer.style.background = 'white';
             printContainer.style.padding = '1rem';
-             printContainer.style.minWidth = '2400px';
+            printContainer.style.minWidth = '2400px'; // Force a wide container to prevent wrapping
 
             const style = document.createElement('style');
             style.innerHTML = `
-                #print-container-for-pdf table { border-collapse: collapse; }
+                #print-container-for-pdf table { border-collapse: collapse; table-layout: auto !important; width: auto !important; }
                 #print-container-for-pdf th, #print-container-for-pdf td { 
-                    border: 1px solid #ddd; 
-                    padding: 2px 4px; 
-                    font-size: 9px; 
+                    padding: 1px 2px !important; 
+                    font-size: 8px !important; 
                     white-space: nowrap;
+                    width: auto !important;
                 }
                 #print-container-for-pdf th { font-weight: bold; background-color: #f2f2f2; }
-                #print-container-for-pdf h3 { font-size: 14px; font-weight: bold; }
-                #print-container-for-pdf .card-header { padding-bottom: 8px; }
+                #print-container-for-pdf h3 { font-size: 12px; font-weight: bold; }
+                #print-container-for-pdf .card-header { padding-bottom: 4px; }
             `;
             printContainer.appendChild(style);
-
 
             const cloneA = reportAreaA.cloneNode(true) as HTMLElement;
             const cloneB = reportAreaB.cloneNode(true) as HTMLElement;
@@ -678,3 +677,5 @@ export default function KapsulRaporu2Page() {
         </div>
     );
 }
+
+    
