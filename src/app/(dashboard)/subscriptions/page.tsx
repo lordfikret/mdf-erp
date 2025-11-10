@@ -35,25 +35,27 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { MoreHorizontal, PlusCircle, Trash2 } from "lucide-react";
+import { MoreHorizontal, PlusCircle, Trash2, Mail } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Textarea } from "@/components/ui/textarea";
 
 // Mock data for now, this would come from a store/backend
 type Subscription = {
   id: string;
   name: string;
   reportType: string;
+  reportTimeRange: 'Günlük' | 'Haftalık' | 'Aylık';
   recipients: string[];
   frequency: string;
   status: 'active' | 'paused';
 };
 
 const mockSubscriptions: Subscription[] = [
-  { id: '1', name: 'Günlük Kapsül Üretim Özeti', reportType: 'Kapsül Raporu', recipients: ['yonetim@example.com', 'uretim@example.com'], frequency: 'Her Gün (08:00)', status: 'active' },
-  { id: '2', name: 'Haftalık Arıza Raporu', reportType: 'Arıza Raporu', recipients: ['bakim@example.com'], frequency: 'Her Pazartesi (09:00)', status: 'active' },
-  { id: '3', name: 'Aylık Sevkiyat Raporu', reportType: 'Sevkiyat Raporu', recipients: ['lojistik@example.com'], frequency: 'Her Ayın 1\'i', status: 'paused' },
+  { id: '1', name: 'Günlük Kapsül Üretim Özeti', reportType: 'Kapsül Raporu', reportTimeRange: 'Günlük', recipients: ['yonetim@example.com', 'uretim@example.com'], frequency: 'Her Gün (08:00)', status: 'active' },
+  { id: '2', name: 'Haftalık Arıza Raporu', reportType: 'Arıza Raporu', reportTimeRange: 'Haftalık', recipients: ['bakim@example.com'], frequency: 'Her Hafta Başı (Pzt. 08:00)', status: 'active' },
+  { id: '3', name: 'Aylık Sevkiyat Raporu', reportType: 'Sevkiyat Raporu', reportTimeRange: 'Aylık', recipients: ['lojistik@example.com'], frequency: 'Her Ayın İlk Günü (08:00)', status: 'paused' },
 ];
 
 export default function SubscriptionsPage() {
@@ -79,6 +81,14 @@ export default function SubscriptionsPage() {
      // In a real app, this would call a store action.
      setSubscriptions(subs => subs.filter(s => s.id !== id));
      toast({ title: "Başarılı", description: "Abonelik silindi." });
+  }
+
+  const handleTestMail = (subName: string) => {
+    toast({
+      title: "Test Maili Gönderiliyor...",
+      description: `"${subName}" raporu için test maili isteğiniz alındı.`,
+    });
+    // In a real app, trigger backend function here.
   }
 
   return (
@@ -109,7 +119,7 @@ export default function SubscriptionsPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Abonelik Adı</TableHead>
-                  <TableHead>Rapor Türü</TableHead>
+                  <TableHead>Rapor / Zaman Aralığı</TableHead>
                   <TableHead>Alıcılar</TableHead>
                   <TableHead>Sıklık</TableHead>
                   <TableHead>Durum</TableHead>
@@ -120,9 +130,12 @@ export default function SubscriptionsPage() {
                 {subscriptions.map((sub) => (
                   <TableRow key={sub.id}>
                     <TableCell className="font-medium">{sub.name}</TableCell>
-                    <TableCell>{sub.reportType}</TableCell>
                     <TableCell>
-                        <div className="flex flex-col">
+                      <div>{sub.reportType}</div>
+                      <div className="text-xs text-muted-foreground">{sub.reportTimeRange}</div>
+                    </TableCell>
+                    <TableCell>
+                        <div className="flex flex-col text-xs">
                             {sub.recipients.map(r => <span key={r}>{r}</span>)}
                         </div>
                     </TableCell>
@@ -143,6 +156,9 @@ export default function SubscriptionsPage() {
                           <DropdownMenuContent align="end">
                               <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
                               <DropdownMenuItem onSelect={() => { setEditingSubscription(sub); setDialogOpen(true); }}>Düzenle</DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => handleTestMail(sub.name)}>
+                                <Mail className="mr-2 h-4 w-4"/> Test Maili Gönder
+                              </DropdownMenuItem>
                               <DropdownMenuItem>{sub.status === 'active' ? 'Duraklat' : 'Aktif Et'}</DropdownMenuItem>
                                <DropdownMenuItem className="text-destructive focus:text-destructive-foreground" onSelect={() => handleDelete(sub.id)}>
                                     <Trash2 className="mr-2 h-4 w-4" /> Sil
@@ -186,6 +202,7 @@ function SubscriptionDialog({ isOpen, setOpen, onSave, subscription }: Subscript
     
     const [name, setName] = React.useState(subscription?.name || "");
     const [reportType, setReportType] = React.useState(subscription?.reportType || "");
+    const [reportTimeRange, setReportTimeRange] = React.useState<Subscription['reportTimeRange']>(subscription?.reportTimeRange || "Günlük");
     const [recipients, setRecipients] = React.useState(subscription?.recipients.join(', ') || "");
     const [frequency, setFrequency] = React.useState(subscription?.frequency || "");
 
@@ -194,6 +211,7 @@ function SubscriptionDialog({ isOpen, setOpen, onSave, subscription }: Subscript
             id: subscription?.id || '',
             name,
             reportType,
+            reportTimeRange,
             recipients: recipients.split(',').map(r => r.trim()).filter(Boolean),
             frequency,
             status: subscription?.status || 'active',
@@ -214,20 +232,33 @@ function SubscriptionDialog({ isOpen, setOpen, onSave, subscription }: Subscript
                         <Label htmlFor="sub-name">Abonelik Adı</Label>
                         <Input id="sub-name" value={name} onChange={e => setName(e.target.value)} placeholder="Örn: Günlük Yönetim Raporu" />
                     </div>
-                    <div className="space-y-2">
-                        <Label htmlFor="sub-report">Rapor Türü</Label>
-                        <Select value={reportType} onValueChange={setReportType}>
-                            <SelectTrigger id="sub-report"><SelectValue placeholder="Rapor Seçin" /></SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="Kapsül Raporu">Kapsül Raporu</SelectItem>
-                                <SelectItem value="Arıza Raporu">Arıza Raporu</SelectItem>
-                                <SelectItem value="Sevkiyat Raporu">Sevkiyat Raporu</SelectItem>
-                            </SelectContent>
-                        </Select>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                          <Label htmlFor="sub-report">Rapor Türü</Label>
+                          <Select value={reportType} onValueChange={setReportType}>
+                              <SelectTrigger id="sub-report"><SelectValue placeholder="Rapor Seçin" /></SelectTrigger>
+                              <SelectContent>
+                                  <SelectItem value="Kapsül Raporu">Kapsül Raporu</SelectItem>
+                                  <SelectItem value="Arıza Raporu">Arıza Raporu</SelectItem>
+                                  <SelectItem value="Sevkiyat Raporu">Sevkiyat Raporu</SelectItem>
+                              </SelectContent>
+                          </Select>
+                      </div>
+                      <div className="space-y-2">
+                          <Label htmlFor="sub-time-range">Rapor Zaman Aralığı</Label>
+                          <Select value={reportTimeRange} onValueChange={(v) => setReportTimeRange(v as any)}>
+                              <SelectTrigger id="sub-time-range"><SelectValue /></SelectTrigger>
+                              <SelectContent>
+                                  <SelectItem value="Günlük">Günlük (Her günün verisi)</SelectItem>
+                                  <SelectItem value="Haftalık">Haftalık (Son 7 gün)</SelectItem>
+                                  <SelectItem value="Aylık">Aylık (İçinde bulunulan ay)</SelectItem>
+                              </SelectContent>
+                          </Select>
+                      </div>
                     </div>
                      <div className="space-y-2">
-                        <Label htmlFor="sub-recipients">Alıcılar</Label>
-                        <Input id="sub-recipients" value={recipients} onChange={e => setRecipients(e.target.value)} placeholder="E-postaları virgülle ayırın" />
+                        <Label htmlFor="sub-recipients">Alıcılar (Virgülle ayırın)</Label>
+                        <Textarea id="sub-recipients" value={recipients} onChange={e => setRecipients(e.target.value)} placeholder="ornek@mail.com, diger@mail.com" />
                     </div>
                      <div className="space-y-2">
                         <Label htmlFor="sub-frequency">Gönderim Sıklığı</Label>
@@ -235,8 +266,9 @@ function SubscriptionDialog({ isOpen, setOpen, onSave, subscription }: Subscript
                             <SelectTrigger id="sub-frequency"><SelectValue placeholder="Sıklık Seçin" /></SelectTrigger>
                             <SelectContent>
                                 <SelectItem value="Her Gün (08:00)">Her Gün (08:00)</SelectItem>
-                                <SelectItem value="Her Pazartesi (09:00)">Her Pazartesi (09:00)</SelectItem>
-                                <SelectItem value="Her Ayın 1'i">Her Ayın 1'i</SelectItem>
+                                <SelectItem value="Her Gün (23:59)">Her Gün (23:59)</SelectItem>
+                                <SelectItem value="Her Hafta Başı (Pzt. 08:00)">Her Hafta Başı (Pzt. 08:00)</SelectItem>
+                                <SelectItem value="Her Ayın İlk Günü (08:00)">Her Ayın İlk Günü (08:00)</SelectItem>
                             </SelectContent>
                         </Select>
                     </div>
