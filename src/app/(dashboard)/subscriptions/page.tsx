@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from "react";
@@ -109,48 +110,47 @@ export default function SubscriptionsPage() {
 
   const prepareReportData = React.useCallback((reportType: string, timeRange: 'Günlük' | 'Haftalık' | 'Aylık') => {
       let data: any = {};
+      const today = new Date();
+      let startDate: Date;
+      let endDate: Date;
+
+      switch(timeRange) {
+          case 'Haftalık':
+              startDate = startOfWeek(today, { locale: tr });
+              endDate = endOfWeek(today, { locale: tr });
+              break;
+          case 'Aylık':
+              startDate = startOfMonth(today);
+              endDate = endOfMonth(today);
+              break;
+          case 'Günlük':
+          default:
+              startDate = startOfDay(today);
+              endDate = endOfDay(today);
+              break;
+      }
+      
+      const relevantEntries = productionEntries.filter(entry => {
+          const entryDate = parseTurkishDate(entry.timestamp);
+          return entryDate >= startDate && entryDate <= endDate;
+      });
+
 
       if (reportType === 'Kapsül Raporu') {
-            const today = new Date();
-            let startDate: Date;
-            let endDate: Date;
-
-            switch(timeRange) {
-                case 'Haftalık':
-                    startDate = startOfWeek(today, { locale: tr });
-                    endDate = endOfWeek(today, { locale: tr });
-                    break;
-                case 'Aylık':
-                    startDate = startOfMonth(today);
-                    endDate = endOfMonth(today);
-                    break;
-                case 'Günlük':
-                default:
-                    startDate = startOfDay(today);
-                    endDate = endOfDay(today);
-                    break;
-            }
-
-            const entries = productionEntries.filter(entry => {
+            const entries = relevantEntries.filter(entry => {
                 const hat = hats.find(h => h.name === entry.hat);
                 const category = hat?.category;
-                const isKapsul = category === 'Kapsül Montaj' || (entry.hat && entry.hat.includes("Kapsül"));
-                if (!isKapsul) return false;
-
-                const entryDate = parseTurkishDate(entry.timestamp);
-                return entryDate >= startDate && entryDate <= endDate;
+                return category === 'Kapsül Montaj' || (entry.hat && entry.hat.includes("Kapsül"));
             });
             
             const kapsulDepartments = departments.filter(d => hats.some(h => (h.category === 'Kapsül Montaj' || h.name.includes("Kapsül")) && h.name === d.hat)).sort((a,b) => a.sortOrder - b.sortOrder);
             const machinesByDepartment = _.groupBy(machines.sort((a,b) => (a.sortOrder || 0) - (b.sortOrder || 0)), 'department');
             
-            // Get unique dates from the filtered entries
             const uniqueDates = _.uniq(entries.map(entry => parseTurkishDate(entry.timestamp).toLocaleDateString('tr-TR'))).sort((a, b) => parseTurkishDate(a).getTime() - parseTurkishDate(b).getTime());
 
             const allVardiyas = ['X', 'Y', 'Z'];
             const allKalibres = ['SP', 'SR', 'LR'];
             
-            // Pre-group data for faster lookups
             const groupedByDateVardiyaKalibre = _.groupBy(entries, (entry) => {
                 const vardiya = entry.metrics['Vardiya'] || 'Bilinmiyor';
                 const kalibre = entry.metrics['Kalibre'] || 'Bilinmiyor';
@@ -158,7 +158,6 @@ export default function SubscriptionsPage() {
                 return `${datePart}#${vardiya}#${kalibre}`;
             });
 
-            // Build the full report data structure
             const processedData = uniqueDates.flatMap(date =>
                 allVardiyas.flatMap(vardiya =>
                     allKalibres.map(kalibre => {
@@ -187,7 +186,6 @@ export default function SubscriptionsPage() {
                     })
                 )
             ).filter(row => {
-                // Keep the row if it has any production data
                 return Object.values(row.hat1).some(d => d.uretim > 0 || d.hurda > 0) ||
                        Object.values(row.hat2).some(d => d.uretim > 0 || d.hurda > 0);
             });
@@ -225,8 +223,6 @@ export default function SubscriptionsPage() {
 
             data = { reportData: processedData, reportTotals: totals, packageTotals, departments: kapsulDepartments, machinesByDepartment };
       }
-      // Add other report types here
-      // else if (sub.reportType === 'Arıza Raporu') { ... }
 
       return data;
   }, [productionEntries, departments, hats, machines]);
@@ -526,3 +522,5 @@ function SubscriptionDialog({ isOpen, setOpen, onSave, subscription }: Subscript
         </Dialog>
     )
 }
+
+    
