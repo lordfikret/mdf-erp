@@ -13,7 +13,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Loader2, Search, Calendar as CalendarIcon, Download, Printer, Box } from "lucide-react"
+import { Loader2, Search, Calendar as CalendarIcon, Download, Printer, Box, Mail, Eye } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { format, startOfWeek, subDays, startOfMonth, endOfMonth, startOfDay, endOfDay } from "date-fns"
 import { tr } from "date-fns/locale"
@@ -27,6 +27,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
+import { getReportHtmlForKapsul, sendTestEmail } from "./actions";
+import { Textarea } from "@/components/ui/textarea"
 
 
 // Data structures for the report
@@ -247,6 +249,14 @@ export default function KapsulRaporuPage() {
   const [wasReportGenerated, setWasReportGenerated] = React.useState(false);
   const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
   const [isDownloadingPdf, setIsDownloadingPdf] = React.useState(false);
+  
+  // Email states
+  const [isMailDialogOpen, setMailDialogOpen] = React.useState(false);
+  const [isMailPreviewOpen, setMailPreviewOpen] = React.useState(false);
+  const [mailRecipients, setMailRecipients] = React.useState("");
+  const [mailSubject, setMailSubject] = React.useState("");
+  const [mailPreviewHtml, setMailPreviewHtml] = React.useState("");
+  const [isSendingMail, setIsSendingMail] = React.useState(false);
 
 
   React.useEffect(() => {
@@ -479,8 +489,8 @@ export default function KapsulRaporuPage() {
         kapsulDepartments.forEach(dept => {
             (machinesByDepartment[dept.name] || []).filter(m => !m.name.toLowerCase().includes('manuel kontrol')).forEach(m => {
                  const hatData = m.name.includes('1.Hat') ? reportTotals.hat1 : reportTotals.hat2;
-                 const uretim = hatData[m.name]?.uretim || 0;
-                 const hurda = hatData[m.name]?.hurda || 0;
+                 const uretim = hatData[machine.name]?.uretim || 0;
+                 const hurda = hatData[machine.name]?.hurda || 0;
                  const isSimple = m.name.includes('Ecza Sürme') || m.name.includes('Kağıt Kesme') || m.name.includes('Paketleme');
 
                  if(isSimple) {
@@ -553,6 +563,52 @@ export default function KapsulRaporuPage() {
             setIsDownloadingPdf(false);
         }
     };
+    
+    const handlePreviewMail = async () => {
+      if (reportData.length === 0) {
+        toast({ title: "Veri Yok", description: "Önizleme için rapor verisi bulunamadı.", variant: "destructive"});
+        return;
+      }
+      try {
+        const { html } = await getReportHtmlForKapsul({ reportData, reportTotals, packageTotals });
+        setMailPreviewHtml(html);
+        setMailPreviewOpen(true);
+      } catch (error) {
+        console.error("Failed to generate mail preview:", error);
+        toast({ title: "Önizleme Hatası", description: "E-posta önizlemesi oluşturulamadı.", variant: "destructive" });
+      }
+    };
+
+    const handleSendMail = async () => {
+      if (!mailRecipients) {
+        toast({ title: "Alıcı Gerekli", description: "Lütfen en az bir alıcı e-posta adresi girin.", variant: "destructive" });
+        return;
+      }
+      setIsSendingMail(true);
+      try {
+        const { html, text } = await getReportHtmlForKapsul({ reportData, reportTotals, packageTotals });
+        
+        const subject = mailSubject || `Kapsül Raporu - ${format(new Date(), 'dd.MM.yyyy')}`;
+        
+        await sendTestEmail({
+          to: mailRecipients.split(',').map(e => e.trim()),
+          subject: subject,
+          html,
+          text,
+        });
+
+        toast({ title: "E-posta Gönderildi", description: "Rapor başarıyla alıcılara gönderildi." });
+        setMailDialogOpen(false);
+        setMailRecipients("");
+        setMailSubject("");
+
+      } catch (error) {
+        console.error("Failed to send mail:", error);
+        toast({ title: "Gönderim Hatası", description: "E-posta gönderilirken bir hata oluştu.", variant: "destructive" });
+      } finally {
+        setIsSendingMail(false);
+      }
+    };
 
 
   const allDataLoaded = dataLoaded.machines && dataLoaded.departments && dataLoaded.hats;
@@ -597,6 +653,12 @@ export default function KapsulRaporuPage() {
                      <Button variant="outline" onClick={() => setQuickDateRange('today')}>Günlük</Button>
                      <Button variant="outline" onClick={() => setQuickDateRange('this_week')}>Haftalık</Button>
                      <Button variant="outline" onClick={() => setQuickDateRange('this_month')}>Aylık</Button>
+                     <Button variant="outline" onClick={handlePreviewMail} disabled={!wasReportGenerated || reportData.length === 0}>
+                        <Eye className="mr-2 h-4 w-4" /> Önizleme
+                    </Button>
+                    <Button variant="outline" onClick={() => setMailDialogOpen(true)} disabled={!wasReportGenerated || reportData.length === 0}>
+                        <Mail className="mr-2 h-4 w-4" /> Mail Gönder
+                    </Button>
                      <Button onClick={() => setIsPrintDialogOpen(true)} variant="outline" disabled={!wasReportGenerated || reportData.length === 0}>
                         <Printer className="mr-2 h-4 w-4" /> Yazdır
                     </Button>
@@ -797,9 +859,48 @@ export default function KapsulRaporuPage() {
         <PrintDialog open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen}>
             <PrintableTable id="print-dialog-table" data={reportData} totals={reportTotals} departments={kapsulDepartments} machinesByDepartment={machinesByDepartment} />
         </PrintDialog>
+        
+        <Dialog open={isMailPreviewOpen} onOpenChange={setMailPreviewOpen}>
+            <DialogContent className="max-w-4xl h-[80vh]">
+                <DialogHeader>
+                    <DialogTitle>E-posta Önizlemesi</DialogTitle>
+                </DialogHeader>
+                <div className="h-full w-full border rounded-md overflow-hidden">
+                    <iframe srcDoc={mailPreviewHtml} className="w-full h-full" title="E-posta Önizlemesi" />
+                </div>
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => setMailPreviewOpen(false)}>Kapat</Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+
+        <Dialog open={isMailDialogOpen} onOpenChange={setMailDialogOpen}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>Raporu E-posta ile Gönder</DialogTitle>
+                    <DialogDescription>
+                        Oluşturulan raporu belirtilen alıcılara gönderin. Birden fazla alıcıyı virgülle ayırın.
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-4 py-4">
+                    <div className="space-y-2">
+                        <Label htmlFor="mail-recipients">Alıcılar</Label>
+                        <Textarea id="mail-recipients" value={mailRecipients} onChange={(e) => setMailRecipients(e.target.value)} placeholder="ornek@mail.com, diger@mail.com" />
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="mail-subject">Konu (İsteğe Bağlı)</Label>
+                        <Input id="mail-subject" value={mailSubject} onChange={(e) => setMailSubject(e.target.value)} placeholder={`Kapsül Raporu - ${format(new Date(), 'dd.MM.yyyy')}`} />
+                    </div>
+                </div>
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => setMailDialogOpen(false)}>İptal</Button>
+                    <Button onClick={handleSendMail} disabled={isSendingMail}>
+                        {isSendingMail && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        Gönder
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
     </>
   );
 }
-
-
-    
