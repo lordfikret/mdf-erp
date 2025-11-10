@@ -1,4 +1,3 @@
-
 "use client";
 
 import * as React from "react";
@@ -133,14 +132,25 @@ export default function SubscriptionsPage() {
             }
 
             const entries = productionEntries.filter(entry => {
-                // Ensure category and hat are checked safely
-                const category = hats.find(h => h.name === entry.hat)?.category;
-                return (category === 'Kapsül Montaj' || (entry.hat && entry.hat.includes("Kapsül")))
+                const hat = hats.find(h => h.name === entry.hat);
+                const category = hat?.category;
+                const isKapsul = category === 'Kapsül Montaj' || (entry.hat && entry.hat.includes("Kapsül"));
+                if (!isKapsul) return false;
+
+                const entryDate = parseTurkishDate(entry.timestamp);
+                return entryDate >= startDate && entryDate <= endDate;
             });
             
             const kapsulDepartments = departments.filter(d => hats.some(h => (h.category === 'Kapsül Montaj' || h.name.includes("Kapsül")) && h.name === d.hat)).sort((a,b) => a.sortOrder - b.sortOrder);
             const machinesByDepartment = _.groupBy(machines.sort((a,b) => (a.sortOrder || 0) - (b.sortOrder || 0)), 'department');
             
+            // Get unique dates from the filtered entries
+            const uniqueDates = _.uniq(entries.map(entry => parseTurkishDate(entry.timestamp).toLocaleDateString('tr-TR'))).sort((a, b) => parseTurkishDate(a).getTime() - parseTurkishDate(b).getTime());
+
+            const allVardiyas = ['X', 'Y', 'Z'];
+            const allKalibres = ['SP', 'SR', 'LR'];
+            
+            // Pre-group data for faster lookups
             const groupedByDateVardiyaKalibre = _.groupBy(entries, (entry) => {
                 const vardiya = entry.metrics['Vardiya'] || 'Bilinmiyor';
                 const kalibre = entry.metrics['Kalibre'] || 'Bilinmiyor';
@@ -148,27 +158,39 @@ export default function SubscriptionsPage() {
                 return `${datePart}#${vardiya}#${kalibre}`;
             });
 
-            const processedData = Object.entries(groupedByDateVardiyaKalibre).map(([key, groupEntries]) => {
-                const [date, vardiya, kalibre] = key.split('#');
-                const hat1Data: Record<string, { uretim: number; hurda: number }> = {};
-                const hat2Data: Record<string, { uretim: number; hurda: number }> = {};
+            // Build the full report data structure
+            const processedData = uniqueDates.flatMap(date =>
+                allVardiyas.flatMap(vardiya =>
+                    allKalibres.map(kalibre => {
+                        const key = `${date}#${vardiya}#${kalibre}`;
+                        const groupEntries = groupedByDateVardiyaKalibre[key] || [];
 
-                groupEntries.forEach(entry => {
-                    const machine = machines.find(m => m.name === entry.machine);
-                    if (!machine) return;
+                        const hat1Data: Record<string, { uretim: number; hurda: number }> = {};
+                        const hat2Data: Record<string, { uretim: number; hurda: number }> = {};
+                        
+                        groupEntries.forEach(entry => {
+                            const machine = machines.find(m => m.name === entry.machine);
+                            if (!machine) return;
 
-                    const uretim = Number(entry.metrics['Üretim Adedi']) || Number(entry.metrics['Paketlenen Adet']) || 0;
-                    const hurda = Number(entry.metrics['Hurda']) || Number(entry.metrics['Fire']) || 0;
+                            const uretim = Number(entry.metrics['Üretim Adedi']) || Number(entry.metrics['Paketlenen Adet']) || 0;
+                            const hurda = Number(entry.metrics['Hurda']) || Number(entry.metrics['Fire']) || 0;
 
-                    const targetHatData = machine.name.includes('1.Hat') ? hat1Data : hat2Data;
-                    if (!targetHatData[machine.name]) {
-                        targetHatData[machine.name] = { uretim: 0, hurda: 0 };
-                    }
-                    targetHatData[machine.name].uretim += uretim;
-                    targetHatData[machine.name].hurda += hurda;
-                });
-                return { date, vardiya, kalibre, hat1: hat1Data, hat2: hat2Data };
-            }).sort((a, b) => parseTurkishDate(a.date).getTime() - parseTurkishDate(b.date).getTime());
+                            const targetHatData = machine.name.includes('1.Hat') ? hat1Data : hat2Data;
+                            if (!targetHatData[machine.name]) {
+                                targetHatData[machine.name] = { uretim: 0, hurda: 0 };
+                            }
+                            targetHatData[machine.name].uretim += uretim;
+                            targetHatData[machine.name].hurda += hurda;
+                        });
+
+                        return { date, vardiya, kalibre, hat1: hat1Data, hat2: hat2Data };
+                    })
+                )
+            ).filter(row => {
+                // Keep the row if it has any production data
+                return Object.values(row.hat1).some(d => d.uretim > 0 || d.hurda > 0) ||
+                       Object.values(row.hat2).some(d => d.uretim > 0 || d.hurda > 0);
+            });
             
             const totals: any = { hat1: {}, hat2: {} };
             processedData.forEach(row => {
@@ -194,6 +216,7 @@ export default function SubscriptionsPage() {
                  let rowTotal = 0;
                  if (paketleme1 && row.hat1[paketleme1.name]) rowTotal += row.hat1[paketleme1.name].uretim;
                  if (paketleme2 && row.hat2[paketleme2.name]) rowTotal += row.hat2[paketleme2.name].uretim;
+                 
                  if (row.kalibre === 'SP') acc.SP += rowTotal;
                  else if (row.kalibre === 'SR') acc.SR += rowTotal;
                  else if (row.kalibre === 'LR') acc.LR += rowTotal;
@@ -400,7 +423,7 @@ export default function SubscriptionsPage() {
 type SubscriptionDialogProps = {
     isOpen: boolean;
     setOpen: (isOpen: boolean) => void;
-    onSave: (subscription: Omit<Subscription, 'id' | 'status'> & Partial<Pick<Subscription, 'id' | 'status'>>) => void;
+    onSave: (subscription: Omit<Subscription, 'id' | 'status'>) => void;
     subscription: Subscription | null;
 }
 
