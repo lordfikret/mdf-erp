@@ -339,8 +339,9 @@ export type GeneratedLot = {
 export type Subscription = {
   id: string;
   name: string;
-  reportType: string;
+  reportType: 'Üretim Raporu'; // Changed to a single type for now
   reportTimeRange: 'Günlük' | 'Haftalık' | 'Aylık';
+  departments: string[]; // 'all' or a list of department names
   recipients: string[];
   frequency: string;
   status: 'active' | 'paused';

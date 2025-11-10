@@ -46,20 +46,9 @@ export async function getReportHtml(payload: { reportType: string; timeRange: 'G
     const reportDate = new Date().toLocaleDateString('tr-TR');
 
     switch (payload.reportType) {
-        case 'Kapsül Raporu':
-            html = render(
-                <KapsulReportEmail 
-                    reportDate={reportDate} 
-                    reportData={payload.data.reportData}
-                    reportTotals={payload.data.reportTotals}
-                    packageTotals={payload.data.packageTotals}
-                    departments={payload.data.departments}
-                    machinesByDepartment={payload.data.machinesByDepartment}
-                />
-            );
+        case 'Üretim Raporu':
+            html = render(<KapsulReportEmail reportDate={reportDate} data={payload.data} />);
             break;
-        case 'Arıza Raporu':
-        case 'Sevkiyat Raporu':
         default:
             const mockData = {
                 reportDate: reportDate,
