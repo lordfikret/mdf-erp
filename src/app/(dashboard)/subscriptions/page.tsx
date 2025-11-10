@@ -2,6 +2,7 @@
 "use client";
 
 import * as React from "react";
+import { useStore } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -41,8 +42,11 @@ import { useToast } from "@/hooks/use-toast";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { sendTestEmail, getReportHtml } from "./actions.tsx";
+import { startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth, parseISO } from "date-fns";
+import { tr } from "date-fns/locale";
+import { parseTurkishDate } from "@/lib/utils";
+import _ from "lodash";
 
-// Mock data for now, this would come from a store/backend
 type Subscription = {
   id: string;
   name: string;
@@ -65,9 +69,9 @@ export default function SubscriptionsPage() {
   const [editingSubscription, setEditingSubscription] = React.useState<Subscription | null>(null);
   const [isSendingTestMail, setIsSendingTestMail] = React.useState<string | null>(null);
   const { toast } = useToast();
+  const store = useStore();
   
   const handleSave = (subscription: Subscription) => {
-    // In a real app, this would call a store action to save to a backend.
     if (editingSubscription) {
         setSubscriptions(subs => subs.map(s => s.id === subscription.id ? subscription : s));
         toast({ title: "Başarılı", description: "Abonelik güncellendi." });
@@ -80,7 +84,6 @@ export default function SubscriptionsPage() {
   };
   
   const handleDelete = (id: string) => {
-     // In a real app, this would call a store action.
      setSubscriptions(subs => subs.filter(s => s.id !== id));
      toast({ title: "Başarılı", description: "Abonelik silindi." });
   }
@@ -96,16 +99,111 @@ export default function SubscriptionsPage() {
   const handleTestMail = async (sub: Subscription) => {
     setIsSendingTestMail(sub.id);
     try {
-      const { html, text } = await getReportHtml({ reportType: sub.reportType, timeRange: sub.reportTimeRange });
+        let reportData: any = {};
+        
+        if (sub.reportType === 'Kapsül Raporu') {
+            const today = new Date();
+            let startDate: Date;
+            let endDate: Date;
+
+            switch(sub.reportTimeRange) {
+                case 'Haftalık':
+                    startDate = startOfWeek(today, { locale: tr });
+                    endDate = endOfWeek(today, { locale: tr });
+                    break;
+                case 'Aylık':
+                    startDate = startOfMonth(today);
+                    endDate = endOfMonth(today);
+                    break;
+                case 'Günlük':
+                default:
+                    startDate = startOfDay(today);
+                    endDate = endOfDay(today);
+                    break;
+            }
+
+            const entries = store.productionEntries.filter(entry => {
+                const entryDate = parseTurkishDate(entry.timestamp);
+                return entry.category === 'Kapsül Montaj' && entryDate >= startDate && entryDate <= endDate;
+            });
+            
+            const kapsulDepartments = store.departments.filter(d => store.hats.some(h => h.category === 'Kapsül Montaj' && h.name === d.hat)).sort((a,b) => a.sortOrder - b.sortOrder);
+            const machinesByDepartment = _.groupBy(store.machines.sort((a,b) => (a.sortOrder || 0) - (b.sortOrder || 0)), 'department');
+            
+            const groupedByDateVardiyaKalibre = _.groupBy(entries, (entry) => {
+                const vardiya = entry.metrics['Vardiya'] || 'Bilinmiyor';
+                const kalibre = entry.metrics['Kalibre'] || 'Bilinmiyor';
+                const datePart = parseTurkishDate(entry.timestamp).toLocaleDateString('tr-TR');
+                return `${'${datePart}'}#${'${vardiya}'}#${'${kalibre}'}`;
+            });
+
+            const processedData = Object.entries(groupedByDateVardiyaKalibre).map(([key, groupEntries]) => {
+                const [date, vardiya, kalibre] = key.split('#');
+                const hat1Data: Record<string, { uretim: number; hurda: number }> = {};
+                const hat2Data: Record<string, { uretim: number; hurda: number }> = {};
+
+                groupEntries.forEach(entry => {
+                    const machine = store.machines.find(m => m.name === entry.machine);
+                    if (!machine) return;
+
+                    const uretim = Number(entry.metrics['Üretim Adedi']) || Number(entry.metrics['Paketlenen Adet']) || 0;
+                    const hurda = Number(entry.metrics['Hurda']) || Number(entry.metrics['Fire']) || 0;
+
+                    const targetHatData = machine.name.includes('1.Hat') ? hat1Data : hat2Data;
+                    if (!targetHatData[machine.name]) {
+                        targetHatData[machine.name] = { uretim: 0, hurda: 0 };
+                    }
+                    targetHatData[machine.name].uretim += uretim;
+                    targetHatData[machine.name].hurda += hurda;
+                });
+                return { date, vardiya, kalibre, hat1: hat1Data, hat2: hat2Data };
+            }).sort((a, b) => parseTurkishDate(a.date).getTime() - parseTurkishDate(b.date).getTime());
+            
+            const totals: any = { hat1: {}, hat2: {} };
+            processedData.forEach(row => {
+                Object.entries(row.hat1).forEach(([machine, data]) => {
+                    if (!totals.hat1[machine]) totals.hat1[machine] = { uretim: 0, hurda: 0 };
+                    totals.hat1[machine].uretim += data.uretim;
+                    totals.hat1[machine].hurda += data.hurda;
+                });
+                 Object.entries(row.hat2).forEach(([machine, data]) => {
+                    if (!totals.hat2[machine]) totals.hat2[machine] = { uretim: 0, hurda: 0 };
+                    totals.hat2[machine].uretim += data.uretim;
+                    totals.hat2[machine].hurda += data.hurda;
+                });
+            });
+
+            const packageTotals = processedData.reduce((acc, row) => {
+                 const paketleme1 = store.machines.find(m => m.name.includes('Paketleme (1.Hat)'));
+                 const paketleme2 = store.machines.find(m => m.name.includes('Paketleme (2.Hat)'));
+                 let rowTotal = 0;
+                 if (paketleme1 && row.hat1[paketleme1.name]) rowTotal += row.hat1[paketleme1.name].uretim;
+                 if (paketleme2 && row.hat2[paketleme2.name]) rowTotal += row.hat2[paketleme2.name].uretim;
+                 if (row.kalibre === 'SP') acc.SP += rowTotal;
+                 else if (row.kalibre === 'SR') acc.SR += rowTotal;
+                 else if (row.kalibre === 'LR') acc.LR += rowTotal;
+                 return acc;
+            }, { SP: 0, SR: 0, LR: 0 });
+
+            reportData = { reportData: processedData, reportTotals: totals, packageTotals, departments: kapsulDepartments, machinesByDepartment };
+        }
+
+      const { html, text } = await getReportHtml({
+        reportType: sub.reportType,
+        timeRange: sub.reportTimeRange,
+        data: reportData,
+      });
+
       await sendTestEmail({
         to: sub.recipients,
-        subject: `Test Raporu: ${sub.name}`,
+        subject: `Test Raporu: ${'${sub.name}'}`,
         html,
         text,
       });
+
       toast({
         title: "Test Maili Gönderildi",
-        description: `"${sub.name}" raporu için test maili başarıyla gönderildi.`,
+        description: `"${'${sub.name}'}" raporu için test maili başarıyla gönderildi.`,
       });
     } catch (error) {
       console.error("Failed to send test email:", error);

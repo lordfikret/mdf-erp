@@ -4,6 +4,7 @@
 import { Resend } from 'resend';
 import { render } from '@react-email/components';
 import { DailyReportEmail } from './daily-report-email';
+import { KapsulReportEmail } from './kapsul-report-email';
 import { htmlToText } from 'html-to-text';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -37,22 +38,41 @@ export async function sendTestEmail(payload: SendEmailPayload) {
   }
 }
 
-// A new function to generate the email HTML from the React component
-export async function getReportHtml(payload: { reportType: string; timeRange: 'Günlük' | 'Haftalık' | 'Aylık' }) {
-    // In a real app, you would fetch actual data here based on the payload
-    const mockData = {
-        reportDate: new Date().toLocaleDateString('tr-TR'),
-        totalProduction: 1250000,
-        totalScrap: 15200,
-        efficiency: 98.8,
-        topPerformers: [
-            { name: 'Makine 5', production: 85000 },
-            { name: 'Makine 2', production: 82500 },
-        ],
-    };
 
-    const html = render(<DailyReportEmail data={mockData} />);
-    const text = htmlToText(html);
+export async function getReportHtml(payload: { reportType: string; timeRange: 'Günlük' | 'Haftalık' | 'Aylık', data: any }) {
+    
+    let html = '';
+    let text = '';
+    const reportDate = new Date().toLocaleDateString('tr-TR');
 
+    switch (payload.reportType) {
+        case 'Kapsül Raporu':
+            html = render(
+                <KapsulReportEmail 
+                    reportDate={reportDate} 
+                    reportData={payload.data.reportData}
+                    reportTotals={payload.data.reportTotals}
+                    packageTotals={payload.data.packageTotals}
+                />
+            );
+            break;
+        case 'Arıza Raporu':
+        case 'Sevkiyat Raporu':
+        default:
+            const mockData = {
+                reportDate: reportDate,
+                totalProduction: 1250000,
+                totalScrap: 15200,
+                efficiency: 98.8,
+                topPerformers: [
+                    { name: 'Makine 5', production: 85000 },
+                    { name: 'Makine 2', production: 82500 },
+                ],
+            };
+            html = render(<DailyReportEmail data={mockData} />);
+            break;
+    }
+    
+    text = htmlToText(html);
     return { html, text };
 }
