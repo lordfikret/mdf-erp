@@ -40,7 +40,7 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
-import { sendTestEmail, getReportHtml } from "./actions";
+import { sendTestEmail, getReportHtml } from "./actions.tsx";
 
 // Mock data for now, this would come from a store/backend
 type Subscription = {
