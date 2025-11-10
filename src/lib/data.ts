@@ -335,3 +335,13 @@ export type GeneratedLot = {
   creatorName: string;
   status: 'Kullanılabilir' | 'Kullanıldı';
 };
+
+export type Subscription = {
+  id: string;
+  name: string;
+  reportType: string;
+  reportTimeRange: 'Günlük' | 'Haftalık' | 'Aylık';
+  recipients: string[];
+  frequency: string;
+  status: 'active' | 'paused';
+};

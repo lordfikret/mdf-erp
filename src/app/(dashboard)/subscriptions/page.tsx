@@ -2,7 +2,7 @@
 "use client";
 
 import * as React from "react";
-import { useStore } from "@/lib/store";
+import { useStore, type Subscription } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -47,53 +47,62 @@ import { tr } from "date-fns/locale";
 import { parseTurkishDate } from "@/lib/utils";
 import _ from "lodash";
 
-type Subscription = {
-  id: string;
-  name: string;
-  reportType: string;
-  reportTimeRange: 'Günlük' | 'Haftalık' | 'Aylık';
-  recipients: string[];
-  frequency: string;
-  status: 'active' | 'paused';
-};
-
-const mockSubscriptions: Subscription[] = [
-  { id: '1', name: 'Günlük Kapsül Üretim Özeti', reportType: 'Kapsül Raporu', reportTimeRange: 'Günlük', recipients: ['yonetim@example.com', 'uretim@example.com'], frequency: 'Her Gün (08:00)', status: 'active' },
-  { id: '2', name: 'Haftalık Arıza Raporu', reportType: 'Arıza Raporu', reportTimeRange: 'Haftalık', recipients: ['bakim@example.com'], frequency: 'Her Hafta Başı (Pzt. 08:00)', status: 'active' },
-  { id: '3', name: 'Aylık Sevkiyat Raporu', reportType: 'Sevkiyat Raporu', reportTimeRange: 'Aylık', recipients: ['lojistik@example.com'], frequency: 'Her Ayın İlk Günü (08:00)', status: 'paused' },
-];
-
 export default function SubscriptionsPage() {
-  const [subscriptions, setSubscriptions] = React.useState(mockSubscriptions);
+  const { 
+    subscriptions, 
+    fetchSubscriptions,
+    addSubscription,
+    updateSubscription,
+    deleteSubscription,
+    dataLoaded,
+    productionEntries,
+    departments,
+    hats,
+    machines
+  } = useStore();
+  
   const [isDialogOpen, setDialogOpen] = React.useState(false);
   const [editingSubscription, setEditingSubscription] = React.useState<Subscription | null>(null);
   const [isSendingTestMail, setIsSendingTestMail] = React.useState<string | null>(null);
   const { toast } = useToast();
-  const store = useStore();
+
+  React.useEffect(() => {
+    fetchSubscriptions();
+  }, [fetchSubscriptions]);
   
-  const handleSave = (subscription: Subscription) => {
-    if (editingSubscription) {
-        setSubscriptions(subs => subs.map(s => s.id === subscription.id ? subscription : s));
+  const handleSave = async (subscriptionData: Omit<Subscription, 'id'>) => {
+    try {
+      if (editingSubscription) {
+        await updateSubscription(editingSubscription.id, subscriptionData);
         toast({ title: "Başarılı", description: "Abonelik güncellendi." });
-    } else {
-        setSubscriptions(subs => [...subs, { ...subscription, id: String(Date.now()) }]);
+      } else {
+        await addSubscription(subscriptionData);
         toast({ title: "Başarılı", description: "Yeni rapor aboneliği oluşturuldu." });
+      }
+      setDialogOpen(false);
+      setEditingSubscription(null);
+    } catch (error) {
+       toast({ title: "Hata", description: "İşlem sırasında bir hata oluştu.", variant: "destructive" });
     }
-    setDialogOpen(false);
-    setEditingSubscription(null);
   };
   
-  const handleDelete = (id: string) => {
-     setSubscriptions(subs => subs.filter(s => s.id !== id));
-     toast({ title: "Başarılı", description: "Abonelik silindi." });
+  const handleDelete = async (id: string) => {
+     try {
+       await deleteSubscription(id);
+       toast({ title: "Başarılı", description: "Abonelik silindi." });
+     } catch (error) {
+       toast({ title: "Hata", description: "Abonelik silinirken bir hata oluştu.", variant: "destructive" });
+     }
   }
 
-  const handleToggleStatus = (id: string) => {
-    setSubscriptions(subs => 
-        subs.map(s => 
-            s.id === id ? { ...s, status: s.status === 'active' ? 'paused' : 'active' } : s
-        )
-    );
+  const handleToggleStatus = async (sub: Subscription) => {
+    try {
+        const newStatus = sub.status === 'active' ? 'paused' : 'active';
+        await updateSubscription(sub.id, { status: newStatus });
+        toast({ title: "Başarılı", description: `Abonelik durumu "${newStatus === 'active' ? 'Aktif' : 'Duraklatıldı'}" olarak güncellendi.`});
+    } catch (error) {
+        toast({ title: "Hata", description: "Durum güncellenirken bir hata oluştu.", variant: "destructive" });
+    }
   }
 
   const handleTestMail = async (sub: Subscription) => {
@@ -122,19 +131,19 @@ export default function SubscriptionsPage() {
                     break;
             }
 
-            const entries = store.productionEntries.filter(entry => {
+            const entries = productionEntries.filter(entry => {
                 const entryDate = parseTurkishDate(entry.timestamp);
-                return entry.category === 'Kapsül Montaj' && entryDate >= startDate && entryDate <= endDate;
+                return (entry.category === 'Kapsül Montaj' || (entry.hat && entry.hat.includes("Kapsül"))) && entryDate >= startDate && entryDate <= endDate;
             });
             
-            const kapsulDepartments = store.departments.filter(d => store.hats.some(h => h.category === 'Kapsül Montaj' && h.name === d.hat)).sort((a,b) => a.sortOrder - b.sortOrder);
-            const machinesByDepartment = _.groupBy(store.machines.sort((a,b) => (a.sortOrder || 0) - (b.sortOrder || 0)), 'department');
+            const kapsulDepartments = departments.filter(d => hats.some(h => (h.category === 'Kapsül Montaj' || h.name.includes("Kapsül")) && h.name === d.hat)).sort((a,b) => a.sortOrder - b.sortOrder);
+            const machinesByDepartment = _.groupBy(machines.sort((a,b) => (a.sortOrder || 0) - (b.sortOrder || 0)), 'department');
             
             const groupedByDateVardiyaKalibre = _.groupBy(entries, (entry) => {
                 const vardiya = entry.metrics['Vardiya'] || 'Bilinmiyor';
                 const kalibre = entry.metrics['Kalibre'] || 'Bilinmiyor';
                 const datePart = parseTurkishDate(entry.timestamp).toLocaleDateString('tr-TR');
-                return `${'${datePart}'}#${'${vardiya}'}#${'${kalibre}'}`;
+                return `${datePart}#${vardiya}#${kalibre}`;
             });
 
             const processedData = Object.entries(groupedByDateVardiyaKalibre).map(([key, groupEntries]) => {
@@ -143,7 +152,7 @@ export default function SubscriptionsPage() {
                 const hat2Data: Record<string, { uretim: number; hurda: number }> = {};
 
                 groupEntries.forEach(entry => {
-                    const machine = store.machines.find(m => m.name === entry.machine);
+                    const machine = machines.find(m => m.name === entry.machine);
                     if (!machine) return;
 
                     const uretim = Number(entry.metrics['Üretim Adedi']) || Number(entry.metrics['Paketlenen Adet']) || 0;
@@ -174,8 +183,8 @@ export default function SubscriptionsPage() {
             });
 
             const packageTotals = processedData.reduce((acc, row) => {
-                 const paketleme1 = store.machines.find(m => m.name.includes('Paketleme (1.Hat)'));
-                 const paketleme2 = store.machines.find(m => m.name.includes('Paketleme (2.Hat)'));
+                 const paketleme1 = machines.find(m => m.name.includes('Paketleme (1.Hat)'));
+                 const paketleme2 = machines.find(m => m.name.includes('Paketleme (2.Hat)'));
                  let rowTotal = 0;
                  if (paketleme1 && row.hat1[paketleme1.name]) rowTotal += row.hat1[paketleme1.name].uretim;
                  if (paketleme2 && row.hat2[paketleme2.name]) rowTotal += row.hat2[paketleme2.name].uretim;
@@ -196,14 +205,14 @@ export default function SubscriptionsPage() {
 
       await sendTestEmail({
         to: sub.recipients,
-        subject: `Test Raporu: ${'${sub.name}'}`,
+        subject: `Test Raporu: ${sub.name}`,
         html,
         text,
       });
 
       toast({
         title: "Test Maili Gönderildi",
-        description: `"${'${sub.name}'}" raporu için test maili başarıyla gönderildi.`,
+        description: `"${sub.name}" raporu için test maili başarıyla gönderildi.`,
       });
     } catch (error) {
       console.error("Failed to send test email:", error);
@@ -215,6 +224,14 @@ export default function SubscriptionsPage() {
     } finally {
       setIsSendingTestMail(null);
     }
+  }
+  
+  if (!dataLoaded.subscriptions) {
+    return (
+      <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
+    );
   }
 
   return (
@@ -290,7 +307,7 @@ export default function SubscriptionsPage() {
                                 )}
                                  Test Maili Gönder
                               </DropdownMenuItem>
-                              <DropdownMenuItem onSelect={() => handleToggleStatus(sub.id)}>{sub.status === 'active' ? 'Duraklat' : 'Aktif Et'}</DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => handleToggleStatus(sub)}>{sub.status === 'active' ? 'Duraklat' : 'Aktif Et'}</DropdownMenuItem>
                                <DropdownMenuItem className="text-destructive focus:text-destructive-foreground" onSelect={() => handleDelete(sub.id)}>
                                     <Trash2 className="mr-2 h-4 w-4" /> Sil
                                 </DropdownMenuItem>
@@ -324,28 +341,43 @@ export default function SubscriptionsPage() {
 type SubscriptionDialogProps = {
     isOpen: boolean;
     setOpen: (open: boolean) => void;
-    onSave: (subscription: Subscription) => void;
+    onSave: (subscription: Omit<Subscription, 'id' | 'status'> & Partial<Pick<Subscription, 'id' | 'status'>>) => void;
     subscription: Subscription | null;
 }
 
 function SubscriptionDialog({ isOpen, setOpen, onSave, subscription }: SubscriptionDialogProps) {
     const isEditing = !!subscription;
     
-    const [name, setName] = React.useState(subscription?.name || "");
-    const [reportType, setReportType] = React.useState(subscription?.reportType || "");
-    const [reportTimeRange, setReportTimeRange] = React.useState<Subscription['reportTimeRange']>(subscription?.reportTimeRange || "Günlük");
-    const [recipients, setRecipients] = React.useState(subscription?.recipients.join(', ') || "");
-    const [frequency, setFrequency] = React.useState(subscription?.frequency || "");
+    const [name, setName] = React.useState("");
+    const [reportType, setReportType] = React.useState("");
+    const [reportTimeRange, setReportTimeRange] = React.useState<Subscription['reportTimeRange']>("Günlük");
+    const [recipients, setRecipients] = React.useState("");
+    const [frequency, setFrequency] = React.useState("");
+
+    React.useEffect(() => {
+        if (subscription) {
+            setName(subscription.name);
+            setReportType(subscription.reportType);
+            setReportTimeRange(subscription.reportTimeRange);
+            setRecipients(subscription.recipients.join(', '));
+            setFrequency(subscription.frequency);
+        } else {
+            setName("");
+            setReportType("");
+            setReportTimeRange("Günlük");
+            setRecipients("");
+            setFrequency("");
+        }
+    }, [subscription, isOpen]);
+
 
     const handleSubmit = () => {
         onSave({
-            id: subscription?.id || '',
             name,
             reportType,
             reportTimeRange,
             recipients: recipients.split(',').map(r => r.trim()).filter(Boolean),
             frequency,
-            status: subscription?.status || 'active',
         })
     };
 
