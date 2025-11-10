@@ -39,7 +39,7 @@ export async function sendTestEmail(payload: SendEmailPayload) {
 }
 
 
-export async function getReportHtml(payload: { reportType: string; timeRange: 'Günlük' | 'Haftalık' | 'Aylık', data: any }) {
+export async function getReportHtml(payload: { reportType: string; timeRange: 'Günlük' | 'Haftalık' | 'Aylık', data: KapsulReportEmailProps['data'] }) {
     
     let html = '';
     let text = '';

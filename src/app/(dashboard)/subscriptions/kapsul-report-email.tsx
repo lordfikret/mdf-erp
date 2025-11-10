@@ -24,12 +24,14 @@ export interface KapsulReportEmailProps {
       }[];
     }[];
     allMetricNames: string[];
+    totals: any;
+    packageTotals: any;
   };
 }
 
 export const KapsulReportEmail = ({ reportDate, data }: KapsulReportEmailProps) => {
 
-    const { departments, allMetricNames } = data;
+    const { departments, allMetricNames, totals, packageTotals } = data;
 
     return (
         <Html>
@@ -48,23 +50,23 @@ export const KapsulReportEmail = ({ reportDate, data }: KapsulReportEmailProps) 
             <Heading style={h1}>Üretim Raporu - {reportDate}</Heading>
             
             <Section style={{ padding: '0 24px'}}>
-                {departments.map((dept, index) => (
+                {(departments || []).map((dept, index) => (
                     <div key={index} style={departmentCard}>
                         <h3 style={departmentTitle}>{dept.departmentName}</h3>
                         <table style={table} cellPadding="0" cellSpacing="0" width="100%">
                             <thead style={tableHead}>
                                 <tr>
                                     <th style={{...tableHeadCell, width: '25%'}}>Makine</th>
-                                    {allMetricNames.map(metricName => (
+                                    {(allMetricNames || []).map(metricName => (
                                         <th key={metricName} style={{...tableHeadCell, textAlign: 'right'}}>{metricName}</th>
                                     ))}
                                 </tr>
                             </thead>
                             <tbody style={tableBody}>
-                                {dept.machines.map(machine => (
+                                {(dept.machines || []).map(machine => (
                                     <tr key={machine.machineName} style={tableRow}>
                                         <td style={tableCell}>{machine.machineName}</td>
-                                         {allMetricNames.map(metricName => (
+                                         {(allMetricNames || []).map(metricName => (
                                             <td key={metricName} style={{...tableCell, textAlign: 'right', fontFamily: 'monospace'}}>
                                                 {(machine.metrics[metricName] || 0) > 0 ? (machine.metrics[metricName] || 0).toLocaleString('tr-TR') : '-'}
                                             </td>
@@ -73,7 +75,7 @@ export const KapsulReportEmail = ({ reportDate, data }: KapsulReportEmailProps) 
                                 ))}
                                  <tr style={tableFooterRow}>
                                     <td style={tableCell}><strong>Toplam</strong></td>
-                                    {allMetricNames.map(metricName => (
+                                    {(allMetricNames || []).map(metricName => (
                                         <td key={`total-${metricName}`} style={{...tableCell, textAlign: 'right', fontWeight: 'bold', fontFamily: 'monospace'}}>
                                             {dept.machines.reduce((sum, m) => sum + (m.metrics[metricName] || 0), 0).toLocaleString('tr-TR')}
                                         </td>
