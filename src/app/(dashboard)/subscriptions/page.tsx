@@ -35,11 +35,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { MoreHorizontal, PlusCircle, Trash2, Mail } from "lucide-react";
+import { MoreHorizontal, PlusCircle, Trash2, Mail, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
+import { sendTestEmail } from "./actions";
 
 // Mock data for now, this would come from a store/backend
 type Subscription = {
@@ -62,6 +63,7 @@ export default function SubscriptionsPage() {
   const [subscriptions, setSubscriptions] = React.useState(mockSubscriptions);
   const [isDialogOpen, setDialogOpen] = React.useState(false);
   const [editingSubscription, setEditingSubscription] = React.useState<Subscription | null>(null);
+  const [isSendingTestMail, setIsSendingTestMail] = React.useState<string | null>(null);
   const { toast } = useToast();
   
   const handleSave = (subscription: Subscription) => {
@@ -83,13 +85,28 @@ export default function SubscriptionsPage() {
      toast({ title: "Başarılı", description: "Abonelik silindi." });
   }
 
-  const handleTestMail = (subName: string) => {
-    console.log(`Simulating test mail for: ${subName}`);
-    toast({
-      title: "Test Maili Gönderiliyor...",
-      description: `"${subName}" raporu için test maili isteğiniz alındı. (Konsolu kontrol edin)`,
-    });
-    // In a real app, trigger backend function here.
+  const handleTestMail = async (sub: Subscription) => {
+    setIsSendingTestMail(sub.id);
+    try {
+      await sendTestEmail({
+        to: sub.recipients,
+        subject: `Test Raporu: ${sub.name}`,
+        text: `Bu, "${sub.name}" adlı otomatik rapor aboneliği için bir test e-postasıdır.`,
+      });
+      toast({
+        title: "Test Maili Gönderildi",
+        description: `"${sub.name}" raporu için test maili başarıyla gönderildi.`,
+      });
+    } catch (error) {
+      console.error("Failed to send test email:", error);
+      toast({
+        title: "Gönderim Başarısız",
+        description: "Test maili gönderilirken bir hata oluştu.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsSendingTestMail(null);
+    }
   }
 
   return (
@@ -157,8 +174,13 @@ export default function SubscriptionsPage() {
                           <DropdownMenuContent align="end">
                               <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
                               <DropdownMenuItem onSelect={() => { setEditingSubscription(sub); setDialogOpen(true); }}>Düzenle</DropdownMenuItem>
-                              <DropdownMenuItem onSelect={() => handleTestMail(sub.name)}>
-                                <Mail className="mr-2 h-4 w-4"/> Test Maili Gönder
+                              <DropdownMenuItem onSelect={() => handleTestMail(sub)} disabled={isSendingTestMail === sub.id}>
+                                {isSendingTestMail === sub.id ? (
+                                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                ) : (
+                                  <Mail className="mr-2 h-4 w-4"/>
+                                )}
+                                 Test Maili Gönder
                               </DropdownMenuItem>
                               <DropdownMenuItem>{sub.status === 'active' ? 'Duraklat' : 'Aktif Et'}</DropdownMenuItem>
                                <DropdownMenuItem className="text-destructive focus:text-destructive-foreground" onSelect={() => handleDelete(sub.id)}>
