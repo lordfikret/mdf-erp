@@ -27,6 +27,7 @@ import {
   Dot,
   ClipboardCheck,
   Wand2,
+  Mail,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarSeparator } from "@/components/ui/sidebar";
@@ -202,6 +203,15 @@ const capsuleFactoryLinks: NavLink[] = [
     }
 ]
 
+const reportingLinks: NavLink[] = [
+    {
+        name: "Rapor Abonelikleri",
+        href: "/subscriptions",
+        icon: Mail,
+        permission: 'manage_roles', // Placeholder, needs specific permission
+    }
+];
+
 const NavContent = ({ links }: { links: NavLink[] }) => {
     const pathname = usePathname();
     const { unreadAnnouncementsCount, pendingQcApprovalCount, pendingKfApprovalCount, hasPermission } = useStore();
@@ -293,6 +303,15 @@ export function MainNav({ className }: { className?: string }) {
   return (
     <SidebarMenu className={cn("w-full", className)}>
         <NavContent links={mainFactoryLinks} />
+        
+        <div className="my-4">
+            <SidebarSeparator className="mx-2 my-0" />
+            <div className="px-4 py-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                Raporlama
+            </div>
+        </div>
+        <NavContent links={reportingLinks} />
+
         <div className="my-4">
             <SidebarSeparator className="mx-2 my-0" />
             <div className="px-4 py-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
