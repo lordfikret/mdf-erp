@@ -53,6 +53,8 @@ export async function getReportHtml(payload: { reportType: string; timeRange: 'G
                     reportData={payload.data.reportData}
                     reportTotals={payload.data.reportTotals}
                     packageTotals={payload.data.packageTotals}
+                    departments={payload.data.departments}
+                    machinesByDepartment={payload.data.machinesByDepartment}
                 />
             );
             break;

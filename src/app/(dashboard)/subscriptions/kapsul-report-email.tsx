@@ -12,20 +12,24 @@ import {
   Text,
   Column,
   Row,
-  Hr,
 } from '@react-email/components';
 import * as React from 'react';
+import { cn } from '@/lib/utils';
+import { type Department, type Machine } from '@/lib/data';
 
 interface KapsulReportEmailProps {
   reportDate: string;
   reportData: any[]; // The main table data
   reportTotals: any; // The summary totals
   packageTotals: { SP: number; SR: number; LR: number };
+  departments: Department[];
+  machinesByDepartment: _.Dictionary<Machine[]>;
 }
 
-export const KapsulReportEmail = ({ reportDate, reportData, reportTotals, packageTotals }: KapsulReportEmailProps) => {
+export const KapsulReportEmail = ({ reportDate, reportData, reportTotals, packageTotals, departments, machinesByDepartment }: KapsulReportEmailProps) => {
 
     const totalPackages = packageTotals.SP + packageTotals.SR + packageTotals.LR;
+    const kapsulDepartments = departments;
 
     return (
         <Html>
@@ -59,68 +63,133 @@ export const KapsulReportEmail = ({ reportDate, reportData, reportTotals, packag
             )}
 
             {/* Table Section */}
-            <Section>
-                <Heading as="h2" style={{...cardHeader, padding: '0 48px'}}>Üretim Detayları</Heading>
-                <table style={table} cellPadding="0" cellSpacing="0">
+            <Section style={{ padding: '0 48px'}}>
+                <Heading as="h2" style={cardHeader}>Üretim Detayları</Heading>
+                <table style={table} cellPadding="0" cellSpacing="0" width="100%">
                     <thead style={tableHead}>
                         <tr>
-                            <th style={tableHeadCell}>Tarih</th>
-                            <th style={tableHeadCell}>Vardiya</th>
-                            <th style={tableHeadCell}>Kalibre</th>
-                            <th style={tableHeadCell}>Makine</th>
-                            <th style={tableHeadCell}>Üretim</th>
-                            <th style={tableHeadCell}>Hurda</th>
-                            <th style={tableHeadCell}>OK</th>
-                            <th style={tableHeadCell}>Hata %</th>
+                            <th style={{...tableHeadCell, ...stickyColumn(0)}} rowSpan={3}>Tarih</th>
+                            <th style={{...tableHeadCell, ...stickyColumn(1)}} rowSpan={3}>Vardiya</th>
+                            <th style={{...tableHeadCell, ...stickyColumn(2)}} rowSpan={3}>Kalibre</th>
+                            {kapsulDepartments.map(dept => {
+                                const deptMachines = (machinesByDepartment[dept.name] || []).filter(m => !m.name.toLowerCase().includes('manuel kontrol'));
+                                if (deptMachines.length === 0) return null;
+                                const colSpan = deptMachines.reduce((acc, m) => {
+                                    const isSimple = m.name.includes('Ecza Sürme') || m.name.includes('Kağıt Kesme') || m.name.includes('Paketleme');
+                                    return acc + (isSimple ? 2 : 4);
+                                }, 0);
+                                if (colSpan === 0) return null;
+                                const deptName = dept.name.replace("Kapsül Montaj", "").trim();
+                                return <th key={dept.id} colSpan={colSpan} style={{...tableHeadCell, textAlign: 'center'}}>{deptName}</th>
+                            })}
+                        </tr>
+                        <tr>
+                            {kapsulDepartments.flatMap(dept => {
+                                const deptMachines = (machinesByDepartment[dept.name] || []).filter(m => !m.name.toLowerCase().includes('manuel kontrol'));
+                                return deptMachines.map(m => {
+                                    const isSimpleMachine = m.name.includes('Ecza Sürme') || m.name.includes('Kağıt Kesme') || m.name.includes('Paketleme');
+                                    const colSpan = isSimpleMachine ? 2 : 4;
+                                    const borderStyle = m.name === 'Ecza Sürme (2.Hat)' ? { borderLeft: '2px solid #9ca3af' } : {};
+                                    return <th key={`${dept.id}-${m.id}-mach-header`} colSpan={colSpan} style={{...tableHeadCell, ...borderStyle, textAlign: 'center', fontSize: '10px'}}>{m.name}</th>
+                                });
+                            })}
+                        </tr>
+                        <tr>
+                            {kapsulDepartments.flatMap(dept =>
+                                (machinesByDepartment[dept.name] || []).filter(m => !m.name.toLowerCase().includes('manuel kontrol')).flatMap(machine => {
+                                    const isSimpleMachine = machine.name.includes('Ecza Sürme') || machine.name.includes('Kağıt Kesme') || machine.name.includes('Paketleme');
+                                    const borderStyle = machine.name === 'Ecza Sürme (2.Hat)' ? { borderLeft: '2px solid #9ca3af' } : {};
+                                    
+                                    if (isSimpleMachine) {
+                                        return [
+                                          <th key={`${dept.id}-${machine.id}-uretim-subheader`} style={{...tableHeadCell, ...borderStyle, textAlign: 'center', fontSize: '9px'}}>Üretim</th>,
+                                          <th key={`${dept.id}-${machine.id}-hurda-subheader`} style={{...tableHeadCell, textAlign: 'center', fontSize: '9px'}}>Hurda</th>
+                                        ];
+                                    }
+                                    return [
+                                        <th key={`${dept.id}-${machine.id}-uretim-subheader`} style={{...tableHeadCell, ...borderStyle, textAlign: 'center', fontSize: '9px'}}>Üretim</th>,
+                                        <th key={`${dept.id}-${machine.id}-hurda-subheader`} style={{...tableHeadCell, textAlign: 'center', fontSize: '9px'}}>Hurda</th>,
+                                        <th key={`${dept.id}-${machine.id}-ok-subheader`} style={{...tableHeadCell, textAlign: 'center', fontSize: '9px', backgroundColor: '#ecfdf5'}}>OK</th>,
+                                        <th key={`${dept.id}-${machine.id}-hata-subheader`} style={{...tableHeadCell, textAlign: 'center', fontSize: '9px', backgroundColor: '#fee2e2'}}>HATA %</th>
+                                    ];
+                                })
+                            )}
                         </tr>
                     </thead>
                     <tbody style={tableBody}>
-                        {reportData.map((row, index) => (
-                           <React.Fragment key={`row-${index}`}>
-                            {Object.entries(row.hat1).concat(Object.entries(row.hat2)).map(([machineName, data]: [string, any], machineIndex) => {
-                                 const uretim = data.uretim || 0;
-                                 if (uretim === 0) return null; // Don't show rows with 0 production
-                                 const hurda = data.hurda || 0;
-                                 const ok = uretim - hurda;
-                                 const hataOrani = uretim > 0 ? (hurda / uretim) * 100 : 0;
-                                return (
-                                <tr key={`${index}-${machineIndex}`} style={tableRow}>
-                                    {machineIndex === 0 && <td rowSpan={Object.entries(row.hat1).concat(Object.entries(row.hat2)).filter(([_,d]:[string, any]) => d.uretim > 0).length} style={{...tableCell, verticalAlign: 'top'}}>{row.date}</td>}
-                                    {machineIndex === 0 && <td rowSpan={Object.entries(row.hat1).concat(Object.entries(row.hat2)).filter(([_,d]:[string, any]) => d.uretim > 0).length} style={{...tableCell, verticalAlign: 'top'}}>{row.vardiya}</td>}
-                                    {machineIndex === 0 && <td rowSpan={Object.entries(row.hat1).concat(Object.entries(row.hat2)).filter(([_,d]:[string, any]) => d.uretim > 0).length} style={{...tableCell, verticalAlign: 'top'}}>{row.kalibre}</td>}
-                                    <td style={tableCell}>{machineName}</td>
-                                    <td style={tableCell}>{uretim.toLocaleString('tr-TR')}</td>
-                                    <td style={tableCell}>{hurda.toLocaleString('tr-TR')}</td>
-                                    <td style={{...tableCell, fontWeight: 'bold'}}>{ok.toLocaleString('tr-TR')}</td>
-                                    <td style={{...tableCell, fontWeight: 'bold'}}>%{hataOrani.toFixed(2).replace('.', ',')}</td>
-                                </tr>
-                                )
-                            })}
-                           </React.Fragment>
-                        ))}
-                    </tbody>
-                     <tfoot>
-                        {Object.keys(reportTotals.hat1).concat(Object.keys(reportTotals.hat2)).map((machineName, index) => {
-                             const data = reportTotals.hat1[machineName] || reportTotals.hat2[machineName] || {uretim: 0, hurda: 0};
-                             if (data.uretim === 0) return null;
-                             const ok = data.uretim - data.hurda;
-                             const hataOrani = data.uretim > 0 ? (data.hurda / data.uretim) * 100 : 0;
+                        {reportData.map((row, index) => {
+                             const getRowColor = (kalibre: string) => {
+                                switch (kalibre) {
+                                  case "SP": return '#f0fdf4';
+                                  case "SR": return '#fef2f2';
+                                  case "LR": return '#eef2ff';
+                                  default: return '#ffffff';
+                                }
+                              };
                             return (
-                             <tr key={`total-${index}`} style={tableFooterRow}>
-                                {index === 0 && <td colSpan={3} style={{...tableCell, textAlign: 'center', fontWeight: 'bold'}}>AY TOPLAMI</td>}
-                                <td style={tableCell}>{machineName}</td>
-                                <td style={tableCell}>{data.uretim.toLocaleString('tr-TR')}</td>
-                                <td style={tableCell}>{data.hurda.toLocaleString('tr-TR')}</td>
-                                <td style={{...tableCell, fontWeight: 'bold'}}>{ok.toLocaleString('tr-TR')}</td>
-                                <td style={{...tableCell, fontWeight: 'bold'}}>%{hataOrani.toFixed(2).replace('.', ',')}</td>
+                            <tr key={index} style={{...tableRow, backgroundColor: getRowColor(row.kalibre)}}>
+                                <td style={{...tableCell, ...stickyColumn(0)}}>{row.date}</td>
+                                <td style={{...tableCell, ...stickyColumn(1), textAlign: 'center'}}>{row.vardiya}</td>
+                                <td style={{...tableCell, ...stickyColumn(2), textAlign: 'center'}}>{row.kalibre}</td>
+                                {kapsulDepartments.flatMap(dept =>
+                                    (machinesByDepartment[dept.name] || []).filter(m => !m.name.toLowerCase().includes('manuel kontrol')).flatMap(machine => {
+                                        const isSimpleMachine = machine.name.includes('Ecza Sürme') || machine.name.includes('Kağıt Kesme') || machine.name.includes('Paketleme');
+                                        const machineData = machine.name.includes('1.Hat') ? row.hat1[machine.name] : row.hat2[machine.name];
+                                        const uretim = machineData?.uretim || 0;
+                                        const hurda = machineData?.hurda || 0;
+                                        const borderStyle = machine.name === 'Ecza Sürme (2.Hat)' ? { borderLeft: '2px solid #9ca3af' } : {};
+                                        
+                                        if (isSimpleMachine) {
+                                            return [
+                                              <td key={`${dept.id}-${machine.id}-uretim-data-${index}`} style={{...tableCell, ...borderStyle, textAlign: 'center'}}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</td>,
+                                              <td key={`${dept.id}-${machine.id}-hurda-data-${index}`} style={{...tableCell, textAlign: 'center'}}>{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</td>
+                                            ];
+                                        }
+                                        const ok = uretim - hurda;
+                                        const hataOrani = uretim > 0 ? (hurda / uretim) * 100 : 0;
+                                        return [
+                                            <td key={`${dept.id}-${machine.id}-uretim-data-${index}`} style={{...tableCell, ...borderStyle, textAlign: 'center'}}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</td>,
+                                            <td key={`${dept.id}-${machine.id}-hurda-data-${index}`} style={{...tableCell, textAlign: 'center'}}>{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</td>,
+                                            <td key={`${dept.id}-${machine.id}-ok-data-${index}`} style={{...tableCell, textAlign: 'center', fontWeight: 'bold'}}>{ok > 0 ? ok.toLocaleString('tr-TR') : '-'}</td>,
+                                            <td key={`${dept.id}-${machine.id}-hata-data-${index}`} style={{...tableCell, textAlign: 'center', fontWeight: 'bold'}}>{hataOrani > 0 ? `%${hataOrani.toFixed(2).replace('.',',')}` : '-'}</td>
+                                        ]
+                                    })
+                                )}
                             </tr>
-                            )
-                        })}
-                    </tfoot>
+                        )})}
+                        {/* Totals Row */}
+                        <tr style={tableFooterRow}>
+                             <td colSpan={3} style={{...tableCell, textAlign: 'center', fontWeight: 'bold', ...stickyColumn(0)}}>AY TOPLAMI</td>
+                             {kapsulDepartments.flatMap(dept =>
+                                (machinesByDepartment[dept.name] || []).filter(m => !m.name.toLowerCase().includes('manuel kontrol')).flatMap(machine => {
+                                    const isSimpleMachine = machine.name.includes('Ecza Sürme') || machine.name.includes('Kağıt Kesme') || machine.name.includes('Paketleme');
+                                    const hatData = machine.name.includes('1.Hat') ? reportTotals.hat1 : reportTotals.hat2;
+                                    const uretim = hatData[machine.name]?.uretim || 0;
+                                    const hurda = hatData[machine.name]?.hurda || 0;
+                                     const borderStyle = machine.name === 'Ecza Sürme (2.Hat)' ? { borderLeft: '2px solid #9ca3af' } : {};
+
+                                    if (isSimpleMachine) {
+                                        return [
+                                          <td key={`${dept.id}-${machine.id}-uretim-total`} style={{...tableCell, ...borderStyle, textAlign: 'center'}}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</td>,
+                                          <td key={`${dept.id}-${machine.id}-hurda-total`} style={{...tableCell, textAlign: 'center'}}>{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</td>
+                                        ];
+                                    }
+                                    const ok = uretim - hurda;
+                                    const hataOrani = uretim > 0 ? (hurda / uretim) * 100 : 0;
+                                    return [
+                                        <td key={`${dept.id}-${machine.id}-uretim-total`} style={{...tableCell, ...borderStyle, textAlign: 'center'}}>{uretim > 0 ? uretim.toLocaleString('tr-TR') : '-'}</td>,
+                                        <td key={`${dept.id}-${machine.id}-hurda-total`} style={{...tableCell, textAlign: 'center'}}>{hurda > 0 ? hurda.toLocaleString('tr-TR') : '-'}</td>,
+                                        <td key={`${dept.id}-${machine.id}-ok-total`} style={{...tableCell, textAlign: 'center', fontWeight: 'bold'}}>{ok > 0 ? ok.toLocaleString('tr-TR') : '-'}</td>,
+                                        <td key={`${dept.id}-${machine.id}-hata-total`} style={{...tableCell, textAlign: 'center', fontWeight: 'bold'}}>{hataOrani > 0 ? `%${hataOrani.toFixed(2).replace('.',',')}` : '-'}</td>
+                                    ]
+                                })
+                            )}
+                        </tr>
+                    </tbody>
                 </table>
             </Section>
 
-            <Link href="https://retim-takip.web.app/dashboard/kapsul-fabrikasi/kapsul-raporu" style={button}>
+            <Link href="https://retim-takip.web.app/dashboard/kapsul-fabrikasi/kapsul-raporu-2" style={button}>
                 Detaylı Raporu Gör
             </Link>
             <Text style={footer}>
@@ -137,17 +206,15 @@ export default KapsulReportEmail;
 
 // Styles
 const main = {
-  backgroundColor: '#f6f9fc',
+  backgroundColor: '#ffffff',
   fontFamily: '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Ubuntu,sans-serif',
 };
 
 const container = {
-  backgroundColor: '#ffffff',
   margin: '0 auto',
   padding: '20px 0 48px',
-  marginBottom: '64px',
-  border: '1px solid #f0f0f0',
-  borderRadius: '4px',
+  width: '100%',
+  maxWidth: '1200px',
 };
 
 const logoContainer = {
@@ -186,6 +253,7 @@ const cardHeader = {
 const summaryColumn = {
     padding: '0 10px',
     textAlign: 'center' as const,
+    width: '33.33%',
 };
 
 const summaryLabel = {
@@ -206,7 +274,6 @@ const table = {
     width: '100%',
     borderCollapse: 'collapse' as const,
     marginTop: '20px',
-    padding: '0 48px',
 };
 
 const tableHead = {
@@ -214,12 +281,13 @@ const tableHead = {
 };
 
 const tableHeadCell = {
-    padding: '8px 12px',
+    padding: '4px 8px',
     border: '1px solid #ddd',
     textAlign: 'left' as const,
-    fontSize: '12px',
+    fontSize: '10px',
     fontWeight: 'bold',
     color: '#333',
+    verticalAlign: 'middle',
 };
 
 const tableBody = {};
@@ -229,15 +297,16 @@ const tableRow = {
 };
 
 const tableCell = {
-    padding: '8px 12px',
+    padding: '4px 8px',
     border: '1px solid #ddd',
     textAlign: 'left' as const,
-    fontSize: '12px',
+    fontSize: '10px',
     color: '#333',
+    verticalAlign: 'middle',
 };
 
 const tableFooterRow = {
-    backgroundColor: '#f9f9f9',
+    backgroundColor: '#e5e7eb',
     fontWeight: 'bold',
 };
 
@@ -261,3 +330,10 @@ const footer = {
   lineHeight: '16px',
   textAlign: 'center' as const,
 };
+
+const stickyColumn = (index: number) => ({
+  position: 'sticky' as 'sticky',
+  left: index === 0 ? 0 : (index === 1 ? '70px' : '130px'), // Adjust based on previous columns' widths
+  backgroundColor: '#f2f2f2', // Match header bg for sticky
+  zIndex: 10,
+});

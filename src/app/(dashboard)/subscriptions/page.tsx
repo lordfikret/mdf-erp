@@ -70,7 +70,7 @@ export default function SubscriptionsPage() {
     fetchSubscriptions();
   }, [fetchSubscriptions]);
   
-  const handleSave = async (subscriptionData: Omit<Subscription, 'id'>) => {
+  const handleSave = async (subscriptionData: Omit<Subscription, 'id' | 'status'>) => {
     try {
       if (editingSubscription) {
         await updateSubscription(editingSubscription.id, subscriptionData);
@@ -340,7 +340,7 @@ export default function SubscriptionsPage() {
 
 type SubscriptionDialogProps = {
     isOpen: boolean;
-    setOpen: (open: boolean) => void;
+    setOpen: (isOpen: boolean) => void;
     onSave: (subscription: Omit<Subscription, 'id' | 'status'> & Partial<Pick<Subscription, 'id' | 'status'>>) => void;
     subscription: Subscription | null;
 }
