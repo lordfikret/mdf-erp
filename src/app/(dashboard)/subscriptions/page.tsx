@@ -40,7 +40,7 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
-import { sendTestEmail } from "./actions";
+import { sendTestEmail, getReportHtml } from "./actions";
 
 // Mock data for now, this would come from a store/backend
 type Subscription = {
@@ -85,13 +85,23 @@ export default function SubscriptionsPage() {
      toast({ title: "Başarılı", description: "Abonelik silindi." });
   }
 
+  const handleToggleStatus = (id: string) => {
+    setSubscriptions(subs => 
+        subs.map(s => 
+            s.id === id ? { ...s, status: s.status === 'active' ? 'paused' : 'active' } : s
+        )
+    );
+  }
+
   const handleTestMail = async (sub: Subscription) => {
     setIsSendingTestMail(sub.id);
     try {
+      const { html, text } = await getReportHtml({ reportType: sub.reportType, timeRange: sub.reportTimeRange });
       await sendTestEmail({
         to: sub.recipients,
         subject: `Test Raporu: ${sub.name}`,
-        text: `Bu, "${sub.name}" adlı otomatik rapor aboneliği için bir test e-postasıdır.`,
+        html,
+        text,
       });
       toast({
         title: "Test Maili Gönderildi",
@@ -182,7 +192,7 @@ export default function SubscriptionsPage() {
                                 )}
                                  Test Maili Gönder
                               </DropdownMenuItem>
-                              <DropdownMenuItem>{sub.status === 'active' ? 'Duraklat' : 'Aktif Et'}</DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => handleToggleStatus(sub.id)}>{sub.status === 'active' ? 'Duraklat' : 'Aktif Et'}</DropdownMenuItem>
                                <DropdownMenuItem className="text-destructive focus:text-destructive-foreground" onSelect={() => handleDelete(sub.id)}>
                                     <Trash2 className="mr-2 h-4 w-4" /> Sil
                                 </DropdownMenuItem>

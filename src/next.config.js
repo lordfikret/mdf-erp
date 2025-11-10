@@ -93,6 +93,9 @@ const nextConfig = {
         "net": false,
         "tls": false,
       };
+    } else {
+        // Required for react-email to work on the server.
+        config.externals.push('esbuild');
     }
 
     return config
