@@ -84,9 +84,10 @@ export default function SubscriptionsPage() {
   }
 
   const handleTestMail = (subName: string) => {
+    console.log(`Simulating test mail for: ${subName}`);
     toast({
       title: "Test Maili Gönderiliyor...",
-      description: `"${subName}" raporu için test maili isteğiniz alındı.`,
+      description: `"${subName}" raporu için test maili isteğiniz alındı. (Konsolu kontrol edin)`,
     });
     // In a real app, trigger backend function here.
   }
