@@ -1,3 +1,4 @@
+
 import {
   Body,
   Container,
@@ -9,28 +10,18 @@ import {
   Preview,
   Section,
   Text,
-  Column,
-  Row,
 } from '@react-email/components';
 import * as React from 'react';
 
 interface ReportData {
-  summary: {
-    totalProduction: number;
-    totalScrap: number;
-    efficiency: number;
-  };
-  byDepartment: {
+  departments: {
     departmentName: string;
-    totalProduction: number;
-    totalScrap: number;
-    efficiency: number;
     machines: {
       machineName: string;
-      production: number;
-      scrap: number;
+      metrics: Record<string, number>;
     }[];
   }[];
+  allMetricNames: string[];
 }
 
 interface KapsulReportEmailProps {
@@ -40,7 +31,7 @@ interface KapsulReportEmailProps {
 
 export const KapsulReportEmail = ({ reportDate, data }: KapsulReportEmailProps) => {
 
-    const { summary, byDepartment } = data;
+    const { departments, allMetricNames } = data;
 
     return (
         <Html>
@@ -58,54 +49,38 @@ export const KapsulReportEmail = ({ reportDate, data }: KapsulReportEmailProps) 
             </Section>
             <Heading style={h1}>Üretim Raporu - {reportDate}</Heading>
             
-            {/* Summary Section */}
-            <Section style={card}>
-                <Heading as="h2" style={cardHeader}>Genel Özet</Heading>
-                <Row>
-                    <Column style={summaryColumn}>
-                        <Text style={summaryLabel}>Toplam Üretim</Text>
-                        <Text style={summaryValue}>{summary.totalProduction.toLocaleString('tr-TR')}</Text>
-                    </Column>
-                    <Column style={summaryColumn}>
-                         <Text style={summaryLabel}>Toplam Hurda</Text>
-                        <Text style={summaryValue} style-red>{summary.totalScrap.toLocaleString('tr-TR')}</Text>
-                    </Column>
-                    <Column style={summaryColumn}>
-                         <Text style={summaryLabel}>Genel Verimlilik</Text>
-                        <Text style={summaryValue} style-green>{`%${summary.efficiency.toFixed(2).replace('.', ',')}`}</Text>
-                    </Column>
-                </Row>
-            </Section>
-
-            {/* Department Details Section */}
-            <Section style={{ padding: '0 48px'}}>
-                <Heading as="h2" style={cardHeader}>Departman Bazında Üretim Detayları</Heading>
-                {byDepartment.map((dept, index) => (
+            <Section style={{ padding: '0 24px'}}>
+                {departments.map((dept, index) => (
                     <div key={index} style={departmentCard}>
                         <h3 style={departmentTitle}>{dept.departmentName}</h3>
-                         <table style={{...table, marginBottom: '10px'}} cellPadding="0" cellSpacing="0" width="100%">
-                            <tr style={tableFooterRow}>
-                                <td style={tableCell}>Toplam Üretim: <strong>{dept.totalProduction.toLocaleString('tr-TR')}</strong></td>
-                                <td style={{...tableCell, color: '#dc2626'}}>Toplam Hurda: <strong>{dept.totalScrap.toLocaleString('tr-TR')}</strong></td>
-                                <td style={{...tableCell, color: '#16a34a'}}>Verimlilik: <strong>%{dept.efficiency.toFixed(2).replace('.', ',')}</strong></td>
-                            </tr>
-                        </table>
                         <table style={table} cellPadding="0" cellSpacing="0" width="100%">
                             <thead style={tableHead}>
                                 <tr>
-                                    <th style={tableHeadCell}>Makine</th>
-                                    <th style={{...tableHeadCell, textAlign: 'right'}}>Üretim</th>
-                                    <th style={{...tableHeadCell, textAlign: 'right'}}>Hurda</th>
+                                    <th style={{...tableHeadCell, width: '25%'}}>Makine</th>
+                                    {allMetricNames.map(metricName => (
+                                        <th key={metricName} style={{...tableHeadCell, textAlign: 'right'}}>{metricName}</th>
+                                    ))}
                                 </tr>
                             </thead>
                             <tbody style={tableBody}>
                                 {dept.machines.map(machine => (
                                     <tr key={machine.machineName} style={tableRow}>
                                         <td style={tableCell}>{machine.machineName}</td>
-                                        <td style={{...tableCell, textAlign: 'right'}}>{machine.production.toLocaleString('tr-TR')}</td>
-                                        <td style={{...tableCell, textAlign: 'right', color: '#dc2626'}}>{machine.scrap.toLocaleString('tr-TR')}</td>
+                                         {allMetricNames.map(metricName => (
+                                            <td key={metricName} style={{...tableCell, textAlign: 'right', fontFamily: 'monospace'}}>
+                                                {(machine.metrics[metricName] || 0) > 0 ? (machine.metrics[metricName] || 0).toLocaleString('tr-TR') : '-'}
+                                            </td>
+                                        ))}
                                     </tr>
                                 ))}
+                                 <tr style={tableFooterRow}>
+                                    <td style={tableCell}><strong>Toplam</strong></td>
+                                    {allMetricNames.map(metricName => (
+                                        <td key={`total-${metricName}`} style={{...tableCell, textAlign: 'right', fontWeight: 'bold', fontFamily: 'monospace'}}>
+                                            {dept.machines.reduce((sum, m) => sum + (m.metrics[metricName] || 0), 0).toLocaleString('tr-TR')}
+                                        </td>
+                                    ))}
+                                </tr>
                             </tbody>
                         </table>
                     </div>
@@ -137,59 +112,18 @@ const container = {
   margin: '0 auto',
   padding: '20px 0 48px',
   width: '100%',
-  maxWidth: '800px',
+  maxWidth: '900px',
 };
 
 const logoContainer = {
-    padding: '0 48px',
+    padding: '0 24px',
 };
 
 const h1 = {
   color: '#1d1d1d',
   fontSize: '28px',
   fontWeight: 'bold',
-  padding: '0 48px',
-};
-
-const text = {
-  color: '#333',
-  fontSize: '14px',
-  lineHeight: '24px',
-  padding: '0 48px',
-};
-
-const card = {
-    border: '1px solid #e0e0e0',
-    borderRadius: '8px',
-    padding: '16px',
-    margin: '0 48px 16px',
-    backgroundColor: '#f9fafb',
-}
-
-const cardHeader = {
-    fontSize: '18px',
-    fontWeight: 'bold',
-    margin: '0 0 10px',
-    color: '#1d1d1d',
-};
-
-const summaryColumn = {
-    padding: '0 10px',
-    textAlign: 'center' as const,
-    width: '33.33%',
-};
-
-const summaryLabel = {
-    color: '#555',
-    fontSize: '12px',
-    margin: 0,
-};
-
-const summaryValue = {
-    color: '#1d1d1d',
-    fontSize: '20px',
-    fontWeight: 'bold',
-    margin: '4px 0 0',
+  padding: '0 24px',
 };
 
 const departmentCard = {
@@ -197,47 +131,50 @@ const departmentCard = {
     borderRadius: '8px',
     padding: '16px',
     marginBottom: '16px',
+    backgroundColor: '#ffffff',
 }
 
 const departmentTitle = {
-    fontSize: '16px',
+    fontSize: '18px',
     fontWeight: 'bold',
-    margin: '0 0 10px',
+    margin: '0 0 12px',
+    color: '#1d1d1d',
 }
 
 const table = {
     width: '100%',
     borderCollapse: 'collapse' as const,
-    marginTop: '10px',
 };
 
 const tableHead = {
-    backgroundColor: '#f2f2f2',
+    backgroundColor: '#f9fafb',
 };
 
 const tableHeadCell = {
-    padding: '8px',
-    border: '1px solid #ddd',
+    padding: '8px 12px',
+    border: '1px solid #e0e0e0',
     textAlign: 'left' as const,
     fontSize: '12px',
-    fontWeight: 'bold',
+    fontWeight: '600',
+    color: '#374151',
 };
 
 const tableBody = {};
 
 const tableRow = {
-    borderBottom: '1px solid #ddd',
+    borderBottom: '1px solid #e0e0e0',
 };
 
 const tableCell = {
-    padding: '8px',
-    border: '1px solid #ddd',
+    padding: '8px 12px',
+    border: '1px solid #e0e0e0',
     textAlign: 'left' as const,
     fontSize: '12px',
+    color: '#374151',
 };
 
 const tableFooterRow = {
-    backgroundColor: '#f9fafb',
+    backgroundColor: '#f3f4f6',
     fontWeight: 'bold',
 };
 
@@ -261,3 +198,4 @@ const footer = {
   lineHeight: '16px',
   textAlign: 'center' as const,
 };
+

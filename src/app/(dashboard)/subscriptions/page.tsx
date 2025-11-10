@@ -46,6 +46,8 @@ import { startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth,
 import { tr } from "date-fns/locale";
 import { parseTurkishDate } from "@/lib/utils";
 import _ from "lodash";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Checkbox } from "@/components/ui/checkbox";
 
 export default function SubscriptionsPage() {
   const { 
@@ -57,7 +59,6 @@ export default function SubscriptionsPage() {
     dataLoaded,
     productionEntries,
     departments,
-    hats,
     machines
   } = useStore();
   
@@ -108,7 +109,7 @@ export default function SubscriptionsPage() {
     }
   }
 
-  const prepareReportData = React.useCallback((reportType: string, timeRange: 'Günlük' | 'Haftalık' | 'Aylık') => {
+  const prepareReportData = React.useCallback((reportType: string, timeRange: 'Günlük' | 'Haftalık' | 'Aylık', selectedDepartmentNames: string[]) => {
       let data: any = {};
       const today = new Date();
       let startDate: Date;
@@ -135,102 +136,47 @@ export default function SubscriptionsPage() {
           return entryDate >= startDate && entryDate <= endDate;
       });
 
+      const deptsToInclude = selectedDepartmentNames[0] === 'all'
+          ? departments.map(d => d.name)
+          : selectedDepartmentNames;
 
-      if (reportType === 'Kapsül Raporu') {
-            const entries = relevantEntries.filter(entry => {
-                const hat = hats.find(h => h.name === entry.hat);
-                const category = hat?.category;
-                return category === 'Kapsül Montaj' || (entry.hat && entry.hat.includes("Kapsül"));
-            });
+      const entriesInDepts = relevantEntries.filter(entry => deptsToInclude.includes(entry.department));
+      
+      const machinesInDepts = machines.filter(m => deptsToInclude.includes(m.department));
+      const allMetricNames = _.uniq(machinesInDepts.flatMap(m => m.metricDefinitions.map(def => def.name)));
+
+      const dataByDepartment = _.chain(entriesInDepts)
+        .groupBy('department')
+        .map((deptEntries, deptName) => {
+            const dataByMachine = _.chain(deptEntries)
+                .groupBy('machine')
+                .map((machineEntries, machineName) => {
+                    const machineMetrics = allMetricNames.reduce((acc, metricName) => {
+                        const sum = _.sumBy(machineEntries, entry => Number(entry.metrics[metricName]) || 0);
+                        acc[metricName] = sum;
+                        return acc;
+                    }, {} as Record<string, number>);
+
+                    return { machineName, metrics: machineMetrics };
+                })
+                .value();
             
-            const kapsulDepartments = departments.filter(d => hats.some(h => (h.category === 'Kapsül Montaj' || h.name.includes("Kapsül")) && h.name === d.hat)).sort((a,b) => a.sortOrder - b.sortOrder);
-            const machinesByDepartment = _.groupBy(machines.sort((a,b) => (a.sortOrder || 0) - (b.sortOrder || 0)), 'department');
-            
-            const uniqueDates = _.uniq(entries.map(entry => parseTurkishDate(entry.timestamp).toLocaleDateString('tr-TR'))).sort((a, b) => parseTurkishDate(a).getTime() - parseTurkishDate(b).getTime());
+            return { departmentName: deptName, machines: dataByMachine };
+        })
+        .value();
 
-            const allVardiyas = ['X', 'Y', 'Z'];
-            const allKalibres = ['SP', 'SR', 'LR'];
-            
-            const groupedByDateVardiyaKalibre = _.groupBy(entries, (entry) => {
-                const vardiya = entry.metrics['Vardiya'] || 'Bilinmiyor';
-                const kalibre = entry.metrics['Kalibre'] || 'Bilinmiyor';
-                const datePart = parseTurkishDate(entry.timestamp).toLocaleDateString('tr-TR');
-                return `${datePart}#${vardiya}#${kalibre}`;
-            });
-
-            const processedData = uniqueDates.flatMap(date =>
-                allVardiyas.flatMap(vardiya =>
-                    allKalibres.map(kalibre => {
-                        const key = `${date}#${vardiya}#${kalibre}`;
-                        const groupEntries = groupedByDateVardiyaKalibre[key] || [];
-
-                        const hat1Data: Record<string, { uretim: number; hurda: number }> = {};
-                        const hat2Data: Record<string, { uretim: number; hurda: number }> = {};
-                        
-                        groupEntries.forEach(entry => {
-                            const machine = machines.find(m => m.name === entry.machine);
-                            if (!machine) return;
-
-                            const uretim = Number(entry.metrics['Üretim Adedi']) || Number(entry.metrics['Paketlenen Adet']) || 0;
-                            const hurda = Number(entry.metrics['Hurda']) || Number(entry.metrics['Fire']) || 0;
-
-                            const targetHatData = machine.name.includes('1.Hat') ? hat1Data : hat2Data;
-                            if (!targetHatData[machine.name]) {
-                                targetHatData[machine.name] = { uretim: 0, hurda: 0 };
-                            }
-                            targetHatData[machine.name].uretim += uretim;
-                            targetHatData[machine.name].hurda += hurda;
-                        });
-
-                        return { date, vardiya, kalibre, hat1: hat1Data, hat2: hat2Data };
-                    })
-                )
-            ).filter(row => {
-                return Object.values(row.hat1).some(d => d.uretim > 0 || d.hurda > 0) ||
-                       Object.values(row.hat2).some(d => d.uretim > 0 || d.hurda > 0);
-            });
-            
-            const totals: any = { hat1: {}, hat2: {} };
-            processedData.forEach(row => {
-                 kapsulDepartments.forEach(dept => {
-                  (machinesByDepartment[dept.name] || []).forEach(machine => {
-                      if(row.hat1[machine.name]){
-                          if (!totals.hat1[machine.name]) totals.hat1[machine.name] = { uretim: 0, hurda: 0 };
-                          totals.hat1[machine.name].uretim += row.hat1[machine.name].uretim;
-                          totals.hat1[machine.name].hurda += row.hat1[machine.name].hurda;
-                      }
-                      if(row.hat2[machine.name]){
-                          if (!totals.hat2[machine.name]) totals.hat2[machine.name] = { uretim: 0, hurda: 0 };
-                          totals.hat2[machine.name].uretim += row.hat2[machine.name].uretim;
-                          totals.hat2[machine.name].hurda += row.hat2[machine.name].hurda;
-                      }
-                  });
-              });
-            });
-            
-             const packageTotals = processedData.reduce((acc, row) => {
-                 const paketleme1 = machines.find(m => m.name.includes('Paketleme (1.Hat)'));
-                 const paketleme2 = machines.find(m => m.name.includes('Paketleme (2.Hat)'));
-                 let rowTotal = 0;
-                 if (paketleme1 && row.hat1[paketleme1.name]) rowTotal += row.hat1[paketleme1.name].uretim;
-                 if (paketleme2 && row.hat2[paketleme2.name]) rowTotal += row.hat2[paketleme2.name].uretim;
-                 
-                 if (row.kalibre === 'SP') acc.SP += rowTotal;
-                 else if (row.kalibre === 'SR') acc.SR += rowTotal;
-                 else if (row.kalibre === 'LR') acc.LR += rowTotal;
-                 return acc;
-            }, { SP: 0, SR: 0, LR: 0 });
-
-            data = { reportData: processedData, reportTotals: totals, packageTotals, departments: kapsulDepartments, machinesByDepartment };
-      }
+      data = {
+          departments: dataByDepartment,
+          allMetricNames: allMetricNames,
+      };
 
       return data;
-  }, [productionEntries, departments, hats, machines]);
+  }, [productionEntries, departments, machines]);
 
   const handleTestMail = async (sub: Subscription) => {
     setIsSendingTestMail(sub.id);
     try {
-        const reportData = prepareReportData(sub.reportType, sub.reportTimeRange);
+        const reportData = prepareReportData(sub.reportType, sub.reportTimeRange, sub.departments);
         
         const { html, text } = await getReportHtml({
           reportType: sub.reportType,
@@ -263,7 +209,7 @@ export default function SubscriptionsPage() {
 
   const handlePreview = async (sub: Subscription) => {
     try {
-      const reportData = prepareReportData(sub.reportType, sub.reportTimeRange);
+      const reportData = prepareReportData(sub.reportType, sub.reportTimeRange, sub.departments);
       const { html } = await getReportHtml({
         reportType: sub.reportType,
         timeRange: sub.reportTimeRange,
@@ -424,25 +370,32 @@ type SubscriptionDialogProps = {
 }
 
 function SubscriptionDialog({ isOpen, setOpen, onSave, subscription }: SubscriptionDialogProps) {
+    const { departments } = useStore();
     const isEditing = !!subscription;
     
     const [name, setName] = React.useState("");
-    const [reportType, setReportType] = React.useState("");
+    const [reportType, setReportType] = React.useState("Üretim Raporu");
     const [reportTimeRange, setReportTimeRange] = React.useState<Subscription['reportTimeRange']>("Günlük");
+    const [selectedDepartments, setSelectedDepartments] = React.useState<string[]>([]);
     const [recipients, setRecipients] = React.useState("");
     const [frequency, setFrequency] = React.useState("");
+    
+    const allDepartmentNames = React.useMemo(() => departments.map(d => d.name).sort(), [departments]);
+
 
     React.useEffect(() => {
         if (subscription) {
             setName(subscription.name);
             setReportType(subscription.reportType);
             setReportTimeRange(subscription.reportTimeRange);
+            setSelectedDepartments(subscription.departments || ['all']);
             setRecipients(subscription.recipients.join(', '));
             setFrequency(subscription.frequency);
         } else {
             setName("");
-            setReportType("");
+            setReportType("Üretim Raporu");
             setReportTimeRange("Günlük");
+            setSelectedDepartments(['all']);
             setRecipients("");
             setFrequency("");
         }
@@ -454,6 +407,7 @@ function SubscriptionDialog({ isOpen, setOpen, onSave, subscription }: Subscript
             name,
             reportType,
             reportTimeRange,
+            departments: selectedDepartments,
             recipients: recipients.split(',').map(r => r.trim()).filter(Boolean),
             frequency,
         })
@@ -461,7 +415,7 @@ function SubscriptionDialog({ isOpen, setOpen, onSave, subscription }: Subscript
 
     return (
         <Dialog open={isOpen} onOpenChange={setOpen}>
-            <DialogContent className="sm:max-w-lg">
+            <DialogContent className="sm:max-w-xl">
                 <DialogHeader>
                     <DialogTitle>{isEditing ? "Aboneliği Düzenle" : "Yeni Rapor Aboneliği"}</DialogTitle>
                     <DialogDescription>
@@ -473,15 +427,40 @@ function SubscriptionDialog({ isOpen, setOpen, onSave, subscription }: Subscript
                         <Label htmlFor="sub-name">Abonelik Adı</Label>
                         <Input id="sub-name" value={name} onChange={e => setName(e.target.value)} placeholder="Örn: Günlük Yönetim Raporu" />
                     </div>
+                     <div className="space-y-2">
+                        <Label>Departmanlar</Label>
+                        <ScrollArea className="h-40 w-full rounded-md border">
+                            <div className="p-4 space-y-2">
+                                <div className="flex items-center space-x-2">
+                                    <Checkbox id="dept-all" checked={selectedDepartments.includes('all')}
+                                        onCheckedChange={(checked) => setSelectedDepartments(checked ? ['all'] : [])}
+                                    />
+                                    <label htmlFor="dept-all" className="font-medium">Tüm Bölümler</label>
+                                </div>
+                                <hr className="my-2"/>
+                                {allDepartmentNames.map(deptName => (
+                                    <div key={deptName} className="flex items-center space-x-2">
+                                        <Checkbox id={`dept-${deptName}`} checked={selectedDepartments.includes(deptName) && !selectedDepartments.includes('all')}
+                                            disabled={selectedDepartments.includes('all')}
+                                            onCheckedChange={(checked) => {
+                                                setSelectedDepartments(prev => 
+                                                    checked ? [...prev, deptName] : prev.filter(d => d !== deptName)
+                                                )
+                                            }}
+                                        />
+                                        <label htmlFor={`dept-${deptName}`}>{deptName}</label>
+                                    </div>
+                                ))}
+                            </div>
+                        </ScrollArea>
+                    </div>
                     <div className="grid grid-cols-2 gap-4">
                       <div className="space-y-2">
                           <Label htmlFor="sub-report">Rapor Türü</Label>
-                          <Select value={reportType} onValueChange={setReportType}>
-                              <SelectTrigger id="sub-report"><SelectValue placeholder="Rapor Seçin" /></SelectTrigger>
+                          <Select value={reportType} onValueChange={setReportType} disabled>
+                              <SelectTrigger id="sub-report"><SelectValue /></SelectTrigger>
                               <SelectContent>
-                                  <SelectItem value="Kapsül Raporu">Kapsül Raporu</SelectItem>
-                                  <SelectItem value="Arıza Raporu">Arıza Raporu</SelectItem>
-                                  <SelectItem value="Sevkiyat Raporu">Sevkiyat Raporu</SelectItem>
+                                  <SelectItem value="Üretim Raporu">Üretim Raporu</SelectItem>
                               </SelectContent>
                           </Select>
                       </div>
@@ -522,5 +501,3 @@ function SubscriptionDialog({ isOpen, setOpen, onSave, subscription }: Subscript
         </Dialog>
     )
 }
-
-    
