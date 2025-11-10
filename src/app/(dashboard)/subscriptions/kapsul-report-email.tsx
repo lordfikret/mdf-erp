@@ -13,20 +13,18 @@ import {
 } from '@react-email/components';
 import * as React from 'react';
 
-interface ReportData {
-  departments: {
-    departmentName: string;
-    machines: {
-      machineName: string;
-      metrics: Record<string, number>;
-    }[];
-  }[];
-  allMetricNames: string[];
-}
-
-interface KapsulReportEmailProps {
+export interface KapsulReportEmailProps {
   reportDate: string;
-  data: ReportData;
+  data: {
+    departments: {
+      departmentName: string;
+      machines: {
+        machineName: string;
+        metrics: Record<string, number>;
+      }[];
+    }[];
+    allMetricNames: string[];
+  };
 }
 
 export const KapsulReportEmail = ({ reportDate, data }: KapsulReportEmailProps) => {
@@ -198,4 +196,3 @@ const footer = {
   lineHeight: '16px',
   textAlign: 'center' as const,
 };
-

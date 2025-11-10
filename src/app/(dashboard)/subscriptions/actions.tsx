@@ -4,7 +4,7 @@
 import { Resend } from 'resend';
 import { render } from '@react-email/components';
 import { DailyReportEmail } from './daily-report-email';
-import { KapsulReportEmail } from './kapsul-report-email';
+import { KapsulReportEmail, type KapsulReportEmailProps } from './kapsul-report-email';
 import { htmlToText } from 'html-to-text';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
