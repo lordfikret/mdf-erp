@@ -36,7 +36,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { MoreHorizontal, PlusCircle, Trash2, Mail, Loader2 } from "lucide-react";
+import { MoreHorizontal, PlusCircle, Trash2, Mail, Loader2, Eye } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -64,6 +64,9 @@ export default function SubscriptionsPage() {
   const [isDialogOpen, setDialogOpen] = React.useState(false);
   const [editingSubscription, setEditingSubscription] = React.useState<Subscription | null>(null);
   const [isSendingTestMail, setIsSendingTestMail] = React.useState<string | null>(null);
+  const [isPreviewOpen, setPreviewOpen] = React.useState(false);
+  const [previewHtml, setPreviewHtml] = React.useState("");
+  const [previewTitle, setPreviewTitle] = React.useState("");
   const { toast } = useToast();
 
   React.useEffect(() => {
@@ -105,17 +108,15 @@ export default function SubscriptionsPage() {
     }
   }
 
-  const handleTestMail = async (sub: Subscription) => {
-    setIsSendingTestMail(sub.id);
-    try {
-        let reportData: any = {};
-        
-        if (sub.reportType === 'Kapsül Raporu') {
+  const prepareReportData = React.useCallback((reportType: string, timeRange: 'Günlük' | 'Haftalık' | 'Aylık') => {
+      let data: any = {};
+
+      if (reportType === 'Kapsül Raporu') {
             const today = new Date();
             let startDate: Date;
             let endDate: Date;
 
-            switch(sub.reportTimeRange) {
+            switch(timeRange) {
                 case 'Haftalık':
                     startDate = startOfWeek(today, { locale: tr });
                     endDate = endOfWeek(today, { locale: tr });
@@ -132,8 +133,9 @@ export default function SubscriptionsPage() {
             }
 
             const entries = productionEntries.filter(entry => {
-                const entryDate = parseTurkishDate(entry.timestamp);
-                return (entry.category === 'Kapsül Montaj' || (entry.hat && entry.hat.includes("Kapsül"))) && entryDate >= startDate && entryDate <= endDate;
+                // Ensure category and hat are checked safely
+                const category = hats.find(h => h.name === entry.hat)?.category;
+                return (category === 'Kapsül Montaj' || (entry.hat && entry.hat.includes("Kapsül")))
             });
             
             const kapsulDepartments = departments.filter(d => hats.some(h => (h.category === 'Kapsül Montaj' || h.name.includes("Kapsül")) && h.name === d.hat)).sort((a,b) => a.sortOrder - b.sortOrder);
@@ -170,19 +172,23 @@ export default function SubscriptionsPage() {
             
             const totals: any = { hat1: {}, hat2: {} };
             processedData.forEach(row => {
-                Object.entries(row.hat1).forEach(([machine, data]) => {
-                    if (!totals.hat1[machine]) totals.hat1[machine] = { uretim: 0, hurda: 0 };
-                    totals.hat1[machine].uretim += data.uretim;
-                    totals.hat1[machine].hurda += data.hurda;
-                });
-                 Object.entries(row.hat2).forEach(([machine, data]) => {
-                    if (!totals.hat2[machine]) totals.hat2[machine] = { uretim: 0, hurda: 0 };
-                    totals.hat2[machine].uretim += data.uretim;
-                    totals.hat2[machine].hurda += data.hurda;
-                });
+                 kapsulDepartments.forEach(dept => {
+                  (machinesByDepartment[dept.name] || []).forEach(machine => {
+                      if(row.hat1[machine.name]){
+                          if (!totals.hat1[machine.name]) totals.hat1[machine.name] = { uretim: 0, hurda: 0 };
+                          totals.hat1[machine.name].uretim += row.hat1[machine.name].uretim;
+                          totals.hat1[machine.name].hurda += row.hat1[machine.name].hurda;
+                      }
+                      if(row.hat2[machine.name]){
+                          if (!totals.hat2[machine.name]) totals.hat2[machine.name] = { uretim: 0, hurda: 0 };
+                          totals.hat2[machine.name].uretim += row.hat2[machine.name].uretim;
+                          totals.hat2[machine.name].hurda += row.hat2[machine.name].hurda;
+                      }
+                  });
+              });
             });
-
-            const packageTotals = processedData.reduce((acc, row) => {
+            
+             const packageTotals = processedData.reduce((acc, row) => {
                  const paketleme1 = machines.find(m => m.name.includes('Paketleme (1.Hat)'));
                  const paketleme2 = machines.find(m => m.name.includes('Paketleme (2.Hat)'));
                  let rowTotal = 0;
@@ -194,26 +200,36 @@ export default function SubscriptionsPage() {
                  return acc;
             }, { SP: 0, SR: 0, LR: 0 });
 
-            reportData = { reportData: processedData, reportTotals: totals, packageTotals, departments: kapsulDepartments, machinesByDepartment };
-        }
+            data = { reportData: processedData, reportTotals: totals, packageTotals, departments: kapsulDepartments, machinesByDepartment };
+      }
+      // Add other report types here
+      // else if (sub.reportType === 'Arıza Raporu') { ... }
 
-      const { html, text } = await getReportHtml({
-        reportType: sub.reportType,
-        timeRange: sub.reportTimeRange,
-        data: reportData,
-      });
+      return data;
+  }, [productionEntries, departments, hats, machines]);
 
-      await sendTestEmail({
-        to: sub.recipients,
-        subject: `Test Raporu: ${sub.name}`,
-        html,
-        text,
-      });
+  const handleTestMail = async (sub: Subscription) => {
+    setIsSendingTestMail(sub.id);
+    try {
+        const reportData = prepareReportData(sub.reportType, sub.reportTimeRange);
+        
+        const { html, text } = await getReportHtml({
+          reportType: sub.reportType,
+          timeRange: sub.reportTimeRange,
+          data: reportData,
+        });
 
-      toast({
-        title: "Test Maili Gönderildi",
-        description: `"${sub.name}" raporu için test maili başarıyla gönderildi.`,
-      });
+        await sendTestEmail({
+          to: sub.recipients,
+          subject: `Test Raporu: ${sub.name}`,
+          html,
+          text,
+        });
+
+        toast({
+          title: "Test Maili Gönderildi",
+          description: `"${sub.name}" raporu için test maili başarıyla gönderildi.`,
+        });
     } catch (error) {
       console.error("Failed to send test email:", error);
       toast({
@@ -225,6 +241,23 @@ export default function SubscriptionsPage() {
       setIsSendingTestMail(null);
     }
   }
+
+  const handlePreview = async (sub: Subscription) => {
+    try {
+      const reportData = prepareReportData(sub.reportType, sub.reportTimeRange);
+      const { html } = await getReportHtml({
+        reportType: sub.reportType,
+        timeRange: sub.reportTimeRange,
+        data: reportData,
+      });
+      setPreviewHtml(html);
+      setPreviewTitle(`Önizleme: ${sub.name}`);
+      setPreviewOpen(true);
+    } catch (error) {
+      console.error("Failed to generate preview:", error);
+      toast({ title: "Önizleme Hatası", description: "Rapor önizlemesi oluşturulurken bir hata oluştu.", variant: "destructive"});
+    }
+  };
   
   if (!dataLoaded.subscriptions) {
     return (
@@ -299,6 +332,10 @@ export default function SubscriptionsPage() {
                           <DropdownMenuContent align="end">
                               <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
                               <DropdownMenuItem onSelect={() => { setEditingSubscription(sub); setDialogOpen(true); }}>Düzenle</DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => handlePreview(sub)}>
+                                <Eye className="mr-2 h-4 w-4"/>
+                                Önizle
+                              </DropdownMenuItem>
                               <DropdownMenuItem onSelect={() => handleTestMail(sub)} disabled={isSendingTestMail === sub.id}>
                                 {isSendingTestMail === sub.id ? (
                                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -333,6 +370,28 @@ export default function SubscriptionsPage() {
         onSave={handleSave}
         subscription={editingSubscription}
        />
+        <Dialog open={isPreviewOpen} onOpenChange={setPreviewOpen}>
+            <DialogContent className="max-w-4xl h-[80vh]">
+                <DialogHeader>
+                    <DialogTitle>{previewTitle}</DialogTitle>
+                    <DialogDescription>
+                        Bu, alıcının e-posta kutusunda göreceği raporun bir önizlemesidir.
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="h-full w-full border rounded-md overflow-hidden">
+                    <iframe
+                        srcDoc={previewHtml}
+                        className="w-full h-full"
+                        title="E-posta Önizlemesi"
+                    />
+                </div>
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => setPreviewOpen(false)}>
+                        Kapat
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
     </>
   );
 }
