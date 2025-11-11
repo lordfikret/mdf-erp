@@ -69,11 +69,42 @@ type Column = {
   label: string
 }
 
-type SortableColumnProps = {
+type SortableHeaderProps = {
   column: Column;
 };
 
-const SortableColumnItem: React.FC<SortableColumnProps> = ({ column }) => {
+const SortableHeader: React.FC<SortableHeaderProps> = ({ column }) => {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+  } = useSortable({ id: column.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  };
+
+  return (
+    <TableHead ref={setNodeRef} style={style} className="p-1 text-xs w-28 text-center relative group/header">
+       <div className="flex items-center justify-center">
+            <Button variant="ghost" size="icon" className="h-6 w-6 opacity-50 cursor-grab" {...listeners} {...attributes}>
+                <GripVertical className="h-4 w-4" />
+            </Button>
+            {column.label}
+       </div>
+    </TableHead>
+  );
+};
+
+
+type SortableColumnItemProps = {
+  column: Column;
+};
+
+const SortableColumnItem: React.FC<SortableColumnItemProps> = ({ column }) => {
   const {
     attributes,
     listeners,
@@ -160,8 +191,8 @@ export default function KapsulRaporu3Page() {
                 setVisibleColumns(savedColumns);
                 setInitialVisibleColumns(savedColumns);
             } else {
-                setVisibleColumns(allCols);
-                setInitialVisibleColumns(allCols);
+                setVisibleColumns(baseCols);
+                setInitialVisibleColumns(baseCols);
             }
         }
     }, [kapsulMachines, currentUser]);
@@ -229,6 +260,13 @@ export default function KapsulRaporu3Page() {
         });
         setIsLoading(false);
     };
+    
+    // This effect ensures loading is turned off once data is received and processed
+    React.useEffect(() => {
+        if (isLoading && productionEntries) {
+            setIsLoading(false);
+        }
+    }, [productionEntries, isLoading]);
 
     const setQuickDateRange = (range: 'today' | 'yesterday' | 'this_week' | 'this_month') => {
         const today = new Date();
@@ -322,13 +360,56 @@ export default function KapsulRaporu3Page() {
     };
 
     const handlePreviewMail = async () => {
-        toast({ title: "Üzgünüz", description: "Bu rapor için e-posta önizlemesi henüz desteklenmiyor.", variant: "default" });
+        if (reportData.length === 0) return;
+        const reportTitleText = `Dinamik Rapor: ${dateRange?.from ? format(dateRange.from, 'dd.MM.yy') : ''} - ${dateRange?.to ? format(dateRange.to, 'dd.MM.yy') : ''}`;
+        try {
+            const { html } = await getReportHtml({
+                reportType: 'Dinamik Üretim Raporu',
+                timeRange: 'Günlük', // This can be adapted if needed
+                data: {
+                    reportData,
+                    packageTotals,
+                    visibleColumns,
+                    title: reportTitleText,
+                }
+            });
+            setPreviewHtml(html);
+            setPreviewTitle(reportTitleText);
+            setMailPreviewOpen(true);
+        } catch (error) {
+            console.error("Failed to generate preview:", error);
+            toast({ title: "Önizleme Hatası", description: "E-posta önizlemesi oluşturulamadı.", variant: "destructive" });
+        }
     };
 
     const handleSendMail = async () => {
-        toast({ title: "Üzgünüz", description: "Bu rapor için e-posta gönderimi henüz desteklenmiyor.", variant: "default" });
+        if (!mailRecipients) return toast({ title: "Hata", description: "Lütfen alıcı girin.", variant: "destructive"});
+        if (reportData.length === 0) return toast({ title: "Hata", description: "Gönderilecek rapor verisi yok.", variant: "destructive"});
+        setIsSendingMail(true);
+        
+        const reportTitleText = mailSubject || `Dinamik Rapor: ${dateRange?.from ? format(dateRange.from, 'dd.MM.yy') : ''} - ${dateRange?.to ? format(dateRange.to, 'dd.MM.yy') : ''}`;
+        
+        try {
+            const { html, text } = await getReportHtml({
+                reportType: 'Dinamik Üretim Raporu',
+                timeRange: 'Günlük',
+                data: { reportData, packageTotals, visibleColumns, title: reportTitleText }
+            });
+            await sendTestEmail({
+                to: mailRecipients.split(',').map(e => e.trim()),
+                subject: reportTitleText,
+                html,
+                text,
+            });
+            toast({ title: "E-posta Gönderildi", description: "Rapor başarıyla gönderildi."});
+            setMailDialogOpen(false);
+        } catch (error) {
+            console.error("Failed to send email:", error);
+            toast({ title: "Gönderim Hatası", variant: "destructive"});
+        } finally {
+            setIsSendingMail(false);
+        }
     };
-
 
     if (!dataLoaded.machines) return <div className="flex h-full w-full items-center justify-center"><Loader2 className="h-8 w-8 animate-spin" /></div>;
 
@@ -374,8 +455,8 @@ export default function KapsulRaporu3Page() {
                         </div>
                          <Button variant="outline" onClick={handlePreviewMail} disabled={!wasReportGenerated || reportData.length === 0}><Eye className="mr-2 h-4 w-4" /> Önizleme</Button>
                          <Button variant="outline" onClick={() => setMailDialogOpen(true)} disabled={!wasReportGenerated || reportData.length === 0}><Mail className="mr-2 h-4 w-4" /> Mail Gönder</Button>
-                         <Button onClick={handleExportExcel} variant="outline" disabled={isLoading}><Download className="mr-2 h-4 w-4" /> Excel</Button>
-                         <Button onClick={handleDownloadPdf} variant="outline" disabled={isDownloadingPdf}><FileType className="mr-2 h-4 w-4" /> PDF</Button>
+                         <Button onClick={handleExportExcel} variant="outline" disabled={isLoading || reportData.length === 0}><Download className="mr-2 h-4 w-4" /> Excel</Button>
+                         <Button onClick={handleDownloadPdf} variant="outline" disabled={isDownloadingPdf || reportData.length === 0}><FileType className="mr-2 h-4 w-4" /> PDF</Button>
                     </div>
                 </CardContent>
             </Card>
@@ -422,13 +503,17 @@ export default function KapsulRaporu3Page() {
                 <Card>
                     <CardHeader>
                         <CardTitle>Rapor Sonuçları</CardTitle>
-                        <CardDescription>Oluşturulan dinamik rapor. Sütunları yönetmek ve sıralamak için "Sütunları Yönet" butonunu kullanın.</CardDescription>
+                        <CardDescription>Oluşturulan dinamik rapor. Sütunları yönetmek için "Sütunları Yönet" butonunu kullanın.</CardDescription>
                     </CardHeader>
                     <CardContent className="overflow-auto">
                         <Table style={{ minWidth: '100%' }}>
                             <TableHeader>
                                 <TableRow>
-                                    {visibleColumns.map(col => <TableHead key={col.id} className="p-1 text-xs w-28 text-center">{col.label}</TableHead>)}
+                                    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+                                        <SortableContext items={visibleColumns.map(c => c.id)} strategy={verticalListSortingStrategy}>
+                                            {visibleColumns.map(col => <SortableHeader key={col.id} column={col} />)}
+                                        </SortableContext>
+                                    </DndContext>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>

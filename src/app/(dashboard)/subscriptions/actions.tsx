@@ -5,9 +5,10 @@ import { Resend } from 'resend';
 import { render } from '@react-email/components';
 import { DailyReportEmail } from './daily-report-email';
 import { KapsulReportEmail, type KapsulReportEmailProps } from './kapsul-report-email';
+import { KapsulReport3Email } from './kapsul-report-3-email';
 import { htmlToText } from 'html-to-text';
 
-const resend = new Resend(process.env.RESEND_API_KEY);
+const resend = new Resend(process.env.RESEND_API_KEY || "");
 
 type SendEmailPayload = {
     to: string[];
@@ -39,7 +40,7 @@ export async function sendTestEmail(payload: SendEmailPayload) {
 }
 
 
-export async function getReportHtml(payload: { reportType: string; timeRange: 'Günlük' | 'Haftalık' | 'Aylık', data: KapsulReportEmailProps['data'] }) {
+export async function getReportHtml(payload: { reportType: string; timeRange: 'Günlük' | 'Haftalık' | 'Aylık', data: any }) {
     
     let html = '';
     let text = '';
@@ -48,6 +49,9 @@ export async function getReportHtml(payload: { reportType: string; timeRange: 'G
     switch (payload.reportType) {
         case 'Üretim Raporu':
             html = render(<KapsulReportEmail reportDate={reportDate} data={payload.data} />);
+            break;
+        case 'Dinamik Üretim Raporu':
+            html = render(<KapsulReport3Email reportDate={reportDate} data={payload.data} />);
             break;
         default:
             const mockData = {
