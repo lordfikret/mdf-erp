@@ -37,7 +37,7 @@ import {
 } from "@/components/ui/dialog"
 import { Loader2, Settings2, Calendar as CalendarIcon, Save, Printer, Download, Search, GripVertical, FileType, Mail, Eye, X, Package as PackageIcon, Check } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
-import { format, startOfWeek, startOfMonth, endOfMonth, endOfDay, startOfDay } from "date-fns"
+import { format, startOfWeek, startOfMonth, endOfMonth, endOfDay, startOfDay, subDays } from "date-fns"
 import { tr } from "date-fns/locale"
 import { type DateRange } from "react-day-picker"
 import { cn, parseTurkishDate } from "@/lib/utils"
@@ -61,6 +61,7 @@ import html2canvas from 'html2canvas';
 import { Badge } from "@/components/ui/badge"
 import { getReportHtml, sendTestEmail } from "../../subscriptions/actions.tsx";
 import { Textarea } from "@/components/ui/textarea"
+import { Input } from "@/components/ui/input"
 
 
 type Column = {
