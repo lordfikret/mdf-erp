@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -21,6 +22,14 @@ import {
 } from "@/components/ui/table"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Calendar } from "@/components/ui/calendar"
+import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Loader2, Settings2, Calendar as CalendarIcon, Save, Printer, Download, Search, Box, ChevronDown, GripVertical, FileType } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { format, startOfWeek, startOfMonth, endOfMonth, subDays, startOfDay, endOfDay } from "date-fns"
@@ -287,7 +296,7 @@ export default function KapsulRaporu3Page() {
                             Raporu Oluştur
                         </Button>
                         <div className="flex gap-2 border-l pl-2 ml-2">
-                            <Button variant="outline" size="sm" onClick={() => setQuickDateRange('dün')}>Dün</Button>
+                            <Button variant="outline" size="sm" onClick={() => setQuickDateRange('yesterday')}>Dün</Button>
                             <Button variant="outline" size="sm" onClick={() => setQuickDateRange('today')}>Bugün</Button>
                             <Button variant="outline" size="sm" onClick={() => setQuickDateRange('this_week')}>Bu Hafta</Button>
                             <Button variant="outline" size="sm" onClick={() => setQuickDateRange('this_month')}>Bu Ay</Button>
