@@ -30,19 +30,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Loader2, Settings2, Calendar as CalendarIcon, Save, Printer, Download, Search, GripVertical, FileType, Mail, Eye } from "lucide-react"
+import { Loader2, Settings2, Calendar as CalendarIcon, Save, Printer, Download, Search, GripVertical, FileType, Mail, Eye, X, Package as PackageIcon, Check } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
-import { format, startOfWeek, startOfMonth, endOfMonth, subDays } from "date-fns"
+import { format, startOfWeek, startOfMonth, endOfMonth, subDays, startOfDay, endOfDay } from "date-fns"
 import { tr } from "date-fns/locale"
 import { type DateRange } from "react-day-picker"
 import { cn, parseTurkishDate } from "@/lib/utils"
 import _ from "lodash"
-import { DndContext, closestCenter, useSensor, useSensors, PointerSensor, DragEndEvent } from '@dnd-kit/core';
-import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy, horizontalListSortingStrategy } from '@dnd-kit/sortable';
+import { DndContext, closestCenter, useSensor, useSensors, PointerSensor, DragEndEvent, KeyboardSensor, sortableKeyboardCoordinates } from '@dnd-kit/core';
+import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Checkbox } from "@/components/ui/checkbox"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { GripVertical, X } from "lucide-react"
 import {
   Command,
   CommandEmpty,
@@ -64,22 +63,31 @@ type Column = {
   label: string
 }
 
-const SortableHeader = ({ column }: { column: Column }) => {
-  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: column.id });
+type SortableColumnProps = {
+  column: Column;
+};
+
+const SortableColumnItem: React.FC<SortableColumnProps> = ({ column }) => {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+  } = useSortable({ id: column.id });
+
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
   };
 
   return (
-    <TableHead ref={setNodeRef} style={style} className="p-1 text-xs w-28 text-center relative group/header">
-       <div className="flex items-center justify-center">
-            <Button variant="ghost" size="icon" className="h-6 w-6 opacity-50 cursor-grab" {...listeners} {...attributes}>
-                <GripVertical className="h-4 w-4" />
-            </Button>
-           {column.label}
-       </div>
-    </TableHead>
+    <div ref={setNodeRef} style={style} className="flex items-center gap-2 p-2 bg-background rounded-md border">
+        <Button variant="ghost" size="icon" className="cursor-grab h-8 w-8" {...listeners} {...attributes}>
+             <GripVertical className="h-4 w-4" />
+        </Button>
+        <span className="flex-grow text-sm">{column.label}</span>
+    </div>
   );
 };
 
@@ -91,7 +99,7 @@ export default function KapsulRaporu3Page() {
     // State
     const [isLoading, setIsLoading] = React.useState(false);
     const [wasReportGenerated, setWasReportGenerated] = React.useState(false);
-    const [isDownloadingPdf, setIsDownloadingPdf] = React.useState(isDownloadingPdf);
+    const [isDownloadingPdf, setIsDownloadingPdf] = React.useState(false);
     const [dateRange, setDateRange] = React.useState<DateRange | undefined>({ from: new Date(), to: new Date() });
     
     // Columns State
@@ -226,7 +234,12 @@ export default function KapsulRaporu3Page() {
         else if (range === 'this_month') setDateRange({ from: startOfMonth(today), to: endOfMonth(today) });
     };
     
-    const sensors = useSensors(useSensor(PointerSensor));
+    const sensors = useSensors(
+        useSensor(PointerSensor),
+        useSensor(KeyboardSensor, {
+          coordinateGetter: sortableKeyboardCoordinates,
+        })
+    );
 
     const handleDragEnd = (event: DragEndEvent) => {
         const { active, over } = event;
@@ -352,10 +365,10 @@ export default function KapsulRaporu3Page() {
                             <Button variant="outline" size="sm" onClick={() => setQuickDateRange('this_week')}>Bu Hafta</Button>
                             <Button variant="outline" size="sm" onClick={() => setQuickDateRange('this_month')}>Bu Ay</Button>
                         </div>
-                        <Button variant="outline" onClick={handlePreviewMail} disabled={!wasReportGenerated || reportData.length === 0}><Eye className="mr-2 h-4 w-4" /> Önizleme</Button>
-                        <Button variant="outline" onClick={() => setMailDialogOpen(true)} disabled={!wasReportGenerated || reportData.length === 0}><Mail className="mr-2 h-4 w-4" /> Mail Gönder</Button>
-                        <Button onClick={handleExportExcel} variant="outline" disabled={isLoading}><Download className="mr-2 h-4 w-4" /> Excel</Button>
-                        <Button onClick={handleDownloadPdf} variant="outline" disabled={isDownloadingPdf}><FileType className="mr-2 h-4 w-4" /> PDF</Button>
+                         <Button variant="outline" onClick={handlePreviewMail} disabled={!wasReportGenerated || reportData.length === 0}><Eye className="mr-2 h-4 w-4" /> Önizleme</Button>
+                         <Button variant="outline" onClick={() => setMailDialogOpen(true)} disabled={!wasReportGenerated || reportData.length === 0}><Mail className="mr-2 h-4 w-4" /> Mail Gönder</Button>
+                         <Button onClick={handleExportExcel} variant="outline" disabled={isLoading}><Download className="mr-2 h-4 w-4" /> Excel</Button>
+                         <Button onClick={handleDownloadPdf} variant="outline" disabled={isDownloadingPdf}><FileType className="mr-2 h-4 w-4" /> PDF</Button>
                     </div>
                 </CardContent>
             </Card>
@@ -364,22 +377,27 @@ export default function KapsulRaporu3Page() {
                  <Card>
                     <CardHeader><CardTitle>Dönem Özeti</CardTitle></CardHeader>
                     <CardContent className="flex items-start justify-between">
-                         <div className="space-y-4">
-                              <h3 className="text-lg font-semibold">Toplam Paketlenen Adetler</h3>
-                              <div className="flex gap-8">
-                                  {Object.entries(packageTotals).map(([kalibre, total]) => (
-                                      total > 0 && (
-                                          <div key={kalibre} className="flex flex-col items-center gap-2">
-                                              <span className="font-bold text-lg">{kalibre}</span>
-                                              <div className="flex items-center gap-2">
-                                                  <Package className="h-6 w-6 text-muted-foreground"/>
-                                                  <span className="text-2xl font-bold">{total.toLocaleString('tr-TR')}</span>
-                                              </div>
-                                          </div>
-                                      )
-                                  ))}
-                              </div>
-                          </div>
+                         <div className="flex gap-8">
+                            {(['SP', 'SR', 'LR'] as const).map(kalibre => {
+                                const total = packageTotals[kalibre] || 0;
+                                if (total === 0) return null;
+                                return (
+                                <div key={kalibre} className="flex flex-col items-center gap-2">
+                                    <div className="flex items-center gap-2">
+                                        <div className={cn("w-4 h-4 rounded-sm", {
+                                            "bg-green-100 border border-green-600": kalibre === "SP",
+                                            "bg-red-100 border border-red-600": kalibre === "SR",
+                                            "bg-blue-100 border border-blue-600": kalibre === "LR",
+                                        })}></div>
+                                        <span className="font-bold text-lg">{kalibre}</span>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <PackageIcon className="h-6 w-6 text-muted-foreground"/>
+                                        <span className="text-2xl font-bold">{total.toLocaleString('tr-TR')}</span>
+                                    </div>
+                                </div>
+                            )})}
+                        </div>
                         <div>
                              <h3 className="text-lg font-semibold mb-2">Renk Açıklamaları</h3>
                              <div className="space-y-2">
@@ -483,12 +501,7 @@ export default function KapsulRaporu3Page() {
                                     <SortableContext items={visibleColumns.map(c => c.id)} strategy={verticalListSortingStrategy}>
                                         <div className="space-y-2">
                                             {visibleColumns.map(col => (
-                                                <div key={col.id} className="flex items-center gap-2 p-2 bg-background rounded-md border">
-                                                    <Button variant="ghost" size="icon" className="cursor-grab h-8 w-8">
-                                                        <GripVertical className="h-4 w-4" />
-                                                    </Button>
-                                                    <span className="flex-grow text-sm">{col.label}</span>
-                                                </div>
+                                                <SortableColumnItem key={col.id} column={col} />
                                             ))}
                                         </div>
                                     </SortableContext>
@@ -508,9 +521,9 @@ export default function KapsulRaporu3Page() {
 
              <Dialog open={isMailPreviewOpen} onOpenChange={setMailPreviewOpen}>
                 <DialogContent className="max-w-4xl h-[80vh]">
-                    <DialogHeader><DialogTitle>E-posta Önizlemesi</DialogTitle></DialogHeader>
+                    <DialogHeader><DialogTitle>{previewTitle}</DialogTitle></DialogHeader>
                     <div className="h-full w-full border rounded-md overflow-hidden">
-                        <iframe srcDoc={mailPreviewHtml} className="w-full h-full" title="E-posta Önizlemesi" />
+                        <iframe srcDoc={previewHtml} className="w-full h-full" title="E-posta Önizlemesi" />
                     </div>
                     <DialogFooter><Button variant="outline" onClick={() => setMailPreviewOpen(false)}>Kapat</Button></DialogFooter>
                 </DialogContent>
