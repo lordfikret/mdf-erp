@@ -2,7 +2,7 @@
 "use client"
 
 import * as React from "react"
-import { useStore, type ProductionEntry, type Machine } from "@/lib/store"
+import { useStore, type ProductionEntry, type Machine, type User } from "@/lib/store"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -15,8 +15,6 @@ import {
   Table,
   TableBody,
   TableCell,
-  TableFooter,
-  TableHead,
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
@@ -31,9 +29,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Loader2, Settings2, Calendar as CalendarIcon, Save, Printer, Download, Search, Box, ChevronDown, GripVertical, FileType } from "lucide-react"
+import { Loader2, Settings2, Calendar as CalendarIcon, Save, Printer, Download, Search, GripVertical, FileType } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
-import { format, startOfWeek, startOfMonth, endOfMonth, subDays, startOfDay, endOfDay } from "date-fns"
+import { format, startOfWeek, startOfMonth, endOfMonth, subDays } from "date-fns"
 import { tr } from "date-fns/locale"
 import { type DateRange } from "react-day-picker"
 import { cn, parseTurkishDate } from "@/lib/utils"
@@ -263,13 +261,14 @@ export default function KapsulRaporu3Page() {
         }
     };
 
+
     if (!dataLoaded.machines) return <div className="flex h-full w-full items-center justify-center"><Loader2 className="h-8 w-8 animate-spin" /></div>;
 
     return (
         <div className="flex flex-col gap-8">
              <div>
                 <h1 className="text-3xl font-bold">Kapsül Raporu 3 (Dinamik)</h1>
-                <p className="text-muted-foreground">"1. Hat" ve "2. Hat Kapsül Montaj" bölümlerine ait verileri dinamik olarak analiz edin.</p>
+                <p className="text-muted-foreground">"1. Hat Kapsül Montaj" ve "2. Hat Kapsül Montaj" bölümlerine ait verileri dinamik olarak analiz edin.</p>
             </div>
             <Card>
                 <CardHeader>
@@ -431,361 +430,3 @@ export default function KapsulRaporu3Page() {
         </div>
     );
 }
-
-```
-  </change>
-  <change>
-    <file>/home/user/studio/src/lib/data.ts</file>
-    <content><![CDATA[
-
-import { type Permission } from "./permissions";
-
-export type Role = {
-  id: string; // The role name, e.g., "Admin", "Operatör"
-  permissions: Partial<Record<Permission, boolean>>;
-  sortOrder: number;
-};
-
-export type User = {
-  id: string;
-  name: string;
-  email: string;
-  avatar: string;
-  fallback: string;
-  role: string; // Role ID
-  lastLogin: string;
-  assignedMachines: string[];
-  lastReadAnnouncementsTimestamp?: string;
-  reportConfigs?: {
-    [reportId: string]: {
-      visibleColumns: string[];
-    };
-  };
-};
-
-export type MetricDefinition = {
-  name: string;
-  type: 'number' | 'text' | 'textarea' | 'select' | 'capsule_lot';
-  role: 'primary' | 'secondary' | 'scrap' | 'secondary_scrap' | 'info' | 'Toplam' | 'salvage' | 'tertiary_salvage';
-  options?: string[]; // Used for 'select' type
-  optionListId?: string; // New field to link to a selectableOptionList
-};
-
-export type SelectableOptionList = {
-    id: string; // e.g., 'calibers', 'markings'
-    name: string; // e.g., 'Kalibreler', 'Markalamalar'
-    options: string[]; // e.g., ['9mm', '5.56mm']
-};
-
-export type Machine = {
-  id: string;
-  name: string;
-  department: string;
-  status: 'Aktif' | 'Bakımda';
-  metricDefinitions: MetricDefinition[];
-  hourlyCapacity?: number;
-  sortOrder: number;
-  imageUrl?: string;
-  responsibleUserIds?: string[];
-};
-
-export type Department = {
-    id: string;
-    name: string;
-    hat: string;
-    sortOrder: number;
-    responsibleUserId?: string;
-};
-
-export type Hat = {
-    id: string;
-    name: string;
-    category: string;
-    sortOrder: number;
-    responsibleUserId?: string;
-};
-
-export type Category = {
-    id: string;
-    name: string;
-    sortOrder: number;
-    responsibleUserId?: string;
-};
-
-export type Malfunction = {
-    id: string;
-    machine: string;
-    description: string;
-    reporter: string;
-    priority: "Yüksek" | "Orta" | "Düşük";
-    status: "Açık" | "Kapalı";
-    openDate: string;
-    closeDate: string | null;
-};
-
-export type Downtime = {
-    id: string;
-    machine: string;
-    description: string;
-    reporter: string;
-    status: "Açık" | "Kapalı";
-    openDate: string;
-    closeDate: string | null;
-};
-
-export type WorkOrder = { 
-    id: string; 
-    id_custom: string;
-    hat: string; 
-    description: string; 
-    target: number; 
-    produced: number; 
-    scrap: number; 
-    status: "Devam Ediyor" | "Tamamlandı" | "Bekliyor";
-    producedByDepartment?: Record<string, number>;
-    scrapByDepartment?: Record<string, number>;
-    salvagedByDepartment?: Record<string, number>;
-    tertiarySalvagedByDepartment?: Record<string, number>;
-    activeDepartments?: string[];
-    // New fields
-    siparisNumarasi?: string;
-    uretimBaslamaTarihi?: string;
-    uretimBitisTarihi?: string;
-    kapanisZamani?: string;
-    markalama?: string;
-    toplamSiparisAdedi?: number;
-    terminTarihi?: string;
-    closeNotes?: string;
-    // For calculation
-    hatHourlyCapacity?: number;
-    departmentHourlyCapacities?: Record<string, number>;
-    estimatedRemainingTime?: string;
-    // custom fields
-    urun?: string;
-    grain?: string;
-    ceketMalzeme?: string;
-    ulke?: string;
-    firmaAdi?: string;
-    lak?: string;
-    basinc?: string;
-    hiz?: string;
-    kapsulCakmaDerinligi?: string;
-};
-
-export type ProductionEntry = {
-    id: string;
-    machine: string;
-    metrics: Record<string, string | number>;
-    operator: string;
-    timestamp: string; // The display timestamp
-    queryTimestamp: string; // ISO string for querying
-    department: string;
-    hat: string;
-    category: string;
-    workOrderId?: string;
-};
-
-export type Announcement = {
-  id: string;
-  text: string;
-  authorName: string;
-  authorEmail: string;
-  authorRole: User['role'];
-  timestamp: string;
-};
-
-export type Shipment = {
-  id: string;
-  workOrderNumber: string;
-  customerName: string;
-  palletCount: number;
-  notes?: string;
-  operatorName: string;
-  operatorEmail: string;
-  submissionTimestamp: string;
-  status: 'Onay Bekliyor' | 'Kapsül Fabrikası Onayı Bekliyor' | 'Onaylandı' | 'Reddedildi' | 'Şartlı Kabul Bekliyor' | 'Hazırlanıyor' | 'Tamamlandı' | 'Sevk Edildi';
-  description?: string;
-  referenceSample: 'Alındı' | 'Alınmadı';
-  qualityCertificates: 'Oluşturuldu' | 'Hazırlanıyor';
-  qcTechnicianName: string | null;
-  qcTechnicianEmail: string | null;
-  qcTimestamp: string | null;
-  qcNotes: string | null;
-  capsuleFactoryApproverName: string | null;
-  capsuleFactoryApproverEmail: string | null;
-  capsuleFactoryApprovalTimestamp: string | null;
-};
-
-export type CupShipment = {
-  id: string;
-  productName: string;
-  lotNumber: string;
-  stripLotNumber?: string;
-  stripThickness?: number;
-  quantity: number;
-  operatorName: string;
-  operatorEmail: string;
-  operatorNotes?: string;
-  submissionTimestamp: string;
-  status: 
-    | 'Onay Bekliyor' // KK onayı bekliyor
-    | 'Kapsül Fabrikası Onayı Bekliyor' // KF onayı bekliyor
-    | 'Şartlı Kabul Bekliyor (KK)' // KK reddetti, yönetici onayı bekliyor
-    | 'Şartlı Kabul Bekliyor (KF)' // KF reddetti, yönetici onayı bekliyor
-    | 'Beklemede' // KK tarafından beklemeye alındı
-    | 'Onaylandı' // Son durum: Başarılı
-    | 'Reddedildi'; // Son durum: Başarısız (Yönetici reddi)
-
-  // Quality Control Stage
-  isQcApproved: boolean | null;
-  qcTechnicianName: string | null;
-  qcTechnicianEmail: string | null;
-  qcTimestamp: string | null;
-  qcNotes: string | null;
-
-  // Conditional Approval after QC rejection
-  isKkConditionalApproved: boolean | null;
-  kkConditionalApproverName: string | null;
-  kkConditionalApproverEmail: string | null;
-  kkConditionalApprovalTimestamp: string | null;
-  kkConditionalApprovalNotes: string | null;
-  
-  // Capsule Factory Stage
-  isKfApproved: boolean | null;
-  capsuleFactoryApproverName: string | null;
-  capsuleFactoryApproverEmail: string | null;
-  capsuleFactoryApprovalTimestamp: string | null;
-  kfNotes: string | null;
-
-  // Conditional Approval after KF rejection
-  isKfConditionalApproved: boolean | null;
-  kfConditionalApproverName: string | null;
-  kfConditionalApproverEmail: string | null;
-  kfConditionalApprovalTimestamp: string | null;
-  kfConditionalApprovalNotes: string | null;
-};
-
-export type PartMapping = {
-  id: string;
-  section: string; // e.g. 'Kovan Pres', 'Cup', 'Örs'
-  partName: string;
-  partPrefix: string;
-};
-
-
-export type BaseMoldLog = {
-    id: string;
-    machineName: string;
-    station: string;
-    partName: string;
-    partNumber?: string;
-    status?: 'Hurda' | 'İnceleme' | 'Değişim';
-    installCycle: number;
-    installDate?: string;
-    installSignature?: {
-        userId: string;
-        userName: string;
-        timestamp: string;
-    };
-    scrapCycle?: number;
-    scrapDate?: string;
-    scrapSignature?: {
-        userId: string;
-        userName: string;
-        timestamp: string;
-    };
-    removalCycle?: number;
-    removalDate?: string;
-    removalSignature?: {
-        userId: string;
-        userName: string;
-        timestamp: string;
-    };
-    removalReason?: string;
-    totalProductionCount: number;
-    workOrderId?: string;
-    creatorId: string;
-    creatorName: string;
-    createdAt: string; // ISO String
-};
-
-export type KovanPresLog = BaseMoldLog;
-export type OrsLog = BaseMoldLog;
-export type CupLog = BaseMoldLog;
-export type LeadcoreLog = BaseMoldLog;
-export type FmjPresLog = BaseMoldLog;
-export type TirnakAcmaLog = BaseMoldLog;
-
-export type QuarantineItem = {
-    id: string;
-    entryDate: string; // ISO string
-    quarantineCode: string;
-    workOrderNumber: string;
-    caliber: string;
-    lotNumber: string;
-    productType: string;
-    marking: string;
-    grain: string;
-    approxQuantity: number;
-    weightKg: number;
-    reason: string;
-    enteredBy: string; // User's name
-    status: 'active' | 'released';
-    releaseDate?: string; // ISO string
-    releasedBy?: string; // User's name
-};
-
-export type ChemicalLog = {
-  id: string;
-  warehouseId: '53' | '54';
-  productName: string;
-  quantity: number;
-  type: 'giriş' | 'çıkış';
-  userName: string;
-  timestamp: string; // ISO string
-};
-
-export type TaskComment = {
-  id: string;
-  text: string;
-  authorId: string;
-  authorName: string;
-  authorAvatar?: string;
-  timestamp: string; // ISO string
-};
-
-export type Task = {
-  id: string;
-  title: string;
-  description?: string;
-  status: 'To-do' | 'In Progress' | 'Done';
-  priority: 'Düşük' | 'Orta' | 'Yüksek';
-  dueDate?: string; // ISO string
-  assigneeIds: string[];
-  assigneeNames: string[];
-  assigneeAvatars: (string | undefined)[];
-  creatorId: string;
-  creatorName: string;
-  createdAt: string; // ISO string
-  completedAt?: string; // ISO string
-  comments: TaskComment[];
-};
-
-export type GeneratedLot = {
-  id: string;
-  lotNumber: string;
-  createdAt: string; // ISO String
-  creatorName: string;
-  status: 'Kullanılabilir' | 'Kullanıldı';
-};
-
-export type Subscription = {
-  id: string;
-  name: string;
-  reportType: 'Üretim Raporu'; // Changed to a single type for now
-  reportTimeRange: 'Günlük' | 'Haftalık' | 'Aylık';
-  departments: string[]; // 'all' or a list of department names
-  recipients: string[];
-  frequency: string;
-  status: 'active' | 'paused';
-};
