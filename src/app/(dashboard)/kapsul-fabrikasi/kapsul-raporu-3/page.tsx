@@ -30,7 +30,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Loader2, Settings2, Calendar as CalendarIcon, Save, Printer, Download, Search, GripVertical, FileType } from "lucide-react"
+import { Loader2, Settings2, Calendar as CalendarIcon, Save, Printer, Download, Search, GripVertical, FileType, Mail, Eye } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { format, startOfWeek, startOfMonth, endOfMonth, subDays } from "date-fns"
 import { tr } from "date-fns/locale"
@@ -42,10 +42,21 @@ import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy, h
 import { CSS } from '@dnd-kit/utilities';
 import { Checkbox } from "@/components/ui/checkbox"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { GripVertical, X } from "lucide-react"
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command"
 import * as XLSX from "xlsx"
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import { Badge } from "@/components/ui/badge"
+import { getReportHtml, sendTestEmail } from "../../subscriptions/actions.tsx";
+import { Textarea } from "@/components/ui/textarea"
 
 
 type Column = {
@@ -80,7 +91,7 @@ export default function KapsulRaporu3Page() {
     // State
     const [isLoading, setIsLoading] = React.useState(false);
     const [wasReportGenerated, setWasReportGenerated] = React.useState(false);
-    const [isDownloadingPdf, setIsDownloadingPdf] = React.useState(false);
+    const [isDownloadingPdf, setIsDownloadingPdf] = React.useState(isDownloadingPdf);
     const [dateRange, setDateRange] = React.useState<DateRange | undefined>({ from: new Date(), to: new Date() });
     
     // Columns State
@@ -89,6 +100,15 @@ export default function KapsulRaporu3Page() {
     const [initialVisibleColumns, setInitialVisibleColumns] = React.useState<Column[]>([]);
     const [isConfigOpen, setConfigOpen] = React.useState(false);
     const [isSavingConfig, setIsSavingConfig] = React.useState(false);
+    
+    // Email states
+    const [isMailDialogOpen, setMailDialogOpen] = React.useState(false);
+    const [isMailPreviewOpen, setMailPreviewOpen] = React.useState(false);
+    const [mailRecipients, setMailRecipients] = React.useState("");
+    const [mailSubject, setMailSubject] = React.useState("");
+    const [mailPreviewHtml, setMailPreviewHtml] = React.useState("");
+    const [isSendingMail, setIsSendingMail] = React.useState(false);
+
 
     const hasConfigChanged = React.useMemo(() => !_.isEqual(initialVisibleColumns, visibleColumns), [initialVisibleColumns, visibleColumns]);
 
@@ -157,6 +177,25 @@ export default function KapsulRaporu3Page() {
         return processedData.sort((a,b) => parseTurkishDate(a.tarih).getTime() - parseTurkishDate(b.tarih).getTime());
 
     }, [productionEntries, visibleColumns]);
+    
+    const packageTotals = React.useMemo(() => {
+        const totals = { SP: 0, SR: 0, LR: 0 };
+        if (!reportData || reportData.length === 0) return totals;
+
+        const paketleme1Metric = visibleColumns.find(c => c.id.includes('Paketleme (1.Hat)') && c.label.includes('Paketlenen Adet'))?.id;
+        const paketleme2Metric = visibleColumns.find(c => c.id.includes('Paketleme (2.Hat)') && c.label.includes('Paketlenen Adet'))?.id;
+
+        reportData.forEach(row => {
+            const kalibre = row.kalibre as 'SP' | 'SR' | 'LR';
+            if (totals.hasOwnProperty(kalibre)) {
+                if (paketleme1Metric) totals[kalibre] += row[paketleme1Metric] || 0;
+                if (paketleme2Metric) totals[kalibre] += row[paketleme2Metric] || 0;
+            }
+        });
+
+        return totals;
+    }, [reportData, visibleColumns]);
+
 
     const handleGenerateReport = async () => {
         if (!dateRange || !dateRange.from) {
@@ -262,6 +301,14 @@ export default function KapsulRaporu3Page() {
         }
     };
 
+    const handlePreviewMail = async () => {
+        toast({ title: "Üzgünüz", description: "Bu rapor için e-posta önizlemesi henüz desteklenmiyor.", variant: "default" });
+    };
+
+    const handleSendMail = async () => {
+        toast({ title: "Üzgünüz", description: "Bu rapor için e-posta gönderimi henüz desteklenmiyor.", variant: "default" });
+    };
+
 
     if (!dataLoaded.machines) return <div className="flex h-full w-full items-center justify-center"><Loader2 className="h-8 w-8 animate-spin" /></div>;
 
@@ -305,54 +352,84 @@ export default function KapsulRaporu3Page() {
                             <Button variant="outline" size="sm" onClick={() => setQuickDateRange('this_week')}>Bu Hafta</Button>
                             <Button variant="outline" size="sm" onClick={() => setQuickDateRange('this_month')}>Bu Ay</Button>
                         </div>
-                         <Button onClick={handleExportExcel} variant="outline" disabled={isLoading}><Download className="mr-2 h-4 w-4" /> Excel</Button>
-                         <Button onClick={handleDownloadPdf} variant="outline" disabled={isDownloadingPdf}><FileType className="mr-2 h-4 w-4" /> PDF</Button>
+                        <Button variant="outline" onClick={handlePreviewMail} disabled={!wasReportGenerated || reportData.length === 0}><Eye className="mr-2 h-4 w-4" /> Önizleme</Button>
+                        <Button variant="outline" onClick={() => setMailDialogOpen(true)} disabled={!wasReportGenerated || reportData.length === 0}><Mail className="mr-2 h-4 w-4" /> Mail Gönder</Button>
+                        <Button onClick={handleExportExcel} variant="outline" disabled={isLoading}><Download className="mr-2 h-4 w-4" /> Excel</Button>
+                        <Button onClick={handleDownloadPdf} variant="outline" disabled={isDownloadingPdf}><FileType className="mr-2 h-4 w-4" /> PDF</Button>
                     </div>
                 </CardContent>
             </Card>
+
+            {wasReportGenerated && !isLoading && reportData.length > 0 && (
+                 <Card>
+                    <CardHeader><CardTitle>Dönem Özeti</CardTitle></CardHeader>
+                    <CardContent className="flex items-start justify-between">
+                         <div className="space-y-4">
+                              <h3 className="text-lg font-semibold">Toplam Paketlenen Adetler</h3>
+                              <div className="flex gap-8">
+                                  {Object.entries(packageTotals).map(([kalibre, total]) => (
+                                      total > 0 && (
+                                          <div key={kalibre} className="flex flex-col items-center gap-2">
+                                              <span className="font-bold text-lg">{kalibre}</span>
+                                              <div className="flex items-center gap-2">
+                                                  <Package className="h-6 w-6 text-muted-foreground"/>
+                                                  <span className="text-2xl font-bold">{total.toLocaleString('tr-TR')}</span>
+                                              </div>
+                                          </div>
+                                      )
+                                  ))}
+                              </div>
+                          </div>
+                        <div>
+                             <h3 className="text-lg font-semibold mb-2">Renk Açıklamaları</h3>
+                             <div className="space-y-2">
+                                <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-green-100 border border-green-600"></div><span className="text-sm">SP 9mm</span></div>
+                                <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-red-100 border border-red-600"></div><span className="text-sm">SR 5.56mm</span></div>
+                                <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-blue-100 border border-blue-600"></div><span className="text-sm">LR 7.62mm</span></div>
+                             </div>
+                        </div>
+                    </CardContent>
+                </Card>
+            )}
 
             <div id="report-table-area-3">
             {wasReportGenerated && (
                 <Card>
                     <CardHeader>
                         <CardTitle>Rapor Sonuçları</CardTitle>
-                        <CardDescription>Oluşturulan dinamik rapor. Sütun başlıklarındaki ikondan tutarak sürükleyip bırakabilirsiniz.</CardDescription>
+                        <CardDescription>Oluşturulan dinamik rapor. Sütunları yönetmek ve sıralamak için "Sütunları Yönet" butonunu kullanın.</CardDescription>
                     </CardHeader>
                     <CardContent className="overflow-auto">
-                        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-                            <Table style={{ minWidth: '100%' }}>
-                                <TableHeader>
-                                    <TableRow>
-                                        <SortableContext items={visibleColumns.map(c => c.id)} strategy={horizontalListSortingStrategy}>
-                                            {visibleColumns.map(col => <SortableHeader key={col.id} column={col} />)}
-                                        </SortableContext>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {isLoading ? (<TableRow><TableCell colSpan={visibleColumns.length} className="h-24 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></TableCell></TableRow>)
-                                    : reportData.length > 0 ? (
-                                        reportData.map((row, index) => {
-                                            const hasNumericData = visibleColumns.some(col => {
-                                                if (col.id === 'tarih' || col.id === 'vardiya' || col.id === 'kalibre') return false;
-                                                const cellValue = row[col.id];
-                                                return typeof cellValue === 'number' && cellValue !== 0;
-                                            });
-                                            if (!hasNumericData) return null;
+                        <Table style={{ minWidth: '100%' }}>
+                            <TableHeader>
+                                <TableRow>
+                                    {visibleColumns.map(col => <TableHead key={col.id} className="p-1 text-xs w-28 text-center">{col.label}</TableHead>)}
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {isLoading ? (<TableRow><TableCell colSpan={visibleColumns.length} className="h-24 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></TableCell></TableRow>)
+                                : reportData.length > 0 ? (
+                                    reportData.map((row, index) => {
+                                        const hasNumericData = visibleColumns.some(col => {
+                                            if (['tarih', 'vardiya', 'kalibre'].includes(col.id)) return false;
+                                            const cellValue = row[col.id];
+                                            return typeof cellValue === 'number' && cellValue !== 0;
+                                        });
+                                        if (!hasNumericData) return null;
 
-                                            return (
-                                                <TableRow key={index}>
-                                                    {visibleColumns.map(col => {
-                                                        const cellValue = row[col.id];
-                                                        const displayValue = typeof cellValue === 'number' ? cellValue.toLocaleString('tr-TR') : cellValue;
-                                                        return <TableCell key={col.id} className="p-1 text-xs text-center">{displayValue || '-'}</TableCell>
-                                                    })}
-                                                </TableRow>
-                                            )
-                                        })
-                                    ) : (<TableRow><TableCell colSpan={visibleColumns.length} className="h-24 text-center">Filtrelere uygun veri bulunamadı.</TableCell></TableRow>)}
-                                </TableBody>
-                            </Table>
-                        </DndContext>
+                                        return (
+                                            <TableRow key={index} className={cn({"bg-green-100/60 dark:bg-green-900/30": row.kalibre === "SP"},{"bg-red-100/60 dark:bg-red-900/30": row.kalibre === "SR"},{"bg-blue-100/60 dark:bg-blue-900/30": row.kalibre === "LR"})}>
+                                                {visibleColumns.map(col => {
+                                                    const cellValue = row[col.id];
+                                                    const displayValue = typeof cellValue === 'number' ? cellValue.toLocaleString('tr-TR') : cellValue;
+                                                    return <TableCell key={col.id} className="p-1 text-xs text-center">{displayValue || '-'}</TableCell>
+                                                })}
+                                            </TableRow>
+                                        )
+                                    })
+                                ) : (<TableRow><TableCell colSpan={visibleColumns.length} className="h-24 text-center">Filtrelere uygun veri bulunamadı.</TableCell></TableRow>)}
+                            </TableBody>
+                        </Table>
                     </CardContent>
                 </Card>
             )}
@@ -424,6 +501,44 @@ export default function KapsulRaporu3Page() {
                         <Button onClick={handleSaveConfiguration} disabled={isSavingConfig}>
                             {isSavingConfig ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                             Yapılandırmayı Kaydet
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+             <Dialog open={isMailPreviewOpen} onOpenChange={setMailPreviewOpen}>
+                <DialogContent className="max-w-4xl h-[80vh]">
+                    <DialogHeader><DialogTitle>E-posta Önizlemesi</DialogTitle></DialogHeader>
+                    <div className="h-full w-full border rounded-md overflow-hidden">
+                        <iframe srcDoc={mailPreviewHtml} className="w-full h-full" title="E-posta Önizlemesi" />
+                    </div>
+                    <DialogFooter><Button variant="outline" onClick={() => setMailPreviewOpen(false)}>Kapat</Button></DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={isMailDialogOpen} onOpenChange={setMailDialogOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Raporu E-posta ile Gönder</DialogTitle>
+                        <DialogDescription>
+                            Oluşturulan raporu belirtilen alıcılara gönderin. Birden fazla alıcıyı virgülle ayırın.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="grid gap-4 py-4">
+                        <div className="space-y-2">
+                            <Label htmlFor="mail-recipients">Alıcılar</Label>
+                            <Textarea id="mail-recipients" value={mailRecipients} onChange={(e) => setMailRecipients(e.target.value)} placeholder="ornek@mail.com, diger@mail.com" />
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="mail-subject">Konu (İsteğe Bağlı)</Label>
+                            <Input id="mail-subject" value={mailSubject} onChange={(e) => setMailSubject(e.target.value)} placeholder={`Kapsül Raporu - ${format(new Date(), 'dd.MM.yyyy')}`} />
+                        </div>
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setMailDialogOpen(false)}>İptal</Button>
+                        <Button onClick={handleSendMail} disabled={isSendingMail}>
+                            {isSendingMail && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                            Gönder
                         </Button>
                     </DialogFooter>
                 </DialogContent>
