@@ -15,11 +15,16 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import { Calendar } from "@/components/ui/calendar"
 import { Label } from "@/components/ui/label"
 import {
@@ -32,7 +37,7 @@ import {
 } from "@/components/ui/dialog"
 import { Loader2, Settings2, Calendar as CalendarIcon, Save, Printer, Download, Search, GripVertical, FileType, Mail, Eye, X, Package as PackageIcon, Check } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
-import { format, startOfWeek, startOfMonth, endOfMonth, subDays, startOfDay, endOfDay } from "date-fns"
+import { format, startOfWeek, startOfMonth, endOfMonth, endOfDay, startOfDay } from "date-fns"
 import { tr } from "date-fns/locale"
 import { type DateRange } from "react-day-picker"
 import { cn, parseTurkishDate } from "@/lib/utils"
@@ -115,6 +120,7 @@ export default function KapsulRaporu3Page() {
     const [mailRecipients, setMailRecipients] = React.useState("");
     const [mailSubject, setMailSubject] = React.useState("");
     const [mailPreviewHtml, setMailPreviewHtml] = React.useState("");
+    const [previewTitle, setPreviewTitle] = React.useState("");
     const [isSendingMail, setIsSendingMail] = React.useState(false);
 
 
@@ -127,7 +133,7 @@ export default function KapsulRaporu3Page() {
     
     const kapsulMachines = React.useMemo(() => {
       const targetDepartments = ["1. Hat Kapsül Montaj", "2. Hat Kapsül Montaj"];
-      return machines.filter(m => targetDepartments.includes(m.department));
+      return machines.filter(m => targetDepartments.includes(m.department) && !m.name.toLowerCase().includes('montaj pres'));
     }, [machines]);
 
     // Effect to build all possible columns when machines are loaded
@@ -523,7 +529,7 @@ export default function KapsulRaporu3Page() {
                 <DialogContent className="max-w-4xl h-[80vh]">
                     <DialogHeader><DialogTitle>{previewTitle}</DialogTitle></DialogHeader>
                     <div className="h-full w-full border rounded-md overflow-hidden">
-                        <iframe srcDoc={previewHtml} className="w-full h-full" title="E-posta Önizlemesi" />
+                        <iframe srcDoc={mailPreviewHtml} className="w-full h-full" title="E-posta Önizlemesi" />
                     </div>
                     <DialogFooter><Button variant="outline" onClick={() => setMailPreviewOpen(false)}>Kapat</Button></DialogFooter>
                 </DialogContent>
