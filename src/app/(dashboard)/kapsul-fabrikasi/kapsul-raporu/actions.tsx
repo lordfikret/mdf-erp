@@ -7,26 +7,27 @@ import { htmlToText } from 'html-to-text';
 import { sendTestEmail as sendEmail } from '@/app/(dashboard)/subscriptions/actions';
 
 type ReportPayload = {
-  reportData: any;
+  reportData: any[];
   reportTotals: any;
   packageTotals: any;
+  // Add any other data needed for the email template
 }
 
 export async function getReportHtmlForKapsul(payload: ReportPayload) {
     const { reportData, reportTotals, packageTotals } = payload;
     const reportDate = new Date().toLocaleDateString('tr-TR');
     
-    // The data structure for the email component might be different.
-    // We need to adapt the data from kapsul-raporu page to fit KapsulReportEmailProps.
-    // This is a placeholder adaptation. You may need to adjust it based on the actual structure.
-    const emailData = {
-        departments: reportData.departments, // This assumes reportData has a departments structure
-        allMetricNames: reportData.allMetricNames, // This assumes reportData has this structure
-        totals: reportTotals,
-        packageTotals: packageTotals,
+    // Construct the data in the exact shape KapsulReportEmailProps expects
+    const emailProps: KapsulReportEmailProps = {
+        reportDate: reportDate,
+        data: {
+          reportData: reportData, // Pass the array of rows
+          totals: reportTotals,
+          packageTotals: packageTotals,
+        }
     };
     
-    const html = render(<KapsulReportEmail reportDate={reportDate} data={emailData as any} />);
+    const html = render(<KapsulReportEmail {...emailProps} />);
     const text = htmlToText(html);
     
     return { html, text };
