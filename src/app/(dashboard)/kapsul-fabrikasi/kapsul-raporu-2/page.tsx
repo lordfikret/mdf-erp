@@ -427,7 +427,13 @@ export default function KapsulRaporu2Page() {
 
     const kapsulHats = React.useMemo(() => hats.filter(h => h.category === "Kapsül Montaj"), [hats]);
     const kapsulDepartments = React.useMemo(() => departments.filter(d => kapsulHats.some(h => h.name === d.hat)), [departments, kapsulHats]);
-    const kapsulMachines = React.useMemo(() => machines.filter(m => kapsulDepartments.some(d => d.name === m.department)), [machines, kapsulDepartments]);
+    
+    const kapsulMachines = React.useMemo(() => {
+        const excludedMachines = ["Montaj Pres (1.Hat)", "Montaj Pres (2.Hat)"];
+        return machines
+            .filter(m => kapsulDepartments.some(d => d.name === m.department))
+            .filter(m => !excludedMachines.includes(m.name));
+    }, [machines, kapsulDepartments]);
 
     const baseColumns = React.useMemo((): Column[] => {
         const columns: Column[] = [];
