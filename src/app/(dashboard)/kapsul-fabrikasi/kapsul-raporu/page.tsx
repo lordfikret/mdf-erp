@@ -27,8 +27,6 @@ import _ from 'lodash';
 import * as XLSX from "xlsx"
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import jsPDF from 'jspdf';
-import html2canvas from 'html2canvas';
 import { getReportHtmlForKapsul, sendTestEmail } from "./actions.tsx";
 import { Textarea } from "@/components/ui/textarea"
 
@@ -250,7 +248,6 @@ export default function KapsulRaporuPage() {
   const [isLoading, setIsLoading] = React.useState(false);
   const [wasReportGenerated, setWasReportGenerated] = React.useState(false);
   const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
-  const [isDownloadingPdf, setIsDownloadingPdf] = React.useState(false);
   
   // Email states
   const [isMailDialogOpen, setMailDialogOpen] = React.useState(false);
@@ -531,40 +528,6 @@ export default function KapsulRaporuPage() {
         XLSX.utils.book_append_sheet(workbook, worksheet, "Kapsül Raporu");
         XLSX.writeFile(workbook, `KapsulRaporu_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
     };
-
-    const handleDownloadPdf = async () => {
-        setIsDownloadingPdf(true);
-        const reportElement = document.getElementById('printable-report-area');
-        if (!reportElement) {
-            toast({ title: "Hata", description: "Rapor içeriği bulunamadı.", variant: "destructive" });
-            setIsDownloadingPdf(false);
-            return;
-        }
-
-        try {
-            const canvas = await html2canvas(reportElement, { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
-            const imgData = canvas.toDataURL('image/png');
-            const pdf = new jsPDF({
-                orientation: 'landscape',
-                unit: 'pt',
-                format: 'a4',
-            });
-            const pdfWidth = pdf.internal.pageSize.getWidth();
-            const pdfHeight = pdf.internal.pageSize.getHeight();
-            const imgWidth = canvas.width;
-            const imgHeight = canvas.height;
-            const ratio = imgWidth / imgHeight;
-            const width = pdfWidth;
-            const height = width / ratio;
-            pdf.addImage(imgData, 'PNG', 0, 0, width, height);
-            pdf.save('KapsulRaporu.pdf');
-        } catch (error) {
-            console.error("PDF oluşturma hatası:", error);
-            toast({ title: "PDF Oluşturma Hatası", description: "PDF oluşturulurken bir sorun oluştu.", variant: "destructive" });
-        } finally {
-            setIsDownloadingPdf(false);
-        }
-    };
     
     const handlePreviewMail = async () => {
       if (reportData.length === 0) {
@@ -664,9 +627,6 @@ export default function KapsulRaporuPage() {
                      <Button onClick={() => setIsPrintDialogOpen(true)} variant="outline" disabled={!wasReportGenerated || reportData.length === 0}>
                         <Printer className="mr-2 h-4 w-4" /> Yazdır
                     </Button>
-                     <Button onClick={handleDownloadPdf} variant="outline" disabled={!wasReportGenerated || reportData.length === 0 || isDownloadingPdf}>
-                        {isDownloadingPdf ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />} PDF İndir
-                    </Button>
                     <Button onClick={handleExportExcel} variant="outline" disabled={!wasReportGenerated || reportData.length === 0}>
                         <Download className="mr-2 h-4 w-4" /> Excel'e Aktar
                     </Button>
@@ -721,7 +681,7 @@ export default function KapsulRaporuPage() {
             )}
             {wasReportGenerated && !isLoading && (
                 reportData.length > 0 ? (
-                <Card id="printable-report-area">
+                <Card>
                     <CardHeader>
                         <CardTitle>Üretim Verileri</CardTitle>
                     </CardHeader>
