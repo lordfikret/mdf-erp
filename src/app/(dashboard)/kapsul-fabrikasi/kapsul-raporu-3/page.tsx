@@ -24,12 +24,13 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar"
 import { Label } from "@/components/ui/label"
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Loader2, Settings2, Calendar as CalendarIcon, Save, Printer, Download, Search, Box, ChevronDown, GripVertical, FileType } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { format, startOfWeek, startOfMonth, endOfMonth, subDays, startOfDay, endOfDay } from "date-fns"
@@ -38,13 +39,15 @@ import { type DateRange } from "react-day-picker"
 import { cn, parseTurkishDate } from "@/lib/utils"
 import _ from "lodash"
 import { DndContext, closestCenter, useSensor, useSensors, PointerSensor, DragEndEvent } from '@dnd-kit/core';
-import { arrayMove, SortableContext, useSortable, horizontalListSortingStrategy } from '@dnd-kit/sortable';
+import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy, horizontalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Checkbox } from "@/components/ui/checkbox"
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger, DropdownMenuLabel, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import * as XLSX from "xlsx"
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
+import { Badge } from "@/components/ui/badge"
+
 
 type Column = {
   id: string
@@ -72,7 +75,7 @@ const SortableHeader = ({ column }: { column: Column }) => {
 
 
 export default function KapsulRaporu3Page() {
-    const { machines, fetchMachines, fetchAndSetProductionEntries, productionEntries, dataLoaded } = useStore();
+    const { machines, fetchMachines, fetchAndSetProductionEntries, productionEntries, dataLoaded, currentUser, updateUserReportConfig } = useStore();
     const { toast } = useToast();
 
     // State
@@ -84,6 +87,12 @@ export default function KapsulRaporu3Page() {
     // Columns State
     const [allPossibleColumns, setAllPossibleColumns] = React.useState<Column[]>([]);
     const [visibleColumns, setVisibleColumns] = React.useState<Column[]>([]);
+    const [initialVisibleColumns, setInitialVisibleColumns] = React.useState<Column[]>([]);
+    const [isConfigOpen, setConfigOpen] = React.useState(false);
+    const [isSavingConfig, setIsSavingConfig] = React.useState(false);
+
+    const hasConfigChanged = React.useMemo(() => !_.isEqual(initialVisibleColumns, visibleColumns), [initialVisibleColumns, visibleColumns]);
+
 
     React.useEffect(() => {
         fetchMachines();
@@ -110,9 +119,18 @@ export default function KapsulRaporu3Page() {
             
             const allCols = [...baseCols, ...metricCols];
             setAllPossibleColumns(allCols);
-            setVisibleColumns(allCols);
+            
+            const savedColumnIds = currentUser?.reportConfigs?.kapsulRaporu3?.visibleColumns;
+            if (savedColumnIds) {
+                const savedColumns = savedColumnIds.map(id => allCols.find(c => c.id === id)).filter(Boolean) as Column[];
+                setVisibleColumns(savedColumns);
+                setInitialVisibleColumns(savedColumns);
+            } else {
+                setVisibleColumns(allCols);
+                setInitialVisibleColumns(allCols);
+            }
         }
-    }, [kapsulMachines]);
+    }, [kapsulMachines, currentUser]);
 
     const reportData = React.useMemo(() => {
         const groupedByDateVardiyaKalibre = _.groupBy(productionEntries, (entry) => {
@@ -183,27 +201,23 @@ export default function KapsulRaporu3Page() {
         }
     };
     
-    const handleColumnVisibilityChange = (columnId: string, checked: boolean) => {
-        if (checked) {
-            const columnToAdd = allPossibleColumns.find(c => c.id === columnId);
-            if (columnToAdd) {
-                // Find original position to insert it back gracefully
-                const originalIndex = allPossibleColumns.findIndex(c => c.id === columnId);
-                let insertAtIndex = visibleColumns.length; // Default to end
-                for (let i = originalIndex - 1; i >= 0; i--) {
-                    const prevColId = allPossibleColumns[i].id;
-                    const visibleIndex = visibleColumns.findIndex(c => c.id === prevColId);
-                    if (visibleIndex !== -1) {
-                        insertAtIndex = visibleIndex + 1;
-                        break;
-                    }
+    const handleSaveConfiguration = async () => {
+        if (!currentUser) return;
+        setIsSavingConfig(true);
+        try {
+            const newConfig = {
+                kapsulRaporu3: {
+                    visibleColumns: visibleColumns.map(c => c.id)
                 }
-                const newVisible = [...visibleColumns];
-                newVisible.splice(insertAtIndex, 0, columnToAdd);
-                setVisibleColumns(newVisible);
-            }
-        } else {
-            setVisibleColumns(prev => prev.filter(c => c.id !== columnId));
+            };
+            await updateUserReportConfig(newConfig);
+            setInitialVisibleColumns(visibleColumns);
+            toast({ title: "Başarılı", description: "Rapor yapılandırması kaydedildi."});
+            setConfigOpen(false);
+        } catch (error) {
+            toast({ title: "Hata", description: "Yapılandırma kaydedilemedi.", variant: "destructive"});
+        } finally {
+            setIsSavingConfig(false);
         }
     };
 
@@ -261,20 +275,10 @@ export default function KapsulRaporu3Page() {
                 <CardHeader>
                     <div className="flex justify-between items-center">
                         <CardTitle>Rapor Kontrol Paneli</CardTitle>
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button variant="outline"><Settings2 className="mr-2 h-4 w-4"/>Sütunları Yönet</Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent className="w-64">
-                                <DropdownMenuLabel>Sütunları Göster/Gizle</DropdownMenuLabel>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuCheckboxItem checked={visibleColumns.length === allPossibleColumns.length} onCheckedChange={(checked) => setVisibleColumns(checked ? allPossibleColumns : [])}>Tümünü Seç</DropdownMenuCheckboxItem>
-                                <DropdownMenuSeparator />
-                                {allPossibleColumns.map(col => (
-                                    <DropdownMenuCheckboxItem key={col.id} checked={visibleColumns.some(v => v.id === col.id)} onCheckedChange={(checked) => handleColumnVisibilityChange(col.id, !!checked)}>{col.label}</DropdownMenuCheckboxItem>
-                                ))}
-                            </DropdownMenuContent>
-                        </DropdownMenu>
+                         <div>
+                            {hasConfigChanged && <Badge variant="destructive" className="mr-2">Kaydedilmemiş değişiklik var</Badge>}
+                            <Button variant="outline" onClick={() => setConfigOpen(true)}><Settings2 className="mr-2 h-4 w-4"/>Sütunları Yönet</Button>
+                         </div>
                     </div>
                 </CardHeader>
                 <CardContent className="space-y-4">
@@ -353,6 +357,435 @@ export default function KapsulRaporu3Page() {
                 </Card>
             )}
             </div>
+
+            <Dialog open={isConfigOpen} onOpenChange={setConfigOpen}>
+                <DialogContent className="max-w-4xl">
+                    <DialogHeader>
+                        <DialogTitle>Sütunları Yapılandır</DialogTitle>
+                        <DialogDescription>
+                            Raporda görünecek sütunları seçin ve sıralarını sürükleyerek değiştirin.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="py-4 grid grid-cols-2 gap-8">
+                        <div className="space-y-4">
+                            <h4 className="font-semibold">Sütun Görünürlüğü</h4>
+                            <ScrollArea className="h-96 border rounded-md p-4">
+                                {kapsulMachines.map(machine => (
+                                    <div key={machine.id} className="mb-4">
+                                        <h5 className="font-medium mb-2">{machine.name}</h5>
+                                        <div className="pl-4 space-y-2">
+                                            {machine.metricDefinitions.map(metric => {
+                                                const columnId = `${machine.name}__${metric.name}`;
+                                                return (
+                                                    <div key={columnId} className="flex items-center space-x-2">
+                                                        <Checkbox
+                                                            id={`check-${columnId}`}
+                                                            checked={visibleColumns.some(c => c.id === columnId)}
+                                                            onCheckedChange={(checked) => {
+                                                                if (checked) {
+                                                                    const columnToAdd = allPossibleColumns.find(c => c.id === columnId);
+                                                                    if (columnToAdd) setVisibleColumns(prev => [...prev, columnToAdd]);
+                                                                } else {
+                                                                    setVisibleColumns(prev => prev.filter(c => c.id !== columnId));
+                                                                }
+                                                            }}
+                                                        />
+                                                        <label htmlFor={`check-${columnId}`} className="text-sm">{metric.name}</label>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                ))}
+                            </ScrollArea>
+                        </div>
+                        <div className="space-y-4">
+                            <h4 className="font-semibold">Sütun Sıralaması</h4>
+                            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+                                <ScrollArea className="h-96 border rounded-md p-2">
+                                    <SortableContext items={visibleColumns.map(c => c.id)} strategy={verticalListSortingStrategy}>
+                                        <div className="space-y-2">
+                                            {visibleColumns.map(col => (
+                                                <div key={col.id} className="flex items-center gap-2 p-2 bg-background rounded-md border">
+                                                    <Button variant="ghost" size="icon" className="cursor-grab h-8 w-8">
+                                                        <GripVertical className="h-4 w-4" />
+                                                    </Button>
+                                                    <span className="flex-grow text-sm">{col.label}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </SortableContext>
+                                </ScrollArea>
+                            </DndContext>
+                        </div>
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setConfigOpen(false)}>İptal</Button>
+                        <Button onClick={handleSaveConfiguration} disabled={isSavingConfig}>
+                            {isSavingConfig ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                            Yapılandırmayı Kaydet
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }
+
+```
+  </change>
+  <change>
+    <file>/home/user/studio/src/lib/data.ts</file>
+    <content><![CDATA[
+
+import { type Permission } from "./permissions";
+
+export type Role = {
+  id: string; // The role name, e.g., "Admin", "Operatör"
+  permissions: Partial<Record<Permission, boolean>>;
+  sortOrder: number;
+};
+
+export type User = {
+  id: string;
+  name: string;
+  email: string;
+  avatar: string;
+  fallback: string;
+  role: string; // Role ID
+  lastLogin: string;
+  assignedMachines: string[];
+  lastReadAnnouncementsTimestamp?: string;
+  reportConfigs?: {
+    [reportId: string]: {
+      visibleColumns: string[];
+    };
+  };
+};
+
+export type MetricDefinition = {
+  name: string;
+  type: 'number' | 'text' | 'textarea' | 'select' | 'capsule_lot';
+  role: 'primary' | 'secondary' | 'scrap' | 'secondary_scrap' | 'info' | 'Toplam' | 'salvage' | 'tertiary_salvage';
+  options?: string[]; // Used for 'select' type
+  optionListId?: string; // New field to link to a selectableOptionList
+};
+
+export type SelectableOptionList = {
+    id: string; // e.g., 'calibers', 'markings'
+    name: string; // e.g., 'Kalibreler', 'Markalamalar'
+    options: string[]; // e.g., ['9mm', '5.56mm']
+};
+
+export type Machine = {
+  id: string;
+  name: string;
+  department: string;
+  status: 'Aktif' | 'Bakımda';
+  metricDefinitions: MetricDefinition[];
+  hourlyCapacity?: number;
+  sortOrder: number;
+  imageUrl?: string;
+  responsibleUserIds?: string[];
+};
+
+export type Department = {
+    id: string;
+    name: string;
+    hat: string;
+    sortOrder: number;
+    responsibleUserId?: string;
+};
+
+export type Hat = {
+    id: string;
+    name: string;
+    category: string;
+    sortOrder: number;
+    responsibleUserId?: string;
+};
+
+export type Category = {
+    id: string;
+    name: string;
+    sortOrder: number;
+    responsibleUserId?: string;
+};
+
+export type Malfunction = {
+    id: string;
+    machine: string;
+    description: string;
+    reporter: string;
+    priority: "Yüksek" | "Orta" | "Düşük";
+    status: "Açık" | "Kapalı";
+    openDate: string;
+    closeDate: string | null;
+};
+
+export type Downtime = {
+    id: string;
+    machine: string;
+    description: string;
+    reporter: string;
+    status: "Açık" | "Kapalı";
+    openDate: string;
+    closeDate: string | null;
+};
+
+export type WorkOrder = { 
+    id: string; 
+    id_custom: string;
+    hat: string; 
+    description: string; 
+    target: number; 
+    produced: number; 
+    scrap: number; 
+    status: "Devam Ediyor" | "Tamamlandı" | "Bekliyor";
+    producedByDepartment?: Record<string, number>;
+    scrapByDepartment?: Record<string, number>;
+    salvagedByDepartment?: Record<string, number>;
+    tertiarySalvagedByDepartment?: Record<string, number>;
+    activeDepartments?: string[];
+    // New fields
+    siparisNumarasi?: string;
+    uretimBaslamaTarihi?: string;
+    uretimBitisTarihi?: string;
+    kapanisZamani?: string;
+    markalama?: string;
+    toplamSiparisAdedi?: number;
+    terminTarihi?: string;
+    closeNotes?: string;
+    // For calculation
+    hatHourlyCapacity?: number;
+    departmentHourlyCapacities?: Record<string, number>;
+    estimatedRemainingTime?: string;
+    // custom fields
+    urun?: string;
+    grain?: string;
+    ceketMalzeme?: string;
+    ulke?: string;
+    firmaAdi?: string;
+    lak?: string;
+    basinc?: string;
+    hiz?: string;
+    kapsulCakmaDerinligi?: string;
+};
+
+export type ProductionEntry = {
+    id: string;
+    machine: string;
+    metrics: Record<string, string | number>;
+    operator: string;
+    timestamp: string; // The display timestamp
+    queryTimestamp: string; // ISO string for querying
+    department: string;
+    hat: string;
+    category: string;
+    workOrderId?: string;
+};
+
+export type Announcement = {
+  id: string;
+  text: string;
+  authorName: string;
+  authorEmail: string;
+  authorRole: User['role'];
+  timestamp: string;
+};
+
+export type Shipment = {
+  id: string;
+  workOrderNumber: string;
+  customerName: string;
+  palletCount: number;
+  notes?: string;
+  operatorName: string;
+  operatorEmail: string;
+  submissionTimestamp: string;
+  status: 'Onay Bekliyor' | 'Kapsül Fabrikası Onayı Bekliyor' | 'Onaylandı' | 'Reddedildi' | 'Şartlı Kabul Bekliyor' | 'Hazırlanıyor' | 'Tamamlandı' | 'Sevk Edildi';
+  description?: string;
+  referenceSample: 'Alındı' | 'Alınmadı';
+  qualityCertificates: 'Oluşturuldu' | 'Hazırlanıyor';
+  qcTechnicianName: string | null;
+  qcTechnicianEmail: string | null;
+  qcTimestamp: string | null;
+  qcNotes: string | null;
+  capsuleFactoryApproverName: string | null;
+  capsuleFactoryApproverEmail: string | null;
+  capsuleFactoryApprovalTimestamp: string | null;
+};
+
+export type CupShipment = {
+  id: string;
+  productName: string;
+  lotNumber: string;
+  stripLotNumber?: string;
+  stripThickness?: number;
+  quantity: number;
+  operatorName: string;
+  operatorEmail: string;
+  operatorNotes?: string;
+  submissionTimestamp: string;
+  status: 
+    | 'Onay Bekliyor' // KK onayı bekliyor
+    | 'Kapsül Fabrikası Onayı Bekliyor' // KF onayı bekliyor
+    | 'Şartlı Kabul Bekliyor (KK)' // KK reddetti, yönetici onayı bekliyor
+    | 'Şartlı Kabul Bekliyor (KF)' // KF reddetti, yönetici onayı bekliyor
+    | 'Beklemede' // KK tarafından beklemeye alındı
+    | 'Onaylandı' // Son durum: Başarılı
+    | 'Reddedildi'; // Son durum: Başarısız (Yönetici reddi)
+
+  // Quality Control Stage
+  isQcApproved: boolean | null;
+  qcTechnicianName: string | null;
+  qcTechnicianEmail: string | null;
+  qcTimestamp: string | null;
+  qcNotes: string | null;
+
+  // Conditional Approval after QC rejection
+  isKkConditionalApproved: boolean | null;
+  kkConditionalApproverName: string | null;
+  kkConditionalApproverEmail: string | null;
+  kkConditionalApprovalTimestamp: string | null;
+  kkConditionalApprovalNotes: string | null;
+  
+  // Capsule Factory Stage
+  isKfApproved: boolean | null;
+  capsuleFactoryApproverName: string | null;
+  capsuleFactoryApproverEmail: string | null;
+  capsuleFactoryApprovalTimestamp: string | null;
+  kfNotes: string | null;
+
+  // Conditional Approval after KF rejection
+  isKfConditionalApproved: boolean | null;
+  kfConditionalApproverName: string | null;
+  kfConditionalApproverEmail: string | null;
+  kfConditionalApprovalTimestamp: string | null;
+  kfConditionalApprovalNotes: string | null;
+};
+
+export type PartMapping = {
+  id: string;
+  section: string; // e.g. 'Kovan Pres', 'Cup', 'Örs'
+  partName: string;
+  partPrefix: string;
+};
+
+
+export type BaseMoldLog = {
+    id: string;
+    machineName: string;
+    station: string;
+    partName: string;
+    partNumber?: string;
+    status?: 'Hurda' | 'İnceleme' | 'Değişim';
+    installCycle: number;
+    installDate?: string;
+    installSignature?: {
+        userId: string;
+        userName: string;
+        timestamp: string;
+    };
+    scrapCycle?: number;
+    scrapDate?: string;
+    scrapSignature?: {
+        userId: string;
+        userName: string;
+        timestamp: string;
+    };
+    removalCycle?: number;
+    removalDate?: string;
+    removalSignature?: {
+        userId: string;
+        userName: string;
+        timestamp: string;
+    };
+    removalReason?: string;
+    totalProductionCount: number;
+    workOrderId?: string;
+    creatorId: string;
+    creatorName: string;
+    createdAt: string; // ISO String
+};
+
+export type KovanPresLog = BaseMoldLog;
+export type OrsLog = BaseMoldLog;
+export type CupLog = BaseMoldLog;
+export type LeadcoreLog = BaseMoldLog;
+export type FmjPresLog = BaseMoldLog;
+export type TirnakAcmaLog = BaseMoldLog;
+
+export type QuarantineItem = {
+    id: string;
+    entryDate: string; // ISO string
+    quarantineCode: string;
+    workOrderNumber: string;
+    caliber: string;
+    lotNumber: string;
+    productType: string;
+    marking: string;
+    grain: string;
+    approxQuantity: number;
+    weightKg: number;
+    reason: string;
+    enteredBy: string; // User's name
+    status: 'active' | 'released';
+    releaseDate?: string; // ISO string
+    releasedBy?: string; // User's name
+};
+
+export type ChemicalLog = {
+  id: string;
+  warehouseId: '53' | '54';
+  productName: string;
+  quantity: number;
+  type: 'giriş' | 'çıkış';
+  userName: string;
+  timestamp: string; // ISO string
+};
+
+export type TaskComment = {
+  id: string;
+  text: string;
+  authorId: string;
+  authorName: string;
+  authorAvatar?: string;
+  timestamp: string; // ISO string
+};
+
+export type Task = {
+  id: string;
+  title: string;
+  description?: string;
+  status: 'To-do' | 'In Progress' | 'Done';
+  priority: 'Düşük' | 'Orta' | 'Yüksek';
+  dueDate?: string; // ISO string
+  assigneeIds: string[];
+  assigneeNames: string[];
+  assigneeAvatars: (string | undefined)[];
+  creatorId: string;
+  creatorName: string;
+  createdAt: string; // ISO string
+  completedAt?: string; // ISO string
+  comments: TaskComment[];
+};
+
+export type GeneratedLot = {
+  id: string;
+  lotNumber: string;
+  createdAt: string; // ISO String
+  creatorName: string;
+  status: 'Kullanılabilir' | 'Kullanıldı';
+};
+
+export type Subscription = {
+  id: string;
+  name: string;
+  reportType: 'Üretim Raporu'; // Changed to a single type for now
+  reportTimeRange: 'Günlük' | 'Haftalık' | 'Aylık';
+  departments: string[]; // 'all' or a list of department names
+  recipients: string[];
+  frequency: string;
+  status: 'active' | 'paused';
+};

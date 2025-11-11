@@ -214,8 +214,9 @@ type StoreActions = {
   updateMachineOrder: (machines: Machine[]) => Promise<void>;
   deleteMachine: (machineId: string) => Promise<{ success: boolean; error?: string }>;
   copyMachine: (originalMachineId: string, newMachineName: string) => Promise<{ success: boolean; error?: string }>;
-  addUser: (newUserData: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => Promise<{ success: boolean; error?: string }>;
+  addUser: (newUserData: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines' | 'reportConfigs'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => Promise<{ success: boolean; error?: string }>;
   updateUser: (uid: string, updatedData: Partial<Pick<User, 'name' | 'role' | 'avatar'>>) => Promise<void>;
+  updateUserReportConfig: (config: User['reportConfigs']) => Promise<void>;
   deleteUser: (uid: string) => Promise<{ success: boolean; error?: string }>;
   updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string }>;
   updateUserMachineAuth: (userId: string, assignedMachines: string[]) => Promise<void>;
@@ -358,7 +359,7 @@ const calculateEstimatedRemainingTime = (workOrder: WorkOrder, dailyWorkHours = 
     }
 
     let maxHours = 0;
-    const depts = Object.keys(workOrder.departmentHourlyCapacities);
+    const depts = (workOrder.activeDepartments || Object.keys(workOrder.departmentHourlyCapacities));
 
     if (depts.length === 0) {
         return 'Hesaplanamıyor';
@@ -1832,7 +1833,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
   }, [hasPermission, state.machines]);
 
-  const addUser = React.useCallback(async (data: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => {
+  const addUser = React.useCallback(async (data: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines' | 'reportConfigs'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => {
     if (!hasPermission('add_user')) return { success: false, error: "Yetkiniz yok." };
     const { email, password_DO_NOT_USE_IN_REAL_APP, name, role } = data;
     try {
@@ -1846,6 +1847,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             fallback: name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
             lastLogin: new Date().toLocaleString('tr-TR'),
             assignedMachines: [],
+            reportConfigs: {},
         };
         await createUserProfile(userCredential.user.uid, newUserProfileData);
         return { success: true };
@@ -1888,6 +1890,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, [hasPermission, state.users, state.currentUser]);
   
+  const updateUserReportConfig = React.useCallback(async (config: User['reportConfigs']) => {
+    const currentUser = state.currentUser;
+    if (!currentUser) return;
+    const currentConfigs = currentUser.reportConfigs || {};
+    const newConfigs = { ...currentConfigs, ...config };
+    await updateItem('users', currentUser.id, { reportConfigs: newConfigs });
+    setState(prev => ({...prev, currentUser: {...prev.currentUser!, reportConfigs: newConfigs}}));
+  }, [state.currentUser]);
+
   const deleteUser = React.useCallback(async (uid: string) => {
     if (!hasPermission('delete_user')) return { success: false, error: "Yetkiniz yok." };
     // This function should ideally call a backend function to delete the user from Firebase Auth
@@ -2977,6 +2988,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     copyMachine,
     addUser,
     updateUser,
+    updateUserReportConfig,
     deleteUser,
     updatePassword,
     updateUserMachineAuth,
@@ -3051,7 +3063,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addSubscription,
     updateSubscription,
     deleteSubscription,
-  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, updateTirnakAcmaLogSignature, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription]);
+  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, updateTirnakAcmaLogSignature, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+

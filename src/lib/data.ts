@@ -1,5 +1,3 @@
-
-
 import { type Permission } from "./permissions";
 
 export type Role = {
@@ -18,6 +16,11 @@ export type User = {
   lastLogin: string;
   assignedMachines: string[];
   lastReadAnnouncementsTimestamp?: string;
+  reportConfigs?: {
+    [reportId: string]: {
+      visibleColumns: string[];
+    };
+  };
 };
 
 export type MetricDefinition = {
