@@ -50,6 +50,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { renderToStaticMarkup } from 'react-dom/server';
+import { LotTakipSayfasi } from "./LotTakipSayfasi"
 
 
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ".split(""); // I, O excluded
@@ -107,16 +108,18 @@ const PrintDialog = ({
     open,
     onOpenChange,
     children,
+    isLandscape = false,
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     children: React.ReactNode;
+    isLandscape?: boolean;
 }) => {
     const handlePrint = () => {
         const content = renderToStaticMarkup(children);
-        const printWindow = window.open('', '', 'height=400,width=600');
+        const printWindow = window.open('', '', `height=${isLandscape ? '800' : '400'},width=${isLandscape ? '1200' : '600'}`);
         if (printWindow) {
-            printWindow.document.write('<html><head><title>Etiket Yazdır</title>');
+            printWindow.document.write('<html><head><title>Yazdır</title>');
             const styles = Array.from(document.styleSheets)
               .map(styleSheet => {
                   try {
@@ -129,11 +132,20 @@ const PrintDialog = ({
               })
               .join('\n');
             printWindow.document.write(`<style>
-                @page { size: 100mm 70mm; margin: 0; }
+                @page { 
+                    size: ${isLandscape ? 'A4 landscape' : '100mm 70mm'}; 
+                    margin: 0; 
+                }
                 body { margin: 0; }
                 .printable-label {
                     width: 378px;
                     height: 264px;
+                }
+                 .printable-page {
+                    width: 100%;
+                    background: white;
+                    color: black;
+                    font-family: sans-serif;
                 }
                 ${styles}
             </style>`);
@@ -149,12 +161,12 @@ const PrintDialog = ({
     
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-md">
+            <DialogContent className={isLandscape ? "sm:max-w-4xl" : "sm:max-w-md"}>
                 <DialogHeader>
-                    <DialogTitle>Etiket Önizleme</DialogTitle>
+                    <DialogTitle>Yazdırma Önizleme</DialogTitle>
                     <DialogDescription>Aşağıdaki etiket yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
                 </DialogHeader>
-                <div className="flex justify-center p-4 bg-muted rounded-md">{children}</div>
+                <div className={cn("flex justify-center p-4 bg-muted rounded-md", isLandscape && "max-h-[70vh] overflow-auto")}>{children}</div>
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
                     <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4"/> Yazdır</Button>
@@ -199,7 +211,8 @@ export default function LotGeneratorPage() {
     const [lotToDelete, setLotToDelete] = React.useState<string | null>(null);
     
     // Print state
-    const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
+    const [isEtiketPrintDialogOpen, setIsEtiketPrintDialogOpen] = React.useState(false);
+    const [isSayfaPrintDialogOpen, setIsSayfaPrintDialogOpen] = React.useState(false);
     const [lotToPrint, setLotToPrint] = React.useState<GeneratedLot | null>(null);
     
     // Pagination state
@@ -254,6 +267,15 @@ export default function LotGeneratorPage() {
             toast({ title: "Başarılı", description: "Lot numarası başarıyla silindi." });
             setLotToDelete(null);
             setIsAlertOpen(false);
+        }
+    };
+    
+    const handlePrintClick = (lot: GeneratedLot, type: 'etiket' | 'sayfa') => {
+        setLotToPrint(lot);
+        if (type === 'etiket') {
+            setIsEtiketPrintDialogOpen(true);
+        } else {
+            setIsSayfaPrintDialogOpen(true);
         }
     };
 
@@ -318,8 +340,11 @@ export default function LotGeneratorPage() {
                                         <TableCell>{lot.creatorName}</TableCell>
                                         <TableCell>{new Date(lot.createdAt).toLocaleString('tr-TR')}</TableCell>
                                         <TableCell className="text-right">
-                                            <Button variant="outline" size="sm" className="mr-2" onClick={() => { setLotToPrint(lot); setIsPrintDialogOpen(true); }}>
-                                                <Printer className="h-4 w-4"/>
+                                            <Button variant="outline" size="sm" className="mr-2" onClick={() => handlePrintClick(lot, 'etiket')}>
+                                                Etiket Yazdır
+                                            </Button>
+                                             <Button variant="outline" size="sm" className="mr-2" onClick={() => handlePrintClick(lot, 'sayfa')}>
+                                                Sayfa Yazdır
                                             </Button>
                                             {canManageLots && (
                                                 <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive" onClick={() => handleDeleteClick(lot.id)}>
@@ -379,8 +404,11 @@ export default function LotGeneratorPage() {
                     </AlertDialogContent>
                 </AlertDialog>
             </div>
-             <PrintDialog open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen}>
+             <PrintDialog open={isEtiketPrintDialogOpen} onOpenChange={setIsEtiketPrintDialogOpen}>
                 {lotToPrint && <LotEtiketi lot={{ ...lotToPrint, details: parseLotNumber(lotToPrint.lotNumber) }} />}
+            </PrintDialog>
+             <PrintDialog open={isSayfaPrintDialogOpen} onOpenChange={setIsSayfaPrintDialogOpen} isLandscape={true}>
+                {lotToPrint && <LotTakipSayfasi lot={{ ...lotToPrint, details: parseLotNumber(lotToPrint.lotNumber) }} />}
             </PrintDialog>
         </>
     )
