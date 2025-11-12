@@ -133,22 +133,16 @@ const PrintDialog = ({
                   }
               })
               .join('\n');
+
+            const pageStyle = isLandscape
+                ? '@page { size: A4 landscape; margin: 0.5cm; }'
+                : '@page { size: 100mm 70mm; margin: 0; }';
+
             printWindow.document.write(`<style>
-                @page { 
-                    size: ${isLandscape ? 'A4 landscape' : '100mm 70mm'}; 
-                    margin: 0; 
-                }
-                body { margin: 0; }
-                .printable-label {
-                    width: 378px;
-                    height: 264px;
-                }
-                 .printable-page {
-                    width: 100%;
-                    background: white;
-                    color: black;
-                    font-family: sans-serif;
-                }
+                ${pageStyle}
+                body { margin: 0; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+                .printable-label { width: 378px; height: 264px; }
+                .printable-page { width: 100%; background: white; color: black; font-family: sans-serif; }
                 ${styles}
             </style>`);
             printWindow.document.write('</head><body>');
