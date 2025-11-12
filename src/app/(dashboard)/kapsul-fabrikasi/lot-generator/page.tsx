@@ -59,8 +59,8 @@ const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ".split(""); // I, O excluded
 const MONTHS = [
     { code: "A", name: "Ocak" }, { code: "B", name: "Şubat" }, { code: "C", name: "Mart" },
     { code: "D", name: "Nisan" }, { code: "E", name: "Mayıs" }, { code: "F", name: "Haziran" },
-    { code: "G", name: "Temmuz" }, { code: "H", name: "Ağustos" }, { code: "I", name: "Eylül" },
-    { code: "J", name: "Ekim" }, { code: "K", name: "Kasım" }, { code: "L", name: "Aralık" }
+    { code: "G", name: "Temmuz" }, { code: "H", name: "Ağustos" },
+    { code: "I", name: "Eylül" }, { code: "J", name: "Ekim" }, { code: "K", name: "Kasım" }, { code: "L", name: "Aralık" }
 ];
 
 const LotEtiketi = ({ lot }: { lot: GeneratedLot & { details: ReturnType<typeof parseLotNumber> } }) => {
@@ -134,9 +134,12 @@ const PrintDialog = ({
               })
               .join('\n');
 
-            const pageStyle = isLandscape
-                ? '@page { size: A4 landscape; margin: 0.5cm; }'
-                : '@page { size: 100mm 70mm; margin: 0; }';
+            let pageStyle = '';
+            if (isLandscape) {
+                pageStyle = '@page { size: A4 landscape; margin: 0.5cm; }';
+            } else {
+                pageStyle = '@page { size: 100mm 70mm; margin: 0; }';
+            }
 
             printWindow.document.write(`<style>
                 ${pageStyle}
