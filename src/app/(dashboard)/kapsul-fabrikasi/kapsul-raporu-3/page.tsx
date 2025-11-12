@@ -1,4 +1,5 @@
 
+
 "use client"
 
 import * as React from "react"
@@ -479,6 +480,7 @@ export default function KapsulRaporu3Page() {
         const newEmails = emails.filter(e => !existing.includes(e));
         return [...existing, ...newEmails].join(', ');
       });
+      setOpenCombobox(false);
     };
 
     const allDataLoaded = dataLoaded.machines;
