@@ -590,7 +590,7 @@ export default function UretimGirisiPage() {
                             <div className="flex gap-2">
                                 <Button type="button" variant={metricValues['Vardiya'] === 'X' ? "default" : "outline"} size="sm" onClick={() => setVardiya('X')}>
                                     <Sun className="mr-2 h-4 w-4" />
-                                    X Gündüz
+                                    X Sabah
                                 </Button>
                                 <Button type="button" variant={metricValues['Vardiya'] === 'Y' ? "default" : "outline"} size="sm" onClick={() => setVardiya('Y')}>
                                     <Sunset className="mr-2 h-4 w-4" />
@@ -839,5 +839,3 @@ export default function UretimGirisiPage() {
     </>
   )
 }
-
-    
