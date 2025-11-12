@@ -56,9 +56,9 @@ import {
   CommandList,
 } from "@/components/ui/command"
 import * as XLSX from "xlsx"
+import { Badge } from "@/components/ui/badge"
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
-import { Badge } from "@/components/ui/badge"
 import { getReportHtml, sendTestEmail } from "../../subscriptions/actions.tsx";
 import { Textarea } from "@/components/ui/textarea"
 import { Input } from "@/components/ui/input"
@@ -147,7 +147,7 @@ const SortableColumnItem: React.FC<SortableColumnItemProps> = ({ column, onRemov
 
 
 export default function KapsulRaporu3Page() {
-    const { machines, fetchMachines, fetchAndSetProductionEntries, productionEntries, dataLoaded, currentUser, updateUserReportConfig } = useStore();
+    const { machines, fetchMachines, fetchAndSetProductionEntries, productionEntries, dataLoaded, currentUser, updateUserReportConfig, mailingLists } = useStore();
     const { toast } = useToast();
 
     // State
@@ -171,6 +171,7 @@ export default function KapsulRaporu3Page() {
     const [mailPreviewHtml, setMailPreviewHtml] = React.useState("");
     const [previewTitle, setPreviewTitle] = React.useState("");
     const [isSendingMail, setIsSendingMail] = React.useState(false);
+    const [openCombobox, setOpenCombobox] = React.useState(false);
 
 
     const hasConfigChanged = React.useMemo(() => !_.isEqual(initialVisibleColumns, visibleColumns), [initialVisibleColumns, visibleColumns]);
@@ -464,6 +465,14 @@ export default function KapsulRaporu3Page() {
         }
     };
 
+    const handleMailingListSelect = (listEmails: string[]) => {
+        setMailRecipients(prev => {
+            const existingEmails = prev.split(',').map(e => e.trim()).filter(Boolean);
+            const newEmails = listEmails.filter(e => !existingEmails.includes(e));
+            return [...existingEmails, ...newEmails].join(', ');
+        });
+    };
+
     if (!dataLoaded.machines) return <div className="flex h-full w-full items-center justify-center"><Loader2 className="h-8 w-8 animate-spin" /></div>;
 
     return (
@@ -719,6 +728,31 @@ export default function KapsulRaporu3Page() {
                     </DialogHeader>
                     <div className="grid gap-4 py-4">
                         <div className="space-y-2">
+                            <Label>Alıcı Listeleri</Label>
+                             <Popover open={openCombobox} onOpenChange={setOpenCombobox}>
+                                <PopoverTrigger asChild>
+                                    <Button variant="outline" className="w-full justify-start">
+                                       Alıcı Listesi Seç
+                                    </Button>
+                                </PopoverTrigger>
+                                <PopoverContent className="w-[300px] p-0" align="start">
+                                    <Command>
+                                        <CommandInput placeholder="Liste ara..." />
+                                        <CommandList>
+                                            <CommandEmpty>Liste bulunamadı.</CommandEmpty>
+                                            <CommandGroup>
+                                                {mailingLists.map((list) => (
+                                                    <CommandItem key={list.id} onSelect={() => handleMailingListSelect(list.emails)}>
+                                                        <span>{list.name}</span>
+                                                    </CommandItem>
+                                                ))}
+                                            </CommandGroup>
+                                        </CommandList>
+                                    </Command>
+                                </PopoverContent>
+                            </Popover>
+                        </div>
+                        <div className="space-y-2">
                             <Label htmlFor="mail-recipients">Alıcılar</Label>
                             <Textarea id="mail-recipients" value={mailRecipients} onChange={(e) => setMailRecipients(e.target.value)} placeholder="ornek@mail.com, diger@mail.com" />
                         </div>
@@ -739,3 +773,5 @@ export default function KapsulRaporu3Page() {
         </div>
     );
 }
+
+    
