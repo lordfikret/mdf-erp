@@ -180,7 +180,13 @@ const Section = ({ title, children }: { title: string, children: React.ReactNode
 
 const FieldRow = ({ label1, label2 }: { label1: string, label2?: string }) => (
     <div className="grid grid-cols-2 gap-1 text-xs">
-        <div className="border border-black p-1 h-8 flex items-center"><strong>{label1}:</strong></div>
-        <div className="border border-black p-1 h-8 flex items-center">{label2 && <strong>{label2}:</strong>}</div>
+        <div className="border border-black p-1 h-8 flex items-center">
+            <strong className="w-48 shrink-0">{label1}:</strong>
+        </div>
+        <div className="border border-black p-1 h-8 flex items-center">
+            {label2 && <strong className="w-48 shrink-0">{label2}:</strong>}
+        </div>
     </div>
 );
+
+    
