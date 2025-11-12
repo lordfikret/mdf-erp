@@ -35,7 +35,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Loader2, Settings2, Calendar as CalendarIcon, Save, Printer, Download, Search, GripVertical, FileType, Mail, Eye, X, Package as PackageIcon, Check } from "lucide-react"
+import { Loader2, Settings2, Calendar as CalendarIcon, Save, Printer, Download, Search, GripVertical, FileType, Mail, Eye, X, Package as PackageIcon, Check, Plus } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { format, startOfWeek, startOfMonth, endOfMonth, endOfDay, startOfDay, subDays } from "date-fns"
 import { tr } from "date-fns/locale"
@@ -87,6 +87,10 @@ const SortableHeader: React.FC<SortableHeaderProps> = ({ column }) => {
     transition,
   };
 
+  if (column.id.startsWith('separator-')) {
+    return <TableHead ref={setNodeRef} style={style} className="p-0 w-4 relative group/header bg-muted/20" />;
+  }
+
   return (
     <TableHead ref={setNodeRef} style={style} className="p-1 text-xs w-28 text-center relative group/header">
        <div className="flex items-center justify-center">
@@ -102,9 +106,10 @@ const SortableHeader: React.FC<SortableHeaderProps> = ({ column }) => {
 
 type SortableColumnItemProps = {
   column: Column;
+  onRemove?: () => void;
 };
 
-const SortableColumnItem: React.FC<SortableColumnItemProps> = ({ column }) => {
+const SortableColumnItem: React.FC<SortableColumnItemProps> = ({ column, onRemove }) => {
   const {
     attributes,
     listeners,
@@ -117,6 +122,18 @@ const SortableColumnItem: React.FC<SortableColumnItemProps> = ({ column }) => {
     transform: CSS.Transform.toString(transform),
     transition,
   };
+  
+  if (column.id.startsWith('separator-')) {
+    return (
+       <div ref={setNodeRef} style={style} className="flex items-center gap-2 p-1 bg-muted/50 rounded-md border">
+          <Button variant="ghost" size="icon" className="cursor-grab h-8 w-8" {...listeners} {...attributes}>
+             <GripVertical className="h-4 w-4" />
+          </Button>
+          <span className="flex-grow text-sm text-muted-foreground italic">-- Ayırıcı --</span>
+          <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={onRemove}><X className="h-4 w-4" /></Button>
+       </div>
+    )
+  }
 
   return (
     <div ref={setNodeRef} style={style} className="flex items-center gap-2 p-2 bg-background rounded-md border">
@@ -176,18 +193,25 @@ export default function KapsulRaporu3Page() {
                 { id: 'vardiya', label: 'Vardiya' },
                 { id: 'kalibre', label: 'Kalibre' },
             ];
-            const metricCols = _.chain(kapsulMachines)
-                .flatMap(m => m.metricDefinitions.map(def => ({ machine: m.name, metric: def.name })))
-                .uniqWith(_.isEqual)
-                .map(item => ({ id: `${item.machine}__${item.metric}`, label: `${item.machine} - ${item.metric}` }))
-                .value();
+            const metricCols: Column[] = [];
+            kapsulMachines.forEach(m => {
+                m.metricDefinitions.forEach(def => {
+                    metricCols.push({ id: `${m.name}__${def.name}`, label: `${m.name} - ${def.name}` });
+                });
+                // Add calculated metrics
+                metricCols.push({ id: `${m.name}__OK`, label: `${m.name} - OK` });
+                metricCols.push({ id: `${m.name}__HataOrani`, label: `${m.name} - Hata Oranı (%)` });
+            });
             
-            const allCols = [...baseCols, ...metricCols];
+            const allCols = [...baseCols, ..._.uniqBy(metricCols, 'id')];
             setAllPossibleColumns(allCols);
             
             const savedColumnIds = currentUser?.reportConfigs?.kapsulRaporu3?.visibleColumns;
             if (savedColumnIds) {
-                const savedColumns = savedColumnIds.map(id => allCols.find(c => c.id === id)).filter(Boolean) as Column[];
+                const savedColumns = savedColumnIds.map(id => {
+                    if (id.startsWith('separator-')) return { id, label: 'Ayırıcı' };
+                    return allCols.find(c => c.id === id);
+                }).filter(Boolean) as Column[];
                 setVisibleColumns(savedColumns);
                 setInitialVisibleColumns(savedColumns);
             } else {
@@ -209,8 +233,22 @@ export default function KapsulRaporu3Page() {
             const [tarih, vardiya, kalibre] = key.split('#');
             const row: any = { tarih, vardiya, kalibre };
             
+            kapsulMachines.forEach(m => {
+                const machineEntries = entries.filter(e => e.machine === m.name);
+                if (machineEntries.length === 0) return;
+
+                const primaryProdMetric = m.metricDefinitions.find(d => d.role === 'primary')?.name || 'Üretim Adedi';
+                const scrapMetric = m.metricDefinitions.find(d => d.role === 'scrap')?.name || 'Hurda';
+
+                const uretim = _.sumBy(machineEntries, e => Number(e.metrics[primaryProdMetric]) || 0);
+                const hurda = _.sumBy(machineEntries, e => Number(e.metrics[scrapMetric]) || 0);
+                
+                row[`${m.name}__OK`] = uretim - hurda;
+                row[`${m.name}__HataOrani`] = uretim > 0 ? (hurda / uretim) * 100 : 0;
+            });
+
             visibleColumns.forEach(col => {
-                if (col.id.includes('__')) {
+                if (col.id.includes('__') && !col.id.includes('OK') && !col.id.includes('HataOrani')) {
                     const [machineName, metricName] = col.id.split('__');
                     const machineEntries = entries.filter(e => e.machine === machineName);
                     const total = _.sumBy(machineEntries, entry => Number(entry.metrics[metricName]) || 0);
@@ -222,8 +260,18 @@ export default function KapsulRaporu3Page() {
         
         return processedData.sort((a,b) => parseTurkishDate(a.tarih).getTime() - parseTurkishDate(b.tarih).getTime());
 
-    }, [productionEntries, visibleColumns]);
+    }, [productionEntries, visibleColumns, kapsulMachines]);
     
+    const reportTotals = React.useMemo(() => {
+        if (!reportData || reportData.length === 0) return null;
+        const totals: Record<string, number> = {};
+        visibleColumns.forEach(col => {
+            if (col.id.startsWith('separator-')) return;
+            totals[col.id] = _.sumBy(reportData, col.id);
+        });
+        return totals;
+    }, [reportData, visibleColumns]);
+
     const packageTotals = React.useMemo(() => {
         const totals = { SP: 0, SR: 0, LR: 0 };
         if (!reportData || reportData.length === 0) return totals;
@@ -295,6 +343,11 @@ export default function KapsulRaporu3Page() {
                 return arrayMove(items, oldIndex, newIndex);
             });
         }
+    };
+
+    const addSeparatorColumn = () => {
+        const newSeparator: Column = { id: `separator-${Date.now()}`, label: 'Ayırıcı' };
+        setVisibleColumns(prev => [...prev, newSeparator]);
     };
     
     const handleSaveConfiguration = async () => {
@@ -530,8 +583,18 @@ export default function KapsulRaporu3Page() {
                                         return (
                                             <TableRow key={index} className={cn({"bg-green-100/60 dark:bg-green-900/30": row.kalibre === "SP"},{"bg-red-100/60 dark:bg-red-900/30": row.kalibre === "SR"},{"bg-blue-100/60 dark:bg-blue-900/30": row.kalibre === "LR"})}>
                                                 {visibleColumns.map(col => {
+                                                    if (col.id.startsWith('separator-')) {
+                                                        return <TableCell key={col.id} className="p-0 w-4 bg-muted/20" />;
+                                                    }
                                                     const cellValue = row[col.id];
-                                                    const displayValue = typeof cellValue === 'number' ? cellValue.toLocaleString('tr-TR') : cellValue;
+                                                    let displayValue = cellValue;
+                                                    if (typeof cellValue === 'number') {
+                                                        if (col.id.includes('HataOrani')) {
+                                                            displayValue = `%${cellValue.toFixed(2).replace('.', ',')}`;
+                                                        } else {
+                                                            displayValue = cellValue.toLocaleString('tr-TR');
+                                                        }
+                                                    }
                                                     return <TableCell key={col.id} className="p-1 text-xs text-center">{displayValue || '-'}</TableCell>
                                                 })}
                                             </TableRow>
@@ -539,6 +602,23 @@ export default function KapsulRaporu3Page() {
                                     })
                                 ) : (<TableRow><TableCell colSpan={visibleColumns.length} className="h-24 text-center">Filtrelere uygun veri bulunamadı.</TableCell></TableRow>)}
                             </TableBody>
+                             {reportTotals && (
+                                <TableFooter><TableRow className="bg-muted/80 font-bold">
+                                    {visibleColumns.map(col => {
+                                        if (['tarih', 'vardiya', 'kalibre'].includes(col.id)) {
+                                            return <TableCell key={`total-${col.id}`} className="p-1 text-xs">{col.id === 'tarih' ? 'Genel Toplam' : ''}</TableCell>;
+                                        }
+                                        if (col.id.startsWith('separator-')) {
+                                            return <TableCell key={col.id} className="p-0 w-4 bg-muted/20" />;
+                                        }
+                                        if (col.id.includes('HataOrani')) { // Do not sum percentages
+                                            return <TableCell key={`total-${col.id}`} className="p-1 text-xs text-center">-</TableCell>;
+                                        }
+                                        const totalValue = reportTotals[col.id] || 0;
+                                        return <TableCell key={`total-${col.id}`} className="p-1 text-xs text-center">{totalValue > 0 ? totalValue.toLocaleString('tr-TR') : '-'}</TableCell>
+                                    })}
+                                </TableRow></TableFooter>
+                            )}
                         </Table>
                     </CardContent>
                 </Card>
@@ -555,29 +635,33 @@ export default function KapsulRaporu3Page() {
                     </DialogHeader>
                     <div className="py-4 grid grid-cols-2 gap-8">
                         <div className="space-y-4">
-                            <h4 className="font-semibold">Sütun Görünürlüğü</h4>
+                             <div className="flex items-center justify-between">
+                                <h4 className="font-semibold">Sütun Görünürlüğü</h4>
+                                <Button size="sm" variant="outline" onClick={addSeparatorColumn}>
+                                    <Plus className="h-4 w-4 mr-2" /> Ayırıcı Ekle
+                                </Button>
+                            </div>
                             <ScrollArea className="h-96 border rounded-md p-4">
                                 {kapsulMachines.map(machine => (
                                     <div key={machine.id} className="mb-4">
                                         <h5 className="font-medium mb-2">{machine.name}</h5>
                                         <div className="pl-4 space-y-2">
-                                            {machine.metricDefinitions.map(metric => {
-                                                const columnId = `${machine.name}__${metric.name}`;
+                                            {allPossibleColumns.filter(c => c.id.startsWith(`${machine.name}__`)).map(col => {
                                                 return (
-                                                    <div key={columnId} className="flex items-center space-x-2">
+                                                    <div key={col.id} className="flex items-center space-x-2">
                                                         <Checkbox
-                                                            id={`check-${columnId}`}
-                                                            checked={visibleColumns.some(c => c.id === columnId)}
+                                                            id={`check-${col.id}`}
+                                                            checked={visibleColumns.some(c => c.id === col.id)}
                                                             onCheckedChange={(checked) => {
                                                                 if (checked) {
-                                                                    const columnToAdd = allPossibleColumns.find(c => c.id === columnId);
+                                                                    const columnToAdd = allPossibleColumns.find(c => c.id === col.id);
                                                                     if (columnToAdd) setVisibleColumns(prev => [...prev, columnToAdd]);
                                                                 } else {
-                                                                    setVisibleColumns(prev => prev.filter(c => c.id !== columnId));
+                                                                    setVisibleColumns(prev => prev.filter(c => c.id !== col.id));
                                                                 }
                                                             }}
                                                         />
-                                                        <label htmlFor={`check-${columnId}`} className="text-sm">{metric.name}</label>
+                                                        <label htmlFor={`check-${col.id}`} className="text-sm">{col.label.split(' - ')[1]}</label>
                                                     </div>
                                                 );
                                             })}
@@ -593,7 +677,11 @@ export default function KapsulRaporu3Page() {
                                     <SortableContext items={visibleColumns.map(c => c.id)} strategy={verticalListSortingStrategy}>
                                         <div className="space-y-2">
                                             {visibleColumns.map(col => (
-                                                <SortableColumnItem key={col.id} column={col} />
+                                                <SortableColumnItem
+                                                    key={col.id}
+                                                    column={col}
+                                                    onRemove={col.id.startsWith('separator-') ? () => setVisibleColumns(prev => prev.filter(c => c.id !== col.id)) : undefined}
+                                                />
                                             ))}
                                         </div>
                                     </SortableContext>
@@ -603,7 +691,7 @@ export default function KapsulRaporu3Page() {
                     </div>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setConfigOpen(false)}>İptal</Button>
-                        <Button onClick={handleSaveConfiguration} disabled={isSavingConfig}>
+                        <Button onClick={handleSaveConfiguration} disabled={isSavingConfig || !hasConfigChanged}>
                             {isSavingConfig ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                             Yapılandırmayı Kaydet
                         </Button>
