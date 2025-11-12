@@ -38,6 +38,7 @@ import {
   type TaskComment,
   type GeneratedLot as GeneratedLotType,
   type Subscription as SubscriptionType,
+  type MailingList as MailingListType
 } from '@/lib/data';
 import {
   getItems,
@@ -88,6 +89,7 @@ export type ChemicalLog = ChemicalLogType;
 export type Task = TaskType;
 export type GeneratedLot = GeneratedLotType;
 export type Subscription = SubscriptionType;
+export type MailingList = MailingListType;
 
 
 // Store context
@@ -117,6 +119,7 @@ type StoreState = {
   tasks: Task[];
   generatedLots: GeneratedLot[];
   subscriptions: Subscription[];
+  mailingLists: MailingList[];
   currentUser: User | null;
   loggedInUserEmail: string | null;
   isLoading: boolean;
@@ -151,6 +154,7 @@ type StoreState = {
     tasks: boolean;
     generatedLots: boolean;
     subscriptions: boolean;
+    mailingLists: boolean;
   };
 };
 
@@ -183,6 +187,7 @@ type StoreActions = {
   fetchTasks: () => Promise<void>;
   fetchGeneratedLots: () => Promise<void>;
   fetchSubscriptions: () => Promise<void>;
+  fetchMailingLists: () => Promise<void>;
   fetchAndSetProductionEntries: (filters: {
     date: DateRange | undefined;
     selectedCategory: string;
@@ -291,6 +296,9 @@ type StoreActions = {
   addSubscription: (subscriptionData: Omit<Subscription, 'id' | 'status'>) => Promise<void>;
   updateSubscription: (subscriptionId: string, updates: Partial<Subscription>) => Promise<void>;
   deleteSubscription: (subscriptionId: string) => Promise<void>;
+  addMailingList: (data: Omit<MailingList, 'id'>) => Promise<void>;
+  updateMailingList: (id: string, data: { name: string; emails: string[] }) => Promise<void>;
+  deleteMailingList: (id: string) => Promise<{ success: boolean; error?: string }>;
 };
 
 const StoreContext = React.createContext<(StoreState & StoreActions) | null>(null);
@@ -428,6 +436,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     tasks: [],
     generatedLots: [],
     subscriptions: [],
+    mailingLists: [],
     currentUser: null,
     loggedInUserEmail: null,
     isLoading: true,
@@ -462,6 +471,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         tasks: false,
         generatedLots: false,
         subscriptions: false,
+        mailingLists: false,
     },
   });
   
@@ -551,6 +561,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             tasks: [],
             generatedLots: [],
             subscriptions: [],
+            mailingLists: [],
             currentUser: null,
             loggedInUserEmail: null,
             isLoading: false,
@@ -585,6 +596,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               tasks: false,
               generatedLots: false,
               subscriptions: false,
+              mailingLists: false,
             },
           });
         }
@@ -1239,6 +1251,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     );
     return () => unsubscribe();
   }, [state.dataLoaded.subscriptions]);
+
+  const fetchMailingLists = React.useCallback(async () => {
+    if (state.dataLoaded.mailingLists) return;
+    const q = query(collection(db, 'mailingLists'), orderBy('name', 'asc'));
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as MailingList));
+      setState(prev => ({
+        ...prev,
+        mailingLists: loaded,
+        dataLoaded: { ...prev.dataLoaded, mailingLists: true },
+      }));
+    },
+      (error) => {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: 'mailingLists',
+              operation: 'list',
+          }));
+      }
+    );
+    return () => unsubscribe();
+  }, [state.dataLoaded.mailingLists]);
 
   const fetchAndSetProductionEntries = React.useCallback(async (filters: {
     date: DateRange | undefined;
@@ -2918,6 +2951,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       await deleteItem('generatedLots', lotId);
   }, [hasPermission]);
 
+  // Mailing Lists
+  const addMailingList = React.useCallback(async (data: Omit<MailingList, 'id'>) => {
+    if (!hasPermission('manage_roles')) return; // Re-use a high-level permission for now
+    await addItem('mailingLists', data);
+  }, [hasPermission]);
+  
+  const updateMailingList = React.useCallback(async (id: string, data: { name: string; emails: string[] }) => {
+    if (!hasPermission('manage_roles')) return;
+    await updateItem('mailingLists', id, data);
+  }, [hasPermission]);
+  
+  const deleteMailingList = React.useCallback(async (id: string): Promise<{ success: boolean; error?: string }> => {
+    if (!hasPermission('manage_roles')) return { success: false, error: "Yetkiniz yok." };
+    try {
+      await deleteItem('mailingLists', id);
+      return { success: true };
+    } catch (e) {
+      return { success: false, error: "Liste silinirken bir hata oluştu." };
+    }
+  }, [hasPermission]);
+
   const addSubscription = React.useCallback(async (subscriptionData: Omit<Subscription, 'id' | 'status'>) => {
     if (!hasPermission('manage_roles')) return; // Re-use a high-level permission for now
     await addItem('subscriptions', { ...subscriptionData, status: 'active' });
@@ -2962,6 +3016,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fetchTasks,
     fetchGeneratedLots,
     fetchSubscriptions,
+    fetchMailingLists,
     fetchAndSetProductionEntries,
     fetchRecentProductionEntries,
     fetchProductionEntriesForMachine,
@@ -3063,8 +3118,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addSubscription,
     updateSubscription,
     deleteSubscription,
-  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, updateTirnakAcmaLogSignature, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription]);
+    addMailingList,
+    updateMailingList,
+    deleteMailingList,
+  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, updateTirnakAcmaLogSignature, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
 
