@@ -1,4 +1,5 @@
 
+
 "use client"
 
 import * as React from "react"
@@ -36,6 +37,10 @@ export function GlobalDataLoader() {
     fetchGeneratedLots,
     fetchSubscriptions,
     fetchMailingLists,
+    fetchGkkItems,
+    fetchGkkSuppliers,
+    fetchGkkProducts,
+    fetchGkkTypes,
   } = useStore()
 
   React.useEffect(() => {
@@ -67,6 +72,10 @@ export function GlobalDataLoader() {
     fetchGeneratedLots()
     fetchSubscriptions()
     fetchMailingLists()
+    fetchGkkItems()
+    fetchGkkSuppliers()
+    fetchGkkProducts()
+    fetchGkkTypes()
   }, [
     fetchMachines,
     fetchMalfunctions,
@@ -94,9 +103,14 @@ export function GlobalDataLoader() {
     fetchGeneratedLots,
     fetchSubscriptions,
     fetchMailingLists,
+    fetchGkkItems,
+    fetchGkkSuppliers,
+    fetchGkkProducts,
+    fetchGkkTypes,
   ])
 
   return null // This component does not render anything.
 }
 
     
+
