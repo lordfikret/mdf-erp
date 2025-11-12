@@ -51,6 +51,7 @@ import {
 } from "@/components/ui/dialog"
 import { renderToStaticMarkup } from 'react-dom/server';
 import { LotTakipSayfasi } from "./LotTakipSayfasi"
+import { cn } from "@/lib/utils"
 
 
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ".split(""); // I, O excluded
