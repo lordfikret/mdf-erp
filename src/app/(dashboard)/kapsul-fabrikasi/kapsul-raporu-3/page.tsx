@@ -275,7 +275,7 @@ export default function KapsulRaporu3Page() {
             const savedConfig = currentUser?.reportConfigs?.kapsulRaporu3?.visibleColumns;
             if (savedConfig) {
                 const restoredColumns: ReportColumn[] = [];
-                savedConfig.forEach(item => {
+                savedConfig.forEach((item: any) => {
                     if (typeof item === 'string') { // Old format
                          const col = allCols.find(c => c.id === item);
                          if (col) restoredColumns.push(col);
@@ -527,9 +527,9 @@ export default function KapsulRaporu3Page() {
                             <Button variant="outline" size="sm" onClick={() => setQuickDateRange('this_month')}>Bu Ay</Button>
                         </div>
                          <Button variant="outline" onClick={handlePreviewMail} disabled={!wasReportGenerated || reportData.length === 0}><Eye className="mr-2 h-4 w-4" /> Önizleme</Button>
-                         <Button variant="outline" onClick={() => setMailDialogOpen(true)} disabled={!wasReportGenerated || reportData.length === 0}><Mail className="mr-2 h-4 w-4" /> Mail Gönder</Button>
+                         <Button variant="outline" onClick={()={() => setMailDialogOpen(true)}} disabled={!wasReportGenerated || reportData.length === 0}><Mail className="mr-2 h-4 w-4" /> Mail Gönder</Button>
                          <Button onClick={handleExportExcel} variant="outline" disabled={isLoading || reportData.length === 0}><Download className="mr-2 h-4 w-4" /> Excel</Button>
-                         <Button onClick={handleDownloadPdf} variant="outline" disabled={isDownloadingPdf || reportData.length === 0}><FileType className="mr-2 h-4 w-4" /> PDF</Button>
+                         <Button onClick={handleDownloadPdf} variant="outline" disabled={isDownloadingPdf || reportData.length === 0}><FileType className="mr-2 h-4 w-4" /> PDF İndir</Button>
                     </div>
                 </CardContent>
             </Card>
@@ -607,7 +607,7 @@ export default function KapsulRaporu3Page() {
                                         if (!hasNumericData) return null;
 
                                         return (
-                                            <TableRow key={index} className={cn({"bg-green-200/70 dark:bg-green-900/40": row.kalibre === "SP", "bg-red-200/70 dark:bg-red-900/40": row.kalibre === "SR", {"bg-blue-200/70 dark:bg-blue-900/40": row.kalibre === "LR"}})}>
+                                            <TableRow key={index} className={cn({"bg-green-200/70 dark:bg-green-900/40": row.kalibre === "SP", "bg-red-200/70 dark:bg-red-900/40": row.kalibre === "SR", "bg-blue-200/70 dark:bg-blue-900/40": row.kalibre === "LR"})}>
                                                 {flatVisibleColumns.map(col => {
                                                     const cellValue = row[col.id];
                                                     let displayValue = cellValue;
