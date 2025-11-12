@@ -35,7 +35,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
@@ -62,7 +61,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Textarea } from "@/components/ui/textarea"
-import { cn } from "@/lib/utils"
+import { cn, parseTurkishDate } from "@/lib/utils"
 
 const MetricInput = ({ metric, value, onChange, availableLots, onLotSelect }: { metric: Machine['metricDefinitions'][0], value: string, onChange: (value: string) => void, availableLots: GeneratedLot[], onLotSelect: (lotNumber: string) => void }) => {
     const roleClasses = {
@@ -301,6 +300,16 @@ export default function UretimGirisiPage() {
     React.useEffect(() => { setSelectedDepartment(""); }, [selectedHat]);
     React.useEffect(() => { setSelectedMachine(""); }, [selectedDepartment]);
     React.useEffect(() => { setSelectedWorkOrder(''); setMetricValues({}); }, [selectedMachine]);
+    
+    React.useEffect(() => {
+        if (selectedCategory === "Kapsül Montaj") {
+            const kapsulMontajHat = availableHats.find(h => h.name === 'Kapsül Montaj Hattı');
+            if (kapsulMontajHat) {
+                setSelectedHat('Kapsül Montaj Hattı');
+            }
+        }
+    }, [selectedCategory, availableHats]);
+
 
     // Reset filter selections
     React.useEffect(() => { setFilterHat("all"); }, [filterCategory]);
