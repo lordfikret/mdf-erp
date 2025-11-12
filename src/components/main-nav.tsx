@@ -129,6 +129,7 @@ const mainFactoryLinks: NavLink[] = [
     permission: 'view_quality_control',
      subItems: [
         { name: "Kalite Verileri", href: "/kalite-kontrol/kalite-verileri", icon: Dot},
+        { name: "GKK Takip", href: "/kalite-kontrol/gkk-takip", icon: Dot},
     ]
   },
   {

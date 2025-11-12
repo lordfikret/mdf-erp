@@ -356,3 +356,34 @@ export type MailingList = {
     name: string;
     emails: string[];
 };
+
+export type GkkItem = {
+    id: string;
+    shipmentDate: string;
+    acceptanceDate: string;
+    supplier: string;
+    product: string;
+    productType: string;
+    quantityKg?: number;
+    quantityUnits?: number;
+    packagingCount: string;
+    invoiceNumber: string;
+    rawMaterialLot: string;
+    createdAt: string;
+    createdBy: string;
+};
+
+export type GkkSupplier = {
+    id: string;
+    name: string;
+};
+
+export type GkkProduct = {
+    id: string;
+    name: string;
+};
+
+export type GkkType = {
+    id: string;
+    name: string;
+};
