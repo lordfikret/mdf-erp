@@ -2,7 +2,7 @@
 "use client";
 
 import * as React from "react";
-import { useStore, type Subscription } from "@/lib/store";
+import { useStore, type Subscription, type MailingList } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -36,10 +36,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { MoreHorizontal, PlusCircle, Trash2, Mail, Loader2, Eye } from "lucide-react";
+import { MoreHorizontal, PlusCircle, Trash2, Mail, Loader2, Eye, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { sendTestEmail, getReportHtml } from "./actions";
 import { startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth } from "date-fns";
@@ -48,6 +48,8 @@ import { parseTurkishDate } from "@/lib/utils";
 import _ from "lodash";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
 export default function SubscriptionsPage() {
   const { 
@@ -56,12 +58,85 @@ export default function SubscriptionsPage() {
     addSubscription,
     updateSubscription,
     deleteSubscription,
+    mailingLists,
+    fetchMailingLists,
+    addMailingList,
+    updateMailingList,
+    deleteMailingList,
     dataLoaded,
     productionEntries,
     departments,
     machines
   } = useStore();
   
+  const [activeTab, setActiveTab] = React.useState("subscriptions");
+  const { toast } = useToast();
+
+  React.useEffect(() => {
+    fetchSubscriptions();
+    fetchMailingLists();
+  }, [fetchSubscriptions, fetchMailingLists]);
+  
+  if (!dataLoaded.subscriptions || !dataLoaded.mailingLists) {
+    return (
+      <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-8">
+      <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold">Abonelikler ve Alıcılar</h1>
+            <p className="text-muted-foreground">
+              Otomatik rapor gönderimlerini ve alıcı listelerini yönetin.
+            </p>
+          </div>
+          <Button onClick={() => {
+              if(activeTab === 'subscriptions') {
+                  // Open subscription dialog
+              } else {
+                  // Open mailing list dialog
+              }
+          }}>
+            <PlusCircle className="mr-2 h-4 w-4" />
+            {activeTab === 'subscriptions' ? "Yeni Abonelik" : "Yeni Alıcı Listesi"}
+          </Button>
+        </div>
+
+       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+        <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="subscriptions">Rapor Abonelikleri</TabsTrigger>
+            <TabsTrigger value="mailingLists">Alıcı Listeleri</TabsTrigger>
+        </TabsList>
+        <TabsContent value="subscriptions">
+            <SubscriptionsTab 
+                subscriptions={subscriptions} 
+                productionEntries={productionEntries} 
+                departments={departments}
+                machines={machines}
+                updateSubscription={updateSubscription}
+                addSubscription={addSubscription}
+                deleteSubscription={deleteSubscription}
+            />
+        </TabsContent>
+        <TabsContent value="mailingLists">
+            <MailingListsTab 
+                mailingLists={mailingLists}
+                addMailingList={addMailingList}
+                updateMailingList={updateMailingList}
+                deleteMailingList={deleteMailingList}
+            />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+
+function SubscriptionsTab({ subscriptions, productionEntries, departments, machines, updateSubscription, addSubscription, deleteSubscription }: any) {
   const [isDialogOpen, setDialogOpen] = React.useState(false);
   const [editingSubscription, setEditingSubscription] = React.useState<Subscription | null>(null);
   const [isSendingTestMail, setIsSendingTestMail] = React.useState<string | null>(null);
@@ -70,11 +145,7 @@ export default function SubscriptionsPage() {
   const [previewTitle, setPreviewTitle] = React.useState("");
   const { toast } = useToast();
 
-  React.useEffect(() => {
-    fetchSubscriptions();
-  }, [fetchSubscriptions]);
-  
-  const handleSave = async (subscriptionData: Omit<Subscription, 'id' | 'status'>) => {
+   const handleSave = async (subscriptionData: Omit<Subscription, 'id' | 'status'>) => {
     try {
       if (editingSubscription) {
         await updateSubscription(editingSubscription.id, subscriptionData);
@@ -131,19 +202,19 @@ export default function SubscriptionsPage() {
               break;
       }
       
-      const relevantEntries = productionEntries.filter(entry => {
+      const relevantEntries = productionEntries.filter((entry: any) => {
           const entryDate = parseTurkishDate(entry.timestamp);
           return entryDate >= startDate && entryDate <= endDate;
       });
 
       const deptsToInclude = selectedDepartmentNames[0] === 'all'
-          ? departments.map(d => d.name)
+          ? departments.map((d: any) => d.name)
           : selectedDepartmentNames;
 
-      const entriesInDepts = relevantEntries.filter(entry => deptsToInclude.includes(entry.department));
+      const entriesInDepts = relevantEntries.filter((entry: any) => deptsToInclude.includes(entry.department));
       
-      const machinesInDepts = machines.filter(m => deptsToInclude.includes(m.department));
-      const allMetricNames = _.uniq(machinesInDepts.flatMap(m => m.metricDefinitions.map(def => def.name)));
+      const machinesInDepts = machines.filter((m: any) => deptsToInclude.includes(m.department));
+      const allMetricNames = _.uniq(machinesInDepts.flatMap((m: any) => m.metricDefinitions.map((def: any) => def.name)));
 
       const dataByDepartment = _.chain(entriesInDepts)
         .groupBy('department')
@@ -223,153 +294,279 @@ export default function SubscriptionsPage() {
       toast({ title: "Önizleme Hatası", description: "Rapor önizlemesi oluşturulurken bir hata oluştu.", variant: "destructive"});
     }
   };
-  
-  if (!dataLoaded.subscriptions) {
+
     return (
-      <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin" />
-      </div>
+        <>
+            <Card>
+              <CardHeader>
+                <CardTitle>Aktif Abonelikler</CardTitle>
+                <CardDescription>
+                  Oluşturulmuş tüm otomatik rapor gönderim görevleri.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Abonelik Adı</TableHead>
+                      <TableHead>Rapor / Zaman Aralığı</TableHead>
+                      <TableHead>Alıcılar</TableHead>
+                      <TableHead>Sıklık</TableHead>
+                      <TableHead>Durum</TableHead>
+                      <TableHead className="text-right">Eylemler</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {subscriptions.map((sub: Subscription) => (
+                      <TableRow key={sub.id}>
+                        <TableCell className="font-medium">{sub.name}</TableCell>
+                        <TableCell>
+                          <div>{sub.reportType}</div>
+                          <div className="text-xs text-muted-foreground">{sub.reportTimeRange}</div>
+                        </TableCell>
+                        <TableCell>
+                            <div className="flex flex-col text-xs">
+                                {sub.recipients.map(r => <span key={r}>{r}</span>)}
+                            </div>
+                        </TableCell>
+                        <TableCell>{sub.frequency}</TableCell>
+                        <TableCell>
+                            <Badge variant={sub.status === 'active' ? 'default' : 'outline'} className={sub.status === 'active' ? 'bg-green-500' : ''}>
+                                {sub.status === 'active' ? 'Aktif' : 'Duraklatıldı'}
+                            </Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                             <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                  <Button aria-haspopup="true" size="icon" variant="ghost">
+                                  <MoreHorizontal className="h-4 w-4" />
+                                  <span className="sr-only">Menüyü aç</span>
+                                  </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                  <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                                  <DropdownMenuItem onSelect={() => { setEditingSubscription(sub); setDialogOpen(true); }}>Düzenle</DropdownMenuItem>
+                                  <DropdownMenuItem onSelect={() => handlePreview(sub)}>
+                                    <Eye className="mr-2 h-4 w-4"/>
+                                    Önizle
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem onSelect={() => handleTestMail(sub)} disabled={isSendingTestMail === sub.id}>
+                                    {isSendingTestMail === sub.id ? (
+                                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                    ) : (
+                                      <Mail className="mr-2 h-4 w-4"/>
+                                    )}
+                                     Test Maili Gönder
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem onSelect={() => handleToggleStatus(sub)}>{sub.status === 'active' ? 'Duraklat' : 'Aktif Et'}</DropdownMenuItem>
+                                   <DropdownMenuItem className="text-destructive focus:text-destructive-foreground" onSelect={() => handleDelete(sub.id)}>
+                                        <Trash2 className="mr-2 h-4 w-4" /> Sil
+                                    </DropdownMenuItem>
+                              </DropdownMenuContent>
+                             </DropdownMenu>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                     {subscriptions.length === 0 && (
+                        <TableRow>
+                            <TableCell colSpan={6} className="h-24 text-center">Henüz abonelik oluşturulmadı.</TableCell>
+                        </TableRow>
+                     )}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+            <SubscriptionDialog 
+                key={editingSubscription?.id || 'new'}
+                isOpen={isDialogOpen} 
+                setOpen={setDialogOpen} 
+                onSave={handleSave}
+                subscription={editingSubscription}
+            />
+            <Dialog open={isPreviewOpen} onOpenChange={setPreviewOpen}>
+                <DialogContent className="max-w-4xl h-[80vh]">
+                    <DialogHeader>
+                        <DialogTitle>{previewTitle}</DialogTitle>
+                        <DialogDescription>
+                            Bu, alıcının e-posta kutusunda göreceği raporun bir önizlemesidir.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="h-full w-full border rounded-md overflow-hidden">
+                        <iframe
+                            srcDoc={previewHtml}
+                            className="w-full h-full"
+                            title="E-posta Önizlemesi"
+                        />
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setPreviewOpen(false)}>
+                            Kapat
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </>
     );
-  }
+}
+
+function MailingListsTab({ mailingLists, addMailingList, updateMailingList, deleteMailingList }: any) {
+  const [isDialogOpen, setDialogOpen] = React.useState(false);
+  const [editingList, setEditingList] = React.useState<MailingList | null>(null);
+  const [isAlertOpen, setAlertOpen] = React.useState(false);
+  const [listToDelete, setListToDelete] = React.useState<string | null>(null);
+  const { toast } = useToast();
+
+  const handleSave = async (data: { name: string; emails: string[] }) => {
+    try {
+      if (editingList) {
+        await updateMailingList(editingList.id, data);
+        toast({ title: "Başarılı", description: "Alıcı listesi güncellendi." });
+      } else {
+        await addMailingList(data);
+        toast({ title: "Başarılı", description: "Yeni alıcı listesi oluşturuldu." });
+      }
+      setDialogOpen(false);
+    } catch (error) {
+      toast({ title: "Hata", description: "İşlem sırasında bir hata oluştu.", variant: "destructive" });
+    }
+  };
+
+  const handleDelete = (id: string) => {
+    setListToDelete(id);
+    setAlertOpen(true);
+  };
+
+  const confirmDelete = async () => {
+    if (listToDelete) {
+      await deleteMailingList(listToDelete);
+      toast({ title: "Başarılı", description: "Alıcı listesi silindi." });
+      setAlertOpen(false);
+      setListToDelete(null);
+    }
+  };
 
   return (
     <>
-      <div className="flex flex-col gap-8">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-bold">Rapor Abonelikleri</h1>
-            <p className="text-muted-foreground">
-              Raporların otomatik olarak e-posta ile gönderilmesi için abonelikler oluşturun ve yönetin.
-            </p>
-          </div>
-          <Button onClick={() => { setEditingSubscription(null); setDialogOpen(true); }}>
-            <PlusCircle className="mr-2 h-4 w-4" />
-            Yeni Abonelik Oluştur
-          </Button>
-        </div>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Aktif Abonelikler</CardTitle>
-            <CardDescription>
-              Oluşturulmuş tüm otomatik rapor gönderim görevleri.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Abonelik Adı</TableHead>
-                  <TableHead>Rapor / Zaman Aralığı</TableHead>
-                  <TableHead>Alıcılar</TableHead>
-                  <TableHead>Sıklık</TableHead>
-                  <TableHead>Durum</TableHead>
-                  <TableHead className="text-right">Eylemler</TableHead>
+      <Card>
+        <CardHeader>
+          <CardTitle>Alıcı Listeleri</CardTitle>
+          <CardDescription>
+            Rapor gönderimlerinde hızlıca seçmek için alıcı grupları oluşturun.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Liste Adı</TableHead>
+                <TableHead>Alıcılar</TableHead>
+                <TableHead className="text-right">Eylemler</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {mailingLists.map((list: MailingList) => (
+                <TableRow key={list.id}>
+                  <TableCell className="font-medium">{list.name}</TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap gap-1">
+                      {list.emails.map(email => <Badge key={email} variant="secondary">{email}</Badge>)}
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onSelect={() => { setEditingList(list); setDialogOpen(true); }}>Düzenle</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => handleDelete(list.id)} className="text-destructive">Sil</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {subscriptions.map((sub) => (
-                  <TableRow key={sub.id}>
-                    <TableCell className="font-medium">{sub.name}</TableCell>
-                    <TableCell>
-                      <div>{sub.reportType}</div>
-                      <div className="text-xs text-muted-foreground">{sub.reportTimeRange}</div>
-                    </TableCell>
-                    <TableCell>
-                        <div className="flex flex-col text-xs">
-                            {sub.recipients.map(r => <span key={r}>{r}</span>)}
-                        </div>
-                    </TableCell>
-                    <TableCell>{sub.frequency}</TableCell>
-                    <TableCell>
-                        <Badge variant={sub.status === 'active' ? 'default' : 'outline'} className={sub.status === 'active' ? 'bg-green-500' : ''}>
-                            {sub.status === 'active' ? 'Aktif' : 'Duraklatıldı'}
-                        </Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                         <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                              <Button aria-haspopup="true" size="icon" variant="ghost">
-                              <MoreHorizontal className="h-4 w-4" />
-                              <span className="sr-only">Menüyü aç</span>
-                              </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                              <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
-                              <DropdownMenuItem onSelect={() => { setEditingSubscription(sub); setDialogOpen(true); }}>Düzenle</DropdownMenuItem>
-                              <DropdownMenuItem onSelect={() => handlePreview(sub)}>
-                                <Eye className="mr-2 h-4 w-4"/>
-                                Önizle
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onSelect={() => handleTestMail(sub)} disabled={isSendingTestMail === sub.id}>
-                                {isSendingTestMail === sub.id ? (
-                                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                ) : (
-                                  <Mail className="mr-2 h-4 w-4"/>
-                                )}
-                                 Test Maili Gönder
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onSelect={() => handleToggleStatus(sub)}>{sub.status === 'active' ? 'Duraklat' : 'Aktif Et'}</DropdownMenuItem>
-                               <DropdownMenuItem className="text-destructive focus:text-destructive-foreground" onSelect={() => handleDelete(sub.id)}>
-                                    <Trash2 className="mr-2 h-4 w-4" /> Sil
-                                </DropdownMenuItem>
-                          </DropdownMenuContent>
-                         </DropdownMenu>
-                    </TableCell>
+              ))}
+               {mailingLists.length === 0 && (
+                  <TableRow>
+                      <TableCell colSpan={3} className="h-24 text-center">Henüz alıcı listesi oluşturulmadı.</TableCell>
                   </TableRow>
-                ))}
-                 {subscriptions.length === 0 && (
-                    <TableRow>
-                        <TableCell colSpan={6} className="h-24 text-center">Henüz abonelik oluşturulmadı.</TableCell>
-                    </TableRow>
-                 )}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-      </div>
-      <SubscriptionDialog 
-        key={editingSubscription?.id || 'new'}
-        isOpen={isDialogOpen} 
-        setOpen={setDialogOpen} 
+               )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+      <MailingListDialog
+        isOpen={isDialogOpen}
+        setOpen={setDialogOpen}
         onSave={handleSave}
-        subscription={editingSubscription}
-       />
-        <Dialog open={isPreviewOpen} onOpenChange={setPreviewOpen}>
-            <DialogContent className="max-w-4xl h-[80vh]">
-                <DialogHeader>
-                    <DialogTitle>{previewTitle}</DialogTitle>
-                    <DialogDescription>
-                        Bu, alıcının e-posta kutusunda göreceği raporun bir önizlemesidir.
-                    </DialogDescription>
-                </DialogHeader>
-                <div className="h-full w-full border rounded-md overflow-hidden">
-                    <iframe
-                        srcDoc={previewHtml}
-                        className="w-full h-full"
-                        title="E-posta Önizlemesi"
-                    />
-                </div>
-                <DialogFooter>
-                    <Button variant="outline" onClick={() => setPreviewOpen(false)}>
-                        Kapat
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+        list={editingList}
+        onClose={() => setEditingList(null)}
+      />
+      <AlertDialog open={isAlertOpen} onOpenChange={setAlertOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Bu alıcı listesi kalıcı olarak silinecektir. Bu işlem geri alınamaz.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>İptal</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDelete}>Sil</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }
 
+function MailingListDialog({ isOpen, setOpen, onSave, list, onClose }: any) {
+  const [name, setName] = React.useState("");
+  const [emails, setEmails] = React.useState("");
+  const isEditing = !!list;
 
-type SubscriptionDialogProps = {
-    isOpen: boolean;
-    setOpen: (isOpen: boolean) => void;
-    onSave: (subscription: Omit<Subscription, 'id' | 'status'>) => void;
-    subscription: Subscription | null;
+  React.useEffect(() => {
+    if (list) {
+      setName(list.name);
+      setEmails(list.emails.join(", "));
+    } else {
+      setName("");
+      setEmails("");
+    }
+  }, [list, isOpen]);
+
+  const handleSubmit = () => {
+    onSave({
+      name,
+      emails: emails.split(',').map(e => e.trim()).filter(Boolean),
+    });
+  };
+
+  return (
+    <Dialog open={isOpen} onOpenChange={(open) => { setOpen(open); if (!open) onClose(); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{isEditing ? "Alıcı Listesini Düzenle" : "Yeni Alıcı Listesi"}</DialogTitle>
+        </DialogHeader>
+        <div className="grid gap-4 py-4">
+          <div className="space-y-2">
+            <Label htmlFor="list-name">Liste Adı</Label>
+            <Input id="list-name" value={name} onChange={e => setName(e.target.value)} placeholder="Örn: Yönetim Ekibi" />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="list-emails">E-posta Adresleri (Virgülle ayırın)</Label>
+            <Textarea id="list-emails" value={emails} onChange={e => setEmails(e.target.value)} placeholder="ornek@mail.com, diger@mail.com" />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => { setOpen(false); onClose(); }}>İptal</Button>
+          <Button onClick={handleSubmit}>{isEditing ? "Kaydet" : "Oluştur"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
-function SubscriptionDialog({ isOpen, setOpen, onSave, subscription }: SubscriptionDialogProps) {
+function SubscriptionDialog({ isOpen, setOpen, onSave, subscription }: any) {
     const { departments } = useStore();
     const isEditing = !!subscription;
     
@@ -380,7 +577,7 @@ function SubscriptionDialog({ isOpen, setOpen, onSave, subscription }: Subscript
     const [recipients, setRecipients] = React.useState("");
     const [frequency, setFrequency] = React.useState("");
     
-    const allDepartmentNames = React.useMemo(() => departments.map(d => d.name).sort(), [departments]);
+    const allDepartmentNames = React.useMemo(() => departments.map((d: any) => d.name).sort(), [departments]);
 
 
     React.useEffect(() => {
@@ -438,7 +635,7 @@ function SubscriptionDialog({ isOpen, setOpen, onSave, subscription }: Subscript
                                     <label htmlFor="dept-all" className="font-medium">Tüm Bölümler</label>
                                 </div>
                                 <hr className="my-2"/>
-                                {allDepartmentNames.map(deptName => (
+                                {allDepartmentNames.map((deptName: string) => (
                                     <div key={deptName} className="flex items-center space-x-2">
                                         <Checkbox id={`dept-${deptName}`} checked={selectedDepartments.includes(deptName) && !selectedDepartments.includes('all')}
                                             disabled={selectedDepartments.includes('all')}

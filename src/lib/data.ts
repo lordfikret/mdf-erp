@@ -350,3 +350,9 @@ export type Subscription = {
   frequency: string;
   status: 'active' | 'paused';
 };
+
+export type MailingList = {
+    id: string;
+    name: string;
+    emails: string[];
+};
