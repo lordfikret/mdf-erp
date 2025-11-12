@@ -1,4 +1,5 @@
 
+
 "use client"
 
 import * as React from "react"
@@ -162,7 +163,7 @@ const PrintDialog = ({
     
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className={isLandscape ? "sm:max-w-4xl" : "sm:max-w-md"}>
+            <DialogContent className={cn("sm:max-w-4xl", !isLandscape && "sm:max-w-md")}>
                 <DialogHeader>
                     <DialogTitle>Yazdırma Önizleme</DialogTitle>
                     <DialogDescription>Aşağıdaki etiket yazdırılacak. Onaylıyorsanız yazdırın.</DialogDescription>
