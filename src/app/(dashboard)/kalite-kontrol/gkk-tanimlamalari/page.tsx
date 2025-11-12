@@ -1,0 +1,271 @@
+
+"use client"
+
+import * as React from "react"
+import { useStore, type GkkSupplier, type GkkProduct, type GkkType } from "@/lib/store"
+import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Loader2, PlusCircle, Trash2, MoreHorizontal } from "lucide-react"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Label } from "@/components/ui/label"
+import { Input } from "@/components/ui/input"
+import { useToast } from "@/hooks/use-toast"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+
+type ItemType = 'supplier' | 'product' | 'type';
+
+const DefinitionDialog = ({
+  isOpen,
+  setOpen,
+  onSave,
+  item,
+  itemType,
+}: {
+  isOpen: boolean;
+  setOpen: (open: boolean) => void;
+  onSave: (name: string) => void;
+  item: { id: string, name: string } | null;
+  itemType: ItemType;
+}) => {
+  const [name, setName] = React.useState("");
+
+  React.useEffect(() => {
+    if (item) {
+      setName(item.name);
+    } else {
+      setName("");
+    }
+  }, [item, isOpen]);
+  
+  const typeLabels = {
+    supplier: { title: "Tedarikçi", description: "tedarikçi firma adı" },
+    product: { title: "Ürün", description: "gelen ürün adı" },
+    type: { title: "Tür", description: "ürün türü (örn: hammadde)" },
+  }
+
+  const handleSubmit = () => {
+    if (!name.trim()) return;
+    onSave(name.trim());
+  };
+
+  return (
+    <Dialog open={isOpen} onOpenChange={setOpen}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{item ? `${typeLabels[itemType].title} Düzenle` : `Yeni ${typeLabels[itemType].title} Ekle`}</DialogTitle>
+          <DialogDescription>
+            Lütfen yeni {typeLabels[itemType].description} girin.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="py-4">
+          <Label htmlFor="name">Ad</Label>
+          <Input id="name" value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setOpen(false)}>İptal</Button>
+          <Button onClick={handleSubmit}>{item ? 'Kaydet' : 'Oluştur'}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+
+export default function GkkTanimlamalariPage() {
+  const {
+    gkkSuppliers, gkkProducts, gkkTypes,
+    fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes,
+    addGkkSupplier, updateGkkSupplier, deleteGkkSupplier,
+    addGkkProduct, updateGkkProduct, deleteGkkProduct,
+    addGkkType, updateGkkType, deleteGkkType,
+    dataLoaded
+  } = useStore();
+  const { toast } = useToast();
+
+  const [isDialogOpen, setDialogOpen] = React.useState(false);
+  const [dialogItem, setDialogItem] = React.useState<any>(null);
+  const [dialogType, setDialogType] = React.useState<ItemType>('supplier');
+  const [isAlertOpen, setAlertOpen] = React.useState(false);
+  const [itemToDelete, setItemToDelete] = React.useState<{id: string, type: ItemType} | null>(null);
+
+  React.useEffect(() => {
+    fetchGkkSuppliers();
+    fetchGkkProducts();
+    fetchGkkTypes();
+  }, [fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes]);
+
+  const handleOpenDialog = (type: ItemType, item: any | null = null) => {
+    setDialogType(type);
+    setDialogItem(item);
+    setDialogOpen(true);
+  };
+  
+  const handleDeleteClick = (id: string, type: ItemType) => {
+    setItemToDelete({id, type});
+    setAlertOpen(true);
+  };
+
+  const handleSave = async (name: string) => {
+    try {
+      if (dialogItem) { // Editing
+        if (dialogType === 'supplier') await updateGkkSupplier(dialogItem.id, { name });
+        else if (dialogType === 'product') await updateGkkProduct(dialogItem.id, { name });
+        else if (dialogType === 'type') await updateGkkType(dialogItem.id, { name });
+        toast({ title: "Başarılı", description: "Öğe güncellendi." });
+      } else { // Creating
+        if (dialogType === 'supplier') await addGkkSupplier({ name });
+        else if (dialogType === 'product') await addGkkProduct({ name });
+        else if (dialogType === 'type') await addGkkType({ name });
+        toast({ title: "Başarılı", description: "Yeni öğe eklendi." });
+      }
+      setDialogOpen(false);
+    } catch (error) {
+      toast({ title: "Hata", description: "İşlem sırasında bir hata oluştu.", variant: "destructive" });
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!itemToDelete) return;
+    try {
+        if (itemToDelete.type === 'supplier') await deleteGkkSupplier(itemToDelete.id);
+        else if (itemToDelete.type === 'product') await deleteGkkProduct(itemToDelete.id);
+        else if (itemToDelete.type === 'type') await deleteGkkType(itemToDelete.id);
+        toast({ title: "Başarılı", description: "Öğe silindi." });
+    } catch (error) {
+        toast({ title: "Hata", description: "Öğe silinirken bir hata oluştu.", variant: "destructive" });
+    } finally {
+        setAlertOpen(false);
+        setItemToDelete(null);
+    }
+  };
+
+  const allDataLoaded = dataLoaded.gkkSuppliers && dataLoaded.gkkProducts && dataLoaded.gkkTypes;
+
+  if (!allDataLoaded) {
+    return (
+      <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
+    );
+  }
+
+  const renderTable = (title: string, data: any[], type: ItemType) => (
+    <Card>
+      <CardHeader>
+        <div className="flex justify-between items-center">
+          <CardTitle>{title}</CardTitle>
+          <Button size="sm" onClick={() => handleOpenDialog(type)}>
+            <PlusCircle className="mr-2 h-4 w-4" /> Yeni Ekle
+          </Button>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <Table>
+          <TableHeader>
+            <TableRow><TableHead>Ad</TableHead><TableHead className="text-right">Eylemler</TableHead></TableRow>
+          </TableHeader>
+          <TableBody>
+            {data.map((item) => (
+              <TableRow key={item.id}>
+                <TableCell className="font-medium">{item.name}</TableCell>
+                <TableCell className="text-right">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4"/></Button></DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={() => handleOpenDialog(type, item)}>Düzenle</DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => handleDeleteClick(item.id, type)} className="text-destructive">Sil</DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  );
+
+  return (
+    <>
+      <Card>
+        <CardHeader>
+          <CardTitle>GKK Tanımlamaları</CardTitle>
+          <CardDescription>
+            Girdi Kalite Kontrol (GKK) formlarında kullanılacak olan Tedarikçi, Ürün ve Tür listelerini buradan yönetebilirsiniz.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+            <Tabs defaultValue="suppliers">
+              <TabsList className="grid w-full grid-cols-3">
+                <TabsTrigger value="suppliers">Tedarikçiler</TabsTrigger>
+                <TabsTrigger value="products">Ürünler</TabsTrigger>
+                <TabsTrigger value="types">Türler</TabsTrigger>
+              </TabsList>
+              <TabsContent value="suppliers" className="mt-4">
+                {renderTable('Tedarikçi Firmalar', gkkSuppliers, 'supplier')}
+              </TabsContent>
+              <TabsContent value="products" className="mt-4">
+                {renderTable('Gelen Ürünler', gkkProducts, 'product')}
+              </TabsContent>
+              <TabsContent value="types" className="mt-4">
+                {renderTable('Ürün Türleri', gkkTypes, 'type')}
+              </TabsContent>
+            </Tabs>
+        </CardContent>
+      </Card>
+       <DefinitionDialog
+        isOpen={isDialogOpen}
+        setOpen={setDialogOpen}
+        onSave={handleSave}
+        item={dialogItem}
+        itemType={dialogType}
+      />
+      <AlertDialog open={isAlertOpen} onOpenChange={setAlertOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Bu öğe kalıcı olarak silinecektir. Bu işlem geri alınamaz.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>İptal</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDelete}>Sil</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}

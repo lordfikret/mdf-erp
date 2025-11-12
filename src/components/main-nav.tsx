@@ -28,6 +28,7 @@ import {
   ClipboardCheck,
   Wand2,
   Mail,
+  ListPlus,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarSeparator } from "@/components/ui/sidebar";
@@ -130,6 +131,7 @@ const mainFactoryLinks: NavLink[] = [
      subItems: [
         { name: "Kalite Verileri", href: "/kalite-kontrol/kalite-verileri", icon: Dot},
         { name: "GKK Takip", href: "/kalite-kontrol/gkk-takip", icon: Dot},
+        { name: "GKK Tanımlamaları", href: "/kalite-kontrol/gkk-tanimlamalari", icon: ListPlus },
     ]
   },
   {
