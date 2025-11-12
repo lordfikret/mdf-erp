@@ -147,7 +147,7 @@ const SortableColumnItem: React.FC<SortableColumnItemProps> = ({ column, onRemov
 
 
 export default function KapsulRaporu3Page() {
-    const { machines, fetchMachines, fetchAndSetProductionEntries, productionEntries, dataLoaded, currentUser, updateUserReportConfig, mailingLists } = useStore();
+    const { machines, fetchMachines, fetchAndSetProductionEntries, productionEntries, dataLoaded, currentUser, updateUserReportConfig, mailingLists, fetchMailingLists } = useStore();
     const { toast } = useToast();
 
     // State
@@ -179,7 +179,8 @@ export default function KapsulRaporu3Page() {
 
     React.useEffect(() => {
         fetchMachines();
-    }, [fetchMachines]);
+        fetchMailingLists();
+    }, [fetchMachines, fetchMailingLists]);
     
     const kapsulMachines = React.useMemo(() => {
       const targetDepartments = ["1. Hat Kapsül Montaj", "2. Hat Kapsül Montaj"];
@@ -505,6 +506,7 @@ export default function KapsulRaporu3Page() {
                                 <PopoverContent className="w-auto p-0" align="start"><Calendar initialFocus mode="range" defaultMonth={dateRange?.from} selected={dateRange} onSelect={setDateRange} numberOfMonths={2} locale={tr} /></PopoverContent>
                             </Popover>
                         </div>
+                        
                         <Button onClick={handleGenerateReport} disabled={isLoading}>
                             {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Search className="mr-2 h-4 w-4" />}
                             Raporu Oluştur
@@ -523,11 +525,11 @@ export default function KapsulRaporu3Page() {
                 </CardContent>
             </Card>
 
-            {wasReportGenerated && !isLoading && reportData.length > 0 && (
+            {wasReportGenerated && !isLoading && productionEntries.length > 0 && (
                  <Card>
                     <CardHeader><CardTitle>Dönem Özeti</CardTitle></CardHeader>
                     <CardContent className="flex items-start justify-between">
-                         <div className="flex gap-8">
+                        <div className="flex gap-8">
                             {(['SP', 'SR', 'LR'] as const).map(kalibre => {
                                 const total = packageTotals[kalibre] || 0;
                                 if (total === 0) return null;
@@ -535,9 +537,9 @@ export default function KapsulRaporu3Page() {
                                 <div key={kalibre} className="flex flex-col items-center gap-2">
                                     <div className="flex items-center gap-2">
                                         <div className={cn("w-4 h-4 rounded-sm", {
-                                            "bg-green-100 border border-green-600": kalibre === "SP",
-                                            "bg-red-100 border border-red-600": kalibre === "SR",
-                                            "bg-blue-100 border border-blue-600": kalibre === "LR",
+                                            "bg-green-200/70 border border-green-600": kalibre === "SP",
+                                            "bg-red-200/70 border border-red-600": kalibre === "SR",
+                                            "bg-blue-200/70 border border-blue-600": kalibre === "LR",
                                         })}></div>
                                         <span className="font-bold text-lg">{kalibre}</span>
                                     </div>
@@ -551,9 +553,9 @@ export default function KapsulRaporu3Page() {
                         <div>
                              <h3 className="text-lg font-semibold mb-2">Renk Açıklamaları</h3>
                              <div className="space-y-2">
-                                <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-green-100 border border-green-600"></div><span className="text-sm">SP 9mm</span></div>
-                                <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-red-100 border border-red-600"></div><span className="text-sm">SR 5.56mm</span></div>
-                                <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-blue-100 border border-blue-600"></div><span className="text-sm">LR 7.62mm</span></div>
+                                <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-green-200/70 border border-green-600"></div><span className="text-sm">SP 9mm</span></div>
+                                <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-red-200/70 border border-red-600"></div><span className="text-sm">SR 5.56mm</span></div>
+                                <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-blue-200/70 border border-blue-600"></div><span className="text-sm">LR 7.62mm</span></div>
                              </div>
                         </div>
                     </CardContent>
@@ -590,7 +592,7 @@ export default function KapsulRaporu3Page() {
                                         if (!hasNumericData) return null;
 
                                         return (
-                                            <TableRow key={index} className={cn({"bg-green-100/60 dark:bg-green-900/30": row.kalibre === "SP"},{"bg-red-100/60 dark:bg-red-900/30": row.kalibre === "SR"},{"bg-blue-100/60 dark:bg-blue-900/30": row.kalibre === "LR"})}>
+                                            <TableRow key={index} className={cn({"bg-green-200/70 dark:bg-green-900/40": row.kalibre === "SP"},{"bg-red-200/70 dark:bg-red-900/40": row.kalibre === "SR"},{"bg-blue-200/70 dark:bg-blue-900/40": row.kalibre === "LR"})}>
                                                 {visibleColumns.map(col => {
                                                     if (col.id.startsWith('separator-')) {
                                                         return <TableCell key={col.id} className="p-0 w-4 bg-muted/20" />;
