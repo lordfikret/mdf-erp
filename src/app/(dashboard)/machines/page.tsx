@@ -46,12 +46,13 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { useToast } from "@/hooks/use-toast"
 import { Textarea } from "@/components/ui/textarea"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { Checkbox } from "@/components/ui/checkbox"
 
 
 const MetricDefinitionsEditor = ({ definitions, setDefinitions }: { definitions: MetricDefinition[], setDefinitions: React.Dispatch<React.SetStateAction<MetricDefinition[]>> }) => {
     
     const handleAddDefinition = () => {
-        setDefinitions([...definitions, { name: '', type: 'number', role: 'info', options: [] }]);
+        setDefinitions([...definitions, { name: '', type: 'number', role: 'info', options: [], required: false }]);
     };
 
     const handleRemoveDefinition = (index: number) => {
@@ -125,6 +126,14 @@ const MetricDefinitionsEditor = ({ definitions, setDefinitions }: { definitions:
                                         <SelectItem value="info">Bilgi</SelectItem>
                                     </SelectContent>
                                 </Select>
+                                 <div className="flex items-center space-x-2">
+                                    <Checkbox 
+                                        id={`required-${index}`} 
+                                        checked={def.required}
+                                        onCheckedChange={(checked) => handleDefinitionChange(index, 'required', !!checked)}
+                                    />
+                                    <Label htmlFor={`required-${index}`} className="text-sm font-normal">Zorunlu</Label>
+                                </div>
                                 <Button variant="ghost" size="icon" onClick={() => handleRemoveDefinition(index)}>
                                     <X className="h-4 w-4" />
                                 </Button>

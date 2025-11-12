@@ -29,6 +29,7 @@ export type MetricDefinition = {
   role: 'primary' | 'secondary' | 'scrap' | 'secondary_scrap' | 'info' | 'Toplam' | 'salvage' | 'tertiary_salvage';
   options?: string[]; // Used for 'select' type
   optionListId?: string; // New field to link to a selectableOptionList
+  required?: boolean;
 };
 
 export type SelectableOptionList = {

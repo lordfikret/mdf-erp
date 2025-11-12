@@ -1,4 +1,5 @@
 
+
 "use client"
 
 import * as React from "react"
@@ -332,8 +333,13 @@ export default function UretimGirisiPage() {
         
         const metrics: Record<string, string | number> = {};
         let hasValue = false;
+        let missingFields: string[] = [];
+
         for (const def of selectedMachineObject?.metricDefinitions || []) {
             const value = metricValues[def.name] || '';
+            if (def.required && !value.trim()) {
+                missingFields.push(def.name);
+            }
             if (def.type === 'number') {
                 const numValue = parseInt(value, 10) || 0;
                 metrics[def.name] = numValue;
@@ -342,6 +348,15 @@ export default function UretimGirisiPage() {
                 metrics[def.name] = value;
                 if (value.trim() !== '') hasValue = true;
             }
+        }
+
+        if (missingFields.length > 0) {
+            toast({
+                title: "Zorunlu Alanlar Eksik",
+                description: `Lütfen şu alanları doldurun: ${missingFields.join(', ')}`,
+                variant: "destructive",
+            });
+            return;
         }
 
         if (!hasValue) {
@@ -616,7 +631,10 @@ export default function UretimGirisiPage() {
                       {selectedMachineObject && selectedMachineObject.metricDefinitions && selectedMachineObject.metricDefinitions.length > 0 ? (
                         selectedMachineObject.metricDefinitions.map(metric => (
                             <div key={metric.name} className="space-y-2">
-                                <Label htmlFor={`metric-${metric.name}`}>{metric.name}</Label>
+                                <Label htmlFor={`metric-${metric.name}`}>
+                                  {metric.name}
+                                  {metric.required && <span className="text-red-500 ml-1">*</span>}
+                                </Label>
                                 <MetricInput
                                     metric={metric}
                                     value={metricValues[metric.name] || ""}
