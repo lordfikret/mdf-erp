@@ -211,7 +211,7 @@ const SortableColumnItem: React.FC<{ column: ReportColumn; onRemove: () => void;
 
 
 export default function KapsulRaporu3Page() {
-    const { machines, fetchMachines, fetchAndSetProductionEntries, productionEntries, dataLoaded, currentUser, updateUserReportConfig, mailingLists, fetchMailingLists } = useStore();
+    const { machines, fetchMachines, fetchAndSetProductionEntries, productionEntries: allProductionEntries, dataLoaded, currentUser, updateUserReportConfig, mailingLists, fetchMailingLists } = useStore();
     const { toast } = useToast();
 
     // State
@@ -300,7 +300,7 @@ export default function KapsulRaporu3Page() {
     }, [kapsulMachines, currentUser]);
 
     const reportData = React.useMemo(() => {
-        const groupedByDateVardiyaKalibre = _.groupBy(productionEntries, (entry) => {
+        const groupedByDateVardiyaKalibre = _.groupBy(allProductionEntries, (entry) => {
             const datePart = parseTurkishDate(entry.timestamp).toLocaleDateString('tr-TR');
             const vardiya = entry.metrics['Vardiya'] as string || 'Bilinmiyor';
             const kalibre = entry.metrics['Kalibre'] as string || 'Bilinmiyor';
@@ -340,7 +340,7 @@ export default function KapsulRaporu3Page() {
         
         return processedData.sort((a,b) => parseTurkishDate(a.tarih).getTime() - parseTurkishDate(b.tarih).getTime());
 
-    }, [productionEntries, visibleColumns, kapsulMachines]);
+    }, [allProductionEntries, visibleColumns, kapsulMachines]);
     
     const reportTotals = React.useMemo(() => {
         if (!reportData || reportData.length === 0) return null;
@@ -392,10 +392,10 @@ export default function KapsulRaporu3Page() {
     
     // This effect ensures loading is turned off once data is received and processed
     React.useEffect(() => {
-        if (isLoading && productionEntries) {
+        if (isLoading && allProductionEntries) {
             setIsLoading(false);
         }
-    }, [productionEntries, isLoading]);
+    }, [allProductionEntries, isLoading]);
 
     const setQuickDateRange = (range: 'today' | 'yesterday' | 'this_week' | 'this_month') => {
         const today = new Date();
@@ -537,7 +537,7 @@ export default function KapsulRaporu3Page() {
                 </CardContent>
             </Card>
 
-            {wasReportGenerated && !isLoading && productionEntries.length > 0 && (
+            {wasReportGenerated && !isLoading && allProductionEntries.length > 0 && (
                  <Card>
                     <CardHeader><CardTitle>Dönem Özeti</CardTitle></CardHeader>
                     <CardContent className="flex items-start justify-between">
@@ -772,9 +772,16 @@ export default function KapsulRaporu3Page() {
                                             <CommandEmpty>Liste bulunamadı.</CommandEmpty>
                                             <CommandGroup>
                                                 {mailingLists.map((list) => (
-                                                    <CommandItem key={list.id} onSelect={() => handleMailingListSelect(list.emails)}>
+                                                    <div
+                                                        key={list.id}
+                                                        className="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none hover:bg-accent"
+                                                        role="button"
+                                                        onClick={() => handleMailingListSelect(list.emails)}
+                                                        onKeyDown={(e) => { if (e.key === 'Enter') handleMailingListSelect(list.emails) }}
+                                                        tabIndex={0}
+                                                    >
                                                         <span>{list.name}</span>
-                                                    </CommandItem>
+                                                    </div>
                                                 ))}
                                             </CommandGroup>
                                         </CommandList>
