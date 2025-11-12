@@ -40,7 +40,7 @@ import {
 } from "@/components/ui/select"
 import { Loader2, Trash2, Wand2 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
-import { subDays, format } from "date-fns"
+import { format } from "date-fns"
 
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ".split(""); // I, O excluded
 const MONTHS = [
@@ -69,18 +69,25 @@ export default function LotGeneratorPage() {
     const [isAlertOpen, setIsAlertOpen] = React.useState(false);
     const [lotToDelete, setLotToDelete] = React.useState<string | null>(null);
     
+    // Pagination state
+    const [currentPage, setCurrentPage] = React.useState(1);
+    const itemsPerPage = 10;
+    
     const canManageLots = hasPermission('manage_chemical_lots');
 
     React.useEffect(() => {
         fetchGeneratedLots();
     }, [fetchGeneratedLots]);
     
-    const recentLots = React.useMemo(() => {
-        const threeDaysAgo = subDays(new Date(), 3);
-        return (generatedLots || [])
-            .filter(lot => new Date(lot.createdAt) > threeDaysAgo)
-            .sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const sortedLots = React.useMemo(() => {
+        return (generatedLots || []).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     }, [generatedLots]);
+
+    const totalPages = Math.ceil(sortedLots.length / itemsPerPage);
+    const paginatedLots = React.useMemo(() => {
+      const startIndex = (currentPage - 1) * itemsPerPage;
+      return sortedLots.slice(startIndex, startIndex + itemsPerPage);
+    }, [sortedLots, currentPage, itemsPerPage]);
 
 
     const generatedLotNumber = React.useMemo(() => {
@@ -157,8 +164,8 @@ export default function LotGeneratorPage() {
             </Card>
             <Card>
                  <CardHeader>
-                    <CardTitle>Son Oluşturulan Lotlar (Son 3 Gün)</CardTitle>
-                    <CardDescription>Yakın zamanda oluşturulan lot numaraları.</CardDescription>
+                    <CardTitle>Oluşturulan Tüm Lotlar</CardTitle>
+                    <CardDescription>Sistemde oluşturulan tüm lot numaraları.</CardDescription>
                 </CardHeader>
                 <CardContent>
                     <Table>
@@ -171,7 +178,7 @@ export default function LotGeneratorPage() {
                             </TableRow>
                         </TableHeader>
                         <TableBody>
-                            {recentLots.map(lot => (
+                            {paginatedLots.map(lot => (
                                 <TableRow key={lot.id}>
                                     <TableCell className="font-mono">{lot.lotNumber}</TableCell>
                                     <TableCell>{lot.creatorName}</TableCell>
@@ -185,15 +192,38 @@ export default function LotGeneratorPage() {
                                     )}
                                 </TableRow>
                             ))}
-                            {recentLots.length === 0 && (
+                            {paginatedLots.length === 0 && (
                                 <TableRow>
                                     <TableCell colSpan={canManageLots ? 4 : 3} className="h-24 text-center">
-                                        Son 3 günde oluşturulmuş lot bulunamadı.
+                                        Henüz oluşturulmuş lot bulunamadı.
                                     </TableCell>
                                 </TableRow>
                             )}
                         </TableBody>
                     </Table>
+                    <div className="flex items-center justify-end space-x-2 py-4">
+                        <div className="flex-1 text-sm text-muted-foreground">
+                            Toplam {sortedLots.length} lottan {Math.min((currentPage - 1) * itemsPerPage + 1, sortedLots.length)}-{Math.min(currentPage * itemsPerPage, sortedLots.length)} arası gösteriliyor.
+                        </div>
+                        <div className="space-x-2">
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setCurrentPage(p => Math.max(p - 1, 1))}
+                                disabled={currentPage === 1}
+                            >
+                                Önceki
+                            </Button>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setCurrentPage(p => Math.min(p + 1, totalPages))}
+                                disabled={currentPage === totalPages || totalPages === 0}
+                            >
+                                Sonraki
+                            </Button>
+                        </div>
+                    </div>
                 </CardContent>
             </Card>
             
