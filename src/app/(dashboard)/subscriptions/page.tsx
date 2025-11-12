@@ -72,6 +72,12 @@ export default function SubscriptionsPage() {
   const [activeTab, setActiveTab] = React.useState("subscriptions");
   const { toast } = useToast();
 
+  // State lifting for dialog triggers
+  const [isSubscriptionDialogOpen, setSubscriptionDialogOpen] = React.useState(false);
+  const [isMailingListDialogOpen, setMailingListDialogOpen] = React.useState(false);
+  const [editingSubscription, setEditingSubscription] = React.useState<Subscription | null>(null);
+  const [editingList, setEditingList] = React.useState<MailingList | null>(null);
+
   React.useEffect(() => {
     fetchSubscriptions();
     fetchMailingLists();
@@ -85,6 +91,16 @@ export default function SubscriptionsPage() {
     );
   }
 
+  const handleOpenNewDialog = () => {
+    if (activeTab === 'subscriptions') {
+      setEditingSubscription(null);
+      setSubscriptionDialogOpen(true);
+    } else {
+      setEditingList(null);
+      setMailingListDialogOpen(true);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-8">
       <div className="flex items-center justify-between">
@@ -94,13 +110,7 @@ export default function SubscriptionsPage() {
               Otomatik rapor gönderimlerini ve alıcı listelerini yönetin.
             </p>
           </div>
-          <Button onClick={() => {
-              if(activeTab === 'subscriptions') {
-                  // Open subscription dialog
-              } else {
-                  // Open mailing list dialog
-              }
-          }}>
+          <Button onClick={handleOpenNewDialog}>
             <PlusCircle className="mr-2 h-4 w-4" />
             {activeTab === 'subscriptions' ? "Yeni Abonelik" : "Yeni Alıcı Listesi"}
           </Button>
@@ -120,6 +130,8 @@ export default function SubscriptionsPage() {
                 updateSubscription={updateSubscription}
                 addSubscription={addSubscription}
                 deleteSubscription={deleteSubscription}
+                setDialogOpen={setSubscriptionDialogOpen}
+                setEditingSubscription={setEditingSubscription}
             />
         </TabsContent>
         <TabsContent value="mailingLists">
@@ -128,40 +140,60 @@ export default function SubscriptionsPage() {
                 addMailingList={addMailingList}
                 updateMailingList={updateMailingList}
                 deleteMailingList={deleteMailingList}
+                setDialogOpen={setMailingListDialogOpen}
+                setEditingList={setEditingList}
             />
         </TabsContent>
       </Tabs>
+
+      <SubscriptionDialog 
+          key={editingSubscription?.id || 'new-sub'}
+          isOpen={isSubscriptionDialogOpen} 
+          setOpen={setSubscriptionDialogOpen} 
+          onSave={async (data) => {
+              if (editingSubscription) {
+                  await updateSubscription(editingSubscription.id, data);
+                  toast({ title: "Başarılı", description: "Abonelik güncellendi." });
+              } else {
+                  await addSubscription(data);
+                  toast({ title: "Başarılı", description: "Yeni rapor aboneliği oluşturuldu." });
+              }
+              setSubscriptionDialogOpen(false);
+          }}
+          subscription={editingSubscription}
+      />
+
+       <MailingListDialog
+          key={editingList?.id || 'new-list'}
+          isOpen={isMailingListDialogOpen}
+          setOpen={setMailingListDialogOpen}
+          onSave={async (data) => {
+            if (editingList) {
+              await updateMailingList(editingList.id, data);
+              toast({ title: "Başarılı", description: "Alıcı listesi güncellendi." });
+            } else {
+              await addMailingList(data);
+              toast({ title: "Başarılı", description: "Yeni alıcı listesi oluşturuldu." });
+            }
+            setMailingListDialogOpen(false);
+          }}
+          list={editingList}
+          onClose={() => setEditingList(null)}
+      />
     </div>
   );
 }
 
 
-function SubscriptionsTab({ subscriptions, productionEntries, departments, machines, updateSubscription, addSubscription, deleteSubscription }: any) {
-  const [isDialogOpen, setDialogOpen] = React.useState(false);
-  const [editingSubscription, setEditingSubscription] = React.useState<Subscription | null>(null);
+function SubscriptionsTab({ subscriptions, productionEntries, departments, machines, deleteSubscription, setDialogOpen, setEditingSubscription }: any) {
+  const { updateSubscription } = useStore();
   const [isSendingTestMail, setIsSendingTestMail] = React.useState<string | null>(null);
   const [isPreviewOpen, setPreviewOpen] = React.useState(false);
   const [previewHtml, setPreviewHtml] = React.useState("");
   const [previewTitle, setPreviewTitle] = React.useState("");
   const { toast } = useToast();
 
-   const handleSave = async (subscriptionData: Omit<Subscription, 'id' | 'status'>) => {
-    try {
-      if (editingSubscription) {
-        await updateSubscription(editingSubscription.id, subscriptionData);
-        toast({ title: "Başarılı", description: "Abonelik güncellendi." });
-      } else {
-        await addSubscription(subscriptionData);
-        toast({ title: "Başarılı", description: "Yeni rapor aboneliği oluşturuldu." });
-      }
-      setDialogOpen(false);
-      setEditingSubscription(null);
-    } catch (error) {
-       toast({ title: "Hata", description: "İşlem sırasında bir hata oluştu.", variant: "destructive" });
-    }
-  };
-  
-  const handleDelete = async (id: string) => {
+   const handleDelete = async (id: string) => {
      try {
        await deleteSubscription(id);
        toast({ title: "Başarılı", description: "Abonelik silindi." });
@@ -376,13 +408,6 @@ function SubscriptionsTab({ subscriptions, productionEntries, departments, machi
                 </Table>
               </CardContent>
             </Card>
-            <SubscriptionDialog 
-                key={editingSubscription?.id || 'new'}
-                isOpen={isDialogOpen} 
-                setOpen={setDialogOpen} 
-                onSave={handleSave}
-                subscription={editingSubscription}
-            />
             <Dialog open={isPreviewOpen} onOpenChange={setPreviewOpen}>
                 <DialogContent className="max-w-4xl h-[80vh]">
                     <DialogHeader>
@@ -409,27 +434,10 @@ function SubscriptionsTab({ subscriptions, productionEntries, departments, machi
     );
 }
 
-function MailingListsTab({ mailingLists, addMailingList, updateMailingList, deleteMailingList }: any) {
-  const [isDialogOpen, setDialogOpen] = React.useState(false);
-  const [editingList, setEditingList] = React.useState<MailingList | null>(null);
+function MailingListsTab({ mailingLists, deleteMailingList, setDialogOpen, setEditingList }: any) {
   const [isAlertOpen, setAlertOpen] = React.useState(false);
   const [listToDelete, setListToDelete] = React.useState<string | null>(null);
   const { toast } = useToast();
-
-  const handleSave = async (data: { name: string; emails: string[] }) => {
-    try {
-      if (editingList) {
-        await updateMailingList(editingList.id, data);
-        toast({ title: "Başarılı", description: "Alıcı listesi güncellendi." });
-      } else {
-        await addMailingList(data);
-        toast({ title: "Başarılı", description: "Yeni alıcı listesi oluşturuldu." });
-      }
-      setDialogOpen(false);
-    } catch (error) {
-      toast({ title: "Hata", description: "İşlem sırasında bir hata oluştu.", variant: "destructive" });
-    }
-  };
 
   const handleDelete = (id: string) => {
     setListToDelete(id);
@@ -494,13 +502,6 @@ function MailingListsTab({ mailingLists, addMailingList, updateMailingList, dele
           </Table>
         </CardContent>
       </Card>
-      <MailingListDialog
-        isOpen={isDialogOpen}
-        setOpen={setDialogOpen}
-        onSave={handleSave}
-        list={editingList}
-        onClose={() => setEditingList(null)}
-      />
       <AlertDialog open={isAlertOpen} onOpenChange={setAlertOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
