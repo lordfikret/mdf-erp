@@ -129,6 +129,7 @@ const PrintDialog = ({
                           .map(rule => rule.cssText)
                           .join('');
                   } catch (e) {
+                      console.error("Access to stylesheet %s is denied. Skipping.", styleSheet.href);
                       return '';
                   }
               })
@@ -136,7 +137,7 @@ const PrintDialog = ({
 
             let pageStyle = '';
             if (isLandscape) {
-                pageStyle = '@page { size: A4 landscape; margin: 0.5cm; }';
+                pageStyle = '@page { size: 297mm 210mm; margin: 0.5cm; }';
             } else {
                 pageStyle = '@page { size: 100mm 70mm; margin: 0; }';
             }
