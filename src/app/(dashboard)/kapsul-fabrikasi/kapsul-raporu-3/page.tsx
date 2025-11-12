@@ -386,9 +386,10 @@ export default function KapsulRaporu3Page() {
             selectedMachine: 'all',
             selectedWorkOrder: 'all'
         });
-        setIsLoading(false);
+        // isLoading will be set to false in the useEffect of the ReportPanel
     };
     
+    // This effect ensures loading is turned off once data is received and processed
     React.useEffect(() => {
         if (isLoading && productionEntries) {
             setIsLoading(false);
@@ -527,7 +528,7 @@ export default function KapsulRaporu3Page() {
                             <Button variant="outline" size="sm" onClick={() => setQuickDateRange('this_month')}>Bu Ay</Button>
                         </div>
                          <Button variant="outline" onClick={handlePreviewMail} disabled={!wasReportGenerated || reportData.length === 0}><Eye className="mr-2 h-4 w-4" /> Önizleme</Button>
-                         <Button variant="outline" onClick={()={() => setMailDialogOpen(true)}} disabled={!wasReportGenerated || reportData.length === 0}><Mail className="mr-2 h-4 w-4" /> Mail Gönder</Button>
+                         <Button variant="outline" onClick={() => setMailDialogOpen(true)} disabled={!wasReportGenerated || reportData.length === 0}><Mail className="mr-2 h-4 w-4" /> Mail Gönder</Button>
                          <Button onClick={handleExportExcel} variant="outline" disabled={isLoading || reportData.length === 0}><Download className="mr-2 h-4 w-4" /> Excel</Button>
                          <Button onClick={handleDownloadPdf} variant="outline" disabled={isDownloadingPdf || reportData.length === 0}><FileType className="mr-2 h-4 w-4" /> PDF İndir</Button>
                     </div>
@@ -800,5 +801,3 @@ export default function KapsulRaporu3Page() {
         </div>
     );
 }
-
-    
