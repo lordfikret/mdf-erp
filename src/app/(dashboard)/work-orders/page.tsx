@@ -703,7 +703,7 @@ export default function WorkOrdersPage() {
               )}
               Raporu Getir
             </Button>
-            {hasPermission('manage_users') && (
+            {hasPermission('recalculate_work_order_totals') && (
                  <Button onClick={handleRecalculate} disabled={isFetching} variant="destructive">
                   {isFetching ? (
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />

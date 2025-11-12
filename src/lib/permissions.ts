@@ -16,6 +16,7 @@ export type Permission =
   // Work Orders
   | 'view_work_orders'
   | 'manage_work_orders' // Create, close, reopen
+  | 'recalculate_work_order_totals' // New permission
   // Production Entry
   | 'enter_direct_production' // From the uretim-girisi page
   | 'manage_production_entries' // Edit/delete production entries
@@ -100,6 +101,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         permissions: [
             { id: 'view_work_orders', label: 'İş Emirlerini Görüntüle' },
             { id: 'manage_work_orders', label: 'İş Emirlerini Yönet' },
+            { id: 'recalculate_work_order_totals', label: 'İş Emri Toplamlarını Yeniden Hesapla' },
             { id: 'enter_direct_production', label: 'Doğrudan Üretim Girişi' },
             { id: 'manage_production_entries', label: 'Üretim Girişlerini Yönet' },
         ]
