@@ -141,7 +141,7 @@ export default function ShipmentsPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>İş Emri</TableHead>
-                  <TableHead>Müşteri</TableHead>
+                  <TableHead className="w-[200px]">Müşteri</TableHead>
                   <TableHead>Palet Sayısı</TableHead>
                   <TableHead>Şahit Numune</TableHead>
                   <TableHead>Kalite Sertifikaları</TableHead>
