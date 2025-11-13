@@ -233,7 +233,7 @@ const LabelToPrint = ({ item, index, total }: { item: GkkItem, index: number, to
     return (
         <div className="printable-label bg-white text-black p-4 border-2 border-black font-sans w-[378px] h-[264px] flex flex-col justify-between">
             <div>
-                <p className="flex justify-between"><strong className="w-24 inline-block">Ürün Adı:</strong> <span>{item.product} ({item.productType})</span></p>
+                <p className="flex justify-between mt-4"><strong className="w-24 inline-block">Ürün Adı:</strong> <span>{item.product} ({item.productType})</span></p>
                 <p className="flex justify-between"><strong className="w-24 inline-block">Fatura No:</strong> <span>{item.invoiceNumber}</span></p>
                  <p className="flex justify-between"><strong className="w-24 inline-block">Kabul Tarihi:</strong> <span>{format(new Date(item.acceptanceDate), 'dd.MM.yyyy')}</span></p>
             </div>
