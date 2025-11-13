@@ -48,13 +48,16 @@ import {
 } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { Loader2, PlusCircle, CalendarIcon, MoreHorizontal, Edit, Trash2 } from "lucide-react";
+import { Loader2, PlusCircle, CalendarIcon, MoreHorizontal, Edit, Trash2, Printer } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { tr } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { Textarea } from "@/components/ui/textarea";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ScrollArea } from "@/components/ui/scroll-area";
+
 
 const GkkDialog = ({
   isOpen,
@@ -226,6 +229,111 @@ const GkkDialog = ({
   );
 };
 
+const LabelToPrint = ({ item, index, total }: { item: GkkItem, index: number, total: number }) => {
+    return (
+        <div className="printable-label bg-white text-black p-4 border-2 border-black font-sans w-[378px] h-[264px] flex flex-col justify-between">
+            <div>
+                <p className="flex justify-between"><strong className="w-24 inline-block">Ürün Adı:</strong> <span>{item.product} ({item.productType})</span></p>
+                <p className="flex justify-between"><strong className="w-24 inline-block">Fatura No:</strong> <span>{item.invoiceNumber}</span></p>
+                 <p className="flex justify-between"><strong className="w-24 inline-block">Kabul Tarihi:</strong> <span>{format(new Date(item.acceptanceDate), 'dd.MM.yyyy')}</span></p>
+            </div>
+             <div className="text-center my-2">
+                <strong className="block text-center mb-1">LOT NUMARASI</strong>
+                <p className="font-bold text-xl text-center tracking-widest border-2 border-black py-2 rounded-md">
+                    {item.rawMaterialLot}-{index + 1}/{total}
+                </p>
+            </div>
+            <div className="text-xs text-muted-foreground flex justify-between items-center border-t pt-2">
+                 <img src="https://images.crunchbase.com/image/upload/c_pad,h_256,w_256,f_auto,q_auto:eco,dpr_1/54a422821e1b446994fa413bb11a79ac" alt="Logo" className="h-8 w-8"/>
+                 <span>{item.supplier}</span>
+            </div>
+        </div>
+    );
+};
+
+const PrintPreviewDialog = ({
+  isOpen,
+  setOpen,
+  item,
+}: {
+  isOpen: boolean,
+  setOpen: (open: boolean) => void,
+  item: GkkItem | null,
+}) => {
+    if (!item) return null;
+
+    const totalLabels = !item.packagingCount || isNaN(parseInt(item.packagingCount, 10)) || parseInt(item.packagingCount, 10) < 1 ? 1 : parseInt(item.packagingCount, 10);
+    
+    const handlePrint = () => {
+        const printContent = document.getElementById('print-area')?.innerHTML;
+        if (!printContent) return;
+        const printWindow = window.open('', '', 'height=800,width=1200');
+        if (printWindow) {
+            printWindow.document.write(`
+                <html>
+                <head>
+                    <title>Etiket Yazdır</title>
+                    <style>
+                        @page { size: A4 portrait; margin: 0.5cm; }
+                        body { margin: 0; font-family: sans-serif; }
+                        .printable-label { 
+                            background: white !important; 
+                            color: black !important; 
+                            font-family: sans-serif !important;
+                            border: 2px solid black !important;
+                            width: 90mm; /* A4'e 6 tane sığması için yaklaşık genişlik */
+                            height: 60mm; /* Yaklaşık yükseklik */
+                            padding: 10px;
+                            margin-bottom: 10px;
+                            display: flex;
+                            flex-direction: column;
+                            justify-content: space-between;
+                            page-break-inside: avoid;
+                            box-sizing: border-box;
+                        }
+                         .print-area { display: flex; flex-wrap: wrap; gap: 10px; }
+                        /* Add other necessary styles from your app here */
+                        ${Array.from(document.styleSheets).map(s => { try { return Array.from(s.cssRules).map(r => r.cssText).join('') } catch { return '' }}).join('\n')}
+                    </style>
+                </head>
+                <body>
+                    <div class="print-area">${printContent}</div>
+                </body>
+                </html>
+            `);
+            printWindow.document.close();
+            printWindow.focus();
+            printWindow.print();
+            printWindow.close();
+        }
+    }
+
+    return (
+        <Dialog open={isOpen} onOpenChange={setOpen}>
+            <DialogContent className="max-w-4xl">
+                <DialogHeader>
+                    <DialogTitle>Etiket Önizleme ve Yazdırma</DialogTitle>
+                    <DialogDescription>
+                        {totalLabels} adet etiket yazdırılacak.
+                    </DialogDescription>
+                </DialogHeader>
+                <ScrollArea className="h-[60vh] border rounded-md p-4 bg-muted">
+                    <div id="print-area" className="flex flex-wrap gap-4 justify-center">
+                        {Array.from({ length: totalLabels }).map((_, index) => (
+                            <LabelToPrint key={index} item={item} index={index} total={totalLabels} />
+                        ))}
+                    </div>
+                </ScrollArea>
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => setOpen(false)}>Kapat</Button>
+                    <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" /> Yazdır</Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+};
+
+
 export default function GkkTakipPage() {
   const {
     gkkItems,
@@ -241,8 +349,10 @@ export default function GkkTakipPage() {
   const [editingItem, setEditingItem] = React.useState<GkkItem | null>(null);
   const [isAlertOpen, setAlertOpen] = React.useState(false);
   const [itemToDelete, setItemToDelete] = React.useState<string | null>(null);
-  
-  const canManage = hasPermission('manage_gkk_definitions'); // Assuming this permission
+  const [isPrintDialogOpen, setPrintDialogOpen] = React.useState(false);
+  const [itemToPrint, setItemToPrint] = React.useState<GkkItem | null>(null);
+
+  const canManage = hasPermission('manage_gkk_definitions');
 
   React.useEffect(() => {
     fetchGkkItems();
@@ -252,6 +362,11 @@ export default function GkkTakipPage() {
     setEditingItem(item);
     setDialogOpen(true);
   }
+
+  const handleOpenPrintDialog = (item: GkkItem) => {
+    setItemToPrint(item);
+    setPrintDialogOpen(true);
+  };
 
   const handleSave = async (data: any) => {
     try {
@@ -265,7 +380,7 @@ export default function GkkTakipPage() {
       setDialogOpen(false);
       setEditingItem(null);
     } catch (error) {
-      toast({ title: "Hata", description: "Kayıt oluşturulurken bir hata oluştu.", variant: "destructive" });
+      toast({ title: "Hata", description: "Kayıt sırasında bir hata oluştu.", variant: "destructive" });
     }
   };
 
@@ -347,6 +462,9 @@ export default function GkkTakipPage() {
                                 <DropdownMenuItem onSelect={() => handleOpenDialog(item)}>
                                     <Edit className="mr-2 h-4 w-4"/> Düzenle
                                 </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => handleOpenPrintDialog(item)}>
+                                    <Printer className="mr-2 h-4 w-4"/> Etiket Yazdır
+                                </DropdownMenuItem>
                                 <DropdownMenuItem onSelect={() => handleDeleteClick(item.id)} className="text-destructive">
                                     <Trash2 className="mr-2 h-4 w-4"/> Sil
                                 </DropdownMenuItem>
@@ -385,6 +503,12 @@ export default function GkkTakipPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <PrintPreviewDialog
+        isOpen={isPrintDialogOpen}
+        setOpen={setPrintDialogOpen}
+        item={itemToPrint}
+      />
     </>
   );
 }
+
