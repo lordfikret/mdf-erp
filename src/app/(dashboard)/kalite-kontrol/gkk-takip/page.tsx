@@ -245,7 +245,7 @@ const LabelToPrint = ({ item, index, total }: { item: GkkItem, index: number, to
             </div>
             <div className="text-xs text-muted-foreground flex justify-between items-center border-t pt-2">
                  <img src="https://images.crunchbase.com/image/upload/c_pad,h_256,w_256,f_auto,q_auto:eco,dpr_1/54a422821e1b446994fa413bb11a79ac" alt="Logo" className="h-8 w-8"/>
-                 <span>{item.createdBy}</span>
+                 <span>{format(new Date(item.createdAt), 'dd.MM.yyyy HH:mm')}</span>
             </div>
         </div>
     );
@@ -274,7 +274,7 @@ const PrintPreviewDialog = ({
                 <head>
                     <title>Etiket Yazdır</title>
                     <style>
-                        @page { size: auto; margin: 1cm 0.5cm; }
+                        @page { size: auto; margin: 2cm 0.5cm; }
                         body { margin: 0; font-family: sans-serif; }
                         .printable-label { 
                             background: white !important; 
@@ -344,6 +344,9 @@ export default function GkkTakipPage() {
     addGkkItem,
     updateGkkItem,
     deleteGkkItem,
+    fetchGkkSuppliers,
+    fetchGkkProducts,
+    fetchGkkTypes,
     dataLoaded,
     hasPermission,
   } = useStore();
@@ -359,7 +362,10 @@ export default function GkkTakipPage() {
 
   React.useEffect(() => {
     fetchGkkItems();
-  }, [fetchGkkItems]);
+    fetchGkkSuppliers();
+    fetchGkkProducts();
+    fetchGkkTypes();
+  }, [fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes]);
 
   const handleOpenDialog = (item: GkkItem | null = null) => {
     setEditingItem(item);
@@ -401,7 +407,7 @@ export default function GkkTakipPage() {
       }
   };
 
-  if (!dataLoaded.gkkItems) {
+  if (!dataLoaded.gkkItems || !dataLoaded.gkkSuppliers || !dataLoaded.gkkProducts || !dataLoaded.gkkTypes) {
     return (
       <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin" />
@@ -514,5 +520,3 @@ export default function GkkTakipPage() {
     </>
   );
 }
-
-
