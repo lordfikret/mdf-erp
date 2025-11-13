@@ -273,7 +273,7 @@ export type BaseMoldLog = {
 export type KovanPresLog = BaseMoldLog;
 export type OrsLog = BaseMoldLog;
 export type CupLog = BaseMoldLog;
-export type LeadcoreLog = BaseMoldLog;
+export type LeadcoreLog = FmjPresLog;
 export type FmjPresLog = BaseMoldLog;
 export type TirnakAcmaLog = BaseMoldLog;
 
@@ -364,11 +364,12 @@ export type GkkItem = {
     supplier: string;
     product: string;
     productType: string;
-    quantityKg?: number;
-    quantityUnits?: number;
+    quantityKg?: number | null;
+    quantityUnits?: number | null;
     packagingCount: string;
     invoiceNumber: string;
     rawMaterialLot: string;
+    description?: string;
     createdAt: string;
     createdBy: string;
 };

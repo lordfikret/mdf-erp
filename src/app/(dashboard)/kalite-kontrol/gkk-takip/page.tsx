@@ -27,6 +27,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import {
@@ -38,11 +48,13 @@ import {
 } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { Loader2, PlusCircle, CalendarIcon } from "lucide-react";
+import { Loader2, PlusCircle, CalendarIcon, MoreHorizontal, Edit, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { tr } from "date-fns/locale";
 import { cn } from "@/lib/utils";
+import { Textarea } from "@/components/ui/textarea";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 const GkkDialog = ({
   isOpen,
@@ -55,7 +67,7 @@ const GkkDialog = ({
   onSave: (data: any) => void;
   item: GkkItem | null;
 }) => {
-  const { gkkSuppliers, gkkProducts, gkkTypes } = useStore();
+  const { gkkSuppliers, gkkProducts, gkkTypes, getNextGkkLotSequence } = useStore();
   const isEditing = !!item;
 
   const [shipmentDate, setShipmentDate] = React.useState<Date | undefined>(
@@ -67,11 +79,40 @@ const GkkDialog = ({
   const [supplier, setSupplier] = React.useState(item?.supplier || "");
   const [product, setProduct] = React.useState(item?.product || "");
   const [productType, setProductType] = React.useState(item?.productType || "");
-  const [quantityKg, setQuantityKg] = React.useState(String(item?.quantityKg || ""));
-  const [quantityUnits, setQuantityUnits] = React.useState(String(item?.quantityUnits || ""));
+  const [quantityKg, setQuantityKg] = React.useState(item ? String(item.quantityKg || "") : "");
+  const [quantityUnits, setQuantityUnits] = React.useState(item ? String(item.quantityUnits || "") : "");
   const [packagingCount, setPackagingCount] = React.useState(item?.packagingCount || "");
   const [invoiceNumber, setInvoiceNumber] = React.useState(item?.invoiceNumber || "");
   const [rawMaterialLot, setRawMaterialLot] = React.useState(item?.rawMaterialLot || "");
+  const [description, setDescription] = React.useState(item?.description || "");
+
+  const generateLotNumber = React.useCallback(async () => {
+      if (isEditing || !product || !supplier) {
+          return;
+      }
+      
+      const selectedProduct = gkkProducts.find(p => p.name === product);
+      const selectedSupplier = gkkSuppliers.find(s => s.name === supplier);
+
+      if (!selectedProduct || !selectedSupplier) {
+          setRawMaterialLot("");
+          return;
+      }
+
+      const year = format(acceptanceDate || new Date(), 'yy');
+      const sequence = await getNextGkkLotSequence(product, format(acceptanceDate || new Date(), 'yyyy'));
+      const sequenceStr = String(sequence).padStart(3, '0');
+      const supplierCode = selectedSupplier.code.padStart(2, '0');
+      const productCode = selectedProduct.code.padStart(2, '0');
+
+      setRawMaterialLot(`${year}${sequenceStr}${supplierCode}${productCode}`);
+
+  }, [product, supplier, acceptanceDate, isEditing, gkkProducts, gkkSuppliers, getNextGkkLotSequence]);
+
+  React.useEffect(() => {
+    generateLotNumber();
+  }, [generateLotNumber]);
+
 
   const handleSubmit = () => {
     const data = {
@@ -85,6 +126,7 @@ const GkkDialog = ({
       packagingCount,
       invoiceNumber,
       rawMaterialLot,
+      description,
     };
     onSave(data);
   };
@@ -95,7 +137,7 @@ const GkkDialog = ({
         <DialogHeader>
           <DialogTitle>{isEditing ? "GKK Kaydını Düzenle" : "Yeni GKK Kaydı Oluştur"}</DialogTitle>
           <DialogDescription>
-            Girdi kalite kontrolü için yeni bir kayıt oluşturun.
+            Girdi kalite kontrolü için bilgileri girin.
           </DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 py-4">
@@ -170,6 +212,10 @@ const GkkDialog = ({
                 <Label>Hammadde Lot Numarası</Label>
                 <Input value={rawMaterialLot} onChange={e => setRawMaterialLot(e.target.value)} />
             </div>
+             <div className="space-y-2 col-span-1 md:col-span-2 lg:col-span-3">
+                <Label>Açıklamalar</Label>
+                <Textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="Ek notlar..."/>
+            </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>İptal</Button>
@@ -185,23 +231,56 @@ export default function GkkTakipPage() {
     gkkItems,
     fetchGkkItems,
     addGkkItem,
+    updateGkkItem,
+    deleteGkkItem,
     dataLoaded,
+    hasPermission,
   } = useStore();
   const { toast } = useToast();
   const [isDialogOpen, setDialogOpen] = React.useState(false);
+  const [editingItem, setEditingItem] = React.useState<GkkItem | null>(null);
+  const [isAlertOpen, setAlertOpen] = React.useState(false);
+  const [itemToDelete, setItemToDelete] = React.useState<string | null>(null);
+  
+  const canManage = hasPermission('manage_gkk_definitions'); // Assuming this permission
 
   React.useEffect(() => {
     fetchGkkItems();
   }, [fetchGkkItems]);
 
+  const handleOpenDialog = (item: GkkItem | null = null) => {
+    setEditingItem(item);
+    setDialogOpen(true);
+  }
+
   const handleSave = async (data: any) => {
     try {
-      await addGkkItem(data);
-      toast({ title: "Başarılı", description: "GKK kaydı oluşturuldu." });
+      if (editingItem) {
+        await updateGkkItem(editingItem.id, data);
+        toast({ title: "Başarılı", description: "GKK kaydı güncellendi." });
+      } else {
+        await addGkkItem(data);
+        toast({ title: "Başarılı", description: "GKK kaydı oluşturuldu." });
+      }
       setDialogOpen(false);
+      setEditingItem(null);
     } catch (error) {
       toast({ title: "Hata", description: "Kayıt oluşturulurken bir hata oluştu.", variant: "destructive" });
     }
+  };
+
+  const handleDeleteClick = (id: string) => {
+    setItemToDelete(id);
+    setAlertOpen(true);
+  };
+  
+  const confirmDelete = async () => {
+      if (itemToDelete) {
+          await deleteGkkItem(itemToDelete);
+          toast({ title: "Başarılı", description: "Kayıt silindi."});
+          setAlertOpen(false);
+          setItemToDelete(null);
+      }
   };
 
   if (!dataLoaded.gkkItems) {
@@ -223,9 +302,11 @@ export default function GkkTakipPage() {
                 Gelen ürünlerin kalite kontrol kayıtları.
               </CardDescription>
             </div>
-            <Button onClick={() => setDialogOpen(true)}>
-              <PlusCircle className="mr-2 h-4 w-4" /> GKK Oluştur
-            </Button>
+             {canManage && (
+              <Button onClick={() => handleOpenDialog()}>
+                <PlusCircle className="mr-2 h-4 w-4" /> GKK Oluştur
+              </Button>
+            )}
           </div>
         </CardHeader>
         <CardContent>
@@ -239,6 +320,7 @@ export default function GkkTakipPage() {
                 <TableHead>Miktar</TableHead>
                 <TableHead>Fatura No</TableHead>
                 <TableHead>Oluşturan</TableHead>
+                {canManage && <TableHead className="text-right">Eylemler</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -255,11 +337,28 @@ export default function GkkTakipPage() {
                   </TableCell>
                   <TableCell>{item.invoiceNumber}</TableCell>
                   <TableCell>{item.createdBy}</TableCell>
+                   {canManage && (
+                    <TableCell className="text-right">
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4"/></Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                                <DropdownMenuItem onSelect={() => handleOpenDialog(item)}>
+                                    <Edit className="mr-2 h-4 w-4"/> Düzenle
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => handleDeleteClick(item.id)} className="text-destructive">
+                                    <Trash2 className="mr-2 h-4 w-4"/> Sil
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    </TableCell>
+                   )}
                 </TableRow>
               ))}
               {gkkItems.length === 0 && (
                 <TableRow>
-                    <TableCell colSpan={7} className="h-24 text-center">Henüz GKK kaydı bulunmuyor.</TableCell>
+                    <TableCell colSpan={canManage ? 8 : 7} className="h-24 text-center">Henüz GKK kaydı bulunmuyor.</TableCell>
                 </TableRow>
               )}
             </TableBody>
@@ -270,8 +369,22 @@ export default function GkkTakipPage() {
         isOpen={isDialogOpen}
         setOpen={setDialogOpen}
         onSave={handleSave}
-        item={null}
+        item={editingItem}
       />
+       <AlertDialog open={isAlertOpen} onOpenChange={setAlertOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Bu GKK kaydı kalıcı olarak silinecektir. Bu işlem geri alınamaz.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>İptal</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDelete}>Sil</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }
