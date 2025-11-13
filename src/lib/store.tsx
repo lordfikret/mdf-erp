@@ -3099,15 +3099,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [hasPermission]);
 
   const getNextGkkLotSequence = React.useCallback(async (productName: string, year: string): Promise<number> => {
-    const startOfYear = new Date(`${year}-01-01T00:00:00.000Z`);
-    const endOfYear = new Date(`${year}-12-31T23:59:59.999Z`);
-    
-    const q = query(
-      collection(db, 'gkkItems'), 
-      where('product', '==', productName),
-      where('acceptanceDate', '>=', startOfYear.toISOString()),
-      where('acceptanceDate', '<=', endOfYear.toISOString())
-    );
+    const q = query(collection(db, 'gkkItems'));
     const querySnapshot = await getDocs(q);
     return querySnapshot.size + 1;
   }, []);
@@ -3313,3 +3305,4 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
