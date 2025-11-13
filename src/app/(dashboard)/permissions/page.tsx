@@ -114,6 +114,8 @@ export default function PermissionsPage() {
   const [newUserEmail, setNewUserEmail] = React.useState("");
   const [newUserRole, setNewUserRole] = React.useState<string>("");
   const [newUserPassword, setNewUserPassword] = React.useState("");
+  const [newUserLoginId, setNewUserLoginId] = React.useState("");
+
 
   // Edit User Dialog State
   const [isEditDialogOpen, setEditDialogOpen] = React.useState(false);
@@ -121,6 +123,7 @@ export default function PermissionsPage() {
   const [editedName, setEditedName] = React.useState("");
   const [editedRole, setEditedRole] = React.useState<string>("");
   const [editedAvatar, setEditedAvatar] = React.useState("");
+  const [editedLoginId, setEditedLoginId] = React.useState("");
   
   // Delete Dialog State
   const [isDeleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
@@ -251,6 +254,7 @@ export default function PermissionsPage() {
       email: newUserEmail,
       role: newUserRole,
       password_DO_NOT_USE_IN_REAL_APP: newUserPassword,
+      loginId: newUserLoginId || undefined,
     });
 
     if (result.success) {
@@ -259,6 +263,7 @@ export default function PermissionsPage() {
         setNewUserEmail("");
         setNewUserRole("");
         setNewUserPassword("");
+        setNewUserLoginId("");
         toast({ title: "Başarılı", description: "Yeni kullanıcı eklendi." });
     } else {
         toast({ title: "Hata", description: result.error, variant: "destructive" });
@@ -270,6 +275,7 @@ export default function PermissionsPage() {
     setEditedName(user.name);
     setEditedRole(user.role);
     setEditedAvatar(user.avatar || "");
+    setEditedLoginId(user.loginId || "");
     setEditDialogOpen(true);
   };
 
@@ -279,6 +285,7 @@ export default function PermissionsPage() {
       name: editedName,
       role: editedRole,
       avatar: editedAvatar,
+      loginId: editedLoginId || undefined,
     });
     setEditDialogOpen(false);
     setEditingUser(null);
@@ -392,6 +399,7 @@ export default function PermissionsPage() {
                       <TableHeader>
                           <TableRow>
                           <TableHead>Kullanıcı</TableHead>
+                          <TableHead>Giriş ID</TableHead>
                           <TableHead>Rol</TableHead>
                           <TableHead>Yetkili Makineler</TableHead>
                           <TableHead>Son Giriş</TableHead>
@@ -412,6 +420,9 @@ export default function PermissionsPage() {
                                           <p className="text-sm text-muted-foreground">{user.email}</p>
                                       </div>
                                   </div>
+                              </TableCell>
+                              <TableCell>
+                                <Badge variant="outline">{user.loginId || 'Tanımlanmamış'}</Badge>
                               </TableCell>
                               <TableCell>
                                 <Badge className={cn({
@@ -683,6 +694,10 @@ export default function PermissionsPage() {
               <Label htmlFor="new-password" className="text-right">Şifre</Label>
               <Input id="new-password" type="password" value={newUserPassword} onChange={e => setNewUserPassword(e.target.value)} className="col-span-3" />
             </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="new-login-id" className="text-right">Giriş ID</Label>
+              <Input id="new-login-id" value={newUserLoginId} onChange={e => setNewUserLoginId(e.target.value)} className="col-span-3" placeholder="Opsiyonel"/>
+            </div>
              <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="new-role" className="text-right">Rol</Label>
               <Select value={newUserRole} onValueChange={setNewUserRole}>
@@ -726,6 +741,10 @@ export default function PermissionsPage() {
               <div className="grid grid-cols-4 items-center gap-4">
                 <Label htmlFor="edit-avatar" className="text-right">Avatar URL</Label>
                 <Input id="edit-avatar" value={editedAvatar} onChange={e => setEditedAvatar(e.target.value)} className="col-span-3" />
+              </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="edit-login-id" className="text-right">Giriş ID</Label>
+                <Input id="edit-login-id" value={editedLoginId} onChange={e => setEditedLoginId(e.target.value)} className="col-span-3" placeholder="Opsiyonel"/>
               </div>
           </div>
           <DialogFooter>

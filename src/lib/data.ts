@@ -21,6 +21,7 @@ export type User = {
       visibleColumns: string[];
     };
   };
+  loginId?: string; // New field for ID-based login
 };
 
 export type MetricDefinition = {
