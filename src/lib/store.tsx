@@ -84,7 +84,7 @@ export type MetricDefinition = MetricDefinitionType;
 export type MoldLog = MoldLogType;
 export type CupLog = CupLogType;
 export type OrsLog = OrsLogType;
-export type LeadcoreLog = LeadcoreLogType;
+export type LeadcoreLog = FmjPresLogType;
 export type FmjPresLog = FmjPresLogType;
 export type TirnakAcmaLog = TirnakAcmaLogType;
 export type PartMapping = PartMappingType;
@@ -430,10 +430,10 @@ const calculateEstimatedRemainingTime = (workOrder: WorkOrder, dailyWorkHours = 
 
     let result = '';
     if (totalDays > 0) {
-        result += `\${totalDays} gün `;
+        result += `${totalDays} gün `;
     }
     if (remainingHours > 0) {
-        result += `\${remainingHours} saat`;
+        result += `${remainingHours} saat`;
     }
     
     return result.trim() || 'Hesaplanıyor...';
@@ -538,7 +538,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const userProfile = await getUserProfile(authUser.uid);
 
           if (!userProfile) {
-             console.warn(`User with UID \${authUser.uid} exists in Firebase Auth but not in Firestore. They will not be able to log in.`);
+             console.warn(`User with UID ${authUser.uid} exists in Firebase Auth but not in Firestore. They will not be able to log in.`);
              await signOut(auth);
              setState(prevState => ({ ...prevState, currentUser: null, loggedInUserEmail: null, isLoading: false }));
              return;
@@ -687,7 +687,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
     
     if (roles.length === 0) {
-        console.warn(`Permission check for '\${permission}' failed for user '\${currentUser.email}' because roles are not loaded yet.`);
+        console.warn(`Permission check for '${permission}' failed for user '${currentUser.email}' because roles are not loaded yet.`);
         return false;
     }
 
@@ -1230,7 +1230,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           errorEmitter.emit('permission-error', new FirestorePermissionError({
               path: 'tasks',
               operation: 'list',
-              queryConstraints: `where("assigneeIds", "array-contains", "\${currentUser.id}")`
+              queryConstraints: `where("assigneeIds", "array-contains", "${currentUser.id}")`
           }));
       }
     );
@@ -1244,7 +1244,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           errorEmitter.emit('permission-error', new FirestorePermissionError({
               path: 'tasks',
               operation: 'list',
-              queryConstraints: `where("creatorId", "==", "\${currentUser.id}")`
+              queryConstraints: `where("creatorId", "==", "${currentUser.id}")`
           }));
       }
     );
@@ -1413,7 +1413,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return recentEntries.sort((a,b) => new Date(b.queryTimestamp).getTime() - new Date(a.queryTimestamp).getTime());
 
     } catch (error) {
-        console.error(`Error fetching production entries for machine \${machineName}:`, error);
+        console.error(`Error fetching production entries for machine ${machineName}:`, error);
         return [];
     }
   }, []);
@@ -1430,7 +1430,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     try {
         const workOrderDoc = await getDoc(workOrderDocRef);
         if (!workOrderDoc.exists()) {
-            console.error(`Work order with ID \${orderId} not found for recalculation.`);
+            console.error(`Work order with ID ${orderId} not found for recalculation.`);
             return;
         }
 
@@ -1465,7 +1465,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }));
 
     } catch (error) {
-        console.error(`Error recalculating work order \${orderId}:`, error);
+        console.error(`Error recalculating work order ${orderId}:`, error);
     }
   }, []);
 
@@ -2232,7 +2232,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       if (simpleStatusChange) {
           updates.status = decision;
-          updates.qcNotes = `\${shipment.qcNotes || ''}\n\nYönetici Kararı: Durum \${currentUser.name} tarafından "\${decision}" olarak güncellendi. Not: "\${notes}"`.trim();
+          updates.qcNotes = `${shipment.qcNotes || ''}\n\nYönetici Kararı: Durum ${currentUser.name} tarafından "${decision}" olarak güncellendi. Not: "${notes}"`.trim();
       }
       else if (shipment.status === 'Onay Bekliyor') {
           updates = {
@@ -2243,7 +2243,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               status: decision === 'Onaylandı' ? 'Kapsül Fabrikası Onayı Bekliyor' : 'Şartlı Kabul Bekliyor'
           };
       } else if (shipment.status === 'Kapsül Fabrikası Onayı Bekliyor') {
-           updates = { qcNotes: `\${shipment.qcNotes || ''}\n\nKapsül Fab. Notu: \${notes}`.trim()};
+           updates = { qcNotes: `${shipment.qcNotes || ''}\n\nKapsül Fab. Notu: ${notes}`.trim()};
           if (decision === 'Reddedildi') {
               updates.status = 'Şartlı Kabul Bekliyor';
           }
@@ -2258,7 +2258,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           
           updates = {
               status: decision === 'Onaylandı' ? 'Onaylandı' : 'Reddedildi', 
-              qcNotes: `\${shipment.qcNotes || ''}\n\nYönetici Kararı (\${decision}): \${notes}`.trim(),
+              qcNotes: `${shipment.qcNotes || ''}\n\nYönetici Kararı (${decision}): ${notes}`.trim(),
           };
           if (decision === 'Onaylandı') {
                updates.capsuleFactoryApproverName = currentUser.name;
@@ -2270,7 +2270,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           if (simpleStatusChange) {
               updates.status = decision;
           } else {
-              console.warn(`Cannot perform complex review action on shipment with status: \${shipment.status}`);
+              console.warn(`Cannot perform complex review action on shipment with status: ${shipment.status}`);
               return;
           }
       }
@@ -2308,7 +2308,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const webhookUrl = "https://chat.googleapis.com/v1/spaces/AAQAaxDwdQA/messages?key=AIzaSyDdI0hCZtE6vySjMm-WEfRq3CPzqKqqsHI&token=PUF3os2Hjh7Ewr80hPHB0jKZHHIVFdLLTggqh-nIEWQ";
     if (webhookUrl) {
         const payload = {
-            "text": `*Yeni Cup/Örs Sevkiyatı Oluşturuldu*\n\n*Ürün:* \${data.productName}\n*Lot No:* \${data.lotNumber}\n*Miktar:* \${data.quantity} kg\n*Operatör:* \${currentUser.name}\n\nKalite kontrol onayı bekleniyor.`
+            "text": `*Yeni Cup/Örs Sevkiyatı Oluşturuldu*\n\n*Ürün:* ${data.productName}\n*Lot No:* ${data.lotNumber}\n*Miktar:* ${data.quantity} kg\n*Operatör:* ${currentUser.name}\n\nKalite kontrol onayı bekleniyor.`
         };
         try {
             await fetch(webhookUrl, {
@@ -2429,7 +2429,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 qcTechnicianName: null,
                 qcTechnicianEmail: null,
                 qcTimestamp: null,
-                qcNotes: shipment.qcNotes ? `[GERİ ALINDI] \${shipment.qcNotes}` : null,
+                qcNotes: shipment.qcNotes ? `[GERİ ALINDI] ${shipment.qcNotes}` : null,
                 isKkConditionalApproved: null,
                 kkConditionalApproverName: null,
                 kkConditionalApproverEmail: null,
@@ -2445,7 +2445,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 qcTechnicianName: null,
                 qcTechnicianEmail: null,
                 qcTimestamp: null,
-                 qcNotes: shipment.qcNotes ? `[GERİ ALINDI] \${shipment.qcNotes}` : null,
+                 qcNotes: shipment.qcNotes ? `[GERİ ALINDI] ${shipment.qcNotes}` : null,
             };
             break;
         case 'Şartlı Kabul Bekliyor (KF)':
@@ -2456,7 +2456,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 capsuleFactoryApproverName: null,
                 capsuleFactoryApproverEmail: null,
                 capsuleFactoryApprovalTimestamp: null,
-                kfNotes: shipment.kfNotes ? `[GERİ ALINDI] \${shipment.kfNotes}` : null,
+                kfNotes: shipment.kfNotes ? `[GERİ ALINDI] ${shipment.kfNotes}` : null,
             };
             break;
         case 'Onaylandı':
@@ -2480,7 +2480,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     capsuleFactoryApproverName: null,
                     capsuleFactoryApproverEmail: null,
                     capsuleFactoryApprovalTimestamp: null,
-                    kfNotes: shipment.kfNotes ? `[GERİ ALINDI] \${shipment.kfNotes}` : null,
+                    kfNotes: shipment.kfNotes ? `[GERİ ALINDI] ${shipment.kfNotes}` : null,
                 };
             }
              // If it came from KK conditional, revert to KK conditional
@@ -2535,12 +2535,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       };
 
       const updates: Partial<MoldLog> = {
-          [`\${signatureType}Signature`]: signature
+          [`${signatureType}Signature`]: signature
       };
       
       const log = state.moldLogs.find(l => l.id === logId);
-      if(log && !log[`\${signatureType}Date` as keyof MoldLog]) {
-        updates[`\${signatureType}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
+      if(log && !log[`${signatureType}Date` as keyof MoldLog]) {
+        updates[`${signatureType}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
       }
 
       await updateItem('moldLogs', logId, updates);
@@ -2584,12 +2584,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       };
 
       const updates: Partial<CupLog> = {
-          [`\${signatureType}Signature`]: signature
+          [`${signatureType}Signature`]: signature
       };
       
       const log = state.cupLogs.find(l => l.id === logId);
-      if(log && !log[`\${signatureType}Date` as keyof CupLog]) {
-        updates[`\${signatureType}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
+      if(log && !log[`${signatureType}Date` as keyof CupLog]) {
+        updates[`${signatureType}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
       }
 
       await updateItem('cupLogs', logId, updates);
@@ -2633,12 +2633,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       };
 
       const updates: Partial<OrsLog> = {
-          [`\${signatureType}Signature`]: signature
+          [`${signatureType}Signature`]: signature
       };
       
       const log = state.orsLogs.find(l => l.id === logId);
-      if(log && !log[`\${signatureType}Date` as keyof OrsLog]) {
-        updates[`\${signatureType}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
+      if(log && !log[`${signatureType}Date` as keyof OrsLog]) {
+        updates[`${signatureType}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
       }
 
       await updateItem('orsLogs', logId, updates);
@@ -2682,12 +2682,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       };
 
       const updates: Partial<LeadcoreLog> = {
-          [`\${signatureType}Signature`]: signature
+          [`${signatureType}Signature`]: signature
       };
       
       const log = state.leadcoreLogs.find(l => l.id === logId);
-      if(log && !log[`\${signatureType}Date` as keyof LeadcoreLog]) {
-        updates[`\${signatureType}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
+      if(log && !log[`${signatureType}Date` as keyof LeadcoreLog]) {
+        updates[`${signatureType}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
       }
 
       await updateItem('leadcoreLogs', logId, updates);
@@ -2731,12 +2731,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       };
 
       const updates: Partial<FmjPresLog> = {
-          [`\${signatureType}Signature`]: signature
+          [`${signatureType}Signature`]: signature
       };
       
       const log = state.fmjPresLogs.find(l => l.id === logId);
-      if(log && !log[`\${signatureType}Date` as keyof FmjPresLog]) {
-        updates[`\${signatureType}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
+      if(log && !log[`${signatureType}Date` as keyof FmjPresLog]) {
+        updates[`${signatureType}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
       }
 
       await updateItem('fmjPresLogs', logId, updates);
@@ -2779,12 +2779,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       };
 
       const updates: Partial<TirnakAcmaLog> = {
-          [`\${signatureType}Signature`]: signature
+          [`${signatureType}Signature`]: signature
       };
       
       const log = state.tirnakAcmaLogs.find(l => l.id === logId);
-      if(log && !log[`\${signatureType}Date` as keyof TirnakAcmaLog]) {
-        updates[`\${signatureType}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
+      if(log && !log[`${signatureType}Date` as keyof TirnakAcmaLog]) {
+        updates[`${signatureType}Date` as 'installDate' | 'scrapDate' | 'removalDate'] = new Date().toISOString();
       }
 
       await updateItem('tirnakAcmaLogs', logId, updates);
@@ -2820,13 +2820,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!finalCode) {
         const today = new Date();
         const dateStr = format(today, 'yyyy-MM-dd');
-        const q = query(collection(db, 'quarantineItems'), where('entryDate', '>=', `\${dateStr}T00:00:00.000Z`), where('entryDate', '<=', `\${dateStr}T23:59:59.999Z`));
+        const q = query(collection(db, 'quarantineItems'), where('entryDate', '>=', `${dateStr}T00:00:00.000Z`), where('entryDate', '<=', `${dateStr}T23:59:59.999Z`));
         const todaysItems = await getDocs(q);
         const nextId = todaysItems.size + 1;
         const year = format(today, 'yy');
         const month = format(today, 'MM');
         const day = format(today, 'dd');
-        finalCode = `QA\${year}\${month}\${day}\${String(nextId).padStart(2, '0')}`;
+        finalCode = `QA${year}${month}${day}${String(nextId).padStart(2, '0')}`;
     }
 
     const newItemData = {
@@ -2885,7 +2885,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 status: 'released',
                 releaseDate: new Date().toISOString(),
                 releasedBy: currentUser.name,
-                reason: `\${item.reason} (Kısmi Çıkarma - Orijinal Kod: \${item.quarantineCode})`,
+                reason: `${item.reason} (Kısmi Çıkarma - Orijinal Kod: ${item.quarantineCode})`,
             };
             const newDocRef = doc(collection(db, "quarantineItems"));
             transaction.set(newDocRef, newReleasedItemData);
@@ -3082,7 +3082,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       createdAt: new Date().toISOString(),
       createdBy: currentUser.name,
     };
-    await addItem<GkkItem>('gkkItems', newItem);
+    await addItem<GkkItem>('gkkItems', removeUndefinedFields(newItem) as Omit<GkkItem, 'id'>);
   }, [state.currentUser]);
   
   const addGkkSupplier = React.useCallback(async (data: Omit<GkkSupplier, 'id'>) => {
@@ -3283,7 +3283,3 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
-
-
-
-

@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from "react";
@@ -79,8 +80,8 @@ const GkkDialog = ({
       supplier,
       product,
       productType,
-      quantityKg: quantityKg ? parseFloat(quantityKg) : undefined,
-      quantityUnits: quantityUnits ? parseInt(quantityUnits, 10) : undefined,
+      quantityKg: quantityKg ? parseFloat(quantityKg.replace(',', '.')) : null,
+      quantityUnits: quantityUnits ? parseInt(quantityUnits, 10) : null,
       packagingCount,
       invoiceNumber,
       rawMaterialLot,
@@ -127,7 +128,7 @@ const GkkDialog = ({
                 <Select value={supplier} onValueChange={setSupplier}>
                     <SelectTrigger><SelectValue placeholder="Firma Seçin" /></SelectTrigger>
                     <SelectContent>
-                        {gkkSuppliers.map(s => <SelectItem key={s.id} value={s.name}>{s.name}</SelectItem>)}
+                        {gkkSuppliers.map(s => <SelectItem key={s.id} value={s.name}>{s.code} - {s.name}</SelectItem>)}
                     </SelectContent>
                 </Select>
             </div>
@@ -136,7 +137,7 @@ const GkkDialog = ({
                 <Select value={product} onValueChange={setProduct}>
                     <SelectTrigger><SelectValue placeholder="Ürün Seçin" /></SelectTrigger>
                     <SelectContent>
-                        {gkkProducts.map(p => <SelectItem key={p.id} value={p.name}>{p.name}</SelectItem>)}
+                        {gkkProducts.map(p => <SelectItem key={p.id} value={p.name}>{p.code} - {p.name}</SelectItem>)}
                     </SelectContent>
                 </Select>
             </div>
@@ -151,7 +152,7 @@ const GkkDialog = ({
             </div>
             <div className="space-y-2">
                 <Label>Miktar (kg)</Label>
-                <Input type="number" value={quantityKg} onChange={e => setQuantityKg(e.target.value)} placeholder="Opsiyonel" />
+                <Input type="text" value={quantityKg} onChange={e => setQuantityKg(e.target.value)} placeholder="Opsiyonel" />
             </div>
             <div className="space-y-2">
                 <Label>Miktar (Adet)</Label>
