@@ -245,7 +245,7 @@ const LabelToPrint = ({ item, index, total }: { item: GkkItem, index: number, to
             </div>
             <div className="text-xs text-muted-foreground flex justify-between items-center border-t pt-2">
                  <img src="https://images.crunchbase.com/image/upload/c_pad,h_256,w_256,f_auto,q_auto:eco,dpr_1/54a422821e1b446994fa413bb11a79ac" alt="Logo" className="h-8 w-8"/>
-                 <span>{item.supplier}</span>
+                 <span>{item.createdBy}</span>
             </div>
         </div>
     );
@@ -274,24 +274,27 @@ const PrintPreviewDialog = ({
                 <head>
                     <title>Etiket Yazdır</title>
                     <style>
-                        @page { size: A4 portrait; margin: 0.5cm; }
+                        @page { size: auto; margin: 1cm 0.5cm; }
                         body { margin: 0; font-family: sans-serif; }
                         .printable-label { 
                             background: white !important; 
                             color: black !important; 
                             font-family: sans-serif !important;
                             border: 2px solid black !important;
-                            width: 90mm; /* A4'e 6 tane sığması için yaklaşık genişlik */
-                            height: 60mm; /* Yaklaşık yükseklik */
+                            width: 90mm;
+                            height: 60mm;
                             padding: 10px;
-                            margin-bottom: 10px;
                             display: flex;
                             flex-direction: column;
                             justify-content: space-between;
-                            page-break-inside: avoid;
+                            page-break-after: always;
                             box-sizing: border-box;
                         }
-                         .print-area { display: flex; flex-wrap: wrap; gap: 10px; }
+                         .print-area { 
+                            display: flex; 
+                            flex-direction: column;
+                            gap: 20px;
+                         }
                         /* Add other necessary styles from your app here */
                         ${Array.from(document.styleSheets).map(s => { try { return Array.from(s.cssRules).map(r => r.cssText).join('') } catch { return '' }}).join('\n')}
                     </style>
@@ -314,11 +317,11 @@ const PrintPreviewDialog = ({
                 <DialogHeader>
                     <DialogTitle>Etiket Önizleme ve Yazdırma</DialogTitle>
                     <DialogDescription>
-                        {totalLabels} adet etiket yazdırılacak.
+                        {totalLabels} adet etiket yazdırılacak. Her etiket ayrı bir sayfada basılacaktır.
                     </DialogDescription>
                 </DialogHeader>
                 <ScrollArea className="h-[60vh] border rounded-md p-4 bg-muted">
-                    <div id="print-area" className="flex flex-wrap gap-4 justify-center">
+                    <div id="print-area" className="flex flex-col gap-4 items-center">
                         {Array.from({ length: totalLabels }).map((_, index) => (
                             <LabelToPrint key={index} item={item} index={index} total={totalLabels} />
                         ))}
@@ -511,4 +514,5 @@ export default function GkkTakipPage() {
     </>
   );
 }
+
 
