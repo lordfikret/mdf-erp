@@ -55,29 +55,36 @@ const DefinitionDialog = ({
 }: {
   isOpen: boolean;
   setOpen: (open: boolean) => void;
-  onSave: (name: string) => void;
-  item: { id: string, name: string } | null;
+  onSave: (data: {name: string, code?: string}) => void;
+  item: { id: string, name: string, code?: string } | null;
   itemType: ItemType;
 }) => {
   const [name, setName] = React.useState("");
+  const [code, setCode] = React.useState("");
+  const needsCode = itemType === 'supplier' || itemType === 'product';
 
   React.useEffect(() => {
     if (item) {
       setName(item.name);
+      setCode(item.code || "");
     } else {
       setName("");
+      setCode("");
     }
   }, [item, isOpen]);
   
   const typeLabels = {
-    supplier: { title: "Tedarikçi", description: "tedarikçi firma adı" },
-    product: { title: "Ürün", description: "gelen ürün adı" },
+    supplier: { title: "Tedarikçi", description: "tedarikçi firma kodu ve adı" },
+    product: { title: "Ürün", description: "gelen ürün kodu ve adı" },
     type: { title: "Tür", description: "ürün türü (örn: hammadde)" },
   }
 
   const handleSubmit = () => {
-    if (!name.trim()) return;
-    onSave(name.trim());
+    if (!name.trim() || (needsCode && !code.trim())) {
+        toast({ title: "Eksik Bilgi", description: `Lütfen ${typeLabels[itemType].title} için tüm alanları doldurun.`, variant: "destructive" });
+        return;
+    }
+    onSave({ name: name.trim(), code: needsCode ? code.trim() : undefined });
   };
 
   return (
@@ -89,9 +96,17 @@ const DefinitionDialog = ({
             Lütfen yeni {typeLabels[itemType].description} girin.
           </DialogDescription>
         </DialogHeader>
-        <div className="py-4">
-          <Label htmlFor="name">Ad</Label>
-          <Input id="name" value={name} onChange={(e) => setName(e.target.value)} />
+        <div className="py-4 space-y-4">
+            {needsCode && (
+                 <div className="space-y-2">
+                    <Label htmlFor="code">Kod</Label>
+                    <Input id="code" value={code} onChange={(e) => setCode(e.target.value)} />
+                </div>
+            )}
+            <div className="space-y-2">
+                <Label htmlFor="name">Ad</Label>
+                <Input id="name" value={name} onChange={(e) => setName(e.target.value)} />
+            </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>İptal</Button>
@@ -137,17 +152,17 @@ export default function GkkTanimlamalariPage() {
     setAlertOpen(true);
   };
 
-  const handleSave = async (name: string) => {
+  const handleSave = async (data: {name: string, code?: string}) => {
     try {
       if (dialogItem) { // Editing
-        if (dialogType === 'supplier') await updateGkkSupplier(dialogItem.id, { name });
-        else if (dialogType === 'product') await updateGkkProduct(dialogItem.id, { name });
-        else if (dialogType === 'type') await updateGkkType(dialogItem.id, { name });
+        if (dialogType === 'supplier') await updateGkkSupplier(dialogItem.id, data as {name: string, code: string});
+        else if (dialogType === 'product') await updateGkkProduct(dialogItem.id, data as {name: string, code: string});
+        else if (dialogType === 'type') await updateGkkType(dialogItem.id, { name: data.name });
         toast({ title: "Başarılı", description: "Öğe güncellendi." });
       } else { // Creating
-        if (dialogType === 'supplier') await addGkkSupplier({ name });
-        else if (dialogType === 'product') await addGkkProduct({ name });
-        else if (dialogType === 'type') await addGkkType({ name });
+        if (dialogType === 'supplier') await addGkkSupplier(data as {name: string, code: string});
+        else if (dialogType === 'product') await addGkkProduct(data as {name: string, code: string});
+        else if (dialogType === 'type') await addGkkType({ name: data.name });
         toast({ title: "Başarılı", description: "Yeni öğe eklendi." });
       }
       setDialogOpen(false);
@@ -181,41 +196,49 @@ export default function GkkTanimlamalariPage() {
     );
   }
 
-  const renderTable = (title: string, data: any[], type: ItemType) => (
-    <Card>
-      <CardHeader>
-        <div className="flex justify-between items-center">
-          <CardTitle>{title}</CardTitle>
-          <Button size="sm" onClick={() => handleOpenDialog(type)}>
-            <PlusCircle className="mr-2 h-4 w-4" /> Yeni Ekle
-          </Button>
-        </div>
-      </CardHeader>
-      <CardContent>
-        <Table>
-          <TableHeader>
-            <TableRow><TableHead>Ad</TableHead><TableHead className="text-right">Eylemler</TableHead></TableRow>
-          </TableHeader>
-          <TableBody>
-            {data.map((item) => (
-              <TableRow key={item.id}>
-                <TableCell className="font-medium">{item.name}</TableCell>
-                <TableCell className="text-right">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4"/></Button></DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onSelect={() => handleOpenDialog(type, item)}>Düzenle</DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => handleDeleteClick(item.id, type)} className="text-destructive">Sil</DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </TableCell>
+  const renderTable = (title: string, data: any[], type: ItemType) => {
+    const hasCode = type === 'supplier' || type === 'product';
+    return (
+      <Card>
+        <CardHeader>
+          <div className="flex justify-between items-center">
+            <CardTitle>{title}</CardTitle>
+            <Button size="sm" onClick={() => handleOpenDialog(type)}>
+              <PlusCircle className="mr-2 h-4 w-4" /> Yeni Ekle
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                {hasCode && <TableHead>Kod</TableHead>}
+                <TableHead>Ad</TableHead>
+                <TableHead className="text-right">Eylemler</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </CardContent>
-    </Card>
-  );
+            </TableHeader>
+            <TableBody>
+              {data.map((item) => (
+                <TableRow key={item.id}>
+                  {hasCode && <TableCell className="font-mono">{item.code}</TableCell>}
+                  <TableCell className="font-medium">{item.name}</TableCell>
+                  <TableCell className="text-right">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4"/></Button></DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onSelect={() => handleOpenDialog(type, item)}>Düzenle</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => handleDeleteClick(item.id, type)} className="text-destructive">Sil</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+    );
+  };
 
   return (
     <>

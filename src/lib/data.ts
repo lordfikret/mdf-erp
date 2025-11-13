@@ -375,11 +375,13 @@ export type GkkItem = {
 
 export type GkkSupplier = {
     id: string;
+    code: string;
     name: string;
 };
 
 export type GkkProduct = {
     id: string;
+    code: string;
     name: string;
 };
 
