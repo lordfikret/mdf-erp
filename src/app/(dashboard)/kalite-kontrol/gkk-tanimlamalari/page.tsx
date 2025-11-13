@@ -214,6 +214,13 @@ export default function GkkTanimlamalariPage() {
 
   const renderTable = (title: string, data: any[], type: ItemType) => {
     const hasCode = type === 'supplier' || type === 'product';
+    const sortedData = [...data].sort((a, b) => {
+        if (hasCode) {
+            return (a.code || '').localeCompare(b.code || '');
+        }
+        return a.name.localeCompare(b.name);
+    });
+
     return (
       <Card>
         <CardHeader>
@@ -234,7 +241,7 @@ export default function GkkTanimlamalariPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.map((item) => (
+              {sortedData.map((item) => (
                 <TableRow key={item.id}>
                   {hasCode && <TableCell className="font-mono">{item.code}</TableCell>}
                   <TableCell className="font-medium">{item.name}</TableCell>
