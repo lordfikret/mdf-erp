@@ -233,7 +233,7 @@ const LabelToPrint = ({ item, index, total }: { item: GkkItem, index: number, to
     return (
         <div className="printable-label bg-white text-black p-4 border-2 border-black font-sans w-[378px] h-[264px] flex flex-col justify-between">
             <div>
-                <p className="flex justify-between mt-4"><strong className="w-24 inline-block">Ürün Adı:</strong> <span>{item.product} ({item.productType})</span></p>
+                <p className="flex justify-between mt-8"><strong className="w-24 inline-block">Ürün Adı:</strong> <span>{item.product} ({item.productType})</span></p>
                 <p className="flex justify-between"><strong className="w-24 inline-block">Fatura No:</strong> <span>{item.invoiceNumber}</span></p>
                  <p className="flex justify-between"><strong className="w-24 inline-block">Kabul Tarihi:</strong> <span>{format(new Date(item.acceptanceDate), 'dd.MM.yyyy')}</span></p>
             </div>
@@ -438,7 +438,6 @@ export default function GkkTakipPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>Kabul Tarihi</TableHead>
-                <TableHead>Firma</TableHead>
                 <TableHead>Ürün</TableHead>
                 <TableHead>Lot No</TableHead>
                 <TableHead>Miktar</TableHead>
@@ -451,7 +450,6 @@ export default function GkkTakipPage() {
               {gkkItems.map((item) => (
                 <TableRow key={item.id}>
                   <TableCell>{format(new Date(item.acceptanceDate), "d MMMM yyyy", { locale: tr })}</TableCell>
-                  <TableCell>{item.supplier}</TableCell>
                   <TableCell>{item.product}</TableCell>
                   <TableCell>{item.rawMaterialLot}</TableCell>
                   <TableCell>
@@ -485,7 +483,7 @@ export default function GkkTakipPage() {
               ))}
               {gkkItems.length === 0 && (
                 <TableRow>
-                    <TableCell colSpan={canManage ? 8 : 7} className="h-24 text-center">Henüz GKK kaydı bulunmuyor.</TableCell>
+                    <TableCell colSpan={canManage ? 7 : 6} className="h-24 text-center">Henüz GKK kaydı bulunmuyor.</TableCell>
                 </TableRow>
               )}
             </TableBody>
