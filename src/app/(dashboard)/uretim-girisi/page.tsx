@@ -601,7 +601,7 @@ export default function UretimGirisiPage() {
 
                       <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2">
-                            <Label>Vardiya Hızlı Seçim</Label>
+                            <Label>Personel Vardiyası</Label>
                             <div className="flex gap-2">
                                 <Button type="button" variant={metricValues['Vardiya'] === 'X' ? "default" : "outline"} size="sm" onClick={() => setVardiya('X')}>
                                     <Sun className="mr-2 h-4 w-4" />
