@@ -320,6 +320,15 @@ type StoreActions = {
   updateMailingList: (id: string, data: { name: string; emails: string[] }) => Promise<void>;
   deleteMailingList: (id: string) => Promise<{ success: boolean; error?: string }>;
   addGkkItem: (data: Omit<GkkItem, 'id' | 'createdAt' | 'createdBy'>) => Promise<void>;
+  addGkkSupplier: (data: Omit<GkkSupplier, 'id'>) => Promise<void>;
+  updateGkkSupplier: (id: string, data: Omit<GkkSupplier, 'id'>) => Promise<void>;
+  deleteGkkSupplier: (id: string) => Promise<void>;
+  addGkkProduct: (data: Omit<GkkProduct, 'id'>) => Promise<void>;
+  updateGkkProduct: (id: string, data: Omit<GkkProduct, 'id'>) => Promise<void>;
+  deleteGkkProduct: (id: string) => Promise<void>;
+  addGkkType: (data: Omit<GkkType, 'id'>) => Promise<void>;
+  updateGkkType: (id: string, data: Omit<GkkType, 'id'>) => Promise<void>;
+  deleteGkkType: (id: string) => Promise<void>;
 };
 
 const StoreContext = React.createContext<(StoreState & StoreActions) | null>(null);
@@ -3075,6 +3084,51 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     await addItem<GkkItem>('gkkItems', newItem);
   }, [state.currentUser]);
+  
+  const addGkkSupplier = React.useCallback(async (data: Omit<GkkSupplier, 'id'>) => {
+    if (!hasPermission('manage_gkk_definitions')) return;
+    await addItem('gkkSuppliers', data);
+  }, [hasPermission]);
+
+  const updateGkkSupplier = React.useCallback(async (id: string, data: Omit<GkkSupplier, 'id'>) => {
+    if (!hasPermission('manage_gkk_definitions')) return;
+    await updateItem('gkkSuppliers', id, data);
+  }, [hasPermission]);
+
+  const deleteGkkSupplier = React.useCallback(async (id: string) => {
+    if (!hasPermission('manage_gkk_definitions')) return;
+    await deleteItem('gkkSuppliers', id);
+  }, [hasPermission]);
+
+  const addGkkProduct = React.useCallback(async (data: Omit<GkkProduct, 'id'>) => {
+    if (!hasPermission('manage_gkk_definitions')) return;
+    await addItem('gkkProducts', data);
+  }, [hasPermission]);
+
+  const updateGkkProduct = React.useCallback(async (id: string, data: Omit<GkkProduct, 'id'>) => {
+    if (!hasPermission('manage_gkk_definitions')) return;
+    await updateItem('gkkProducts', id, data);
+  }, [hasPermission]);
+
+  const deleteGkkProduct = React.useCallback(async (id: string) => {
+    if (!hasPermission('manage_gkk_definitions')) return;
+    await deleteItem('gkkProducts', id);
+  }, [hasPermission]);
+  
+  const addGkkType = React.useCallback(async (data: Omit<GkkType, 'id'>) => {
+      if (!hasPermission('manage_gkk_definitions')) return;
+      await addItem('gkkTypes', data);
+  }, [hasPermission]);
+  
+  const updateGkkType = React.useCallback(async (id: string, data: Omit<GkkType, 'id'>) => {
+      if (!hasPermission('manage_gkk_definitions')) return;
+      await updateItem('gkkTypes', id, data);
+  }, [hasPermission]);
+  
+  const deleteGkkType = React.useCallback(async (id: string) => {
+      if (!hasPermission('manage_gkk_definitions')) return;
+      await deleteItem('gkkTypes', id);
+  }, [hasPermission]);
 
 
   const contextValue = React.useMemo(() => ({
@@ -3216,10 +3270,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateMailingList,
     deleteMailingList,
     addGkkItem,
-  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, updateTirnakAcmaLogSignature, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, addGkkItem]);
+    addGkkSupplier,
+    updateGkkSupplier,
+    deleteGkkSupplier,
+    addGkkProduct,
+    updateGkkProduct,
+    deleteGkkProduct,
+    addGkkType,
+    updateGkkType,
+    deleteGkkType,
+  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, updateTirnakAcmaLogSignature, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, addGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
 
 
 

@@ -55,8 +55,8 @@ const DefinitionDialog = ({
 }: {
   isOpen: boolean;
   setOpen: (open: boolean) => void;
-  onSave: (data: {name: string, code?: string}) => void;
-  item: { id: string, name: string, code?: string } | null;
+  onSave: (data: { name: string; code?: string }) => void;
+  item: { id: string; name: string; code?: string } | null;
   itemType: ItemType;
 }) => {
   const [name, setName] = React.useState("");
@@ -73,19 +73,23 @@ const DefinitionDialog = ({
       setCode("");
     }
   }, [item, isOpen]);
-  
+
   const typeLabels = {
     supplier: { title: "Tedarikçi", description: "tedarikçi firma kodu ve adı" },
     product: { title: "Ürün", description: "gelen ürün kodu ve adı" },
     type: { title: "Tür", description: "ürün türü (örn: hammadde)" },
-  }
+  };
 
   const handleSubmit = () => {
     if (!name.trim() || (needsCode && !code.trim())) {
         toast({ title: "Eksik Bilgi", description: `Lütfen ${typeLabels[itemType].title} için tüm alanları doldurun.`, variant: "destructive" });
         return;
     }
-    onSave({ name: name.trim(), code: needsCode ? code.trim() : undefined });
+    const dataToSave: { name: string; code?: string } = { name: name.trim() };
+    if (needsCode) {
+      dataToSave.code = code.trim();
+    }
+    onSave(dataToSave);
   };
 
   return (
@@ -177,6 +181,7 @@ export default function GkkTanimlamalariPage() {
         });
         setDialogOpen(false);
     } catch (error) {
+        console.error("Save operation failed:", error);
         toast({ title: "Hata", description: "İşlem sırasında bir hata oluştu.", variant: "destructive" });
     }
   };
