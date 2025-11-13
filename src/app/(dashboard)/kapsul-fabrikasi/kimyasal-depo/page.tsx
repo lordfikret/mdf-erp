@@ -61,7 +61,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar"
 
 const WAREHOUSE_53_PRODUCTS = ['Kurşun Stifnat (Kova)', 'Tetrazen (Kova)'];
-const WAREHOUSE_54_PRODUCTS = ['9mm Ecza (Şarj)', '5.56mm Ecza (Şarj)'];
+const WAREHOUSE_54_PRODUCTS = ['9mm Ecza (Şarj)', '5.56mm Ecza (Şarj)', '7.62mm Ecza (Şarj)'];
 const ALL_PRODUCTS = [...WAREHOUSE_53_PRODUCTS, ...WAREHOUSE_54_PRODUCTS];
 
 const SummaryCard = ({ title, products, logs }: { title: string, products: Record<string, number>, logs: ChemicalLog[]}) => {
@@ -100,6 +100,7 @@ const WeeklyStockChart = ({ data }: { data: any[] }) => {
       'Tetrazen (Kova)': { label: "Tetrazen (Kova)", color: "url(#colorTetrazen)" },
       '9mm Ecza (Şarj)': { label: "9mm Ecza (Şarj)", color: "url(#color9mm)" },
       '5.56mm Ecza (Şarj)': { label: "5.56mm Ecza (Şarj)", color: "url(#color556mm)" },
+      '7.62mm Ecza (Şarj)': { label: "7.62mm Ecza (Şarj)", color: "url(#color762mm)" },
   }
 
   return (
@@ -122,6 +123,10 @@ const WeeklyStockChart = ({ data }: { data: any[] }) => {
                      <linearGradient id="color556mm" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor="#ef4444" stopOpacity={0.8}/>
                         <stop offset="95%" stopColor="#dc2626" stopOpacity={0.8}/>
+                    </linearGradient>
+                    <linearGradient id="color762mm" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.8}/>
+                        <stop offset="95%" stopColor="#2563eb" stopOpacity={0.8}/>
                     </linearGradient>
                 </defs>
                 <CartesianGrid vertical={false} />
@@ -210,8 +215,8 @@ const PrintDialog = ({
             printWindow.document.write(content);
             printWindow.document.write('</body></html>');
             printWindow.document.close();
-            printWindow.focus();
-            printWindow.print();
+            printWindow.document.focus();
+            printWindow.document.print();
             printWindow.close();
         }
     };
@@ -678,3 +683,5 @@ export default function KimyasalDepoPage() {
     </>
   );
 }
+
+    
