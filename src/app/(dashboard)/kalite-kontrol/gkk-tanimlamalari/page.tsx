@@ -62,6 +62,7 @@ const DefinitionDialog = ({
   const [name, setName] = React.useState("");
   const [code, setCode] = React.useState("");
   const needsCode = itemType === 'supplier' || itemType === 'product';
+  const { toast } = useToast();
 
   React.useEffect(() => {
     if (item) {
@@ -152,24 +153,34 @@ export default function GkkTanimlamalariPage() {
     setAlertOpen(true);
   };
 
-  const handleSave = async (data: {name: string, code?: string}) => {
+  const handleSave = async (data: { name: string; code?: string }) => {
     try {
-      if (dialogItem) { // Editing
-        if (dialogType === 'supplier') await updateGkkSupplier(dialogItem.id, data as {name: string, code: string});
-        else if (dialogType === 'product') await updateGkkProduct(dialogItem.id, data as {name: string, code: string});
-        else if (dialogType === 'type') await updateGkkType(dialogItem.id, { name: data.name });
-        toast({ title: "Başarılı", description: "Öğe güncellendi." });
-      } else { // Creating
-        if (dialogType === 'supplier') await addGkkSupplier(data as {name: string, code: string});
-        else if (dialogType === 'product') await addGkkProduct(data as {name: string, code: string});
-        else if (dialogType === 'type') await addGkkType({ name: data.name });
-        toast({ title: "Başarılı", description: "Yeni öğe eklendi." });
-      }
-      setDialogOpen(false);
+        const isEditing = !!dialogItem;
+
+        if (dialogType === 'supplier') {
+            const payload = { name: data.name, code: data.code || '' };
+            if (isEditing) await updateGkkSupplier(dialogItem.id, payload);
+            else await addGkkSupplier(payload);
+        } else if (dialogType === 'product') {
+            const payload = { name: data.name, code: data.code || '' };
+            if (isEditing) await updateGkkProduct(dialogItem.id, payload);
+            else await addGkkProduct(payload);
+        } else if (dialogType === 'type') {
+            const payload = { name: data.name };
+            if (isEditing) await updateGkkType(dialogItem.id, payload);
+            else await addGkkType(payload);
+        }
+
+        toast({
+            title: "Başarılı",
+            description: `Öğe başarıyla ${isEditing ? 'güncellendi' : 'eklendi'}.`
+        });
+        setDialogOpen(false);
     } catch (error) {
-      toast({ title: "Hata", description: "İşlem sırasında bir hata oluştu.", variant: "destructive" });
+        toast({ title: "Hata", description: "İşlem sırasında bir hata oluştu.", variant: "destructive" });
     }
   };
+
 
   const confirmDelete = async () => {
     if (!itemToDelete) return;
