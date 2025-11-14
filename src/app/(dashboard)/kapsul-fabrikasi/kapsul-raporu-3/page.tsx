@@ -472,8 +472,73 @@ export default function KapsulRaporu3Page() {
     // Other handlers like excel, pdf, mail...
     const handleExportExcel = () => {};
     const handleDownloadPdf = () => {};
-    const handlePreviewMail = () => {};
-    const handleSendMail = () => {};
+    
+    const handlePreviewMail = async () => {
+      if (reportData.length === 0) {
+        toast({ title: "Veri Yok", description: "Önizleme için rapor verisi bulunamadı.", variant: "destructive"});
+        return;
+      }
+      try {
+        const title = `Kapsül Raporu - ${format(dateRange?.from || new Date(), "d MMM yyyy", { locale: tr })}${dateRange?.to && dateRange.from !== dateRange.to ? ' - ' + format(dateRange.to, "d MMM yyyy", { locale: tr }) : ''}`;
+        setPreviewTitle(title);
+        const { html } = await getReportHtml({ 
+            reportType: "Dinamik Üretim Raporu",
+            timeRange: "Günlük", // Not strictly used by this template
+            data: { 
+                reportData, 
+                packageTotals, 
+                visibleColumns: visibleColumns.flatMap(c => c.type === 'group' ? [{...c, id: c.id, label: c.label}, ...c.columns] : [c]),
+                title,
+            } 
+        });
+        setMailPreviewHtml(html);
+        setMailPreviewOpen(true);
+      } catch (error) {
+        console.error("Failed to generate mail preview:", error);
+        toast({ title: "Önizleme Hatası", description: "E-posta önizlemesi oluşturulamadı.", variant: "destructive" });
+      }
+    };
+
+    const handleSendMail = async () => {
+      if (!mailRecipients) {
+        toast({ title: "Alıcı Gerekli", description: "Lütfen en az bir alıcı e-posta adresi girin.", variant: "destructive" });
+        return;
+      }
+      setIsSendingMail(true);
+      try {
+        const title = mailSubject || `Kapsül Raporu - ${format(dateRange?.from || new Date(), "d MMM yyyy", { locale: tr })}${dateRange?.to && dateRange.from !== dateRange.to ? ' - ' + format(dateRange.to, "d MMM yyyy", { locale: tr }) : ''}`;
+
+        const { html, text } = await getReportHtml({
+          reportType: 'Dinamik Üretim Raporu',
+          timeRange: "Günlük", // Not strictly used by this template
+          data: { 
+            reportData, 
+            packageTotals, 
+            visibleColumns: visibleColumns.flatMap(c => c.type === 'group' ? [{...c, id: c.id, label: c.label}, ...c.columns] : [c]),
+            title,
+           }
+        });
+        
+        await sendTestEmail({
+          to: mailRecipients.split(',').map(e => e.trim()),
+          subject: title,
+          html,
+          text,
+        });
+
+        toast({ title: "E-posta Gönderildi", description: "Rapor başarıyla alıcılara gönderildi." });
+        setMailDialogOpen(false);
+        setMailRecipients("");
+        setMailSubject("");
+
+      } catch (error) {
+        console.error("Failed to send mail:", error);
+        toast({ title: "Gönderim Hatası", description: "E-posta gönderilirken bir hata oluştu.", variant: "destructive" });
+      } finally {
+        setIsSendingMail(false);
+      }
+    };
+
     const handleMailingListSelect = (emails: string[]) => {
       setMailRecipients(prev => {
         const existing = prev.split(',').map(e => e.trim()).filter(Boolean);
@@ -512,7 +577,7 @@ export default function KapsulRaporu3Page() {
                                 <PopoverTrigger asChild>
                                     <Button id="date-shared" variant={"outline"} className={cn("w-[260px] justify-start text-left font-normal bg-background", !dateRange && "text-muted-foreground")}>
                                         <CalendarIcon className="mr-2 h-4 w-4" />
-                                        {dateRange?.from ? (dateRange.to ? (<>{format(dateRange.from, "d MMM, yyyy", { locale: tr })} - {format(dateRange.to, "d MMMM yyyy", { locale: tr })}</>) : (format(dateRange.from, "d MMMM yyyy", { locale: tr }))) : (<span>Tarih aralığı seçin</span>)}
+                                        {dateRange?.from ? (dateRange.to ? (<>{format(dateRange.from, "d MMM yyyy", { locale: tr })} - {format(dateRange.to, "d MMMM yyyy", { locale: tr })}</>) : (format(dateRange.from, "d MMMM yyyy", { locale: tr }))) : (<span>Tarih aralığı seçin</span>)}
                                     </Button>
                                 </PopoverTrigger>
                                 <PopoverContent className="w-auto p-0" align="start"><Calendar initialFocus mode="range" defaultMonth={dateRange?.from} selected={dateRange} onSelect={setDateRange} numberOfMonths={2} locale={tr} /></PopoverContent>
@@ -582,17 +647,21 @@ export default function KapsulRaporu3Page() {
                             <Table style={{ minWidth: '100%' }}>
                                 <TableHeader>
                                     <TableRow>
-                                        <SortableContext items={visibleColumns.map(c => c.id)} strategy={verticalListSortingStrategy}>
-                                            {visibleColumns.map(col => {
-                                                if(col.type === 'column') return <TableHead key={col.id} className="p-1 w-28"></TableHead>;
-                                                return <SortableHeader key={col.id} column={col} colSpan={col.columns.length} />;
-                                            })}
-                                        </SortableContext>
+                                        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+                                            <SortableContext items={visibleColumns.map(c => c.id)} strategy={verticalListSortingStrategy}>
+                                                {visibleColumns.map(col => {
+                                                    if(col.type === 'column') return <TableHead key={col.id} className="p-1 w-28"></TableHead>;
+                                                    return <SortableHeader key={col.id} column={col} colSpan={col.columns.length} />;
+                                                })}
+                                            </SortableContext>
+                                        </DndContext>
                                     </TableRow>
                                     <TableRow>
-                                        <SortableContext items={flatVisibleColumns.map(c => c.id)} strategy={verticalListSortingStrategy}>
-                                            {flatVisibleColumns.map(col => <SortableSubHeader key={col.id} column={col} />)}
-                                        </SortableContext>
+                                        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+                                            <SortableContext items={flatVisibleColumns.map(c => c.id)} strategy={verticalListSortingStrategy}>
+                                                {flatVisibleColumns.map(col => <SortableSubHeader key={col.id} column={col} />)}
+                                            </SortableContext>
+                                        </DndContext>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
@@ -808,3 +877,5 @@ export default function KapsulRaporu3Page() {
         </div>
     );
 }
+
+    
