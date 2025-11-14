@@ -7,8 +7,7 @@
 import 'server-only';
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
-import { getApps, initializeApp, getApp, type App } from 'firebase-admin/app';
-import { getFirestore, type Firestore } from 'firebase-admin/firestore';
+import { getFirestore } from '@genkit-ai/firebase/server';
 import { type User } from '@/lib/data';
 
 // Schema for the flow input
@@ -17,17 +16,8 @@ const GetUserInputSchema = z.object({
 });
 export type GetUserInput = z.infer<typeof GetUserInputSchema>;
 
-// Ensure Firebase Admin is initialized only once
-let adminApp: App;
-let db: Firestore;
-
-if (getApps().length === 0) {
-  adminApp = initializeApp();
-} else {
-  adminApp = getApps()[0];
-}
-db = getFirestore(adminApp);
-
+// Get the Firestore instance using Genkit's integration
+const db = getFirestore();
 
 /**
  * A wrapper function that can be called from client-side components (Server Actions).
