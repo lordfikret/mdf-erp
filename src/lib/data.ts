@@ -18,7 +18,7 @@ export type User = {
   lastReadAnnouncementsTimestamp?: string;
   reportConfigs?: {
     [reportId: string]: {
-      visibleColumns: string[];
+      visibleColumns: any[];
     };
   };
   loginId?: string; // New field for ID-based login
