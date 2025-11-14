@@ -1,5 +1,4 @@
 
-
 "use client"
 
 import * as React from "react"
@@ -60,7 +59,7 @@ import * as XLSX from "xlsx"
 import { Badge } from "@/components/ui/badge"
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
-import { getReportHtml, sendTestEmail } from "../../subscriptions/actions.tsx";
+import { getReportHtml, sendTestEmail } from "../../subscriptions/actions";
 import { Textarea } from "@/components/ui/textarea"
 import { Input } from "@/components/ui/input"
 
@@ -647,21 +646,17 @@ export default function KapsulRaporu3Page() {
                             <Table style={{ minWidth: '100%' }}>
                                 <TableHeader>
                                     <TableRow>
-                                        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-                                            <SortableContext items={visibleColumns.map(c => c.id)} strategy={verticalListSortingStrategy}>
-                                                {visibleColumns.map(col => {
-                                                    if(col.type === 'column') return <TableHead key={col.id} className="p-1 w-28"></TableHead>;
-                                                    return <SortableHeader key={col.id} column={col} colSpan={col.columns.length} />;
-                                                })}
-                                            </SortableContext>
-                                        </DndContext>
+                                        <SortableContext items={visibleColumns.map(c => c.id)} strategy={verticalListSortingStrategy}>
+                                            {visibleColumns.map(col => {
+                                                if(col.type === 'column') return <TableHead key={col.id} className="p-1 w-28"></TableHead>;
+                                                return <SortableHeader key={col.id} column={col} colSpan={col.columns.length} />;
+                                            })}
+                                        </SortableContext>
                                     </TableRow>
                                     <TableRow>
-                                        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-                                            <SortableContext items={flatVisibleColumns.map(c => c.id)} strategy={verticalListSortingStrategy}>
-                                                {flatVisibleColumns.map(col => <SortableSubHeader key={col.id} column={col} />)}
-                                            </SortableContext>
-                                        </DndContext>
+                                        <SortableContext items={flatVisibleColumns.map(c => c.id)} strategy={verticalListSortingStrategy}>
+                                            {flatVisibleColumns.map(col => <SortableSubHeader key={col.id} column={col} />)}
+                                        </SortableContext>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
@@ -877,5 +872,3 @@ export default function KapsulRaporu3Page() {
         </div>
     );
 }
-
-    
