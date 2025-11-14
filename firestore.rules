@@ -15,9 +15,8 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow read: if true; // Allow reading user profiles for loginId lookup
+      allow read, list: if true; // Allow reading user profiles for loginId lookup
       allow write: if request.auth.uid == userId || isAdminOrManager();
-      allow list: if request.auth != null;
     }
     
     // Roles can be read by any authenticated user, but only managed by Admins
