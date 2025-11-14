@@ -578,74 +578,72 @@ export default function KapsulRaporu3Page() {
                         <CardDescription>Oluşturulan dinamik rapor. Sütunları yönetmek için "Sütunları Yönet" butonunu kullanın.</CardDescription>
                     </CardHeader>
                     <CardContent className="overflow-auto">
-                        <Table style={{ minWidth: '100%' }}>
-                            <TableHeader>
-                                <TableRow>
-                                    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+                        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+                            <Table style={{ minWidth: '100%' }}>
+                                <TableHeader>
+                                    <TableRow>
                                         <SortableContext items={visibleColumns.map(c => c.id)} strategy={verticalListSortingStrategy}>
                                             {visibleColumns.map(col => {
                                                 if(col.type === 'column') return <TableHead key={col.id} className="p-1 w-28"></TableHead>;
                                                 return <SortableHeader key={col.id} column={col} colSpan={col.columns.length} />;
                                             })}
                                         </SortableContext>
-                                    </DndContext>
-                                </TableRow>
-                                <TableRow>
-                                    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+                                    </TableRow>
+                                    <TableRow>
                                         <SortableContext items={flatVisibleColumns.map(c => c.id)} strategy={verticalListSortingStrategy}>
                                             {flatVisibleColumns.map(col => <SortableSubHeader key={col.id} column={col} />)}
                                         </SortableContext>
-                                    </DndContext>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {isLoading ? (<TableRow><TableCell colSpan={flatVisibleColumns.length} className="h-24 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></TableCell></TableRow>)
-                                : reportData.length > 0 ? (
-                                    reportData.map((row, index) => {
-                                        const hasNumericData = flatVisibleColumns.some(col => {
-                                            if (['tarih', 'vardiya', 'kalibre'].includes(col.id)) return false;
-                                            const cellValue = row[col.id];
-                                            return typeof cellValue === 'number' && cellValue !== 0;
-                                        });
-                                        if (!hasNumericData) return null;
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {isLoading ? (<TableRow><TableCell colSpan={flatVisibleColumns.length} className="h-24 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></TableCell></TableRow>)
+                                    : reportData.length > 0 ? (
+                                        reportData.map((row, index) => {
+                                            const hasNumericData = flatVisibleColumns.some(col => {
+                                                if (['tarih', 'vardiya', 'kalibre'].includes(col.id)) return false;
+                                                const cellValue = row[col.id];
+                                                return typeof cellValue === 'number' && cellValue !== 0;
+                                            });
+                                            if (!hasNumericData) return null;
 
-                                        return (
-                                            <TableRow key={index} className={cn({"bg-green-200/70 dark:bg-green-900/40": row.kalibre === "SP", "bg-red-200/70 dark:bg-red-900/40": row.kalibre === "SR", "bg-blue-200/70 dark:bg-blue-900/40": row.kalibre === "LR"})}>
-                                                {flatVisibleColumns.map(col => {
-                                                    const cellValue = row[col.id];
-                                                    let displayValue = cellValue;
-                                                    if (typeof cellValue === 'number') {
-                                                        if (col.id.includes('HataOrani')) {
-                                                            displayValue = `%${cellValue.toFixed(2).replace('.', ',')}`;
-                                                        } else {
-                                                            displayValue = cellValue.toLocaleString('tr-TR');
+                                            return (
+                                                <TableRow key={index} className={cn({"bg-green-200/70 dark:bg-green-900/40": row.kalibre === "SP", "bg-red-200/70 dark:bg-red-900/40": row.kalibre === "SR", "bg-blue-200/70 dark:bg-blue-900/40": row.kalibre === "LR"})}>
+                                                    {flatVisibleColumns.map(col => {
+                                                        const cellValue = row[col.id];
+                                                        let displayValue = cellValue;
+                                                        if (typeof cellValue === 'number') {
+                                                            if (col.id.includes('HataOrani')) {
+                                                                displayValue = `%${cellValue.toFixed(2).replace('.', ',')}`;
+                                                            } else {
+                                                                displayValue = cellValue.toLocaleString('tr-TR');
+                                                            }
                                                         }
-                                                    }
-                                                    return <TableCell key={col.id} className="p-1 text-xs text-center">{displayValue || '-'}</TableCell>
-                                                })}
-                                            </TableRow>
-                                        )
-                                    })
-                                ) : (<TableRow><TableCell colSpan={flatVisibleColumns.length} className="h-24 text-center">Filtrelere uygun veri bulunamadı.</TableCell></TableRow>)}
-                            </TableBody>
-                             {reportTotals && (
-                                <TableFooter><TableRow className="bg-muted/80 font-bold">
-                                    {flatVisibleColumns.map(col => {
-                                        if (['tarih', 'vardiya', 'kalibre'].includes(col.id)) {
-                                            return <TableCell key={`total-${col.id}`} className="p-1 text-xs">{col.id === 'tarih' ? 'Genel Toplam' : ''}</TableCell>;
-                                        }
-                                        if (col.id.startsWith('separator-')) {
-                                            return <TableCell key={col.id} className="p-0 w-4 bg-muted/20" />;
-                                        }
-                                        if (col.id.includes('HataOrani')) { // Do not sum percentages
-                                            return <TableCell key={`total-${col.id}`} className="p-1 text-xs text-center">-</TableCell>;
-                                        }
-                                        const totalValue = reportTotals[col.id] || 0;
-                                        return <TableCell key={`total-${col.id}`} className="p-1 text-xs text-center">{totalValue > 0 ? totalValue.toLocaleString('tr-TR') : '-'}</TableCell>
-                                    })}
-                                </TableRow></TableFooter>
-                            )}
-                        </Table>
+                                                        return <TableCell key={col.id} className="p-1 text-xs text-center">{displayValue || '-'}</TableCell>
+                                                    })}
+                                                </TableRow>
+                                            )
+                                        })
+                                    ) : (<TableRow><TableCell colSpan={flatVisibleColumns.length} className="h-24 text-center">Filtrelere uygun veri bulunamadı.</TableCell></TableRow>)}
+                                </TableBody>
+                                {reportTotals && (
+                                    <TableFooter><TableRow className="bg-muted/80 font-bold">
+                                        {flatVisibleColumns.map(col => {
+                                            if (['tarih', 'vardiya', 'kalibre'].includes(col.id)) {
+                                                return <TableCell key={`total-${col.id}`} className="p-1 text-xs">{col.id === 'tarih' ? 'Genel Toplam' : ''}</TableCell>;
+                                            }
+                                            if (col.id.startsWith('separator-')) {
+                                                return <TableCell key={col.id} className="p-0 w-4 bg-muted/20" />;
+                                            }
+                                            if (col.id.includes('HataOrani')) { // Do not sum percentages
+                                                return <TableCell key={`total-${col.id}`} className="p-1 text-xs text-center">-</TableCell>;
+                                            }
+                                            const totalValue = reportTotals[col.id] || 0;
+                                            return <TableCell key={`total-${col.id}`} className="p-1 text-xs text-center">{totalValue > 0 ? totalValue.toLocaleString('tr-TR') : '-'}</TableCell>
+                                        })}
+                                    </TableRow></TableFooter>
+                                )}
+                            </Table>
+                        </DndContext>
                     </CardContent>
                 </Card>
             )}
