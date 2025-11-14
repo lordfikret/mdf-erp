@@ -456,15 +456,15 @@ export default function KapsulRaporu3Page() {
                         type: vc.type,
                         columns: vc.type === 'group'
                             ? vc.columns.map(c => ({ id: c.id, label: c.label, type: c.type }))
-                            : undefined // Important: set to undefined for non-group
+                            : undefined
                     }))
                 }
             };
+            const cleanConfig = {
+                kapsulRaporu3: removeUndefinedFields(configToSave.kapsulRaporu3)
+            };
     
-            // Use a utility to strip out undefined values before saving
-            const cleanConfig = removeUndefinedFields(configToSave.kapsulRaporu3);
-    
-            await updateUserReportConfig({ kapsulRaporu3: cleanConfig as any });
+            await updateUserReportConfig(cleanConfig as any);
     
             setInitialVisibleColumns(JSON.parse(JSON.stringify(visibleColumns)));
             toast({ title: "Başarılı", description: "Rapor yapılandırması kaydedildi." });
@@ -477,9 +477,150 @@ export default function KapsulRaporu3Page() {
         }
     };
 
-    // Other handlers like excel, pdf, mail...
-    const handleExportExcel = () => {};
-    const handleDownloadPdf = () => {};
+    const handleExportExcel = () => {
+        if (reportData.length === 0) {
+            toast({ title: "Veri Yok", description: "Dışa aktarılacak veri bulunamadı." });
+            return;
+        }
+
+        const headers: any[] = [];
+        const subHeaders: any[] = [];
+        const subSubHeaders: any[] = [];
+
+        visibleColumns.forEach(col => {
+            if (col.type === 'column') {
+                if (col.id.startsWith('separator-')) {
+                    headers.push('');
+                    subHeaders.push('');
+                    subSubHeaders.push('');
+                } else {
+                    headers.push(col.label);
+                    subHeaders.push('');
+                    subSubHeaders.push('');
+                }
+            } else { // group
+                headers.push(col.label);
+                for (let i = 1; i < col.columns.length; i++) headers.push('');
+                col.columns.forEach(subCol => {
+                    subHeaders.push(subCol.label);
+                    subSubHeaders.push(''); // placeholder
+                });
+            }
+        });
+
+        // The third row of headers should be the labels of individual columns inside and outside groups.
+        const finalHeaders: string[] = [];
+        visibleColumns.forEach(col => {
+            if (col.type === 'group') {
+                col.columns.forEach(subCol => finalHeaders.push(subCol.label));
+            } else {
+                 finalHeaders.push(col.label);
+            }
+        });
+        
+        const dataToExport = reportData.map(row => {
+            const rowData: (string | number)[] = [];
+            visibleColumns.forEach(col => {
+                const columnsToProcess = col.type === 'group' ? col.columns : [col];
+                columnsToProcess.forEach(c => {
+                    if (c.id.startsWith('separator-')) {
+                        rowData.push('');
+                        return;
+                    }
+                    const cellValue = row[c.id];
+                    if (c.id.includes('HataOrani') && typeof cellValue === 'number') {
+                        rowData.push(`${cellValue.toFixed(2).replace('.', ',')}%`);
+                    } else {
+                        rowData.push(cellValue ?? '');
+                    }
+                });
+            });
+            return rowData;
+        });
+
+        // Add totals row
+        const totalsRow: (string | number)[] = [];
+        visibleColumns.forEach((col, index) => {
+             const columnsToProcess = col.type === 'group' ? col.columns : [col];
+             if(index === 0) totalsRow.push('Genel Toplam');
+             else if (index < 3) totalsRow.push(''); // For vardiya, kalibre
+
+             columnsToProcess.forEach(c => {
+                 if (c.id.startsWith('separator-') || ['tarih','vardiya','kalibre'].includes(c.id)) {
+                    // Do nothing, already handled
+                 } else if (c.id.includes('HataOrani')) {
+                    totalsRow.push('');
+                 } else {
+                     totalsRow.push(reportTotals?.[c.id] || '');
+                 }
+             })
+        });
+
+        // Create worksheet
+        const worksheet = XLSX.utils.aoa_to_sheet([headers, subHeaders, ...dataToExport, totalsRow]);
+
+        // Handle merges
+        const merges = [];
+        let colIndex = 0;
+        visibleColumns.forEach(col => {
+            if (col.type === 'group' && col.columns.length > 1) {
+                merges.push({ s: { r: 0, c: colIndex }, e: { r: 0, c: colIndex + col.columns.length - 1 } });
+            }
+            const colSpan = col.type === 'group' ? col.columns.length : 1;
+            colIndex += colSpan;
+        });
+        worksheet['!merges'] = merges;
+        
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, "Dinamik Kapsül Raporu");
+        XLSX.writeFile(workbook, `KapsulRaporuDinamik_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
+    };
+
+    const handleDownloadPdf = async () => {
+        if (reportData.length === 0) {
+            toast({ title: "Veri Yok", description: "PDF oluşturmak için veri bulunamadı." });
+            return;
+        }
+        setIsDownloadingPdf(true);
+        const reportElement = document.getElementById('report-table-area-3');
+        if (reportElement) {
+            try {
+                const canvas = await html2canvas(reportElement, { scale: 2 });
+                const imgData = canvas.toDataURL('image/png');
+                
+                const pdf = new jsPDF({
+                    orientation: 'landscape',
+                    unit: 'pt',
+                    format: 'a4',
+                });
+    
+                const pdfWidth = pdf.internal.pageSize.getWidth();
+                const pdfHeight = pdf.internal.pageSize.getHeight();
+                const canvasWidth = canvas.width;
+                const canvasHeight = canvas.height;
+                const ratio = canvasWidth / canvasHeight;
+                
+                let finalWidth = pdfWidth;
+                let finalHeight = pdfWidth / ratio;
+    
+                if (finalHeight > pdfHeight) {
+                    finalHeight = pdfHeight;
+                    finalWidth = pdfHeight * ratio;
+                }
+    
+                const x = (pdfWidth - finalWidth) / 2;
+                const y = (pdfHeight - finalHeight) / 2;
+                
+                pdf.addImage(imgData, 'PNG', x, y, finalWidth, finalHeight);
+                pdf.save(`KapsulRaporuDinamik_${format(new Date(), 'yyyy-MM-dd')}.pdf`);
+
+            } catch (error) {
+                console.error("PDF generation error:", error);
+                toast({ title: "Hata", description: "PDF oluşturulurken bir sorun oluştu.", variant: "destructive"});
+            }
+        }
+        setIsDownloadingPdf(false);
+    };
     
     const handlePreviewMail = async () => {
       if (reportData.length === 0) {
