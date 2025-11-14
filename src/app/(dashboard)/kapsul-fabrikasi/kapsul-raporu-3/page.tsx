@@ -783,34 +783,26 @@ export default function KapsulRaporu3Page() {
                     </CardContent>
                 </Card>
             )}
-
-            <div id="report-table-area-3">
-            {wasReportGenerated && (
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Rapor Sonuçları</CardTitle>
-                        <CardDescription>Oluşturulan dinamik rapor. Sütunları yönetmek için "Sütunları Yönet" butonunu kullanın.</CardDescription>
-                    </CardHeader>
-                    <CardContent className="overflow-auto">
+            
+              <div id="report-table-area-3">
+              {wasReportGenerated && (
+                  <Card>
+                      <CardHeader>
+                          <CardTitle>Rapor Sonuçları</CardTitle>
+                          <CardDescription>Oluşturulan dinamik rapor. Sütunları yönetmek için "Sütunları Yönet" butonunu kullanın.</CardDescription>
+                      </CardHeader>
+                      <CardContent className="overflow-auto">
                         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
                             <Table style={{ minWidth: '100%' }}>
                                 <TableHeader>
                                     <TableRow>
-                                        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-                                            <SortableContext items={visibleColumns.map(c => c.id)} strategy={verticalListSortingStrategy}>
-                                                {visibleColumns.map(col => {
-                                                    if(col.type === 'column') return <TableHead key={col.id} className="p-1 w-28"></TableHead>;
-                                                    return <SortableHeader key={col.id} column={col} colSpan={col.columns.length} />;
-                                                })}
-                                            </SortableContext>
-                                        </DndContext>
+                                        {visibleColumns.map(col => {
+                                            if(col.type === 'column') return <TableHead key={col.id} className="p-1 w-28"></TableHead>;
+                                            return <SortableHeader key={col.id} column={col} colSpan={col.columns.length} />;
+                                        })}
                                     </TableRow>
                                     <TableRow>
-                                        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-                                            <SortableContext items={flatVisibleColumns.map(c => c.id)} strategy={verticalListSortingStrategy}>
-                                                {flatVisibleColumns.map(col => <SortableSubHeader key={col.id} column={col} />)}
-                                            </SortableContext>
-                                        </DndContext>
+                                        {flatVisibleColumns.map(col => <SortableSubHeader key={col.id} column={col} />)}
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
@@ -861,10 +853,10 @@ export default function KapsulRaporu3Page() {
                                     </TableRow></TableFooter>
                                 )}
                             </Table>
-                        </DndContext>
-                    </CardContent>
-                </Card>
-            )}
+                          </DndContext>
+                      </CardContent>
+                  </Card>
+              )}
             </div>
 
             <Dialog open={isConfigOpen} onOpenChange={setConfigOpen}>
@@ -1026,3 +1018,5 @@ export default function KapsulRaporu3Page() {
         </div>
     );
 }
+
+    
