@@ -27,16 +27,12 @@ const GetUserOutputSchema = z.object({
     loginId: z.string().optional(),
 }).nullable();
 
-let adminApp: App;
-if (!getApps().length) {
-  // no-op
-} else {
-  adminApp = getApps()[0];
+
+if (getApps().length === 0) {
+  initializeApp();
 }
 
-async function getDb() {
-  return getFirestore(adminApp);
-}
+const db = getFirestore();
 
 // Export the main function that will be called from the client
 export async function getUserByLoginId(loginId: string): Promise<z.infer<typeof GetUserOutputSchema>> {
@@ -51,7 +47,6 @@ const getUserByLoginIdFlow = ai.defineFlow(
     outputSchema: GetUserOutputSchema,
   },
   async (input) => {
-    const db = await getDb();
     const usersRef = db.collection('users');
     const snapshot = await usersRef.where('loginId', '==', input.loginId).limit(1).get();
 
