@@ -28,6 +28,7 @@ const GetUserOutputSchema = z.object({
 }).nullable();
 
 
+// Ensure Firebase Admin is initialized only once.
 if (getApps().length === 0) {
   initializeApp();
 }
