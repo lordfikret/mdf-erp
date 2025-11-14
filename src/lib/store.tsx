@@ -64,6 +64,7 @@ import { tr } from 'date-fns/locale';
 import _ from 'lodash';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
+import { getUserByLoginId } from '@/ai/flows/get-user-by-login-id-flow';
 
 
 // Re-export types for use in components
@@ -679,34 +680,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
   
   const loginWithId = React.useCallback(async (loginId: string) => {
-    try {
-        const usersRef = collection(db, 'users');
-        const q = query(usersRef, where('loginId', '==', loginId.trim()), limit(1));
-        const querySnapshot = await getDocs(q);
+      try {
+        // Call the server-side function to get the user's email
+        const userEmail = await getUserByLoginId(loginId.trim());
 
-        if (querySnapshot.empty) {
+        if (!userEmail) {
             return { success: false, error: "Bu ID'ye sahip kullanıcı bulunamadı." };
         }
-
-        const userDoc = querySnapshot.docs[0];
-        const userData = userDoc.data();
-
-        // This is a simplified login for demonstration. 
-        // In a real app, you would not log in a user just by their ID.
-        // This simulates a successful auth check and proceeds.
-        // It relies on onAuthStateChanged to pick up the "logged in" user,
-        // but since we're not actually authenticating, we'll manually set state.
-
-        const userProfile = { id: userDoc.id, ...userData } as User;
         
+        // Manually find the user from the state and set the session
+        const userProfile = state.users.find(u => u.email === userEmail);
+
+        if (!userProfile) {
+            return { success: false, error: "Kullanıcı profili bulunamadı." };
+        }
+
         const newLoginTime = new Date().toLocaleString('tr-TR');
         userProfile.lastLogin = newLoginTime;
-        await updateDoc(doc(db, "users", userDoc.id), { lastLogin: newLoginTime }).catch(() => {});
+        await updateDoc(doc(db, "users", userProfile.id), { lastLogin: newLoginTime }).catch(() => {});
 
         setState(prev => ({
             ...prev,
             currentUser: userProfile,
-            loggedInUserEmail: userProfile.email, // Use email as the identifier
+            loggedInUserEmail: userProfile.email,
             isLoading: false
         }));
 
@@ -715,10 +711,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         console.error("ID login error:", error);
         return { success: false, error: "ID ile giriş sırasında bir hata oluştu." };
     }
-  }, []);
+  }, [state.users]);
 
   const logout = React.useCallback(async () => {
-    await signOut(auth);
+    // This handles both Firebase Auth and manual (ID) logins
+    if (auth.currentUser) {
+        await signOut(auth);
+    } else {
+         // For manual login, just reset the state
+        setState(prev => ({
+            ...prev,
+            currentUser: null,
+            loggedInUserEmail: null,
+        }));
+    }
   }, []);
 
   const hasPermission = React.useCallback((permission: Permission) => {
@@ -3348,4 +3354,5 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
 
