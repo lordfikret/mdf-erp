@@ -64,6 +64,7 @@ import { tr } from 'date-fns/locale';
 import _ from 'lodash';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
+import { getUserByLoginId } from '@/ai/flows/get-user-by-login-id-flow';
 
 
 // Re-export types for use in components
@@ -680,51 +681,46 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const loginWithId = React.useCallback(async (loginId: string) => {
     try {
-      const usersRef = collection(db, 'users');
-      const q = query(usersRef, where('loginId', '==', loginId.trim()), limit(1));
-      const querySnapshot = await getDocs(q);
+        const userProfile = await getUserByLoginId({ loginId: loginId.trim() });
 
-      if (querySnapshot.empty) {
-        return { success: false, error: "Bu ID'ye sahip kullanıcı bulunamadı." };
-      }
+        if (!userProfile) {
+            return { success: false, error: "Bu ID'ye sahip kullanıcı bulunamadı." };
+        }
+        
+        // Manually set the user as logged in
+        setState(prev => ({
+            ...prev,
+            currentUser: userProfile,
+            loggedInUserEmail: userProfile.email,
+            isLoading: false
+        }));
 
-      const userDoc = querySnapshot.docs[0];
-      const userProfile = { id: userDoc.id, ...userDoc.data() } as User;
+        // Update last login time asynchronously
+        const newLoginTime = new Date().toLocaleString('tr-TR');
+        await updateDoc(doc(db, "users", userProfile.id), { lastLogin: newLoginTime });
 
-      // Manually set the user as logged in
-      setState(prev => ({
-        ...prev,
-        currentUser: userProfile,
-        loggedInUserEmail: userProfile.email, // Use email as the identifier for being logged in
-        isLoading: false
-      }));
-
-      // Update last login time asynchronously
-      const newLoginTime = new Date().toLocaleString('tr-TR');
-      await updateDoc(doc(db, "users", userProfile.id), { lastLogin: newLoginTime });
-
-      return { success: true };
+        return { success: true };
 
     } catch (error: any) {
-      console.error("ID login error:", error);
-      // Check if it's a permission error
-      if (error.code === 'permission-denied') {
-        return { success: false, error: "Veritabanı erişim yetkiniz bulunmuyor. Lütfen yöneticinize başvurun." };
-      }
-      return { success: false, error: "ID ile giriş sırasında bir hata oluştu." };
+        console.error("ID login error:", error);
+        if (error.message?.includes('permission-denied')) {
+          return { success: false, error: "Veritabanı erişim yetkiniz bulunmuyor. Lütfen yöneticinize başvurun." };
+        }
+        return { success: false, error: "ID ile giriş sırasında bir hata oluştu." };
     }
   }, []);
 
   const logout = React.useCallback(async () => {
+    // This handles both Firebase Auth and manual (ID) login sessions
     if (auth.currentUser) {
         await signOut(auth);
+    } else {
+        setState(prev => ({
+            ...prev,
+            currentUser: null,
+            loggedInUserEmail: null,
+        }));
     }
-    // Also reset state for manual logins
-    setState(prev => ({
-        ...prev,
-        currentUser: null,
-        loggedInUserEmail: null,
-    }));
   }, []);
 
   const hasPermission = React.useCallback((permission: Permission) => {
@@ -3353,6 +3349,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
 
 
 
