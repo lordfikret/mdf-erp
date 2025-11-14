@@ -450,21 +450,24 @@ export default function KapsulRaporu3Page() {
         try {
             const configToSave = {
                 kapsulRaporu3: {
-                    visibleColumns: visibleColumns.map(vc => ({
-                        id: vc.id,
-                        label: vc.label,
-                        type: vc.type,
-                        columns: vc.type === 'group'
-                            ? vc.columns.map(c => ({ id: c.id, label: c.label, type: c.type }))
-                            : undefined
-                    }))
+                    visibleColumns: visibleColumns.map(vc => {
+                        const base = {
+                            id: vc.id,
+                            label: vc.label,
+                            type: vc.type,
+                        };
+                        if (vc.type === 'group') {
+                            return {
+                                ...base,
+                                columns: vc.columns.map(c => ({ id: c.id, label: c.label, type: c.type }))
+                            };
+                        }
+                        return base;
+                    })
                 }
             };
-            const cleanConfig = {
-                kapsulRaporu3: removeUndefinedFields(configToSave.kapsulRaporu3)
-            };
     
-            await updateUserReportConfig(cleanConfig as any);
+            await updateUserReportConfig(removeUndefinedFields(configToSave) as any);
     
             setInitialVisibleColumns(JSON.parse(JSON.stringify(visibleColumns)));
             toast({ title: "Başarılı", description: "Rapor yapılandırması kaydedildi." });
@@ -1018,5 +1021,3 @@ export default function KapsulRaporu3Page() {
         </div>
     );
 }
-
-    
