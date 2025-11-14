@@ -64,7 +64,6 @@ import { tr } from 'date-fns/locale';
 import _ from 'lodash';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
-import { getUserByLoginId } from '@/ai/flows/get-user-by-login-id-flow';
 
 
 // Re-export types for use in components
@@ -680,51 +679,45 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
   
   const loginWithId = React.useCallback(async (loginId: string) => {
-      try {
-        // Call the server-side function to get the user's email
-        const userEmail = await getUserByLoginId(loginId.trim());
+    try {
+      const q = query(collection(db, "users"), where("loginId", "==", loginId.trim()), limit(1));
+      const querySnapshot = await getDocs(q);
 
-        if (!userEmail) {
-            return { success: false, error: "Bu ID'ye sahip kullanıcı bulunamadı." };
-        }
-        
-        // Manually find the user from the state and set the session
-        const userProfile = state.users.find(u => u.email === userEmail);
+      if (querySnapshot.empty) {
+        return { success: false, error: "Bu ID'ye sahip kullanıcı bulunamadı." };
+      }
+      
+      const userDoc = querySnapshot.docs[0];
+      const userProfile = { id: userDoc.id, ...userDoc.data() } as User;
 
-        if (!userProfile) {
-            return { success: false, error: "Kullanıcı profili bulunamadı." };
-        }
+      const newLoginTime = new Date().toLocaleString('tr-TR');
+      userProfile.lastLogin = newLoginTime;
+      await updateDoc(doc(db, "users", userProfile.id), { lastLogin: newLoginTime }).catch(() => {});
 
-        const newLoginTime = new Date().toLocaleString('tr-TR');
-        userProfile.lastLogin = newLoginTime;
-        await updateDoc(doc(db, "users", userProfile.id), { lastLogin: newLoginTime }).catch(() => {});
+      setState(prev => ({
+          ...prev,
+          currentUser: userProfile,
+          loggedInUserEmail: userProfile.email,
+          isLoading: false
+      }));
 
-        setState(prev => ({
-            ...prev,
-            currentUser: userProfile,
-            loggedInUserEmail: userProfile.email,
-            isLoading: false
-        }));
-
-        return { success: true };
+      return { success: true };
     } catch (error: any) {
         console.error("ID login error:", error);
         return { success: false, error: "ID ile giriş sırasında bir hata oluştu." };
     }
-  }, [state.users]);
+  }, []);
 
   const logout = React.useCallback(async () => {
-    // This handles both Firebase Auth and manual (ID) logins
     if (auth.currentUser) {
         await signOut(auth);
-    } else {
-         // For manual login, just reset the state
-        setState(prev => ({
-            ...prev,
-            currentUser: null,
-            loggedInUserEmail: null,
-        }));
     }
+    // Also reset state for manual logins
+    setState(prev => ({
+        ...prev,
+        currentUser: null,
+        loggedInUserEmail: null,
+    }));
   }, []);
 
   const hasPermission = React.useCallback((permission: Permission) => {
@@ -3354,5 +3347,4 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
-
 

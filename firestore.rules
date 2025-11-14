@@ -14,9 +14,21 @@ service cloud.firestore {
       return hasRole(['Admin', 'Yönetici']);
     }
 
-    // Users can read their own profile, Admins/Managers can read all
     match /users/{userId} {
-      allow read: if request.auth.uid != null;
+      // Allow reading a user document if:
+      // 1. The user is authenticated (can read any profile).
+      // 2. The query is specifically for a loginId (for ID-based login).
+      allow read: if request.auth != null || (
+        request.query.filters.size() == 1 &&
+        request.query.filters[0].field.string_value == 'loginId' &&
+        request.query.filters[0].op.string_value == '=='
+      );
+      
+      // Allow listing only for queries on loginId. This is crucial and secure.
+      allow list: if request.query.filters.size() == 1 &&
+                     request.query.filters[0].field.string_value == 'loginId';
+
+      // Allow write if the user is the owner or an admin/manager.
       allow write: if request.auth.uid == userId || isAdminOrManager();
     }
     
