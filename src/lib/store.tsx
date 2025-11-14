@@ -64,7 +64,6 @@ import { tr } from 'date-fns/locale';
 import _ from 'lodash';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
-import { getUserByLoginId } from '@/ai/flows/get-user-by-login-id-flow';
 
 
 // Re-export types for use in components
@@ -681,34 +680,40 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const loginWithId = React.useCallback(async (loginId: string) => {
     try {
-        const user = await getUserByLoginId(loginId.trim());
+      const usersRef = collection(db, 'users');
+      const q = query(usersRef, where('loginId', '==', loginId.trim()), limit(1));
+      const querySnapshot = await getDocs(q);
 
-        if (user) {
-            const userProfile = state.users.find(u => u.email === user.email);
-            if (userProfile) {
-                const newLoginTime = new Date().toLocaleString('tr-TR');
-                userProfile.lastLogin = newLoginTime;
-                // This Firestore update is now for logging purposes and not critical for login logic
-                await updateDoc(doc(db, "users", userProfile.id), { lastLogin: newLoginTime }).catch(err => console.error("Failed to update last login time:", err));
+      if (querySnapshot.empty) {
+        return { success: false, error: "Bu ID'ye sahip kullanıcı bulunamadı." };
+      }
 
-                setState(prev => ({
-                    ...prev,
-                    currentUser: userProfile,
-                    loggedInUserEmail: userProfile.email,
-                    isLoading: false
-                }));
-                return { success: true };
-            } else {
-                 return { success: false, error: "Kullanıcı profili uygulama içinde bulunamadı." };
-            }
-        } else {
-            return { success: false, error: "Bu ID'ye sahip kullanıcı bulunamadı." };
-        }
+      const userDoc = querySnapshot.docs[0];
+      const userProfile = { id: userDoc.id, ...userDoc.data() } as User;
+
+      // Manually set the user as logged in
+      setState(prev => ({
+        ...prev,
+        currentUser: userProfile,
+        loggedInUserEmail: userProfile.email, // Use email as the identifier for being logged in
+        isLoading: false
+      }));
+
+      // Update last login time asynchronously
+      const newLoginTime = new Date().toLocaleString('tr-TR');
+      await updateDoc(doc(db, "users", userProfile.id), { lastLogin: newLoginTime });
+
+      return { success: true };
+
     } catch (error: any) {
-        console.error("ID login error:", error);
-        return { success: false, error: "ID ile giriş sırasında bir sunucu hatası oluştu." };
+      console.error("ID login error:", error);
+      // Check if it's a permission error
+      if (error.code === 'permission-denied') {
+        return { success: false, error: "Veritabanı erişim yetkiniz bulunmuyor. Lütfen yöneticinize başvurun." };
+      }
+      return { success: false, error: "ID ile giriş sırasında bir hata oluştu." };
     }
-  }, [state.users]);
+  }, []);
 
   const logout = React.useCallback(async () => {
     if (auth.currentUser) {
@@ -3348,5 +3353,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
 
 
