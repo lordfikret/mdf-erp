@@ -1996,9 +1996,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return;
     }
 
-    const updates: Partial<User> = {
-      ...updatedData,
-    };
+    const updates: Partial<User> = { ...updatedData };
     if (updatedData.name) {
        updates.fallback = updatedData.name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2);
     }
@@ -2006,7 +2004,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         updates.assignedMachines = [];
     }
     
-    await updateItem('users', uid, updates);
+    await updateItem('users', uid, removeUndefinedFields(updates));
     if(state.currentUser?.id === uid) {
       setState(prev => ({ ...prev, currentUser: { ...prev.currentUser!, ...updates } as User }));
     }
@@ -3345,6 +3343,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
 
 
 

@@ -285,7 +285,7 @@ export default function PermissionsPage() {
       name: editedName,
       role: editedRole,
       avatar: editedAvatar,
-      loginId: editedLoginId || undefined,
+      loginId: editedLoginId,
     });
     setEditDialogOpen(false);
     setEditingUser(null);
