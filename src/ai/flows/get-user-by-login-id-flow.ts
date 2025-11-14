@@ -7,7 +7,7 @@
 import 'server-only';
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
-import { getApps, initializeApp, type App } from 'firebase-admin/app';
+import { getApps, initializeApp, getApp, type App } from 'firebase-admin/app';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { type User } from '@/lib/data';
 
