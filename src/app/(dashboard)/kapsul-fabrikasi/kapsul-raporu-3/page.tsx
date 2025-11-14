@@ -1,7 +1,9 @@
 
+
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { useStore, type ProductionEntry, type Machine, type User } from "@/lib/store"
 import { Button } from "@/components/ui/button"
 import {
@@ -40,7 +42,7 @@ import { useToast } from "@/hooks/use-toast"
 import { format, startOfWeek, startOfMonth, endOfMonth, endOfDay, startOfDay, subDays } from "date-fns"
 import { tr } from "date-fns/locale"
 import { type DateRange } from "react-day-picker"
-import { cn, parseTurkishDate } from "@/lib/utils"
+import { cn, parseTurkishDate, removeUndefinedFields } from "@/lib/utils"
 import _ from "lodash"
 import { DndContext, closestCenter, useSensor, useSensors, PointerSensor, DragEndEvent, KeyboardSensor, sortableKeyboardCoordinates } from '@dnd-kit/core';
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
@@ -452,17 +454,24 @@ export default function KapsulRaporu3Page() {
                         id: vc.id,
                         label: vc.label,
                         type: vc.type,
-                        columns: vc.type === 'group' ? vc.columns.map(c => ({ id: c.id, label: c.label, type: c.type })) : undefined
+                        columns: vc.type === 'group'
+                            ? vc.columns.map(c => ({ id: c.id, label: c.label, type: c.type }))
+                            : undefined // Important: set to undefined for non-group
                     }))
                 }
             };
-
-            await updateUserReportConfig(configToSave);
+    
+            // Use a utility to strip out undefined values before saving
+            const cleanConfig = removeUndefinedFields(configToSave.kapsulRaporu3);
+    
+            await updateUserReportConfig({ kapsulRaporu3: cleanConfig as any });
+    
             setInitialVisibleColumns(JSON.parse(JSON.stringify(visibleColumns)));
-            toast({ title: "Başarılı", description: "Rapor yapılandırması kaydedildi."});
+            toast({ title: "Başarılı", description: "Rapor yapılandırması kaydedildi." });
             setConfigOpen(false);
         } catch (error) {
-            toast({ title: "Hata", description: "Yapılandırma kaydedilemedi.", variant: "destructive"});
+            console.error("Save config error", error);
+            toast({ title: "Hata", description: "Yapılandırma kaydedilemedi.", variant: "destructive" });
         } finally {
             setIsSavingConfig(false);
         }
@@ -646,17 +655,21 @@ export default function KapsulRaporu3Page() {
                             <Table style={{ minWidth: '100%' }}>
                                 <TableHeader>
                                     <TableRow>
-                                        <SortableContext items={visibleColumns.map(c => c.id)} strategy={verticalListSortingStrategy}>
-                                            {visibleColumns.map(col => {
-                                                if(col.type === 'column') return <TableHead key={col.id} className="p-1 w-28"></TableHead>;
-                                                return <SortableHeader key={col.id} column={col} colSpan={col.columns.length} />;
-                                            })}
-                                        </SortableContext>
+                                        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+                                            <SortableContext items={visibleColumns.map(c => c.id)} strategy={verticalListSortingStrategy}>
+                                                {visibleColumns.map(col => {
+                                                    if(col.type === 'column') return <TableHead key={col.id} className="p-1 w-28"></TableHead>;
+                                                    return <SortableHeader key={col.id} column={col} colSpan={col.columns.length} />;
+                                                })}
+                                            </SortableContext>
+                                        </DndContext>
                                     </TableRow>
                                     <TableRow>
-                                        <SortableContext items={flatVisibleColumns.map(c => c.id)} strategy={verticalListSortingStrategy}>
-                                            {flatVisibleColumns.map(col => <SortableSubHeader key={col.id} column={col} />)}
-                                        </SortableContext>
+                                        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+                                            <SortableContext items={flatVisibleColumns.map(c => c.id)} strategy={verticalListSortingStrategy}>
+                                                {flatVisibleColumns.map(col => <SortableSubHeader key={col.id} column={col} />)}
+                                            </SortableContext>
+                                        </DndContext>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
