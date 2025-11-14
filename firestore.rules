@@ -15,7 +15,8 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow read, list: if true; // Allow reading user profiles for loginId lookup
+      allow list: if true; // Allow querying users collection by anyone for loginId lookup
+      allow read: if true; // Allow reading user profiles for loginId lookup
       allow write: if request.auth.uid == userId || isAdminOrManager();
     }
     

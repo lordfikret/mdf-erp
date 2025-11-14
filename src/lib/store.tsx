@@ -64,7 +64,6 @@ import { tr } from 'date-fns/locale';
 import _ from 'lodash';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
-import { getUserByLoginId } from '@/ai/flows/get-user-by-login-id-flow';
 
 
 // Re-export types for use in components
@@ -681,18 +680,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const loginWithId = React.useCallback(async (loginId: string) => {
     try {
-      const userProfile = await getUserByLoginId({ loginId: loginId.trim() });
-      
-      if (!userProfile) {
+      const q = query(collection(db, "users"), where("loginId", "==", loginId.trim()), limit(1));
+      const querySnapshot = await getDocs(q);
+
+      if (querySnapshot.empty) {
         return { success: false, error: "Bu ID'ye sahip kullanıcı bulunamadı." };
       }
 
+      const userDoc = querySnapshot.docs[0];
+      const userProfile = { id: userDoc.id, ...userDoc.data() } as User;
+
       // Manually set the user as logged in
       setState(prev => ({
-          ...prev,
-          currentUser: userProfile,
-          loggedInUserEmail: userProfile.email,
-          isLoading: false
+        ...prev,
+        currentUser: userProfile,
+        loggedInUserEmail: userProfile.email,
+        isLoading: false,
       }));
 
       // Update last login time asynchronously
@@ -703,7 +706,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     } catch (error: any) {
         console.error("ID login error:", error);
-        return { success: false, error: "ID ile giriş sırasında bir sunucu hatası oluştu." };
+        if (error.code === 'permission-denied') {
+             return { success: false, error: "Veritabanı erişim yetkiniz bulunmuyor. Lütfen yöneticinize başvurun." };
+        }
+        return { success: false, error: "ID ile giriş sırasında bir hata oluştu." };
     }
   }, []);
 
@@ -3343,10 +3349,3 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
-
-
-
-
-
-
-

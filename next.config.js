@@ -80,15 +80,13 @@ const nextConfig = {
       '@genkit-ai/googleai',
       '@genkit-ai/firebase',
       '@genkit-ai/next',
-      '@google-cloud/vertexai',
-      'firebase-admin'
+      '@google-cloud/vertexai'
     );
 
     if (!isServer) {
       // These modules are server-side only and should not be included in the client-side bundle.
       config.resolve.fallback = {
         ...config.resolve.fallback,
-        "firebase-admin": false,
         "child_process": false,
         "fs": false,
         "net": false,
