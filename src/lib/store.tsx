@@ -176,6 +176,7 @@ type StoreState = {
 
 type StoreActions = {
   login: (email: string, password_DO_NOT_USE_IN_REAL_APP: string) => Promise<{ success: boolean; error?: string }>;
+  loginWithId: (loginId: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
   hasPermission: (permission: Permission) => boolean;
   // On-demand fetch actions
@@ -240,7 +241,7 @@ type StoreActions = {
   deleteMachine: (machineId: string) => Promise<{ success: boolean; error?: string }>;
   copyMachine: (originalMachineId: string, newMachineName: string) => Promise<{ success: boolean; error?: string }>;
   addUser: (newUserData: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines' | 'reportConfigs'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => Promise<{ success: boolean; error?: string }>;
-  updateUser: (uid: string, updatedData: Partial<Pick<User, 'name' | 'role' | 'avatar'>>) => Promise<void>;
+  updateUser: (uid: string, updatedData: Partial<Pick<User, 'name' | 'role' | 'avatar' | 'loginId'>>) => Promise<void>;
   updateUserReportConfig: (config: User['reportConfigs']) => Promise<void>;
   deleteUser: (uid: string) => Promise<{ success: boolean; error?: string }>;
   updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string }>;
@@ -674,6 +675,45 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             message = "Geçersiz e-posta veya şifre.";
         }
         return { success: false, error: message };
+    }
+  }, []);
+  
+  const loginWithId = React.useCallback(async (loginId: string) => {
+    try {
+        const usersRef = collection(db, 'users');
+        const q = query(usersRef, where('loginId', '==', loginId.trim()), limit(1));
+        const querySnapshot = await getDocs(q);
+
+        if (querySnapshot.empty) {
+            return { success: false, error: "Bu ID'ye sahip kullanıcı bulunamadı." };
+        }
+
+        const userDoc = querySnapshot.docs[0];
+        const userData = userDoc.data();
+
+        // This is a simplified login for demonstration. 
+        // In a real app, you would not log in a user just by their ID.
+        // This simulates a successful auth check and proceeds.
+        // It relies on onAuthStateChanged to pick up the "logged in" user,
+        // but since we're not actually authenticating, we'll manually set state.
+
+        const userProfile = { id: userDoc.id, ...userData } as User;
+        
+        const newLoginTime = new Date().toLocaleString('tr-TR');
+        userProfile.lastLogin = newLoginTime;
+        await updateDoc(doc(db, "users", userDoc.id), { lastLogin: newLoginTime }).catch(() => {});
+
+        setState(prev => ({
+            ...prev,
+            currentUser: userProfile,
+            loggedInUserEmail: userProfile.email, // Use email as the identifier
+            isLoading: false
+        }));
+
+        return { success: true };
+    } catch (error: any) {
+        console.error("ID login error:", error);
+        return { success: false, error: "ID ile giriş sırasında bir hata oluştu." };
     }
   }, []);
 
@@ -1917,7 +1957,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const addUser = React.useCallback(async (data: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines' | 'reportConfigs'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => {
     if (!hasPermission('add_user')) return { success: false, error: "Yetkiniz yok." };
-    const { email, password_DO_NOT_USE_IN_REAL_APP, name, role } = data;
+    const { email, password_DO_NOT_USE_IN_REAL_APP, name, role, loginId } = data;
     try {
         const emailTrimmed = email.trim();
         const userCredential = await createUserWithEmailAndPassword(auth, emailTrimmed, password_DO_NOT_USE_IN_REAL_APP);
@@ -1930,6 +1970,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             lastLogin: new Date().toLocaleString('tr-TR'),
             assignedMachines: [],
             reportConfigs: {},
+            loginId: loginId || undefined,
         };
         await createUserProfile(userCredential.user.uid, newUserProfileData);
         return { success: true };
@@ -1947,7 +1988,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, [hasPermission]);
   
-  const updateUser = React.useCallback(async (uid: string, updatedData: Partial<Pick<User, 'name' | 'role' | 'avatar'>>) => {
+  const updateUser = React.useCallback(async (uid: string, updatedData: Partial<Pick<User, 'name' | 'role' | 'avatar' | 'loginId'>>) => {
     if (!hasPermission('edit_user')) return;
 
     const userToUpdate = state.users.find(u => u.id === uid);
@@ -1976,6 +2017,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const currentUser = state.currentUser;
     if (!currentUser) return;
     const currentConfigs = currentUser.reportConfigs || {};
+    // This correctly merges the new config under its own key (e.g., 'kapsulRaporu3')
     const newConfigs = { ...currentConfigs, ...config };
     await updateItem('users', currentUser.id, { reportConfigs: newConfigs });
     setState(prev => ({...prev, currentUser: {...prev.currentUser!, reportConfigs: newConfigs}}));
@@ -3153,6 +3195,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const contextValue = React.useMemo(() => ({
     ...state,
     login,
+    loginWithId,
     logout,
     hasPermission,
     fetchMachines,
@@ -3301,7 +3344,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateGkkType,
     deleteGkkType,
     getNextGkkLotSequence,
-  }), [state, login, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, updateTirnakAcmaLogSignature, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, addGkkItem, updateGkkItem, deleteGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType, getNextGkkLotSequence]);
+  }), [state, login, loginWithId, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, updateTirnakAcmaLogSignature, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, addGkkItem, updateGkkItem, deleteGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType, getNextGkkLotSequence]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
