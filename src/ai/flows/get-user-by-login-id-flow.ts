@@ -1,7 +1,7 @@
 'use server';
 /**
  * @fileOverview A server-side flow to securely fetch a user by their loginId.
- * This flow uses firebase-admin to bypass security rules, which is necessary
+ * This flow uses the Genkit Firebase plugin to bypass security rules, which is necessary
  * because we need to query the users collection before a user is authenticated.
  */
 import 'server-only';
@@ -16,7 +16,8 @@ const GetUserInputSchema = z.object({
 });
 export type GetUserInput = z.infer<typeof GetUserInputSchema>;
 
-// Get the Firestore instance using Genkit's integration
+// Get the Firestore instance using Genkit's server-side integration.
+// This ensures it uses admin credentials.
 const db = getFirestore();
 
 /**
@@ -32,7 +33,7 @@ export async function getUserByLoginId(input: GetUserInput): Promise<User | null
 
 /**
  * The main Genkit flow definition.
- * This function is executed on the server.
+ * This function is executed on the server with admin privileges.
  */
 const getUserByLoginIdFlow = ai.defineFlow(
   {
