@@ -64,7 +64,6 @@ import { tr } from 'date-fns/locale';
 import _ from 'lodash';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
-import { getUserByLoginId } from '@/ai/flows/get-user-by-login-id-flow';
 
 
 // Re-export types for use in components
@@ -435,7 +434,7 @@ const calculateEstimatedRemainingTime = (workOrder: WorkOrder, dailyWorkHours = 
 
     let result = '';
     if (totalDays > 0) {
-        result += `${totalDays} gün `;
+        result += `${days} gün `;
     }
     if (remainingHours > 0) {
         result += `${remainingHours} saat`;
@@ -681,12 +680,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const loginWithId = React.useCallback(async (loginId: string) => {
     try {
-        const userProfile = await getUserByLoginId({ loginId: loginId.trim() });
+        const q = query(collection(db, "users"), where("loginId", "==", loginId.trim()), limit(1));
+        const querySnapshot = await getDocs(q);
 
-        if (!userProfile) {
-            return { success: false, error: "Bu ID'ye sahip kullanıcı bulunamadı." };
+        if (querySnapshot.empty) {
+             return { success: false, error: "Bu ID'ye sahip kullanıcı bulunamadı." };
         }
-        
+
+        const userDoc = querySnapshot.docs[0];
+        const userProfile = { id: userDoc.id, ...userDoc.data() } as User;
+
         // Manually set the user as logged in
         setState(prev => ({
             ...prev,
@@ -703,7 +706,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     } catch (error: any) {
         console.error("ID login error:", error);
-        if (error.message?.includes('permission-denied')) {
+        if (error.code === 'permission-denied') {
           return { success: false, error: "Veritabanı erişim yetkiniz bulunmuyor. Lütfen yöneticinize başvurun." };
         }
         return { success: false, error: "ID ile giriş sırasında bir hata oluştu." };
@@ -1720,7 +1723,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         console.error("Transaction failed during add production entry: ", e);
         await fetchWorkOrders();
     }
-  }, [state, hasPermission, fetchWorkOrders, _recalculateAndSaveWorkOrder, fetchRecentProductionEntries]);
+  }, [state, hasPermission, fetchWorkOrders, fetchRecentProductionEntries, _recalculateAndSaveWorkOrder]);
 
   const updateProductionEntry = React.useCallback(async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {
     if (!hasPermission('manage_work_orders')) {
@@ -2018,7 +2021,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const updateUserReportConfig = React.useCallback(async (config: User['reportConfigs']) => {
     const currentUser = state.currentUser;
     if (!currentUser) return;
-    // Perform a deep merge to avoid overwriting other report configs
     const newConfigs = _.merge({}, currentUser.reportConfigs, config);
     await updateItem('users', currentUser.id, { reportConfigs: newConfigs });
     setState(prev => ({...prev, currentUser: {...prev.currentUser!, reportConfigs: newConfigs}}));
@@ -3349,6 +3351,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
 
 
 
