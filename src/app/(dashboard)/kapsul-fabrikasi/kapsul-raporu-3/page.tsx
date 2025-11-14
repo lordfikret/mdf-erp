@@ -1,5 +1,4 @@
 
-
 "use client"
 
 import * as React from "react"
@@ -802,14 +801,10 @@ export default function KapsulRaporu3Page() {
                               <Table style={{ minWidth: '100%' }}>
                                   <TableHeader>
                                     <TableRow>
-                                      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-                                        <SortableContext items={visibleColumns.map(c => c.id)} strategy={verticalListSortingStrategy}>
-                                          {visibleColumns.map(col => {
-                                              if(col.type === 'column') return <TableHead key={col.id} className="p-1 w-28"></TableHead>;
-                                              return <SortableHeader key={col.id} column={col} colSpan={col.columns.length} />;
-                                          })}
-                                        </SortableContext>
-                                      </DndContext>
+                                      {visibleColumns.map(col => {
+                                          if(col.type === 'column') return <TableHead key={col.id} className="p-1 w-28"></TableHead>;
+                                          return <SortableHeader key={col.id} column={col} colSpan={col.columns.length} />;
+                                      })}
                                     </TableRow>
                                       <TableRow>
                                           {flatVisibleColumns.map(col => <SortableSubHeader key={col.id} column={col} />)}
