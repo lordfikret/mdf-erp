@@ -64,6 +64,7 @@ import { tr } from 'date-fns/locale';
 import _ from 'lodash';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
+import { getUserByLoginId } from '@/ai/flows/get-user-by-login-id-flow';
 
 
 // Re-export types for use in components
@@ -680,33 +681,34 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const loginWithId = React.useCallback(async (loginId: string) => {
     try {
-      const q = query(collection(db, "users"), where("loginId", "==", loginId.trim()), limit(1));
-      const querySnapshot = await getDocs(q);
+        const user = await getUserByLoginId(loginId.trim());
 
-      if (querySnapshot.empty) {
-        return { success: false, error: "Bu ID'ye sahip kullanıcı bulunamadı." };
-      }
-      
-      const userDoc = querySnapshot.docs[0];
-      const userProfile = { id: userDoc.id, ...userDoc.data() } as User;
+        if (user) {
+            const userProfile = state.users.find(u => u.email === user.email);
+            if (userProfile) {
+                const newLoginTime = new Date().toLocaleString('tr-TR');
+                userProfile.lastLogin = newLoginTime;
+                // This Firestore update is now for logging purposes and not critical for login logic
+                await updateDoc(doc(db, "users", userProfile.id), { lastLogin: newLoginTime }).catch(err => console.error("Failed to update last login time:", err));
 
-      const newLoginTime = new Date().toLocaleString('tr-TR');
-      userProfile.lastLogin = newLoginTime;
-      await updateDoc(doc(db, "users", userProfile.id), { lastLogin: newLoginTime }).catch(() => {});
-
-      setState(prev => ({
-          ...prev,
-          currentUser: userProfile,
-          loggedInUserEmail: userProfile.email,
-          isLoading: false
-      }));
-
-      return { success: true };
+                setState(prev => ({
+                    ...prev,
+                    currentUser: userProfile,
+                    loggedInUserEmail: userProfile.email,
+                    isLoading: false
+                }));
+                return { success: true };
+            } else {
+                 return { success: false, error: "Kullanıcı profili uygulama içinde bulunamadı." };
+            }
+        } else {
+            return { success: false, error: "Bu ID'ye sahip kullanıcı bulunamadı." };
+        }
     } catch (error: any) {
         console.error("ID login error:", error);
-        return { success: false, error: "ID ile giriş sırasında bir hata oluştu." };
+        return { success: false, error: "ID ile giriş sırasında bir sunucu hatası oluştu." };
     }
-  }, []);
+  }, [state.users]);
 
   const logout = React.useCallback(async () => {
     if (auth.currentUser) {
@@ -2015,9 +2017,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const updateUserReportConfig = React.useCallback(async (config: User['reportConfigs']) => {
     const currentUser = state.currentUser;
     if (!currentUser) return;
-    const currentConfigs = currentUser.reportConfigs || {};
-    // This correctly merges the new config under its own key (e.g., 'kapsulRaporu3')
-    const newConfigs = { ...currentConfigs, ...config };
+    // Perform a deep merge to avoid overwriting other report configs
+    const newConfigs = _.merge({}, currentUser.reportConfigs, config);
     await updateItem('users', currentUser.id, { reportConfigs: newConfigs });
     setState(prev => ({...prev, currentUser: {...prev.currentUser!, reportConfigs: newConfigs}}));
   }, [state.currentUser]);
@@ -3347,4 +3348,5 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
 

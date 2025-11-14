@@ -15,21 +15,9 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      // Allow reading a user document if:
-      // 1. The user is authenticated (can read any profile).
-      // 2. The query is specifically for a loginId (for ID-based login).
-      allow read: if request.auth != null || (
-        request.query.filters.size() == 1 &&
-        request.query.filters[0].field.string_value == 'loginId' &&
-        request.query.filters[0].op.string_value == '=='
-      );
-      
-      // Allow listing only for queries on loginId. This is crucial and secure.
-      allow list: if request.query.filters.size() == 1 &&
-                     request.query.filters[0].field.string_value == 'loginId';
-
-      // Allow write if the user is the owner or an admin/manager.
+      allow read: if request.auth != null;
       allow write: if request.auth.uid == userId || isAdminOrManager();
+      allow list: if request.auth != null;
     }
     
     // Roles can be read by any authenticated user, but only managed by Admins
