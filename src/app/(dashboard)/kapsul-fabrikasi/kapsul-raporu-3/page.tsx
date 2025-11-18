@@ -811,26 +811,24 @@ export default function KapsulRaporu3Page() {
                                       </TableRow>
                                   </TableHeader>
                                   <TableBody>
+                                    <TableRow className="bg-muted/80 font-bold hover:bg-muted">
+                                        {flatVisibleColumns.map((col, index) => {
+                                            if (['tarih', 'vardiya', 'kalibre'].includes(col.id)) {
+                                                return <TableCell key={`total-${col.id}`} className="p-1 text-xs text-black">{index === 0 ? 'Genel Toplam' : ''}</TableCell>;
+                                            }
+                                            if (col.id.startsWith('separator-')) {
+                                                return <TableCell key={col.id} className="p-0 w-4 bg-muted/20" />;
+                                            }
+                                            if (col.id.includes('HataOrani')) {
+                                                return <TableCell key={`total-${col.id}`} className="p-1 text-xs text-center text-black">-</TableCell>;
+                                            }
+                                            const totalValue = reportTotals?.[col.id] || 0;
+                                            return <TableCell key={`total-${col.id}`} className="p-1 text-xs text-center text-black">{totalValue > 0 ? totalValue.toLocaleString('tr-TR') : '-'}</TableCell>
+                                        })}
+                                    </TableRow>
                                       {isLoading ? (<TableRow><TableCell colSpan={flatVisibleColumns.length} className="h-24 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></TableCell></TableRow>)
                                       : reportData.length > 0 ? (
                                         <>
-                                            {reportTotals && (
-                                                <TableRow className="bg-muted/80 font-bold hover:bg-muted">
-                                                    {flatVisibleColumns.map(col => {
-                                                        if (['tarih', 'vardiya', 'kalibre'].includes(col.id)) {
-                                                            return <TableCell key={`total-${col.id}`} className="p-1 text-xs text-black">{col.id === 'tarih' ? 'Genel Toplam' : ''}</TableCell>;
-                                                        }
-                                                        if (col.id.startsWith('separator-')) {
-                                                            return <TableCell key={col.id} className="p-0 w-4 bg-muted/20" />;
-                                                        }
-                                                        if (col.id.includes('HataOrani')) {
-                                                            return <TableCell key={`total-${col.id}`} className="p-1 text-xs text-center text-black">-</TableCell>;
-                                                        }
-                                                        const totalValue = reportTotals[col.id] || 0;
-                                                        return <TableCell key={`total-${col.id}`} className="p-1 text-xs text-center text-black">{totalValue > 0 ? totalValue.toLocaleString('tr-TR') : '-'}</TableCell>
-                                                    })}
-                                                </TableRow>
-                                            )}
                                             {reportData.map((row, index) => {
                                                 const hasNumericData = flatVisibleColumns.some(col => {
                                                     if (['tarih', 'vardiya', 'kalibre'].includes(col.id)) return false;
@@ -840,7 +838,14 @@ export default function KapsulRaporu3Page() {
                                                 if (!hasNumericData) return null;
 
                                                 return (
-                                                    <TableRow key={index} className={cn({"bg-green-200/70 dark:bg-green-900/40": row.kalibre === "SP", "bg-red-200/70 dark:bg-red-900/40": row.kalibre === "SR", "bg-blue-200/70 dark:bg-blue-900/40": row.kalibre === "LR"})}>
+                                                    <TableRow key={index} className={cn(
+                                                        { "bg-green-200/70 dark:bg-green-900/40": row.kalibre === "SP" && row.vardiya !== 'X' },
+                                                        { "bg-red-200/70 dark:bg-red-900/40": row.kalibre === "SR" && row.vardiya !== 'X' },
+                                                        { "bg-blue-200/70 dark:bg-blue-900/40": row.kalibre === "LR" && row.vardiya !== 'X' },
+                                                        { "bg-green-300 dark:bg-green-800/60": row.kalibre === "SP" && row.vardiya === 'X' },
+                                                        { "bg-red-300 dark:bg-red-800/60": row.kalibre === "SR" && row.vardiya === 'X' },
+                                                        { "bg-blue-300 dark:bg-blue-800/60": row.kalibre === "LR" && row.vardiya === 'X' }
+                                                    )}>
                                                         {flatVisibleColumns.map(col => {
                                                             const cellValue = row[col.id];
                                                             let displayValue = cellValue;
