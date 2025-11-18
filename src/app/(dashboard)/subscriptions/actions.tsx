@@ -19,9 +19,14 @@ type SendEmailPayload = {
 
 export async function sendTestEmail(payload: SendEmailPayload) {
   try {
+    // DEVELOPMENT-ONLY FIX: Resend sandbox only allows sending to the verified email.
+    // We will log the intended recipients and send to the fixed verified email.
+    console.log("Original 'to' recipients:", payload.to);
+    const sandboxRecipient = 'fikret.imurge@medefence.net';
+
     const { data, error } = await resend.emails.send({
       from: 'Medefence Rapor <rapor@resend.dev>', // This must be a verified domain in Resend
-      to: payload.to,
+      to: [sandboxRecipient], // Send only to the verified email in sandbox mode
       subject: payload.subject,
       html: payload.html,
       text: payload.text,
