@@ -1,4 +1,5 @@
 
+
 "use client"
 
 import * as React from "react"
@@ -94,7 +95,7 @@ const SortableHeader = ({ column, colSpan }: { column: ReportColumn, colSpan: nu
   }
 
   if (column.type === 'group') {
-     return <TableHead ref={setNodeRef} style={style} colSpan={colSpan} className="p-1 text-xs text-center relative group/header font-semibold border-b-2">
+     return <TableHead ref={setNodeRef} style={style} colSpan={colSpan} className="p-1 text-xs text-center relative group/header font-bold text-foreground border-b-2">
         <div className="flex items-center justify-center">
             {column.label}
              <Button variant="ghost" size="icon" className="h-6 w-6 opacity-50 cursor-grab" {...listeners} {...attributes}>
@@ -116,7 +117,7 @@ const SortableSubHeader = ({ column }: { column: Column }) => {
     };
 
     return (
-        <TableHead ref={setNodeRef} style={style} className="p-1 text-xs w-28 text-center relative group/header">
+        <TableHead ref={setNodeRef} style={style} className="p-1 text-xs w-28 text-center relative group/header font-bold text-foreground">
              <div className="flex items-center justify-center">
                 <Button variant="ghost" size="icon" className="h-6 w-6 opacity-50 cursor-grab" {...listeners} {...attributes}>
                     <GripVertical className="h-4 w-4" />
