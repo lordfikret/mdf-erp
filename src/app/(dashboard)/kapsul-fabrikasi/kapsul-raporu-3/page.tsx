@@ -1,5 +1,4 @@
 
-
 "use client"
 
 import * as React from "react"
@@ -95,7 +94,7 @@ const SortableHeader = ({ column, colSpan }: { column: ReportColumn, colSpan: nu
   }
 
   if (column.type === 'group') {
-     return <TableHead ref={setNodeRef} style={style} colSpan={colSpan} className="p-1 text-xs text-center relative group/header font-bold text-foreground border-b-2">
+     return <TableHead ref={setNodeRef} style={style} colSpan={colSpan} className="p-1 text-xs text-center relative group/header font-bold text-black border-b-2">
         <div className="flex items-center justify-center">
             {column.label}
              <Button variant="ghost" size="icon" className="h-6 w-6 opacity-50 cursor-grab" {...listeners} {...attributes}>
@@ -117,7 +116,7 @@ const SortableSubHeader = ({ column }: { column: Column }) => {
     };
 
     return (
-        <TableHead ref={setNodeRef} style={style} className="p-1 text-xs w-28 text-center relative group/header font-bold text-foreground">
+        <TableHead ref={setNodeRef} style={style} className="p-1 text-xs w-28 text-center relative group/header font-bold text-black">
              <div className="flex items-center justify-center">
                 <Button variant="ghost" size="icon" className="h-6 w-6 opacity-50 cursor-grab" {...listeners} {...attributes}>
                     <GripVertical className="h-4 w-4" />
@@ -814,50 +813,52 @@ export default function KapsulRaporu3Page() {
                                   <TableBody>
                                       {isLoading ? (<TableRow><TableCell colSpan={flatVisibleColumns.length} className="h-24 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></TableCell></TableRow>)
                                       : reportData.length > 0 ? (
-                                          reportData.map((row, index) => {
-                                              const hasNumericData = flatVisibleColumns.some(col => {
-                                                  if (['tarih', 'vardiya', 'kalibre'].includes(col.id)) return false;
-                                                  const cellValue = row[col.id];
-                                                  return typeof cellValue === 'number' && cellValue !== 0;
-                                              });
-                                              if (!hasNumericData) return null;
+                                        <>
+                                            {reportTotals && (
+                                                <TableRow className="bg-muted/80 font-bold hover:bg-muted">
+                                                    {flatVisibleColumns.map(col => {
+                                                        if (['tarih', 'vardiya', 'kalibre'].includes(col.id)) {
+                                                            return <TableCell key={`total-${col.id}`} className="p-1 text-xs text-black">{col.id === 'tarih' ? 'Genel Toplam' : ''}</TableCell>;
+                                                        }
+                                                        if (col.id.startsWith('separator-')) {
+                                                            return <TableCell key={col.id} className="p-0 w-4 bg-muted/20" />;
+                                                        }
+                                                        if (col.id.includes('HataOrani')) {
+                                                            return <TableCell key={`total-${col.id}`} className="p-1 text-xs text-center text-black">-</TableCell>;
+                                                        }
+                                                        const totalValue = reportTotals[col.id] || 0;
+                                                        return <TableCell key={`total-${col.id}`} className="p-1 text-xs text-center text-black">{totalValue > 0 ? totalValue.toLocaleString('tr-TR') : '-'}</TableCell>
+                                                    })}
+                                                </TableRow>
+                                            )}
+                                            {reportData.map((row, index) => {
+                                                const hasNumericData = flatVisibleColumns.some(col => {
+                                                    if (['tarih', 'vardiya', 'kalibre'].includes(col.id)) return false;
+                                                    const cellValue = row[col.id];
+                                                    return typeof cellValue === 'number' && cellValue !== 0;
+                                                });
+                                                if (!hasNumericData) return null;
 
-                                              return (
-                                                  <TableRow key={index} className={cn({"bg-green-200/70 dark:bg-green-900/40": row.kalibre === "SP", "bg-red-200/70 dark:bg-red-900/40": row.kalibre === "SR", "bg-blue-200/70 dark:bg-blue-900/40": row.kalibre === "LR"})}>
-                                                      {flatVisibleColumns.map(col => {
-                                                          const cellValue = row[col.id];
-                                                          let displayValue = cellValue;
-                                                          if (typeof cellValue === 'number') {
-                                                              if (col.id.includes('HataOrani')) {
-                                                                  displayValue = `%${cellValue.toFixed(2).replace('.', ',')}`;
-                                                              } else {
-                                                                  displayValue = cellValue.toLocaleString('tr-TR');
-                                                              }
-                                                          }
-                                                          return <TableCell key={col.id} className="p-1 text-xs text-center">{displayValue || '-'}</TableCell>
-                                                      })}
-                                                  </TableRow>
-                                              )
-                                          })
+                                                return (
+                                                    <TableRow key={index} className={cn({"bg-green-200/70 dark:bg-green-900/40": row.kalibre === "SP", "bg-red-200/70 dark:bg-red-900/40": row.kalibre === "SR", "bg-blue-200/70 dark:bg-blue-900/40": row.kalibre === "LR"})}>
+                                                        {flatVisibleColumns.map(col => {
+                                                            const cellValue = row[col.id];
+                                                            let displayValue = cellValue;
+                                                            if (typeof cellValue === 'number') {
+                                                                if (col.id.includes('HataOrani')) {
+                                                                    displayValue = `%${cellValue.toFixed(2).replace('.', ',')}`;
+                                                                } else {
+                                                                    displayValue = cellValue.toLocaleString('tr-TR');
+                                                                }
+                                                            }
+                                                            return <TableCell key={col.id} className="p-1 text-xs text-center">{displayValue || '-'}</TableCell>
+                                                        })}
+                                                    </TableRow>
+                                                )
+                                            })}
+                                        </>
                                       ) : (<TableRow><TableCell colSpan={flatVisibleColumns.length} className="h-24 text-center">Filtrelere uygun veri bulunamadı.</TableCell></TableRow>)}
                                   </TableBody>
-                                  {reportTotals && (
-                                      <TableFooter><TableRow className="bg-muted/80 font-bold">
-                                          {flatVisibleColumns.map(col => {
-                                              if (['tarih', 'vardiya', 'kalibre'].includes(col.id)) {
-                                                  return <TableCell key={`total-${col.id}`} className="p-1 text-xs">{col.id === 'tarih' ? 'Genel Toplam' : ''}</TableCell>;
-                                              }
-                                              if (col.id.startsWith('separator-')) {
-                                                  return <TableCell key={col.id} className="p-0 w-4 bg-muted/20" />;
-                                              }
-                                              if (col.id.includes('HataOrani')) { // Do not sum percentages
-                                                  return <TableCell key={`total-${col.id}`} className="p-1 text-xs text-center">-</TableCell>;
-                                              }
-                                              const totalValue = reportTotals[col.id] || 0;
-                                              return <TableCell key={`total-${col.id}`} className="p-1 text-xs text-center">{totalValue > 0 ? totalValue.toLocaleString('tr-TR') : '-'}</TableCell>
-                                          })}
-                                      </TableRow></TableFooter>
-                                  )}
                               </Table>
                             </DndContext>
                         </CardContent>
