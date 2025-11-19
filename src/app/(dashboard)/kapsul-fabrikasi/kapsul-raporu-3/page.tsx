@@ -205,7 +205,9 @@ const SortableColumnItem: React.FC<{ column: ReportColumn; onRemove: () => void;
              <GripVertical className="h-4 w-4" />
         </Button>
         <span className="flex-grow text-sm">{column.label}</span>
-        <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={onRemove}><X className="h-4 w-4" /></Button>
+        <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={onRemove}>
+            <X className="h-4 w-4" />
+        </Button>
     </div>
   );
 };
@@ -946,7 +948,7 @@ export default function KapsulRaporu3Page() {
                                                 <SortableColumnItem
                                                     key={`${col.id}-${index}`}
                                                     column={col}
-                                                    onRemove={() => setVisibleColumns(prev => prev.filter((c, i) => i !== index))}
+                                                    onRemove={() => setVisibleColumns(prev => prev.filter((_, i) => i !== index))}
                                                     onUpdateLabel={(newLabel) => setVisibleColumns(prev => prev.map(c => c.id === col.id ? {...c, label: newLabel} : c))}
                                                 />
                                             ))}
