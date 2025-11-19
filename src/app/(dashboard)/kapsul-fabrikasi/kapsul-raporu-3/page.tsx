@@ -1,5 +1,4 @@
 
-
 "use client"
 
 import * as React from "react"
@@ -91,11 +90,11 @@ const SortableHeader = ({ column, colSpan }: { column: ReportColumn, colSpan: nu
   };
 
   if (column.id.startsWith('separator-')) {
-    return <TableHead ref={setNodeRef} style={style} className="p-0 w-4 relative group/header bg-muted/20" />;
+    return <TableHead ref={setNodeRef} style={style} className="p-0 w-4 relative group/header bg-muted/20 border" />;
   }
 
   if (column.type === 'group') {
-     return <TableHead ref={setNodeRef} style={style} colSpan={colSpan} className="p-1 text-xs text-center relative group/header font-bold text-black border-b-2">
+     return <TableHead ref={setNodeRef} style={style} colSpan={colSpan} className="p-1 text-xs text-center relative group/header font-bold text-black border">
         <div className="flex items-center justify-center">
             {column.label}
              <Button variant="ghost" size="icon" className="h-6 w-6 opacity-50 cursor-grab" {...listeners} {...attributes}>
@@ -936,11 +935,11 @@ export default function KapsulRaporu3Page() {
                                 <ScrollArea className="h-96 border rounded-md p-2">
                                     <SortableContext items={visibleColumns.map(c => c.id)} strategy={verticalListSortingStrategy}>
                                         <div className="space-y-2">
-                                            {visibleColumns.map(col => (
+                                            {visibleColumns.map((col, index) => (
                                                 <SortableColumnItem
-                                                    key={col.id}
+                                                    key={`${col.id}-${index}`}
                                                     column={col}
-                                                    onRemove={() => setVisibleColumns(prev => prev.filter(c => c.id !== col.id))}
+                                                    onRemove={() => setVisibleColumns(prev => prev.filter((_, i) => i !== index))}
                                                     onUpdateLabel={(newLabel) => setVisibleColumns(prev => prev.map(c => c.id === col.id ? {...c, label: newLabel} : c))}
                                                 />
                                             ))}
