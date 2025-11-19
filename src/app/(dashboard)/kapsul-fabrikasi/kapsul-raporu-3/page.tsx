@@ -280,24 +280,21 @@ export default function KapsulRaporu3Page() {
             if (savedConfig) {
                 const restoredColumns: ReportColumn[] = [];
                 savedConfig.forEach((item: any) => {
-                    if (typeof item === 'string') { // Old format
-                         const col = allCols.find(c => c.id === item);
-                         if (col) restoredColumns.push(col);
-                    } else if (item.type === 'group') {
+                    if (item.type === 'group') {
                         restoredColumns.push({
                             ...item,
                             columns: item.columns.map((c: any) => allCols.find(ac => ac.id === c.id)).filter(Boolean) as Column[]
                         });
-                    } else { // Column object
-                        const col = allCols.find(c => c.id === item.id);
+                    } else { // Column object (or old string format)
+                        const col = allCols.find(c => c.id === item.id || c.id === item);
                         if (col) restoredColumns.push(col);
                     }
                 });
                 setVisibleColumns(restoredColumns);
-                setInitialVisibleColumns(restoredColumns);
+                setInitialVisibleColumns(_.cloneDeep(restoredColumns));
             } else {
                 setVisibleColumns(baseCols);
-                setInitialVisibleColumns(baseCols);
+                setInitialVisibleColumns(_.cloneDeep(baseCols));
             }
         }
     }, [kapsulMachines, currentUser]);
@@ -316,7 +313,6 @@ export default function KapsulRaporu3Page() {
             const [tarih, vardiya, kalibre] = key.split('#');
             const row: any = { tarih, vardiya, kalibre };
             
-            // Calculate all metrics for all machines for this group of entries
             const machineMetricsCache: Record<string, any> = {};
             kapsulMachines.forEach(m => {
                 const machineEntries = entries.filter(e => e.machine === m.name);
@@ -331,21 +327,24 @@ export default function KapsulRaporu3Page() {
                 machineMetricsCache[`${m.name}__OK`] = uretim - hurda;
                 machineMetricsCache[`${m.name}__HataOrani`] = uretim > 0 ? (hurda / uretim) * 100 : 0;
                 
+                // Only calculate metrics that are actually visible
                 allMetricColumns.forEach(col => {
-                    if (col.id.startsWith(`${m.name}__`) && !col.id.includes('OK') && !col.id.includes('HataOrani')) {
+                    if (col.id.startsWith(`${m.name}__`) && !machineMetricsCache.hasOwnProperty(col.id)) {
                         const [, metricName] = col.id.split('__');
-                        const total = _.sumBy(machineEntries, entry => Number(entry.metrics[metricName]) || 0);
-                        machineMetricsCache[col.id] = total;
+                         if(metricName !== 'OK' && metricName !== 'HataOrani') {
+                            const total = _.sumBy(machineEntries, entry => Number(entry.metrics[metricName]) || 0);
+                            machineMetricsCache[col.id] = total;
+                        }
                     }
                 });
             });
 
-            // Assign calculated metrics to the row
-            for(const col of allMetricColumns) {
+            // Assign calculated metrics to the row based on visible columns
+            allMetricColumns.forEach(col => {
                 if (machineMetricsCache[col.id] !== undefined) {
                     row[col.id] = machineMetricsCache[col.id];
                 }
-            }
+            });
 
             return row;
         });
@@ -357,9 +356,9 @@ export default function KapsulRaporu3Page() {
     const reportTotals = React.useMemo(() => {
         if (!reportData || reportData.length === 0) return null;
         const totals: Record<string, number> = {};
-        visibleColumns.flatMap(c => c.type === 'group' ? c.columns : c).forEach(col => {
-            if (col.id.startsWith('separator-')) return;
-            totals[col.id] = _.sumBy(reportData, col.id);
+        visibleColumns.flatMap(c => c.type === 'group' ? c.columns : [c]).forEach(col => {
+            if (col.id.startsWith('separator-') || ['tarih','vardiya','kalibre'].includes(col.id) || col.id.includes('HataOrani')) return;
+            totals[col.id] = _.sumBy(reportData, col.id) || 0;
         });
         return totals;
     }, [reportData, visibleColumns]);
@@ -368,7 +367,7 @@ export default function KapsulRaporu3Page() {
         const totals = { SP: 0, SR: 0, LR: 0 };
         if (!reportData || reportData.length === 0) return totals;
 
-        const allCols = visibleColumns.flatMap(c => c.type === 'group' ? c.columns : c);
+        const allCols = visibleColumns.flatMap(c => c.type === 'group' ? c.columns : [c]);
         const paketleme1Metric = allCols.find(c => c.id.includes('Paketleme (1.Hat)') && c.label.includes('Paketlenen Adet'))?.id;
         const paketleme2Metric = allCols.find(c => c.id.includes('Paketleme (2.Hat)') && c.label.includes('Paketlenen Adet'))?.id;
 
@@ -399,7 +398,6 @@ export default function KapsulRaporu3Page() {
             selectedMachine: 'all',
             selectedWorkOrder: 'all'
         });
-        // isLoading will be set to false in the useEffect of the ReportPanel
     };
     
     // This effect ensures loading is turned off once data is received and processed
@@ -459,7 +457,7 @@ export default function KapsulRaporu3Page() {
         setVisibleColumns(prev => {
             const newVisibleColumns = _.cloneDeep(prev);
             
-            // First, remove the column from wherever it might be.
+            // First, remove the column from wherever it might be (top-level or in a group).
             const cleanedColumns = newVisibleColumns.map(p => {
                 if (p.type === 'group') {
                     return { ...p, columns: p.columns.filter(subC => subC.id !== col.id) };
@@ -467,7 +465,7 @@ export default function KapsulRaporu3Page() {
                 return p;
             }).filter(p => p.id !== col.id);
 
-            // If checked, add it back to the end.
+            // If checked, add it back to the end of the top-level list.
             if (checked) {
                 return [...cleanedColumns, col];
             }
@@ -477,19 +475,13 @@ export default function KapsulRaporu3Page() {
     };
 
     const handleRemoveSortableItem = (columnToRemove: ReportColumn) => {
-        const idsToRemove = new Set<string>();
-        if (columnToRemove.type === 'group') {
-            columnToRemove.columns.forEach(c => idsToRemove.add(c.id));
-        }
-        idsToRemove.add(columnToRemove.id);
-
-        setVisibleColumns(prev => 
+       setVisibleColumns(prev => 
             prev.map(p => {
                 if (p.type === 'group') {
-                    return { ...p, columns: p.columns.filter(c => !idsToRemove.has(c.id)) };
+                    return { ...p, columns: p.columns.filter(c => c.id !== columnToRemove.id) };
                 }
                 return p;
-            }).filter(p => !idsToRemove.has(p.id) && (p.type === 'column' || p.columns.length > 0))
+            }).filter(p => p.id !== columnToRemove.id)
         );
     };
     
@@ -511,10 +503,6 @@ export default function KapsulRaporu3Page() {
                                 columns: vc.columns.map(c => ({ id: c.id, label: c.label, type: c.type }))
                             };
                         }
-                        // For columns, ensure they also have these base properties for consistency
-                        if (vc.id.startsWith('separator-')) {
-                           return { ...base, label: "Ayırıcı" }; // Save separators with a label
-                        }
                         return base;
                     })
                 }
@@ -522,7 +510,7 @@ export default function KapsulRaporu3Page() {
     
             await updateUserReportConfig(removeUndefinedFields(configToSave) as any);
     
-            setInitialVisibleColumns(JSON.parse(JSON.stringify(visibleColumns)));
+            setInitialVisibleColumns(_.cloneDeep(visibleColumns));
             toast({ title: "Başarılı", description: "Rapor yapılandırması kaydedildi." });
             setConfigOpen(false);
         } catch (error) {
@@ -596,14 +584,23 @@ export default function KapsulRaporu3Page() {
         
         // Add totals row
         const totalsRow: (string | number)[] = [];
-        visibleColumns.forEach((col, index) => {
+        let firstCol = true;
+        visibleColumns.forEach((col) => {
              const columnsToProcess = col.type === 'group' ? col.columns : [col];
-             if(index === 0) totalsRow.push('Genel Toplam');
-             else if (index < 3) totalsRow.push(''); // For vardiya, kalibre
+             if(firstCol) {
+                totalsRow.push('Genel Toplam');
+                firstCol = false;
+                // Add empty cells for base columns except the first one
+                for(let i=1; i<baseColumns.length; i++) {
+                    if(columnsToProcess.find(c => c.id === baseColumns[i].id)) totalsRow.push('');
+                }
+             }
 
              columnsToProcess.forEach(c => {
-                 if (c.id.startsWith('separator-') || ['tarih','vardiya','kalibre'].includes(c.id)) {
-                    // Do nothing, already handled
+                 if (['tarih','vardiya','kalibre'].includes(c.id)) {
+                    // Already handled
+                 } else if (c.id.startsWith('separator-')) {
+                    totalsRow.push('');
                  } else if (c.id.includes('HataOrani')) {
                     totalsRow.push('');
                  } else {
@@ -756,7 +753,8 @@ export default function KapsulRaporu3Page() {
     const allDataLoaded = dataLoaded.machines;
     if (!allDataLoaded) return <div className="flex h-full w-full items-center justify-center"><Loader2 className="h-8 w-8 animate-spin" /></div>;
     
-    const flatVisibleColumns = visibleColumns.flatMap(c => c.type === 'group' ? c.columns : c);
+    const flatVisibleColumns = visibleColumns.flatMap(c => c.type === 'group' ? c.columns : [c]);
+    const baseColumns = allPossibleColumns.filter(c => ['tarih', 'vardiya', 'kalibre'].includes(c.id));
 
     return (
         <div className="flex flex-col gap-8">
@@ -902,8 +900,10 @@ export default function KapsulRaporu3Page() {
                                                             if (typeof cellValue === 'number') {
                                                                 if (col.id.includes('HataOrani')) {
                                                                     displayValue = `%${cellValue.toFixed(2).replace('.', ',')}`;
-                                                                } else {
+                                                                } else if (cellValue !== 0) {
                                                                     displayValue = cellValue.toLocaleString('tr-TR');
+                                                                } else {
+                                                                    displayValue = '-';
                                                                 }
                                                             }
                                                             return <TableCell key={`${col.id}-${colIndex}`} className="p-1 text-xs text-center border">{displayValue || '-'}</TableCell>
