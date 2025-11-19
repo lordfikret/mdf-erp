@@ -802,7 +802,7 @@ export default function KapsulRaporu3Page() {
                                   <TableHeader>
                                     <TableRow>
                                       {visibleColumns.map(col => {
-                                          if(col.type === 'column') return <TableHead key={col.id} className="p-1 w-28"></TableHead>;
+                                          if(col.type === 'column') return <TableHead key={col.id} className="p-1 w-28 border"></TableHead>;
                                           return <SortableHeader key={col.id} column={col} colSpan={col.columns.length} />;
                                       })}
                                     </TableRow>
@@ -814,16 +814,16 @@ export default function KapsulRaporu3Page() {
                                     <TableRow className="bg-muted/80 font-bold hover:bg-muted">
                                         {flatVisibleColumns.map((col, index) => {
                                             if (['tarih', 'vardiya', 'kalibre'].includes(col.id)) {
-                                                return <TableCell key={`total-${col.id}`} className="p-1 text-xs text-black">{index === 0 ? 'Genel Toplam' : ''}</TableCell>;
+                                                return <TableCell key={`total-${col.id}`} className="p-1 text-xs text-black border">{index === 0 ? 'Genel Toplam' : ''}</TableCell>;
                                             }
                                             if (col.id.startsWith('separator-')) {
-                                                return <TableCell key={col.id} className="p-0 w-4 bg-muted/20" />;
+                                                return <TableCell key={col.id} className="p-0 w-4 bg-muted/20 border" />;
                                             }
                                             if (col.id.includes('HataOrani')) {
-                                                return <TableCell key={`total-${col.id}`} className="p-1 text-xs text-center text-black">-</TableCell>;
+                                                return <TableCell key={`total-${col.id}`} className="p-1 text-xs text-center text-black border">-</TableCell>;
                                             }
                                             const totalValue = reportTotals?.[col.id] || 0;
-                                            return <TableCell key={`total-${col.id}`} className="p-1 text-xs text-center text-black">{totalValue > 0 ? totalValue.toLocaleString('tr-TR') : '-'}</TableCell>
+                                            return <TableCell key={`total-${col.id}`} className="p-1 text-xs text-center text-black border">{totalValue > 0 ? totalValue.toLocaleString('tr-TR') : '-'}</TableCell>
                                         })}
                                     </TableRow>
                                       {isLoading ? (<TableRow><TableCell colSpan={flatVisibleColumns.length} className="h-24 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></TableCell></TableRow>)
@@ -856,7 +856,7 @@ export default function KapsulRaporu3Page() {
                                                                     displayValue = cellValue.toLocaleString('tr-TR');
                                                                 }
                                                             }
-                                                            return <TableCell key={col.id} className="p-1 text-xs text-center">{displayValue || '-'}</TableCell>
+                                                            return <TableCell key={col.id} className="p-1 text-xs text-center border">{displayValue || '-'}</TableCell>
                                                         })}
                                                     </TableRow>
                                                 )
