@@ -117,7 +117,7 @@ const SortableSubHeader = ({ column }: { column: Column }) => {
     };
 
     return (
-        <TableHead ref={setNodeRef} style={style} className="p-1 text-xs w-28 text-center relative group/header font-bold text-black">
+        <TableHead ref={setNodeRef} style={style} className="p-1 text-xs w-28 text-center relative group/header font-bold text-black border">
              <div className="flex items-center justify-center">
                 <Button variant="ghost" size="icon" className="h-6 w-6 opacity-50 cursor-grab" {...listeners} {...attributes}>
                     <GripVertical className="h-4 w-4" />
@@ -206,6 +206,7 @@ const SortableColumnItem: React.FC<{ column: ReportColumn; onRemove: () => void;
              <GripVertical className="h-4 w-4" />
         </Button>
         <span className="flex-grow text-sm">{column.label}</span>
+        <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={onRemove}><X className="h-4 w-4" /></Button>
     </div>
   );
 };
