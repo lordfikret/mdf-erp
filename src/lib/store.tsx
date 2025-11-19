@@ -2019,9 +2019,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const updateUserReportConfig = React.useCallback(async (config: User['reportConfigs']) => {
     const currentUser = state.currentUser;
     if (!currentUser) return;
-    const newConfigs = _.merge({}, currentUser.reportConfigs, config);
-    await updateItem('users', currentUser.id, { reportConfigs: newConfigs });
-    setState(prev => ({...prev, currentUser: {...prev.currentUser!, reportConfigs: newConfigs}}));
+    
+    await updateItem('users', currentUser.id, { reportConfigs: config });
+
+    setState(prev => ({
+        ...prev,
+        currentUser: {
+            ...prev.currentUser!,
+            reportConfigs: config,
+        }
+    }));
   }, [state.currentUser]);
 
   const deleteUser = React.useCallback(async (uid: string) => {
@@ -3349,3 +3356,4 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
