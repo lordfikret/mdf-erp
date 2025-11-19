@@ -942,11 +942,11 @@ export default function KapsulRaporu3Page() {
                                 <ScrollArea className="h-96 border rounded-md p-2">
                                     <SortableContext items={visibleColumns.map(c => c.id)} strategy={verticalListSortingStrategy}>
                                         <div className="space-y-2">
-                                            {visibleColumns.map(col => (
+                                            {visibleColumns.map((col, index) => (
                                                 <SortableColumnItem
-                                                    key={col.id}
+                                                    key={`${col.id}-${index}`}
                                                     column={col}
-                                                    onRemove={() => setVisibleColumns(prev => prev.filter((c) => c.id !== col.id))}
+                                                    onRemove={() => setVisibleColumns(prev => prev.filter((c, i) => i !== index))}
                                                     onUpdateLabel={(newLabel) => setVisibleColumns(prev => prev.map(c => c.id === col.id ? {...c, label: newLabel} : c))}
                                                 />
                                             ))}
