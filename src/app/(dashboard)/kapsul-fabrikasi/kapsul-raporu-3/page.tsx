@@ -1,4 +1,5 @@
 
+
 "use client"
 
 import * as React from "react"
@@ -650,7 +651,7 @@ export default function KapsulRaporu3Page() {
         setMailPreviewOpen(true);
       } catch (error) {
         console.error("Failed to generate mail preview:", error);
-        toast({ title: "Önizleme Hatası", description: "E-posta önizlemesi oluşturulamadı.", variant: "destructive" });
+        toast({ title: "Önizleme Hatası", description: "E-posta önizlemesi oluşturulurken bir hata oluştu.", variant: "destructive" });
       }
     };
 
@@ -801,29 +802,29 @@ export default function KapsulRaporu3Page() {
                               <Table style={{ minWidth: '100%' }}>
                                   <TableHeader>
                                     <TableRow>
-                                      {visibleColumns.map(col => {
-                                          if(col.type === 'column') return <TableHead key={col.id} className="p-1 w-28 border"></TableHead>;
-                                          return <SortableHeader key={col.id} column={col} colSpan={col.columns.length} />;
+                                      {visibleColumns.map((col, index) => {
+                                          if(col.type === 'column') return <TableHead key={`${col.id}-${index}`} className="p-1 w-28 border"></TableHead>;
+                                          return <SortableHeader key={`${col.id}-${index}`} column={col} colSpan={col.columns.length} />;
                                       })}
                                     </TableRow>
                                       <TableRow>
-                                          {flatVisibleColumns.map(col => <SortableSubHeader key={col.id} column={col} />)}
+                                          {flatVisibleColumns.map((col, index) => <SortableSubHeader key={`${col.id}-${index}`} column={col} />)}
                                       </TableRow>
                                   </TableHeader>
                                   <TableBody>
                                     <TableRow className="bg-muted/80 font-bold hover:bg-muted">
                                         {flatVisibleColumns.map((col, index) => {
                                             if (['tarih', 'vardiya', 'kalibre'].includes(col.id)) {
-                                                return <TableCell key={`total-${col.id}`} className="p-1 text-xs text-black border">{index === 0 ? 'Genel Toplam' : ''}</TableCell>;
+                                                return <TableCell key={`total-${col.id}-${index}`} className="p-1 text-xs text-black border">{index === 0 ? 'Genel Toplam' : ''}</TableCell>;
                                             }
                                             if (col.id.startsWith('separator-')) {
-                                                return <TableCell key={col.id} className="p-0 w-4 bg-muted/20 border" />;
+                                                return <TableCell key={`${col.id}-${index}`} className="p-0 w-4 bg-muted/20 border" />;
                                             }
                                             if (col.id.includes('HataOrani')) {
-                                                return <TableCell key={`total-${col.id}`} className="p-1 text-xs text-center text-black border">-</TableCell>;
+                                                return <TableCell key={`total-${col.id}-${index}`} className="p-1 text-xs text-center text-black border">-</TableCell>;
                                             }
                                             const totalValue = reportTotals?.[col.id] || 0;
-                                            return <TableCell key={`total-${col.id}`} className="p-1 text-xs text-center text-black border">{totalValue > 0 ? totalValue.toLocaleString('tr-TR') : '-'}</TableCell>
+                                            return <TableCell key={`total-${col.id}-${index}`} className="p-1 text-xs text-center text-black border">{totalValue > 0 ? totalValue.toLocaleString('tr-TR') : '-'}</TableCell>
                                         })}
                                     </TableRow>
                                       {isLoading ? (<TableRow><TableCell colSpan={flatVisibleColumns.length} className="h-24 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></TableCell></TableRow>)
@@ -846,7 +847,7 @@ export default function KapsulRaporu3Page() {
                                                         { "bg-red-300 dark:bg-red-800/60": row.kalibre === "SR" && row.vardiya === 'X' },
                                                         { "bg-blue-300 dark:bg-blue-800/60": row.kalibre === "LR" && row.vardiya === 'X' }
                                                     )}>
-                                                        {flatVisibleColumns.map(col => {
+                                                        {flatVisibleColumns.map((col, colIndex) => {
                                                             const cellValue = row[col.id];
                                                             let displayValue = cellValue;
                                                             if (typeof cellValue === 'number') {
@@ -856,7 +857,7 @@ export default function KapsulRaporu3Page() {
                                                                     displayValue = cellValue.toLocaleString('tr-TR');
                                                                 }
                                                             }
-                                                            return <TableCell key={col.id} className="p-1 text-xs text-center border">{displayValue || '-'}</TableCell>
+                                                            return <TableCell key={`${col.id}-${colIndex}`} className="p-1 text-xs text-center border">{displayValue || '-'}</TableCell>
                                                         })}
                                                     </TableRow>
                                                 )
