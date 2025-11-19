@@ -443,6 +443,29 @@ export default function KapsulRaporu3Page() {
         setVisibleColumns(prev => [...prev, newGroup]);
         setNewGroupName("");
     };
+
+    const handleColumnSelectionChange = (col: Column, checked: boolean) => {
+        setVisibleColumns(prev => {
+            const newVisibleColumns = _.cloneDeep(prev);
+            const flatColumnIds = newVisibleColumns.flatMap(c => c.type === 'group' ? c.columns.map(sc => sc.id) : c.id);
+
+            if (checked) {
+                // If column is not present anywhere, add it to the end.
+                if (!flatColumnIds.includes(col.id)) {
+                    return [...newVisibleColumns, col];
+                }
+            } else {
+                // If column is present, remove it from wherever it is.
+                return newVisibleColumns.map(p => {
+                    if (p.type === 'group') {
+                        return { ...p, columns: p.columns.filter(subC => subC.id !== col.id)};
+                    }
+                    return p;
+                }).filter(p => p.type === 'group' || p.id !== col.id);
+            }
+            return newVisibleColumns; // Return original if no change
+        });
+    };
     
     const handleSaveConfiguration = async () => {
         if (!currentUser) return;
@@ -721,7 +744,7 @@ export default function KapsulRaporu3Page() {
                         <CardTitle>Rapor Kontrol Paneli</CardTitle>
                          <div>
                             {hasConfigChanged && <Badge variant="destructive" className="mr-2">Kaydedilmemiş değişiklik var</Badge>}
-                            <Button variant="outline" onClick={() => setConfigOpen(true)}><Settings2 className="mr-2 h-4 w-4"/>Sütunları Yönet</Button>
+                            <Button variant="outline" onClick={()={() => setConfigOpen(true)}}><Settings2 className="mr-2 h-4 w-4"/>Sütunları Yönet</Button>
                          </div>
                     </div>
                 </CardHeader>
@@ -904,21 +927,7 @@ export default function KapsulRaporu3Page() {
                                                         <Checkbox
                                                             id={`check-${col.id}`}
                                                             checked={isSelected}
-                                                            onCheckedChange={(checked) => {
-                                                                if (checked) {
-                                                                    const columnToAdd = allPossibleColumns.find(c => c.id === col.id);
-                                                                    if (columnToAdd) setVisibleColumns(prev => [...prev, columnToAdd]);
-                                                                } else {
-                                                                    setVisibleColumns(prev => {
-                                                                        return prev.map(p => {
-                                                                            if (p.type === 'group') {
-                                                                                return { ...p, columns: p.columns.filter(subC => subC.id !== col.id)};
-                                                                            }
-                                                                            return p;
-                                                                        }).filter(p => p.type === 'group' || p.id !== col.id);
-                                                                    });
-                                                                }
-                                                            }}
+                                                            onCheckedChange={(checked) => handleColumnSelectionChange(col, !!checked)}
                                                         />
                                                         <label htmlFor={`check-${col.id}`} className="text-sm">{col.label.split(' - ')[1]}</label>
                                                     </div>
@@ -939,7 +948,7 @@ export default function KapsulRaporu3Page() {
                                                 <SortableColumnItem
                                                     key={`${col.id}-${index}`}
                                                     column={col}
-                                                    onRemove={() => setVisibleColumns(prev => prev.filter((_, i) => i !== index))}
+                                                    onRemove={() => setVisibleColumns(prev => prev.filter((c) => c.id !== col.id))}
                                                     onUpdateLabel={(newLabel) => setVisibleColumns(prev => prev.map(c => c.id === col.id ? {...c, label: newLabel} : c))}
                                                 />
                                             ))}
@@ -1031,3 +1040,5 @@ export default function KapsulRaporu3Page() {
         </div>
     );
 }
+
+    
