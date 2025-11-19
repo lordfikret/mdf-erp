@@ -127,7 +127,7 @@ const SortableSubHeader = ({ column }: { column: Column }) => {
     )
 }
 
-const SortableColumnItem: React.FC<{ column: ReportColumn; onRemove: () => void; onUpdateLabel: (newLabel: string) => void }> = ({ column, onRemove, onUpdateLabel }) => {
+const SortableColumnItem: React.FC<{ column: ReportColumn; onRemove: (column: ReportColumn) => void; onUpdateLabel: (newLabel: string) => void }> = ({ column, onRemove, onUpdateLabel }) => {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: column.id });
   const [isEditing, setIsEditing] = React.useState(false);
   const [tempLabel, setTempLabel] = React.useState(column.label);
@@ -169,7 +169,7 @@ const SortableColumnItem: React.FC<{ column: ReportColumn; onRemove: () => void;
                  ) : (
                     <span className="flex-grow text-sm font-semibold cursor-pointer" onDoubleClick={() => setIsEditing(true)}>{column.label}</span>
                  )}
-                <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={onRemove}><X className="h-4 w-4" /></Button>
+                <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => onRemove(column)}><X className="h-4 w-4" /></Button>
             </div>
             <SortableContext items={column.columns.map(c => c.id)} strategy={verticalListSortingStrategy}>
               <div className="space-y-2 pl-10">
@@ -194,7 +194,7 @@ const SortableColumnItem: React.FC<{ column: ReportColumn; onRemove: () => void;
              <GripVertical className="h-4 w-4" />
           </Button>
           <span className="flex-grow text-sm text-muted-foreground italic">-- Ayırıcı --</span>
-          <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={onRemove}><X className="h-4 w-4" /></Button>
+          <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => onRemove(column)}><X className="h-4 w-4" /></Button>
        </div>
     )
   }
@@ -205,7 +205,7 @@ const SortableColumnItem: React.FC<{ column: ReportColumn; onRemove: () => void;
              <GripVertical className="h-4 w-4" />
         </Button>
         <span className="flex-grow text-sm">{column.label}</span>
-        <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={onRemove}>
+        <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => onRemove(column)}>
             <X className="h-4 w-4" />
         </Button>
     </div>
@@ -464,6 +464,42 @@ export default function KapsulRaporu3Page() {
             }
             
             return cleanedColumns;
+        });
+    };
+
+    const handleRemoveSortableItem = (columnToRemove: ReportColumn) => {
+        setVisibleColumns(prev => {
+            // Create a deep copy to avoid direct state mutation
+            const newVisibleColumns = _.cloneDeep(prev);
+
+            // Get a list of all column IDs that need to be "deselected"
+            const idsToRemove = columnToRemove.type === 'group'
+                ? columnToRemove.columns.map(c => c.id)
+                : [columnToRemove.id];
+            
+            // This is a placeholder for the main removal logic
+            const finalColumns: ReportColumn[] = [];
+
+            newVisibleColumns.forEach(column => {
+                if (idsToRemove.includes(column.id)) {
+                    // Skip this column, don't add it to the final list
+                    return;
+                }
+                if (column.type === 'group') {
+                    // Filter out any sub-columns that are being removed
+                    const filteredSubColumns = column.columns.filter(subCol => !idsToRemove.includes(subCol.id));
+                    // If the group is not empty after filtering, add it
+                    if (filteredSubColumns.length > 0) {
+                        finalColumns.push({ ...column, columns: filteredSubColumns });
+                    }
+                    // If group becomes empty, it's implicitly removed.
+                } else {
+                    // This is not the column to be removed, so keep it.
+                    finalColumns.push(column);
+                }
+            });
+            // A more direct filter for the top-level item itself
+            return finalColumns.filter(c => c.id !== columnToRemove.id);
         });
     };
     
@@ -863,9 +899,9 @@ export default function KapsulRaporu3Page() {
 
                                                 return (
                                                     <TableRow key={index} className={cn(
-                                                        { "bg-green-200/70 dark:bg-green-900/40": row.kalibre === "SP" && row.vardiya !== 'X' },
-                                                        { "bg-red-200/70 dark:bg-red-900/40": row.kalibre === "SR" && row.vardiya !== 'X' },
-                                                        { "bg-blue-200/70 dark:bg-blue-900/40": row.kalibre === "LR" && row.vardiya !== 'X' },
+                                                        { "bg-green-100 dark:bg-green-900/40": row.kalibre === "SP" && row.vardiya !== 'X' },
+                                                        { "bg-red-100 dark:bg-red-900/40": row.kalibre === "SR" && row.vardiya !== 'X' },
+                                                        { "bg-blue-100 dark:bg-blue-900/40": row.kalibre === "LR" && row.vardiya !== 'X' },
                                                         { "bg-green-300 dark:bg-green-800/60": row.kalibre === "SP" && row.vardiya === 'X' },
                                                         { "bg-red-300 dark:bg-red-800/60": row.kalibre === "SR" && row.vardiya === 'X' },
                                                         { "bg-blue-300 dark:bg-blue-800/60": row.kalibre === "LR" && row.vardiya === 'X' }
@@ -948,7 +984,7 @@ export default function KapsulRaporu3Page() {
                                                 <SortableColumnItem
                                                     key={`${col.id}-${index}`}
                                                     column={col}
-                                                    onRemove={() => setVisibleColumns(prev => prev.filter((_, i) => i !== index))}
+                                                    onRemove={handleRemoveSortableItem}
                                                     onUpdateLabel={(newLabel) => setVisibleColumns(prev => prev.map(c => c.id === col.id ? {...c, label: newLabel} : c))}
                                                 />
                                             ))}
