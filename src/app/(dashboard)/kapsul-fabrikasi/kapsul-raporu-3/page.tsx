@@ -316,6 +316,8 @@ export default function KapsulRaporu3Page() {
             const [tarih, vardiya, kalibre] = key.split('#');
             const row: any = { tarih, vardiya, kalibre };
             
+            // Calculate all metrics for all machines for this group of entries
+            const machineMetricsCache: Record<string, any> = {};
             kapsulMachines.forEach(m => {
                 const machineEntries = entries.filter(e => e.machine === m.name);
                 if (machineEntries.length === 0) return;
@@ -326,18 +328,25 @@ export default function KapsulRaporu3Page() {
                 const uretim = _.sumBy(machineEntries, e => Number(e.metrics[primaryProdMetric]) || 0);
                 const hurda = _.sumBy(machineEntries, e => Number(e.metrics[scrapMetric]) || 0);
                 
-                row[`${m.name}__OK`] = uretim - hurda;
-                row[`${m.name}__HataOrani`] = uretim > 0 ? (hurda / uretim) * 100 : 0;
+                machineMetricsCache[`${m.name}__OK`] = uretim - hurda;
+                machineMetricsCache[`${m.name}__HataOrani`] = uretim > 0 ? (hurda / uretim) * 100 : 0;
+                
+                allMetricColumns.forEach(col => {
+                    if (col.id.startsWith(`${m.name}__`) && !col.id.includes('OK') && !col.id.includes('HataOrani')) {
+                        const [, metricName] = col.id.split('__');
+                        const total = _.sumBy(machineEntries, entry => Number(entry.metrics[metricName]) || 0);
+                        machineMetricsCache[col.id] = total;
+                    }
+                });
             });
 
-            allMetricColumns.forEach(col => {
-                if (col.id.includes('__') && !col.id.includes('OK') && !col.id.includes('HataOrani')) {
-                    const [machineName, metricName] = col.id.split('__');
-                    const machineEntries = entries.filter(e => e.machine === machineName);
-                    const total = _.sumBy(machineEntries, entry => Number(entry.metrics[metricName]) || 0);
-                    row[col.id] = total;
+            // Assign calculated metrics to the row
+            for(const col of allMetricColumns) {
+                if (machineMetricsCache[col.id] !== undefined) {
+                    row[col.id] = machineMetricsCache[col.id];
                 }
-            });
+            }
+
             return row;
         });
         
@@ -468,39 +477,20 @@ export default function KapsulRaporu3Page() {
     };
 
     const handleRemoveSortableItem = (columnToRemove: ReportColumn) => {
-        setVisibleColumns(prev => {
-            // Create a deep copy to avoid direct state mutation
-            const newVisibleColumns = _.cloneDeep(prev);
+        const idsToRemove = new Set<string>();
+        if (columnToRemove.type === 'group') {
+            columnToRemove.columns.forEach(c => idsToRemove.add(c.id));
+        }
+        idsToRemove.add(columnToRemove.id);
 
-            // Get a list of all column IDs that need to be "deselected"
-            const idsToRemove = columnToRemove.type === 'group'
-                ? columnToRemove.columns.map(c => c.id)
-                : [columnToRemove.id];
-            
-            // This is a placeholder for the main removal logic
-            const finalColumns: ReportColumn[] = [];
-
-            newVisibleColumns.forEach(column => {
-                if (idsToRemove.includes(column.id)) {
-                    // Skip this column, don't add it to the final list
-                    return;
+        setVisibleColumns(prev => 
+            prev.map(p => {
+                if (p.type === 'group') {
+                    return { ...p, columns: p.columns.filter(c => !idsToRemove.has(c.id)) };
                 }
-                if (column.type === 'group') {
-                    // Filter out any sub-columns that are being removed
-                    const filteredSubColumns = column.columns.filter(subCol => !idsToRemove.includes(subCol.id));
-                    // If the group is not empty after filtering, add it
-                    if (filteredSubColumns.length > 0) {
-                        finalColumns.push({ ...column, columns: filteredSubColumns });
-                    }
-                    // If group becomes empty, it's implicitly removed.
-                } else {
-                    // This is not the column to be removed, so keep it.
-                    finalColumns.push(column);
-                }
-            });
-            // A more direct filter for the top-level item itself
-            return finalColumns.filter(c => c.id !== columnToRemove.id);
-        });
+                return p;
+            }).filter(p => !idsToRemove.has(p.id) && (p.type === 'column' || p.columns.length > 0))
+        );
     };
     
     const handleSaveConfiguration = async () => {
