@@ -52,7 +52,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 const MetricDefinitionsEditor = ({ definitions, setDefinitions }: { definitions: MetricDefinition[], setDefinitions: React.Dispatch<React.SetStateAction<MetricDefinition[]>> }) => {
     
     const handleAddDefinition = () => {
-        setDefinitions([...definitions, { name: '', type: 'number', role: 'info', options: [], required: false }]);
+        setDefinitions([...definitions, { name: '', type: 'number', role: 'info', options: [], required: false, unitMultiplier: 1 }]);
     };
 
     const handleRemoveDefinition = (index: number) => {
@@ -149,13 +149,23 @@ const MetricDefinitionsEditor = ({ definitions, setDefinitions }: { definitions:
                                     />
                                 </div>
                             )}
+                            <div className="pl-2">
+                                <Label className="text-xs text-muted-foreground">Birim Çarpanı</Label>
+                                <Input
+                                    type="number"
+                                    value={def.unitMultiplier || ''}
+                                    onChange={(e) => handleDefinitionChange(index, 'unitMultiplier', e.target.value ? parseInt(e.target.value, 10) : undefined)}
+                                    placeholder="örn: 1000 (1 tepsi = 1000 adet)"
+                                    className="mt-1 h-8"
+                                />
+                            </div>
                        </div>
                     </div>
                 ))}
             </div>
             <Button type="button" variant="outline" size="sm" onClick={handleAddDefinition}>Metrik Ekle</Button>
              <p className="text-xs text-muted-foreground">
-                Makineye özel veri giriş alanlarını tanımlayın. `Birincil Üretim` ve `İkincil Üretim` rolleri üretim adedini, `Hurda` rolü ise fireleri temsil eder.
+                Makineye özel veri giriş alanlarını tanımlayın. `Birincil Üretim` ve `İkincil Üretim` rolleri üretim adedini, `Hurda` rolü ise fireleri temsil eder. Birim Çarpanı, girilen sayıyı bu değerle çarparak kaydeder.
              </p>
         </div>
     );
@@ -613,7 +623,7 @@ export default function MachinesPage() {
                             {hasHatOrderChanged[category.name] && (
                                  <Card className="p-2 bg-yellow-100 dark:bg-yellow-900/30">
                                     <div className="flex items-center justify-between">
-                                        <p className="text-sm font-medium">"{category.name}" kategorisindeki hat sıralamasını kaydetmediniz.</p>
+                                        <p className="text-sm font-medium">"{category.name}" kategorisindeki hatların sıralamasını kaydetmediniz.</p>
                                         <Button size="sm" onClick={() => handleSaveOrder('hat', category.name)}>Sıralamayı Kaydet</Button>
                                     </div>
                                 </Card>

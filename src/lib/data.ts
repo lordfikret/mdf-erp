@@ -31,6 +31,7 @@ export type MetricDefinition = {
   options?: string[]; // Used for 'select' type
   optionListId?: string; // New field to link to a selectableOptionList
   required?: boolean;
+  unitMultiplier?: number; // New field for unit conversion
 };
 
 export type SelectableOptionList = {
