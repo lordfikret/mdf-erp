@@ -102,7 +102,7 @@ const MetricInput = ({ metric, value, onChange, availableLots, onLotSelect }: { 
                                         type="button"
                                         variant={value === lot.lotNumber ? "default" : "outline"}
                                         onClick={() => onLotSelect(lot.lotNumber)}
-                                        className="flex-grow font-mono text-sm h-9"
+                                        className="flex-grow font-mono text-base h-10"
                                     >
                                         {lot.lotNumber}
                                     </Button>
@@ -831,7 +831,7 @@ export default function UretimGirisiPage() {
         </DialogContent>
       </Dialog>
        <Dialog open={isConfirmDialogOpen} onOpenChange={setConfirmDialogOpen}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>Girişi Onayla</DialogTitle>
             <DialogDescription>
@@ -839,8 +839,8 @@ export default function UretimGirisiPage() {
             </DialogDescription>
           </DialogHeader>
           {entryToConfirm && (
-            <div className="py-4 space-y-4 text-sm">
-                <div className="grid grid-cols-2 gap-2 p-3 rounded-md border bg-muted/50">
+            <div className="py-4 space-y-4 text-base">
+                <div className="grid grid-cols-2 gap-2 p-4 rounded-md border bg-muted/50">
                     <div className="flex items-center gap-2">
                         <HardDrive className="h-4 w-4 text-muted-foreground" />
                         <span className="font-semibold">Makine:</span>
@@ -853,15 +853,15 @@ export default function UretimGirisiPage() {
                     </div>
                     <span className="text-right font-medium">{entryToConfirm.workOrder.id_custom}</span>
                 </div>
-                 <div className="p-3 rounded-md border">
+                 <div className="p-4 rounded-md border">
                     <p className="font-semibold mb-2 text-center">Girilen Değerler</p>
-                    <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+                    <div className="grid grid-cols-2 gap-x-6 gap-y-2">
                         {Object.entries(entryToConfirm.metrics).map(([key, value]) => {
                             if ((typeof value === 'number' && value > 0) || (typeof value === 'string' && value.trim() !== '')) {
                                 return (
                                     <React.Fragment key={key}>
                                         <span className="text-muted-foreground">{key}:</span>
-                                        <span className="text-right font-medium">{String(value)}</span>
+                                        <span className="text-right font-medium">{typeof value === 'number' ? value.toLocaleString('tr-TR') : value}</span>
                                     </React.Fragment>
                                 )
                             }
