@@ -79,25 +79,42 @@ const MetricInput = ({ metric, value, onChange, availableLots, onLotSelect }: { 
     const className = roleClasses[metric.role];
 
     if (metric.type === 'capsule_lot') {
-      return (
-          <div className="space-y-2">
-              <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder="Lot seçmek için butona tıklayın" className={cn(className)} />
-              <div className="flex flex-wrap gap-2 pt-1">
-                  {availableLots.map(lot => (
-                      <Button
-                          key={lot.id}
-                          type="button"
-                          variant={value === lot.lotNumber ? "default" : "outline"}
-                          onClick={() => onLotSelect(lot.lotNumber)}
-                          className="flex-grow font-mono text-xs h-8"
-                      >
-                          {lot.lotNumber}
-                      </Button>
-                  ))}
-                  {availableLots.length === 0 && <p className="text-xs text-muted-foreground p-2">Kullanılabilir lot bulunamadı.</p>}
-              </div>
-          </div>
-      );
+        const groupedLots = availableLots.reduce((acc, lot) => {
+            const dateKey = format(new Date(lot.createdAt), 'd MMMM yyyy, EEEE', { locale: tr });
+            if (!acc[dateKey]) {
+                acc[dateKey] = [];
+            }
+            acc[dateKey].push(lot);
+            return acc;
+        }, {} as Record<string, GeneratedLot[]>);
+
+        return (
+            <div className="space-y-4">
+                <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder="Lot seçmek için butona tıklayın veya manuel girin" className={cn(className)} />
+                <div className="space-y-3 pt-1">
+                    {Object.keys(groupedLots).length > 0 ? Object.entries(groupedLots).map(([date, lots]) => (
+                        <div key={date}>
+                            <h4 className="font-semibold text-sm mb-2 border-b pb-1">{date}</h4>
+                            <div className="flex flex-wrap gap-2">
+                                {lots.map(lot => (
+                                    <Button
+                                        key={lot.id}
+                                        type="button"
+                                        variant={value === lot.lotNumber ? "default" : "outline"}
+                                        onClick={() => onLotSelect(lot.lotNumber)}
+                                        className="flex-grow font-mono text-sm h-9"
+                                    >
+                                        {lot.lotNumber}
+                                    </Button>
+                                ))}
+                            </div>
+                        </div>
+                    )) : (
+                        <p className="text-xs text-muted-foreground p-2 text-center">Son 3 günde oluşturulmuş kullanılabilir lot bulunamadı.</p>
+                    )}
+                </div>
+            </div>
+        );
     }
     
     if (metric.type === 'select' && metric.options && metric.options.length > 0) {
