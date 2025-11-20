@@ -275,7 +275,15 @@ export default function UretimGirisiPage() {
     }, [selectedHat, workOrders]);
     
     const availableLots = React.useMemo(() => {
-        return generatedLots.filter(lot => lot.status === 'Kullanılabilir');
+        const threeDaysAgo = new Date();
+        threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
+
+        return generatedLots
+            .filter(lot => 
+                lot.status === 'Kullanılabilir' && 
+                new Date(lot.createdAt) >= threeDaysAgo
+            )
+            .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     }, [generatedLots]);
 
     // Derived state for filter options
