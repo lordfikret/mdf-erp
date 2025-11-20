@@ -214,26 +214,24 @@ export default function LotGeneratorPage() {
     const [isEtiketPrintDialogOpen, setIsEtiketPrintDialogOpen] = React.useState(false);
     const [isSayfaPrintDialogOpen, setIsSayfaPrintDialogOpen] = React.useState(false);
     const [lotToPrint, setLotToPrint] = React.useState<GeneratedLot | null>(null);
-    
-    // Pagination state
-    const [currentPage, setCurrentPage] = React.useState(1);
-    const itemsPerPage = 10;
-    
+        
     const canManageLots = hasPermission('manage_chemical_lots');
 
     React.useEffect(() => {
         fetchGeneratedLots();
     }, [fetchGeneratedLots]);
     
-    const sortedLots = React.useMemo(() => {
-        return (generatedLots || []).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const recentLots = React.useMemo(() => {
+        const threeDaysAgo = new Date();
+        threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
+        return (generatedLots || [])
+            .filter(lot => new Date(lot.createdAt) > threeDaysAgo)
+            .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     }, [generatedLots]);
 
-    const totalPages = Math.ceil(sortedLots.length / itemsPerPage);
-    const paginatedLots = React.useMemo(() => {
-      const startIndex = (currentPage - 1) * itemsPerPage;
-      return sortedLots.slice(startIndex, startIndex + itemsPerPage);
-    }, [sortedLots, currentPage, itemsPerPage]);
+    const lotsByHat = (hat: '1' | '2' | '3') => {
+        return recentLots.filter(lot => parseLotNumber(lot.lotNumber).uretimHatti === hat);
+    }
 
 
     const generatedLotNumber = React.useMemo(() => {
@@ -283,16 +281,65 @@ export default function LotGeneratorPage() {
         return <div className="flex h-full w-full items-center justify-center"><Loader2 className="h-8 w-8 animate-spin" /></div>;
     }
 
+    const renderLotTable = (title: string, lots: GeneratedLot[]) => (
+        <Card>
+            <CardHeader>
+                <CardTitle>{title}</CardTitle>
+            </CardHeader>
+            <CardContent>
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>Lot Numarası</TableHead>
+                            <TableHead>Oluşturan</TableHead>
+                            <TableHead>Tarih</TableHead>
+                            <TableHead className="text-right">Eylemler</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {lots.map(lot => (
+                            <TableRow key={lot.id}>
+                                <TableCell className="font-mono">{lot.lotNumber}</TableCell>
+                                <TableCell>{lot.creatorName}</TableCell>
+                                <TableCell>{new Date(lot.createdAt).toLocaleString('tr-TR')}</TableCell>
+                                <TableCell className="text-right">
+                                    <Button variant="outline" size="sm" className="mr-2" onClick={() => handlePrintClick(lot, 'etiket')}>
+                                        Etiket
+                                    </Button>
+                                    <Button variant="outline" size="sm" className="mr-2" onClick={() => handlePrintClick(lot, 'sayfa')}>
+                                        Sayfa
+                                    </Button>
+                                    {canManageLots && (
+                                        <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive" onClick={() => handleDeleteClick(lot.id)}>
+                                            <Trash2 className="h-4 w-4" />
+                                        </Button>
+                                    )}
+                                </TableCell>
+                            </TableRow>
+                        ))}
+                        {lots.length === 0 && (
+                            <TableRow>
+                                <TableCell colSpan={4} className="h-24 text-center">
+                                    Bu hat için son 3 günde oluşturulmuş lot bulunamadı.
+                                </TableCell>
+                            </TableRow>
+                        )}
+                    </TableBody>
+                </Table>
+            </CardContent>
+        </Card>
+    );
+
     return (
         <>
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                <Card className="lg:col-span-2">
+            <div className="space-y-8">
+                <Card>
                     <CardHeader>
                         <CardTitle>Lot Numarası Oluşturucu</CardTitle>
                         <CardDescription>Kapsül montaj fabrikası için standart lot numaraları oluşturun.</CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-6">
-                        <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
                             {/* Selections */}
                             <div className="space-y-2"><Label>Kalibre</Label><Select value={kalibre} onValueChange={setKalibre}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="SP">SP</SelectItem><SelectItem value="SR">SR</SelectItem><SelectItem value="LR">LR</SelectItem></SelectContent></Select></div>
                             <div className="space-y-2"><Label>Üretim Hattı</Label><Select value={uretimHatti} onValueChange={setUretimHatti}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="1">1</SelectItem><SelectItem value="2">2</SelectItem><SelectItem value="3">3</SelectItem></SelectContent></Select></div>
@@ -318,92 +365,33 @@ export default function LotGeneratorPage() {
                         )}
                     </CardContent>
                 </Card>
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Oluşturulan Tüm Lotlar</CardTitle>
-                        <CardDescription>Sistemde oluşturulan tüm lot numaraları.</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Lot Numarası</TableHead>
-                                    <TableHead>Oluşturan</TableHead>
-                                    <TableHead>Tarih</TableHead>
-                                    <TableHead className="text-right">Eylemler</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {paginatedLots.map(lot => (
-                                    <TableRow key={lot.id}>
-                                        <TableCell className="font-mono">{lot.lotNumber}</TableCell>
-                                        <TableCell>{lot.creatorName}</TableCell>
-                                        <TableCell>{new Date(lot.createdAt).toLocaleString('tr-TR')}</TableCell>
-                                        <TableCell className="text-right">
-                                            <Button variant="outline" size="sm" className="mr-2" onClick={() => handlePrintClick(lot, 'etiket')}>
-                                                Etiket Yazdır
-                                            </Button>
-                                             <Button variant="outline" size="sm" className="mr-2" onClick={() => handlePrintClick(lot, 'sayfa')}>
-                                                Sayfa Yazdır
-                                            </Button>
-                                            {canManageLots && (
-                                                <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive" onClick={() => handleDeleteClick(lot.id)}>
-                                                    <Trash2 className="h-4 w-4" />
-                                                </Button>
-                                            )}
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                                {paginatedLots.length === 0 && (
-                                    <TableRow>
-                                        <TableCell colSpan={canManageLots ? 4 : 3} className="h-24 text-center">
-                                            Henüz oluşturulmuş lot bulunamadı.
-                                        </TableCell>
-                                    </TableRow>
-                                )}
-                            </TableBody>
-                        </Table>
-                        <div className="flex items-center justify-end space-x-2 py-4">
-                            <div className="flex-1 text-sm text-muted-foreground">
-                                Toplam {sortedLots.length} lottan {Math.min((currentPage - 1) * itemsPerPage + 1, sortedLots.length)}-{Math.min(currentPage * itemsPerPage, sortedLots.length)} arası gösteriliyor.
-                            </div>
-                            <div className="space-x-2">
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => setCurrentPage(p => Math.max(p - 1, 1))}
-                                    disabled={currentPage === 1}
-                                >
-                                    Önceki
-                                </Button>
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => setCurrentPage(p => Math.min(p + 1, totalPages))}
-                                    disabled={currentPage === totalPages || totalPages === 0}
-                                >
-                                    Sonraki
-                                </Button>
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
                 
-                <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
-                    <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                        Bu lot numarası kalıcı olarak silinecektir. Bu işlem geri alınamaz.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>İptal</AlertDialogCancel>
-                        <AlertDialogAction onClick={handleConfirmDelete}>Sil</AlertDialogAction>
-                    </AlertDialogFooter>
-                    </AlertDialogContent>
-                </AlertDialog>
+                <div className="mt-8">
+                    <h2 className="text-2xl font-bold mb-4">Son 3 Günde Oluşturulan Lotlar</h2>
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                        {renderLotTable("Üretim Hattı 1", lotsByHat('1'))}
+                        {renderLotTable("Üretim Hattı 2", lotsByHat('2'))}
+                        {renderLotTable("Üretim Hattı 3", lotsByHat('3'))}
+                    </div>
+                </div>
+
             </div>
+            
+            <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
+                <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                    Bu lot numarası kalıcı olarak silinecektir. Bu işlem geri alınamaz.
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel>İptal</AlertDialogCancel>
+                    <AlertDialogAction onClick={handleConfirmDelete}>Sil</AlertDialogAction>
+                </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+            
              <PrintDialog open={isEtiketPrintDialogOpen} onOpenChange={setIsEtiketPrintDialogOpen}>
                 {lotToPrint && <LotEtiketi lot={{ ...lotToPrint, details: parseLotNumber(lotToPrint.lotNumber) }} />}
             </PrintDialog>
