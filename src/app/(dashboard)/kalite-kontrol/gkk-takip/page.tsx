@@ -229,27 +229,52 @@ const GkkDialog = ({
   );
 };
 
-const LabelToPrint = ({ item, index, total }: { item: GkkItem, index: number, total: number }) => {
+const LabelToPrint = ({ item }: { item: GkkItem }) => {
+    const formatMiktar = () => {
+        const kg = item.quantityKg ? `${item.quantityKg.toLocaleString('tr-TR')} kg` : '';
+        const adet = item.quantityUnits ? `${item.quantityUnits.toLocaleString('tr-TR')} adet` : '';
+        if (kg && adet) return `${kg} / ${adet}`;
+        return kg || adet || 'Belirtilmemiş';
+    }
+
     return (
-        <div className="printable-label bg-white text-black p-4 border-2 border-black font-sans w-[378px] h-[264px] flex flex-col justify-between">
-            <div>
-                <p className="flex justify-between mt-8"><strong className="w-24 inline-block">Ürün Adı:</strong> <span>{item.product} ({item.productType})</span></p>
-                <p className="flex justify-between"><strong className="w-24 inline-block">Fatura No:</strong> <span>{item.invoiceNumber}</span></p>
-                 <p className="flex justify-between"><strong className="w-24 inline-block">Kabul Tarihi:</strong> <span>{format(new Date(item.acceptanceDate), 'dd.MM.yyyy')}</span></p>
+        <div className="printable-label bg-white text-black font-sans flex flex-col justify-start" style={{ width: '100mm', height: '70mm', padding: '10px', border: '1px solid black', boxSizing: 'border-box' }}>
+            <div style={{ paddingTop: '20mm' }}>
+                <h1 className="text-center font-bold text-xl mb-4">GKK MALZEME TANITIM ETİKETİ</h1>
+                <div className="space-y-2 text-sm">
+                    <div className="flex items-center">
+                        <strong className="w-32 text-left font-semibold">MALZEME ADI</strong>
+                        <span className="flex-1 p-1 bg-white border border-gray-400 rounded-sm text-center">{item.product} ({item.productType})</span>
+                    </div>
+                    <div className="flex items-center">
+                        <strong className="w-32 text-left font-semibold">LOT NUMARASI</strong>
+                        <span className="flex-1 p-1 bg-white border border-gray-400 rounded-sm text-center">{item.rawMaterialLot}</span>
+                    </div>
+                    <div className="flex items-center">
+                        <strong className="w-32 text-left font-semibold">SEVK TARİHİ</strong>
+                        <span className="flex-1 p-1 bg-white border border-gray-400 rounded-sm text-center">{format(new Date(item.shipmentDate), 'dd.MM.yyyy')}</span>
+                    </div>
+                    <div className="flex items-center">
+                        <strong className="w-32 text-left font-semibold">FATURA NO</strong>
+                        <span className="flex-1 p-1 bg-white border border-gray-400 rounded-sm text-center">{item.invoiceNumber}</span>
+                    </div>
+                    <div className="flex items-center">
+                        <strong className="w-32 text-left font-semibold">MİKTAR</strong>
+                        <span className="flex-1 p-1 bg-white border border-gray-400 rounded-sm text-center">{formatMiktar()}</span>
+                    </div>
+                    <div className="flex items-center">
+                        <strong className="w-32 text-left font-semibold">KONTROL TARİHİ</strong>
+                        <span className="flex-1 p-1 bg-white border border-gray-400 rounded-sm text-center">{format(new Date(item.acceptanceDate), 'dd.MM.yyyy')}</span>
+                    </div>
+                </div>
             </div>
-             <div className="text-center my-2">
-                <strong className="block text-center mb-1">LOT NUMARASI</strong>
-                <p className="font-bold text-xl text-center tracking-widest border-2 border-black py-2 rounded-md">
-                    {item.rawMaterialLot}-{index + 1}/{total}
-                </p>
-            </div>
-            <div className="text-xs text-muted-foreground flex justify-between items-center border-t pt-2">
-                 <img src="https://images.crunchbase.com/image/upload/c_pad,h_256,w_256,f_auto,q_auto:eco,dpr_1/54a422821e1b446994fa413bb11a79ac" alt="Logo" className="h-8 w-8"/>
-                 <span>{format(new Date(item.createdAt), 'dd.MM.yyyy HH:mm')}</span>
+            <div className="text-center text-xs mt-auto border-t border-black pt-1">
+                Bu Etiket MEDEFERP sistemi tarafından hazırlanmıştır.
             </div>
         </div>
     );
 };
+
 
 const PrintPreviewDialog = ({
   isOpen,
@@ -274,27 +299,9 @@ const PrintPreviewDialog = ({
                 <head>
                     <title>Etiket Yazdır</title>
                     <style>
-                        @page { size: auto; margin: 2cm 0.5cm; }
-                        body { margin: 0; font-family: sans-serif; }
-                        .printable-label { 
-                            background: white !important; 
-                            color: black !important; 
-                            font-family: sans-serif !important;
-                            border: 2px solid black !important;
-                            width: 90mm;
-                            height: 60mm;
-                            padding: 10px;
-                            display: flex;
-                            flex-direction: column;
-                            justify-content: space-between;
-                            page-break-after: always;
-                            box-sizing: border-box;
-                        }
-                         .print-area { 
-                            display: flex; 
-                            flex-direction: column;
-                            gap: 20px;
-                         }
+                        @page { size: 100mm 70mm; margin: 0; }
+                        body { margin: 0; font-family: sans-serif; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+                        .print-area > div { page-break-after: always; }
                         /* Add other necessary styles from your app here */
                         ${Array.from(document.styleSheets).map(s => { try { return Array.from(s.cssRules).map(r => r.cssText).join('') } catch { return '' }}).join('\n')}
                     </style>
@@ -323,7 +330,7 @@ const PrintPreviewDialog = ({
                 <ScrollArea className="h-[60vh] border rounded-md p-4 bg-muted">
                     <div id="print-area" className="flex flex-col gap-4 items-center">
                         {Array.from({ length: totalLabels }).map((_, index) => (
-                            <LabelToPrint key={index} item={item} index={index} total={totalLabels} />
+                            <LabelToPrint key={index} item={item} />
                         ))}
                     </div>
                 </ScrollArea>
