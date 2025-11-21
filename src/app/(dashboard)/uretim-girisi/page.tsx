@@ -158,6 +158,11 @@ const MetricInput = ({ metric, value, onChange, availableLots, onLotSelect }: { 
     }
 }
 
+const parseLotNumberForHat = (lotNumber: string) => {
+    return lotNumber.substring(2, 3);
+};
+
+
 export default function UretimGirisiPage() {
     const { 
         productionEntries, 
@@ -295,13 +300,22 @@ export default function UretimGirisiPage() {
         const threeDaysAgo = new Date();
         threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
 
-        return generatedLots
+        let filteredLots = generatedLots
             .filter(lot => 
                 lot.status === 'Kullanılabilir' && 
                 new Date(lot.createdAt) >= threeDaysAgo
-            )
-            .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-    }, [generatedLots]);
+            );
+
+        if (selectedDepartment === "1. Hat Kapsül Montaj") {
+            filteredLots = filteredLots.filter(lot => parseLotNumberForHat(lot.lotNumber) === '1');
+        } else if (selectedDepartment === "2. Hat Kapsül Montaj") {
+            filteredLots = filteredLots.filter(lot => parseLotNumberForHat(lot.lotNumber) === '2');
+        } else if (selectedDepartment === "3. Hat Kapsül Montaj") {
+            filteredLots = filteredLots.filter(lot => parseLotNumberForHat(lot.lotNumber) === '3');
+        }
+
+        return filteredLots.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    }, [generatedLots, selectedDepartment]);
 
     // Derived state for filter options
     const filterHatsOptions = React.useMemo(() => {
@@ -366,7 +380,10 @@ export default function UretimGirisiPage() {
                 missingFields.push(def.name);
             }
             if (def.type === 'number') {
-                const numValue = parseInt(value, 10) || 0;
+                let numValue = parseInt(value, 10) || 0;
+                 if (def.unitMultiplier && def.unitMultiplier > 1) {
+                    numValue *= def.unitMultiplier;
+                }
                 metrics[def.name] = numValue;
                 if (numValue > 0) hasValue = true;
             } else {
@@ -853,9 +870,9 @@ export default function UretimGirisiPage() {
                     </div>
                     <span className="text-right font-medium">{entryToConfirm.workOrder.id_custom}</span>
                 </div>
-                 <div className="p-4 rounded-md border">
+                 <div className="p-3 rounded-md border">
                     <p className="font-semibold mb-2 text-center">Girilen Değerler</p>
-                    <div className="grid grid-cols-2 gap-x-6 gap-y-2">
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-1">
                         {Object.entries(entryToConfirm.metrics).map(([key, value]) => {
                             if ((typeof value === 'number' && value > 0) || (typeof value === 'string' && value.trim() !== '')) {
                                 return (
