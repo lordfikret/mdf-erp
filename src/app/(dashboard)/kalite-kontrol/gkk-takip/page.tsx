@@ -229,7 +229,7 @@ const GkkDialog = ({
   );
 };
 
-const LabelToPrint = ({ item }: { item: GkkItem }) => {
+const LabelToPrint = ({ item, sequence, total }: { item: GkkItem, sequence: number, total: number }) => {
     const formatMiktar = () => {
         const kg = item.quantityKg ? `${item.quantityKg.toLocaleString('tr-TR')} kg` : '';
         const adet = item.quantityUnits ? `${item.quantityUnits.toLocaleString('tr-TR')} adet` : '';
@@ -238,37 +238,40 @@ const LabelToPrint = ({ item }: { item: GkkItem }) => {
     }
 
     return (
-        <div className="printable-label bg-white text-black font-sans flex flex-col justify-start" style={{ width: '100mm', height: '70mm', padding: '10px', border: '1px solid black', boxSizing: 'border-box' }}>
+        <div className="printable-label bg-white text-black font-sans flex flex-col justify-start" style={{ width: '100mm', height: '70mm', padding: '10px', boxSizing: 'border-box' }}>
             <div style={{ paddingTop: '20mm' }}>
-                <h1 className="text-center font-bold text-xl mb-4">GKK MALZEME TANITIM ETİKETİ</h1>
-                <div className="space-y-2 text-sm">
+                <h1 className="text-center font-bold text-base mb-2">GKK MALZEME TANITIM ETİKETİ</h1>
+                <div className="space-y-1 text-xs">
                     <div className="flex items-center">
-                        <strong className="w-32 text-left font-semibold">MALZEME ADI</strong>
+                        <strong className="w-28 text-left font-semibold">MALZEME ADI</strong>
                         <span className="flex-1 p-1 bg-white border border-gray-400 rounded-sm text-center">{item.product} ({item.productType})</span>
                     </div>
                     <div className="flex items-center">
-                        <strong className="w-32 text-left font-semibold">LOT NUMARASI</strong>
-                        <span className="flex-1 p-1 bg-white border border-gray-400 rounded-sm text-center">{item.rawMaterialLot}</span>
-                    </div>
-                    <div className="flex items-center">
-                        <strong className="w-32 text-left font-semibold">SEVK TARİHİ</strong>
+                        <strong className="w-28 text-left font-semibold">SEVK TARİHİ</strong>
                         <span className="flex-1 p-1 bg-white border border-gray-400 rounded-sm text-center">{format(new Date(item.shipmentDate), 'dd.MM.yyyy')}</span>
                     </div>
                     <div className="flex items-center">
-                        <strong className="w-32 text-left font-semibold">FATURA NO</strong>
+                        <strong className="w-28 text-left font-semibold">FATURA NO</strong>
                         <span className="flex-1 p-1 bg-white border border-gray-400 rounded-sm text-center">{item.invoiceNumber}</span>
                     </div>
                     <div className="flex items-center">
-                        <strong className="w-32 text-left font-semibold">MİKTAR</strong>
+                        <strong className="w-28 text-left font-semibold">MİKTAR</strong>
                         <span className="flex-1 p-1 bg-white border border-gray-400 rounded-sm text-center">{formatMiktar()}</span>
                     </div>
                     <div className="flex items-center">
-                        <strong className="w-32 text-left font-semibold">KONTROL TARİHİ</strong>
+                        <strong className="w-28 text-left font-semibold">KONTROL TARİHİ</strong>
                         <span className="flex-1 p-1 bg-white border border-gray-400 rounded-sm text-center">{format(new Date(item.acceptanceDate), 'dd.MM.yyyy')}</span>
                     </div>
                 </div>
+                 <div className="mt-2 text-center">
+                    <strong className="block text-xs font-semibold mb-1">LOT NUMARASI</strong>
+                    <p className="font-bold text-xl border-2 border-black py-1 rounded-md tracking-wider">
+                      {item.rawMaterialLot}
+                      {total > 1 && ` - ${sequence}/${total}`}
+                    </p>
+                </div>
             </div>
-            <div className="text-center text-xs mt-auto border-t border-black pt-1">
+            <div className="text-center text-[8px] mt-auto border-t border-black pt-1">
                 Bu Etiket MEDEFERP sistemi tarafından hazırlanmıştır.
             </div>
         </div>
@@ -330,7 +333,7 @@ const PrintPreviewDialog = ({
                 <ScrollArea className="h-[60vh] border rounded-md p-4 bg-muted">
                     <div id="print-area" className="flex flex-col gap-4 items-center">
                         {Array.from({ length: totalLabels }).map((_, index) => (
-                            <LabelToPrint key={index} item={item} />
+                            <LabelToPrint key={index} item={item} sequence={index + 1} total={totalLabels} />
                         ))}
                     </div>
                 </ScrollArea>
@@ -525,3 +528,4 @@ export default function GkkTakipPage() {
     </>
   );
 }
+
