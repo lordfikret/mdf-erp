@@ -1994,7 +1994,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         await createUserProfile(userCredential.user.uid, newUserProfileData);
         return { success: true };
     } catch (error: any) {
-        console.error("Firebase user creation error:", error.code);
         let message = "Kullanıcı oluşturulurken bir hata oluştu.";
         if (error.code === 'auth/email-already-in-use') {
             message = "Bu e-posta adresi zaten kullanımda.";
@@ -3371,5 +3370,4 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
-
 
