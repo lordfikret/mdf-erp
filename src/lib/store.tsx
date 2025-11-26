@@ -1,5 +1,4 @@
 
-
 'use client';
 
 import * as React from 'react';
@@ -1989,9 +1988,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             lastLogin: new Date().toLocaleString('tr-TR'),
             assignedMachines: [],
             reportConfigs: {},
-            loginId: loginId || undefined,
+            loginId: loginId,
         };
-        await createUserProfile(userCredential.user.uid, newUserProfileData);
+        await createUserProfile(userCredential.user.uid, removeUndefinedFields(newUserProfileData) as Omit<User, 'id'>);
         return { success: true };
     } catch (error: any) {
         let message = "Kullanıcı oluşturulurken bir hata oluştu.";
@@ -3371,3 +3370,4 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
 
+    
