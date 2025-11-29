@@ -1656,28 +1656,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             
             const currentWorkOrder = workOrderDoc.data() as WorkOrder;
             
-            const metricsWithMultiplier: Record<string, string | number> = {};
-            for (const def of machine.metricDefinitions || []) {
-                const rawValue = data.metrics[def.name] || (def.type === 'number' ? '0' : '');
-                if (def.type === 'number') {
-                    let numValue = parseInt(String(rawValue), 10) || 0;
-                    if (def.unitMultiplier && def.unitMultiplier > 1) {
-                        numValue *= def.unitMultiplier;
-                    }
-                    metricsWithMultiplier[def.name] = numValue;
-                } else {
-                    metricsWithMultiplier[def.name] = rawValue;
-                }
-            }
-            
-            const entryTime = data.entryDateString ? parseTurkishDate(data.entryDateString) : new Date();
+            const metricsWithMultiplierApplied = { ...data.metrics };
 
             const newEntryData: Omit<ProductionEntry, 'id'> = {
                 machine: data.machine,
-                metrics: metricsWithMultiplier,
+                metrics: metricsWithMultiplierApplied,
                 workOrderId: data.workOrderId,
-                timestamp: format(entryTime, 'dd.MM.yyyy HH:mm:ss'),
-                queryTimestamp: entryTime.toISOString(),
+                timestamp: data.entryDateString || format(new Date(), 'dd.MM.yyyy HH:mm:ss'),
+                queryTimestamp: (data.entryDateString ? parseTurkishDate(data.entryDateString) : new Date()).toISOString(),
                 operator: currentUser.name,
                 department: department.name,
                 hat: hat.name,
@@ -1699,11 +1685,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             let totalProductionFromEntry = 0;
             const toplamMetric = machine.metricDefinitions.find(def => def.role === 'Toplam');
             if (toplamMetric) {
-                totalProductionFromEntry = Number(metricsWithMultiplier[toplamMetric.name]) || 0;
+                totalProductionFromEntry = Number(metricsWithMultiplierApplied[toplamMetric.name]) || 0;
             } else {
                 totalProductionFromEntry = machine.metricDefinitions
                     .filter(def => ['primary', 'secondary'].includes(def.role))
-                    .reduce((sum, def) => sum + (Number(metricsWithMultiplier[def.name]) || 0), 0);
+                    .reduce((sum, def) => sum + (Number(metricsWithMultiplierApplied[def.name]) || 0), 0);
             }
 
             workOrderUpdates.producedByDepartment![department.name] = (workOrderUpdates.producedByDepartment![department.name] || 0) + totalProductionFromEntry;
@@ -1711,18 +1697,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             
             const totalScrapFromEntry = machine.metricDefinitions
                 .filter(def => ['scrap', 'secondary_scrap'].includes(def.role))
-                .reduce((sum, def) => sum + (Number(metricsWithMultiplier[def.name]) || 0), 0);
+                .reduce((sum, def) => sum + (Number(metricsWithMultiplierApplied[def.name]) || 0), 0);
             if (totalScrapFromEntry > 0) {
                 workOrderUpdates.scrapByDepartment![department.name] = (workOrderUpdates.scrapByDepartment![department.name] || 0) + totalScrapFromEntry;
                 workOrderUpdates.scrap! += totalScrapFromEntry;
             }
 
-            const totalSalvageFromEntry = Number(metricsWithMultiplier[machine.metricDefinitions.find(def => def.role === 'salvage')?.name || '']) || 0;
+            const totalSalvageFromEntry = Number(metricsWithMultiplierApplied[machine.metricDefinitions.find(def => def.role === 'salvage')?.name || '']) || 0;
             if (totalSalvageFromEntry > 0) {
                 workOrderUpdates.salvagedByDepartment![department.name] = (workOrderUpdates.salvagedByDepartment![department.name] || 0) + totalSalvageFromEntry;
             }
 
-            const totalTertiarySalvageFromEntry = Number(metricsWithMultiplier[machine.metricDefinitions.find(def => def.role === 'tertiary_salvage')?.name || '']) || 0;
+            const totalTertiarySalvageFromEntry = Number(metricsWithMultiplierApplied[machine.metricDefinitions.find(def => def.role === 'tertiary_salvage')?.name || '']) || 0;
             if (totalTertiarySalvageFromEntry > 0) {
                 workOrderUpdates.tertiarySalvagedByDepartment![department.name] = (workOrderUpdates.tertiarySalvagedByDepartment![department.name] || 0) + totalTertiarySalvageFromEntry;
             }
@@ -3371,3 +3357,5 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 }
 
     
+
+  
