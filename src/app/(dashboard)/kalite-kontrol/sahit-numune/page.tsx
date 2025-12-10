@@ -41,7 +41,7 @@ import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Textarea } from "@/components/ui/textarea"
-import { Loader2, PlusCircle, Trash2, Printer } from "lucide-react"
+import { Loader2, PlusCircle, Trash2, Printer, Edit } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { Badge } from "@/components/ui/badge"
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -144,6 +144,7 @@ export default function SahitNumunePage() {
     referenceSamples,
     fetchReferenceSamples,
     addReferenceSample,
+    updateReferenceSample,
     deleteReferenceSample,
     dataLoaded,
     hasPermission,
@@ -151,6 +152,7 @@ export default function SahitNumunePage() {
   const { toast } = useToast();
   
   const [isDialogOpen, setDialogOpen] = React.useState(false);
+  const [editingItem, setEditingItem] = React.useState<ReferenceSample | null>(null);
   const [isAlertOpen, setAlertOpen] = React.useState(false);
   const [itemToDelete, setItemToDelete] = React.useState<string | null>(null);
   const [isPrintDialogOpen, setPrintDialogOpen] = React.useState(false);
@@ -162,11 +164,22 @@ export default function SahitNumunePage() {
     fetchReferenceSamples();
   }, [fetchReferenceSamples]);
 
+  const handleOpenDialog = (item: ReferenceSample | null = null) => {
+    setEditingItem(item);
+    setDialogOpen(true);
+  };
+
   const handleSave = async (data: any) => {
     try {
-      await addReferenceSample(data);
-      toast({ title: "Başarılı", description: "Şahit numune kaydı oluşturuldu." });
+      if (editingItem) {
+        await updateReferenceSample(editingItem.id, data);
+        toast({ title: "Başarılı", "description": "Şahit numune kaydı güncellendi." });
+      } else {
+        await addReferenceSample(data);
+        toast({ title: "Başarılı", description: "Şahit numune kaydı oluşturuldu." });
+      }
       setDialogOpen(false);
+      setEditingItem(null);
     } catch (error) {
       toast({ title: "Hata", description: "Kayıt sırasında bir hata oluştu.", variant: "destructive" });
     }
@@ -211,7 +224,7 @@ export default function SahitNumunePage() {
               </CardDescription>
             </div>
              {canManage && (
-              <Button onClick={() => setDialogOpen(true)}>
+              <Button onClick={() => handleOpenDialog()}>
                 <PlusCircle className="mr-2 h-4 w-4" /> Yeni Numune Kaydı
               </Button>
             )}
@@ -249,12 +262,17 @@ export default function SahitNumunePage() {
                   <TableCell>{item.createdBy}</TableCell>
                   <TableCell className="text-right">
                        <Button variant="outline" size="sm" className="mr-2" onClick={() => handlePrintClick(item)}>
-                            <Printer className="h-4 w-4 mr-1"/> Etiket Yazdır
+                            <Printer className="h-4 w-4 mr-1"/> Etiket
                         </Button>
                         {canManage && (
-                            <Button variant="ghost" size="icon" className="text-destructive" onClick={() => handleDeleteClick(item.id)}>
-                                <Trash2 className="h-4 w-4"/>
+                            <>
+                            <Button variant="outline" size="sm" className="mr-2" onClick={() => handleOpenDialog(item)}>
+                                <Edit className="h-4 w-4 mr-1"/> Düzenle
                             </Button>
+                            <Button variant="destructive" size="sm" onClick={() => handleDeleteClick(item.id)}>
+                                <Trash2 className="h-4 w-4 mr-1"/> Sil
+                            </Button>
+                            </>
                         )}
                   </TableCell>
                 </TableRow>
@@ -273,6 +291,7 @@ export default function SahitNumunePage() {
         isOpen={isDialogOpen}
         setOpen={setDialogOpen}
         onSave={handleSave}
+        item={editingItem}
       />
        <AlertDialog open={isAlertOpen} onOpenChange={setAlertOpen}>
         <AlertDialogContent>
@@ -297,14 +316,36 @@ export default function SahitNumunePage() {
   );
 }
 
-function SampleDialog({ isOpen, setOpen, onSave }: { isOpen: boolean, setOpen: (open: boolean) => void, onSave: (data: any) => void }) {
+function SampleDialog({ isOpen, setOpen, onSave, item }: { isOpen: boolean, setOpen: (open: boolean) => void, onSave: (data: any) => void, item: ReferenceSample | null }) {
+  const isEditing = !!item;
+  const { toast } = useToast();
+
+  // Form state
   const [lotNumbers, setLotNumbers] = React.useState("");
   const [marking, setMarking] = React.useState("");
   const [caliber, setCaliber] = React.useState("");
   const [grain, setGrain] = React.useState("");
   const [lacquer, setLacquer] = React.useState(false);
   const [country, setCountry] = React.useState("");
-  const { toast } = useToast();
+
+  React.useEffect(() => {
+    if (isOpen && item) {
+      setLotNumbers(item.lotNumbers.join(', '));
+      setMarking(item.marking);
+      setCaliber(item.caliber);
+      setGrain(item.grain);
+      setLacquer(item.lacquer);
+      setCountry(item.country);
+    } else if (isOpen && !item) {
+      // Reset for new entry
+      setLotNumbers("");
+      setMarking("");
+      setCaliber("");
+      setGrain("");
+      setLacquer(false);
+      setCountry("");
+    }
+  }, [item, isOpen]);
 
   const handleSubmit = () => {
     if (!lotNumbers.trim() || !caliber.trim()) {
@@ -337,49 +378,69 @@ function SampleDialog({ isOpen, setOpen, onSave }: { isOpen: boolean, setOpen: (
 
   return (
     <Dialog open={isOpen} onOpenChange={setOpen}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Yeni Şahit Numune Kaydı</DialogTitle>
+          <DialogTitle>{isEditing ? 'Şahit Numune Kaydını Düzenle' : 'Yeni Şahit Numune Kaydı'}</DialogTitle>
           <DialogDescription>
-            Alınan numunenin bilgilerini girin. Tarih otomatik olarak kaydedilecektir.
+            {isEditing ? `"${item.lotNumbers.join(', ')}" lot numaralı kaydı düzenleyin.` : 'Alınan numunenin bilgilerini girin. Tarih otomatik olarak kaydedilecektir.'}
           </DialogDescription>
         </DialogHeader>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-4">
-          <div className="space-y-2 col-span-2">
-            <Label htmlFor="lotNumbers">Lot Numaraları (Virgülle ayırın)</Label>
-            <Textarea id="lotNumbers" value={lotNumbers} onChange={e => setLotNumbers(e.target.value)} placeholder="Lot-1, Lot-2, Lot-3..." />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="marking">Markalama</Label>
-            <Input id="marking" value={marking} onChange={e => setMarking(e.target.value)} />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="caliber">Kalibre</Label>
-            <Input id="caliber" value={caliber} onChange={e => setCaliber(e.target.value)} placeholder="Diğer..." />
-             <div className="flex gap-2 pt-1">
-                <QuickButton value="9x19" field={caliber} setter={setCaliber} />
-                <QuickButton value="5.56x45" field={caliber} setter={setCaliber} />
-                <QuickButton value="12 GA" field={caliber} setter={setCaliber} />
-             </div>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="grain">Grain</Label>
-            <Input id="grain" value={grain} onChange={e => setGrain(e.target.value)} />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="country">Ülke</Label>
-            <Input id="country" value={country} onChange={e => setCountry(e.target.value)} />
-          </div>
-          <div className="flex items-center space-x-2 pt-4">
-            <Checkbox id="lacquer" checked={lacquer} onCheckedChange={(checked) => setLacquer(!!checked)} />
-            <Label htmlFor="lacquer" className="text-sm font-medium leading-none">Lak Var</Label>
-          </div>
+        <div className="space-y-6 py-4">
+            <Card className="p-4">
+                <CardHeader className="p-2 pt-0">
+                    <CardTitle className="text-lg">Lot Bilgileri</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4 p-2">
+                    <div className="space-y-2">
+                        <Label htmlFor="lotNumbers">Lot Numaraları (Virgülle ayırın)</Label>
+                        <Textarea id="lotNumbers" value={lotNumbers} onChange={e => setLotNumbers(e.target.value)} placeholder="Lot-1, Lot-2, Lot-3..." />
+                    </div>
+                </CardContent>
+            </Card>
+
+            <Card className="p-4">
+                 <CardHeader className="p-2 pt-0">
+                    <CardTitle className="text-lg">Ürün Detayları</CardTitle>
+                </CardHeader>
+                <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 p-2">
+                     <div className="space-y-2">
+                        <Label htmlFor="marking">Markalama</Label>
+                        <Input id="marking" value={marking} onChange={e => setMarking(e.target.value)} />
+                          <div className="flex gap-2 pt-1">
+                            <QuickButton value="MEDEF" field={marking} setter={setMarking} />
+                            <QuickButton value="VENOM" field={marking} />
+                          </div>
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="caliber">Kalibre</Label>
+                        <Input id="caliber" value={caliber} onChange={e => setCaliber(e.target.value)} placeholder="Diğer..." />
+                         <div className="flex gap-2 pt-1">
+                            <QuickButton value="9x19" field={caliber} setter={setCaliber} />
+                            <QuickButton value="5.56x45" field={caliber} setter={setCaliber} />
+                            <QuickButton value="12 GA" field={caliber} setter={setCaliber} />
+                         </div>
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="grain">Grain</Label>
+                        <Input id="grain" value={grain} onChange={e => setGrain(e.target.value)} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="country">Ülke</Label>
+                        <Input id="country" value={country} onChange={e => setCountry(e.target.value)} />
+                      </div>
+                       <div className="flex items-center space-x-2 pt-6">
+                        <Checkbox id="lacquer" checked={lacquer} onCheckedChange={(checked) => setLacquer(!!checked)} />
+                        <Label htmlFor="lacquer" className="text-sm font-medium leading-none">Lak Var</Label>
+                      </div>
+                </CardContent>
+            </Card>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>İptal</Button>
-          <Button onClick={handleSubmit}>Kaydet</Button>
+          <Button onClick={handleSubmit}>{isEditing ? 'Değişiklikleri Kaydet' : 'Kaydet'}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
+

@@ -1,3 +1,4 @@
+
 import { type Permission } from "./permissions";
 
 export type Role = {
