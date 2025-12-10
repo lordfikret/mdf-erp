@@ -1,9 +1,9 @@
 
-
 import { db } from './config';
 import { collection, getDocs, addDoc, updateDoc, deleteDoc, doc, query, where, writeBatch, setDoc, getDoc } from 'firebase/firestore';
 import type { User, Malfunction, ProductionEntry, WorkOrder, Role, PartMapping } from '@/lib/data';
 import { allPermissions, permissionGroups } from '../permissions';
+import { removeUndefinedFields } from '../utils';
 
 // Generic function to get all items from a collection
 export async function getItems<T extends {id: string}>(collectionName: string): Promise<T[]> {
@@ -19,7 +19,8 @@ export async function getItems<T extends {id: string}>(collectionName: string): 
 // Generic function to add an item to a collection
 export async function addItem<T>(collectionName: string, item: Omit<T, 'id'>): Promise<T> {
   try {
-    const docRef = await addDoc(collection(db, collectionName), item);
+    const cleanItem = removeUndefinedFields(item);
+    const docRef = await addDoc(collection(db, collectionName), cleanItem);
     return { id: docRef.id, ...item } as T;
   } catch (error) {
     console.error(`Error adding document to ${collectionName}: `, error);
@@ -31,7 +32,8 @@ export async function addItem<T>(collectionName: string, item: Omit<T, 'id'>): P
 export async function updateItem<T>(collectionName: string, itemId: string, updates: Partial<T>): Promise<void> {
   try {
     const itemRef = doc(db, collectionName, itemId);
-    await updateDoc(itemRef, updates as any);
+    const cleanUpdates = removeUndefinedFields(updates);
+    await updateDoc(itemRef, cleanUpdates as any);
   } catch (error) {
     console.error(`Error updating document in ${collectionName}: `, error);
     throw error;
@@ -67,7 +69,8 @@ export async function getUserProfile(uid: string): Promise<User | null> {
 export async function createUserProfile(uid: string, data: Omit<User, 'id'>): Promise<void> {
     try {
         const userRef = doc(db, "users", uid);
-        await setDoc(userRef, data);
+        const cleanData = removeUndefinedFields(data);
+        await setDoc(userRef, cleanData);
     } catch (error) {
         console.error("Error creating user profile: ", error);
         throw error;
@@ -338,3 +341,5 @@ export async function setupInitialDataIfNeeded() {
 }
 
       
+
+    

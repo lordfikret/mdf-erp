@@ -10,7 +10,7 @@ export function cn(...inputs: ClassValue[]) {
 export function removeUndefinedFields<T extends object>(obj: T): Partial<T> {
   const newObj: Partial<T> = {};
   for (const key in obj) {
-    if (obj[key] !== undefined) {
+    if (Object.prototype.hasOwnProperty.call(obj, key) && obj[key] !== undefined) {
       newObj[key] = obj[key];
     }
   }
@@ -65,3 +65,5 @@ export function parseTurkishDate(dateString: string): Date {
 
   return new Date(0); // Return a default value on failure
 }
+
+    
