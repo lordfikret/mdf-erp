@@ -1629,7 +1629,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           await deleteItem('workOrders', orderId);
           return { success: true };
       } catch (error: any) {
-          console.error("Error deleting work order:", error);
           return { success: false, error: "İş emri silinirken bir hata oluştu." };
       }
   }, [hasPermission]);
@@ -1656,11 +1655,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             
             const currentWorkOrder = workOrderDoc.data() as WorkOrder;
             
-            const metricsWithMultiplierApplied = { ...data.metrics };
-
             const newEntryData: Omit<ProductionEntry, 'id'> = {
                 machine: data.machine,
-                metrics: metricsWithMultiplierApplied,
+                metrics: data.metrics,
                 workOrderId: data.workOrderId,
                 timestamp: data.entryDateString || format(new Date(), 'dd.MM.yyyy HH:mm:ss'),
                 queryTimestamp: (data.entryDateString ? parseTurkishDate(data.entryDateString) : new Date()).toISOString(),
@@ -1685,11 +1682,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             let totalProductionFromEntry = 0;
             const toplamMetric = machine.metricDefinitions.find(def => def.role === 'Toplam');
             if (toplamMetric) {
-                totalProductionFromEntry = Number(metricsWithMultiplierApplied[toplamMetric.name]) || 0;
+                totalProductionFromEntry = Number(data.metrics[toplamMetric.name]) || 0;
             } else {
                 totalProductionFromEntry = machine.metricDefinitions
                     .filter(def => ['primary', 'secondary'].includes(def.role))
-                    .reduce((sum, def) => sum + (Number(metricsWithMultiplierApplied[def.name]) || 0), 0);
+                    .reduce((sum, def) => sum + (Number(data.metrics[def.name]) || 0), 0);
             }
 
             workOrderUpdates.producedByDepartment![department.name] = (workOrderUpdates.producedByDepartment![department.name] || 0) + totalProductionFromEntry;
@@ -1697,18 +1694,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             
             const totalScrapFromEntry = machine.metricDefinitions
                 .filter(def => ['scrap', 'secondary_scrap'].includes(def.role))
-                .reduce((sum, def) => sum + (Number(metricsWithMultiplierApplied[def.name]) || 0), 0);
+                .reduce((sum, def) => sum + (Number(data.metrics[def.name]) || 0), 0);
             if (totalScrapFromEntry > 0) {
                 workOrderUpdates.scrapByDepartment![department.name] = (workOrderUpdates.scrapByDepartment![department.name] || 0) + totalScrapFromEntry;
                 workOrderUpdates.scrap! += totalScrapFromEntry;
             }
 
-            const totalSalvageFromEntry = Number(metricsWithMultiplierApplied[machine.metricDefinitions.find(def => def.role === 'salvage')?.name || '']) || 0;
+            const totalSalvageFromEntry = Number(data.metrics[machine.metricDefinitions.find(def => def.role === 'salvage')?.name || '']) || 0;
             if (totalSalvageFromEntry > 0) {
                 workOrderUpdates.salvagedByDepartment![department.name] = (workOrderUpdates.salvagedByDepartment![department.name] || 0) + totalSalvageFromEntry;
             }
 
-            const totalTertiarySalvageFromEntry = Number(metricsWithMultiplierApplied[machine.metricDefinitions.find(def => def.role === 'tertiary_salvage')?.name || '']) || 0;
+            const totalTertiarySalvageFromEntry = Number(data.metrics[machine.metricDefinitions.find(def => def.role === 'tertiary_salvage')?.name || '']) || 0;
             if (totalTertiarySalvageFromEntry > 0) {
                 workOrderUpdates.tertiarySalvagedByDepartment![department.name] = (workOrderUpdates.tertiarySalvagedByDepartment![department.name] || 0) + totalTertiarySalvageFromEntry;
             }
@@ -1891,7 +1888,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const addMachine = React.useCallback(async (data: Omit<Machine, 'id' | 'status'>) => {
     if (!hasPermission('add_machine')) return;
-    const newMachineData: Omit<Machine, 'id'> = {
+    const newMachineData = {
         name: data.name,
         department: data.department,
         metricDefinitions: data.metricDefinitions,
@@ -1905,8 +1902,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const updateMachine = React.useCallback(async (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => {
     if (!hasPermission('edit_machine')) return;
-    const cleanUpdates = removeUndefinedFields(updates);
-    await updateItem('machines', machineId, cleanUpdates);
+    await updateItem('machines', machineId, updates);
   }, [hasPermission]);
 
   const updateMachineOrder = React.useCallback(async (machines: Machine[]) => {
@@ -1974,9 +1970,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             lastLogin: new Date().toLocaleString('tr-TR'),
             assignedMachines: [],
             reportConfigs: {},
-            loginId: loginId,
+            loginId: loginId || undefined,
         };
-        await createUserProfile(userCredential.user.uid, removeUndefinedFields(newUserProfileData) as Omit<User, 'id'>);
+        await createUserProfile(userCredential.user.uid, newUserProfileData);
         return { success: true };
     } catch (error: any) {
         let message = "Kullanıcı oluşturulurken bir hata oluştu.";
@@ -2008,7 +2004,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         updates.assignedMachines = [];
     }
     
-    await updateItem('users', uid, removeUndefinedFields(updates));
+    await updateItem('users', uid, updates);
     if(state.currentUser?.id === uid) {
       setState(prev => ({ ...prev, currentUser: { ...prev.currentUser!, ...updates } as User }));
     }
@@ -3134,12 +3130,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       createdAt: new Date().toISOString(),
       createdBy: currentUser.name,
     };
-    await addItem<GkkItem>('gkkItems', removeUndefinedFields(newItem) as Omit<GkkItem, 'id'>);
+    await addItem<GkkItem>('gkkItems', newItem);
   }, [state.currentUser]);
   
    const updateGkkItem = React.useCallback(async (id: string, data: Partial<Omit<GkkItem, 'id' | 'createdAt' | 'createdBy'>>) => {
     if (!hasPermission('manage_gkk_definitions')) return;
-    await updateItem('gkkItems', id, removeUndefinedFields(data));
+    await updateItem('gkkItems', id, data);
   }, [hasPermission]);
 
   const deleteGkkItem = React.useCallback(async (id: string) => {
@@ -3351,11 +3347,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateGkkType,
     deleteGkkType,
     getNextGkkLotSequence,
-  }), [state, login, loginWithId, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, updateTirnakAcmaLogSignature, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, addGkkItem, updateGkkItem, deleteGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType, getNextGkkLotSequence]);
+  }), [state, login, loginWithId, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, updateMoldLogSignature, deleteMoldLog, addCupLog, updateCupLogSignature, deleteCupLog, addOrsLog, updateOrsLogSignature, deleteOrsLog, addLeadcoreLog, updateLeadcoreLogSignature, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLogSignature, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLogSignature, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, addGkkItem, updateGkkItem, deleteGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType, getNextGkkLotSequence]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
-
     
-
-  
+    

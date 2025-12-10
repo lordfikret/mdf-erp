@@ -19,7 +19,7 @@ export async function getItems<T extends {id: string}>(collectionName: string): 
 // Generic function to add an item to a collection
 export async function addItem<T>(collectionName: string, item: Omit<T, 'id'>): Promise<T> {
   try {
-    const cleanItem = removeUndefinedFields(item);
+    const cleanItem = removeUndefinedFields(item as object);
     const docRef = await addDoc(collection(db, collectionName), cleanItem);
     return { id: docRef.id, ...item } as T;
   } catch (error) {
@@ -32,7 +32,7 @@ export async function addItem<T>(collectionName: string, item: Omit<T, 'id'>): P
 export async function updateItem<T>(collectionName: string, itemId: string, updates: Partial<T>): Promise<void> {
   try {
     const itemRef = doc(db, collectionName, itemId);
-    const cleanUpdates = removeUndefinedFields(updates);
+    const cleanUpdates = removeUndefinedFields(updates as object);
     await updateDoc(itemRef, cleanUpdates as any);
   } catch (error) {
     console.error(`Error updating document in ${collectionName}: `, error);
@@ -320,8 +320,6 @@ export async function setupInitialDataIfNeeded() {
       { section: "Kovan Pres", partName: "MARKALAMA ÇIKARICI ZIMBASI", partPrefix: "C9MK" },
       { section: "Kovan Pres", partName: "FULL FORM ÇIKARICI ZIMBASI", partPrefix: "C9FF" },
       { section: "Kovan Pres", partName: "1. CEP ÇIKARICI ZIMBASI", partPrefix: "C9CP" },
-      { section: "Kovan Pres", partName: "1. HADDE KLAVUZU", partPrefix: "C9H1" },
-      { section: "Kovan Pres", partName: "2. HADDE KLAVUZU", partPrefix: "C9H2" },
     ];
     
     // Generate a unique ID for each mapping to be used as the document ID

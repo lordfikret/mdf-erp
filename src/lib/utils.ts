@@ -6,16 +6,37 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
-// Removes keys with undefined values from an object
+// Removes keys with undefined values from an object, including nested objects and arrays.
 export function removeUndefinedFields<T extends object>(obj: T): Partial<T> {
+  if (obj === null || obj === undefined) {
+    return obj;
+  }
+
+  if (Array.isArray(obj)) {
+    return obj.map(item => removeUndefinedFields(item)) as Partial<T>;
+  }
+
+  if (typeof obj !== 'object') {
+    return obj;
+  }
+
   const newObj: Partial<T> = {};
   for (const key in obj) {
-    if (Object.prototype.hasOwnProperty.call(obj, key) && obj[key] !== undefined) {
-      newObj[key] = obj[key];
+    if (Object.prototype.hasOwnProperty.call(obj, key)) {
+      const value = obj[key];
+      if (value !== undefined) {
+        // Recursively clean nested objects
+        if (typeof value === 'object' && value !== null) {
+          (newObj as any)[key] = removeUndefinedFields(value as object);
+        } else {
+          (newObj as any)[key] = value;
+        }
+      }
     }
   }
   return newObj;
 }
+
 
 export function parseTurkishDate(dateString: string): Date {
   if (!dateString) return new Date(0); // Return epoch for invalid input
