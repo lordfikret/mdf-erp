@@ -392,3 +392,16 @@ export type GkkType = {
     id: string;
     name: string;
 };
+
+export type ReferenceSample = {
+  id: string;
+  date: string; // ISO String
+  lotNumbers: string[];
+  marking: string;
+  caliber: string;
+  grain: string;
+  lacquer: boolean;
+  country: string;
+  createdBy: string;
+  createdAt: string; // ISO String
+}
