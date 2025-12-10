@@ -41,6 +41,7 @@ export function GlobalDataLoader() {
     fetchGkkSuppliers,
     fetchGkkProducts,
     fetchGkkTypes,
+    fetchReferenceSamples,
   } = useStore()
 
   React.useEffect(() => {
@@ -76,6 +77,7 @@ export function GlobalDataLoader() {
     fetchGkkSuppliers()
     fetchGkkProducts()
     fetchGkkTypes()
+    fetchReferenceSamples()
   }, [
     fetchMachines,
     fetchMalfunctions,
@@ -107,10 +109,10 @@ export function GlobalDataLoader() {
     fetchGkkSuppliers,
     fetchGkkProducts,
     fetchGkkTypes,
+    fetchReferenceSamples,
   ])
 
   return null // This component does not render anything.
 }
 
     
-
