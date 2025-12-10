@@ -2,6 +2,7 @@
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  swcMinify: true,
   typescript: {
     // !! WARN !!
     // Dangerously allow production builds to successfully complete even if
@@ -80,13 +81,15 @@ const nextConfig = {
       '@genkit-ai/googleai',
       '@genkit-ai/firebase',
       '@genkit-ai/next',
-      '@google-cloud/vertexai'
+      '@google-cloud/vertexai',
+      'firebase-admin'
     );
 
     if (!isServer) {
       // These modules are server-side only and should not be included in the client-side bundle.
       config.resolve.fallback = {
         ...config.resolve.fallback,
+        "firebase-admin": false,
         "child_process": false,
         "fs": false,
         "net": false,
