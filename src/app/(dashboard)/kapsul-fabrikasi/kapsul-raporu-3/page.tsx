@@ -251,7 +251,7 @@ export default function KapsulRaporu3Page() {
     }, [fetchMachines, fetchMailingLists]);
     
     const kapsulMachines = React.useMemo(() => {
-      const targetDepartments = ["1. Hat Kapsül Montaj", "2. Hat Kapsül Montaj"];
+      const targetDepartments = ["1. Hat Kapsül Montaj", "2. Hat Kapsül Montaj", "3. Hat Kapsül Montaj"];
       return machines.filter(m => targetDepartments.includes(m.department) && !m.name.toLowerCase().includes('montaj pres'));
     }, [machines]);
 
@@ -760,7 +760,7 @@ export default function KapsulRaporu3Page() {
         <div className="flex flex-col gap-8">
              <div>
                 <h1 className="text-3xl font-bold">Dinamik Kapsül Raporu</h1>
-                <p className="text-muted-foreground">"1. Hat Kapsül Montaj" ve "2. Hat Kapsül Montaj" bölümlerine ait verileri dinamik olarak analiz edin.</p>
+                <p className="text-muted-foreground">"1. Hat Kapsül Montaj", "2. Hat Kapsül Montaj" ve "3. Hat Kapsül Montaj" bölümlerine ait verileri dinamik olarak analiz edin.</p>
             </div>
             <Card>
                 <CardHeader>
@@ -1066,3 +1066,6 @@ export default function KapsulRaporu3Page() {
         </div>
     );
 }
+
+
+    
