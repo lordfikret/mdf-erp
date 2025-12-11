@@ -153,8 +153,10 @@ const ApprovalBox = ({ title, approverName, timestamp, notes, status }: { title:
 const productOptions = [
   "Cup (9mm)",
   "Cup (5.56mm)",
+  "Cup (7.62mm)",
   "Örs (9mm)",
   "Örs (5.56mm)",
+  "Örs (7.62mm)",
 ];
 
 const statusOptions = [
