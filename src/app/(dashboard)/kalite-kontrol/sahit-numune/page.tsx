@@ -41,10 +41,12 @@ import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Textarea } from "@/components/ui/textarea"
-import { Loader2, PlusCircle, Trash2, Printer, Edit } from "lucide-react"
+import { Loader2, PlusCircle, Trash2, Printer, Edit, Download } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { Badge } from "@/components/ui/badge"
 import { renderToStaticMarkup } from 'react-dom/server';
+import * as XLSX from "xlsx"
+import { format } from "date-fns"
 
 const LabelToPrint = ({ item }: { item: ReferenceSample }) => {
     return (
@@ -203,6 +205,29 @@ export default function SahitNumunePage() {
     setItemToPrint(item);
     setPrintDialogOpen(true);
   };
+  
+  const handleExport = () => {
+    if (referenceSamples.length === 0) {
+      toast({ title: "Veri Yok", description: "Dışa aktarılacak veri bulunamadı." });
+      return;
+    }
+    const dataToExport = referenceSamples.map(item => ({
+        'Tarih': new Date(item.date).toLocaleDateString('tr-TR'),
+        'Lot Numaraları': item.lotNumbers.join(', '),
+        'Markalama': item.marking,
+        'Kalibre': item.caliber,
+        'Grain': item.grain,
+        'Lak': item.lacquer ? 'Var' : 'Yok',
+        'Ülke': item.country,
+        'Ekleyen': item.createdBy,
+        'Kayıt Zamanı': new Date(item.createdAt).toLocaleString('tr-TR'),
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(dataToExport);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Şahit Numuneler");
+    XLSX.writeFile(workbook, `SahitNumuneler_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
+  };
 
   if (!dataLoaded.referenceSamples) {
     return (
@@ -223,11 +248,16 @@ export default function SahitNumunePage() {
                 Üretilen lotlardan alınan şahit numunelerin takibi.
               </CardDescription>
             </div>
-             {canManage && (
-              <Button onClick={() => handleOpenDialog()}>
-                <PlusCircle className="mr-2 h-4 w-4" /> Yeni Numune Kaydı
-              </Button>
-            )}
+             <div className="flex items-center gap-2">
+                <Button onClick={handleExport} variant="outline" disabled={referenceSamples.length === 0}>
+                    <Download className="mr-2 h-4 w-4" /> Excel'e Aktar
+                </Button>
+                 {canManage && (
+                  <Button onClick={() => handleOpenDialog()}>
+                    <PlusCircle className="mr-2 h-4 w-4" /> Yeni Numune Kaydı
+                  </Button>
+                )}
+             </div>
           </div>
         </CardHeader>
         <CardContent>
@@ -408,7 +438,7 @@ function SampleDialog({ isOpen, setOpen, onSave, item }: { isOpen: boolean, setO
                         <Input id="marking" value={marking} onChange={e => setMarking(e.target.value)} />
                           <div className="flex gap-2 pt-1">
                             <QuickButton value="MEDEF" field={marking} setter={setMarking} />
-                            <QuickButton value="VENOM" field={marking} />
+                            <QuickButton value="VENOM" field={marking} setter={setMarking} />
                           </div>
                       </div>
                       <div className="space-y-2">
@@ -443,4 +473,3 @@ function SampleDialog({ isOpen, setOpen, onSave, item }: { isOpen: boolean, setO
     </Dialog>
   );
 }
-

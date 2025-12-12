@@ -126,7 +126,7 @@ const mainFactoryLinks: NavLink[] = [
   },
   {
     name: "Kalite Kontrol",
-    href: "/kalite-kontrol",
+    href: "/kalite-kontrol/kalite-verileri",
     icon: ClipboardCheck,
     permission: 'view_quality_control',
      subItems: [

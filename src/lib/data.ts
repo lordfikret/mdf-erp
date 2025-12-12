@@ -231,7 +231,7 @@ export type CupShipment = {
 
 export type PartMapping = {
   id: string;
-  section: string; // e.g. 'Kovan Pres', 'Cup', 'Örs'
+  section: string; // e.g. 'Kovan Pres', 'Cup', 'Örs', 'Leadcore', 'Fmj Pres'
   partName: string;
   partPrefix: string;
 };
