@@ -723,13 +723,13 @@ export default function SevkiyatPage() {
 
     const getRowColorClass = (productName: string) => {
         if (productName.includes("9mm")) {
-            return "bg-green-50 dark:bg-green-900/20 hover:bg-green-100 dark:hover:bg-green-900/30";
+            return "bg-green-100 dark:bg-green-900/30 hover:bg-green-200 dark:hover:bg-green-900/40";
         }
         if (productName.includes("5.56mm")) {
-            return "bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/30";
+            return "bg-red-100 dark:bg-red-900/30 hover:bg-red-200 dark:hover:bg-red-900/40";
         }
         if (productName.includes("7.62mm")) {
-            return "bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/30";
+            return "bg-blue-100 dark:bg-blue-900/30 hover:bg-blue-200 dark:hover:bg-blue-900/40";
         }
         return "";
     };
@@ -1366,3 +1366,4 @@ function EditShipmentDialog({
 
 
     
+
