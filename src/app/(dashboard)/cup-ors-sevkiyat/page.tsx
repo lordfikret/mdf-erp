@@ -1,5 +1,4 @@
 
-
 "use client"
 
 import * as React from "react"
@@ -723,18 +722,16 @@ export default function SevkiyatPage() {
     }
 
     const getRowColorClass = (productName: string) => {
-        switch (productName) {
-            case "Cup (9mm)":
-                return "bg-yellow-50 dark:bg-yellow-900/20 hover:bg-yellow-100 dark:hover:bg-yellow-900/30";
-            case "Örs (9mm)":
-                return "bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/30";
-            case "Cup (5.56mm)":
-                return "bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/30";
-            case "Örs (5.56mm)":
-                return "bg-red-100 dark:bg-red-800/20 hover:bg-red-200 dark:hover:bg-red-800/30";
-            default:
-                return "";
+        if (productName.includes("9mm")) {
+            return "bg-green-50 dark:bg-green-900/20 hover:bg-green-100 dark:hover:bg-green-900/30";
         }
+        if (productName.includes("5.56mm")) {
+            return "bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/30";
+        }
+        if (productName.includes("7.62mm")) {
+            return "bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/30";
+        }
+        return "";
     };
 
     if (!dataLoaded.cupShipments) {
@@ -986,7 +983,7 @@ export default function SevkiyatPage() {
                                     <TableRow key={shipment.id} className={cn(getRowColorClass(shipment.productName))}>
                                         <TableCell>
                                             <div className="font-medium">{shipment.productName}</div>
-                                            <div className="text-xs text-muted-foreground">Lot: {shipment.lotNumber}</div>
+                                            <div className="text-base text-muted-foreground">Lot: {shipment.lotNumber}</div>
                                         </TableCell>
                                         <TableCell>
                                             <div className="font-medium">{shipment.stripLotNumber || '—'}</div>
