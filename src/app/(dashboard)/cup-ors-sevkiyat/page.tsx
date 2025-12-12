@@ -983,7 +983,7 @@ export default function SevkiyatPage() {
                                     <TableRow key={shipment.id} className={cn(getRowColorClass(shipment.productName))}>
                                         <TableCell>
                                             <div className="font-medium">{shipment.productName}</div>
-                                            <div className="text-base text-muted-foreground">Lot: {shipment.lotNumber}</div>
+                                            <div className="text-base text-muted-foreground font-bold">Lot: {shipment.lotNumber}</div>
                                         </TableCell>
                                         <TableCell>
                                             <div className="font-medium">{shipment.stripLotNumber || '—'}</div>
@@ -1366,4 +1366,5 @@ function EditShipmentDialog({
 
 
     
+
 
