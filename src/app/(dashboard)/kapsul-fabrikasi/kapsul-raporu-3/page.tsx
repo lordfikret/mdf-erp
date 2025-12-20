@@ -32,7 +32,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Loader2, Settings2, Calendar as CalendarIcon, Save, Search, GripVertical, X, Download, Printer, FileDown } from "lucide-react"
+import { Loader2, Settings2, Calendar as CalendarIcon, Save, Search, GripVertical, X, Download, Printer, FileDown, Eye, Mail } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { format, startOfWeek, startOfMonth, endOfMonth, endOfDay, startOfDay, subDays } from "date-fns"
 import { tr } from "date-fns/locale"
@@ -47,6 +47,9 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Badge } from "@/components/ui/badge"
 import { DialogFooter } from "@/components/ui/dialog"
 import * as XLSX from "xlsx"
+import { getReportHtmlForKapsul, sendTestEmail } from "./actions.tsx";
+import { Textarea } from "@/components/ui/textarea"
+import { DialogDescription } from "@radix-ui/react-dialog"
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 
@@ -155,7 +158,7 @@ const HatReportTable = ({
               return visibleColumns.some(col => {
                   if (col.id.startsWith(`${machine.name}__`)) {
                       const value = row[col.id];
-                      return value !== undefined && value !== 0 && value !== null && value !== '';
+                      return value !== undefined && value !== 0 && value !== null && value !== '' && value !== '-';
                   }
                   return false;
               });
@@ -476,7 +479,7 @@ export default function KapsulRaporu3Page() {
 
         try {
             const canvas = await html2canvas(tableElement, { scale: 2 });
-            const imgData = canvas.toDataURL('image/png');
+            const imgData = canvas.toDataURL('image/jpeg', 0.7);
 
             const pdf = new jsPDF({
                 orientation: 'landscape',
@@ -500,7 +503,7 @@ export default function KapsulRaporu3Page() {
             const x = (pdfWidth - finalImgWidth) / 2;
             const y = (pdfHeight - finalImgHeight) / 2;
 
-            pdf.addImage(imgData, 'PNG', x, y, finalImgWidth, finalImgHeight);
+            pdf.addImage(imgData, 'JPEG', x, y, finalImgWidth, finalImgHeight, undefined, 'FAST');
             pdf.save(`${fileName.replace(/ /g, '_')}.pdf`);
              toast({ title: 'Başarılı', description: 'PDF dosyası indirildi.' });
         } catch(error) {
@@ -610,4 +613,3 @@ export default function KapsulRaporu3Page() {
         </div>
     );
 }
-
