@@ -32,7 +32,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Loader2, Settings2, Calendar as CalendarIcon, Save, Search, GripVertical, X, Download, Printer, FileDown, Eye, Mail } from "lucide-react"
+import { Loader2, Settings2, Calendar as CalendarIcon, Save, Search, GripVertical, X, Download, Printer, FileDown, Eye, Mail, FileOutput } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { format, startOfWeek, startOfMonth, endOfMonth, endOfDay, startOfDay, subDays } from "date-fns"
 import { tr } from "date-fns/locale"
@@ -153,7 +153,6 @@ const HatReportTable = ({
 
     const reportDataForThisHat = React.useMemo(() => {
        return fullReportData.filter(row => {
-          // Check if there is any data for any of the machines in this hat for the given row
           return hatMachines.some(machine => {
               return visibleColumns.some(col => {
                   if (col.id.startsWith(`${machine.name}__`)) {
@@ -227,7 +226,7 @@ const HatReportTable = ({
     };
 
     return (
-        <Card className="flex-1 w-full min-w-[500px] flex flex-col">
+        <Card className="flex-1 w-full min-w-0 flex flex-col">
             <CardHeader>
                 <div className="flex justify-between items-center">
                     <CardTitle>{title}</CardTitle>
@@ -236,7 +235,7 @@ const HatReportTable = ({
                             <Download className="h-4 w-4 mr-2" /> Excel
                         </Button>
                         <Button size="sm" variant="outline" onClick={() => handlePdfDownload(tableId, title)}>
-                            <FileDown className="h-4 w-4 mr-2" /> PDF İndir
+                            <FileDown className="h-4 w-4 mr-2" /> PDF
                         </Button>
                         {hasConfigChanged && <Badge variant="destructive" className="mr-2">Kaydedilmemiş</Badge>}
                         <Button variant="outline" onClick={() => setConfigOpen(true)}><Settings2 className="mr-2 h-4 w-4"/>Yönet</Button>
@@ -255,7 +254,7 @@ const HatReportTable = ({
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {reportTotals && (
+                        {reportDataForThisHat.length > 0 && reportTotals && (
                             <TableRow className="bg-muted/80 font-bold hover:bg-muted">
                                 {visibleColumns.map((col, index) => {
                                     const isRelevant = ['tarih', 'vardiya', 'kalibre'].includes(col.id) || hatMachines.some(m => col.id.startsWith(`${m.name}__`));
@@ -269,6 +268,17 @@ const HatReportTable = ({
                             </TableRow>
                         )}
                         {reportDataForThisHat.map((row, index) => {
+                             const rowHasData = hatMachines.some(machine => {
+                                return visibleColumns.some(col => {
+                                    if (col.id.startsWith(`${machine.name}__`)) {
+                                        const value = row[col.id];
+                                        return value !== undefined && value !== 0 && value !== null && value !== '' && value !== '-';
+                                    }
+                                    return false;
+                                });
+                            });
+                            if (!rowHasData) return null;
+
                             return (
                                 <TableRow key={index} className={cn(
                                     { "bg-green-100/70 dark:bg-green-900/30": row.kalibre === "SP" },
@@ -361,6 +371,12 @@ export default function KapsulRaporu3Page() {
     const [dateRange, setDateRange] = React.useState<DateRange | undefined>({ from: new Date(), to: new Date() });
     const [fullReportData, setFullReportData] = React.useState<any[]>([]);
     
+    // Export Dialog State
+    const [isExportDialogOpen, setExportDialogOpen] = React.useState(false);
+    const [exportType, setExportType] = React.useState<'excel' | 'pdf' | null>(null);
+    const [selectedHatsForExport, setSelectedHatsForExport] = React.useState<string[]>(['1', '2', '3']);
+
+
     React.useEffect(() => { fetchMachines(); }, [fetchMachines]);
     
     const handleGenerateReport = async () => {
@@ -468,7 +484,7 @@ export default function KapsulRaporu3Page() {
         const worksheet = XLSX.utils.aoa_to_sheet([header, ...dataRows, totalRow]);
         const workbook = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(workbook, worksheet, hatTitle);
-        XLSX.writeFile(workbook, `${hatTitle.replace(/ /g, '_')}_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
+        XLSX.writeFile(workbook, `${hatTitle.replace(/\s/g, '_')}_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
     };
 
     const handlePdfDownload = async (tableId: string, fileName: string) => {
@@ -504,12 +520,70 @@ export default function KapsulRaporu3Page() {
             const y = (pdfHeight - finalImgHeight) / 2;
 
             pdf.addImage(imgData, 'JPEG', x, y, finalImgWidth, finalImgHeight, undefined, 'FAST');
-            pdf.save(`${fileName.replace(/ /g, '_')}.pdf`);
+            pdf.save(`${fileName.replace(/\s/g, '_')}.pdf`);
              toast({ title: 'Başarılı', description: 'PDF dosyası indirildi.' });
         } catch(error) {
             console.error("PDF generation error: ", error);
             toast({ title: 'Hata', description: 'PDF oluşturulurken bir sorun oluştu.', variant: 'destructive' });
         }
+    };
+
+    const handleGlobalExport = () => {
+        if (!exportType) return;
+
+        const hatDivs = selectedHatsForExport.map(hatNum => document.getElementById(`report-table-Üretim-Hattı-${hatNum}`));
+        const validDivs = hatDivs.filter(Boolean) as HTMLElement[];
+
+        if (validDivs.length === 0) {
+            toast({ title: "Hata", description: "Seçilen hatlar için veri bulunamadı.", variant: "destructive" });
+            return;
+        }
+
+        if (exportType === 'pdf') {
+            handleGlobalPdfDownload(validDivs);
+        }
+        
+        setExportDialogOpen(false);
+    };
+
+    const handleGlobalPdfDownload = async (elements: HTMLElement[]) => {
+        toast({ title: 'Birleşik PDF Oluşturuluyor...', description: 'Bu işlem biraz zaman alabilir.' });
+        const pdf = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+    
+        for (let i = 0; i < elements.length; i++) {
+            const element = elements[i];
+            const canvas = await html2canvas(element, { scale: 2 });
+            const imgData = canvas.toDataURL('image/jpeg', 0.7);
+    
+            if (i > 0) {
+                pdf.addPage();
+            }
+    
+            const pdfWidth = pdf.internal.pageSize.getWidth();
+            const pdfHeight = pdf.internal.pageSize.getHeight();
+            const imgProps= pdf.getImageProperties(imgData);
+            const ratio = imgProps.height / imgProps.width;
+            let finalWidth = pdfWidth - 40;
+            let finalHeight = finalWidth * ratio;
+
+            if (finalHeight > pdfHeight - 40) {
+                finalHeight = pdfHeight - 40;
+                finalWidth = finalHeight / ratio;
+            }
+
+            const x = (pdfWidth - finalWidth) / 2;
+            const y = (pdfHeight - finalHeight) / 2;
+
+            pdf.addImage(imgData, 'JPEG', x, y, finalWidth, finalHeight, undefined, 'FAST');
+        }
+        
+        pdf.save(`Kapsul_Raporu_Birlestirilmis_${format(new Date(), 'yyyy-MM-dd')}.pdf`);
+        toast({ title: 'Başarılı', description: 'Birleşik PDF dosyası indirildi.' });
+    };
+
+    const handleOpenExportDialog = (type: 'excel' | 'pdf') => {
+        setExportType(type);
+        setExportDialogOpen(true);
     };
 
     const allDataLoaded = dataLoaded.machines && currentUser;
@@ -555,6 +629,14 @@ export default function KapsulRaporu3Page() {
                             <Button variant="outline" size="sm" onClick={() => setQuickDateRange('this_week')}>Bu Hafta</Button>
                             <Button variant="outline" size="sm" onClick={() => setQuickDateRange('this_month')}>Bu Ay</Button>
                         </div>
+                         <div className="flex gap-2 border-l pl-2 ml-2">
+                            <Button variant="outline" onClick={() => handleOpenExportDialog('excel')} disabled={!wasReportGenerated || fullReportData.length === 0}>
+                                <Download className="mr-2 h-4 w-4" /> Tümünü Excel'e Aktar
+                            </Button>
+                             <Button variant="outline" onClick={() => handleOpenExportDialog('pdf')} disabled={!wasReportGenerated || fullReportData.length === 0}>
+                                <FileDown className="mr-2 h-4 w-4" /> Tümünü PDF İndir
+                            </Button>
+                        </div>
                     </div>
                 </CardContent>
             </Card>
@@ -573,9 +655,9 @@ export default function KapsulRaporu3Page() {
                                           <div key={kalibre} className="flex flex-col items-center gap-2">
                                               <div className="flex items-center gap-2">
                                                   <div className={cn("w-4 h-4 rounded-sm", {
-                                                      "bg-green-100 border border-green-600": kalibre === "SP",
-                                                      "bg-red-100 border border-red-600": kalibre === "SR",
-                                                      "bg-blue-100 border border-blue-600": kalibre === "LR",
+                                                      "bg-green-200 border border-green-600": kalibre === "SP",
+                                                      "bg-red-200 border border-red-600": kalibre === "SR",
+                                                      "bg-blue-200 border border-blue-600": kalibre === "LR",
                                                   })}></div>
                                                   <span className="font-bold text-lg">{kalibre}</span>
                                               </div>
@@ -590,9 +672,9 @@ export default function KapsulRaporu3Page() {
                           <div>
                               <h3 className="text-lg font-semibold mb-2">Renk Açıklamaları</h3>
                               <div className="space-y-2">
-                                  <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-green-100 border border-green-600"></div><span className="text-sm">SP 9mm</span></div>
-                                  <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-red-100 border border-red-600"></div><span className="text-sm">SR 5.56mm</span></div>
-                                  <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-blue-100 border border-blue-600"></div><span className="text-sm">LR 7.62mm</span></div>
+                                  <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-green-200 border border-green-600"></div><span className="text-sm">SP 9mm</span></div>
+                                  <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-red-200 border border-red-600"></div><span className="text-sm">SR 5.56mm</span></div>
+                                  <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-blue-200 border border-blue-600"></div><span className="text-sm">LR 7.62mm</span></div>
                               </div>
                           </div>
                     </CardContent>
@@ -610,6 +692,42 @@ export default function KapsulRaporu3Page() {
             ) : (
                 <div className="text-center py-16 text-muted-foreground">Raporu görüntülemek için lütfen tarih aralığı seçip "Raporu Oluştur" butonuna tıklayın.</div>
             )}
+            
+            <Dialog open={isExportDialogOpen} onOpenChange={setExportDialogOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Dışa Aktarılacak Hatları Seçin</DialogTitle>
+                        <DialogDescription>
+                            Excel veya PDF olarak dışa aktarmak istediğiniz üretim hatlarını seçin.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="py-4 space-y-2">
+                        {['1', '2', '3'].map(hatNum => (
+                            <div key={hatNum} className="flex items-center space-x-2">
+                                <Checkbox
+                                    id={`export-hat-${hatNum}`}
+                                    checked={selectedHatsForExport.includes(hatNum)}
+                                    onCheckedChange={(checked) => {
+                                        setSelectedHatsForExport(prev => 
+                                            checked ? [...prev, hatNum] : prev.filter(h => h !== hatNum)
+                                        )
+                                    }}
+                                />
+                                <label htmlFor={`export-hat-${hatNum}`} className="text-sm font-medium">Üretim Hattı {hatNum}</label>
+                            </div>
+                        ))}
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setExportDialogOpen(false)}>İptal</Button>
+                        <Button onClick={handleGlobalExport} disabled={selectedHatsForExport.length === 0}>
+                            <FileOutput className="mr-2 h-4 w-4" />
+                            {exportType === 'excel' ? 'Excel Oluştur' : 'PDF Oluştur'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
         </div>
     );
 }
+
