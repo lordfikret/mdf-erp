@@ -32,7 +32,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Loader2, Settings2, Calendar as CalendarIcon, Save, Search, GripVertical, X, Download, Printer, FileDown, Eye, Mail, FileOutput } from "lucide-react"
+import { Loader2, Settings2, Calendar as CalendarIcon, Save, Search, GripVertical, X, Download, Printer, FileDown, Eye, Mail, FileOutput, Box } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { format, startOfWeek, startOfMonth, endOfMonth, endOfDay, startOfDay, subDays } from "date-fns"
 import { tr } from "date-fns/locale"
@@ -270,9 +270,9 @@ const HatReportTable = ({
                         {reportDataForThisHat.map((row, index) => {
                             return (
                                 <TableRow key={index} className={cn(
-                                    { "bg-green-200/70 dark:bg-green-900/30": row.kalibre === "SP" },
-                                    { "bg-red-200/70 dark:bg-red-900/30": row.kalibre === "SR" },
-                                    { "bg-blue-200/70 dark:bg-blue-900/30": row.kalibre === "LR" }
+                                    { "bg-green-300/70 dark:bg-green-900/30": row.kalibre === "SP" },
+                                    { "bg-red-300/70 dark:bg-red-900/30": row.kalibre === "SR" },
+                                    { "bg-blue-300/70 dark:bg-blue-900/30": row.kalibre === "LR" }
                                 )}>
                                     {visibleColumns.map((col, colIndex) => {
                                         const isRelevant = ['tarih', 'vardiya', 'kalibre'].includes(col.id) || hatMachines.some(m => col.id.startsWith(`${m.name}__`));
@@ -517,55 +517,60 @@ export default function KapsulRaporu3Page() {
         }
     };
     
-    const handleGlobalPdfDownload = async (elements: HTMLElement[]) => {
+    const handleGlobalPdfDownload = async (elements: (HTMLElement | null)[]) => {
+        const validElements = elements.filter(Boolean) as HTMLElement[];
+        if (validElements.length === 0) {
+            toast({ title: "Hata", description: "Seçilen hatlar için veri bulunamadı.", variant: "destructive" });
+            return;
+        }
+
         toast({ title: 'Birleşik PDF Oluşturuluyor...', description: 'Bu işlem biraz zaman alabilir.' });
-        
-        // 1. Create an off-screen container
+
         const container = document.createElement('div');
         container.style.position = 'absolute';
         container.style.left = '-9999px';
         container.style.display = 'flex';
-        container.style.gap = '16px'; // Add some space between tables
-        container.style.background = 'white'; // Ensure a white background for canvas
+        container.style.flexDirection = 'column';
+        container.style.gap = '16px';
+        container.style.padding = '10px';
+        container.style.background = 'white';
+        container.style.width = '1123px'; // A4 landscape width approx
+
+        const summaryCard = document.getElementById('donem-ozeti-card');
+        if (summaryCard) {
+            const clonedSummary = summaryCard.cloneNode(true) as HTMLElement;
+            container.appendChild(clonedSummary);
+        }
         
-        elements.forEach(el => {
+        const tablesContainer = document.createElement('div');
+        tablesContainer.style.display = 'flex';
+        tablesContainer.style.gap = '16px';
+        
+        validElements.forEach(el => {
             const clone = el.cloneNode(true) as HTMLElement;
-            container.appendChild(clone);
+            tablesContainer.appendChild(clone);
         });
         
+        container.appendChild(tablesContainer);
         document.body.appendChild(container);
 
         try {
-            // 2. Take a single canvas of the container
-            const canvas = await html2canvas(container, {
-                scale: 2,
-                backgroundColor: '#ffffff'
-            });
-
-            // 3. Remove the container from the DOM
+            const canvas = await html2canvas(container, { scale: 2, backgroundColor: '#ffffff' });
             document.body.removeChild(container);
-
             const imgData = canvas.toDataURL('image/jpeg', 0.7);
-
-            // 4. Create PDF and add the single image
-            const pdf = new jsPDF({
-                orientation: 'landscape',
-                unit: 'pt',
-                format: 'a4',
-            });
+            const pdf = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
 
             const pdfWidth = pdf.internal.pageSize.getWidth();
             const pdfHeight = pdf.internal.pageSize.getHeight();
             const imgWidth = canvas.width;
             const imgHeight = canvas.height;
             const ratio = imgWidth / imgHeight;
-
-            let finalImgWidth = pdfWidth - 40; // with margin
+            let finalImgWidth = pdfWidth - 40;
             let finalImgHeight = finalImgWidth / ratio;
-
+            
             if (finalImgHeight > pdfHeight - 40) {
-                finalImgHeight = pdfHeight - 40;
-                finalImgWidth = finalImgHeight * ratio;
+              finalImgHeight = pdfHeight - 40;
+              finalImgWidth = finalImgHeight * ratio;
             }
 
             const x = (pdfWidth - finalImgWidth) / 2;
@@ -590,12 +595,10 @@ export default function KapsulRaporu3Page() {
 
         if (exportType === 'pdf') {
             const hatDivs = selectedHatsForExport.map(hatNum => document.getElementById(`report-table-Üretim-Hattı-${hatNum}`));
-            const validDivs = hatDivs.filter(Boolean) as HTMLElement[];
-            if (validDivs.length > 0) {
-                handleGlobalPdfDownload(validDivs);
-            } else {
-                 toast({ title: "Hata", description: "Seçilen hatlar için veri bulunamadı.", variant: "destructive" });
-            }
+            handleGlobalPdfDownload(hatDivs);
+        } else if (exportType === 'excel') {
+             // This needs to be implemented by creating a multi-sheet excel file
+            toast({ title: "Henüz Geliştirilmedi", description: "Toplu Excel aktarımı yakında eklenecektir." });
         }
         
         setExportDialogOpen(false);
@@ -662,7 +665,7 @@ export default function KapsulRaporu3Page() {
             </Card>
 
             {wasReportGenerated && !isLoading && fullReportData.length > 0 && (
-                <Card>
+                <Card id="donem-ozeti-card">
                     <CardHeader>
                         <CardTitle>Dönem Özeti</CardTitle>
                     </CardHeader>
@@ -675,9 +678,9 @@ export default function KapsulRaporu3Page() {
                                           <div key={kalibre} className="flex flex-col items-center gap-2">
                                               <div className="flex items-center gap-2">
                                                   <div className={cn("w-4 h-4 rounded-sm", {
-                                                      "bg-green-200 border border-green-600": kalibre === "SP",
-                                                      "bg-red-200 border border-red-600": kalibre === "SR",
-                                                      "bg-blue-200 border border-blue-600": kalibre === "LR",
+                                                      "bg-green-300 border border-green-600": kalibre === "SP",
+                                                      "bg-red-300 border border-red-600": kalibre === "SR",
+                                                      "bg-blue-300 border border-blue-600": kalibre === "LR",
                                                   })}></div>
                                                   <span className="font-bold text-lg">{kalibre}</span>
                                               </div>
@@ -692,9 +695,9 @@ export default function KapsulRaporu3Page() {
                           <div>
                               <h3 className="text-lg font-semibold mb-2">Renk Açıklamaları</h3>
                               <div className="space-y-2">
-                                  <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-green-200 border border-green-600"></div><span className="text-sm">SP 9mm</span></div>
-                                  <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-red-200 border border-red-600"></div><span className="text-sm">SR 5.56mm</span></div>
-                                  <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-blue-200 border border-blue-600"></div><span className="text-sm">LR 7.62mm</span></div>
+                                  <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-green-300 border border-green-600"></div><span className="text-sm">SP 9mm</span></div>
+                                  <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-red-300 border border-red-600"></div><span className="text-sm">SR 5.56mm</span></div>
+                                  <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-blue-300 border border-blue-600"></div><span className="text-sm">LR 7.62mm</span></div>
                               </div>
                           </div>
                     </CardContent>
@@ -718,7 +721,7 @@ export default function KapsulRaporu3Page() {
                     <DialogHeader>
                         <DialogTitle>Dışa Aktarılacak Hatları Seçin</DialogTitle>
                         <DialogDescription>
-                            Excel veya PDF olarak dışa aktarmak istediğiniz üretim hatlarını seçin.
+                            {exportType === 'excel' ? 'Excel' : 'PDF'} olarak dışa aktarmak istediğiniz üretim hatlarını seçin.
                         </DialogDescription>
                     </DialogHeader>
                     <div className="py-4 space-y-2">
