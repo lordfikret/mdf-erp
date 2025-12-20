@@ -154,6 +154,7 @@ const HatReportTable = ({
     const reportDataForThisHat = React.useMemo(() => {
        return fullReportData.filter(row => {
           return hatMachines.some(machine => {
+              // Show the row if any of its visible columns (for this hat) has data
               return visibleColumns.some(col => {
                   if (col.id.startsWith(`${machine.name}__`)) {
                       const value = row[col.id];
@@ -226,7 +227,7 @@ const HatReportTable = ({
     };
 
     return (
-        <Card className="flex-1 w-full min-w-0 flex flex-col">
+        <Card id={tableId} className="flex-1 w-full min-w-0 flex flex-col">
             <CardHeader>
                 <div className="flex justify-between items-center">
                     <CardTitle>{title}</CardTitle>
@@ -243,7 +244,7 @@ const HatReportTable = ({
                 </div>
             </CardHeader>
             <CardContent className="overflow-auto flex-1">
-                 <Table id={tableId}>
+                 <Table>
                     <TableHeader>
                         <TableRow>
                             {visibleColumns.map((col, index) => {
@@ -534,7 +535,8 @@ export default function KapsulRaporu3Page() {
         container.style.gap = '16px';
         container.style.padding = '10px';
         container.style.background = 'white';
-        container.style.width = '1123px'; // A4 landscape width approx
+        // Remove fixed width to allow content to define width
+        // container.style.width = '1123px';
 
         const summaryCard = document.getElementById('donem-ozeti-card');
         if (summaryCard) {
@@ -555,7 +557,7 @@ export default function KapsulRaporu3Page() {
         document.body.appendChild(container);
 
         try {
-            const canvas = await html2canvas(container, { scale: 2, backgroundColor: '#ffffff' });
+            const canvas = await html2canvas(container, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
             document.body.removeChild(container);
             const imgData = canvas.toDataURL('image/jpeg', 0.7);
             const pdf = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
@@ -565,11 +567,11 @@ export default function KapsulRaporu3Page() {
             const imgWidth = canvas.width;
             const imgHeight = canvas.height;
             const ratio = imgWidth / imgHeight;
-            let finalImgWidth = pdfWidth - 40;
+            let finalImgWidth = pdfWidth; 
             let finalImgHeight = finalImgWidth / ratio;
             
-            if (finalImgHeight > pdfHeight - 40) {
-              finalImgHeight = pdfHeight - 40;
+            if (finalImgHeight > pdfHeight) {
+              finalImgHeight = pdfHeight;
               finalImgWidth = finalImgHeight * ratio;
             }
 
@@ -583,7 +585,7 @@ export default function KapsulRaporu3Page() {
         } catch (error) {
             console.error("Global PDF generation error:", error);
             toast({ title: 'Hata', description: 'Birleşik PDF oluşturulurken bir hata oluştu.', variant: 'destructive' });
-            if (container.parentElement) {
+            if (document.body.contains(container)) {
                 document.body.removeChild(container);
             }
         }
