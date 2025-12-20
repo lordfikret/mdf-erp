@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -15,7 +16,6 @@ import {
   Table,
   TableBody,
   TableCell,
-  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
@@ -92,6 +92,7 @@ const HatReportTable = ({
     currentUser: User;
     updateUserReportConfig: (config: any) => Promise<void>;
 }) => {
+    const { toast } = useToast();
     const configId = `kapsulRaporu_${departmentNames[0].replace(/\s/g, '')}`;
 
     const [allPossibleColumns, setAllPossibleColumns] = React.useState<Column[]>([]);
@@ -459,3 +460,5 @@ export default function KapsulRaporu3Page() {
         </div>
     );
 }
+
+    
