@@ -235,7 +235,7 @@ const HatReportTable = ({
                             <Download className="h-4 w-4 mr-2" /> Excel
                         </Button>
                         <Button size="sm" variant="outline" onClick={() => handlePdfDownload(tableId, title)}>
-                            <FileDown className="h-4 w-4 mr-2" /> PDF
+                            <FileDown className="h-4 w-4 mr-2" /> PDF İndir
                         </Button>
                         {hasConfigChanged && <Badge variant="destructive" className="mr-2">Kaydedilmemiş</Badge>}
                         <Button variant="outline" onClick={() => setConfigOpen(true)}><Settings2 className="mr-2 h-4 w-4"/>Yönet</Button>
@@ -268,22 +268,11 @@ const HatReportTable = ({
                             </TableRow>
                         )}
                         {reportDataForThisHat.map((row, index) => {
-                             const rowHasData = hatMachines.some(machine => {
-                                return visibleColumns.some(col => {
-                                    if (col.id.startsWith(`${machine.name}__`)) {
-                                        const value = row[col.id];
-                                        return value !== undefined && value !== 0 && value !== null && value !== '' && value !== '-';
-                                    }
-                                    return false;
-                                });
-                            });
-                            if (!rowHasData) return null;
-
                             return (
                                 <TableRow key={index} className={cn(
-                                    { "bg-green-100/70 dark:bg-green-900/30": row.kalibre === "SP" },
-                                    { "bg-red-100/70 dark:bg-red-900/30": row.kalibre === "SR" },
-                                    { "bg-blue-100/70 dark:bg-blue-900/30": row.kalibre === "LR" }
+                                    { "bg-green-200/70 dark:bg-green-900/30": row.kalibre === "SP" },
+                                    { "bg-red-200/70 dark:bg-red-900/30": row.kalibre === "SR" },
+                                    { "bg-blue-200/70 dark:bg-blue-900/30": row.kalibre === "LR" }
                                 )}>
                                     {visibleColumns.map((col, colIndex) => {
                                         const isRelevant = ['tarih', 'vardiya', 'kalibre'].includes(col.id) || hatMachines.some(m => col.id.startsWith(`${m.name}__`));
@@ -527,58 +516,89 @@ export default function KapsulRaporu3Page() {
             toast({ title: 'Hata', description: 'PDF oluşturulurken bir sorun oluştu.', variant: 'destructive' });
         }
     };
+    
+    const handleGlobalPdfDownload = async (elements: HTMLElement[]) => {
+        toast({ title: 'Birleşik PDF Oluşturuluyor...', description: 'Bu işlem biraz zaman alabilir.' });
+        
+        // 1. Create an off-screen container
+        const container = document.createElement('div');
+        container.style.position = 'absolute';
+        container.style.left = '-9999px';
+        container.style.display = 'flex';
+        container.style.gap = '16px'; // Add some space between tables
+        container.style.background = 'white'; // Ensure a white background for canvas
+        
+        elements.forEach(el => {
+            const clone = el.cloneNode(true) as HTMLElement;
+            container.appendChild(clone);
+        });
+        
+        document.body.appendChild(container);
+
+        try {
+            // 2. Take a single canvas of the container
+            const canvas = await html2canvas(container, {
+                scale: 2,
+                backgroundColor: '#ffffff'
+            });
+
+            // 3. Remove the container from the DOM
+            document.body.removeChild(container);
+
+            const imgData = canvas.toDataURL('image/jpeg', 0.7);
+
+            // 4. Create PDF and add the single image
+            const pdf = new jsPDF({
+                orientation: 'landscape',
+                unit: 'pt',
+                format: 'a4',
+            });
+
+            const pdfWidth = pdf.internal.pageSize.getWidth();
+            const pdfHeight = pdf.internal.pageSize.getHeight();
+            const imgWidth = canvas.width;
+            const imgHeight = canvas.height;
+            const ratio = imgWidth / imgHeight;
+
+            let finalImgWidth = pdfWidth - 40; // with margin
+            let finalImgHeight = finalImgWidth / ratio;
+
+            if (finalImgHeight > pdfHeight - 40) {
+                finalImgHeight = pdfHeight - 40;
+                finalImgWidth = finalImgHeight * ratio;
+            }
+
+            const x = (pdfWidth - finalImgWidth) / 2;
+            const y = (pdfHeight - finalImgHeight) / 2;
+
+            pdf.addImage(imgData, 'JPEG', x, y, finalImgWidth, finalImgHeight, undefined, 'FAST');
+            pdf.save(`Kapsul_Raporu_Birlestirilmis_${format(new Date(), 'yyyy-MM-dd')}.pdf`);
+            toast({ title: 'Başarılı', description: 'Birleşik PDF dosyası indirildi.' });
+
+        } catch (error) {
+            console.error("Global PDF generation error:", error);
+            toast({ title: 'Hata', description: 'Birleşik PDF oluşturulurken bir hata oluştu.', variant: 'destructive' });
+            if (container.parentElement) {
+                document.body.removeChild(container);
+            }
+        }
+    };
+
 
     const handleGlobalExport = () => {
         if (!exportType) return;
 
-        const hatDivs = selectedHatsForExport.map(hatNum => document.getElementById(`report-table-Üretim-Hattı-${hatNum}`));
-        const validDivs = hatDivs.filter(Boolean) as HTMLElement[];
-
-        if (validDivs.length === 0) {
-            toast({ title: "Hata", description: "Seçilen hatlar için veri bulunamadı.", variant: "destructive" });
-            return;
-        }
-
         if (exportType === 'pdf') {
-            handleGlobalPdfDownload(validDivs);
+            const hatDivs = selectedHatsForExport.map(hatNum => document.getElementById(`report-table-Üretim-Hattı-${hatNum}`));
+            const validDivs = hatDivs.filter(Boolean) as HTMLElement[];
+            if (validDivs.length > 0) {
+                handleGlobalPdfDownload(validDivs);
+            } else {
+                 toast({ title: "Hata", description: "Seçilen hatlar için veri bulunamadı.", variant: "destructive" });
+            }
         }
         
         setExportDialogOpen(false);
-    };
-
-    const handleGlobalPdfDownload = async (elements: HTMLElement[]) => {
-        toast({ title: 'Birleşik PDF Oluşturuluyor...', description: 'Bu işlem biraz zaman alabilir.' });
-        const pdf = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
-    
-        for (let i = 0; i < elements.length; i++) {
-            const element = elements[i];
-            const canvas = await html2canvas(element, { scale: 2 });
-            const imgData = canvas.toDataURL('image/jpeg', 0.7);
-    
-            if (i > 0) {
-                pdf.addPage();
-            }
-    
-            const pdfWidth = pdf.internal.pageSize.getWidth();
-            const pdfHeight = pdf.internal.pageSize.getHeight();
-            const imgProps= pdf.getImageProperties(imgData);
-            const ratio = imgProps.height / imgProps.width;
-            let finalWidth = pdfWidth - 40;
-            let finalHeight = finalWidth * ratio;
-
-            if (finalHeight > pdfHeight - 40) {
-                finalHeight = pdfHeight - 40;
-                finalWidth = finalHeight / ratio;
-            }
-
-            const x = (pdfWidth - finalWidth) / 2;
-            const y = (pdfHeight - finalHeight) / 2;
-
-            pdf.addImage(imgData, 'JPEG', x, y, finalWidth, finalHeight, undefined, 'FAST');
-        }
-        
-        pdf.save(`Kapsul_Raporu_Birlestirilmis_${format(new Date(), 'yyyy-MM-dd')}.pdf`);
-        toast({ title: 'Başarılı', description: 'Birleşik PDF dosyası indirildi.' });
     };
 
     const handleOpenExportDialog = (type: 'excel' | 'pdf') => {
@@ -730,4 +750,3 @@ export default function KapsulRaporu3Page() {
         </div>
     );
 }
-
