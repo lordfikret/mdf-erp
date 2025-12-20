@@ -32,7 +32,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Loader2, Settings2, Calendar as CalendarIcon, Save, Search, GripVertical, X, Download, Printer } from "lucide-react"
+import { Loader2, Settings2, Calendar as CalendarIcon, Save, Search, GripVertical, X, Download, Printer, FileDown } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { format, startOfWeek, startOfMonth, endOfMonth, endOfDay, startOfDay, subDays } from "date-fns"
 import { tr } from "date-fns/locale"
@@ -47,7 +47,8 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Badge } from "@/components/ui/badge"
 import { DialogFooter } from "@/components/ui/dialog"
 import * as XLSX from "xlsx"
-import { renderToStaticMarkup } from 'react-dom/server';
+import html2canvas from 'html2canvas';
+import jsPDF from 'jspdf';
 
 
 type Column = {
@@ -80,25 +81,24 @@ const SortableColumnItem: React.FC<{ column: Column; onRemove: (column: Column) 
 const HatReportTable = ({ 
     title, 
     departmentNames, 
-    allProductionEntries, 
     allMachines,
     currentUser,
     updateUserReportConfig,
-    fullReportData, // Pass the full, processed data for row alignment
+    fullReportData,
     handleExport,
-    handlePrint,
+    handlePdfDownload,
 }: { 
     title: string;
     departmentNames: string[];
-    allProductionEntries: ProductionEntry[];
     allMachines: Machine[];
     currentUser: User;
     updateUserReportConfig: (config: any) => Promise<void>;
-    fullReportData: any[]; // The common data structure for all tables
+    fullReportData: any[];
     handleExport: (hatTitle: string, data: any[], columns: Column[], totals: any) => void;
-    handlePrint: (hatTitle: string, data: any[], columns: Column[], totals: any) => void;
+    handlePdfDownload: (tableId: string, fileName: string) => void;
 }) => {
     const { toast } = useToast();
+    const tableId = `report-table-${title.replace(/\s/g, '-')}`;
     const configId = `kapsulRaporu_${departmentNames[0].replace(/\s/g, '')}`;
 
     const [allPossibleColumns, setAllPossibleColumns] = React.useState<Column[]>([]);
@@ -136,11 +136,10 @@ const HatReportTable = ({
             if (savedConfig) {
                 const restoredColumns = savedConfig
                     .map((item: any) => allCols.find(c => c.id === item.id || c.id === item))
-                    .filter(Boolean);
+                    .filter(Boolean) as Column[];
                 setVisibleColumns(restoredColumns);
                 setInitialVisibleColumns(_.cloneDeep(restoredColumns));
             } else {
-                // A better default
                 const defaultMetricCols = allCols.filter(c => c.id.endsWith('OK') || c.id.endsWith('HataOrani'));
                 const defaultCols = [...baseCols, ...defaultMetricCols];
                 setVisibleColumns(defaultCols);
@@ -149,10 +148,20 @@ const HatReportTable = ({
         }
     }, [hatMachines, currentUser, configId]);
 
-    // Use the processed data passed from the parent for rendering
     const reportDataForThisHat = React.useMemo(() => {
-       return fullReportData;
-    }, [fullReportData]);
+       return fullReportData.filter(row => {
+          // Check if there is any data for any of the machines in this hat for the given row
+          return hatMachines.some(machine => {
+              return visibleColumns.some(col => {
+                  if (col.id.startsWith(`${machine.name}__`)) {
+                      const value = row[col.id];
+                      return value !== undefined && value !== 0 && value !== null && value !== '';
+                  }
+                  return false;
+              });
+          });
+       });
+    }, [fullReportData, hatMachines, visibleColumns]);
 
     const reportTotals = React.useMemo(() => {
         if (!reportDataForThisHat || reportDataForThisHat.length === 0) return null;
@@ -223,8 +232,8 @@ const HatReportTable = ({
                          <Button size="sm" variant="outline" onClick={() => handleExport(title, reportDataForThisHat, visibleColumns, reportTotals)}>
                             <Download className="h-4 w-4 mr-2" /> Excel
                         </Button>
-                        <Button size="sm" variant="outline" onClick={() => handlePrint(title, reportDataForThisHat, visibleColumns, reportTotals)}>
-                            <Printer className="h-4 w-4 mr-2" /> Yazdır
+                        <Button size="sm" variant="outline" onClick={() => handlePdfDownload(tableId, title)}>
+                            <FileDown className="h-4 w-4 mr-2" /> PDF İndir
                         </Button>
                         {hasConfigChanged && <Badge variant="destructive" className="mr-2">Kaydedilmemiş</Badge>}
                         <Button variant="outline" onClick={() => setConfigOpen(true)}><Settings2 className="mr-2 h-4 w-4"/>Yönet</Button>
@@ -232,7 +241,7 @@ const HatReportTable = ({
                 </div>
             </CardHeader>
             <CardContent className="overflow-auto flex-1">
-                 <Table>
+                 <Table id={tableId}>
                     <TableHeader>
                         <TableRow>
                             {visibleColumns.map((col, index) => {
@@ -369,7 +378,6 @@ export default function KapsulRaporu3Page() {
         setIsLoading(false);
     };
 
-    // This effect processes the raw entries from the store into a unified report structure
     React.useEffect(() => {
         const groupedByDateVardiyaKalibre = _.groupBy(productionEntries, (entry) => {
             const datePart = parseTurkishDate(entry.timestamp).toLocaleDateString('tr-TR');
@@ -460,30 +468,45 @@ export default function KapsulRaporu3Page() {
         XLSX.writeFile(workbook, `${hatTitle.replace(/ /g, '_')}_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
     };
 
-    const handlePrint = (hatTitle: string, data: any[], columns: Column[], totals: any) => {
-        const printWindow = window.open('', '', 'height=800,width=1200');
-        if (!printWindow) return;
-        const tableHtml = renderToStaticMarkup(
-            <Table>
-                <TableHeader><TableRow>{columns.map(c => <TableHead key={c.id}>{c.label}</TableHead>)}</TableRow></TableHeader>
-                <TableBody>
-                    {data.map((row, index) => <TableRow key={index}>{columns.map(col => <TableCell key={col.id}>{row[col.id] || '-'}</TableCell>)}</TableRow>)}
-                    {totals && <TableRow>{columns.map((col, i) => <TableCell key={`total-${col.id}`} className="font-bold">{i === 0 ? 'TOPLAM' : (totals[col.id] || '-')}</TableCell>)}</TableRow>}
-                </TableBody>
-            </Table>
-        );
-        printWindow.document.write(`<html><head><title>${hatTitle}</title></head><body><h1>${hatTitle}</h1>${tableHtml}</body></html>`);
-        printWindow.document.close();
-        printWindow.print();
-    };
+    const handlePdfDownload = async (tableId: string, fileName: string) => {
+        const tableElement = document.getElementById(tableId);
+        if (!tableElement) return;
 
-    const handleExportAll = () => {
-        // This function will need to be implemented, combining data from all three hats
-        toast({ title: "Beklemede", description: "Tümünü dışa aktarma henüz uygulanmadı." });
-    };
+        toast({ title: 'PDF Oluşturuluyor', description: 'Lütfen bekleyin...' });
 
-    const handlePrintAll = () => {
-        toast({ title: "Beklemede", description: "Tümünü yazdırma henüz uygulanmadı." });
+        try {
+            const canvas = await html2canvas(tableElement, { scale: 2 });
+            const imgData = canvas.toDataURL('image/png');
+
+            const pdf = new jsPDF({
+                orientation: 'landscape',
+                unit: 'pt',
+                format: 'a4',
+            });
+
+            const pdfWidth = pdf.internal.pageSize.getWidth();
+            const pdfHeight = pdf.internal.pageSize.getHeight();
+            const imgWidth = canvas.width;
+            const imgHeight = canvas.height;
+            const ratio = imgWidth / imgHeight;
+            let finalImgWidth = pdfWidth - 40; // with margin
+            let finalImgHeight = finalImgWidth / ratio;
+            
+            if (finalImgHeight > pdfHeight - 40) {
+              finalImgHeight = pdfHeight - 40;
+              finalImgWidth = finalImgHeight * ratio;
+            }
+
+            const x = (pdfWidth - finalImgWidth) / 2;
+            const y = (pdfHeight - finalImgHeight) / 2;
+
+            pdf.addImage(imgData, 'PNG', x, y, finalImgWidth, finalImgHeight);
+            pdf.save(`${fileName.replace(/ /g, '_')}.pdf`);
+             toast({ title: 'Başarılı', description: 'PDF dosyası indirildi.' });
+        } catch(error) {
+            console.error("PDF generation error: ", error);
+            toast({ title: 'Hata', description: 'PDF oluşturulurken bir sorun oluştu.', variant: 'destructive' });
+        }
     };
 
     const allDataLoaded = dataLoaded.machines && currentUser;
@@ -529,10 +552,6 @@ export default function KapsulRaporu3Page() {
                             <Button variant="outline" size="sm" onClick={() => setQuickDateRange('this_week')}>Bu Hafta</Button>
                             <Button variant="outline" size="sm" onClick={() => setQuickDateRange('this_month')}>Bu Ay</Button>
                         </div>
-                         <div className="flex gap-2 border-l pl-2 ml-2">
-                            <Button variant="secondary" onClick={handleExportAll} disabled={!wasReportGenerated || fullReportData.length === 0}><Download className="h-4 w-4 mr-2" />Tümünü İndir</Button>
-                            <Button variant="secondary" onClick={handlePrintAll} disabled={!wasReportGenerated || fullReportData.length === 0}><Printer className="h-4 w-4 mr-2" />Tümünü Yazdır</Button>
-                        </div>
                     </div>
                 </CardContent>
             </Card>
@@ -547,7 +566,7 @@ export default function KapsulRaporu3Page() {
                               <h3 className="text-lg font-semibold">Toplam Paketlenen Adetler</h3>
                               <div className="flex gap-8">
                                   {Object.entries(packageTotals).map(([kalibre, total]) => (
-                                      total > 0 && (
+                                      (total as number) > 0 && (
                                           <div key={kalibre} className="flex flex-col items-center gap-2">
                                               <div className="flex items-center gap-2">
                                                   <div className={cn("w-4 h-4 rounded-sm", {
@@ -558,7 +577,7 @@ export default function KapsulRaporu3Page() {
                                                   <span className="font-bold text-lg">{kalibre}</span>
                                               </div>
                                               <div className="flex items-center gap-2">
-                                                  <span className="text-2xl font-bold">{total.toLocaleString('tr-TR')}</span>
+                                                  <span className="text-2xl font-bold">{(total as number).toLocaleString('tr-TR')}</span>
                                               </div>
                                           </div>
                                       )
@@ -580,10 +599,10 @@ export default function KapsulRaporu3Page() {
             {isLoading ? (
                 <div className="flex justify-center items-center h-96"><Loader2 className="h-8 w-8 animate-spin" /></div>
             ) : wasReportGenerated ? (
-                 <div className="flex gap-8 overflow-x-auto pb-4">
-                    <HatReportTable title="Üretim Hattı 1" departmentNames={hatDepartments['1']} allProductionEntries={productionEntries} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePrint={handlePrint} />
-                    <HatReportTable title="Üretim Hattı 2" departmentNames={hatDepartments['2']} allProductionEntries={productionEntries} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePrint={handlePrint} />
-                    <HatReportTable title="Üretim Hattı 3" departmentNames={hatDepartments['3']} allProductionEntries={productionEntries} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePrint={handlePrint} />
+                 <div className="flex flex-col lg:flex-row gap-8">
+                    <HatReportTable title="Üretim Hattı 1" departmentNames={hatDepartments['1']} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePdfDownload={handlePdfDownload} />
+                    <HatReportTable title="Üretim Hattı 2" departmentNames={hatDepartments['2']} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePdfDownload={handlePdfDownload} />
+                    <HatReportTable title="Üretim Hattı 3" departmentNames={hatDepartments['3']} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePdfDownload={handlePdfDownload} />
                 </div>
             ) : (
                 <div className="text-center py-16 text-muted-foreground">Raporu görüntülemek için lütfen tarih aralığı seçip "Raporu Oluştur" butonuna tıklayın.</div>
@@ -591,3 +610,4 @@ export default function KapsulRaporu3Page() {
         </div>
     );
 }
+
