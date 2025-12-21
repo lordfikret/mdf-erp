@@ -2,7 +2,7 @@
 "use client"
 
 import * as React from "react"
-import { useStore, type Machine, type Malfunction, type WorkOrder, type Downtime } from "@/lib/store"
+import { useStore, type Machine, type Malfunction, type WorkOrder, type Downtime, type Shipment } from "@/lib/store"
 import {
   Card,
   CardContent,
@@ -25,7 +25,7 @@ import {
 import { Bar, BarChart, CartesianGrid, XAxis, Pie, PieChart, Cell } from "recharts"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
-import { AlertTriangle, CheckCircle2, Wrench, Factory, Workflow, Hammer } from "lucide-react"
+import { AlertTriangle, CheckCircle2, Wrench, Factory, Workflow, Hammer, Truck } from "lucide-react"
 import { Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -35,16 +35,13 @@ const CHART_COLORS = {
     durusta: "#f97316" // orange
 };
 
-const DEPARTMENT_PROGRESS_COLORS = [
-  'bg-sky-500', 'bg-amber-500', 'bg-violet-500', 'bg-emerald-500', 'bg-rose-500', 'bg-indigo-500', 'bg-pink-500', 'bg-teal-500'
-];
-
 export default function DashboardPage() {
   const { 
     machines, 
     malfunctions,
     downtimes,
     workOrders,
+    shipments,
     departments,
     dataLoaded, 
     fetchMachines,
@@ -52,6 +49,7 @@ export default function DashboardPage() {
     fetchDowntimes,
     fetchWorkOrders,
     fetchDepartments,
+    fetchShipments
   } = useStore();
 
   React.useEffect(() => {
@@ -60,7 +58,8 @@ export default function DashboardPage() {
     fetchDowntimes();
     fetchWorkOrders();
     fetchDepartments();
-  }, [fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchDepartments]);
+    fetchShipments();
+  }, [fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchDepartments, fetchShipments]);
 
   const dashboardStats = React.useMemo(() => {
     const totalMachines = machines.length;
@@ -77,19 +76,7 @@ export default function DashboardPage() {
         { name: 'Arızalı', value: malfunctioningCount, fill: CHART_COLORS.arizali },
         { name: 'Duruşta', value: downtimeCount, fill: CHART_COLORS.durusta },
     ].filter(item => item.value > 0);
-
-    const workOrderStatusCounts = workOrders.reduce((acc, order) => {
-        acc[order.status] = (acc[order.status] || 0) + 1;
-        return acc;
-    }, {} as Record<WorkOrder['status'], number>);
     
-    const activeWorkOrderCount = workOrderStatusCounts['Devam Ediyor'] || 0;
-
-    const workOrderStatusData = [
-        { name: 'Devam Ediyor', count: workOrderStatusCounts['Devam Ediyor'] || 0, fill: '#f97316' },
-        { name: 'Tamamlandı', count: workOrderStatusCounts['Tamamlandı'] || 0, fill: '#10b981' },
-    ];
-
     const recentOpenMalfunctions = malfunctions
         .filter(m => m.status === 'Açık')
         .sort((a, b) => new Date(b.openDate).getTime() - new Date(a.openDate).getTime())
@@ -114,7 +101,7 @@ export default function DashboardPage() {
                 return {
                     name: dept.name,
                     percentage: percentage,
-                    color: DEPARTMENT_PROGRESS_COLORS[index % DEPARTMENT_PROGRESS_COLORS.length]
+                    color: "bg-primary" // Simplified color
                 };
             });
 
@@ -123,22 +110,26 @@ export default function DashboardPage() {
                 progressByDept
             };
         });
+        
+    const preparingShipments = shipments
+      .filter(s => s.status === 'Hazırlanıyor')
+      .sort((a,b) => new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime())
+      .slice(0, 5);
 
     return {
         totalMachines,
         activeMachines,
         malfunctioningCount,
         downtimeCount,
-        activeWorkOrderCount,
         machineStatusData,
-        workOrderStatusData,
         recentOpenMalfunctions,
         recentOpenDowntimes,
-        activeWorkOrders
+        activeWorkOrders,
+        preparingShipments,
     };
-  }, [machines, malfunctions, downtimes, workOrders, departments]);
+  }, [machines, malfunctions, downtimes, workOrders, departments, shipments]);
 
-  const allDataLoaded = dataLoaded.machines && dataLoaded.malfunctions && dataLoaded.downtimes && dataLoaded.workOrders && dataLoaded.departments;
+  const allDataLoaded = dataLoaded.machines && dataLoaded.malfunctions && dataLoaded.downtimes && dataLoaded.workOrders && dataLoaded.departments && dataLoaded.shipments;
   
   if (!allDataLoaded) {
     return (
@@ -219,31 +210,40 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
         <Card className="lg:col-span-4">
-          <CardHeader>
-            <CardTitle>İş Emri Durumları</CardTitle>
-          </CardHeader>
-          <CardContent>
-             <ChartContainer config={{}} className="h-[250px] w-full">
-                <BarChart data={dashboardStats.workOrderStatusData} margin={{ top: 20, right: 20, bottom: 10, left: 10 }}>
-                    <CartesianGrid vertical={false} />
-                    <XAxis
-                        dataKey="name"
-                        tickLine={false}
-                        tickMargin={10}
-                        axisLine={false}
-                    />
-                    <ChartTooltip
-                        cursor={false}
-                        content={<ChartTooltipContent indicator="dot" />}
-                    />
-                    <Bar dataKey="count" radius={8}>
-                        {dashboardStats.workOrderStatusData.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={entry.fill} />
-                        ))}
-                    </Bar>
-                </BarChart>
-            </ChartContainer>
-          </CardContent>
+            <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                    <Truck className="h-5 w-5 text-blue-500" />
+                    Hazırlanan Sevkiyatlar
+                </CardTitle>
+            </CardHeader>
+            <CardContent>
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>İş Emri No</TableHead>
+                            <TableHead>Müşteri</TableHead>
+                            <TableHead>Palet Sayısı</TableHead>
+                            <TableHead>Tarih</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {dashboardStats.preparingShipments.length > 0 ? (
+                            dashboardStats.preparingShipments.map(s => (
+                            <TableRow key={s.id}>
+                                <TableCell className="font-medium">{s.workOrderNumber}</TableCell>
+                                <TableCell>{s.customerName}</TableCell>
+                                <TableCell>{s.palletCount}</TableCell>
+                                <TableCell className="text-sm text-muted-foreground">{new Date(s.submissionTimestamp).toLocaleDateString('tr-TR')}</TableCell>
+                            </TableRow>
+                            ))
+                        ) : (
+                            <TableRow>
+                                <TableCell colSpan={4} className="h-24 text-center">"Hazırlanıyor" durumunda sevkiyat bulunmuyor.</TableCell>
+                            </TableRow>
+                        )}
+                    </TableBody>
+                </Table>
+            </CardContent>
         </Card>
       </div>
 
@@ -345,7 +345,7 @@ export default function DashboardPage() {
                                             {wo.progressByDept.map((dept, index) => (
                                                 <div
                                                     key={index}
-                                                    className={cn("h-full", dept.color)}
+                                                    className={cn("h-full bg-primary")}
                                                     style={{ width: `${dept.percentage}%` }}
                                                     title={`${dept.name}: ${dept.percentage.toFixed(1)}%`}
                                                 />
@@ -368,5 +368,3 @@ export default function DashboardPage() {
     </div>
   )
 }
-
-    
