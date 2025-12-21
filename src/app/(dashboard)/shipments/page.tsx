@@ -55,6 +55,8 @@ import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
 
 const SHIPMENT_STATUSES: Shipment['status'][] = ['Hazırlanıyor', 'Tamamlandı', 'Sevk Edildi', 'Onay Bekliyor', 'Reddedildi', 'Kapsül Fabrikası Onayı Bekliyor', 'Şartlı Kabul Bekliyor'];
+const PRODUCT_OPTIONS: Exclude<Shipment['product'], undefined>[] = ['FİŞEK', 'KOVAN', 'FMJ', 'KAPSÜL', 'BİYET'];
+
 
 export default function ShipmentsPage() {
     const { 
@@ -141,6 +143,7 @@ export default function ShipmentsPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>İş Emri</TableHead>
+                  <TableHead>Ürün</TableHead>
                   <TableHead className="w-[200px]">Müşteri</TableHead>
                   <TableHead>Palet Sayısı</TableHead>
                   <TableHead>Şahit Numune</TableHead>
@@ -156,6 +159,7 @@ export default function ShipmentsPage() {
                 {shipments.map((shipment) => (
                   <TableRow key={shipment.id}>
                     <TableCell className="font-medium">{shipment.workOrderNumber}</TableCell>
+                    <TableCell>{shipment.product || '—'}</TableCell>
                     <TableCell>{shipment.customerName}</TableCell>
                     <TableCell>{shipment.palletCount}</TableCell>
                     <TableCell>
@@ -244,6 +248,7 @@ function ShipmentDialog({ isOpen, setOpen, shipment }: ShipmentDialogProps) {
 
     // Form state
     const [workOrderNumber, setWorkOrderNumber] = React.useState("");
+    const [product, setProduct] = React.useState<Shipment['product'] | undefined>(undefined);
     const [customerName, setCustomerName] = React.useState("");
     const [palletCount, setPalletCount] = React.useState("");
     const [description, setDescription] = React.useState("");
@@ -254,6 +259,7 @@ function ShipmentDialog({ isOpen, setOpen, shipment }: ShipmentDialogProps) {
     React.useEffect(() => {
         if (shipment) {
             setWorkOrderNumber(shipment.workOrderNumber);
+            setProduct(shipment.product);
             setCustomerName(shipment.customerName);
             setPalletCount(String(shipment.palletCount));
             setDescription(shipment.description || "");
@@ -262,6 +268,7 @@ function ShipmentDialog({ isOpen, setOpen, shipment }: ShipmentDialogProps) {
         } else {
             // Reset form for new entry
             setWorkOrderNumber("");
+            setProduct(undefined);
             setCustomerName("");
             setPalletCount("");
             setDescription("");
@@ -271,13 +278,14 @@ function ShipmentDialog({ isOpen, setOpen, shipment }: ShipmentDialogProps) {
     }, [shipment, isOpen]);
 
     const handleSubmit = async () => {
-        if (!workOrderNumber || !customerName || !palletCount) {
+        if (!workOrderNumber || !customerName || !palletCount || !product) {
             toast({ title: "Hata", description: "Lütfen tüm zorunlu alanları doldurun.", variant: "destructive" });
             return;
         }
 
         const shipmentData = {
             workOrderNumber,
+            product,
             customerName,
             palletCount: parseInt(palletCount, 10),
             description,
@@ -309,9 +317,24 @@ function ShipmentDialog({ isOpen, setOpen, shipment }: ShipmentDialogProps) {
                 </DialogDescription>
             </DialogHeader>
             <div className="grid gap-4 py-4">
-                <div className="space-y-2">
-                    <Label htmlFor="workOrderNumber">İş Emri Numarası</Label>
-                    <Input id="workOrderNumber" value={workOrderNumber} onChange={(e) => setWorkOrderNumber(e.target.value)} placeholder="İlgili iş emri"/>
+                <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                        <Label htmlFor="workOrderNumber">İş Emri Numarası</Label>
+                        <Input id="workOrderNumber" value={workOrderNumber} onChange={(e) => setWorkOrderNumber(e.target.value)} placeholder="İlgili iş emri"/>
+                    </div>
+                     <div className="space-y-2">
+                        <Label htmlFor="product">Ürün</Label>
+                        <Select value={product} onValueChange={(value) => setProduct(value as any)}>
+                            <SelectTrigger id="product">
+                                <SelectValue placeholder="Ürün Seçin" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {PRODUCT_OPTIONS.map(option => (
+                                    <SelectItem key={option} value={option}>{option}</SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
                 </div>
                 <div className="space-y-2">
                     <Label htmlFor="customerName">Müşteri Adı</Label>
@@ -360,5 +383,3 @@ function ShipmentDialog({ isOpen, setOpen, shipment }: ShipmentDialogProps) {
         </Dialog>
     );
 }
-
-    

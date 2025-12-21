@@ -161,6 +161,7 @@ export type Announcement = {
 export type Shipment = {
   id: string;
   workOrderNumber: string;
+  product?: 'FİŞEK' | 'KOVAN' | 'FMJ' | 'KAPSÜL' | 'BİYET';
   customerName: string;
   palletCount: number;
   notes?: string;

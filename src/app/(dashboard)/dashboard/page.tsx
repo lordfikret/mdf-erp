@@ -221,6 +221,7 @@ export default function DashboardPage() {
                     <TableHeader>
                         <TableRow>
                             <TableHead>İş Emri No</TableHead>
+                            <TableHead>Ürün</TableHead>
                             <TableHead>Müşteri</TableHead>
                             <TableHead>Palet Sayısı</TableHead>
                             <TableHead>Tarih</TableHead>
@@ -231,6 +232,7 @@ export default function DashboardPage() {
                             dashboardStats.preparingShipments.map(s => (
                             <TableRow key={s.id}>
                                 <TableCell className="font-medium">{s.workOrderNumber}</TableCell>
+                                <TableCell>{s.product || '—'}</TableCell>
                                 <TableCell>{s.customerName}</TableCell>
                                 <TableCell>{s.palletCount}</TableCell>
                                 <TableCell className="text-sm text-muted-foreground">{new Date(s.submissionTimestamp).toLocaleDateString('tr-TR')}</TableCell>
@@ -238,7 +240,7 @@ export default function DashboardPage() {
                             ))
                         ) : (
                             <TableRow>
-                                <TableCell colSpan={4} className="h-24 text-center">"Hazırlanıyor" durumunda sevkiyat bulunmuyor.</TableCell>
+                                <TableCell colSpan={5} className="h-24 text-center">"Hazırlanıyor" durumunda sevkiyat bulunmuyor.</TableCell>
                             </TableRow>
                         )}
                     </TableBody>
