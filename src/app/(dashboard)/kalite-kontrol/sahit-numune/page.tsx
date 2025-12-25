@@ -41,12 +41,18 @@ import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Textarea } from "@/components/ui/textarea"
-import { Loader2, PlusCircle, Trash2, Printer, Edit, Download, X } from "lucide-react"
+import { Loader2, PlusCircle, Trash2, Printer, Edit, Download, X, Calendar as CalendarIcon, Search } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { Badge } from "@/components/ui/badge"
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as XLSX from "xlsx"
-import { format } from "date-fns"
+import { format, subDays, startOfDay, endOfDay } from "date-fns"
+import { tr } from 'date-fns/locale';
+import { type DateRange } from "react-day-picker"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Calendar } from "@/components/ui/calendar"
+import { cn } from "@/lib/utils"
+
 
 const LabelToPrint = ({ item }: { item: ReferenceSample }) => {
     return (
@@ -168,11 +174,53 @@ export default function SahitNumunePage() {
   const [isPrintDialogOpen, setPrintDialogOpen] = React.useState(false);
   const [itemToPrint, setItemToPrint] = React.useState<ReferenceSample | null>(null);
 
+  // Filter states
+  const [date, setDate] = React.useState<DateRange | undefined>({
+    from: subDays(new Date(), 30),
+    to: new Date(),
+  });
+  const [lotNumberFilter, setLotNumberFilter] = React.useState("");
+  const [workOrderFilter, setWorkOrderFilter] = React.useState("");
+
+
   const canManage = hasPermission('manage_shipments'); // Reusing permission
 
   React.useEffect(() => {
     fetchReferenceSamples();
   }, [fetchReferenceSamples]);
+
+  const filteredItems = React.useMemo(() => {
+    let items = [...referenceSamples].sort((a,b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+    // Date filter
+    if (date?.from) {
+        const fromDate = startOfDay(date.from);
+        const toDate = date.to ? endOfDay(date.to) : endOfDay(date.from);
+        items = items.filter(item => {
+            const itemDate = new Date(item.date);
+            return itemDate >= fromDate && itemDate <= toDate;
+        });
+    }
+
+    // Lot number filter
+    if (lotNumberFilter) {
+        const lowercasedFilter = lotNumberFilter.toLowerCase();
+        items = items.filter(item => 
+            item.lotNumbers.some(lot => lot.toLowerCase().includes(lowercasedFilter))
+        );
+    }
+
+    // Work order filter
+    if (workOrderFilter) {
+        const lowercasedFilter = workOrderFilter.toLowerCase();
+        items = items.filter(item => 
+            item.workOrderNumber?.toLowerCase().includes(lowercasedFilter)
+        );
+    }
+
+    return items;
+  }, [referenceSamples, date, lotNumberFilter, workOrderFilter]);
+
 
   const handleOpenDialog = (item: ReferenceSample | null = null) => {
     setEditingItem(item);
@@ -215,11 +263,11 @@ export default function SahitNumunePage() {
   };
   
   const handleExport = () => {
-    if (referenceSamples.length === 0) {
+    if (filteredItems.length === 0) {
       toast({ title: "Veri Yok", description: "Dışa aktarılacak veri bulunamadı." });
       return;
     }
-    const dataToExport = referenceSamples.map(item => ({
+    const dataToExport = filteredItems.map(item => ({
         'Tarih': new Date(item.date).toLocaleDateString('tr-TR'),
         'İş Emri No': item.workOrderNumber || '—',
         'Adet': item.quantity || '—',
@@ -251,7 +299,7 @@ export default function SahitNumunePage() {
     <>
       <Card>
         <CardHeader>
-          <div className="flex justify-between items-center">
+          <div className="flex justify-between items-start">
             <div>
               <CardTitle>Şahit Numune Kayıtları</CardTitle>
               <CardDescription>
@@ -259,7 +307,32 @@ export default function SahitNumunePage() {
               </CardDescription>
             </div>
              <div className="flex items-center gap-2">
-                <Button onClick={handleExport} variant="outline" disabled={referenceSamples.length === 0}>
+                <Popover>
+                    <PopoverTrigger asChild>
+                        <Button id="date" variant={"outline"} className={cn("w-[280px] justify-start text-left font-normal", !date && "text-muted-foreground")}>
+                            <CalendarIcon className="mr-2 h-4 w-4" />
+                            {date?.from ? (date.to ? (<>{format(date.from, "d MMMM yyyy", { locale: tr })} - {format(date.to, "d MMMM yyyy", { locale: tr })}</>) : (format(date.from, "d MMMM yyyy", { locale: tr }))) : (<span>Tarih aralığı seçin</span>)}
+                        </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="end">
+                        <Calendar initialFocus mode="range" defaultMonth={date?.from} selected={date} onSelect={setDate} numberOfMonths={2} locale={tr} />
+                    </PopoverContent>
+                </Popover>
+                 <Input
+                    placeholder="Lot No ara..."
+                    value={lotNumberFilter}
+                    onChange={(e) => setLotNumberFilter(e.target.value)}
+                    className="max-w-xs"
+                />
+                <Input
+                    placeholder="İş Emri No ara..."
+                    value={workOrderFilter}
+                    onChange={(e) => setWorkOrderFilter(e.target.value)}
+                    className="max-w-xs"
+                />
+             </div>
+             <div className="flex items-center gap-2">
+                <Button onClick={handleExport} variant="outline" disabled={filteredItems.length === 0}>
                     <Download className="mr-2 h-4 w-4" /> Excel'e Aktar
                 </Button>
                  {canManage && (
@@ -288,7 +361,7 @@ export default function SahitNumunePage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {referenceSamples.map((item) => (
+              {filteredItems.map((item) => (
                 <TableRow key={item.id}>
                   <TableCell>{new Date(item.date).toLocaleDateString('tr-TR')}</TableCell>
                   <TableCell>{item.workOrderNumber || '—'}</TableCell>
@@ -321,9 +394,9 @@ export default function SahitNumunePage() {
                   </TableCell>
                 </TableRow>
               ))}
-              {referenceSamples.length === 0 && (
+              {filteredItems.length === 0 && (
                 <TableRow>
-                    <TableCell colSpan={11} className="h-24 text-center">Henüz şahit numune kaydı bulunmuyor.</TableCell>
+                    <TableCell colSpan={11} className="h-24 text-center">Filtre ile eşleşen kayıt bulunamadı.</TableCell>
                 </TableRow>
               )}
             </TableBody>
@@ -542,3 +615,4 @@ function SampleDialog({ isOpen, setOpen, onSave, item }: { isOpen: boolean, setO
     </Dialog>
   );
 }
+
