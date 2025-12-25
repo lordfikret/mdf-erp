@@ -78,6 +78,8 @@ const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }
     const isEditing = !!log;
 
     const [machineName, setMachineName] = React.useState(log?.machineName || "")
+    const [caliber, setCaliber] = React.useState<MoldLog['caliber'] | undefined>(log?.caliber)
+    const [technicianName, setTechnicianName] = React.useState(log?.technicianName || "")
     const [station, setStation] = React.useState(log?.station || "")
     const [partId, setPartId] = React.useState(() => {
         const selectedPart = partMappings.find(p => p.partName === log?.partName && p.partPrefix === log?.partNumber?.substring(0, 4));
@@ -167,9 +169,11 @@ const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }
 
         const dataToSave = {
             machineName,
+            caliber,
+            technicianName,
             station,
             partName,
-            partNumber: `${selectedPart.partPrefix}${partNumberSuffix}`,
+            partNumber: `${'${selectedPart.partPrefix}'}${'${partNumberSuffix}'}`,
             status,
             installCycle: parseInt(installCycle),
             installDate: installDate || undefined,
@@ -194,11 +198,11 @@ const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }
                 <DialogHeader>
                     <DialogTitle>{isEditing ? 'Kaydı Düzenle' : 'Yeni FMJ Pres Kalıp/Zımba Kaydı'}</DialogTitle>
                     <DialogDescription>
-                        {isEditing ? `"${log?.partName} - ${log?.partNumber}" kaydını düzenleyin.` : 'Yeni FMJ Pres kalıp veya zımba bilgisini girin.'}
+                        {isEditing ? `"${'${log?.partName}'} - ${'${log?.partNumber}'}" kaydını düzenleyin.` : 'Yeni FMJ Pres kalıp veya zımba bilgisini girin.'}
                     </DialogDescription>
                 </DialogHeader>
                 <div className="py-4 space-y-4">
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                         <div className="space-y-2">
                             <Label htmlFor="machineName">Makine Adı <span className="text-red-500">*</span></Label>
                             <Select value={machineName} onValueChange={setMachineName}>
@@ -218,6 +222,21 @@ const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }
                             </Select>
                         </div>
                         <div className="space-y-2">
+                            <Label htmlFor="caliber">Kalibre</Label>
+                            <Select value={caliber} onValueChange={(v) => setCaliber(v as any)}>
+                                <SelectTrigger id="caliber"><SelectValue placeholder="Kalibre Seçin" /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="9mm">9mm</SelectItem>
+                                    <SelectItem value="5.56mm">5.56mm</SelectItem>
+                                    <SelectItem value="7.62mm">7.62mm</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="technicianName">Takan/Söken Kişi</Label>
+                            <Input id="technicianName" value={technicianName} onChange={e => setTechnicianName(e.target.value)} placeholder="İsim Soyisim" />
+                        </div>
+                        <div className="space-y-2">
                             <Label htmlFor="station">Makine İstasyonu <span className="text-red-500">*</span></Label>
                             <Input id="station" value={station} onChange={e => setStation(e.target.value)} placeholder="Örn: İstasyon 1" />
                         </div>
@@ -227,7 +246,7 @@ const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }
                                 <SelectTrigger id="partNameSelect"><SelectValue placeholder="Parça Seçin" /></SelectTrigger>
                                 <SelectContent>
                                     {partMappings.filter(p => p.section === 'FMJ Pres').map(part => (
-                                        <SelectItem key={part.id} value={part.id}>{part.partName} ({part.partPrefix})</SelectItem>
+                                        <SelectItem key={part.id} value={part.id}>{'${part.partName}'} ({'${part.partPrefix}'})</SelectItem>
                                     ))}
                                 </SelectContent>
                             </Select>
@@ -236,13 +255,13 @@ const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }
                             <Label htmlFor="partNumberSuffix">Parça Kodu <span className="text-red-500">*</span></Label>
                             <Input id="partNumberSuffix" value={partNumberSuffix} onChange={e => setPartNumberSuffix(e.target.value)} placeholder="örn: 001B" />
                         </div>
-                        <div className="space-y-2">
+                        <div className="space-y-2 col-span-full">
                             <Label htmlFor="workOrderId">İş Emri (İsteğe Bağlı)</Label>
-                            <Select value={workOrderId} onValueChange={(value) => setWorkOrderId(value || '')} allowDeselect>
+                            <Select value={workOrderId} onValueChange={(value) => setWorkOrderId(value || '')}>
                                 <SelectTrigger id="workOrderId"><SelectValue placeholder="İş Emri Seçin" /></SelectTrigger>
                                 <SelectContent>
                                     {activeWorkOrders.map(wo => (
-                                        <SelectItem key={wo.id} value={wo.id}>{wo.id_custom} - {wo.markalama}</SelectItem>
+                                        <SelectItem key={wo.id} value={wo.id}>{'${wo.id_custom}'} - {'${wo.markalama}'}</SelectItem>
                                     ))}
                                 </SelectContent>
                             </Select>
@@ -326,11 +345,13 @@ const PrintableForm = ({ log }: { log: MoldLog }) => {
 
             <section className="grid grid-cols-2 gap-x-8 gap-y-4 mb-6 border-b border-gray-300 pb-4 text-sm">
                 <div><strong className="w-32 inline-block">Makine Adı:</strong> {log.machineName}</div>
+                <div><strong className="w-32 inline-block">Kalibre:</strong> {log.caliber || '—'}</div>
                 <div><strong className="w-32 inline-block">İstasyon:</strong> {log.station}</div>
                 <div><strong className="w-32 inline-block">Parça Adı/Kodu:</strong> {log.partName}</div>
                 <div><strong className="w-32 inline-block">Parça No:</strong> {log.partNumber}</div>
                 <div><strong className="w-32 inline-block">Durum:</strong> {log.status || 'Belirtilmedi'}</div>
                 <div><strong className="w-32 inline-block">Toplam Üretim:</strong> {log.totalProductionCount.toLocaleString('tr-TR')} adet</div>
+                <div><strong className="w-32 inline-block">Takan/Söken:</strong> {log.technicianName || '—'}</div>
                 <div><strong className="w-32 inline-block">Giren Kişi:</strong> {log.creatorName}</div>
                 <div><strong className="w-32 inline-block">Giriş Tarihi:</strong> {new Date(log.createdAt).toLocaleString('tr-TR')}</div>
             </section>
@@ -341,7 +362,6 @@ const PrintableForm = ({ log }: { log: MoldLog }) => {
                     <div className="space-y-3">
                         <div><strong>Tarih:</strong> {log.installDate || '—'}</div>
                         <div><strong>Koç Döngüsü:</strong> {log.installCycle.toLocaleString('tr-TR')}</div>
-                        <div><strong>İmza:</strong> {log.installSignature ? `${log.installSignature.userName} (${new Date(log.installSignature.timestamp).toLocaleDateString('tr-TR')})` : 'İmzalanmadı'}</div>
                     </div>
                 </div>
                 <div className="border p-4 rounded-md">
@@ -349,7 +369,6 @@ const PrintableForm = ({ log }: { log: MoldLog }) => {
                     <div className="space-y-3">
                         <div><strong>Tarih:</strong> {log.removalDate || '—'}</div>
                         <div><strong>Koç Döngüsü:</strong> {log.removalCycle ? log.removalCycle.toLocaleString('tr-TR') : '—'}</div>
-                        <div><strong>İmza:</strong> {log.removalSignature ? `${log.removalSignature.userName} (${new Date(log.removalSignature.timestamp).toLocaleDateString('tr-TR')})` : 'İmzalanmadı'}</div>
                     </div>
                 </div>
             </section>
@@ -391,7 +410,7 @@ const FormPrintDialog = ({
                   }
               })
               .join('\n');
-            printWindow.document.write(`<style>${styles}</style>`);
+            printWindow.document.write(`<style>${'${styles}'}</style>`);
             printWindow.document.write('</head><body>');
             printWindow.document.write(content);
             printWindow.document.write('</body></html>');
@@ -429,12 +448,14 @@ const PrintableTable = ({ logs, workOrders }: { logs: MoldLog[], workOrders: Wor
                     <TableRow>
                         <TableHead>İş Emri No</TableHead>
                         <TableHead>Makine / İstasyon</TableHead>
+                        <TableHead>Kalibre</TableHead>
                         <TableHead>Parça Bilgisi</TableHead>
                         <TableHead>Durum</TableHead>
                         <TableHead>Takma Döngüsü</TableHead>
                         <TableHead>Sökme Döngüsü</TableHead>
                         <TableHead>Sökme Nedeni</TableHead>
                         <TableHead>Toplam Üretim</TableHead>
+                        <TableHead>Takan/Söken</TableHead>
                         <TableHead>Giren</TableHead>
                         <TableHead>Giriş Tarihi</TableHead>
                     </TableRow>
@@ -447,6 +468,7 @@ const PrintableTable = ({ logs, workOrders }: { logs: MoldLog[], workOrders: Wor
                                 <div className="font-medium">{log.machineName}</div>
                                 <div className="text-sm text-muted-foreground">{log.station}</div>
                             </TableCell>
+                            <TableCell>{log.caliber || '—'}</TableCell>
                             <TableCell>
                                 <div className="font-medium">{log.partName}</div>
                                 <div className="text-sm text-muted-foreground">{log.partNumber || '—'}</div>
@@ -456,6 +478,7 @@ const PrintableTable = ({ logs, workOrders }: { logs: MoldLog[], workOrders: Wor
                             <TableCell>{log.removalCycle ? log.removalCycle.toLocaleString() : '—'}</TableCell>
                             <TableCell>{log.removalReason || '—'}</TableCell>
                             <TableCell>{log.totalProductionCount.toLocaleString()}</TableCell>
+                            <TableCell>{log.technicianName || '—'}</TableCell>
                             <TableCell>{log.creatorName}</TableCell>
                             <TableCell>{new Date(log.createdAt).toLocaleString('tr-TR')}</TableCell>
                         </TableRow>
@@ -491,7 +514,7 @@ const TablePrintDialog = ({
                   }
               })
               .join('\n');
-            printWindow.document.write(`<style>${styles}</style>`);
+            printWindow.document.write(`<style>${'${styles}'}</style>`);
             printWindow.document.write('</head><body>');
             printWindow.document.write(content);
             printWindow.document.write('</body></html>');
@@ -533,7 +556,6 @@ export default function FmjPresTakipPage() {
         fmjPresLogs, 
         addFmjPresLog, 
         updateFmjPresLog,
-        updateFmjPresLogSignature,
         deleteFmjPresLog,
         machines,
         partMappings,
@@ -609,12 +631,6 @@ export default function FmjPresTakipPage() {
         setEditingLog(log);
         setDialogOpen(true);
     }
-    
-    const handleSign = async (logId: string, signatureType: 'install' | 'scrap' | 'removal') => {
-        if (!canManage) return;
-        await updateFmjPresLogSignature(logId, signatureType);
-        toast({ title: "İmzalandı", description: `${signatureType} işlemi onaylandı.` });
-    }
 
     const handleDeleteClick = (id: string) => {
         setLogToDelete(id);
@@ -648,21 +664,18 @@ export default function FmjPresTakipPage() {
         const dataToExport = filteredLogs.map(log => ({
             'İş Emri No': log.workOrderId ? workOrderMap.get(log.workOrderId) || 'N/A' : '',
             'Makine Adı': log.machineName,
+            'Kalibre': log.caliber || '',
             'İstasyon': log.station,
             'Parça Adı / Lazer Kodu': log.partName,
             'Parça No': log.partNumber || '—',
             'Durum': log.status || 'Belirtilmedi',
-            'Takma Tarihi': log.installSignature ? new Date(log.installSignature.timestamp).toLocaleString('tr-TR') : '',
+            'Takma Tarihi': log.installDate,
             'Takma Koç Döngüsü': log.installCycle,
-            'Takma İmza': log.installSignature?.userName || '',
-            'Hurda Tarihi': log.scrapSignature ? new Date(log.scrapSignature.timestamp).toLocaleString('tr-TR') : '',
-            'Hurda Koç Döngüsü': log.scrapCycle || '',
-            'Hurda İmza': log.scrapSignature?.userName || '',
-            'Sökme Tarihi': log.removalSignature ? new Date(log.removalSignature.timestamp).toLocaleString('tr-TR') : '',
+            'Sökme Tarihi': log.removalDate,
             'Sökme Koç Döngüsü': log.removalCycle || '',
-            'Sökme İmza': log.removalSignature?.userName || '',
             'Sökme Nedeni': log.removalReason || '',
             'Toplam Üretim Adedi': log.totalProductionCount,
+            'Takan/Söken Kişi': log.technicianName || '',
             'Oluşturan': log.creatorName,
             'Oluşturma Tarihi': new Date(log.createdAt).toLocaleString('tr-TR'),
         }));
@@ -760,28 +773,27 @@ export default function FmjPresTakipPage() {
                         <TableRow>
                             <TableHead>İş Emri No</TableHead>
                             <TableHead>Makine / İstasyon</TableHead>
+                            <TableHead>Kalibre</TableHead>
                             <TableHead>Parça Bilgisi</TableHead>
                             <TableHead>Durum</TableHead>
-                            <TableHead>Takma</TableHead>
-                            <TableHead>Sökme</TableHead>
+                            <TableHead>Takma Döngüsü</TableHead>
+                            <TableHead>Sökme Döngüsü</TableHead>
                             <TableHead>Sökme Nedeni</TableHead>
                             <TableHead>Toplam Üretim</TableHead>
+                            <TableHead>Takan/Söken</TableHead>
                             <TableHead>Giren</TableHead>
                             {canManage && <TableHead className="text-right">Eylemler</TableHead>}
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {filteredLogs.map((log) => {
-                            const installDateDisplay = (log as MoldLog).installSignature ? new Date((log as MoldLog).installSignature!.timestamp).toLocaleDateString('tr-TR') : (log as MoldLog).installDate;
-                            const removalDateDisplay = (log as MoldLog).removalSignature ? new Date((log as MoldLog).removalSignature!.timestamp).toLocaleDateString('tr-TR') : (log as MoldLog).removalDate;
-
-                            return (
+                        {filteredLogs.map((log) => (
                             <TableRow key={log.id}>
                                 <TableCell>{log.workOrderId ? workOrderMap.get(log.workOrderId) || 'N/A' : '—'}</TableCell>
                                 <TableCell>
                                     <div className="font-medium">{log.machineName}</div>
                                     <div className="text-sm text-muted-foreground">{log.station}</div>
                                 </TableCell>
+                                <TableCell>{log.caliber || '—'}</TableCell>
                                 <TableCell>
                                     <div className="font-medium">{log.partName}</div>
                                     <div className="text-sm text-muted-foreground">{log.partNumber || '—'}</div>
@@ -791,32 +803,15 @@ export default function FmjPresTakipPage() {
                                 </TableCell>
                                 <TableCell>
                                     <div>{log.installCycle.toLocaleString()}</div>
-                                    {installDateDisplay && <div className="text-xs text-muted-foreground">{installDateDisplay}</div>}
-                                    {log.installSignature ? 
-                                        <div className="text-xs text-green-600 flex items-center gap-1 mt-1">
-                                            <Check className="h-3 w-3" /> {log.installSignature.userName}
-                                        </div> :
-                                        <Button size="sm" variant="outline" className="mt-1 h-7" onClick={() => handleSign(log.id, 'install')} disabled={!canManage}>
-                                           <Signature className="h-3 w-3 mr-1" /> İmza
-                                        </Button>
-                                    }
+                                    {log.installDate && <div className="text-xs text-muted-foreground">{log.installDate}</div>}
                                 </TableCell>
                                 <TableCell>
                                     <div>{log.removalCycle ? log.removalCycle.toLocaleString() : '—'}</div>
-                                    {removalDateDisplay && <div className="text-xs text-muted-foreground">{removalDateDisplay}</div>}
-                                    {log.removalCycle && (log.removalSignature ? 
-                                        <div className="text-xs text-green-600 flex items-center gap-1 mt-1">
-                                            <Check className="h-3 w-3" /> {log.removalSignature.userName}
-                                        </div> :
-                                        <Button size="sm" variant="outline" className="mt-1 h-7" onClick={() => handleSign(log.id, 'removal')} disabled={!canManage}>
-                                            <Signature className="h-3 w-3 mr-1" /> İmza
-                                        </Button>
-                                    )}
+                                    {log.removalDate && <div className="text-xs text-muted-foreground">{log.removalDate}</div>}
                                 </TableCell>
-                                <TableCell>
-                                    {log.removalReason || '—'}
-                                </TableCell>
+                                <TableCell>{log.removalReason || '—'}</TableCell>
                                 <TableCell>{log.totalProductionCount.toLocaleString()}</TableCell>
+                                <TableCell>{log.technicianName || '—'}</TableCell>
                                 <TableCell>
                                     <div>{log.creatorName}</div>
                                     <div className="text-xs text-muted-foreground">{new Date(log.createdAt).toLocaleString('tr-TR')}</div>
@@ -844,7 +839,7 @@ export default function FmjPresTakipPage() {
                                 )}
                             </TableRow>
                             )
-                        })}
+                        )}
                     </TableBody>
                 </Table>
             </CardContent>
