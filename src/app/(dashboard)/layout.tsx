@@ -67,9 +67,9 @@ export default function DashboardLayout({
   return (
     <SidebarProvider>
       <GlobalDataLoader />
+      <FirebaseErrorListener />
       <Sidebar>{sidebarContent}</Sidebar>
       <SidebarInset>
-        <FirebaseErrorListener />
         <header className="sticky top-0 z-10 w-full bg-background/95 backdrop-blur-sm">
           <div className="flex items-center p-4 border-b">
             <SidebarTrigger />
