@@ -41,7 +41,7 @@ import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Textarea } from "@/components/ui/textarea"
-import { Loader2, PlusCircle, Trash2, Printer, Edit, Download } from "lucide-react"
+import { Loader2, PlusCircle, Trash2, Printer, Edit, Download, X } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { Badge } from "@/components/ui/badge"
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -58,6 +58,14 @@ const LabelToPrint = ({ item }: { item: ReferenceSample }) => {
                 <div className="flex items-center">
                     <strong className="w-28 text-left font-semibold">TARİH:</strong>
                     <span className="flex-1 p-1 text-left">{new Date(item.date).toLocaleDateString('tr-TR')}</span>
+                </div>
+                <div className="flex items-center">
+                    <strong className="w-28 text-left font-semibold">İŞ EMRİ NO:</strong>
+                    <span className="flex-1 p-1 text-left">{item.workOrderNumber || '—'}</span>
+                </div>
+                <div className="flex items-center">
+                    <strong className="w-28 text-left font-semibold">ADET:</strong>
+                    <span className="flex-1 p-1 text-left">{item.quantity ? item.quantity.toLocaleString('tr-TR') : '—'}</span>
                 </div>
                 <div className="flex items-center">
                     <strong className="w-28 text-left font-semibold">MARKALAMA:</strong>
@@ -213,6 +221,8 @@ export default function SahitNumunePage() {
     }
     const dataToExport = referenceSamples.map(item => ({
         'Tarih': new Date(item.date).toLocaleDateString('tr-TR'),
+        'İş Emri No': item.workOrderNumber || '—',
+        'Adet': item.quantity || '—',
         'Lot Numaraları': item.lotNumbers.join(', '),
         'Markalama': item.marking,
         'Kalibre': item.caliber,
@@ -265,7 +275,9 @@ export default function SahitNumunePage() {
             <TableHeader>
               <TableRow>
                 <TableHead>Tarih</TableHead>
+                <TableHead>İş Emri</TableHead>
                 <TableHead>Lot Numaraları</TableHead>
+                <TableHead>Adet</TableHead>
                 <TableHead>Markalama</TableHead>
                 <TableHead>Kalibre</TableHead>
                 <TableHead>Grain</TableHead>
@@ -279,11 +291,13 @@ export default function SahitNumunePage() {
               {referenceSamples.map((item) => (
                 <TableRow key={item.id}>
                   <TableCell>{new Date(item.date).toLocaleDateString('tr-TR')}</TableCell>
+                  <TableCell>{item.workOrderNumber || '—'}</TableCell>
                   <TableCell>
                       <div className="flex flex-wrap gap-1 max-w-xs">
                         {item.lotNumbers.map(lot => <Badge key={lot} variant="secondary">{lot}</Badge>)}
                       </div>
                   </TableCell>
+                  <TableCell>{item.quantity?.toLocaleString('tr-TR') || '—'}</TableCell>
                   <TableCell>{item.marking}</TableCell>
                   <TableCell>{item.caliber}</TableCell>
                   <TableCell>{item.grain}</TableCell>
@@ -309,7 +323,7 @@ export default function SahitNumunePage() {
               ))}
               {referenceSamples.length === 0 && (
                 <TableRow>
-                    <TableCell colSpan={9} className="h-24 text-center">Henüz şahit numune kaydı bulunmuyor.</TableCell>
+                    <TableCell colSpan={11} className="h-24 text-center">Henüz şahit numune kaydı bulunmuyor.</TableCell>
                 </TableRow>
               )}
             </TableBody>
@@ -351,7 +365,10 @@ function SampleDialog({ isOpen, setOpen, onSave, item }: { isOpen: boolean, setO
   const { toast } = useToast();
 
   // Form state
-  const [lotNumbers, setLotNumbers] = React.useState("");
+  const [lotNumbers, setLotNumbers] = React.useState<string[]>([]);
+  const [currentLot, setCurrentLot] = React.useState("");
+  const [workOrderNumber, setWorkOrderNumber] = React.useState("");
+  const [quantity, setQuantity] = React.useState("");
   const [marking, setMarking] = React.useState("");
   const [caliber, setCaliber] = React.useState("");
   const [grain, setGrain] = React.useState("");
@@ -360,15 +377,20 @@ function SampleDialog({ isOpen, setOpen, onSave, item }: { isOpen: boolean, setO
 
   React.useEffect(() => {
     if (isOpen && item) {
-      setLotNumbers(item.lotNumbers.join(', '));
-      setMarking(item.marking);
-      setCaliber(item.caliber);
-      setGrain(item.grain);
-      setLacquer(item.lacquer);
-      setCountry(item.country);
+      setLotNumbers(item.lotNumbers || []);
+      setWorkOrderNumber(item.workOrderNumber || "");
+      setQuantity(String(item.quantity || ""));
+      setMarking(item.marking || "");
+      setCaliber(item.caliber || "");
+      setGrain(item.grain || "");
+      setLacquer(item.lacquer || false);
+      setCountry(item.country || "");
     } else if (isOpen && !item) {
       // Reset for new entry
-      setLotNumbers("");
+      setLotNumbers([]);
+      setCurrentLot("");
+      setWorkOrderNumber("");
+      setQuantity("");
       setMarking("");
       setCaliber("");
       setGrain("");
@@ -377,14 +399,34 @@ function SampleDialog({ isOpen, setOpen, onSave, item }: { isOpen: boolean, setO
     }
   }, [item, isOpen]);
 
+  const handleAddLot = () => {
+    if (currentLot.trim() && !lotNumbers.includes(currentLot.trim())) {
+      setLotNumbers(prev => [...prev, currentLot.trim()]);
+      setCurrentLot("");
+    }
+  };
+
+  const handleRemoveLot = (lotToRemove: string) => {
+    setLotNumbers(prev => prev.filter(lot => lot !== lotToRemove));
+  };
+  
+  const handleLotInputKeydown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleAddLot();
+    }
+  };
+
   const handleSubmit = () => {
-    if (!lotNumbers.trim() || !caliber.trim()) {
+    if (lotNumbers.length === 0 || !caliber.trim()) {
       toast({ title: "Hata", description: "Lot Numarası ve Kalibre alanları zorunludur.", variant: "destructive" });
       return;
     }
 
     const data = {
-      lotNumbers: lotNumbers.split(',').map(lot => lot.trim()).filter(Boolean),
+      lotNumbers,
+      workOrderNumber,
+      quantity: quantity ? parseInt(quantity, 10) : undefined,
       marking,
       caliber,
       grain,
@@ -422,8 +464,27 @@ function SampleDialog({ isOpen, setOpen, onSave, item }: { isOpen: boolean, setO
                 </CardHeader>
                 <CardContent className="space-y-4 p-2">
                     <div className="space-y-2">
-                        <Label htmlFor="lotNumbers">Lot Numaraları (Virgülle ayırın)</Label>
-                        <Textarea id="lotNumbers" value={lotNumbers} onChange={e => setLotNumbers(e.target.value)} placeholder="Lot-1, Lot-2, Lot-3..." />
+                        <Label htmlFor="lotNumbers">Lot Numaraları</Label>
+                        <div className="flex gap-2">
+                            <Input
+                                id="lotNumbers"
+                                value={currentLot}
+                                onChange={e => setCurrentLot(e.target.value)}
+                                onKeyDown={handleLotInputKeydown}
+                                placeholder="Lot No girip 'Ekle'ye basın"
+                            />
+                            <Button type="button" onClick={handleAddLot}>Ekle</Button>
+                        </div>
+                        <div className="flex flex-wrap gap-2 pt-2">
+                            {lotNumbers.map((lot, index) => (
+                                <Badge key={index} variant="secondary" className="text-base">
+                                    {lot}
+                                    <Button variant="ghost" size="icon" className="h-4 w-4 ml-1" onClick={() => handleRemoveLot(lot)}>
+                                        <X className="h-3 w-3" />
+                                    </Button>
+                                </Badge>
+                            ))}
+                        </div>
                     </div>
                 </CardContent>
             </Card>
@@ -433,6 +494,14 @@ function SampleDialog({ isOpen, setOpen, onSave, item }: { isOpen: boolean, setO
                     <CardTitle className="text-lg">Ürün Detayları</CardTitle>
                 </CardHeader>
                 <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 p-2">
+                     <div className="space-y-2">
+                        <Label htmlFor="workOrderNumber">İş Emri</Label>
+                        <Input id="workOrderNumber" value={workOrderNumber} onChange={e => setWorkOrderNumber(e.target.value)} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="quantity">Adet</Label>
+                        <Input id="quantity" type="number" value={quantity} onChange={e => setQuantity(e.target.value)} />
+                      </div>
                      <div className="space-y-2">
                         <Label htmlFor="marking">Markalama</Label>
                         <Input id="marking" value={marking} onChange={e => setMarking(e.target.value)} />

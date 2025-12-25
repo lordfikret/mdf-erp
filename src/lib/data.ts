@@ -259,7 +259,13 @@ export type BaseMoldLog = {
     technicianName?: string;
 };
 
-export type KovanPresLog = BaseMoldLog;
+export type KovanPresLog = BaseMoldLog & {
+  installSignature?: { userId: string, userName: string, timestamp: string };
+  scrapSignature?: { userId: string, userName: string, timestamp: string };
+  removalSignature?: { userId: string, userName: string, timestamp: string };
+  scrapCycle?: number;
+  scrapDate?: string;
+};
 export type OrsLog = BaseMoldLog;
 export type CupLog = BaseMoldLog;
 export type LeadcoreLog = FmjPresLog;
@@ -383,6 +389,8 @@ export type GkkType = {
 export type ReferenceSample = {
   id: string;
   date: string; // ISO String
+  workOrderNumber?: string;
+  quantity?: number;
   lotNumbers: string[];
   marking: string;
   caliber: string;
