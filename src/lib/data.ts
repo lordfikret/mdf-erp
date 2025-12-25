@@ -247,31 +247,16 @@ export type BaseMoldLog = {
     status?: 'Hurda' | 'İnceleme' | 'Değişim';
     installCycle: number;
     installDate?: string;
-    installSignature?: {
-        userId: string;
-        userName: string;
-        timestamp: string;
-    };
-    scrapCycle?: number;
-    scrapDate?: string;
-    scrapSignature?: {
-        userId: string;
-        userName: string;
-        timestamp: string;
-    };
     removalCycle?: number;
     removalDate?: string;
-    removalSignature?: {
-        userId: string;
-        userName: string;
-        timestamp: string;
-    };
     removalReason?: string;
     totalProductionCount: number;
     workOrderId?: string;
     creatorId: string;
     creatorName: string;
     createdAt: string; // ISO String
+    caliber?: '9mm' | '5.56mm' | '7.62mm';
+    technicianName?: string;
 };
 
 export type KovanPresLog = BaseMoldLog;
