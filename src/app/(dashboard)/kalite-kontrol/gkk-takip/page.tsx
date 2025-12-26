@@ -238,41 +238,30 @@ const LabelToPrint = ({ item, sequence, total }: { item: GkkItem, sequence: numb
     }
 
     return (
-        <div className="printable-label bg-white text-black font-sans flex flex-col justify-start" style={{ width: '100mm', height: '70mm', padding: '10px', boxSizing: 'border-box' }}>
-            <div style={{ paddingTop: '20mm' }}>
-                <h1 className="text-center font-bold text-base mb-2">GKK MALZEME TANITIM ETİKETİ</h1>
-                <div className="space-y-1 text-xs">
-                    <div className="flex items-center">
-                        <strong className="w-28 text-left font-semibold">MALZEME ADI</strong>
-                        <span className="flex-1 p-1 bg-white border border-gray-400 rounded-sm text-center">{item.product} ({item.productType})</span>
-                    </div>
-                    <div className="flex items-center">
-                        <strong className="w-28 text-left font-semibold">SEVK TARİHİ</strong>
-                        <span className="flex-1 p-1 bg-white border border-gray-400 rounded-sm text-center">{format(new Date(item.shipmentDate), 'dd.MM.yyyy')}</span>
-                    </div>
-                    <div className="flex items-center">
-                        <strong className="w-28 text-left font-semibold">FATURA NO</strong>
-                        <span className="flex-1 p-1 bg-white border border-gray-400 rounded-sm text-center">{item.invoiceNumber}</span>
-                    </div>
-                    <div className="flex items-center">
-                        <strong className="w-28 text-left font-semibold">MİKTAR</strong>
-                        <span className="flex-1 p-1 bg-white border border-gray-400 rounded-sm text-center">{formatMiktar()}</span>
-                    </div>
-                    <div className="flex items-center">
-                        <strong className="w-28 text-left font-semibold">KONTROL TARİHİ</strong>
-                        <span className="flex-1 p-1 bg-white border border-gray-400 rounded-sm text-center">{format(new Date(item.acceptanceDate), 'dd.MM.yyyy')}</span>
-                    </div>
-                </div>
-                 <div className="mt-2 text-center">
-                    <strong className="block text-xs font-semibold mb-1">LOT NUMARASI</strong>
-                    <p className="font-bold text-xl border-2 border-black py-1 rounded-md tracking-wider">
-                      {item.rawMaterialLot}
-                      {total > 1 && ` - ${sequence}/${total}`}
-                    </p>
-                </div>
+        <div className="printable-label bg-white text-black font-sans flex flex-col justify-start" style={{ width: '100mm', height: '70mm', padding: '10px', boxSizing: 'border-box', border: '2px solid black' }}>
+            <header className="text-center border-b-2 border-black pb-1 mb-2">
+                 <h1 className="text-center font-bold text-base">GKK MALZEME TANITIM ETİKETİ</h1>
+            </header>
+            <div className="flex-grow grid grid-cols-2 gap-x-4 text-xs mt-2">
+                 <div className="space-y-1">
+                    <p><strong className="font-semibold w-[90px] inline-block">MALZEME ADI:</strong>{item.product} ({item.productType})</p>
+                    <p><strong className="font-semibold w-[90px] inline-block">SEVK TARİHİ:</strong>{format(new Date(item.shipmentDate), 'dd.MM.yyyy')}</p>
+                    <p><strong className="font-semibold w-[90px] inline-block">FATURA NO:</strong>{item.invoiceNumber}</p>
+                 </div>
+                 <div className="space-y-1">
+                    <p><strong className="font-semibold w-[90px] inline-block">MİKTAR:</strong>{formatMiktar()}</p>
+                    <p><strong className="font-semibold w-[90px] inline-block">KONTROL TARİHİ:</strong>{format(new Date(item.acceptanceDate), 'dd.MM.yyyy')}</p>
+                 </div>
+             </div>
+             <div className="mt-2 text-center">
+                <strong className="block text-xs font-semibold mb-1">LOT NUMARASI</strong>
+                <p className="font-bold text-xl border-2 border-black py-1 rounded-md tracking-wider">
+                  {item.rawMaterialLot}
+                  {total > 1 && ` - ${sequence}/${total}`}
+                </p>
             </div>
             <div className="text-center text-[8px] mt-auto border-t border-black pt-1">
-                Bu Etiket MEDEFERP sistemi tarafından hazırlanmıştır.
+                Bu Etiket MEDEF ERP sistemi tarafından hazırlanmıştır.
             </div>
         </div>
     );
@@ -471,22 +460,15 @@ export default function GkkTakipPage() {
                   <TableCell>{item.createdBy}</TableCell>
                    {canManage && (
                     <TableCell className="text-right">
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4"/></Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                                <DropdownMenuItem onSelect={() => handleOpenDialog(item)}>
-                                    <Edit className="mr-2 h-4 w-4"/> Düzenle
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onSelect={() => handleOpenPrintDialog(item)}>
-                                    <Printer className="mr-2 h-4 w-4"/> Etiket Yazdır
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onSelect={() => handleDeleteClick(item.id)} className="text-destructive">
-                                    <Trash2 className="mr-2 h-4 w-4"/> Sil
-                                </DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
+                       <Button variant="outline" size="sm" className="mr-2" onClick={() => handleOpenDialog(item)}>
+                            <Edit className="h-4 w-4 mr-1"/> Düzenle
+                        </Button>
+                         <Button variant="outline" size="sm" className="mr-2" onClick={() => handleOpenPrintDialog(item)}>
+                            <Printer className="h-4 w-4 mr-1"/> Etiket
+                        </Button>
+                        <Button variant="destructive" size="sm" onClick={() => handleDeleteClick(item.id)}>
+                            <Trash2 className="h-4 w-4 mr-1"/> Sil
+                        </Button>
                     </TableCell>
                    )}
                 </TableRow>
@@ -528,4 +510,3 @@ export default function GkkTakipPage() {
     </>
   );
 }
-
