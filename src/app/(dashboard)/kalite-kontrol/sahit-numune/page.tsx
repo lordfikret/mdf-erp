@@ -71,6 +71,7 @@ const LabelToPrint = ({ item }: { item: ReferenceSample }) => {
                     <div className="flex justify-between"><strong className="font-semibold">MARKALAMA:</strong><span>{item.marking}</span></div>
                     <div className="flex justify-between"><strong className="font-semibold">KALİBRE:</strong><span>{item.caliber}</span></div>
                     <div className="flex justify-between"><strong className="font-semibold">GRAIN:</strong><span>{item.grain || '—'}</span></div>
+                    <div className="flex justify-between"><strong className="font-semibold">ÜLKE:</strong><span>{item.country || '—'}</span></div>
                  </div>
              </div>
              <div className="text-xs mt-2">
@@ -83,9 +84,8 @@ const LabelToPrint = ({ item }: { item: ReferenceSample }) => {
                     </div>
                 </div>
             </div>
-             <div className="flex justify-between items-center text-[9px] mt-auto border-t border-gray-300 pt-1">
-                <span>Ekleyen: {item.createdBy}</span>
-                <span>Oluşturma: {new Date(item.createdAt).toLocaleString('tr-TR')}</span>
+             <div className="text-center text-[8px] mt-auto border-t border-black pt-1">
+                Bu Etiket MEDEF ERP sistemi tarafından hazırlanmıştır.
             </div>
         </div>
     );
@@ -580,8 +580,8 @@ function SampleDialog({ isOpen, setOpen, onSave, item }: { isOpen: boolean, setO
                         <Label htmlFor="marking">Markalama</Label>
                         <Input id="marking" value={marking} onChange={e => setMarking(e.target.value)} />
                           <div className="flex gap-2 pt-1">
-                            <QuickButton value="MEDEF" field={marking} setter={setMarking} />
-                            <QuickButton value="VENOM" field={marking} setter={setMarking} />
+                            <QuickButton value="Ammo" field={marking} setter={setMarking} />
+                            <QuickButton value="Venom" field={marking} setter={setMarking} />
                           </div>
                       </div>
                       <div className="space-y-2">
@@ -616,6 +616,7 @@ function SampleDialog({ isOpen, setOpen, onSave, item }: { isOpen: boolean, setO
     </Dialog>
   );
 }
+
 
 
 
