@@ -57,45 +57,34 @@ import { cn } from "@/lib/utils"
 const LabelToPrint = ({ item }: { item: ReferenceSample }) => {
     return (
         <div className="printable-label bg-white text-black font-sans flex flex-col justify-start" style={{ width: '100mm', height: '70mm', padding: '10px', boxSizing: 'border-box' }}>
-            <div className="text-center">
-                 <h1 className="text-center font-bold text-base mb-2">ŞAHİT NUMUNE ETİKETİ</h1>
-            </div>
-             <div className="space-y-1 text-xs mt-4">
-                <div className="flex items-center">
-                    <strong className="w-28 text-left font-semibold">TARİH:</strong>
-                    <span className="flex-1 p-1 text-left">{new Date(item.date).toLocaleDateString('tr-TR')}</span>
-                </div>
-                <div className="flex items-center">
-                    <strong className="w-28 text-left font-semibold">İŞ EMRİ NO:</strong>
-                    <span className="flex-1 p-1 text-left">{item.workOrderNumber || '—'}</span>
-                </div>
-                <div className="flex items-center">
-                    <strong className="w-28 text-left font-semibold">ADET:</strong>
-                    <span className="flex-1 p-1 text-left">{item.quantity ? item.quantity.toLocaleString('tr-TR') : '—'}</span>
-                </div>
-                <div className="flex items-center">
-                    <strong className="w-28 text-left font-semibold">MARKALAMA:</strong>
-                    <span className="flex-1 p-1 text-left">{item.marking}</span>
-                </div>
-                <div className="flex items-center">
-                    <strong className="w-28 text-left font-semibold">KALİBRE:</strong>
-                    <span className="flex-1 p-1 text-left">{item.caliber}</span>
-                </div>
-                <div className="flex items-center">
-                    <strong className="w-28 text-left font-semibold">LAK:</strong>
-                    <span className="flex-1 p-1 text-left">{item.lacquer ? 'Var' : 'Yok'}</span>
-                </div>
-                 <div className="flex items-start">
-                    <strong className="w-28 text-left font-semibold shrink-0">LOT NUMARALARI:</strong>
-                    <div className="flex-1 p-1 text-left flex flex-wrap gap-1">
+            <header className="text-center border-b-2 border-black pb-1 mb-2">
+                 <h1 className="text-center font-bold text-base">ŞAHİT NUMUNE ETİKETİ</h1>
+            </header>
+             <div className="grid grid-cols-2 gap-x-4 text-xs mt-2">
+                 <div className="space-y-1">
+                    <div className="flex justify-between"><strong className="font-semibold">TARİH:</strong><span>{new Date(item.date).toLocaleDateString('tr-TR')}</span></div>
+                    <div className="flex justify-between"><strong className="font-semibold">İŞ EMRİ NO:</strong><span>{item.workOrderNumber || '—'}</span></div>
+                    <div className="flex justify-between"><strong className="font-semibold">ADET:</strong><span>{item.quantity ? item.quantity.toLocaleString('tr-TR') : '—'}</span></div>
+                 </div>
+                 <div className="space-y-1">
+                    <div className="flex justify-between"><strong className="font-semibold">MARKALAMA:</strong><span>{item.marking}</span></div>
+                    <div className="flex justify-between"><strong className="font-semibold">KALİBRE:</strong><span>{item.caliber}</span></div>
+                    <div className="flex justify-between"><strong className="font-semibold">GRAIN:</strong><span>{item.grain || '—'}</span></div>
+                 </div>
+             </div>
+             <div className="text-xs mt-2">
+                <strong className="font-semibold block mb-1">LOT NUMARALARI:</strong>
+                <div className="p-2 border rounded-md min-h-[50px] bg-gray-50">
+                    <div className="flex flex-wrap gap-x-3 gap-y-1">
                         {item.lotNumbers.map((lot, idx) => (
-                           <span key={idx} className="font-mono">{lot}{idx < item.lotNumbers.length - 1 ? ',' : ''}</span>
+                           <span key={idx} className="font-mono">{lot}</span>
                         ))}
                     </div>
                 </div>
             </div>
-            <div className="text-center text-[8px] mt-auto border-t border-black pt-1">
-                Bu Etiket MEDEFERP sistemi tarafından hazırlanmıştır.
+             <div className="flex justify-between items-center text-[9px] mt-auto border-t border-gray-300 pt-1">
+                <span>Ekleyen: {item.createdBy}</span>
+                <span>Oluşturma: {new Date(item.createdAt).toLocaleString('tr-TR')}</span>
             </div>
         </div>
     );
@@ -615,4 +604,5 @@ function SampleDialog({ isOpen, setOpen, onSave, item }: { isOpen: boolean, setO
     </Dialog>
   );
 }
+
 
