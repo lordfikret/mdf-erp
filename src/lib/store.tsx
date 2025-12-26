@@ -3317,7 +3317,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addRole,
     deleteRole,
     updateRolePermissions,
-    updateRoleOrder,
     addCategory,
     updateCategory,
     updateCategoryOrder,
@@ -3410,3 +3409,4 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 }
     
     
+

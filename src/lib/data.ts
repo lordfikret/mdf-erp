@@ -1,4 +1,5 @@
 
+
 import { type Permission } from "./permissions";
 
 export type Role = {
@@ -397,6 +398,7 @@ export type ReferenceSample = {
   grain: string;
   lacquer: boolean;
   country: string;
+  firmaAdi?: string;
   createdBy: string;
   createdAt: string; // ISO String
 }

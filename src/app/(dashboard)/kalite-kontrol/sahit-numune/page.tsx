@@ -64,6 +64,7 @@ const LabelToPrint = ({ item }: { item: ReferenceSample }) => {
                  <div className="space-y-1">
                     <div className="flex justify-between"><strong className="font-semibold">TARİH:</strong><span>{new Date(item.date).toLocaleDateString('tr-TR')}</span></div>
                     <div className="flex justify-between"><strong className="font-semibold">İŞ EMRİ NO:</strong><span>{item.workOrderNumber || '—'}</span></div>
+                    <div className="flex justify-between"><strong className="font-semibold">FİRMA ADI:</strong><span>{item.firmaAdi || '—'}</span></div>
                     <div className="flex justify-between"><strong className="font-semibold">ADET:</strong><span>{item.quantity ? item.quantity.toLocaleString('tr-TR') : '—'}</span></div>
                  </div>
                  <div className="space-y-1">
@@ -259,6 +260,7 @@ export default function SahitNumunePage() {
     const dataToExport = filteredItems.map(item => ({
         'Tarih': new Date(item.date).toLocaleDateString('tr-TR'),
         'İş Emri No': item.workOrderNumber || '—',
+        'Firma Adı': item.firmaAdi || '—',
         'Adet': item.quantity || '—',
         'Lot Numaraları': item.lotNumbers.join(', '),
         'Markalama': item.marking,
@@ -338,6 +340,7 @@ export default function SahitNumunePage() {
               <TableRow>
                 <TableHead>Tarih</TableHead>
                 <TableHead>İş Emri</TableHead>
+                <TableHead>Firma Adı</TableHead>
                 <TableHead>Lot Numaraları</TableHead>
                 <TableHead>Adet</TableHead>
                 <TableHead>Markalama</TableHead>
@@ -354,6 +357,7 @@ export default function SahitNumunePage() {
                 <TableRow key={item.id}>
                   <TableCell>{new Date(item.date).toLocaleDateString('tr-TR')}</TableCell>
                   <TableCell>{item.workOrderNumber || '—'}</TableCell>
+                  <TableCell>{item.firmaAdi || '—'}</TableCell>
                   <TableCell>
                       <div className="flex flex-wrap gap-1 max-w-xs">
                         {item.lotNumbers.map(lot => <Badge key={lot} variant="secondary">{lot}</Badge>)}
@@ -385,7 +389,7 @@ export default function SahitNumunePage() {
               ))}
               {filteredItems.length === 0 && (
                 <TableRow>
-                    <TableCell colSpan={11} className="h-24 text-center">Filtre ile eşleşen kayıt bulunamadı.</TableCell>
+                    <TableCell colSpan={12} className="h-24 text-center">Filtre ile eşleşen kayıt bulunamadı.</TableCell>
                 </TableRow>
               )}
             </TableBody>
@@ -430,6 +434,7 @@ function SampleDialog({ isOpen, setOpen, onSave, item }: { isOpen: boolean, setO
   const [lotNumbers, setLotNumbers] = React.useState<string[]>([]);
   const [currentLot, setCurrentLot] = React.useState("");
   const [workOrderNumber, setWorkOrderNumber] = React.useState("");
+  const [firmaAdi, setFirmaAdi] = React.useState("");
   const [quantity, setQuantity] = React.useState("");
   const [marking, setMarking] = React.useState("");
   const [caliber, setCaliber] = React.useState("");
@@ -441,6 +446,7 @@ function SampleDialog({ isOpen, setOpen, onSave, item }: { isOpen: boolean, setO
     if (isOpen && item) {
       setLotNumbers(item.lotNumbers || []);
       setWorkOrderNumber(item.workOrderNumber || "");
+      setFirmaAdi(item.firmaAdi || "");
       setQuantity(String(item.quantity || ""));
       setMarking(item.marking || "");
       setCaliber(item.caliber || "");
@@ -452,6 +458,7 @@ function SampleDialog({ isOpen, setOpen, onSave, item }: { isOpen: boolean, setO
       setLotNumbers([]);
       setCurrentLot("");
       setWorkOrderNumber("");
+      setFirmaAdi("");
       setQuantity("");
       setMarking("");
       setCaliber("");
@@ -488,6 +495,7 @@ function SampleDialog({ isOpen, setOpen, onSave, item }: { isOpen: boolean, setO
     const data = {
       lotNumbers,
       workOrderNumber,
+      firmaAdi,
       quantity: quantity ? parseInt(quantity, 10) : undefined,
       marking,
       caliber,
@@ -560,6 +568,10 @@ function SampleDialog({ isOpen, setOpen, onSave, item }: { isOpen: boolean, setO
                         <Label htmlFor="workOrderNumber">İş Emri</Label>
                         <Input id="workOrderNumber" value={workOrderNumber} onChange={e => setWorkOrderNumber(e.target.value)} />
                       </div>
+                       <div className="space-y-2">
+                        <Label htmlFor="firmaAdi">Firma Adı</Label>
+                        <Input id="firmaAdi" value={firmaAdi} onChange={e => setFirmaAdi(e.target.value)} />
+                      </div>
                       <div className="space-y-2">
                         <Label htmlFor="quantity">Adet</Label>
                         <Input id="quantity" type="number" value={quantity} onChange={e => setQuantity(e.target.value)} />
@@ -604,5 +616,6 @@ function SampleDialog({ isOpen, setOpen, onSave, item }: { isOpen: boolean, setO
     </Dialog>
   );
 }
+
 
 
