@@ -229,7 +229,7 @@ const GkkDialog = ({
   );
 };
 
-const LabelToPrint = ({ item, sequence, total }: { item: GkkItem, sequence: number, total: number }) => {
+const LabelToPrint = ({ item, width, height }: { item: GkkItem, width: number, height: number }) => {
     const formatMiktar = () => {
         const kg = item.quantityKg ? `${item.quantityKg.toLocaleString('tr-TR')} kg` : '';
         const adet = item.quantityUnits ? `${item.quantityUnits.toLocaleString('tr-TR')} adet` : '';
@@ -238,7 +238,7 @@ const LabelToPrint = ({ item, sequence, total }: { item: GkkItem, sequence: numb
     }
 
     return (
-        <div className="printable-label bg-white text-black font-sans flex flex-col justify-start" style={{ width: '100mm', height: '70mm', padding: '10px', boxSizing: 'border-box', border: '2px solid black' }}>
+        <div className="printable-label bg-white text-black font-sans flex flex-col justify-start" style={{ width: `${width}mm`, height: `${height}mm`, padding: '10px', boxSizing: 'border-box', border: '2px solid black' }}>
             <header className="text-center border-b-2 border-black pb-1 mb-2">
                  <h1 className="text-center font-bold text-base">GKK MALZEME TANITIM ETİKETİ</h1>
             </header>
@@ -257,7 +257,6 @@ const LabelToPrint = ({ item, sequence, total }: { item: GkkItem, sequence: numb
                 <strong className="block text-xs font-semibold mb-1">LOT NUMARASI</strong>
                 <p className="font-bold text-xl border-2 border-black py-1 rounded-md tracking-wider">
                   {item.rawMaterialLot}
-                  {total > 1 && ` - ${sequence}/${total}`}
                 </p>
             </div>
             <div className="text-center text-[8px] mt-auto border-t border-black pt-1">
@@ -277,13 +276,18 @@ const PrintPreviewDialog = ({
   setOpen: (open: boolean) => void,
   item: GkkItem | null,
 }) => {
+    const [width, setWidth] = React.useState(100);
+    const [height, setHeight] = React.useState(70);
+    
     if (!item) return null;
 
     const totalLabels = !item.packagingCount || isNaN(parseInt(item.packagingCount, 10)) || parseInt(item.packagingCount, 10) < 1 ? 1 : parseInt(item.packagingCount, 10);
     
     const handlePrint = () => {
-        const printContent = document.getElementById('print-area')?.innerHTML;
-        if (!printContent) return;
+        const printArea = document.getElementById('print-area');
+        if (!printArea) return;
+        const printContent = printArea.innerHTML;
+
         const printWindow = window.open('', '', 'height=800,width=1200');
         if (printWindow) {
             printWindow.document.write(`
@@ -291,10 +295,9 @@ const PrintPreviewDialog = ({
                 <head>
                     <title>Etiket Yazdır</title>
                     <style>
-                        @page { size: 100mm 70mm; margin: 0; }
+                        @page { size: ${width}mm ${height}mm; margin: 0; }
                         body { margin: 0; font-family: sans-serif; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-                        .print-area > div { page-break-after: always; }
-                        /* Add other necessary styles from your app here */
+                        .print-area > div { page-break-after: always; display: flex !important; justify-content: center; align-items: center; width: ${width}mm; height: ${height}mm; }
                         ${Array.from(document.styleSheets).map(s => { try { return Array.from(s.cssRules).map(r => r.cssText).join('') } catch { return '' }}).join('\n')}
                     </style>
                 </head>
@@ -319,10 +322,20 @@ const PrintPreviewDialog = ({
                         {totalLabels} adet etiket yazdırılacak. Her etiket ayrı bir sayfada basılacaktır.
                     </DialogDescription>
                 </DialogHeader>
+                <div className="grid grid-cols-3 gap-4">
+                     <div className="space-y-2">
+                        <Label htmlFor="width">Genişlik (mm)</Label>
+                        <Input id="width" type="number" value={width} onChange={(e) => setWidth(Number(e.target.value))} />
+                    </div>
+                     <div className="space-y-2">
+                        <Label htmlFor="height">Yükseklik (mm)</Label>
+                        <Input id="height" type="number" value={height} onChange={(e) => setHeight(Number(e.target.value))} />
+                    </div>
+                </div>
                 <ScrollArea className="h-[60vh] border rounded-md p-4 bg-muted">
                     <div id="print-area" className="flex flex-col gap-4 items-center">
                         {Array.from({ length: totalLabels }).map((_, index) => (
-                            <LabelToPrint key={index} item={item} sequence={index + 1} total={totalLabels} />
+                            <LabelToPrint key={index} item={item} width={width} height={height} />
                         ))}
                     </div>
                 </ScrollArea>

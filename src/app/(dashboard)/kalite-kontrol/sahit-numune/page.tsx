@@ -54,24 +54,24 @@ import { Calendar } from "@/components/ui/calendar"
 import { cn } from "@/lib/utils"
 
 
-const LabelToPrint = ({ item }: { item: ReferenceSample }) => {
+const LabelToPrint = ({ item, width, height }: { item: ReferenceSample, width: number, height: number }) => {
     return (
-        <div className="printable-label bg-white text-black font-sans flex flex-col justify-start" style={{ width: '100mm', height: '70mm', padding: '10px', boxSizing: 'border-box' }}>
-            <header className="text-center border-b-2 border-black pb-1 mb-2">
+        <div className="printable-label bg-white text-black font-sans flex flex-col justify-between" style={{ width: `${width}mm`, height: `${height}mm`, padding: '10px', boxSizing: 'border-box' }}>
+            <header className="text-center pb-1 mb-2">
                  <h1 className="text-center font-bold text-base">ŞAHİT NUMUNE ETİKETİ</h1>
             </header>
              <div className="grid grid-cols-2 gap-x-4 text-xs mt-2">
                  <div className="space-y-1">
-                    <div className="flex justify-between"><strong className="font-semibold">TARİH:</strong><span>{new Date(item.date).toLocaleDateString('tr-TR')}</span></div>
-                    <div className="flex justify-between"><strong className="font-semibold">İŞ EMRİ NO:</strong><span>{item.workOrderNumber || '—'}</span></div>
-                    <div className="flex justify-between"><strong className="font-semibold">FİRMA ADI:</strong><span>{item.firmaAdi || '—'}</span></div>
-                    <div className="flex justify-between"><strong className="font-semibold">ADET:</strong><span>{item.quantity ? item.quantity.toLocaleString('tr-TR') : '—'}</span></div>
+                    <p><strong className="font-semibold w-[90px] inline-block">TARİH:</strong><span>{new Date(item.date).toLocaleDateString('tr-TR')}</span></p>
+                    <p><strong className="font-semibold w-[90px] inline-block">İŞ EMRİ NO:</strong><span>{item.workOrderNumber || '—'}</span></p>
+                    <p><strong className="font-semibold w-[90px] inline-block">FİRMA ADI:</strong><span>{item.firmaAdi || '—'}</span></p>
+                    <p><strong className="font-semibold w-[90px] inline-block">ADET:</strong><span>{item.quantity ? item.quantity.toLocaleString('tr-TR') : '—'}</span></p>
                  </div>
                  <div className="space-y-1">
-                    <div className="flex justify-between"><strong className="font-semibold">MARKALAMA:</strong><span>{item.marking}</span></div>
-                    <div className="flex justify-between"><strong className="font-semibold">KALİBRE:</strong><span>{item.caliber}</span></div>
-                    <div className="flex justify-between"><strong className="font-semibold">GRAIN:</strong><span>{item.grain || '—'}</span></div>
-                    <div className="flex justify-between"><strong className="font-semibold">ÜLKE:</strong><span>{item.country || '—'}</span></div>
+                    <p><strong className="font-semibold w-[90px] inline-block">MARKALAMA:</strong><span>{item.marking}</span></p>
+                    <p><strong className="font-semibold w-[90px] inline-block">KALİBRE:</strong><span>{item.caliber}</span></p>
+                    <p><strong className="font-semibold w-[90px] inline-block">GRAIN:</strong><span>{item.grain || '—'}</span></p>
+                    <p><strong className="font-semibold w-[90px] inline-block">ÜLKE:</strong><span>{item.country || '—'}</span></p>
                  </div>
              </div>
              <div className="text-xs mt-2">
@@ -100,18 +100,21 @@ const PrintDialog = ({
   setOpen: (open: boolean) => void,
   item: ReferenceSample | null,
 }) => {
+    const [width, setWidth] = React.useState(100);
+    const [height, setHeight] = React.useState(70);
+
     if (!item) return null;
 
     const handlePrint = () => {
-        const content = renderToStaticMarkup(<LabelToPrint item={item} />);
-        const printWindow = window.open('', '', 'height=400,width=600');
+        const content = renderToStaticMarkup(<LabelToPrint item={item} width={width} height={height} />);
+        const printWindow = window.open('', '', 'height=600,width=800');
         if (printWindow) {
             printWindow.document.write(`
                 <html>
                 <head>
                     <title>Etiket Yazdır</title>
                     <style>
-                        @page { size: 100mm 70mm; margin: 0; }
+                        @page { size: ${width}mm ${height}mm; margin: 0; }
                         body { margin: 0; font-family: sans-serif; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
                         ${Array.from(document.styleSheets).map(s => { try { return Array.from(s.cssRules).map(r => r.cssText).join('') } catch { return '' }}).join('\n')}
                     </style>
@@ -128,12 +131,22 @@ const PrintDialog = ({
 
     return (
         <Dialog open={isOpen} onOpenChange={setOpen}>
-            <DialogContent className="sm:max-w-md">
+            <DialogContent className="sm:max-w-lg">
                 <DialogHeader>
                     <DialogTitle>Etiket Önizlemesi</DialogTitle>
                 </DialogHeader>
                  <div className="flex justify-center p-4 bg-muted rounded-md">
-                    <LabelToPrint item={item} />
+                    <LabelToPrint item={item} width={width} height={height} />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                        <Label htmlFor="width">Genişlik (mm)</Label>
+                        <Input id="width" type="number" value={width} onChange={(e) => setWidth(Number(e.target.value))} />
+                    </div>
+                     <div className="space-y-2">
+                        <Label htmlFor="height">Yükseklik (mm)</Label>
+                        <Input id="height" type="number" value={height} onChange={(e) => setHeight(Number(e.target.value))} />
+                    </div>
                 </div>
                 <DialogFooter>
                     <Button variant="outline" onClick={() => setOpen(false)}>Kapat</Button>
@@ -370,7 +383,7 @@ export default function SahitNumunePage() {
                   <TableCell>{item.lacquer ? 'Var' : 'Yok'}</TableCell>
                   <TableCell>{item.country || '—'}</TableCell>
                   <TableCell>{item.createdBy}</TableCell>
-                  <TableCell className="text-right">
+                   <TableCell className="text-right">
                        <Button variant="outline" size="sm" className="mr-2" onClick={() => handlePrintClick(item)}>
                             <Printer className="h-4 w-4 mr-1"/> Etiket
                         </Button>
@@ -616,6 +629,7 @@ function SampleDialog({ isOpen, setOpen, onSave, item }: { isOpen: boolean, setO
     </Dialog>
   );
 }
+
 
 
 
