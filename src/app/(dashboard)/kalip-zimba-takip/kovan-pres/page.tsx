@@ -238,7 +238,7 @@ const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor="workOrderId">İş Emri (İsteğe Bağlı)</Label>
-                            <Select value={workOrderId} onValueChange={(value) => setWorkOrderId(value || '')} allowDeselect>
+                            <Select value={workOrderId} onValueChange={setWorkOrderId}>
                                 <SelectTrigger id="workOrderId"><SelectValue placeholder="İş Emri Seçin" /></SelectTrigger>
                                 <SelectContent>
                                     {activeWorkOrders.map(wo => (
