@@ -229,13 +229,17 @@ const GkkDialog = ({
   );
 };
 
-const LabelToPrint = ({ item, width, height }: { item: GkkItem, width: number, height: number }) => {
+const LabelToPrint = ({ item, width, height, labelIndex, totalLabels }: { item: GkkItem, width: number, height: number, labelIndex: number, totalLabels: number }) => {
     const formatMiktar = () => {
         const kg = item.quantityKg ? `${item.quantityKg.toLocaleString('tr-TR')} kg` : '';
         const adet = item.quantityUnits ? `${item.quantityUnits.toLocaleString('tr-TR')} adet` : '';
         if (kg && adet) return `${kg} / ${adet}`;
         return kg || adet || 'Belirtilmemiş';
     }
+
+    const formattedLotNumber = totalLabels > 1
+        ? `${item.rawMaterialLot}-${String(labelIndex).padStart(2, '0')}/${String(totalLabels).padStart(2, '0')}`
+        : item.rawMaterialLot;
 
     return (
         <div className="printable-label bg-white text-black font-sans flex flex-col justify-start" style={{ width: `${width}mm`, height: `${height}mm`, padding: '10px', boxSizing: 'border-box', border: '2px solid black' }}>
@@ -256,7 +260,7 @@ const LabelToPrint = ({ item, width, height }: { item: GkkItem, width: number, h
              <div className="mt-2 text-center">
                 <strong className="block text-xs font-semibold mb-1">LOT NUMARASI</strong>
                 <p className="font-bold text-xl border-2 border-black py-1 rounded-md tracking-wider">
-                  {item.rawMaterialLot}
+                  {formattedLotNumber}
                 </p>
             </div>
             <div className="text-center text-[8px] mt-auto border-t border-black pt-1">
@@ -335,7 +339,7 @@ const PrintPreviewDialog = ({
                 <ScrollArea className="h-[60vh] border rounded-md p-4 bg-muted">
                     <div id="print-area" className="flex flex-col gap-4 items-center">
                         {Array.from({ length: totalLabels }).map((_, index) => (
-                            <LabelToPrint key={index} item={item} width={width} height={height} />
+                            <LabelToPrint key={index} item={item} width={width} height={height} labelIndex={index + 1} totalLabels={totalLabels} />
                         ))}
                     </div>
                 </ScrollArea>
