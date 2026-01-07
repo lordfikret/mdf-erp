@@ -261,12 +261,10 @@ export type BaseMoldLog = {
 };
 
 export type KovanPresLog = BaseMoldLog & {
-  installSignature?: { userId: string, userName: string, timestamp: string };
-  scrapSignature?: { userId: string, userName: string, timestamp: string };
-  removalSignature?: { userId: string, userName: string, timestamp: string };
   scrapCycle?: number;
   scrapDate?: string;
 };
+
 export type OrsLog = BaseMoldLog;
 export type CupLog = BaseMoldLog;
 export type LeadcoreLog = FmjPresLog;

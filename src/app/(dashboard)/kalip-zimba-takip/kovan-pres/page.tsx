@@ -169,7 +169,7 @@ const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }
             machineName,
             station,
             partName,
-            partNumber: `${selectedPart.partPrefix}${partNumberSuffix}`,
+            partNumber: `${'${selectedPart.partPrefix}'}${'${partNumberSuffix}'}`,
             status,
             installCycle: parseInt(installCycle),
             installDate: installDate || undefined,
@@ -194,7 +194,7 @@ const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }
                 <DialogHeader>
                     <DialogTitle>{isEditing ? 'Kaydı Düzenle' : 'Yeni Kayıt Girişi'}</DialogTitle>
                     <DialogDescription>
-                        {isEditing ? `"${log?.partName} - ${log?.partNumber}" kaydını düzenleyin.` : 'Yeni kalıp veya zımba bilgisini girin.'}
+                        {isEditing ? `"${'${log?.partName}'} - ${'${log?.partNumber}'}" kaydını düzenleyin.` : 'Yeni kalıp veya zımba bilgisini girin.'}
                     </DialogDescription>
                 </DialogHeader>
                 <div className="py-4 space-y-4">
@@ -227,7 +227,7 @@ const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }
                                 <SelectTrigger id="partNameSelect"><SelectValue placeholder="Parça Seçin" /></SelectTrigger>
                                 <SelectContent>
                                     {partMappings.filter(p => p.section === 'Kovan Pres').map(part => (
-                                        <SelectItem key={part.id} value={part.id}>{part.partName} ({part.partPrefix})</SelectItem>
+                                        <SelectItem key={part.id} value={part.id}>{'${part.partName}'} ({'${part.partPrefix}'})</SelectItem>
                                     ))}
                                 </SelectContent>
                             </Select>
@@ -242,7 +242,7 @@ const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }
                                 <SelectTrigger id="workOrderId"><SelectValue placeholder="İş Emri Seçin" /></SelectTrigger>
                                 <SelectContent>
                                     {activeWorkOrders.map(wo => (
-                                        <SelectItem key={wo.id} value={wo.id}>{wo.id_custom} - {wo.markalama}</SelectItem>
+                                        <SelectItem key={wo.id} value={wo.id}>{'${wo.id_custom}'} - {'${wo.markalama}'}</SelectItem>
                                     ))}
                                 </SelectContent>
                             </Select>
@@ -342,7 +342,6 @@ const PrintableForm = ({ log }: { log: MoldLog }) => {
                     <div className="space-y-3">
                         <div><strong>Tarih:</strong> {log.installDate || '—'}</div>
                         <div><strong>Koç Döngüsü:</strong> {log.installCycle.toLocaleString('tr-TR')}</div>
-                        <div><strong>İmza:</strong> {log.installSignature ? `${log.installSignature.userName} (${new Date(log.installSignature.timestamp).toLocaleDateString('tr-TR')})` : 'İmzalanmadı'}</div>
                     </div>
                 </div>
                 <div className="border p-4 rounded-md">
@@ -350,7 +349,6 @@ const PrintableForm = ({ log }: { log: MoldLog }) => {
                     <div className="space-y-3">
                         <div><strong>Tarih:</strong> {log.removalDate || '—'}</div>
                         <div><strong>Koç Döngüsü:</strong> {log.removalCycle ? log.removalCycle.toLocaleString('tr-TR') : '—'}</div>
-                        <div><strong>İmza:</strong> {log.removalSignature ? `${log.removalSignature.userName} (${new Date(log.removalSignature.timestamp).toLocaleDateString('tr-TR')})` : 'İmzalanmadı'}</div>
                     </div>
                 </div>
             </section>
@@ -392,7 +390,7 @@ const FormPrintDialog = ({
                   }
               })
               .join('\n');
-            printWindow.document.write(`<style>${styles}</style>`);
+            printWindow.document.write(`<style>${'${styles}'}</style>`);
             printWindow.document.write('</head><body>');
             printWindow.document.write(content);
             printWindow.document.write('</body></html>');
@@ -492,14 +490,14 @@ const TablePrintDialog = ({
                   }
               })
               .join('\n');
-            printWindow.document.write(`<style>${styles}</style>`);
+            printWindow.document.write(`<style>${'${styles}'}</style>`);
             printWindow.document.write('</head><body>');
             printWindow.document.write(content);
             printWindow.document.write('</body></html>');
             printWindow.document.close();
+            printWindow.document.close();
             printWindow.focus();
             printWindow.print();
-            printWindow.close();
         }
     };
     
@@ -534,7 +532,6 @@ export default function KovanPresTakipPage() {
         moldLogs, 
         addMoldLog, 
         updateMoldLog,
-        updateMoldLogSignature,
         deleteMoldLog,
         machines,
         partMappings,
@@ -613,12 +610,6 @@ export default function KovanPresTakipPage() {
         setEditingLog(log);
         setDialogOpen(true);
     }
-    
-    const handleSign = async (logId: string, signatureType: 'install' | 'scrap' | 'removal') => {
-        if (!canManage) return;
-        await updateMoldLogSignature(logId, signatureType);
-        toast({ title: "İmzalandı", description: `${signatureType} işlemi onaylandı.` });
-    }
 
     const handleDeleteClick = (id: string) => {
         setLogToDelete(id);
@@ -676,15 +667,10 @@ export default function KovanPresTakipPage() {
             'Parça Adı / Lazer Kodu': log.partName,
             'Parça No': log.partNumber || '—',
             'Durum': log.status || 'Belirtilmedi',
-            'Takma Tarihi': log.installSignature ? new Date(log.installSignature.timestamp).toLocaleString('tr-TR') : '',
+            'Takma Tarihi': log.installDate,
             'Takma Koç Döngüsü': log.installCycle,
-            'Takma İmza': log.installSignature?.userName || '',
-            'Hurda Tarihi': log.scrapSignature ? new Date(log.scrapSignature.timestamp).toLocaleString('tr-TR') : '',
-            'Hurda Koç Döngüsü': log.scrapCycle || '',
-            'Hurda İmza': log.scrapSignature?.userName || '',
-            'Sökme Tarihi': log.removalSignature ? new Date(log.removalSignature.timestamp).toLocaleString('tr-TR') : '',
+            'Sökme Tarihi': log.removalDate,
             'Sökme Koç Döngüsü': log.removalCycle || '',
-            'Sökme İmza': log.removalSignature?.userName || '',
             'Sökme Nedeni': log.removalReason || '',
             'Toplam Üretim Adedi': log.totalProductionCount,
             'Oluşturan': log.creatorName,
@@ -786,8 +772,8 @@ export default function KovanPresTakipPage() {
                             <TableHead>Makine / İstasyon</TableHead>
                             <TableHead>Parça Bilgisi</TableHead>
                             <TableHead>Durum</TableHead>
-                            <TableHead>Takma</TableHead>
-                            <TableHead>Sökme</TableHead>
+                            <TableHead>Takma Döngüsü</TableHead>
+                            <TableHead>Sökme Döngüsü</TableHead>
                             <TableHead>Sökme Nedeni</TableHead>
                             <TableHead>Toplam Üretim</TableHead>
                             <TableHead>Giren</TableHead>
@@ -796,9 +782,6 @@ export default function KovanPresTakipPage() {
                     </TableHeader>
                     <TableBody>
                         {filteredLogs.map((log) => {
-                            const installDateDisplay = (log as MoldLog).installSignature ? new Date((log as MoldLog).installSignature!.timestamp).toLocaleDateString('tr-TR') : (log as MoldLog).installDate;
-                            const removalDateDisplay = (log as MoldLog).removalSignature ? new Date((log as MoldLog).removalSignature!.timestamp).toLocaleDateString('tr-TR') : (log as MoldLog).removalDate;
-
                             return (
                             <TableRow key={log.id}>
                                 <TableCell>{log.workOrderId ? workOrderMap.get(log.workOrderId) || 'N/A' : '—'}</TableCell>
@@ -815,27 +798,11 @@ export default function KovanPresTakipPage() {
                                 </TableCell>
                                 <TableCell>
                                     <div>{log.installCycle.toLocaleString()}</div>
-                                    {installDateDisplay && <div className="text-xs text-muted-foreground">{installDateDisplay}</div>}
-                                    {log.installSignature ? 
-                                        <div className="text-xs text-green-600 flex items-center gap-1 mt-1">
-                                            <Check className="h-3 w-3" /> {log.installSignature.userName}
-                                        </div> :
-                                        <Button size="sm" variant="outline" className="mt-1 h-7" onClick={() => handleSign(log.id, 'install')} disabled={!canManage}>
-                                           <Signature className="h-3 w-3 mr-1" /> İmza
-                                        </Button>
-                                    }
+                                    {log.installDate && <div className="text-xs text-muted-foreground">{log.installDate}</div>}
                                 </TableCell>
                                 <TableCell>
                                     <div>{log.removalCycle ? log.removalCycle.toLocaleString() : '—'}</div>
-                                    {removalDateDisplay && <div className="text-xs text-muted-foreground">{removalDateDisplay}</div>}
-                                    {log.removalCycle && (log.removalSignature ? 
-                                        <div className="text-xs text-green-600 flex items-center gap-1 mt-1">
-                                            <Check className="h-3 w-3" /> {log.removalSignature.userName}
-                                        </div> :
-                                        <Button size="sm" variant="outline" className="mt-1 h-7" onClick={() => handleSign(log.id, 'removal')} disabled={!canManage}>
-                                            <Signature className="h-3 w-3 mr-1" /> İmza
-                                        </Button>
-                                    )}
+                                    {log.removalDate && <div className="text-xs text-muted-foreground">{log.removalDate}</div>}
                                 </TableCell>
                                 <TableCell>
                                     {log.removalReason || '—'}
