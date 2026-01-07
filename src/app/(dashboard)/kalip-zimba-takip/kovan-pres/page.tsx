@@ -169,7 +169,7 @@ const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }
             machineName,
             station,
             partName,
-            partNumber: `${'${selectedPart.partPrefix}'}${'${partNumberSuffix}'}`,
+            partNumber: `${selectedPart.partPrefix}${partNumberSuffix}`,
             status,
             installCycle: parseInt(installCycle),
             installDate: installDate || undefined,
@@ -194,7 +194,7 @@ const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }
                 <DialogHeader>
                     <DialogTitle>{isEditing ? 'Kaydı Düzenle' : 'Yeni Kayıt Girişi'}</DialogTitle>
                     <DialogDescription>
-                        {isEditing ? `"${'${log?.partName}'} - ${'${log?.partNumber}'}" kaydını düzenleyin.` : 'Yeni kalıp veya zımba bilgisini girin.'}
+                        {isEditing ? `"${log?.partName} - ${log?.partNumber}" kaydını düzenleyin.` : 'Yeni kalıp veya zımba bilgisini girin.'}
                     </DialogDescription>
                 </DialogHeader>
                 <div className="py-4 space-y-4">
@@ -227,7 +227,7 @@ const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }
                                 <SelectTrigger id="partNameSelect"><SelectValue placeholder="Parça Seçin" /></SelectTrigger>
                                 <SelectContent>
                                     {partMappings.filter(p => p.section === 'Kovan Pres').map(part => (
-                                        <SelectItem key={part.id} value={part.id}>{'${part.partName}'} ({'${part.partPrefix}'})</SelectItem>
+                                        <SelectItem key={part.id} value={part.id}>{part.partName} ({part.partPrefix})</SelectItem>
                                     ))}
                                 </SelectContent>
                             </Select>
@@ -242,7 +242,7 @@ const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }
                                 <SelectTrigger id="workOrderId"><SelectValue placeholder="İş Emri Seçin" /></SelectTrigger>
                                 <SelectContent>
                                     {activeWorkOrders.map(wo => (
-                                        <SelectItem key={wo.id} value={wo.id}>{'${wo.id_custom}'} - {'${wo.markalama}'}</SelectItem>
+                                        <SelectItem key={wo.id} value={wo.id}>{wo.id_custom} - {wo.markalama}</SelectItem>
                                     ))}
                                 </SelectContent>
                             </Select>
@@ -390,7 +390,7 @@ const FormPrintDialog = ({
                   }
               })
               .join('\n');
-            printWindow.document.write(`<style>${'${styles}'}</style>`);
+            printWindow.document.write(`<style>${styles}</style>`);
             printWindow.document.write('</head><body>');
             printWindow.document.write(content);
             printWindow.document.write('</body></html>');
@@ -430,6 +430,7 @@ const PrintableTable = ({ logs, workOrders }: { logs: MoldLog[], workOrders: Wor
                         <TableHead>Makine / İstasyon</TableHead>
                         <TableHead>Parça Bilgisi</TableHead>
                         <TableHead>Durum</TableHead>
+                        <TableHead>Takan/Söken Kişi</TableHead>
                         <TableHead>Takma Döngüsü</TableHead>
                         <TableHead>Sökme Döngüsü</TableHead>
                         <TableHead>Sökme Nedeni</TableHead>
@@ -451,6 +452,7 @@ const PrintableTable = ({ logs, workOrders }: { logs: MoldLog[], workOrders: Wor
                                 <div className="text-sm text-muted-foreground">{log.partNumber || '—'}</div>
                             </TableCell>
                             <TableCell>{log.status || '—'}</TableCell>
+                            <TableCell>{log.technicianName || '—'}</TableCell>
                             <TableCell>{log.installCycle.toLocaleString()}</TableCell>
                             <TableCell>{log.removalCycle ? log.removalCycle.toLocaleString() : '—'}</TableCell>
                             <TableCell>{log.removalReason || '—'}</TableCell>
@@ -490,13 +492,12 @@ const TablePrintDialog = ({
                   }
               })
               .join('\n');
-            printWindow.document.write(`<style>${'${styles}'}</style>`);
+            printWindow.document.write(`<style>${styles}</style>`);
             printWindow.document.write('</head><body>');
             printWindow.document.write(content);
             printWindow.document.write('</body></html>');
             printWindow.document.close();
-            printWindow.document.close();
-            printWindow.focus();
+            printWindow.document.focus();
             printWindow.print();
         }
     };
@@ -772,6 +773,7 @@ export default function KovanPresTakipPage() {
                             <TableHead>Makine / İstasyon</TableHead>
                             <TableHead>Parça Bilgisi</TableHead>
                             <TableHead>Durum</TableHead>
+                            <TableHead>Takan/Söken Kişi</TableHead>
                             <TableHead>Takma Döngüsü</TableHead>
                             <TableHead>Sökme Döngüsü</TableHead>
                             <TableHead>Sökme Nedeni</TableHead>
@@ -796,6 +798,7 @@ export default function KovanPresTakipPage() {
                                 <TableCell>
                                     {log.status && <Badge>{log.status}</Badge>}
                                 </TableCell>
+                                 <TableCell>{log.technicianName || '—'}</TableCell>
                                 <TableCell>
                                     <div>{log.installCycle.toLocaleString()}</div>
                                     {log.installDate && <div className="text-xs text-muted-foreground">{log.installDate}</div>}
