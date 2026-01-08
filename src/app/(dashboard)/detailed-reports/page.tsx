@@ -159,13 +159,19 @@ const PrintableTable = ({ columns, data, columnVisibility, machinesByName }: {
                             }
 
                             if (column.id === 'efficiency') {
-                                cellContent = `${Number(cellContent).toFixed(1)}%`;
+                                cellContent = `${'${Number(cellContent).toFixed(1)}'
+%
+}
+`;
                             } else if (typeof cellContent === 'number') {
                                 cellContent = cellContent.toLocaleString('tr-TR');
                             }
                             
                             if (column.id === 'workOrderCustomId') {
-                                cellContent = `${row.workOrderCustomId || '—'} ${row.workOrderMarkalama ? `(${row.workOrderMarkalama})` : ''}`
+                                cellContent = `${'${row.workOrderCustomId || \'—\'}'
+} ${'${row.workOrderMarkalama ? `(${row.workOrderMarkalama})` : \'\'}'
+}
+`
                             } else {
                                 cellContent = cellContent || '—';
                             }
@@ -279,6 +285,7 @@ export default function DetailedReportsPage() {
 
   const [sorting, setSorting] = React.useState<{ id: string, desc: boolean }[]>([]);
   const [columnFilters, setColumnFilters] = React.useState<{ id: string, value: any }[]>([]);
+  const [lotNoFilter, setLotNoFilter] = React.useState("");
   const [columnVisibility, setColumnVisibility] = React.useState<Record<string, boolean>>({
       id: false,
       department: true,
@@ -447,7 +454,7 @@ export default function DetailedReportsPage() {
   }, [machines, selectedDepartment, departmentsForSelectedHat]);
 
   const workOrdersForSelectedHat = React.useMemo(() => {
-    if (selectedHat === "all") return [];
+    if (selectedHat === 'all') return [];
     return workOrders.filter(wo => wo.hat === selectedHat);
   }, [workOrders, selectedHat]);
 
@@ -571,17 +578,26 @@ export default function DetailedReportsPage() {
   // Memoize filtering
   const filteredData = React.useMemo(() => {
     const globalFilter = (columnFilters.find(f => f.id === 'global')?.value || '').toLowerCase();
+    const lotFilter = lotNoFilter.toLowerCase();
     
-    if (!globalFilter) return data;
-
     return data.filter(row => {
-        return row.machine.toLowerCase().includes(globalFilter) ||
-               row.department.toLowerCase().includes(globalFilter) ||
-               row.operator.toLowerCase().includes(globalFilter) ||
-               (row.workOrderCustomId && row.workOrderCustomId.toLowerCase().includes(globalFilter)) ||
-               (row.workOrderMarkalama && row.workOrderMarkalama.toLowerCase().includes(globalFilter));
+        const matchesGlobal = !globalFilter || (
+            row.machine.toLowerCase().includes(globalFilter) ||
+            row.department.toLowerCase().includes(globalFilter) ||
+            row.operator.toLowerCase().includes(globalFilter) ||
+            (row.workOrderCustomId && row.workOrderCustomId.toLowerCase().includes(globalFilter)) ||
+            (row.workOrderMarkalama && row.workOrderMarkalama.toLowerCase().includes(globalFilter))
+        );
+
+        const matchesLot = !lotFilter || (
+            Object.values(row.metrics).some(metricValue => 
+                String(metricValue).toLowerCase().includes(lotFilter)
+            )
+        );
+
+        return matchesGlobal && matchesLot;
     });
-  }, [data, columnFilters]);
+  }, [data, columnFilters, lotNoFilter]);
 
   // Memoize sorting
   const sortedData = React.useMemo(() => {
@@ -689,7 +705,10 @@ export default function DetailedReportsPage() {
                 operator: row.operator,
                 workOrderCustomId: row.workOrderCustomId,
                 netProduction: row.netProduction,
-                efficiency: `${row.efficiency.toFixed(1)}%`,
+                efficiency: `${'${row.efficiency.toFixed(1)}'
+%
+}
+`,
                 metrics: row.metrics,
             })),
             dateRange: {
@@ -737,11 +756,13 @@ export default function DetailedReportsPage() {
         
         // Auto-size columns
         const colWidths = Object.keys(dataToExport[0]).map(key => ({
-            wch: Math.max(key.length, ...dataToExport.map(row => String(row[key] || '').length)) + 2
+            wch: Math.max(key.length, ...dataToExport.map(row => String(row[key as keyof typeof row] || '').length)) + 2
         }));
         worksheet["!cols"] = colWidths;
     
-        XLSX.writeFile(workbook, `DetayliRapor_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
+        XLSX.writeFile(workbook, `DetayliRapor_${'${format(new Date(), \'yyyy-MM-dd\')}'
+}
+.xlsx`);
     };
 
     const allDataLoaded = dataLoaded.machines && dataLoaded.workOrders && dataLoaded.departments && dataLoaded.hats && dataLoaded.categories;
@@ -911,7 +932,9 @@ export default function DetailedReportsPage() {
                   <PieChart>
                     <Pie data={productionByDepartment} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
                       {productionByDepartment.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                        <Cell key={`cell-${'${index}'
+}
+`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
                       ))}
                     </Pie>
                     <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
@@ -929,7 +952,9 @@ export default function DetailedReportsPage() {
                   <PieChart>
                     <Pie data={productionVsScrap} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
                        {productionVsScrap.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                        <Cell key={`cell-${'${index}'
+}
+`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
                       ))}
                     </Pie>
                     <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
@@ -946,9 +971,15 @@ export default function DetailedReportsPage() {
                 <ResponsiveContainer width="100%" height={250}>
                   <BarChart data={efficiencyByMachine} layout="vertical">
                      <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis type="number" domain={[0, 100]} fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `${value}%`} />
+                    <XAxis type="number" domain={[0, 100]} fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `${'${value}'
+%
+}
+`} />
                     <YAxis type="category" dataKey="name" fontSize={12} tickLine={false} axisLine={false} width={80} />
-                    <Tooltip formatter={(value: number) => `${value.toFixed(1)}%`} />
+                    <Tooltip formatter={(value: number) => `${'${value.toFixed(1)}'
+%
+}
+`} />
                     <Bar dataKey="value" fill="#82ca9d" radius={[0, 4, 4, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -965,14 +996,20 @@ export default function DetailedReportsPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-              <div className="flex items-center py-4">
+              <div className="flex items-center py-4 gap-2">
                   <Input
-                      placeholder="Makine, bölüm veya operatör ara..."
+                      placeholder="Makine, bölüm, operatör ara..."
                       value={(columnFilters.find(f => f.id === 'global')?.value) || ''}
                       onChange={(event) => setColumnFilters([{ id: 'global', value: event.target.value }])}
-                      className="max-w-sm"
+                      className="max-w-xs"
                   />
-                   <Button onClick={() => setIsPrintDialogOpen(true)} variant="outline" className="ml-4" disabled={isFetchingProductionEntries || sortedData.length === 0}>
+                   <Input
+                      placeholder="Lot No Ara..."
+                      value={lotNoFilter}
+                      onChange={(event) => setLotNoFilter(event.target.value)}
+                      className="max-w-xs"
+                  />
+                   <Button onClick={() => setIsPrintDialogOpen(true)} variant="outline" className="ml-auto" disabled={isFetchingProductionEntries || sortedData.length === 0}>
                         <Printer className="mr-2 h-4 w-4" />
                         Yazdır
                     </Button>
@@ -982,7 +1019,7 @@ export default function DetailedReportsPage() {
                     </Button>
                   <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                          <Button variant="outline" className="ml-auto">
+                          <Button variant="outline" className="ml-2">
                           Sütunlar <ChevronDown className="ml-2 h-4 w-4" />
                           </Button>
                       </DropdownMenuTrigger>
@@ -1060,13 +1097,19 @@ export default function DetailedReportsPage() {
                                   }
 
                                   if (column.id === 'efficiency') {
-                                      cellContent = `${Number(cellContent).toFixed(1)}%`;
+                                      cellContent = `${'${Number(cellContent).toFixed(1)}'
+%
+}
+`;
                                   } else if (typeof cellContent === 'number') {
                                       cellContent = cellContent.toLocaleString('tr-TR');
                                   }
                                   
                                   if (column.id === 'workOrderCustomId') {
-                                      cellContent = `${row.workOrderCustomId || '—'} ${row.workOrderMarkalama ? `(${row.workOrderMarkalama})` : ''}`
+                                      cellContent = `${'${row.workOrderCustomId || \'—\'}'
+} ${'${row.workOrderMarkalama ? `(${row.workOrderMarkalama})` : \'\'}'
+}
+`
                                   } else {
                                       cellContent = cellContent || '—';
                                   }
@@ -1218,7 +1261,9 @@ export default function DetailedReportsPage() {
               <div className="grid gap-4 py-4">
                   {selectedEntry && machinesByName.get(selectedEntry.machine)?.metricDefinitions.map(metric => (
                       <div key={metric.name} className="grid grid-cols-4 items-center gap-4">
-                          <Label htmlFor={`edit-metric-${metric.name}`} className="text-right">
+                          <Label htmlFor={`edit-metric-${'${metric.name}'
+}
+`} className="text-right">
                               {metric.name}
                           </Label>
                           <div className="col-span-3">
