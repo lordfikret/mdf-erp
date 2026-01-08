@@ -1,4 +1,5 @@
 
+
 "use client"
 
 import * as React from "react"
@@ -118,12 +119,14 @@ const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefin
     }
 }
 
-const PrintableTable = ({ columns, data, columnVisibility, machinesByName }: {
+type PrintableTableProps = {
     columns: { id: string; header: string }[],
     data: DetailedReportRow[],
     columnVisibility: Record<string, boolean>,
     machinesByName: Map<string, Machine>
-}) => (
+}
+
+const PrintableTable = ({ columns, data, columnVisibility, machinesByName }: PrintableTableProps) => (
     <div className="printable-table printable-landscape bg-white text-black p-4">
         <h1 className="text-2xl font-bold mb-4 text-center">Detaylı Üretim Raporu</h1>
         <Table>
@@ -159,19 +162,13 @@ const PrintableTable = ({ columns, data, columnVisibility, machinesByName }: {
                             }
 
                             if (column.id === 'efficiency') {
-                                cellContent = `${'${Number(cellContent).toFixed(1)}'
-%
-}
-`;
+                                cellContent = `${'${Number(cellContent).toFixed(1)}'}%`;
                             } else if (typeof cellContent === 'number') {
                                 cellContent = cellContent.toLocaleString('tr-TR');
                             }
                             
                             if (column.id === 'workOrderCustomId') {
-                                cellContent = `${'${row.workOrderCustomId || \'—\'}'
-} ${'${row.workOrderMarkalama ? `(${row.workOrderMarkalama})` : \'\'}'
-}
-`
+                                cellContent = `${'${row.workOrderCustomId || '—'}'} ${'${row.workOrderMarkalama ? `(${row.workOrderMarkalama})` : ''}'}`
                             } else {
                                 cellContent = cellContent || '—';
                             }
@@ -705,10 +702,7 @@ export default function DetailedReportsPage() {
                 operator: row.operator,
                 workOrderCustomId: row.workOrderCustomId,
                 netProduction: row.netProduction,
-                efficiency: `${'${row.efficiency.toFixed(1)}'
-%
-}
-`,
+                efficiency: `${'${row.efficiency.toFixed(1)}'}%`,
                 metrics: row.metrics,
             })),
             dateRange: {
@@ -760,9 +754,7 @@ export default function DetailedReportsPage() {
         }));
         worksheet["!cols"] = colWidths;
     
-        XLSX.writeFile(workbook, `DetayliRapor_${'${format(new Date(), \'yyyy-MM-dd\')}'
-}
-.xlsx`);
+        XLSX.writeFile(workbook, `DetayliRapor_${'${format(new Date(), 'yyyy-MM-dd')}'}.xlsx`);
     };
 
     const allDataLoaded = dataLoaded.machines && dataLoaded.workOrders && dataLoaded.departments && dataLoaded.hats && dataLoaded.categories;
@@ -932,9 +924,7 @@ export default function DetailedReportsPage() {
                   <PieChart>
                     <Pie data={productionByDepartment} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
                       {productionByDepartment.map((entry, index) => (
-                        <Cell key={`cell-${'${index}'
-}
-`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                        <Cell key={`cell-${'${index}'}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
                       ))}
                     </Pie>
                     <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
@@ -952,9 +942,7 @@ export default function DetailedReportsPage() {
                   <PieChart>
                     <Pie data={productionVsScrap} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
                        {productionVsScrap.map((entry, index) => (
-                        <Cell key={`cell-${'${index}'
-}
-`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                        <Cell key={`cell-${'${index}'}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
                       ))}
                     </Pie>
                     <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
@@ -971,15 +959,9 @@ export default function DetailedReportsPage() {
                 <ResponsiveContainer width="100%" height={250}>
                   <BarChart data={efficiencyByMachine} layout="vertical">
                      <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis type="number" domain={[0, 100]} fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `${'${value}'
-%
-}
-`} />
+                    <XAxis type="number" domain={[0, 100]} fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `${'${value}'}%`} />
                     <YAxis type="category" dataKey="name" fontSize={12} tickLine={false} axisLine={false} width={80} />
-                    <Tooltip formatter={(value: number) => `${'${value.toFixed(1)}'
-%
-}
-`} />
+                    <Tooltip formatter={(value: number) => `${'${value.toFixed(1)}'}%`} />
                     <Bar dataKey="value" fill="#82ca9d" radius={[0, 4, 4, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -1097,19 +1079,13 @@ export default function DetailedReportsPage() {
                                   }
 
                                   if (column.id === 'efficiency') {
-                                      cellContent = `${'${Number(cellContent).toFixed(1)}'
-%
-}
-`;
+                                      cellContent = `${'${Number(cellContent).toFixed(1)}'}%`;
                                   } else if (typeof cellContent === 'number') {
                                       cellContent = cellContent.toLocaleString('tr-TR');
                                   }
                                   
                                   if (column.id === 'workOrderCustomId') {
-                                      cellContent = `${'${row.workOrderCustomId || \'—\'}'
-} ${'${row.workOrderMarkalama ? `(${row.workOrderMarkalama})` : \'\'}'
-}
-`
+                                      cellContent = `${'${row.workOrderCustomId || '—'}'} ${'${row.workOrderMarkalama ? `(${row.workOrderMarkalama})` : ''}'}`
                                   } else {
                                       cellContent = cellContent || '—';
                                   }
@@ -1261,9 +1237,7 @@ export default function DetailedReportsPage() {
               <div className="grid gap-4 py-4">
                   {selectedEntry && machinesByName.get(selectedEntry.machine)?.metricDefinitions.map(metric => (
                       <div key={metric.name} className="grid grid-cols-4 items-center gap-4">
-                          <Label htmlFor={`edit-metric-${'${metric.name}'
-}
-`} className="text-right">
+                          <Label htmlFor={`edit-metric-${'${metric.name}'}`} className="text-right">
                               {metric.name}
                           </Label>
                           <div className="col-span-3">
