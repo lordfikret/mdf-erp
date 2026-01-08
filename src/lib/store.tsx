@@ -3014,10 +3014,45 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [hasPermission]);
 
   const getNextGkkLotSequence = React.useCallback(async (productName: string, year: string): Promise<number> => {
-    const q = query(collection(db, 'gkkItems'));
+    const yearPrefix = year.substring(2);
+
+    const product = state.gkkProducts.find(p => p.name === productName);
+    if (!product) return 1;
+    
+    const productCode = product.code.padStart(2, '0');
+    
+    const q = query(
+        collection(db, 'gkkItems'), 
+        where('rawMaterialLot', '>=', `${yearPrefix}000`),
+        where('rawMaterialLot', '<', `${String(Number(yearPrefix) + 1)}000`),
+        where('product', '==', productName),
+        orderBy('rawMaterialLot', 'desc'),
+        limit(1)
+    );
+    
     const querySnapshot = await getDocs(q);
-    return querySnapshot.size + 1;
-  }, []);
+
+    if (querySnapshot.empty) {
+        return 1;
+    }
+
+    const lastLotNumber = querySnapshot.docs[0].data().rawMaterialLot as string;
+    // Expected format: YY<SEQ><SUPPLIER><PRODUCT> -> 240010101
+    // We need the sequence part.
+    if (lastLotNumber && lastLotNumber.length > 5) {
+        const sequenceStr = lastLotNumber.substring(2, 5);
+        const lastSequence = parseInt(sequenceStr, 10);
+        if (!isNaN(lastSequence)) {
+            return lastSequence + 1;
+        }
+    }
+
+    // Fallback if parsing fails
+    const fallbackQuery = query(collection(db, 'gkkItems'), where('product', '==', productName));
+    const fallbackSnapshot = await getDocs(fallbackQuery);
+    return fallbackSnapshot.size + 1;
+
+}, [state.gkkProducts]);
 
   // GKK Items
   const addGkkItem = React.useCallback(async (data: Omit<GkkItem, 'id' | 'createdAt' | 'createdBy'>) => {
@@ -3263,3 +3298,4 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
