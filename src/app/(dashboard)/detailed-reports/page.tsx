@@ -1,6 +1,5 @@
 
-
-"use client"
+"use client";
 
 import * as React from "react"
 import { useStore, type WorkOrder, type Machine, type ProductionEntry } from "@/lib/store"
@@ -126,61 +125,63 @@ type PrintableTableProps = {
     machinesByName: Map<string, Machine>
 }
 
-const PrintableTable = ({ columns, data, columnVisibility, machinesByName }: PrintableTableProps) => (
-    <div className="printable-table printable-landscape bg-white text-black p-4">
-        <h1 className="text-2xl font-bold mb-4 text-center">Detaylı Üretim Raporu</h1>
-        <Table>
-            <TableHeader>
-                <TableRow>
-                    {columns.map(column => {
-                        if (columnVisibility[column.id] === false || column.id === 'actions') return null;
-                        return <TableHead key={column.id}>{column.header}</TableHead>
-                    })}
-                </TableRow>
-            </TableHeader>
-            <TableBody>
-                {data.map((row) => (
-                    <TableRow key={row.id}>
+function PrintableTable({ columns, data, columnVisibility, machinesByName }: PrintableTableProps) {
+    return (
+        <div className="printable-table printable-landscape bg-white text-black p-4">
+            <h1 className="text-2xl font-bold mb-4 text-center">Detaylı Üretim Raporu</h1>
+            <Table>
+                <TableHeader>
+                    <TableRow>
                         {columns.map(column => {
                             if (columnVisibility[column.id] === false || column.id === 'actions') return null;
-                            
-                            let cellContent: any;
-                            
-                            if (column.id === 'kurtarilan') {
-                                const machine = machinesByName.get(row.machine);
-                                const salvagedValue = machine?.metricDefinitions
-                                    .filter(def => def.role === 'salvage' || def.role === 'tertiary_salvage')
-                                    .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
-                                cellContent = salvagedValue || 0;
-                            } else {
-                            const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency', 'workOrderCustomId'];
-                            if (baseFields.includes(column.id)) {
-                                cellContent = (row as any)[column.id];
-                            } else {
-                                cellContent = row.metrics[column.id] ?? '';
-                            }
-                            }
-
-                            if (column.id === 'efficiency') {
-                                cellContent = `${'${Number(cellContent).toFixed(1)}'}%`;
-                            } else if (typeof cellContent === 'number') {
-                                cellContent = cellContent.toLocaleString('tr-TR');
-                            }
-                            
-                            if (column.id === 'workOrderCustomId') {
-                                cellContent = `${'${row.workOrderCustomId || '—'}'} ${'${row.workOrderMarkalama ? `(${row.workOrderMarkalama})` : ''}'}`
-                            } else {
-                                cellContent = cellContent || '—';
-                            }
-                            
-                            return <TableCell key={column.id}>{cellContent}</TableCell>;
+                            return <TableHead key={column.id}>{column.header}</TableHead>
                         })}
                     </TableRow>
-                ))}
-            </TableBody>
-        </Table>
-    </div>
-);
+                </TableHeader>
+                <TableBody>
+                    {data.map((row) => (
+                        <TableRow key={row.id}>
+                            {columns.map(column => {
+                                if (columnVisibility[column.id] === false || column.id === 'actions') return null;
+                                
+                                let cellContent: any;
+                                
+                                if (column.id === 'kurtarilan') {
+                                    const machine = machinesByName.get(row.machine);
+                                    const salvagedValue = machine?.metricDefinitions
+                                        .filter(def => def.role === 'salvage' || def.role === 'tertiary_salvage')
+                                        .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
+                                    cellContent = salvagedValue || 0;
+                                } else {
+                                const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency', 'workOrderCustomId'];
+                                if (baseFields.includes(column.id)) {
+                                    cellContent = (row as any)[column.id];
+                                } else {
+                                    cellContent = row.metrics[column.id] ?? '';
+                                }
+                                }
+
+                                if (column.id === 'efficiency') {
+                                    cellContent = `${Number(cellContent).toFixed(1)}%`;
+                                } else if (typeof cellContent === 'number') {
+                                    cellContent = cellContent.toLocaleString('tr-TR');
+                                }
+                                
+                                if (column.id === 'workOrderCustomId') {
+                                    cellContent = `${row.workOrderCustomId || '—'} ${row.workOrderMarkalama ? `(${row.workOrderMarkalama})` : ''}`
+                                } else {
+                                    cellContent = cellContent || '—';
+                                }
+                                
+                                return <TableCell key={column.id}>{cellContent}</TableCell>;
+                            })}
+                        </TableRow>
+                    ))}
+                </TableBody>
+            </Table>
+        </div>
+    );
+};
 
 const PrintDialog = ({
     open,
@@ -702,7 +703,7 @@ export default function DetailedReportsPage() {
                 operator: row.operator,
                 workOrderCustomId: row.workOrderCustomId,
                 netProduction: row.netProduction,
-                efficiency: `${'${row.efficiency.toFixed(1)}'}%`,
+                efficiency: `${row.efficiency.toFixed(1)}%`,
                 metrics: row.metrics,
             })),
             dateRange: {
@@ -754,7 +755,7 @@ export default function DetailedReportsPage() {
         }));
         worksheet["!cols"] = colWidths;
     
-        XLSX.writeFile(workbook, `DetayliRapor_${'${format(new Date(), 'yyyy-MM-dd')}'}.xlsx`);
+        XLSX.writeFile(workbook, `DetayliRapor_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
     };
 
     const allDataLoaded = dataLoaded.machines && dataLoaded.workOrders && dataLoaded.departments && dataLoaded.hats && dataLoaded.categories;
@@ -924,7 +925,7 @@ export default function DetailedReportsPage() {
                   <PieChart>
                     <Pie data={productionByDepartment} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
                       {productionByDepartment.map((entry, index) => (
-                        <Cell key={`cell-${'${index}'}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                        <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
                       ))}
                     </Pie>
                     <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
@@ -942,7 +943,7 @@ export default function DetailedReportsPage() {
                   <PieChart>
                     <Pie data={productionVsScrap} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
                        {productionVsScrap.map((entry, index) => (
-                        <Cell key={`cell-${'${index}'}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                        <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
                       ))}
                     </Pie>
                     <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
@@ -959,9 +960,9 @@ export default function DetailedReportsPage() {
                 <ResponsiveContainer width="100%" height={250}>
                   <BarChart data={efficiencyByMachine} layout="vertical">
                      <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis type="number" domain={[0, 100]} fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `${'${value}'}%`} />
+                    <XAxis type="number" domain={[0, 100]} fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `${value}%`} />
                     <YAxis type="category" dataKey="name" fontSize={12} tickLine={false} axisLine={false} width={80} />
-                    <Tooltip formatter={(value: number) => `${'${value.toFixed(1)}'}%`} />
+                    <Tooltip formatter={(value: number) => `${value.toFixed(1)}%`} />
                     <Bar dataKey="value" fill="#82ca9d" radius={[0, 4, 4, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -1079,13 +1080,13 @@ export default function DetailedReportsPage() {
                                   }
 
                                   if (column.id === 'efficiency') {
-                                      cellContent = `${'${Number(cellContent).toFixed(1)}'}%`;
+                                      cellContent = `${Number(cellContent).toFixed(1)}%`;
                                   } else if (typeof cellContent === 'number') {
                                       cellContent = cellContent.toLocaleString('tr-TR');
                                   }
                                   
                                   if (column.id === 'workOrderCustomId') {
-                                      cellContent = `${'${row.workOrderCustomId || '—'}'} ${'${row.workOrderMarkalama ? `(${row.workOrderMarkalama})` : ''}'}`
+                                      cellContent = `${row.workOrderCustomId || '—'} ${row.workOrderMarkalama ? `(${row.workOrderMarkalama})` : ''}`
                                   } else {
                                       cellContent = cellContent || '—';
                                   }
@@ -1237,7 +1238,7 @@ export default function DetailedReportsPage() {
               <div className="grid gap-4 py-4">
                   {selectedEntry && machinesByName.get(selectedEntry.machine)?.metricDefinitions.map(metric => (
                       <div key={metric.name} className="grid grid-cols-4 items-center gap-4">
-                          <Label htmlFor={`edit-metric-${'${metric.name}'}`} className="text-right">
+                          <Label htmlFor={`edit-metric-${metric.name}`} className="text-right">
                               {metric.name}
                           </Label>
                           <div className="col-span-3">
