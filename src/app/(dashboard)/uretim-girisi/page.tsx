@@ -235,7 +235,8 @@ export default function UretimGirisiPage() {
             category: hasActiveSelection ? selectedCategory || "all" : filterCategory,
             hat: hasActiveSelection ? selectedHat || "all" : filterHat,
             department: hasActiveSelection ? selectedDepartment || "all" : filterDepartment,
-            machine: hasActiveSelection ? selectedMachine || "all" : filterMachine
+            machine: hasActiveSelection ? selectedMachine || "all" : filterMachine,
+            limit: 20
         });
     }, [
         filterCategory, filterHat, filterDepartment, filterMachine, fetchRecentProductionEntries,
@@ -738,17 +739,32 @@ export default function UretimGirisiPage() {
                       <TableBody>
                           {productionEntries.length > 0 ? (productionEntries.map((entry) => {
                               const workOrder = workOrders.find(wo => wo.id === entry.workOrderId);
+                              const machineDef = machines.find(m => m.name === entry.machine);
+                              const orderedMetrics = machineDef?.metricDefinitions 
+                                  ? machineDef.metricDefinitions
+                                      .map(def => def.name)
+                                      .filter(name => entry.metrics[name] !== undefined)
+                                  : Object.keys(entry.metrics);
+
                               return (
                               <TableRow key={entry.id}>
                                   <TableCell className="font-medium">{entry.machine}</TableCell>
                                   <TableCell>{workOrder?.id_custom || '—'}</TableCell>
                                   <TableCell>{entry.operator}</TableCell>
                                   <TableCell className="text-sm">
-                                      {Object.entries(entry.metrics).map(([key, value]) => (
-                                          <div key={key}>
-                                            <span className="text-muted-foreground">{key}:</span> {typeof value === 'number' ? value.toLocaleString('tr-TR') : value}
-                                          </div>
-                                      ))}
+                                      {orderedMetrics.map((key) => {
+                                          const value = entry.metrics[key];
+                                          const isImportant = key === 'Üretim Adedi' || key === 'Paketlenen Adet';
+                                          const isScrap = key.toLowerCase().includes('hurda') || key.toLowerCase().includes('imha');
+                                          return (
+                                              <div key={key} className={cn(
+                                                  isImportant && 'font-bold',
+                                                  isScrap && 'text-red-600'
+                                              )}>
+                                                <span className="text-muted-foreground">{key}:</span> {typeof value === 'number' ? value.toLocaleString('tr-TR') : value}
+                                              </div>
+                                          )
+                                      })}
                                   </TableCell>
                                   <TableCell className="text-muted-foreground text-xs">{entry.timestamp}</TableCell>
                                   {canManageEntries && (
