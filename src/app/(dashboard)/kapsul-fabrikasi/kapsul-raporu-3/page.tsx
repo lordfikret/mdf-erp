@@ -271,9 +271,9 @@ const HatReportTable = ({
                         {reportDataForThisHat.map((row, index) => {
                             return (
                                 <TableRow key={index} className={cn(
-                                    row.kalibre === "SP" && (row.vardiya === 'Y' ? "bg-green-400/70" : "bg-green-300/70"),
-                                    row.kalibre === "SR" && (row.vardiya === 'Y' ? "bg-red-400/70" : "bg-red-300/70"),
-                                    row.kalibre === "LR" && (row.vardiya === 'Y' ? "bg-blue-400/70" : "bg-blue-300/70"),
+                                    row.kalibre === "SP" && (row.vardiya === 'Y' ? "bg-green-500/70" : "bg-green-300/70"),
+                                    row.kalibre === "SR" && (row.vardiya === 'Y' ? "bg-red-500/70" : "bg-red-300/70"),
+                                    row.kalibre === "LR" && (row.vardiya === 'Y' ? "bg-blue-500/70" : "bg-blue-300/70"),
                                 )}>
                                     {visibleColumns.map((col, colIndex) => {
                                         const isRelevant = ['tarih', 'vardiya', 'kalibre'].includes(col.id) || hatMachines.some(m => col.id.startsWith(`${m.name}__`));
@@ -698,11 +698,11 @@ export default function KapsulRaporu3Page() {
                               <h3 className="text-lg font-semibold mb-2">Renk Açıklamaları</h3>
                               <div className="space-y-2">
                                   <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-green-300/70"></div><span className="text-sm">SP 9mm (X/Z Vardiya)</span></div>
-                                  <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-green-400/70"></div><span className="text-sm">SP 9mm (Y Vardiya)</span></div>
+                                  <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-green-500/70"></div><span className="text-sm">SP 9mm (Y Vardiya)</span></div>
                                   <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-red-300/70"></div><span className="text-sm">SR 5.56mm (X/Z Vardiya)</span></div>
-                                  <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-red-400/70"></div><span className="text-sm">SR 5.56mm (Y Vardiya)</span></div>
+                                  <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-red-500/70"></div><span className="text-sm">SR 5.56mm (Y Vardiya)</span></div>
                                   <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-blue-300/70"></div><span className="text-sm">LR 7.62mm (X/Z Vardiya)</span></div>
-                                   <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-blue-400/70"></div><span className="text-sm">LR 7.62mm (Y Vardiya)</span></div>
+                                   <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-blue-500/70"></div><span className="text-sm">LR 7.62mm (Y Vardiya)</span></div>
                               </div>
                           </div>
                     </CardContent>
@@ -758,3 +758,5 @@ export default function KapsulRaporu3Page() {
         </div>
     );
 }
+
+    
