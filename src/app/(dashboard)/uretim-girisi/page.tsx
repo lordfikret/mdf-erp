@@ -396,7 +396,7 @@ export default function UretimGirisiPage() {
         if (missingFields.length > 0) {
             toast({
                 title: "Zorunlu Alanlar Eksik",
-                description: `Lütfen şu alanları doldurun: ${missingFields.join(', ')}`,
+                description: `Lütfen şu alanları doldurun: ${'${missingFields.join(\', \')}'}`,
                 variant: "destructive",
             });
             return;
@@ -634,7 +634,7 @@ export default function UretimGirisiPage() {
                                         variant={selectedWorkOrder === order.id ? "default" : "outline"}
                                         onClick={() => setSelectedWorkOrder(order.id)}
                                     >
-                                        {order.id_custom} {order.markalama ? `(${order.markalama})` : ''}
+                                        {order.id_custom} {order.markalama ? `(${'${order.markalama}'})` : ''}
                                     </Button>
                                 ))}
                                 {activeWorkOrdersForHat.length === 0 && <p className="text-sm text-muted-foreground p-2">Bu hatta aktif iş emri bulunmuyor.</p>}
@@ -674,7 +674,7 @@ export default function UretimGirisiPage() {
                       {selectedMachineObject && selectedMachineObject.metricDefinitions && selectedMachineObject.metricDefinitions.length > 0 ? (
                         selectedMachineObject.metricDefinitions.map(metric => (
                             <div key={metric.name} className="space-y-2">
-                                <Label htmlFor={`metric-${metric.name}`}>
+                                <Label htmlFor={`metric-${'${metric.name}'}`}>
                                   {metric.name}
                                   {metric.required && <span className="text-red-500 ml-1">*</span>}
                                 </Label>
@@ -755,11 +755,13 @@ export default function UretimGirisiPage() {
                                       {orderedMetrics.map((key) => {
                                           const value = entry.metrics[key];
                                           const isImportant = key === 'Üretim Adedi' || key === 'Paketlenen Adet';
-                                          const isScrap = key.toLowerCase().includes('hurda') || key.toLowerCase().includes('imha');
+                                          const isScrap = key.toLowerCase().includes('hurda');
+                                          const isDisposal = key.toLowerCase().includes('imha');
                                           return (
                                               <div key={key} className={cn(
                                                   isImportant && 'font-bold',
-                                                  isScrap && 'text-red-600'
+                                                  isScrap && 'text-red-600',
+                                                  isDisposal && 'text-orange-500',
                                               )}>
                                                 <span className="text-muted-foreground">{key}:</span> {typeof value === 'number' ? value.toLocaleString('tr-TR') : value}
                                               </div>
@@ -818,14 +820,14 @@ export default function UretimGirisiPage() {
                       </Label>
                       <Input
                           id="edit-work-order"
-                          value={editWorkOrder ? `${editWorkOrder.id_custom} - ${editWorkOrder.markalama}` : "İlişkili değil"}
+                          value={editWorkOrder ? `${'${editWorkOrder.id_custom}'} - ${'${editWorkOrder.markalama}'}` : "İlişkili değil"}
                           className="col-span-3"
                           disabled
                       />
                   </div>
                 {selectedEntry && machines.find(m => m.name === selectedEntry.machine)?.metricDefinitions.map(metric => (
                     <div key={metric.name} className="grid grid-cols-4 items-center gap-4">
-                        <Label htmlFor={`edit-metric-${metric.name}`} className="text-right">
+                        <Label htmlFor={`edit-metric-${'${metric.name}'}`} className="text-right">
                             {metric.name}
                         </Label>
                         <div className="col-span-3">
