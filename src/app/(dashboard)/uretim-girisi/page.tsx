@@ -685,10 +685,10 @@ export default function UretimGirisiPage() {
                               placeholder="GG.AA.YYYY SS:DD:ss"
                            />
                            <div className="flex flex-wrap gap-2 pt-1">
-                                <Button type="button" variant="outline" size="sm" onClick={() => setDateTimeForShift(new Date(), '15:45:00')}>Bugün X</Button>
-                                <Button type="button" variant="outline" size="sm" onClick={() => setDateTimeForShift(new Date(), '23:45:00')}>Bugün Y</Button>
-                                <Button type="button" variant="outline" size="sm" onClick={() => setDateTimeForShift(subDays(new Date(), 1), '15:45:00')}>Dün X</Button>
-                                <Button type="button" variant="outline" size="sm" onClick={() => setDateTimeForShift(subDays(new Date(), 1), '23:45:00')}>Dün Y</Button>
+                                <Button type="button" variant="outline" size="sm" onClick={() => setDateTimeForShift(new Date(), '15:45:00')}>{format(new Date(), 'dd.MM')} X</Button>
+                                <Button type="button" variant="outline" size="sm" onClick={() => setDateTimeForShift(new Date(), '23:45:00')}>{format(new Date(), 'dd.MM')} Y</Button>
+                                <Button type="button" variant="outline" size="sm" onClick={() => setDateTimeForShift(subDays(new Date(), 1), '15:45:00')}>{format(subDays(new Date(), 1), 'dd.MM')} X</Button>
+                                <Button type="button" variant="outline" size="sm" onClick={() => setDateTimeForShift(subDays(new Date(), 1), '23:45:00')}>{format(subDays(new Date(), 1), 'dd.MM')} Y</Button>
                            </div>
                         </div>
                       </div>
