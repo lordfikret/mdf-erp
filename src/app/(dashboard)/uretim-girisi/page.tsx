@@ -52,7 +52,7 @@ import {
 import { MoreHorizontal, Loader2, Trash2, Sun, Moon, Sunset, Package, Workflow, HardDrive, Calendar as CalendarIcon } from "lucide-react"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Calendar } from "@/components/ui/calendar"
-import { format } from "date-fns"
+import { format, subDays } from "date-fns"
 import { tr } from "date-fns/locale"
 import {
   DropdownMenu,
@@ -472,6 +472,11 @@ export default function UretimGirisiPage() {
         }
     }
     
+    const setDateTimeForShift = (date: Date, time: string) => {
+        const formattedDate = format(date, 'dd.MM.yyyy');
+        setEntryDateString(`${formattedDate} ${time}`);
+    };
+
     const handleEditClick = (entry: ProductionEntry) => {
         setSelectedEntry(entry);
         const metricsAsString: Record<string, string> = {};
@@ -679,6 +684,12 @@ export default function UretimGirisiPage() {
                               onChange={(e) => setEntryDateString(e.target.value)}
                               placeholder="GG.AA.YYYY SS:DD:ss"
                            />
+                           <div className="flex flex-wrap gap-2 pt-1">
+                                <Button type="button" variant="outline" size="sm" onClick={() => setDateTimeForShift(new Date(), '15:45:00')}>Bugün X</Button>
+                                <Button type="button" variant="outline" size="sm" onClick={() => setDateTimeForShift(new Date(), '23:45:00')}>Bugün Y</Button>
+                                <Button type="button" variant="outline" size="sm" onClick={() => setDateTimeForShift(subDays(new Date(), 1), '15:45:00')}>Dün X</Button>
+                                <Button type="button" variant="outline" size="sm" onClick={() => setDateTimeForShift(subDays(new Date(), 1), '23:45:00')}>Dün Y</Button>
+                           </div>
                         </div>
                       </div>
 
