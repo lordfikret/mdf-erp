@@ -1,4 +1,5 @@
 
+
 "use client"
 
 import * as React from "react"
@@ -63,6 +64,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Textarea } from "@/components/ui/textarea"
 import { cn, parseTurkishDate } from "@/lib/utils"
+import { ScrollArea } from "@/components/ui/scroll-area"
 
 const MetricInput = ({ metric, value, onChange, availableLots, onLotSelect }: { metric: Machine['metricDefinitions'][0], value: string, onChange: (value: string) => void, availableLots: GeneratedLot[], onLotSelect: (lotNumber: string) => void }) => {
     const roleClasses = {
@@ -765,7 +767,7 @@ export default function UretimGirisiPage() {
                               const orderedMetrics = machineDef?.metricDefinitions 
                                   ? machineDef.metricDefinitions
                                       .map(def => def.name)
-                                      .filter(name => entry.metrics[name] !== undefined)
+                                      .filter(name => entry.metrics[name] !== undefined && entry.metrics[name] !== '' && entry.metrics[name] !== 0)
                                   : Object.keys(entry.metrics);
 
                               return (
@@ -835,49 +837,51 @@ export default function UretimGirisiPage() {
                     {selectedEntry?.machine} için üretim verilerini güncelleyin.
                 </DialogDescription>
             </DialogHeader>
-            <div className="grid gap-4 py-4">
-                <div className="grid grid-cols-4 items-center gap-4">
-                      <Label htmlFor="edit-work-order" className="text-right">
-                          İş Emri
-                      </Label>
-                      <Input
-                          id="edit-work-order"
-                          value={editWorkOrder ? `${editWorkOrder.id_custom} - ${editWorkOrder.markalama}` : "İlişkili değil"}
-                          className="col-span-3"
-                          disabled
-                      />
-                  </div>
-                {selectedEntry && machines.find(m => m.name === selectedEntry.machine)?.metricDefinitions.map(metric => (
-                    <div key={metric.name} className="grid grid-cols-4 items-center gap-4">
-                        <Label htmlFor={`edit-metric-${metric.name}`} className="text-right">
-                            {metric.name}
+             <ScrollArea className="max-h-[60vh] -mr-6 pr-6">
+                <div className="grid gap-4 py-4 pr-2">
+                    <div className="grid grid-cols-4 items-center gap-4">
+                        <Label htmlFor="edit-work-order" className="text-right">
+                            İş Emri
                         </Label>
-                        <div className="col-span-3">
-                          <MetricInput 
-                              metric={metric}
-                              value={editMetricValues[metric.name] || ""}
-                              onChange={value => setEditMetricValues(prev => ({...prev, [metric.name]: value}))}
-                              availableLots={availableLots}
-                              onLotSelect={(lotNumber) => setEditMetricValues(prev => ({ ...prev, [metric.name]: lotNumber }))}
-                          />
-                        </div>
+                        <Input
+                            id="edit-work-order"
+                            value={editWorkOrder ? `${editWorkOrder.id_custom} - ${editWorkOrder.markalama}` : "İlişkili değil"}
+                            className="col-span-3"
+                            disabled
+                        />
                     </div>
-                ))}
-                {canManageEntries && (
-                  <div className="grid grid-cols-4 items-center gap-4">
-                      <Label htmlFor="edit-timestamp" className="text-right">
-                          Zaman
-                      </Label>
-                      <Input 
-                          id="edit-timestamp" 
-                          type="text"
-                          value={editTimestamp}
-                          onChange={(e) => setEditTimestamp(e.target.value)}
-                          className="col-span-3"
-                      />
-                  </div>
-                )}
-            </div>
+                    {selectedEntry && machines.find(m => m.name === selectedEntry.machine)?.metricDefinitions.map(metric => (
+                        <div key={metric.name} className="grid grid-cols-4 items-start gap-4">
+                            <Label htmlFor={`edit-metric-${metric.name}`} className="text-right pt-2">
+                                {metric.name}
+                            </Label>
+                            <div className="col-span-3">
+                            <MetricInput 
+                                metric={metric}
+                                value={editMetricValues[metric.name] || ""}
+                                onChange={value => setEditMetricValues(prev => ({...prev, [metric.name]: value}))}
+                                availableLots={availableLots}
+                                onLotSelect={(lotNumber) => setEditMetricValues(prev => ({ ...prev, [metric.name]: lotNumber }))}
+                            />
+                            </div>
+                        </div>
+                    ))}
+                    {canManageEntries && (
+                    <div className="grid grid-cols-4 items-center gap-4">
+                        <Label htmlFor="edit-timestamp" className="text-right">
+                            Zaman
+                        </Label>
+                        <Input 
+                            id="edit-timestamp" 
+                            type="text"
+                            value={editTimestamp}
+                            onChange={(e) => setEditTimestamp(e.target.value)}
+                            className="col-span-3"
+                        />
+                    </div>
+                    )}
+                </div>
+            </ScrollArea>
             <DialogFooter>
                 <Button variant="outline" onClick={() => setEditDialogOpen(false)}>İptal</Button>
                 <Button onClick={handleSaveChanges} disabled={isSaving}>
