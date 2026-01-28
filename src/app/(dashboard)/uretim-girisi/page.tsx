@@ -238,7 +238,7 @@ export default function UretimGirisiPage() {
             hat: hasActiveSelection ? selectedHat || "all" : filterHat,
             department: hasActiveSelection ? selectedDepartment || "all" : filterDepartment,
             machine: hasActiveSelection ? selectedMachine || "all" : filterMachine,
-            limit: 20
+            days: 10
         });
     }, [
         filterCategory, filterHat, filterDepartment, filterMachine, fetchRecentProductionEntries,
@@ -727,7 +727,7 @@ export default function UretimGirisiPage() {
               <CardHeader>
                   <CardTitle>Son Girişler</CardTitle>
                   <CardDescription>
-                      Sisteme yapılan son 20 üretim girişi. Filtreleyerek belirli bir makineyi görebilirsiniz.
+                      Sisteme yapılan son üretim girişleri. Filtreleyerek belirli bir makineyi görebilirsiniz.
                   </CardDescription>
                    <div className="grid grid-cols-2 md:grid-cols-4 gap-2 pt-2">
                         <Select value={filterCategory} onValueChange={setFilterCategory} disabled={!!selectedCategory}>
@@ -778,9 +778,10 @@ export default function UretimGirisiPage() {
                                   <TableCell className="text-sm">
                                       {orderedMetrics.map((key) => {
                                           const value = entry.metrics[key];
-                                          const isImportant = key === 'Üretim Adedi' || key === 'Paketlenen Adet';
-                                          const isScrap = key.toLowerCase().includes('hurda');
-                                          const isDisposal = key.toLowerCase().includes('imha');
+                                          const lowerCaseKey = key.toLowerCase();
+                                          const isImportant = lowerCaseKey === 'üretim adedi' || lowerCaseKey === 'paketlenen adet';
+                                          const isScrap = lowerCaseKey.includes('hurda');
+                                          const isDisposal = lowerCaseKey.includes('imha');
                                           return (
                                               <div key={key} className={cn(
                                                   isImportant && 'font-bold',

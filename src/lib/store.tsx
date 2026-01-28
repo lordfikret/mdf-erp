@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import * as React from 'react';
@@ -221,7 +222,7 @@ type StoreActions = {
     selectedMachine: string;
     selectedWorkOrder: string;
   }) => Promise<void>;
-  fetchRecentProductionEntries: (filters: { category?: string; hat?: string; department?: string; machine?: string; limit?: number; }) => Promise<void>;
+  fetchRecentProductionEntries: (filters: { category?: string; hat?: string; department?: string; machine?: string; limit?: number; days?: number; }) => Promise<void>;
   fetchProductionEntriesForMachine: (machineName: string, days: number) => Promise<ProductionEntry[]>;
   recalculateAllWorkOrderTotals: () => Promise<void>;
   addMalfunction: (newMalfunctionData: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => Promise<void>;
@@ -1486,12 +1487,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
   }, []);
   
-  const fetchRecentProductionEntries = React.useCallback(async (filters: { category?: string; hat?: string; department?: string; machine?: string; limit?: number }) => {
+  const fetchRecentProductionEntries = React.useCallback(async (filters: { category?: string; hat?: string; department?: string; machine?: string; limit?: number; days?: number }) => {
       if (!state.currentUser) return;
       
-      const { category, hat, department, machine, limit: recordLimit = 500 } = filters;
+      const { category, hat, department, machine, limit: recordLimit = 500, days } = filters;
       
-      const q = query(collection(db, 'productionEntries'), orderBy('queryTimestamp', 'desc'), limit(recordLimit));
+      let constraints: QueryConstraint[] = [orderBy('queryTimestamp', 'desc')];
+      
+      if (days) {
+          const startDate = new Date();
+          startDate.setDate(startDate.getDate() - days);
+          startDate.setHours(0, 0, 0, 0); // Start of the day N days ago
+          constraints.push(where('queryTimestamp', '>=', startDate.toISOString()));
+      } else {
+          constraints.push(limit(recordLimit));
+      }
+
+      const q = query(collection(db, 'productionEntries'), ...constraints);
       
       try {
           const querySnapshot = await getDocs(q);
@@ -1502,7 +1514,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           else if (hat && hat !== 'all') entries = entries.filter(e => e.hat === hat);
           else if (category && category !== 'all') entries = entries.filter(e => e.category === category);
           
-          setState(prev => ({ ...prev, productionEntries: entries.slice(0, 10) }));
+          setState(prev => ({ ...prev, productionEntries: entries }));
       } catch (error) {
           console.error("Error fetching recent production entries:", error);
       }
@@ -3017,37 +3029,42 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const yearPrefix = year.substring(2);
 
     try {
-      const q = query(
-        collection(db, 'gkkItems'),
-        where('product', '==', productName)
-      );
-      const querySnapshot = await getDocs(q);
+        const q = query(
+            collection(db, 'gkkItems'),
+            where('product', '==', productName)
+        );
+        const querySnapshot = await getDocs(q);
 
-      const itemsThisYear = querySnapshot.docs
-        .map(doc => doc.data() as GkkItem)
-        .filter(item => item.rawMaterialLot && item.rawMaterialLot.startsWith(yearPrefix));
+        const itemsThisYear = querySnapshot.docs
+            .map(doc => doc.data() as GkkItem)
+            .filter(item => item.rawMaterialLot && item.rawMaterialLot.startsWith(yearPrefix));
 
-      if (itemsThisYear.length === 0) {
-        return 1;
-      }
-      
-      const latestSequence = itemsThisYear.reduce((maxSeq, item) => {
-        if (item.rawMaterialLot.length > 5) {
-          const sequenceStr = item.rawMaterialLot.substring(2, 5);
-          const currentSeq = parseInt(sequenceStr, 10);
-          if (!isNaN(currentSeq) && currentSeq > maxSeq) {
-            return currentSeq;
-          }
+        if (itemsThisYear.length === 0) {
+            return 1;
         }
-        return maxSeq;
-      }, 0);
+        
+        const latestSequence = itemsThisYear.reduce((maxSeq, item) => {
+            if (item.rawMaterialLot.length > 5) {
+                const sequenceStr = item.rawMaterialLot.substring(2, 5);
+                const currentSeq = parseInt(sequenceStr, 10);
+                if (!isNaN(currentSeq) && currentSeq > maxSeq) {
+                    return currentSeq;
+                }
+            }
+            return maxSeq;
+        }, 0);
 
-      return latestSequence + 1;
+        return latestSequence + 1;
 
     } catch (error) {
-      console.error("Error getting next GKK sequence:", error);
-      // Fallback in case of query error
-      return 1;
+        console.error("Error getting next GKK sequence:", error);
+        errorEmitter.emit('permission-error', new FirestorePermissionError({
+            path: 'gkkItems',
+            operation: 'list',
+            queryConstraints: `where("product", "==", "${'${productName}'}")`
+        }));
+        // Fallback in case of query error
+        return 1;
     }
   }, []);
 
@@ -3296,4 +3313,3 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
-
