@@ -1,4 +1,3 @@
-
 "use client";
 
 import * as React from "react";
@@ -30,6 +29,7 @@ import {
   Mail,
   ListPlus,
   TestTube,
+  Package,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarSeparator } from "@/components/ui/sidebar";
@@ -187,6 +187,12 @@ const capsuleFactoryLinks: NavLink[] = [
       href: "/kapsul-fabrikasi/kimyasal-depo",
       icon: FlaskConical,
       permission: 'view_chemical_warehouse',
+    },
+    {
+      name: "Üretim Depo",
+      href: "/kapsul-fabrikasi/uretim-depo",
+      icon: Package,
+      permission: 'manage_capsule_inventory',
     },
     {
       name: "Lot Generator",

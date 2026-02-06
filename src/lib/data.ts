@@ -1,5 +1,3 @@
-
-
 import { type Permission } from "./permissions";
 
 export type Role = {
@@ -399,4 +397,25 @@ export type ReferenceSample = {
   firmaAdi?: string;
   createdBy: string;
   createdAt: string; // ISO String
-}
+};
+
+export type CapsuleInventory = {
+  id: string; // e.g., 'SP_Bulk', 'SP_Separator'
+  product: 'SP' | 'SR' | 'LR';
+  type: 'Bulk' | 'Separatör';
+  quantity: number;
+  lastUpdated: string;
+};
+
+export type CapsuleInventoryLog = {
+  id: string;
+  inventoryId: string;
+  product: string;
+  type: string;
+  change: number;
+  reason: 'Üretim' | 'Manuel Düzeltme' | 'Çıkış';
+  description?: string;
+  operator: string;
+  timestamp: string;
+  lotNumber?: string;
+};

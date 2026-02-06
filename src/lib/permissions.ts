@@ -1,5 +1,3 @@
-
-
 export type Permission =
   // Dashboard
   | 'view_dashboard'
@@ -29,6 +27,7 @@ export type Permission =
   | 'add_chemical_warehouse'
   | 'remove_chemical_warehouse'
   | 'manage_chemical_lots'
+  | 'manage_capsule_inventory'
   // Shipments
   | 'view_shipments' // Generic shipment view permission
   | 'create_cup_shipment'
@@ -129,6 +128,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'add_chemical_warehouse', label: 'Kimyasal Depoya Giriş Yap' },
             { id: 'remove_chemical_warehouse', label: 'Kimyasal Depodan Çıkış Yap' },
             { id: 'manage_chemical_lots', label: 'Kimyasal Lotları Yönet' },
+            { id: 'manage_capsule_inventory', label: 'Üretim Depoyu Yönet' },
         ]
     },
     quality: {

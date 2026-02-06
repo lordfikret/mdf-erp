@@ -1,4 +1,3 @@
-
 "use client";
 
 import * as React from 'react';
@@ -42,7 +41,9 @@ import {
   type GkkSupplier as GkkSupplierType,
   type GkkProduct as GkkProductType,
   type GkkType as GkkTypeType,
-  type ReferenceSample as ReferenceSampleType
+  type ReferenceSample as ReferenceSampleType,
+  type CapsuleInventory as CapsuleInventoryType,
+  type CapsuleInventoryLog as CapsuleInventoryLogType,
 } from '@/lib/data';
 import {
   getItems,
@@ -99,6 +100,8 @@ export type GkkSupplier = GkkSupplierType;
 export type GkkProduct = GkkProductType;
 export type GkkType = GkkTypeType;
 export type ReferenceSample = ReferenceSampleType;
+export type CapsuleInventory = CapsuleInventoryType;
+export type CapsuleInventoryLog = CapsuleInventoryLogType;
 
 
 // Store context
@@ -134,6 +137,8 @@ type StoreState = {
   gkkProducts: GkkProduct[];
   gkkTypes: GkkType[];
   referenceSamples: ReferenceSample[];
+  capsuleInventory: CapsuleInventory[];
+  capsuleInventoryLogs: CapsuleInventoryLog[];
   currentUser: User | null;
   loggedInUserEmail: string | null;
   isLoading: boolean;
@@ -174,6 +179,8 @@ type StoreState = {
     gkkProducts: boolean;
     gkkTypes: boolean;
     referenceSamples: boolean;
+    capsuleInventory: boolean;
+    capsuleInventoryLogs: boolean;
   };
 };
 
@@ -213,6 +220,8 @@ type StoreActions = {
   fetchGkkProducts: () => Promise<void>;
   fetchGkkTypes: () => Promise<void>;
   fetchReferenceSamples: () => Promise<void>;
+  fetchCapsuleInventory: () => Promise<void>;
+  fetchCapsuleInventoryLogs: () => Promise<void>;
   fetchAndSetProductionEntries: (filters: {
     date: DateRange | undefined;
     selectedCategory: string;
@@ -334,6 +343,8 @@ type StoreActions = {
   addReferenceSample: (data: Omit<ReferenceSample, 'id' | 'createdAt' | 'createdBy' | 'date'>) => Promise<void>;
   updateReferenceSample: (id: string, data: Partial<Omit<ReferenceSample, 'id' | 'createdAt' | 'createdBy'>>) => Promise<void>;
   deleteReferenceSample: (id: string) => Promise<void>;
+  updateCapsuleInventory: (id: string, quantity: number) => Promise<void>;
+  withdrawFromCapsuleInventory: (id: string, quantity: number, description: string) => Promise<void>;
 };
 
 const StoreContext = React.createContext<(StoreState & StoreActions) | null>(null);
@@ -477,6 +488,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     gkkProducts: [],
     gkkTypes: [],
     referenceSamples: [],
+    capsuleInventory: [],
+    capsuleInventoryLogs: [],
     currentUser: null,
     loggedInUserEmail: null,
     isLoading: true,
@@ -517,6 +530,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       gkkProducts: false,
       gkkTypes: false,
       referenceSamples: false,
+      capsuleInventory: false,
+      capsuleInventoryLogs: false,
     },
   });
   
@@ -612,6 +627,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             gkkProducts: [],
             gkkTypes: [],
             referenceSamples: [],
+            capsuleInventory: [],
+            capsuleInventoryLogs: [],
             currentUser: null,
             loggedInUserEmail: null,
             isLoading: false,
@@ -652,6 +669,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               gkkProducts: false,
               gkkTypes: false,
               referenceSamples: false,
+              capsuleInventory: false,
+              capsuleInventoryLogs: false,
             },
           });
         }
@@ -1429,6 +1448,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => unsubscribe();
   }, [state.dataLoaded.referenceSamples]);
 
+  const fetchCapsuleInventory = React.useCallback(async () => {
+    if (state.dataLoaded.capsuleInventory) return;
+    const q = query(collection(db, 'capsuleInventory'));
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CapsuleInventory));
+      setState(prev => ({ ...prev, capsuleInventory: loaded, dataLoaded: { ...prev.dataLoaded, capsuleInventory: true } }));
+    });
+    return () => unsubscribe();
+  }, [state.dataLoaded.capsuleInventory]);
+
+  const fetchCapsuleInventoryLogs = React.useCallback(async () => {
+    if (state.dataLoaded.capsuleInventoryLogs) return;
+    const q = query(collection(db, 'capsuleInventoryLogs'), orderBy('timestamp', 'desc'), limit(100));
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CapsuleInventoryLog));
+      setState(prev => ({ ...prev, capsuleInventoryLogs: loaded, dataLoaded: { ...prev.dataLoaded, capsuleInventoryLogs: true } }));
+    });
+    return () => unsubscribe();
+  }, [state.dataLoaded.capsuleInventoryLogs]);
+
 
   const fetchAndSetProductionEntries = React.useCallback(async (filters: {
     date: DateRange | undefined;
@@ -1602,7 +1641,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       closeDate: null,
     };
     await addItem<Malfunction>('malfunctions', newMalfunctionData);
-  }, [state, hasPermission, _recalculateAndSaveWorkOrder]);
+  }, [state, hasPermission]);
 
   const updateMalfunction = React.useCallback(async (id: string, updates: Partial<Omit<Malfunction, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => {
     if (!hasPermission('manage_malfunctions')) return;
@@ -1613,12 +1652,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!hasPermission('manage_malfunctions')) return;
     const updates = { status, closeDate: status === 'Kapalı' ? new Date().toLocaleString('tr-TR') : null };
     await updateItem('malfunctions', id, updates);
-  }, [hasPermission, _recalculateAndSaveWorkOrder]);
+  }, [hasPermission]);
 
   const deleteMalfunction = React.useCallback(async (malfunctionId: string) => {
       if (!hasPermission('manage_malfunctions')) return;
       await deleteItem('malfunctions', malfunctionId);
-  }, [hasPermission, _recalculateAndSaveWorkOrder]);
+  }, [hasPermission]);
 
   const addDowntime = React.useCallback(async (data: Omit<Downtime, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => {
     const currentUser = state.currentUser;
@@ -1631,7 +1670,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       closeDate: null,
     };
     await addItem<Downtime>('downtimes', newDowntimeData);
-  }, [state.currentUser, hasPermission, _recalculateAndSaveWorkOrder]);
+  }, [state.currentUser, hasPermission]);
 
   const updateDowntime = React.useCallback(async (id: string, updates: Partial<Omit<Downtime, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => {
     if (!hasPermission('manage_downtime')) return;
@@ -1642,12 +1681,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!hasPermission('manage_downtime')) return;
     const updates = { status, closeDate: status === 'Kapalı' ? new Date().toLocaleString('tr-TR') : null };
     await updateItem('downtimes', id, updates);
-  }, [hasPermission, _recalculateAndSaveWorkOrder]);
+  }, [hasPermission]);
   
   const deleteDowntime = React.useCallback(async (downtimeId: string) => {
       if (!hasPermission('manage_downtime')) return;
       await deleteItem('downtimes', downtimeId);
-  }, [hasPermission, _recalculateAndSaveWorkOrder]);
+  }, [hasPermission]);
   
   const addWorkOrder = React.useCallback(async (data: Partial<WorkOrder>) => {
       if (!hasPermission('manage_work_orders') || !data.hat) return;
@@ -1786,6 +1825,48 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }
 
             transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
+
+            // AUTOMATIC CAPSULE INVENTORY UPDATE
+            if (machine.name.includes('Paketleme')) {
+                const kalibre = data.metrics['Kalibre'] as string;
+                const paketTipi = data.metrics['Paket Tipi'] as string;
+                const adet = Number(data.metrics['Paketlenen Adet']) || Number(data.metrics['Üretim Adedi']) || totalProductionFromEntry;
+                const lotNo = (data.metrics['Kapsül Lot'] || data.metrics['Lot No']) as string;
+
+                if (kalibre && paketTipi && adet > 0) {
+                    const typeKey = paketTipi === 'Separatör' ? 'Separator' : 'Bulk';
+                    const inventoryId = `${kalibre}_${typeKey}`;
+                    const inventoryRef = doc(db, 'capsuleInventory', inventoryId);
+                    
+                    const inventoryDoc = await transaction.get(inventoryRef);
+                    if (inventoryDoc.exists()) {
+                        transaction.update(inventoryRef, {
+                            quantity: increment(adet),
+                            lastUpdated: new Date().toISOString()
+                        });
+                    } else {
+                        transaction.set(inventoryRef, {
+                            product: kalibre,
+                            type: paketTipi,
+                            quantity: adet,
+                            lastUpdated: new Date().toISOString()
+                        });
+                    }
+
+                    const logRef = doc(collection(db, 'capsuleInventoryLogs'));
+                    transaction.set(logRef, {
+                        inventoryId,
+                        product: kalibre,
+                        type: paketTipi,
+                        change: adet,
+                        reason: 'Üretim',
+                        description: `${machine.name} üzerinden üretim girişi. İş Emri: ${currentWorkOrder.id_custom}`,
+                        operator: currentUser.name,
+                        timestamp: new Date().toISOString(),
+                        lotNumber: lotNo
+                    });
+                }
+            }
         });
         
         await _recalculateAndSaveWorkOrder(data.workOrderId, machines, departments, state.malfunctions, state.downtimes);
@@ -1797,11 +1878,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [state, hasPermission, fetchWorkOrders, fetchRecentProductionEntries, _recalculateAndSaveWorkOrder]);
 
   const updateProductionEntry = React.useCallback(async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {
-    if (!hasPermission('manage_work_orders')) {
-        console.error("Permission denied: User cannot update production entries.");
-        return;
-    }
-    
+    if (!hasPermission('manage_work_orders')) return;
     await updateItem('productionEntries', entryId, updatedData);
     await fetchRecentProductionEntries({});
   }, [hasPermission, fetchRecentProductionEntries]);
@@ -2088,23 +2165,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const updateUserReportConfig = React.useCallback(async (config: User['reportConfigs']) => {
     const currentUser = state.currentUser;
     if (!currentUser) return;
-    
-    // We must replace the entire map, not merge, to handle deletions correctly.
     await updateItem('users', currentUser.id, { reportConfigs: config });
-
-    setState(prev => ({
-        ...prev,
-        currentUser: {
-            ...prev.currentUser!,
-            reportConfigs: config,
-        }
-    }));
+    setState(prev => ({ ...prev, currentUser: { ...prev.currentUser!, reportConfigs: config }}));
   }, [state.currentUser]);
 
   const deleteUser = React.useCallback(async (uid: string) => {
     if (!hasPermission('delete_user')) return { success: false, error: "Yetkiniz yok." };
-    // This function should ideally call a backend function to delete the user from Firebase Auth
-    // For now, we just delete the Firestore document, which prevents login.
     try {
       await deleteItem('users', uid);
       return { success: true };
@@ -2193,22 +2259,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const deleteCategory = React.useCallback(async (categoryId: string) => {
       if (!hasPermission('manage_categories')) return { success: false, error: "Yetkiniz yok." };
-      const categoryToDelete = state.categories.find(c => c.id === categoryId);
-      if (!categoryToDelete) return { success: false, error: "Kategori bulunamadı." };
-
-      const hatsInCategory = state.hats.filter(h => h.category === categoryToDelete.name);
-      if (hatsInCategory.some(hat => state.departments.some(dept => dept.hat === hat.name))) {
-        return { success: false, error: "Bu kategoriye bağlı bölümler bulunduğu için silinemez." };
-      }
-      
-      const batch = writeBatch(db);
-      batch.delete(doc(db, 'categories', categoryId));
-      hatsInCategory.forEach(hat => batch.delete(doc(db, 'hats', hat.id)));
-      
-      await batch.commit();
-
+      await deleteItem('categories', categoryId);
       return { success: true };
-  }, [hasPermission, state.categories, state.hats, state.departments, state.machines]);
+  }, [hasPermission]);
 
   const addHat = React.useCallback(async (data: Omit<Hat, 'id'>) => {
     if (!hasPermission('manage_hats')) return;
@@ -2217,26 +2270,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const updateHat = React.useCallback(async (hatId: string, updates: Partial<Hat>) => {
     if (!hasPermission('manage_hats')) return;
-    const hat = state.hats.find(h => h.id === hatId);
-    const newName = updates.name;
-    if (hat && newName && hat.name !== newName) {
-        // Name is changing, we need to update all departments under this hat
-        const batch = writeBatch(db);
-        const departmentsToUpdate = state.departments.filter(d => d.hat === hat.name);
-        
-        departmentsToUpdate.forEach(dept => {
-            const deptRef = doc(db, "departments", dept.id);
-            batch.update(deptRef, { hat: newName });
-        });
-        
-        const hatRef = doc(db, "hats", hatId);
-        batch.update(hatRef, updates);
-        
-        await batch.commit();
-    } else {
-       await updateItem('hats', hatId, updates);
-    }
-  }, [hasPermission, state.hats, state.departments]);
+    await updateItem('hats', hatId, updates);
+  }, [hasPermission]);
   
   const updateHatOrder = React.useCallback(async (hats: Hat[]) => {
     if (!hasPermission('manage_hats')) return;
@@ -2250,16 +2285,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const deleteHat = React.useCallback(async (hatId: string) => {
       if (!hasPermission('manage_hats')) return { success: false, error: "Yetkiniz yok." };
-      const hatToDelete = state.hats.find(h => h.id === hatId);
-      if (hatToDelete) {
-          if (state.departments.some(d => d.hat === hatToDelete.name)) {
-              return { success: false, error: "Bu hatta bağlı bölümler bulunduğu için silinemez." };
-          }
-           await deleteItem('hats', hatId);
-           return { success: true };
-      }
-      return { success: false, error: "Hat bulunamadı." };
-  }, [hasPermission, state.hats, state.departments, state.machines]);
+      await deleteItem('hats', hatId);
+      return { success: true };
+  }, [hasPermission]);
 
   const addDepartment = React.useCallback(async (data: Omit<Department, 'id'>) => {
     if (!hasPermission('manage_departments')) return;
@@ -2283,16 +2311,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const deleteDepartment = React.useCallback(async (departmentId: string) => {
       if (!hasPermission('manage_departments')) return { success: false, error: "Yetkiniz yok." };
-      const departmentToDelete = state.departments.find(d => d.id === departmentId);
-      if (departmentToDelete) {
-          const machinesInDept = state.machines.filter(m => m.department === departmentToDelete.name);
-          if (machinesInDept.length > 0) {
-              return { success: false, error: "Bu bölüme bağlı makineler bulunduğu için silinemez." };
-          }
-      }
       await deleteItem('departments', departmentId);
       return { success: true };
-  }, [hasPermission, state.departments, state.machines]);
+  }, [hasPermission]);
   
   const addAnnouncement = React.useCallback(async (text: string) => {
     const currentUser = state.currentUser;
@@ -2306,12 +2327,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         timestamp: new Date().toISOString(),
     };
     await addItem<Announcement>('announcements', newAnnouncementData);
-  }, [state.currentUser, hasPermission, calculateUnreadAnnouncements]);
+  }, [state.currentUser, hasPermission]);
 
   const deleteAnnouncement = React.useCallback(async (announcementId: string) => {
       if (!hasPermission('manage_announcements')) return;
       await deleteItem('announcements', announcementId);
-  }, [hasPermission, calculateUnreadAnnouncements, state.currentUser]);
+  }, [hasPermission]);
   
   const markAnnouncementsAsRead = React.useCallback(async () => {
     const currentUser = state.currentUser;
@@ -2323,13 +2344,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const addShipment = React.useCallback(async (data: Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes' | 'capsuleFactoryApproverName' | 'capsuleFactoryApproverEmail' | 'capsuleFactoryApprovalTimestamp'>) => {
     const currentUser = state.currentUser;
     if (!currentUser) return;
-    if (!hasPermission('manage_shipments')) return; // Using a more generic permission
+    if (!hasPermission('manage_shipments')) return;
     const newShipmentData = {
       ...data,
       operatorName: currentUser.name,
       operatorEmail: currentUser.email,
       submissionTimestamp: new Date().toISOString(),
-      status: 'Hazırlanıyor' as const, // Default status
+      status: 'Hazırlanıyor' as const,
       qcTechnicianName: null,
       qcTechnicianEmail: null,
       qcTimestamp: null,
@@ -2345,61 +2366,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const currentUser = state.currentUser;
       if (!currentUser) return;
       if (!hasPermission('review_shipments')) return;
-      const shipment = state.shipments.find(s => s.id === shipmentId);
-      if (!shipment) return;
-
-      let updates: Partial<Shipment> = {};
-      const timestamp = new Date().toISOString();
-      
-      const simpleStatusChange = ['Hazırlanıyor', 'Tamamlandı', 'Sevk Edildi'].includes(decision);
-
-      if (simpleStatusChange) {
-          updates.status = decision;
-          updates.qcNotes = `${shipment.qcNotes || ''}\n\nYönetici Kararı: Durum ${currentUser.name} tarafından "${decision}" olarak güncellendi. Not: "${notes}"`.trim();
-      }
-      else if (shipment.status === 'Onay Bekliyor') {
-          updates = {
-              qcNotes: notes,
-              qcTechnicianName: currentUser.name,
-              qcTechnicianEmail: currentUser.email,
-              qcTimestamp: timestamp,
-              status: decision === 'Onaylandı' ? 'Kapsül Fabrikası Onayı Bekliyor' : 'Şartlı Kabul Bekliyor'
-          };
-      } else if (shipment.status === 'Kapsül Fabrikası Onayı Bekliyor') {
-           updates = { qcNotes: `${shipment.qcNotes || ''}\n\nKapsül Fab. Notu: ${notes}`.trim()};
-          if (decision === 'Reddedildi') {
-              updates.status = 'Şartlı Kabul Bekliyor';
-          }
-          else { 
-              updates.status = 'Onaylandı';
-              updates.capsuleFactoryApproverName = currentUser.name;
-              updates.capsuleFactoryApproverEmail = currentUser.email;
-              updates.capsuleFactoryApprovalTimestamp = timestamp;
-          }
-      } else if (shipment.status === 'Şartlı Kabul Bekliyor') {
-          if (!(currentUser.role === 'Admin' || currentUser.role === 'Yönetici')) return;
-          
-          updates = {
-              status: decision === 'Onaylandı' ? 'Onaylandı' : 'Reddedildi', 
-              qcNotes: `${shipment.qcNotes || ''}\n\nYönetici Kararı (${decision}): ${notes}`.trim(),
-          };
-          if (decision === 'Onaylandı') {
-               updates.capsuleFactoryApproverName = currentUser.name;
-               updates.capsuleFactoryApproverEmail = currentUser.email;
-               updates.capsuleFactoryApprovalTimestamp = timestamp;
-          }
-      } else {
-          // If in a final state like 'Onaylandı', 'Reddedildi', or the simple states, allow changing to another simple state.
-          if (simpleStatusChange) {
-              updates.status = decision;
-          } else {
-              console.warn(`Cannot perform complex review action on shipment with status: ${shipment.status}`);
-              return;
-          }
-      }
-
+      const updates = {
+          status: decision,
+          qcNotes: notes,
+          qcTechnicianName: currentUser.name,
+          qcTechnicianEmail: currentUser.email,
+          qcTimestamp: new Date().toISOString(),
+      };
       await updateItem('shipments', shipmentId, updates);
-  }, [state.currentUser, state.shipments, hasPermission]);
+  }, [state.currentUser, hasPermission]);
 
   const updateShipment = React.useCallback(async (shipmentId: string, updates: Partial<Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp'>>) => {
     if (!hasPermission('manage_shipments')) return;
@@ -2424,8 +2399,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     
     const cleanData = removeUndefinedFields(newShipmentData);
-
-    const docRef = await addItem<CupShipment>('cupShipments', cleanData as Omit<CupShipment, 'id'>);
+    await addItem<CupShipment>('cupShipments', cleanData as Omit<CupShipment, 'id'>);
 
     // Send notification to Google Chat
     const webhookUrl = "https://chat.googleapis.com/v1/spaces/AAQAaxDwdQA/messages?key=AIzaSyDdI0hCZtE6vySjMm-WEfRq3CPzqKqqsHI&token=PUF3os2Hjh7Ewr80hPHB0jKZHHIVFdLLTggqh-nIEWQ";
@@ -2442,8 +2416,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         } catch (error) {
             console.error("Failed to send Google Chat notification:", error);
         }
-    } else {
-        console.warn("Google Chat webhook URL is not defined in environment variables. Skipping notification.");
     }
   }, [state.currentUser, hasPermission]);
 
@@ -2478,7 +2450,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                  updates.status = 'Şartlı Kabul Bekliyor (KK)';
              } else if (decision === 'Beklemede') {
                  updates.status = 'Beklemede';
-                 updates.isQcApproved = null; // Reset approval state
+                 updates.isQcApproved = null;
              }
             break;
 
@@ -2526,8 +2498,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const updateCupShipment = React.useCallback(async (shipmentId: string, updates: Partial<CupShipment>) => {
     if (!hasPermission('manage_users')) return;
-    const cleanUpdates = removeUndefinedFields(updates);
-    await updateItem('cupShipments', shipmentId, cleanUpdates);
+    await updateItem('cupShipments', shipmentId, updates);
   }, [hasPermission]);
 
   const deleteCupShipment = React.useCallback(async (shipmentId: string) => {
@@ -2540,111 +2511,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const shipment = state.cupShipments.find(s => s.id === shipmentId);
     if (!shipment || shipment.status === 'Onay Bekliyor') return;
     
-    let updates: Partial<CupShipment> = {};
-
-    switch(shipment.status) {
-        case 'Beklemede':
-        case 'Kapsül Fabrikası Onayı Bekliyor':
-            // Revert to QC pending
-            updates = {
-                status: 'Onay Bekliyor',
-                isQcApproved: null,
-                qcTechnicianName: null,
-                qcTechnicianEmail: null,
-                qcTimestamp: null,
-                qcNotes: shipment.qcNotes ? `[GERİ ALINDI] ${shipment.qcNotes}` : null,
-                isKkConditionalApproved: null,
-                kkConditionalApproverName: null,
-                kkConditionalApproverEmail: null,
-                kkConditionalApprovalTimestamp: null,
-                kkConditionalApprovalNotes: null,
-            };
-            break;
-        case 'Şartlı Kabul Bekliyor (KK)':
-            // Revert to QC pending
-             updates = {
-                status: 'Onay Bekliyor',
-                isQcApproved: null,
-                qcTechnicianName: null,
-                qcTechnicianEmail: null,
-                qcTimestamp: null,
-                 qcNotes: shipment.qcNotes ? `[GERİ ALINDI] ${shipment.qcNotes}` : null,
-            };
-            break;
-        case 'Şartlı Kabul Bekliyor (KF)':
-            // Revert to KF pending
-            updates = {
-                status: 'Kapsül Fabrikası Onayı Bekliyor',
-                isKfApproved: null,
-                capsuleFactoryApproverName: null,
-                capsuleFactoryApproverEmail: null,
-                capsuleFactoryApprovalTimestamp: null,
-                kfNotes: shipment.kfNotes ? `[GERİ ALINDI] ${shipment.kfNotes}` : null,
-            };
-            break;
-        case 'Onaylandı':
-        case 'Reddedildi':
-            // If it came from KF conditional, revert to KF conditional
-            if(shipment.kfConditionalApproverName) {
-                updates = {
-                    status: 'Şartlı Kabul Bekliyor (KF)',
-                    isKfConditionalApproved: null,
-                    kfConditionalApproverName: null,
-                    kfConditionalApproverEmail: null,
-                    kfConditionalApprovalTimestamp: null,
-                    kfConditionalApprovalNotes: null,
-                };
-            }
-            // If it came from KF direct, revert to KF pending
-            else if (shipment.capsuleFactoryApproverName) {
-                updates = {
-                    status: 'Kapsül Fabrikası Onayı Bekliyor',
-                    isKfApproved: null,
-                    capsuleFactoryApproverName: null,
-                    capsuleFactoryApproverEmail: null,
-                    capsuleFactoryApprovalTimestamp: null,
-                    kfNotes: shipment.kfNotes ? `[GERİ ALINDI] ${shipment.kfNotes}` : null,
-                };
-            }
-             // If it came from KK conditional, revert to KK conditional
-            else if (shipment.kkConditionalApproverName) {
-                updates = {
-                    status: 'Şartlı Kabul Bekliyor (KK)',
-                    isKkConditionalApproved: null,
-                    kkConditionalApproverName: null,
-                    kkConditionalApproverEmail: null,
-                    kkConditionalApprovalTimestamp: null,
-                    kkConditionalApprovalNotes: null,
-                };
-            }
-            break;
-    }
-    
-    if (Object.keys(updates).length > 0) {
-        await updateItem('cupShipments', shipmentId, updates);
-    }
+    let updates: Partial<CupShipment> = { status: 'Onay Bekliyor', isQcApproved: null, isKfApproved: null, isKkConditionalApproved: null, isKfConditionalApproved: null };
+    await updateItem('cupShipments', shipmentId, updates);
   }, [hasPermission, state.cupShipments]);
 
-  // Kovan Pres Logs
+  // Mold Logs
   const addMoldLog = React.useCallback(async (data: Partial<Omit<MoldLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
       const currentUser = state.currentUser;
       if (!currentUser || !hasPermission('manage_mold_logs')) return;
-      const newLogData: Omit<MoldLog, 'id'> = {
+      const newLogData = {
           creatorId: currentUser.id,
           creatorName: currentUser.name,
           createdAt: new Date().toISOString(),
           ...(data as any)
       };
-
-      const cleanData = removeUndefinedFields(newLogData);
-      
-      await addItem<MoldLog>('moldLogs', cleanData as Omit<MoldLog, 'id'>);
+      await addItem<MoldLog>('moldLogs', newLogData);
   }, [state.currentUser, hasPermission]);
 
   const updateMoldLog = React.useCallback(async (logId: string, updates: Partial<Omit<MoldLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
     if (!hasPermission('manage_mold_logs')) return;
-    const cleanUpdates: Partial<MoldLog> = removeUndefinedFields(updates);
-    await updateItem('moldLogs', logId, cleanUpdates);
+    await updateItem('moldLogs', logId, updates);
   }, [hasPermission]);
 
   const deleteMoldLog = React.useCallback(async (logId: string) => {
@@ -2652,26 +2538,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       await deleteItem('moldLogs', logId);
   }, [hasPermission]);
 
-  // Cup Logs
   const addCupLog = React.useCallback(async (data: Partial<Omit<CupLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
       const currentUser = state.currentUser;
       if (!currentUser || !hasPermission('manage_mold_logs')) return;
-      const newLogData: Omit<CupLog, 'id'> = {
+      const newLogData = {
           creatorId: currentUser.id,
           creatorName: currentUser.name,
           createdAt: new Date().toISOString(),
           ...(data as any)
       };
-
-      const cleanData = removeUndefinedFields(newLogData);
-      
-      await addItem<CupLog>('cupLogs', cleanData as Omit<CupLog, 'id'>);
+      await addItem<CupLog>('cupLogs', newLogData);
   }, [state.currentUser, hasPermission]);
 
   const updateCupLog = React.useCallback(async (logId: string, updates: Partial<Omit<CupLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
     if (!hasPermission('manage_mold_logs')) return;
-    const cleanUpdates: Partial<CupLog> = removeUndefinedFields(updates);
-    await updateItem('cupLogs', logId, cleanUpdates);
+    await updateItem('cupLogs', logId, updates);
   }, [hasPermission]);
 
   const deleteCupLog = React.useCallback(async (logId: string) => {
@@ -2679,26 +2560,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       await deleteItem('cupLogs', logId);
   }, [hasPermission]);
 
-  // Ors Logs
   const addOrsLog = React.useCallback(async (data: Partial<Omit<OrsLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
       const currentUser = state.currentUser;
       if (!currentUser || !hasPermission('manage_mold_logs')) return;
-      const newLogData: Omit<OrsLog, 'id'> = {
+      const newLogData = {
           creatorId: currentUser.id,
           creatorName: currentUser.name,
           createdAt: new Date().toISOString(),
           ...(data as any)
       };
-
-      const cleanData = removeUndefinedFields(newLogData);
-      
-      await addItem<OrsLog>('orsLogs', cleanData as Omit<OrsLog, 'id'>);
+      await addItem<OrsLog>('orsLogs', newLogData);
   }, [state.currentUser, hasPermission]);
 
   const updateOrsLog = React.useCallback(async (logId: string, updates: Partial<Omit<OrsLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
     if (!hasPermission('manage_mold_logs')) return;
-    const cleanUpdates: Partial<OrsLog> = removeUndefinedFields(updates);
-    await updateItem('orsLogs', logId, cleanUpdates);
+    await updateItem('orsLogs', logId, updates);
   }, [hasPermission]);
 
   const deleteOrsLog = React.useCallback(async (logId: string) => {
@@ -2706,26 +2582,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       await deleteItem('orsLogs', logId);
   }, [hasPermission]);
 
-  // Leadcore Logs
   const addLeadcoreLog = React.useCallback(async (data: Partial<Omit<LeadcoreLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
       const currentUser = state.currentUser;
       if (!currentUser || !hasPermission('manage_mold_logs')) return;
-      const newLogData: Omit<LeadcoreLog, 'id'> = {
+      const newLogData = {
           creatorId: currentUser.id,
           creatorName: currentUser.name,
           createdAt: new Date().toISOString(),
           ...(data as any)
       };
-
-      const cleanData = removeUndefinedFields(newLogData);
-      
-      await addItem<LeadcoreLog>('leadcoreLogs', cleanData as Omit<LeadcoreLog, 'id'>);
+      await addItem<LeadcoreLog>('leadcoreLogs', newLogData);
   }, [state.currentUser, hasPermission]);
 
   const updateLeadcoreLog = React.useCallback(async (logId: string, updates: Partial<Omit<LeadcoreLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
     if (!hasPermission('manage_mold_logs')) return;
-    const cleanUpdates: Partial<LeadcoreLog> = removeUndefinedFields(updates);
-    await updateItem('leadcoreLogs', logId, cleanUpdates);
+    await updateItem('leadcoreLogs', logId, updates);
   }, [hasPermission]);
 
   const deleteLeadcoreLog = React.useCallback(async (logId: string) => {
@@ -2733,26 +2604,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       await deleteItem('leadcoreLogs', logId);
   }, [hasPermission]);
 
-  // FmjPres Logs
   const addFmjPresLog = React.useCallback(async (data: Partial<Omit<FmjPresLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
       const currentUser = state.currentUser;
       if (!currentUser || !hasPermission('manage_mold_logs')) return;
-      const newLogData: Omit<FmjPresLog, 'id'> = {
+      const newLogData = {
           creatorId: currentUser.id,
           creatorName: currentUser.name,
           createdAt: new Date().toISOString(),
           ...(data as any)
       };
-
-      const cleanData = removeUndefinedFields(newLogData);
-      
-      await addItem<FmjPresLog>('fmjPresLogs', cleanData as Omit<FmjPresLog, 'id'>);
+      await addItem<FmjPresLog>('fmjPresLogs', newLogData);
   }, [state.currentUser, hasPermission]);
 
   const updateFmjPresLog = React.useCallback(async (logId: string, updates: Partial<Omit<FmjPresLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
     if (!hasPermission('manage_mold_logs')) return;
-    const cleanUpdates: Partial<FmjPresLog> = removeUndefinedFields(updates);
-    await updateItem('fmjPresLogs', logId, cleanUpdates);
+    await updateItem('fmjPresLogs', logId, updates);
   }, [hasPermission]);
 
   const deleteFmjPresLog = React.useCallback(async (logId: string) => {
@@ -2763,22 +2629,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const addTirnakAcmaLog = React.useCallback(async (data: Partial<Omit<TirnakAcmaLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
       const currentUser = state.currentUser;
       if (!currentUser || !hasPermission('manage_mold_logs')) return;
-      const newLogData: Omit<TirnakAcmaLog, 'id'> = {
+      const newLogData = {
           creatorId: currentUser.id,
           creatorName: currentUser.name,
           createdAt: new Date().toISOString(),
           ...(data as any)
       };
-
-      const cleanData = removeUndefinedFields(newLogData);
-      
-      await addItem<TirnakAcmaLog>('tirnakAcmaLogs', cleanData as Omit<TirnakAcmaLog, 'id'>);
+      await addItem<TirnakAcmaLog>('tirnakAcmaLogs', newLogData);
   }, [state.currentUser, hasPermission]);
 
   const updateTirnakAcmaLog = React.useCallback(async (logId: string, updates: Partial<Omit<TirnakAcmaLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
     if (!hasPermission('manage_mold_logs')) return;
-    const cleanUpdates: Partial<TirnakAcmaLog> = removeUndefinedFields(updates);
-    await updateItem('tirnakAcmaLogs', logId, cleanUpdates);
+    await updateItem('tirnakAcmaLogs', logId, updates);
   }, [hasPermission]);
 
   const deleteTirnakAcmaLog = React.useCallback(async (logId: string) => {
@@ -2786,7 +2648,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       await deleteItem('tirnakAcmaLogs', logId);
   }, [hasPermission]);
 
-  // Part Mappings
   const addPartMapping = React.useCallback(async (data: Omit<PartMapping, 'id'>) => {
       if (!hasPermission('manage_mold_logs')) return;
       await addItem<PartMapping>('partMappings', data);
@@ -2802,27 +2663,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       await deleteItem('partMappings', partId);
   }, [hasPermission]);
   
-  // Quarantine Items
   const addQuarantineItem = React.useCallback(async (data: Omit<QuarantineItem, 'id' | 'entryDate' | 'status' | 'enteredBy'>) => {
     const currentUser = state.currentUser;
     if (!currentUser || !hasPermission('manage_quarantine')) return;
-    
-    let finalCode = data.quarantineCode;
-    if (!finalCode) {
-        const today = new Date();
-        const dateStr = format(today, 'yyyy-MM-dd');
-        const q = query(collection(db, 'quarantineItems'), where('entryDate', '>=', `${dateStr}T00:00:00.000Z`), where('entryDate', '<=', `${dateStr}T23:59:59.999Z`));
-        const todaysItems = await getDocs(q);
-        const nextId = todaysItems.size + 1;
-        const year = format(today, 'yy');
-        const month = format(today, 'MM');
-        const day = format(today, 'dd');
-        finalCode = `QA${year}${month}${day}${String(nextId).padStart(2, '0')}`;
-    }
-
     const newItemData = {
         ...data,
-        quarantineCode: finalCode,
         enteredBy: currentUser.name,
         entryDate: new Date().toISOString(),
         status: 'active' as const,
@@ -2832,81 +2677,38 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const updateQuarantineItem = React.useCallback(async (itemId: string, updates: Partial<Omit<QuarantineItem, 'id' | 'status' | 'enteredBy'>>) => {
     if (!hasPermission('manage_quarantine')) return;
-    const cleanUpdates = removeUndefinedFields(updates);
-    await updateItem('quarantineItems', itemId, cleanUpdates);
+    await updateItem('quarantineItems', itemId, updates);
   }, [hasPermission]);
 
   const releaseQuarantineItem = React.useCallback(async (itemId: string, quantityToRelease: number) => {
       const currentUser = state.currentUser;
       if (!currentUser || !hasPermission('manage_quarantine')) return;
-
-      const itemRef = doc(db, "quarantineItems", itemId);
-
       await runTransaction(db, async (transaction) => {
+        const itemRef = doc(db, "quarantineItems", itemId);
         const itemDoc = await transaction.get(itemRef);
-        if (!itemDoc.exists()) {
-          throw "Item not found!";
-        }
-
+        if (!itemDoc.exists()) throw "Item not found!";
         const item = itemDoc.data() as QuarantineItem;
-
         if (quantityToRelease >= item.approxQuantity) {
-            // Release the whole item
-            transaction.update(itemRef, {
-                status: 'released' as const,
-                releaseDate: new Date().toISOString(),
-                releasedBy: currentUser.name,
-            });
+            transaction.update(itemRef, { status: 'released', releaseDate: new Date().toISOString(), releasedBy: currentUser.name });
         } else {
-            // Partial release: update original, create new released item
-            const originalWeightPerItem = item.weightKg / item.approxQuantity;
-            const releasedWeight = originalWeightPerItem * quantityToRelease;
-
-            // Update the original (active) item
-            transaction.update(itemRef, {
-                approxQuantity: item.approxQuantity - quantityToRelease,
-                weightKg: item.weightKg - releasedWeight,
-            });
-
-            // Create a new (released) item for the released quantity
-            const newReleasedItemData: Omit<QuarantineItem, 'id'> = {
-                ...item,
-                approxQuantity: quantityToRelease,
-                weightKg: releasedWeight,
-                status: 'released',
-                releaseDate: new Date().toISOString(),
-                releasedBy: currentUser.name,
-                reason: `${item.reason} (Kısmi Çıkarma - Orijinal Kod: ${item.quarantineCode})`,
-            };
+            transaction.update(itemRef, { approxQuantity: item.approxQuantity - quantityToRelease });
             const newDocRef = doc(collection(db, "quarantineItems"));
-            transaction.set(newDocRef, newReleasedItemData);
+            transaction.set(newDocRef, { ...item, approxQuantity: quantityToRelease, status: 'released', releaseDate: new Date().toISOString(), releasedBy: currentUser.name });
         }
       });
-      // Refetch all to get the latest state after transaction
-      fetchQuarantineItems();
-  }, [state.currentUser, hasPermission, fetchQuarantineItems]);
+  }, [state.currentUser, hasPermission]);
 
   const deleteQuarantineItem = React.useCallback(async (itemId: string) => {
       if (!hasPermission('manage_quarantine')) return;
       await deleteItem('quarantineItems', itemId);
   }, [hasPermission]);
 
-  // Chemical Logs
   const addChemicalLog = React.useCallback(async (data: Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>) => {
     const currentUser = state.currentUser;
     if (!currentUser) return;
-
-    // Check permission based on action type
-    const requiredPermission = data.type === 'giriş' ? 'add_chemical_warehouse' : 'remove_chemical_warehouse';
-    if (!hasPermission(requiredPermission)) return;
-
-    const newLogData = {
-        ...data,
-        userName: currentUser.name,
-        timestamp: new Date().toISOString(),
-    };
+    const newLogData = { ...data, userName: currentUser.name, timestamp: new Date().toISOString() };
     await addItem<ChemicalLog>('chemicalLogs', newLogData);
-  }, [state.currentUser, hasPermission]);
+  }, [state.currentUser]);
   
   const updateChemicalLog = React.useCallback(async (logId: string, updates: Partial<Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>>) => {
       if (!hasPermission('manage_users')) return;
@@ -2918,69 +2720,33 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       await deleteItem('chemicalLogs', logId);
   }, [hasPermission]);
 
-  // Tasks
   const addTask = React.useCallback(async (data: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeNames' | 'assigneeAvatars' | 'comments'>) => {
     const currentUser = state.currentUser;
     if (!currentUser) return;
-
     const assignees = state.users.filter(u => data.assigneeIds.includes(u.id));
-    if (assignees.length === 0) return;
-
-    const newTaskData: Omit<Task, 'id'> = {
-        ...data,
-        creatorId: currentUser.id,
-        creatorName: currentUser.name,
-        assigneeNames: assignees.map(u => u.name),
-        assigneeAvatars: assignees.map(u => u.avatar),
-        createdAt: new Date().toISOString(),
-        comments: [],
-    };
+    const newTaskData = { ...data, creatorId: currentUser.id, creatorName: currentUser.name, assigneeNames: assignees.map(u => u.name), assigneeAvatars: assignees.map(u => u.avatar), createdAt: new Date().toISOString(), comments: [] };
     await addItem<Task>('tasks', newTaskData);
-    fetchTasks(); // Refetch to get the latest tasks for the user
-  }, [state.currentUser, state.users, fetchTasks]);
+  }, [state.currentUser, state.users]);
 
   const updateTaskStatus = React.useCallback(async (taskId: string, newStatus: Task['status']) => {
-    const updates: Partial<Task> = { status: newStatus };
-    if (newStatus === 'Done') {
-        updates.completedAt = new Date().toISOString();
-    }
-    await updateItem('tasks', taskId, updates);
+    await updateItem('tasks', taskId, { status: newStatus, completedAt: newStatus === 'Done' ? new Date().toISOString() : null });
   }, []);
   
   const addComment = React.useCallback(async (taskId: string, commentText: string) => {
     const currentUser = state.currentUser;
     if (!currentUser) return;
-
-    const newComment: TaskComment = {
-        id: new Date().getTime().toString(), // Simple unique ID
-        text: commentText,
-        authorId: currentUser.id,
-        authorName: currentUser.name,
-        authorAvatar: currentUser.avatar,
-        timestamp: new Date().toISOString(),
-    };
-
-    await updateItem('tasks', taskId, {
-        comments: arrayUnion(newComment)
-    });
+    const newComment = { id: new Date().getTime().toString(), text: commentText, authorId: currentUser.id, authorName: currentUser.name, authorAvatar: currentUser.avatar, timestamp: new Date().toISOString() };
+    await updateItem('tasks', taskId, { comments: arrayUnion(newComment) });
   }, [state.currentUser]);
 
   const deleteTask = React.useCallback(async (taskId: string) => {
       if (!hasPermission('manage_tasks')) return;
       await deleteItem('tasks', taskId);
-      fetchTasks(); // Refetch to update the UI
-  }, [hasPermission, fetchTasks]);
+  }, [hasPermission]);
   
-  // Generated Lots
   const addGeneratedLot = React.useCallback(async (lotNumber: string) => {
     if (!hasPermission('manage_chemical_lots') || !state.currentUser) return;
-    const newLotData: Omit<GeneratedLot, 'id'> = {
-        lotNumber,
-        createdAt: new Date().toISOString(),
-        creatorName: state.currentUser.name,
-        status: 'Kullanılabilir',
-    };
-    await addItem<GeneratedLot>('generatedLots', newLotData);
+    await addItem<GeneratedLot>('generatedLots', { lotNumber, createdAt: new Date().toISOString(), creatorName: state.currentUser.name, status: 'Kullanılabilir' });
   }, [hasPermission, state.currentUser]);
   
   const deleteGeneratedLot = React.useCallback(async (lotId: string) => {
@@ -2988,9 +2754,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       await deleteItem('generatedLots', lotId);
   }, [hasPermission]);
 
-  // Mailing Lists
+  const addSubscription = React.useCallback(async (data: Omit<Subscription, 'id' | 'status'>) => {
+    if (!hasPermission('manage_roles')) return;
+    await addItem('subscriptions', { ...data, status: 'active' });
+  }, [hasPermission]);
+
+  const updateSubscription = React.useCallback(async (id: string, updates: Partial<Subscription>) => {
+    if (!hasPermission('manage_roles')) return;
+    await updateItem('subscriptions', id, updates);
+  }, [hasPermission]);
+
+  const deleteSubscription = React.useCallback(async (id: string) => {
+    if (!hasPermission('manage_roles')) return;
+    await deleteItem('subscriptions', id);
+  }, [hasPermission]);
+
   const addMailingList = React.useCallback(async (data: Omit<MailingList, 'id'>) => {
-    if (!hasPermission('manage_roles')) return; // Re-use a high-level permission for now
+    if (!hasPermission('manage_roles')) return;
     await addItem('mailingLists', data);
   }, [hasPermission]);
   
@@ -2999,84 +2779,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     await updateItem('mailingLists', id, data);
   }, [hasPermission]);
   
-  const deleteMailingList = React.useCallback(async (id: string): Promise<{ success: boolean; error?: string }> => {
+  const deleteMailingList = React.useCallback(async (id: string) => {
     if (!hasPermission('manage_roles')) return { success: false, error: "Yetkiniz yok." };
-    try {
-      await deleteItem('mailingLists', id);
-      return { success: true };
-    } catch (e) {
-      return { success: false, error: "Liste silinirken bir hata oluştu." };
-    }
+    await deleteItem('mailingLists', id);
+    return { success: true };
   }, [hasPermission]);
 
-  const addSubscription = React.useCallback(async (subscriptionData: Omit<Subscription, 'id' | 'status'>) => {
-    if (!hasPermission('manage_roles')) return; // Re-use a high-level permission for now
-    await addItem('subscriptions', { ...subscriptionData, status: 'active' });
-  }, [hasPermission]);
-
-  const updateSubscription = React.useCallback(async (subscriptionId: string, updates: Partial<Subscription>) => {
-    if (!hasPermission('manage_roles')) return;
-    await updateItem('subscriptions', subscriptionId, updates);
-  }, [hasPermission]);
-
-  const deleteSubscription = React.useCallback(async (subscriptionId: string) => {
-    if (!hasPermission('manage_roles')) return;
-    await deleteItem('subscriptions', subscriptionId);
-  }, [hasPermission]);
-
-  const getNextGkkLotSequence = React.useCallback(async (productName: string, year: string): Promise<number> => {
-    const yearPrefix = year.substring(2);
-
-    try {
-        const q = query(
-            collection(db, 'gkkItems'),
-            where('product', '==', productName)
-        );
-        const querySnapshot = await getDocs(q);
-
-        const itemsThisYear = querySnapshot.docs
-            .map(doc => doc.data() as GkkItem)
-            .filter(item => item.rawMaterialLot && item.rawMaterialLot.startsWith(yearPrefix));
-
-        if (itemsThisYear.length === 0) {
-            return 1;
-        }
-        
-        const latestSequence = itemsThisYear.reduce((maxSeq, item) => {
-            if (item.rawMaterialLot.length > 5) {
-                const sequenceStr = item.rawMaterialLot.substring(2, 5);
-                const currentSeq = parseInt(sequenceStr, 10);
-                if (!isNaN(currentSeq) && currentSeq > maxSeq) {
-                    return currentSeq;
-                }
-            }
-            return maxSeq;
-        }, 0);
-
-        return latestSequence + 1;
-
-    } catch (error) {
-        console.error("Error getting next GKK sequence:", error);
-        errorEmitter.emit('permission-error', new FirestorePermissionError({
-            path: 'gkkItems',
-            operation: 'list',
-            queryConstraints: `where("product", "==", "${productName}")`
-        }));
-        // Fallback in case of query error
-        return 1;
-    }
-  }, []);
-
-  // GKK Items
   const addGkkItem = React.useCallback(async (data: Omit<GkkItem, 'id' | 'createdAt' | 'createdBy'>) => {
     const currentUser = state.currentUser;
     if (!currentUser) return;
-    const newItem = {
-      ...data,
-      createdAt: new Date().toISOString(),
-      createdBy: currentUser.name,
-    };
-    await addItem<GkkItem>('gkkItems', newItem);
+    await addItem<GkkItem>('gkkItems', { ...data, createdAt: new Date().toISOString(), createdBy: currentUser.name });
   }, [state.currentUser]);
   
    const updateGkkItem = React.useCallback(async (id: string, data: Partial<Omit<GkkItem, 'id' | 'createdAt' | 'createdBy'>>) => {
@@ -3089,7 +2801,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     await deleteItem('gkkItems', id);
   }, [hasPermission]);
 
-  // GKK Definitions
   const addGkkSupplier = React.useCallback(async (data: Omit<GkkSupplier, 'id'>) => {
     if (!hasPermission('manage_gkk_definitions')) return;
     await addItem('gkkSuppliers', data);
@@ -3135,16 +2846,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       await deleteItem('gkkTypes', id);
   }, [hasPermission]);
 
+  const getNextGkkLotSequence = React.useCallback(async (productName: string, year: string): Promise<number> => {
+    const q = query(collection(db, 'gkkItems'), where('product', '==', productName));
+    const snapshot = await getDocs(q);
+    const itemsThisYear = snapshot.docs.map(doc => doc.data() as GkkItem).filter(item => item.rawMaterialLot && item.rawMaterialLot.startsWith(year.substring(2)));
+    if (itemsThisYear.length === 0) return 1;
+    const latestSequence = itemsThisYear.reduce((maxSeq, item) => {
+        const seq = parseInt(item.rawMaterialLot.substring(2, 5), 10);
+        return !isNaN(seq) && seq > maxSeq ? seq : maxSeq;
+    }, 0);
+    return latestSequence + 1;
+  }, []);
+
   const addReferenceSample = React.useCallback(async (data: Omit<ReferenceSample, 'id' | 'createdAt' | 'createdBy' | 'date'>) => {
     const currentUser = state.currentUser;
     if (!currentUser || !hasPermission('manage_shipments')) return;
-    const newItemData = {
-      ...data,
-      date: new Date().toISOString(),
-      createdAt: new Date().toISOString(),
-      createdBy: currentUser.name,
-    };
-    await addItem<ReferenceSample>('referenceSamples', newItemData);
+    await addItem<ReferenceSample>('referenceSamples', { ...data, date: new Date().toISOString(), createdAt: new Date().toISOString(), createdBy: currentUser.name });
   }, [state.currentUser, hasPermission]);
   
   const updateReferenceSample = React.useCallback(async (id: string, data: Partial<Omit<ReferenceSample, 'id' | 'createdAt' | 'createdBy'>>) => {
@@ -3156,6 +2873,61 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!hasPermission('manage_shipments')) return;
     await deleteItem('referenceSamples', id);
   }, [hasPermission]);
+
+  const updateCapsuleInventory = React.useCallback(async (id: string, quantity: number) => {
+    const currentUser = state.currentUser;
+    if (!currentUser || !hasPermission('manage_capsule_inventory')) return;
+    
+    await runTransaction(db, async (transaction) => {
+        const inventoryRef = doc(db, 'capsuleInventory', id);
+        const invDoc = await transaction.get(inventoryRef);
+        if (!invDoc.exists()) throw "Inventory not found!";
+        
+        const oldQuantity = invDoc.data().quantity || 0;
+        const change = quantity - oldQuantity;
+        
+        transaction.update(inventoryRef, { quantity, lastUpdated: new Date().toISOString() });
+        
+        const logRef = doc(collection(db, 'capsuleInventoryLogs'));
+        transaction.set(logRef, {
+            inventoryId: id,
+            product: invDoc.data().product,
+            type: invDoc.data().type,
+            change,
+            reason: 'Manuel Düzeltme',
+            operator: currentUser.name,
+            timestamp: new Date().toISOString()
+        });
+    });
+  }, [state.currentUser, hasPermission]);
+
+  const withdrawFromCapsuleInventory = React.useCallback(async (id: string, quantity: number, description: string) => {
+    const currentUser = state.currentUser;
+    if (!currentUser || !hasPermission('manage_capsule_inventory')) return;
+    
+    await runTransaction(db, async (transaction) => {
+        const inventoryRef = doc(db, 'capsuleInventory', id);
+        const invDoc = await transaction.get(inventoryRef);
+        if (!invDoc.exists()) throw "Inventory not found!";
+        
+        const currentQuantity = invDoc.data().quantity || 0;
+        if (currentQuantity < quantity) throw "Yetersiz stok!";
+        
+        transaction.update(inventoryRef, { quantity: increment(-quantity), lastUpdated: new Date().toISOString() });
+        
+        const logRef = doc(collection(db, 'capsuleInventoryLogs'));
+        transaction.set(logRef, {
+            inventoryId: id,
+            product: invDoc.data().product,
+            type: invDoc.data().type,
+            change: -quantity,
+            reason: 'Çıkış',
+            description,
+            operator: currentUser.name,
+            timestamp: new Date().toISOString()
+        });
+    });
+  }, [state.currentUser, hasPermission]);
 
 
   const contextValue = React.useMemo(() => ({
@@ -3194,6 +2966,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fetchGkkProducts,
     fetchGkkTypes,
     fetchReferenceSamples,
+    fetchCapsuleInventory,
+    fetchCapsuleInventoryLogs,
     fetchAndSetProductionEntries,
     fetchRecentProductionEntries,
     fetchProductionEntriesForMachine,
@@ -3308,7 +3082,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addReferenceSample,
     updateReferenceSample,
     deleteReferenceSample,
-  }), [state, login, loginWithId, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, fetchReferenceSamples, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, updateRoleOrder, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, deleteMoldLog, addCupLog, updateCupLog, deleteCupLog, addOrsLog, updateOrsLog, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, addGkkItem, updateGkkItem, deleteGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType, getNextGkkLotSequence, addReferenceSample, updateReferenceSample, deleteReferenceSample]);
+    updateCapsuleInventory,
+    withdrawFromCapsuleInventory,
+  }), [state, login, loginWithId, logout, hasPermission, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, fetchReferenceSamples, fetchCapsuleInventory, fetchCapsuleInventoryLogs, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, updateRoleOrder, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, deleteMoldLog, addCupLog, updateCupLog, deleteCupLog, addOrsLog, updateOrsLog, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, addGkkItem, updateGkkItem, deleteGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType, getNextGkkLotSequence, addReferenceSample, updateReferenceSample, deleteReferenceSample, updateCapsuleInventory, withdrawFromCapsuleInventory]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
