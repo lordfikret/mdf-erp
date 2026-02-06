@@ -41,10 +41,17 @@ import { Loader2, Package, ArrowDownToLine, History, Edit, ArrowUpCircle, ArrowD
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts"
-import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart"
+import { ChartContainer, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
 
-const PRODUCTS = ['SP', 'SR', 'LR'];
-const TYPES = ['Bulk', 'Separatör'];
+const PRODUCTS = ['SP', 'SR', 'LR'] as const;
+const TYPES = ['Bulk', 'Separatör'] as const;
+
+const chartConfig = {
+  quantity: {
+    label: "Stok Miktarı",
+    color: "hsl(var(--primary))",
+  },
+} satisfies ChartConfig;
 
 export default function UretimDepoPage() {
   const {
@@ -128,15 +135,17 @@ export default function UretimDepoPage() {
     return capsuleInventory.find(item => item.product === product && item.type === type);
   };
 
-  const chartData = capsuleInventory.map(item => ({
-    name: `${item.product} ${item.type}`,
-    quantity: item.quantity,
-    fill: item.product === 'SP' ? '#22c55e' : item.product === 'SR' ? '#ef4444' : '#3b82f6'
-  }));
+  const chartData = React.useMemo(() => {
+    return capsuleInventory.map(item => ({
+      name: `${item.product} ${item.type}`,
+      quantity: item.quantity,
+      fill: item.product === 'SP' ? '#22c55e' : item.product === 'SR' ? '#ef4444' : '#3b82f6'
+    }));
+  }, [capsuleInventory]);
 
   if (!dataLoaded.capsuleInventory) {
     return (
-      <div className="flex h-full items-center justify-center">
+      <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin" />
       </div>
     );
@@ -159,7 +168,7 @@ export default function UretimDepoPage() {
       {/* Overview Cards */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {PRODUCTS.map(product => (
-          <Card key={product} className="overflow-hidden">
+          <Card key={product} className="overflow-hidden shadow-sm">
             <CardHeader className={cn("p-4 border-b", {
                 "bg-green-50 dark:bg-green-900/20": product === 'SP',
                 "bg-red-50 dark:bg-red-900/20": product === 'SR',
@@ -197,23 +206,25 @@ export default function UretimDepoPage() {
           <CardTitle>Stok Dağılım Grafiği</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="h-[300px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="name" fontSize={12} tickLine={false} axisLine={false} />
-                <YAxis fontSize={12} tickLine={false} axisLine={false} tickFormatter={(v) => v.toLocaleString()} />
-                <Tooltip 
-                    cursor={{fill: 'transparent'}}
-                    content={<ChartTooltipContent />}
-                />
-                <Bar dataKey="quantity" radius={[4, 4, 0, 0]}>
-                    {chartData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.fill} />
-                    ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+          <div className="h-[300px] w-full">
+            <ChartContainer config={chartConfig} className="h-full w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartData} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="name" fontSize={12} tickLine={false} axisLine={false} />
+                  <YAxis fontSize={12} tickLine={false} axisLine={false} tickFormatter={(v) => v.toLocaleString()} />
+                  <Tooltip 
+                      cursor={{fill: 'rgba(0,0,0,0.05)'}}
+                      content={<ChartTooltipContent />}
+                  />
+                  <Bar dataKey="quantity" radius={[4, 4, 0, 0]}>
+                      {chartData.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={entry.fill} />
+                      ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </ChartContainer>
           </div>
         </CardContent>
       </Card>
@@ -299,7 +310,7 @@ export default function UretimDepoPage() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setWithdrawDialogOpen(false)}>İptal</Button>
+            <Button variant="outline" onClick={() => { setWithdrawDialogOpen(false); resetForm(); }}>İptal</Button>
             <Button onClick={handleWithdraw}>Çıkışı Onayla</Button>
           </DialogFooter>
         </DialogContent>
@@ -317,7 +328,7 @@ export default function UretimDepoPage() {
             <Input id="edit-qty" type="number" value={actionQuantity} onChange={(e) => setActionQuantity(e.target.value)} />
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditDialogOpen(false)}>İptal</Button>
+            <Button variant="outline" onClick={() => { setEditDialogOpen(false); resetForm(); }}>İptal</Button>
             <Button onClick={handleEdit}>Güncelle</Button>
           </DialogFooter>
         </DialogContent>
