@@ -1,5 +1,4 @@
 
-
 "use client"
 
 import * as React from "react"
@@ -371,6 +370,8 @@ export default function PermissionsPage() {
     );
   }
 
+  const isAdmin = currentUser?.role === 'Admin';
+
   return (
     <>
       <div className="flex flex-col gap-8">
@@ -399,7 +400,7 @@ export default function PermissionsPage() {
                       <TableHeader>
                           <TableRow>
                           <TableHead>Kullanıcı</TableHead>
-                          <TableHead>Giriş ID</TableHead>
+                          {isAdmin && <TableHead>Giriş ID</TableHead>}
                           <TableHead>Rol</TableHead>
                           <TableHead>Yetkili Makineler</TableHead>
                           <TableHead>Son Giriş</TableHead>
@@ -421,9 +422,11 @@ export default function PermissionsPage() {
                                       </div>
                                   </div>
                               </TableCell>
-                              <TableCell>
-                                <Badge variant="outline">{user.loginId || 'Tanımlanmamış'}</Badge>
-                              </TableCell>
+                              {isAdmin && (
+                                <TableCell>
+                                  <Badge variant="outline">{user.loginId || 'Tanımlanmamış'}</Badge>
+                                </TableCell>
+                              )}
                               <TableCell>
                                 <Badge className={cn({
                                     "bg-yellow-500 text-black hover:bg-yellow-400 border-yellow-600": user.role === 'CEO',
@@ -582,7 +585,7 @@ export default function PermissionsPage() {
                 <div className="p-4 space-y-2">
                     {!dataLoaded.machines ? (
                         <div className="flex justify-center items-center py-4">
-                            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                            <Loader2 className="h-6 v-6 animate-spin text-muted-foreground" />
                         </div>
                     ) : machineNameList.map(machine => (
                         <div key={machine} className="flex items-center space-x-2">
