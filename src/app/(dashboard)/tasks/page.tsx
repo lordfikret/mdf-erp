@@ -9,7 +9,24 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { PlusCircle, Loader2, GripVertical, MessageSquare, Trash2, Send, Clock, Calendar as CalendarIcon, MoreHorizontal, CheckCircle2, ChevronDown, List, Kanban, Calendar } from "lucide-react";
+import { 
+  PlusCircle, 
+  Loader2, 
+  GripVertical, 
+  MessageSquare, 
+  Trash2, 
+  Send, 
+  Clock, 
+  Calendar as CalendarIcon, 
+  MoreHorizontal, 
+  CheckCircle2, 
+  ChevronDown, 
+  List, 
+  Kanban, 
+  Calendar,
+  Search,
+  Settings
+} from "lucide-react";
 import {
   Dialog,
   DialogContent,
