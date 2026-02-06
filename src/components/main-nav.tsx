@@ -30,6 +30,7 @@ import {
   ListPlus,
   TestTube,
   Package,
+  Calendar,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarSeparator } from "@/components/ui/sidebar";
@@ -58,6 +59,10 @@ const mainFactoryLinks: NavLink[] = [
     href: "/tasks",
     icon: ClipboardCheck,
     permission: 'view_tasks',
+    subItems: [
+        { name: "Pano Görünümü", href: "/tasks", icon: Dot },
+        { name: "Takvimim", href: "/tasks/calendar", icon: Calendar },
+    ]
   },
   {
     name: "Operatör Ekranı",
@@ -247,7 +252,7 @@ const NavContent = ({ links }: { links: NavLink[] }) => {
                 if (link.subItems) {
                     const isActive = isSubItemActive(link.subItems);
                     return (
-                        <Collapsible key={link.name} asChild>
+                        <Collapsible key={link.name} asChild defaultOpen={isActive}>
                             <SidebarMenuItem>
                                 <CollapsibleTrigger asChild>
                                     <SidebarMenuButton isActive={isActive} className="justify-between">
@@ -264,7 +269,7 @@ const NavContent = ({ links }: { links: NavLink[] }) => {
                                             const SubIcon = subItem.icon;
                                             return (
                                                 <SidebarMenuItem key={subItem.name}>
-                                                    <SidebarMenuButton asChild isActive={pathname.startsWith(subItem.href)}>
+                                                    <SidebarMenuButton asChild isActive={pathname === subItem.href}>
                                                         <Link href={subItem.href} className="flex items-center gap-2">
                                                             {SubIcon && <SubIcon className="h-4 w-4 text-muted-foreground" />}
                                                             <span>{subItem.name}</span>
@@ -280,7 +285,7 @@ const NavContent = ({ links }: { links: NavLink[] }) => {
                     )
                 }
 
-                const isActive = pathname.startsWith(link.href) && (link.href !== "/dashboard" || pathname === "/dashboard");
+                const isActive = pathname === link.href || (link.href !== "/dashboard" && pathname.startsWith(link.href));
 
                 return (
                     <SidebarMenuItem key={link.name}>

@@ -1,4 +1,3 @@
-
 "use client";
 
 import * as React from "react";
@@ -10,7 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { PlusCircle, Loader2, GripVertical, MessageSquare, Trash2, Send } from "lucide-react";
+import { PlusCircle, Loader2, GripVertical, MessageSquare, Trash2, Send, Clock, Calendar as CalendarIcon, MoreHorizontal, CheckCircle2, ChevronDown, List, Kanban, Calendar } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -29,11 +28,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { useToast } from "@/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { CalendarIcon } from "lucide-react";
-import { Calendar } from "@/components/ui/calendar";
 import { format, formatDistanceToNow } from "date-fns";
 import { tr } from 'date-fns/locale';
 import { cn } from "@/lib/utils";
@@ -62,8 +59,9 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command"
+import Link from "next/link";
 
-type ColumnId = 'Yapılacak' | 'Devam Ediyor' | 'Tamamlandı';
+type ColumnId = 'Yapılacak' | 'Devam Ediyor' | 'İncelemede' | 'Tamamlandı';
 
 const TaskCard = ({ task, onCardClick }: { task: Task, onCardClick: () => void }) => {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: task.id, data: { status: task.status } });
@@ -73,47 +71,61 @@ const TaskCard = ({ task, onCardClick }: { task: Task, onCardClick: () => void }
     transition,
   };
 
-  const priorityClasses = {
-    'Yüksek': 'border-l-4 border-l-red-500',
-    'Orta': 'border-l-4 border-l-yellow-500',
-    'Düşük': 'border-l-4 border-l-green-500',
-  }
+  const priorityConfig = {
+    'Yüksek': { label: 'Yüksek', class: 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-300' },
+    'Orta': { label: 'Orta', class: 'bg-orange-50 dark:bg-orange-900/20 text-orange-600 dark:text-orange-300' },
+    'Düşük': { label: 'Düşük', class: 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-300' },
+  };
+
+  const config = priorityConfig[task.priority];
 
   return (
-    <div ref={setNodeRef} style={style} {...attributes} >
-      <Card className={cn("mb-4 cursor-pointer hover:bg-muted/80", priorityClasses[task.priority])} onClick={onCardClick}>
-        <CardHeader className="p-4 flex flex-row items-start justify-between">
-           <div className="space-y-1">
-             <CardTitle className="text-base">{task.title}</CardTitle>
-           </div>
-           <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0 cursor-grab" {...listeners}>
-              <GripVertical className="h-4 w-4" />
-           </Button>
-        </CardHeader>
-        <CardContent className="p-4 pt-0 space-y-3 text-xs">
-          <div className="flex items-center justify-between text-muted-foreground">
-             <div className="flex items-center gap-2">
-                 <div className="flex -space-x-2">
-                    {task.assigneeAvatars && task.assigneeAvatars.slice(0, 3).map((avatar, index) => (
-                        <Avatar key={`${task.id}-assignee-${index}`} className="h-6 w-6 border-2 border-background">
-                            <AvatarImage src={avatar} />
-                            <AvatarFallback>{task.assigneeNames[index]?.[0]}</AvatarFallback>
-                        </Avatar>
-                    ))}
-                    {task.assigneeAvatars && task.assigneeAvatars.length > 3 && (
-                         <Avatar className="h-6 w-6 border-2 border-background">
-                            <AvatarFallback>+{task.assigneeAvatars.length - 3}</AvatarFallback>
-                        </Avatar>
-                    )}
-                </div>
-             </div>
-             <div className="flex items-center gap-1">
-                <MessageSquare className="h-4 w-4" />
-                <span>{task.comments?.length || 0}</span>
-             </div>
-             {task.dueDate && <span>Son Tarih: {format(new Date(task.dueDate), 'd MMM', { locale: tr })}</span>}
-          </div>
-        </CardContent>
+    <div ref={setNodeRef} style={style} {...attributes} className="group relative">
+      <Card 
+        className={cn(
+            "bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm hover:shadow-md transition-all cursor-pointer",
+            task.status === 'In Progress' && "ring-1 ring-primary/20"
+        )} 
+        onClick={onCardClick}
+      >
+        <div className="flex justify-between items-start mb-2">
+            <span className={cn("px-2 py-1 rounded text-xs font-semibold", config.class)}>{config.label}</span>
+            <Button variant="ghost" size="icon" className="opacity-0 group-hover:opacity-100 h-6 w-6 cursor-grab" {...listeners}>
+                <GripVertical className="h-4 w-4" />
+            </Button>
+        </div>
+        <h3 className={cn(
+            "text-slate-800 dark:text-slate-100 font-semibold text-sm mb-3 leading-snug",
+            task.status === 'Done' && "line-through text-slate-400"
+        )}>
+            {task.title}
+        </h3>
+        
+        {task.status === 'In Progress' && (
+            <div className="w-full bg-slate-100 dark:bg-slate-700 rounded-full h-1.5 mb-3">
+                <div className="bg-primary h-1.5 rounded-full" style={{ width: '65%' }}></div>
+            </div>
+        )}
+
+        <div className="flex items-center justify-between mt-auto">
+            <div className="flex items-center gap-1.5 text-slate-400 dark:text-slate-500 text-xs font-medium">
+                <Clock className="h-4 w-4" />
+                <span>{task.dueDate ? format(new Date(task.dueDate), 'd MMM', { locale: tr }) : 'Tarih yok'}</span>
+            </div>
+            <div className="flex -space-x-2">
+                {task.assigneeAvatars && task.assigneeAvatars.slice(0, 3).map((avatar, index) => (
+                    <Avatar key={index} className="h-6 w-6 border-2 border-background shadow-sm">
+                        <AvatarImage src={avatar} />
+                        <AvatarFallback className="text-[10px]">{task.assigneeNames[index]?.[0]}</AvatarFallback>
+                    </Avatar>
+                ))}
+                {task.assigneeAvatars && task.assigneeAvatars.length > 3 && (
+                    <div className="flex items-center justify-center rounded-full size-6 border-2 border-white dark:border-slate-800 bg-slate-100 dark:bg-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                        +{task.assigneeAvatars.length - 3}
+                    </div>
+                )}
+            </div>
+        </div>
       </Card>
     </div>
   )
@@ -123,11 +135,25 @@ const TaskColumn = ({ id, title, tasks, onCardClick }: { id: ColumnId, title: st
   const { setNodeRef } = useSortable({ id });
 
   return (
-    <div ref={setNodeRef} className="flex-1 rounded-lg bg-muted/50 p-4">
-      <h3 className="text-lg font-semibold mb-4">{title} ({tasks.length})</h3>
+    <div ref={setNodeRef} className="flex flex-col w-80 shrink-0">
+      <div className="flex items-center justify-between mb-4 px-1">
+          <div className="flex items-center gap-2">
+              <span className="text-slate-700 dark:text-slate-200 font-bold text-sm uppercase tracking-wide">{title}</span>
+              <span className="flex items-center justify-center bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold rounded-full h-5 px-2">
+                  {tasks.length}
+              </span>
+          </div>
+          <div className="flex gap-1">
+              <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400"><PlusCircle className="h-4 w-4"/></Button>
+              <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400"><MoreHorizontal className="h-4 w-4"/></Button>
+          </div>
+      </div>
       <SortableContext items={tasks.map(t => t.id)} strategy={verticalListSortingStrategy}>
-        <div className="min-h-[200px] space-y-4">
+        <div className="flex-1 flex flex-col gap-3 overflow-y-auto pr-2 min-h-[200px]">
           {tasks.map(task => <TaskCard key={task.id} task={task} onCardClick={() => onCardClick(task)} />)}
+          <Button variant="ghost" className="justify-start text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 border-dashed border-2 p-4 h-auto rounded-xl">
+              <PlusCircle className="h-4 w-4 mr-2" /> Görev Ekle
+          </Button>
         </div>
       </SortableContext>
     </div>
@@ -168,10 +194,11 @@ export default function TasksPage() {
         
         let newStatus: Task['status'] | undefined = undefined;
 
-        if(['Yapılacak', 'Devam Ediyor', 'Tamamlandı'].includes(over.id as string)) {
+        if(['Yapılacak', 'Devam Ediyor', 'İncelemede', 'Tamamlandı'].includes(over.id as string)) {
           const statusMap: Record<string, Task['status']> = {
               'Yapılacak': 'To-do',
               'Devam Ediyor': 'In Progress',
+              'İncelemede': 'In Review',
               'Tamamlandı': 'Done',
           };
           newStatus = statusMap[over.id as string];
@@ -226,6 +253,7 @@ export default function TasksPage() {
   const columns: Record<ColumnId, Task[]> = {
     'Yapılacak': filteredTasks.filter(t => t.status === 'To-do'),
     'Devam Ediyor': filteredTasks.filter(t => t.status === 'In Progress'),
+    'İncelemede': filteredTasks.filter(t => t.status === 'In Review'),
     'Tamamlandı': filteredTasks.filter(t => t.status === 'Done'),
   }
 
@@ -238,35 +266,67 @@ export default function TasksPage() {
   }
 
   return (
-    <>
-      <div className="flex flex-col gap-8">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-bold">Görevlerim</h1>
-            <p className="text-muted-foreground">
-              Size atanan ve sizin oluşturduğunuz görevleri takip edin.
-            </p>
-          </div>
-           <div className="flex items-center gap-4">
-              <div className="flex items-center space-x-2">
-                <Switch
-                  id="show-archived"
-                  checked={showArchived}
-                  onCheckedChange={setShowArchived}
-                />
-                <Label htmlFor="show-archived">Arşivlenmiş Görevleri Göster</Label>
-              </div>
-              {canManageTasks && (
-                  <Button onClick={() => setNewTaskDialogOpen(true)}>
-                      <PlusCircle className="h-4 w-4 mr-2" />
-                      Yeni Görev Oluştur
-                  </Button>
-              )}
-           </div>
+    <div className="flex flex-col min-h-screen bg-[#f6f7f8] dark:bg-[#101922] -m-8">
+      {/* Header */}
+      <header className="flex flex-col md:flex-row items-start md:items-center justify-between border-b border-slate-200 dark:border-slate-700 px-6 py-3 bg-white dark:bg-[#1A2633] gap-4">
+        <div className="flex items-center gap-3">
+            <div className="size-8 rounded-lg bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center text-primary">
+                <CheckCircle2 className="h-5 w-5" />
+            </div>
+            <h2 className="text-slate-900 dark:text-white text-lg font-bold">Görevlerim</h2>
         </div>
+        <div className="flex items-center gap-4">
+            <div className="hidden md:flex w-64 relative">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                    <Search className="h-4 w-4" />
+                </div>
+                <Input className="w-full pl-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-800 border-none text-sm" placeholder="Görevlerde ara..." />
+            </div>
+            <Button variant="outline" size="icon" className="relative"><CalendarIcon className="h-5 w-5" /><span className="absolute top-2 right-2 size-2 bg-red-500 rounded-full border-2 border-white dark:border-[#1A2633]"></span></Button>
+            <Button variant="outline" size="icon"><Settings className="h-5 w-5" /></Button>
+        </div>
+      </header>
 
+      {/* View Switcher */}
+      <div className="bg-white dark:bg-[#1A2633] border-b border-slate-200 dark:border-slate-700">
+          <div className="flex flex-col sm:flex-row items-center justify-between px-6 pt-2">
+              <nav className="flex gap-6">
+                  <Link href="/tasks" className="flex items-center gap-2 pb-3 border-b-2 border-transparent text-slate-500 font-medium text-sm transition-all hover:text-slate-900 dark:hover:text-white">
+                      <List className="h-4 w-4" /> Liste
+                  </Link>
+                  <Link href="/tasks" className="flex items-center gap-2 pb-3 border-b-2 border-primary text-primary font-bold text-sm">
+                      <Kanban className="h-4 w-4" /> Pano
+                  </Link>
+                  <Link href="/tasks/calendar" className="flex items-center gap-2 pb-3 border-b-2 border-transparent text-slate-500 font-medium text-sm transition-all hover:text-slate-900 dark:hover:text-white">
+                      <Calendar className="h-4 w-4" /> Takvim
+                  </Link>
+              </nav>
+          </div>
+          <div className="flex items-center justify-between p-3 px-6 bg-slate-50 dark:bg-slate-800/50">
+              <div className="flex items-center gap-2 overflow-x-auto">
+                  <Button variant="outline" size="sm" className="h-8 bg-white dark:bg-slate-700 border-slate-200 dark:border-slate-600"><PlusCircle className="h-4 w-4 mr-1.5" /> Filtrele</Button>
+                  <Button variant="outline" size="sm" className="h-8 bg-white dark:bg-slate-700 border-slate-200 dark:border-slate-600"><GripVertical className="h-4 w-4 mr-1.5" /> Sırala</Button>
+                  <div className="h-4 w-px bg-slate-300 dark:bg-slate-600 mx-1"></div>
+                  <div className="flex items-center -space-x-2">
+                      {users.slice(0, 3).map((user, i) => (
+                          <Avatar key={i} className="h-7 w-7 border-2 border-white dark:border-slate-800">
+                              <AvatarImage src={user.avatar} />
+                              <AvatarFallback>{user.name[0]}</AvatarFallback>
+                          </Avatar>
+                      ))}
+                      <div className="flex items-center justify-center rounded-full size-7 border-2 border-white dark:border-slate-800 bg-slate-100 dark:bg-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-300">+3</div>
+                  </div>
+              </div>
+              <Button onClick={() => setNewTaskDialogOpen(true)} className="h-9 px-4 rounded-lg bg-primary hover:bg-blue-600 font-bold shadow-sm">
+                  <PlusCircle className="h-5 w-5 mr-2" /> Yeni Görev
+              </Button>
+          </div>
+      </div>
+
+      {/* Kanban Container */}
+      <div className="flex-1 overflow-x-auto p-6">
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-          <div className="flex gap-8">
+          <div className="flex h-full gap-6 min-w-max">
               {Object.entries(columns).map(([id, tasks]) => (
                   <TaskColumn key={id} id={id as ColumnId} title={id} tasks={tasks} onCardClick={handleCardClick} />
               ))}
@@ -314,7 +374,7 @@ export default function TasksPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </>
+    </div>
   );
 }
 
@@ -394,7 +454,7 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
                               <PopoverTrigger asChild>
                                 <Button
                                   variant="outline"
-                                  className="w-full justify-start"
+                                  className="w-full justify-start overflow-hidden"
                                 >
                                   <div className="flex gap-2 items-center flex-wrap">
                                     {selectedUsers.length > 0 ? selectedUsers.map(user => (
@@ -484,6 +544,7 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
                                 <SelectContent>
                                     <SelectItem value="To-do">Yapılacak</SelectItem>
                                     <SelectItem value="In Progress">Devam Ediyor</SelectItem>
+                                    <SelectItem value="In Review">İncelemede</SelectItem>
                                     <SelectItem value="Done">Tamamlandı</SelectItem>
                                 </SelectContent>
                             </Select>
@@ -537,39 +598,48 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
         <Dialog open={isOpen} onOpenChange={onOpenChange}>
             <DialogContent className="max-w-2xl">
                 <DialogHeader>
-                    <DialogTitle>{task.title}</DialogTitle>
-                    <DialogDescription>
-                        Oluşturan: {task.creatorName} • Oluşturulma Tarihi: {new Date(task.createdAt).toLocaleString('tr-TR')}
-                    </DialogDescription>
+                    <div className="flex items-center gap-3 mb-2">
+                        <Badge variant={task.status === 'Done' ? 'default' : 'secondary'} className={cn(task.status === 'In Progress' && "bg-amber-100 text-amber-700")}>{task.status}</Badge>
+                        <span className="text-slate-400 dark:text-slate-500 text-xs flex items-center gap-1">
+                            <Clock className="h-3 w-3" /> Oluşturan: {task.creatorName}
+                        </span>
+                    </div>
+                    <DialogTitle className="text-2xl font-bold">{task.title}</DialogTitle>
                 </DialogHeader>
                 <div className="py-4 space-y-6 max-h-[60vh] overflow-y-auto">
-                    <div className="flex items-center justify-between">
-                        <div className="space-y-2">
-                          <Label>Atanan Kişiler:</Label>
-                          <div className="flex flex-wrap gap-2">
-                             {task.assigneeNames.map((name, index) => (
-                                 <div key={index} className="flex items-center gap-2 p-1 bg-muted rounded-md">
-                                     <Avatar className="h-6 w-6">
-                                         <AvatarImage src={task.assigneeAvatars[index]} />
-                                         <AvatarFallback>{name.charAt(0)}</AvatarFallback>
-                                     </Avatar>
-                                     <span className="text-sm font-medium">{name}</span>
-                                 </div>
-                             ))}
-                          </div>
+                    <div className="grid grid-cols-2 gap-4">
+                        <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-lg border">
+                            <p className="text-xs text-slate-500 mb-1">Son Tarih</p>
+                            <p className="font-semibold">{task.dueDate ? format(new Date(task.dueDate), 'd MMMM yyyy', { locale: tr }) : 'Belirtilmemiş'}</p>
                         </div>
-                        <Badge variant={task.priority === 'Yüksek' ? 'destructive' : task.priority === 'Orta' ? 'secondary' : 'outline'}>
-                            Öncelik: {task.priority}
-                        </Badge>
+                        <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-lg border">
+                            <p className="text-xs text-slate-500 mb-1">Öncelik</p>
+                            <p className={cn("font-semibold", task.priority === 'Yüksek' ? "text-red-600" : task.priority === 'Orta' ? "text-orange-600" : "text-blue-600")}>{task.priority}</p>
+                        </div>
                     </div>
-                    {task.description && (
-                        <div>
-                            <Label>Açıklama</Label>
-                            <p className="text-sm p-3 bg-muted/50 rounded-md whitespace-pre-wrap">{task.description}</p>
-                        </div>
-                    )}
+
                     <div>
-                        <Label>Yorumlar</Label>
+                        <Label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Açıklama</Label>
+                        <p className="text-sm p-3 bg-muted/50 rounded-md whitespace-pre-wrap mt-2">{task.description || 'Açıklama girilmemiş.'}</p>
+                    </div>
+
+                    <div>
+                        <Label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Atananlar</Label>
+                        <div className="flex flex-wrap gap-2 mt-2">
+                            {task.assigneeNames.map((name, index) => (
+                                <div key={index} className="flex items-center gap-2 p-1.5 bg-slate-100 dark:bg-slate-800 rounded-full">
+                                    <Avatar className="h-6 w-6">
+                                        <AvatarImage src={task.assigneeAvatars[index]} />
+                                        <AvatarFallback>{name.charAt(0)}</AvatarFallback>
+                                    </Avatar>
+                                    <span className="text-xs font-medium pr-2">{name}</span>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div>
+                        <Label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Yorumlar</Label>
                         <ScrollArea className="h-48 mt-2 border rounded-md">
                             <div className="p-4 space-y-4">
                                 {task.comments && task.comments.length > 0 ? (
@@ -595,7 +665,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                         </ScrollArea>
                     </div>
                      <div className="space-y-2">
-                        <Label htmlFor="new-comment">Yeni Yorum Ekle</Label>
+                        <Label htmlFor="new-comment">Yorum Yap</Label>
                         <div className="flex gap-2">
                             <Textarea
                                 id="new-comment"
@@ -611,8 +681,9 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                     </div>
                 </div>
                 <DialogFooter>
-                    {canDelete && <Button variant="destructive" onClick={() => onDelete(task)}><Trash2 className="mr-2 h-4 w-4" /> Görevi Sil</Button>}
-                    <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
+                    {canDelete && <Button variant="destructive" size="sm" onClick={() => onDelete(task)}><Trash2 className="mr-2 h-4 w-4" /> Görevi Sil</Button>}
+                    <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>Kapat</Button>
+                    <Button size="sm" className="bg-primary hover:bg-blue-600">Tamamlandı Olarak İşaretle</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

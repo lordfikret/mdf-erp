@@ -311,7 +311,7 @@ export type Task = {
   id: string;
   title: string;
   description?: string;
-  status: 'To-do' | 'In Progress' | 'Done';
+  status: 'To-do' | 'In Progress' | 'In Review' | 'Done';
   priority: 'Düşük' | 'Orta' | 'Yüksek';
   dueDate?: string; // ISO string
   assigneeIds: string[];
