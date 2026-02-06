@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from 'react';
@@ -687,7 +688,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
     
     if (roles.length === 0) {
-        console.warn(`Permission check for '${permission}' failed for user '${currentUser.email}' because roles are not loaded yet.`);
         return false;
     }
 
@@ -1364,13 +1364,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       } catch (error: any) {
           console.error("Error fetching production entries:", error);
-          if (error.code === 'failed-precondition') {
-             errorEmitter.emit('permission-error', new FirestorePermissionError({
-              path: 'productionEntries',
-              operation: 'list',
-              queryConstraints: 'Requires a composite index. Check console for link.'
-          }));
-          }
           setState(prev => ({ ...prev, productionEntries: [], isFetchingProductionEntries: false }));
       }
   }, []);
@@ -2709,80 +2702,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return { success: true };
   }, [hasPermission]);
 
-  const fetchGkkItems = React.useCallback(async () => {
-    if (state.dataLoaded.gkkItems) return;
-    const q = query(collection(db, 'gkkItems'), orderBy('acceptanceDate', 'desc'));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as GkkItem));
-      setState(prev => ({ ...prev, gkkItems: loaded, dataLoaded: { ...prev.dataLoaded, gkkItems: true } }));
-    });
-    return () => unsubscribe();
-  }, [state.dataLoaded.gkkItems]);
-  
-  const fetchGkkSuppliers = React.useCallback(async () => {
-    if (state.dataLoaded.gkkSuppliers) return;
-    const q = query(collection(db, 'gkkSuppliers'), orderBy('name', 'asc'));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as GkkSupplier));
-      setState(prev => ({ ...prev, gkkSuppliers: loaded, dataLoaded: { ...prev.dataLoaded, gkkSuppliers: true } }));
-    });
-    return () => unsubscribe();
-  }, [state.dataLoaded.gkkSuppliers]);
-  
-  const fetchGkkProducts = React.useCallback(async () => {
-    if (state.dataLoaded.gkkProducts) return;
-    const q = query(collection(db, 'gkkProducts'), orderBy('name', 'asc'));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as GkkProduct));
-      setState(prev => ({ ...prev, gkkProducts: loaded, dataLoaded: { ...prev.dataLoaded, gkkProducts: true } }));
-    });
-    return () => unsubscribe();
-  }, [state.dataLoaded.gkkProducts]);
-
-  const fetchGkkTypes = React.useCallback(async () => {
-    if (state.dataLoaded.gkkTypes) return;
-    const q = query(collection(db, 'gkkTypes'), orderBy('name', 'asc'));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as GkkType));
-      setState(prev => ({ ...prev, gkkTypes: loaded, dataLoaded: { ...prev.dataLoaded, gkkTypes: true } }));
-    });
-    return () => unsubscribe();
-  }, [state.dataLoaded.gkkTypes]);
-  
-  const fetchReferenceSamples = React.useCallback(async () => {
-    if (state.dataLoaded.referenceSamples) return;
-    const q = query(collection(db, 'referenceSamples'), orderBy('createdAt', 'desc'));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ReferenceSample));
-      setState(prev => ({
-        ...prev,
-        referenceSamples: loaded,
-        dataLoaded: { ...prev.dataLoaded, referenceSamples: true },
-      }));
-    });
-    return () => unsubscribe();
-  }, [state.dataLoaded.referenceSamples]);
-
-  const fetchCapsuleInventory = React.useCallback(async () => {
-    if (state.dataLoaded.capsuleInventory) return;
-    const q = query(collection(db, 'capsuleInventory'));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CapsuleInventory));
-      setState(prev => ({ ...prev, capsuleInventory: loaded, dataLoaded: { ...prev.dataLoaded, capsuleInventory: true } }));
-    });
-    return () => unsubscribe();
-  }, [state.dataLoaded.capsuleInventory]);
-
-  const fetchCapsuleInventoryLogs = React.useCallback(async () => {
-    if (state.dataLoaded.capsuleInventoryLogs) return;
-    const q = query(collection(db, 'capsuleInventoryLogs'), orderBy('timestamp', 'desc'), limit(100));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CapsuleInventoryLog));
-      setState(prev => ({ ...prev, capsuleInventoryLogs: loaded, dataLoaded: { ...prev.dataLoaded, capsuleInventoryLogs: true } }));
-    });
-    return () => unsubscribe();
-  }, [state.dataLoaded.capsuleInventoryLogs]);
-
   const getNextGkkLotSequence = React.useCallback(async (productName: string, year: string): Promise<number> => {
     const q = query(collection(db, 'gkkItems'), where('product', '==', productName));
     const snapshot = await getDocs(q);
@@ -3086,3 +3005,4 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
+
