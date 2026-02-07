@@ -1,7 +1,8 @@
+
 "use client";
 
 import * as React from "react";
-import { useStore, type Task, type User, type TaskComment } from "@/lib/store";
+import { useStore, type Task, type User } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -13,7 +14,6 @@ import {
   PlusCircle, 
   Loader2, 
   GripVertical, 
-  MessageSquare, 
   Trash2, 
   Send, 
   Clock, 
@@ -25,7 +25,9 @@ import {
   Kanban, 
   Calendar,
   Search,
-  Settings
+  Settings,
+  X,
+  Check
 } from "lucide-react";
 import {
   Dialog,
@@ -55,7 +57,6 @@ import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, us
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Badge } from "@/components/ui/badge";
-import { Switch } from "@/components/ui/switch";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   AlertDialog,
@@ -67,7 +68,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Check, X } from "lucide-react"
 import {
   Command,
   CommandEmpty,
@@ -168,9 +168,6 @@ const TaskColumn = ({ id, title, tasks, onCardClick }: { id: ColumnId, title: st
       <SortableContext items={tasks.map(t => t.id)} strategy={verticalListSortingStrategy}>
         <div className="flex-1 flex flex-col gap-3 overflow-y-auto pr-2 min-h-[200px]">
           {tasks.map(task => <TaskCard key={task.id} task={task} onCardClick={() => onCardClick(task)} />)}
-          <Button variant="ghost" className="justify-start text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 border-dashed border-2 p-4 h-auto rounded-xl">
-              <PlusCircle className="h-4 w-4 mr-2" /> Görev Ekle
-          </Button>
         </div>
       </SortableContext>
     </div>
@@ -190,6 +187,7 @@ export default function TasksPage() {
   const [isTaskDetailOpen, setTaskDetailOpen] = React.useState(false);
   const [selectedTask, setSelectedTask] = React.useState<Task | null>(null);
   const [showArchived, setShowArchived] = React.useState(false);
+  const [searchTerm, setSearchTerm] = React.useState("");
   
   const [isDeleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
   const [taskToDelete, setTaskToDelete] = React.useState<Task | null>(null);
@@ -259,12 +257,18 @@ export default function TasksPage() {
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
     return tasks.filter(task => {
+        const matchesSearch = searchTerm.trim() === "" || 
+            task.title.toLowerCase().includes(searchTerm.toLowerCase()) || 
+            (task.description && task.description.toLowerCase().includes(searchTerm.toLowerCase()));
+
+        if (!matchesSearch) return false;
+
         if (task.status === 'Done' && !showArchived) {
             return task.completedAt && new Date(task.completedAt) > thirtyDaysAgo;
         }
         return true;
     });
-  }, [tasks, showArchived]);
+  }, [tasks, showArchived, searchTerm]);
 
 
   const columns: Record<ColumnId, Task[]> = {
@@ -297,7 +301,12 @@ export default function TasksPage() {
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                     <Search className="h-4 w-4" />
                 </div>
-                <Input className="w-full pl-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-800 border-none text-sm" placeholder="Görevlerde ara..." />
+                <Input 
+                    className="w-full pl-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-800 border-none text-sm" 
+                    placeholder="Görevlerde ara..." 
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                />
             </div>
             <Button variant="outline" size="icon" className="relative"><CalendarIcon className="h-5 w-5" /><span className="absolute top-2 right-2 size-2 bg-red-500 rounded-full border-2 border-white dark:border-[#1A2633]"></span></Button>
             <Button variant="outline" size="icon"><Settings className="h-5 w-5" /></Button>
@@ -611,19 +620,28 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
 
     if (!task) return null;
 
+    const statusMap: Record<string, string> = {
+        'To-do': 'Yapılacak',
+        'In Progress': 'Devam Ediyor',
+        'In Review': 'İncelemede',
+        'Done': 'Tamamlandı'
+    };
+
     return (
         <Dialog open={isOpen} onOpenChange={onOpenChange}>
             <DialogContent className="max-w-2xl">
                 <DialogHeader>
                     <div className="flex items-center gap-3 mb-2">
-                        <Badge variant={task.status === 'Done' ? 'default' : 'secondary'} className={cn(task.status === 'In Progress' && "bg-amber-100 text-amber-700")}>{task.status}</Badge>
+                        <Badge variant={task.status === 'Done' ? 'default' : 'secondary'} className={cn(task.status === 'In Progress' && "bg-amber-100 text-amber-700")}>
+                            {statusMap[task.status]}
+                        </Badge>
                         <span className="text-slate-400 dark:text-slate-500 text-xs flex items-center gap-1">
                             <Clock className="h-3 w-3" /> Oluşturan: {task.creatorName}
                         </span>
                     </div>
                     <DialogTitle className="text-2xl font-bold">{task.title}</DialogTitle>
                 </DialogHeader>
-                <div className="py-4 space-y-6 max-h-[60vh] overflow-y-auto">
+                <div className="py-4 space-y-6 max-h-[60vh] overflow-y-auto pr-2">
                     <div className="grid grid-cols-2 gap-4">
                         <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-lg border">
                             <p className="text-xs text-slate-500 mb-1">Son Tarih</p>
@@ -700,7 +718,6 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                 <DialogFooter>
                     {canDelete && <Button variant="destructive" size="sm" onClick={() => onDelete(task)}><Trash2 className="mr-2 h-4 w-4" /> Görevi Sil</Button>}
                     <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>Kapat</Button>
-                    <Button size="sm" className="bg-primary hover:bg-blue-600">Tamamlandı Olarak İşaretle</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
