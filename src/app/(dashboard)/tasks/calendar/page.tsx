@@ -183,9 +183,13 @@ export default function CalendarTasksPage() {
                                         onClick={() => handleTaskClick(task)}
                                         className={cn(
                                             "border-l-4 px-2 py-1 rounded text-[10px] font-medium truncate cursor-pointer hover:opacity-80 transition-opacity",
-                                            task.priority === 'Yüksek' ? "bg-red-50 text-red-700 border-red-500 dark:bg-red-900/20 dark:text-red-300" : 
-                                            task.priority === 'Orta' ? "bg-orange-50 text-orange-700 border-orange-500 dark:bg-orange-900/20 dark:text-orange-300" : 
-                                            "bg-blue-50 text-blue-700 border-blue-500 dark:bg-blue-900/20 dark:text-blue-300"
+                                            task.status === 'Done' 
+                                                ? "bg-green-50 text-green-700 border-green-500 dark:bg-green-900/20 dark:text-green-300"
+                                                : task.priority === 'Yüksek' 
+                                                    ? "bg-red-50 text-red-700 border-red-500 dark:bg-red-900/20 dark:text-red-300" : 
+                                                  task.priority === 'Orta' 
+                                                    ? "bg-orange-50 text-orange-700 border-orange-500 dark:bg-orange-900/20 dark:text-orange-300" : 
+                                                  "bg-blue-50 text-blue-700 border-blue-500 dark:bg-blue-900/20 dark:text-blue-300"
                                         )}
                                     >
                                         {task.title}
@@ -298,7 +302,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
 
                     <div>
                         <Label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Yorumlar</Label>
-                        <ScrollArea className="h-48 mt-2 border rounded-md">
+                        <util.ScrollArea className="h-48 mt-2 border rounded-md">
                             <div className="p-4 space-y-4">
                                 {task.comments && task.comments.length > 0 ? (
                                     task.comments.map(comment => (
@@ -320,7 +324,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                                     <p className="text-sm text-center text-muted-foreground py-4">Henüz yorum yok.</p>
                                 )}
                             </div>
-                        </ScrollArea>
+                        </util.ScrollArea>
                     </div>
                      <div className="space-y-2">
                         <Label htmlFor="new-comment">Yorum Yap</Label>
