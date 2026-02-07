@@ -30,6 +30,10 @@ import {
   Cpu,
   LayoutGrid,
   Wrench,
+  ChevronRight,
+  ChevronLeft,
+  MousePointer2,
+  Move
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
@@ -41,8 +45,8 @@ import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart"
 import Link from "next/link"
 
 const GRID_SIZE = 40;
-const CANVAS_WIDTH = 1200;
-const CANVAS_HEIGHT = 800;
+const CANVAS_WIDTH = 2400;
+const CANVAS_HEIGHT = 1600;
 
 const MachineCube = ({ type, name, status, isSelected, onClick }: { type: 'press' | 'optic' | 'pack', name: string, status: string, isSelected: boolean, onClick: () => void }) => {
     const statusColor = status === 'Aktif' ? '#0bda5e' : '#ef4444';
@@ -118,8 +122,10 @@ export default function FisekFabrikasiPage() {
   const [isEditMode, setEditMode] = React.useState(false);
   const [selectedMachineId, setSelectedMachineId] = React.useState<string | null>(null);
   const [searchTerm, setSearchTerm] = React.useState("");
-  const [zoom, setZoom] = React.useState(1);
+  const [zoom, setZoom] = React.useState(0.8);
   const [localLayouts, setLocalLayouts] = React.useState<MachineLayout[]>([]);
+
+  const workspaceRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
     fetchMachines();
@@ -177,14 +183,23 @@ export default function FisekFabrikasiPage() {
   const handleDragStart = (e: React.DragEvent, id: string) => {
     if (!isEditMode) return;
     e.dataTransfer.setData("machineId", id);
+    e.dataTransfer.effectAllowed = "move";
   };
 
   const handleDrop = (e: React.DragEvent) => {
     if (!isEditMode) return;
+    e.preventDefault();
     const id = e.dataTransfer.getData("machineId");
+    if (!id) return;
+
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = Math.round((e.clientX - rect.left - 30) / GRID_SIZE) * GRID_SIZE;
-    const y = Math.round((e.clientY - rect.top - 30) / GRID_SIZE) * GRID_SIZE;
+    
+    // Adjust for zoom
+    const scrollLeft = e.currentTarget.scrollLeft;
+    const scrollTop = e.currentTarget.scrollTop;
+    
+    const x = Math.round((e.clientX - rect.left + scrollLeft - (30 * zoom)) / (GRID_SIZE * zoom)) * GRID_SIZE;
+    const y = Math.round((e.clientY - rect.top + scrollTop - (30 * zoom)) / (GRID_SIZE * zoom)) * GRID_SIZE;
 
     setLocalLayouts(prev => {
         const existing = prev.find(l => l.id === id);
@@ -200,6 +215,12 @@ export default function FisekFabrikasiPage() {
     toast({ title: "Başarılı", description: "Fabrika yerleşimi kaydedildi." });
   };
 
+  const handleRemoveFromLayout = (id: string) => {
+    if (!isEditMode) return;
+    setLocalLayouts(prev => prev.filter(l => l.id !== id));
+    if (selectedMachineId === id) setSelectedMachineId(null);
+  };
+
   const getMachineType = (machine: Machine) => {
     const name = machine.name.toLowerCase();
     if (name.includes('optic') || name.includes('optik')) return 'optic';
@@ -207,19 +228,24 @@ export default function FisekFabrikasiPage() {
     return 'press';
   };
 
-  const filteredMachines = machines.filter(m => 
+  const unplacedMachines = machines.filter(m => !localLayouts.find(l => l.id === m.id));
+  
+  const filteredUnplaced = unplacedMachines.filter(m => 
     m.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
     m.department.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   return (
     <div className="relative flex h-[calc(100vh-120px)] w-full flex-col overflow-hidden bg-slate-50 rounded-xl border shadow-inner">
-      <header className="flex items-center justify-between border-b bg-white px-6 py-3 shrink-0 z-20">
+      <header className="flex items-center justify-between border-b bg-white px-6 py-3 shrink-0 z-30 shadow-sm">
         <div className="flex items-center gap-4">
           <div className="size-8 rounded bg-primary flex items-center justify-center text-white">
             <Factory className="size-5" />
           </div>
-          <h2 className="text-lg font-bold">Fişek Fabrikası Kat Planı</h2>
+          <div>
+            <h2 className="text-lg font-bold">Fişek Fabrikası Planı</h2>
+            <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-tighter">Genişletilmiş Mimari Görünüm</p>
+          </div>
         </div>
         
         <div className="flex items-center gap-4">
@@ -228,29 +254,71 @@ export default function FisekFabrikasiPage() {
             <Switch checked={isEditMode} onCheckedChange={setEditMode} />
           </div>
           
-          <div className="relative w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
-            <Input 
-                className="pl-9 h-10 rounded-lg bg-slate-50 border-slate-200" 
-                placeholder="Makine ara..." 
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
-          
           <div className="flex gap-2">
             <Button variant="outline" size="icon" onClick={() => setZoom(prev => Math.min(prev + 0.1, 2))}><Plus className="size-4"/></Button>
-            <Button variant="outline" size="icon" onClick={() => setZoom(prev => Math.max(prev - 0.1, 0.5))}><Minus className="size-4"/></Button>
+            <Button variant="outline" size="icon" onClick={() => setZoom(prev => Math.max(prev - 0.1, 0.2))}><Minus className="size-4"/></Button>
             {isEditMode && <Button onClick={handleSaveLayout} className="gap-2 shadow-sm"><Save className="size-4"/> Kaydet</Button>}
           </div>
         </div>
       </header>
 
-      <div className="flex flex-1 overflow-hidden">
+      <div className="flex flex-1 overflow-hidden relative">
+        
+        {/* Left Sidebar: Unplaced Machines */}
+        {isEditMode && (
+            <aside className="w-72 bg-white border-r border-slate-200 z-20 flex flex-col shadow-lg animate-in slide-in-from-left duration-300">
+                <div className="p-4 border-b bg-slate-50/50">
+                    <h3 className="font-bold text-sm flex items-center gap-2 text-slate-700">
+                        <LayoutGrid className="size-4" /> Makine Deposu
+                    </h3>
+                    <p className="text-[10px] text-muted-foreground mt-1">Makineleri tutup fabrikaya bırakın.</p>
+                    <div className="relative mt-3">
+                        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-slate-400" />
+                        <Input 
+                            className="pl-8 h-8 text-xs rounded-md bg-white" 
+                            placeholder="Makine ara..." 
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                        />
+                    </div>
+                </div>
+                <ScrollArea className="flex-1">
+                    <div className="p-3 grid grid-cols-1 gap-2">
+                        {filteredUnplaced.map(machine => (
+                            <div 
+                                key={machine.id}
+                                draggable
+                                onDragStart={(e) => handleDragStart(e, machine.id)}
+                                className="p-3 border rounded-lg bg-white hover:border-primary hover:shadow-md cursor-grab active:cursor-grabbing transition-all group"
+                            >
+                                <div className="flex items-center justify-between">
+                                    <Badge variant="outline" className="text-[9px] py-0 px-1 bg-slate-50 text-slate-500">{machine.department}</Badge>
+                                    <Move className="size-3 text-slate-300 group-hover:text-primary transition-colors" />
+                                </div>
+                                <p className="font-bold text-xs mt-2 text-slate-800">{machine.name}</p>
+                            </div>
+                        ))}
+                        {filteredUnplaced.length === 0 && (
+                            <div className="text-center py-10 opacity-50">
+                                <Search className="size-8 mx-auto text-slate-300 mb-2" />
+                                <p className="text-xs">Bekleyen makine yok.</p>
+                            </div>
+                        )}
+                    </div>
+                </ScrollArea>
+            </aside>
+        )}
+
         {/* Designer Workspace */}
-        <div className="flex-1 overflow-auto bg-slate-200/30 relative p-20 scrollbar-hide" onDragOver={(e) => e.preventDefault()} onDrop={handleDrop} onClick={() => setSelectedMachineId(null)}>
+        <div 
+            ref={workspaceRef}
+            className="flex-1 overflow-auto bg-slate-200/50 relative scrollbar-hide" 
+            onDragOver={(e) => e.preventDefault()} 
+            onDrop={handleDrop} 
+            onClick={() => setSelectedMachineId(null)}
+        >
             <div 
-                className="relative bg-white shadow-xl rounded border border-slate-200 transition-transform duration-300 origin-center"
+                className="relative bg-white shadow-2xl transition-transform duration-300 origin-top-left"
                 style={{ 
                     width: `${CANVAS_WIDTH}px`, 
                     height: `${CANVAS_HEIGHT}px`, 
@@ -259,13 +327,13 @@ export default function FisekFabrikasiPage() {
                     backgroundSize: `${GRID_SIZE}px ${GRID_SIZE}px`
                 }}
             >
-                {/* Render Machines */}
-                {filteredMachines.map(machine => {
+                {/* Render Placed Machines */}
+                {machines.map(machine => {
                     const layout = localLayouts.find(l => l.id === machine.id);
-                    if (!layout && !isEditMode) return null; 
+                    if (!layout) return null; 
                     
-                    const x = layout?.x || 0;
-                    const y = layout?.y || 0;
+                    const x = layout.x;
+                    const y = layout.y;
 
                     return (
                         <div 
@@ -276,10 +344,19 @@ export default function FisekFabrikasiPage() {
                             style={{ 
                                 left: `${x}px`, 
                                 top: `${y}px`,
-                                zIndex: layout ? 10 : 0,
-                                opacity: layout ? 1 : 0.3
+                                zIndex: 10,
                             }}
                         >
+                            {isEditMode && (
+                                <Button 
+                                    variant="destructive" 
+                                    size="icon" 
+                                    className="absolute -top-4 -left-4 size-5 rounded-full z-50 shadow-lg opacity-0 group-hover:opacity-100 transition-opacity"
+                                    onClick={(e) => { e.stopPropagation(); handleRemoveFromLayout(machine.id); }}
+                                >
+                                    <X className="size-3" />
+                                </Button>
+                            )}
                             <MachineCube 
                                 type={getMachineType(machine)}
                                 name={machine.name}
@@ -291,37 +368,44 @@ export default function FisekFabrikasiPage() {
                     );
                 })}
 
-                {/* Legend Overlay */}
-                <div className="absolute bottom-4 left-4 p-4 bg-white/90 backdrop-blur-sm rounded-lg border border-slate-200 shadow-lg pointer-events-none">
-                    <h4 className="text-xs font-bold text-slate-400 mb-2 uppercase tracking-tight">Durum Göstergeleri</h4>
-                    <div className="space-y-2">
-                        <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
-                            <div className="size-3 rounded-full bg-[#0bda5e]"></div>
-                            <span>Aktif / Çalışıyor</span>
-                        </div>
-                        <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
-                            <div className="size-3 rounded-full bg-[#ef4444]"></div>
-                            <span>Bakımda / Arızalı</span>
-                        </div>
-                    </div>
+                {/* Grid Labels */}
+                <div className="absolute top-2 left-2 text-[10px] font-black text-slate-300 select-none uppercase tracking-widest">
+                    Production Grid Area
                 </div>
             </div>
         </div>
 
-        {/* Sidebar */}
+        {/* Floating Legend */}
+        <div className="absolute bottom-6 left-1/2 -translate-x-1/2 p-3 bg-white/90 backdrop-blur-sm rounded-full border border-slate-200 shadow-xl flex gap-6 z-20 pointer-events-none px-8">
+            <div className="flex items-center gap-2 text-[10px] font-bold text-slate-600">
+                <div className="size-2 rounded-full bg-[#0bda5e]"></div>
+                <span>AKTİF</span>
+            </div>
+            <div className="flex items-center gap-2 text-[10px] font-bold text-slate-600">
+                <div className="size-2 rounded-full bg-[#ef4444]"></div>
+                <span>ARIZA / BAKIM</span>
+            </div>
+            <div className="h-4 w-px bg-slate-200"></div>
+            <div className="flex items-center gap-2 text-[10px] font-bold text-slate-400">
+                <MousePointer2 className="size-3" />
+                <span>SEÇMEK İÇİN TIKLA</span>
+            </div>
+        </div>
+
+        {/* Detail Sidebar */}
         <aside className={cn(
-            "w-[400px] bg-white border-l border-slate-200 shadow-2xl z-10 flex flex-col transition-transform duration-300",
+            "w-[400px] bg-white border-l border-slate-200 shadow-2xl z-20 flex flex-col transition-transform duration-300 absolute right-0 top-0 h-full",
             !selectedMachineId && "translate-x-full"
         )}>
             {selectedMachine && (
                 <>
-                    <div className="p-6 border-b border-slate-100 flex justify-between items-start">
+                    <div className="p-6 border-b border-slate-100 flex justify-between items-start bg-slate-50/50">
                         <div>
-                            <Badge className="mb-2 bg-slate-100 text-slate-700 hover:bg-slate-100 border-none">{selectedMachine.department}</Badge>
-                            <h2 className="text-2xl font-black text-slate-900">{selectedMachine.name}</h2>
-                            <p className="text-sm text-slate-500">Endüstriyel Üretim Birimi</p>
+                            <Badge className="mb-2 bg-primary/10 text-primary hover:bg-primary/10 border-none px-2 py-0 h-5 text-[10px]">{selectedMachine.department}</Badge>
+                            <h2 className="text-2xl font-black text-slate-900 tracking-tight">{selectedMachine.name}</h2>
+                            <p className="text-xs text-slate-500 font-medium mt-1">Makine Teknik Göstergeleri</p>
                         </div>
-                        <Button variant="ghost" size="icon" onClick={() => setSelectedMachineId(null)} className="rounded-full"><X className="size-5 text-slate-400"/></Button>
+                        <Button variant="ghost" size="icon" onClick={() => setSelectedMachineId(null)} className="rounded-full hover:bg-white"><X className="size-5 text-slate-400"/></Button>
                     </div>
 
                     <ScrollArea className="flex-1">
@@ -330,13 +414,13 @@ export default function FisekFabrikasiPage() {
                             <div className="grid grid-cols-2 gap-4">
                                 <Card className="bg-green-50 border-green-100 shadow-none">
                                     <CardContent className="p-4">
-                                        <p className="text-[10px] font-bold text-green-600 uppercase tracking-widest">Haftalık Üretim</p>
+                                        <p className="text-[10px] font-black text-green-600 uppercase tracking-widest">Haftalık Üretim</p>
                                         <p className="text-2xl font-black text-green-700 mt-1">{weeklyProduction.toLocaleString()}</p>
                                     </CardContent>
                                 </Card>
                                 <Card className="bg-blue-50 border-blue-100 shadow-none">
                                     <CardContent className="p-4">
-                                        <p className="text-[10px] font-bold text-blue-600 uppercase tracking-widest">Kapasite Verimi</p>
+                                        <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest">Verimlilik</p>
                                         <p className="text-2xl font-black text-blue-700 mt-1">%94.2</p>
                                     </CardContent>
                                 </Card>
@@ -344,26 +428,26 @@ export default function FisekFabrikasiPage() {
 
                             {/* Operator */}
                             <div className="space-y-3">
-                                <h4 className="text-sm font-bold uppercase tracking-widest text-slate-400">Sorumlu Operatör</h4>
+                                <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400">Sorumlu Operatör</h4>
                                 {responsibleUser ? (
-                                    <div className="flex items-center gap-4 p-3 border border-slate-100 rounded-xl bg-slate-50">
-                                        <Avatar className="size-12 shadow-sm">
+                                    <div className="flex items-center gap-4 p-3 border border-slate-100 rounded-xl bg-slate-50/50">
+                                        <Avatar className="size-12 shadow-sm ring-2 ring-white">
                                             <AvatarImage src={responsibleUser.avatar} />
                                             <AvatarFallback>{responsibleUser.fallback}</AvatarFallback>
                                         </Avatar>
                                         <div>
-                                            <p className="font-bold text-slate-900">{responsibleUser.name}</p>
-                                            <p className="text-xs text-slate-500">{responsibleUser.role}</p>
+                                            <p className="font-bold text-slate-900 text-sm">{responsibleUser.name}</p>
+                                            <p className="text-[10px] text-slate-500 font-bold uppercase">{responsibleUser.role}</p>
                                         </div>
                                     </div>
                                 ) : (
-                                    <p className="text-sm text-slate-400 italic">Atanmış operatör bulunmuyor.</p>
+                                    <p className="text-xs text-slate-400 italic bg-slate-50 p-3 rounded-lg border border-dashed">Atanmış operatör bulunmuyor.</p>
                                 )}
                             </div>
 
                             {/* Production Chart */}
                             <div className="space-y-3">
-                                <h4 className="text-sm font-bold uppercase tracking-widest text-slate-400">Son 7 Günlük Performans</h4>
+                                <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400">7 Günlük Performans</h4>
                                 <div className="h-48 w-full bg-slate-50 rounded-xl border border-slate-100 p-4">
                                     <ChartContainer config={{ total: { label: "Üretim", color: "hsl(var(--primary))" } }}>
                                         <ResponsiveContainer width="100%" height="100%">
@@ -381,31 +465,35 @@ export default function FisekFabrikasiPage() {
 
                             {/* Malfunctions */}
                             <div className="space-y-3">
-                                <h4 className="text-sm font-bold uppercase tracking-widest text-slate-400">Arıza Kayıtları</h4>
+                                <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400">Aktif Arıza Bildirimleri</h4>
                                 {activeMalfunctions.length > 0 ? (
                                     <div className="space-y-2">
                                         {activeMalfunctions.map(m => (
-                                            <div key={m.id} className="p-3 border-l-4 border-red-500 bg-red-50 rounded-r-lg text-sm shadow-sm">
-                                                <p className="font-bold text-red-700 uppercase text-[10px] tracking-wider">{m.priority} ÖNCELİK</p>
-                                                <p className="text-slate-700 mt-1">{m.description}</p>
-                                                <p className="text-[10px] text-slate-400 mt-2 font-medium">{m.openDate}</p>
+                                            <div key={m.id} className="p-3 border-l-4 border-red-500 bg-red-50/50 rounded-r-lg text-xs shadow-sm">
+                                                <div className="flex justify-between items-start">
+                                                    <p className="font-black text-red-700 uppercase text-[9px] tracking-wider">{m.priority} ÖNCELİK</p>
+                                                    <p className="text-[9px] text-slate-400 font-bold">{m.openDate}</p>
+                                                </div>
+                                                <p className="text-slate-700 mt-1 font-medium">{m.description}</p>
                                             </div>
                                         ))}
                                     </div>
                                 ) : (
-                                    <div className="flex items-center gap-2 text-sm text-green-600 font-medium bg-green-50 p-3 rounded-lg border border-green-100">
-                                        <Wrench className="size-4" />
-                                        Aktif arıza bulunmuyor.
+                                    <div className="flex items-center gap-3 text-[10px] text-green-600 font-black uppercase bg-green-50 p-4 rounded-xl border border-green-100">
+                                        <div className="size-2 rounded-full bg-green-500 animate-pulse"></div>
+                                        Aktif teknik arıza bulunmuyor.
                                     </div>
                                 )}
                             </div>
                         </div>
                     </ScrollArea>
 
-                    <div className="p-6 border-t border-slate-100 bg-slate-50 flex gap-3">
-                        <Button className="flex-1 h-12 font-bold shadow-sm" variant="outline">Teknik Detaylar</Button>
-                        <Button className="flex-1 h-12 font-bold shadow-sm" asChild>
-                            <Link href="/maintenance">Arıza Bildir</Link>
+                    <div className="p-6 border-t border-slate-100 bg-slate-50/50 flex gap-3">
+                        <Button className="flex-1 h-12 font-black text-xs uppercase tracking-tight shadow-sm" variant="outline" asChild>
+                            <Link href="/machines">Teknik Dosya</Link>
+                        </Button>
+                        <Button className="flex-1 h-12 font-black text-xs uppercase tracking-tight shadow-sm" asChild>
+                            <Link href="/maintenance">Hata Bildir</Link>
                         </Button>
                     </div>
                 </>
@@ -419,6 +507,7 @@ export default function FisekFabrikasiPage() {
         .rotate-z-45 { transform: rotateZ(45deg); }
         .scrollbar-hide::-webkit-scrollbar { display: none; }
         .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+        .preserve-3d { transform-style: preserve-3d; }
       `}</style>
     </div>
   );
