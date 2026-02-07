@@ -52,6 +52,14 @@ export type Machine = {
   responsibleUserIds?: string[];
 };
 
+export type MachineLayout = {
+  id: string; // matches machine id
+  x: number;
+  y: number;
+  rotation?: number;
+  zone?: string;
+};
+
 export type Department = {
     id: string;
     name: string;
@@ -265,7 +273,7 @@ export type KovanPresLog = BaseMoldLog & {
 
 export type OrsLog = BaseMoldLog;
 export type CupLog = BaseMoldLog;
-export type LeadcoreLog = FmjPresLog;
+export type LeadcoreLog = FmjPresLogType;
 export type FmjPresLog = BaseMoldLog;
 export type TirnakAcmaLog = BaseMoldLog;
 

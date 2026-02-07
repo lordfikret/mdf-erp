@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from "react";
@@ -75,6 +76,10 @@ const mainFactoryLinks: NavLink[] = [
     href: "/factory-view",
     icon: Factory,
     permission: 'view_factory_view',
+    subItems: [
+        { name: "Genel Görünüm", href: "/factory-view", icon: Dot },
+        { name: "Fişek Fabrikası", href: "/fisek-fabrikasi", icon: Dot },
+    ]
   },
   {
     name: "Makineler",
