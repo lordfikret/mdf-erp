@@ -386,6 +386,7 @@ const FormPrintDialog = ({
                           .map(rule => rule.cssText)
                           .join('');
                   } catch (e) {
+                      console.log('Access to stylesheet %s is denied. Skipping.', styleSheet.href);
                       return '';
                   }
               })
@@ -410,7 +411,7 @@ const FormPrintDialog = ({
                 </DialogHeader>
                 <div>{children}</div>
                 <DialogFooter>
-                    <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>İptal</Button>
                     <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" /> Yazdır</Button>
                 </DialogFooter>
             </DialogContent>
@@ -546,6 +547,7 @@ export default function KovanPresTakipPage() {
     } = useStore()
     
     const [searchTerm, setSearchTerm] = React.useState("");
+    const [cycleSearchTerm, setCycleSearchTerm] = React.useState("");
     const { toast } = useToast()
 
     // Dialog States
@@ -585,13 +587,19 @@ export default function KovanPresTakipPage() {
     }, [fetchMoldLogs, fetchMachines, fetchPartMappings, fetchWorkOrders])
     
     const filteredLogs = React.useMemo(() => {
-        let logs = moldLogs.filter(log => 
-            log.machineName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            log.station.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            log.partName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            (log.partNumber || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-            (log.workOrderId && workOrderMap.get(log.workOrderId)?.toLowerCase().includes(searchTerm.toLowerCase()))
-        );
+        let logs = moldLogs.filter(log => {
+            const matchesGeneral = log.machineName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                log.station.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                log.partName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                (log.partNumber || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+                (log.workOrderId && workOrderMap.get(log.workOrderId)?.toLowerCase().includes(searchTerm.toLowerCase()));
+
+            const matchesCycle = cycleSearchTerm === "" || 
+                String(log.installCycle).includes(cycleSearchTerm) || 
+                (log.removalCycle && String(log.removalCycle).includes(cycleSearchTerm));
+
+            return matchesGeneral && matchesCycle;
+        });
 
         if (date?.from) {
             const fromDate = new Date(date.from);
@@ -605,7 +613,7 @@ export default function KovanPresTakipPage() {
         }
         
         return logs;
-    }, [moldLogs, searchTerm, date, workOrderMap]);
+    }, [moldLogs, searchTerm, cycleSearchTerm, date, workOrderMap]);
 
     const handleOpenDialog = (log: MoldLog | null = null) => {
         setEditingLog(log);
@@ -713,6 +721,12 @@ export default function KovanPresTakipPage() {
                             value={searchTerm}
                             onChange={(event) => setSearchTerm(event.target.value)}
                             className="max-w-sm"
+                        />
+                        <Input
+                            placeholder="Döngü No ara..."
+                            value={cycleSearchTerm}
+                            onChange={(event) => setCycleSearchTerm(event.target.value)}
+                            className="w-[150px]"
                         />
                         <Popover>
                             <PopoverTrigger asChild>

@@ -406,6 +406,7 @@ const FormPrintDialog = ({
                           .map(rule => rule.cssText)
                           .join('');
                   } catch (e) {
+                      console.log('Access to stylesheet %s is denied. Skipping.', styleSheet.href);
                       return '';
                   }
               })
@@ -569,6 +570,7 @@ export default function FmjPresTakipPage() {
     } = useStore()
     
     const [searchTerm, setSearchTerm] = React.useState("");
+    const [cycleSearchTerm, setCycleSearchTerm] = React.useState("");
     const { toast } = useToast()
 
     // Dialog States
@@ -605,13 +607,19 @@ export default function FmjPresTakipPage() {
     }, [fetchFmjPresLogs, fetchMachines, fetchPartMappings, fetchWorkOrders])
     
     const filteredLogs = React.useMemo(() => {
-        let logs = fmjPresLogs.filter(log => 
-            log.machineName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            log.station.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            log.partName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            (log.partNumber || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-            (log.workOrderId && workOrderMap.get(log.workOrderId)?.toLowerCase().includes(searchTerm.toLowerCase()))
-        );
+        let logs = fmjPresLogs.filter(log => {
+            const matchesGeneral = log.machineName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                log.station.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                log.partName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                (log.partNumber || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+                (log.workOrderId && workOrderMap.get(log.workOrderId)?.toLowerCase().includes(searchTerm.toLowerCase()));
+
+            const matchesCycle = cycleSearchTerm === "" || 
+                String(log.installCycle).includes(cycleSearchTerm) || 
+                (log.removalCycle && String(log.removalCycle).includes(cycleSearchTerm));
+
+            return matchesGeneral && matchesCycle;
+        });
         
         if (date?.from) {
             const fromDate = new Date(date.from);
@@ -625,7 +633,7 @@ export default function FmjPresTakipPage() {
         }
         
         return logs;
-    }, [fmjPresLogs, searchTerm, date, workOrderMap]);
+    }, [fmjPresLogs, searchTerm, cycleSearchTerm, date, workOrderMap]);
 
     const handleOpenDialog = (log: MoldLog | null = null) => {
         setEditingLog(log);
@@ -715,6 +723,12 @@ export default function FmjPresTakipPage() {
                             value={searchTerm}
                             onChange={(event) => setSearchTerm(event.target.value)}
                             className="max-w-sm"
+                        />
+                        <Input
+                            placeholder="Döngü No ara..."
+                            value={cycleSearchTerm}
+                            onChange={(event) => setCycleSearchTerm(event.target.value)}
+                            className="w-[150px]"
                         />
                         <Popover>
                             <PopoverTrigger asChild>

@@ -173,7 +173,7 @@ const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }
             technicianName,
             station,
             partName,
-            partNumber: `${'${selectedPart.partPrefix}'}${'${partNumberSuffix}'}`,
+            partNumber: `${selectedPart.partPrefix}${partNumberSuffix}`,
             status,
             installCycle: parseInt(installCycle),
             installDate: installDate || undefined,
@@ -198,7 +198,7 @@ const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }
                 <DialogHeader>
                     <DialogTitle>{isEditing ? 'Kaydı Düzenle' : 'Yeni Leadcore Kalıp/Zımba Kaydı'}</DialogTitle>
                     <DialogDescription>
-                        {isEditing ? `"${'${log?.partName}'} - ${'${log?.partNumber}'}" kaydını düzenleyin.` : 'Yeni Leadcore kalıp veya zımba bilgisini girin.'}
+                        {isEditing ? `"${log?.partName} - ${log?.partNumber}" kaydını düzenleyin.` : 'Yeni Leadcore kalıp veya zımba bilgisini girin.'}
                     </DialogDescription>
                 </DialogHeader>
                 <div className="py-4 space-y-4">
@@ -246,7 +246,7 @@ const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }
                                 <SelectTrigger id="partNameSelect"><SelectValue placeholder="Parça Seçin" /></SelectTrigger>
                                 <SelectContent>
                                     {partMappings.filter(p => p.section === 'Leadcore').map(part => (
-                                        <SelectItem key={part.id} value={part.id}>{'${part.partName}'} ({'${part.partPrefix}'})</SelectItem>
+                                        <SelectItem key={part.id} value={part.id}>{part.partName} ({part.partPrefix})</SelectItem>
                                     ))}
                                 </SelectContent>
                             </Select>
@@ -261,7 +261,7 @@ const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }
                                 <SelectTrigger id="workOrderId"><SelectValue placeholder="İş Emri Seçin" /></SelectTrigger>
                                 <SelectContent>
                                     {activeWorkOrders.map(wo => (
-                                        <SelectItem key={wo.id} value={wo.id}>{'${wo.id_custom}'} - {'${wo.markalama}'}</SelectItem>
+                                        <SelectItem key={wo.id} value={wo.id}>{wo.id_custom} - {wo.markalama}</SelectItem>
                                     ))}
                                 </SelectContent>
                             </Select>
@@ -410,7 +410,7 @@ const FormPrintDialog = ({
                   }
               })
               .join('\n');
-            printWindow.document.write(`<style>${'${styles}'}</style>`);
+            printWindow.document.write(`<style>${styles}</style>`);
             printWindow.document.write('</head><body>');
             printWindow.document.write(content);
             printWindow.document.write('</body></html>');
@@ -514,7 +514,7 @@ const TablePrintDialog = ({
                   }
               })
               .join('\n');
-            printWindow.document.write(`<style>${'${styles}'}</style>`);
+            printWindow.document.write(`<style>${styles}</style>`);
             printWindow.document.write('</head><body>');
             printWindow.document.write(content);
             printWindow.document.write('</body></html>');
@@ -569,6 +569,7 @@ export default function LeadcoreTakipPage() {
     } = useStore()
     
     const [searchTerm, setSearchTerm] = React.useState("");
+    const [cycleSearchTerm, setCycleSearchTerm] = React.useState("");
     const { toast } = useToast()
 
     // Dialog States
@@ -605,13 +606,19 @@ export default function LeadcoreTakipPage() {
     }, [fetchLeadcoreLogs, fetchMachines, fetchPartMappings, fetchWorkOrders])
     
     const filteredLogs = React.useMemo(() => {
-        let logs = leadcoreLogs.filter(log => 
-            log.machineName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            log.station.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            log.partName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            (log.partNumber || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-            (log.workOrderId && workOrderMap.get(log.workOrderId)?.toLowerCase().includes(searchTerm.toLowerCase()))
-        );
+        let logs = leadcoreLogs.filter(log => {
+            const matchesGeneral = log.machineName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                log.station.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                log.partName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                (log.partNumber || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+                (log.workOrderId && workOrderMap.get(log.workOrderId)?.toLowerCase().includes(searchTerm.toLowerCase()));
+
+            const matchesCycle = cycleSearchTerm === "" || 
+                String(log.installCycle).includes(cycleSearchTerm) || 
+                (log.removalCycle && String(log.removalCycle).includes(cycleSearchTerm));
+
+            return matchesGeneral && matchesCycle;
+        });
 
         if (date?.from) {
             const fromDate = new Date(date.from);
@@ -626,7 +633,7 @@ export default function LeadcoreTakipPage() {
         
         return logs;
 
-    }, [leadcoreLogs, searchTerm, date, workOrderMap]);
+    }, [leadcoreLogs, searchTerm, cycleSearchTerm, date, workOrderMap]);
 
     const handleOpenDialog = (log: MoldLog | null = null) => {
         setEditingLog(log);
@@ -717,6 +724,12 @@ export default function LeadcoreTakipPage() {
                             onChange={(event) => setSearchTerm(event.target.value)}
                             className="max-w-sm"
                         />
+                        <Input
+                            placeholder="Döngü No ara..."
+                            value={cycleSearchTerm}
+                            onChange={(event) => setCycleSearchTerm(event.target.value)}
+                            className="w-[150px]"
+                        />
                         <Popover>
                             <PopoverTrigger asChild>
                             <Button
@@ -783,7 +796,7 @@ export default function LeadcoreTakipPage() {
                             <TableHead>Toplam Üretim</TableHead>
                             <TableHead>Takan/Söken</TableHead>
                             <TableHead>Giren</TableHead>
-                            {canManage && <TableHead className="text-right">Eylemler</TableHead>}
+                            <TableHead>Giriş Tarihi</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
