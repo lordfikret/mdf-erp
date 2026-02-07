@@ -25,11 +25,11 @@ import {
   Minus,
   X,
   Factory,
-  Notifications,
-  Visibility,
-  PrecisionManufacturing,
-  ConveyorBelt,
-  Close,
+  Bell,
+  Eye,
+  Cpu,
+  LayoutGrid,
+  Wrench,
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
@@ -38,38 +38,33 @@ import { subDays, startOfDay, format } from "date-fns"
 import { tr } from "date-fns/locale"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis, Tooltip as ChartTooltip, ResponsiveContainer } from "recharts"
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart"
-
-// Custom icons since some are missing in Lucide
-const FactoryIcon = () => <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 20V9l4-2 4 2 4-2 4 2 4-2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/><path d="M17 18h1"/><path d="M12 18h1"/><path d="M7 18h1"/></svg>;
-const PressIcon = () => <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>;
-const OpticIcon = () => <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>;
-const PackIcon = () => <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>;
+import Link from "next/link"
 
 const GRID_SIZE = 40;
 const CANVAS_WIDTH = 1200;
 const CANVAS_HEIGHT = 800;
 
 const MachineCube = ({ type, name, status, isSelected, onClick }: { type: 'press' | 'optic' | 'pack', name: string, status: string, isSelected: boolean, onClick: () => void }) => {
-    const statusColor = status === 'Aktif' ? '#0bda5e' : status === 'Bakımda' ? '#fa6238' : '#92a4c9';
+    const statusColor = status === 'Aktif' ? '#0bda5e' : '#ef4444';
     
-    let faceTop = "#e2e8f0";
-    let faceFront = "#cbd5e1";
-    let faceRight = "#94a3b8";
+    let faceTop = "#f8fafc";
+    let faceFront = "#f1f5f9";
+    let faceRight = "#e2e8f0";
     let borderBottom = "rgba(0,0,0,0.1)";
 
     if (type === 'press') {
-        faceTop = "#d1d5db";
-        faceFront = "#9ca3af";
-        faceRight = "#6b7280";
-        borderBottom = "#4b5563";
+        faceTop = "#e2e8f0";
+        faceFront = "#cbd5e1";
+        faceRight = "#94a3b8";
+        borderBottom = "#475569";
     } else if (type === 'optic') {
-        faceTop = "#fef3c7";
-        faceFront = "#fde68a";
-        faceRight = "#fcd34d";
-        borderBottom = "#d97706";
+        faceTop = "#fefce8";
+        faceFront = "#fef08a";
+        faceRight = "#facc15";
+        borderBottom = "#ca8a04";
     } else if (type === 'pack') {
-        faceTop = "#dbeafe";
-        faceFront = "#bfdbfe";
+        faceTop = "#eff6ff";
+        faceFront = "#dbeafe";
         faceRight = "#93c5fd";
         borderBottom = "#2563eb";
     }
@@ -80,45 +75,37 @@ const MachineCube = ({ type, name, status, isSelected, onClick }: { type: 'press
             style={{ width: '60px', height: '60px' }}
             onClick={(e) => { e.stopPropagation(); onClick(); }}
         >
-            {/* Label */}
-            <div className="absolute -top-10 left-1/2 -translate-x-1/2 whitespace-nowrap bg-gray-900 text-white text-[10px] px-2 py-0.5 rounded shadow-lg z-50 opacity-0 group-hover:opacity-100 transition-opacity">
+            <div className="absolute -top-10 left-1/2 -translate-x-1/2 whitespace-nowrap bg-slate-900 text-white text-[10px] px-2 py-0.5 rounded shadow-lg z-50 opacity-0 group-hover:opacity-100 transition-opacity">
                 {name}
             </div>
 
-            {/* Status Indicator */}
             <div 
-                className="absolute -top-2 -right-2 w-3 h-3 rounded-full z-20 shadow-sm"
-                style={{ backgroundColor: statusColor, color: statusColor }}
+                className="absolute -top-2 -right-2 w-3 h-3 rounded-full z-20 shadow-sm border border-white"
+                style={{ backgroundColor: statusColor }}
             ></div>
 
-            {/* 3D Cube using CSS transforms */}
             <div className="relative w-full h-full preserve-3d" style={{ transform: 'rotateX(-30deg) rotateY(45deg)' }}>
-                {/* Top Face */}
                 <div 
                     className="absolute w-full h-full border border-black/5"
                     style={{ backgroundColor: faceTop, transform: 'rotateX(90deg) translateZ(30px)' }}
                 >
-                    {type === 'optic' && <div className="flex items-center justify-center h-full opacity-30 text-amber-700"><Visibility className="size-8" /></div>}
-                    {type === 'press' && <div className="flex items-center justify-center h-full"><div className="w-8 h-8 rounded-full border-2 border-gray-400"></div></div>}
+                    {type === 'optic' && <div className="flex items-center justify-center h-full opacity-30 text-amber-700"><Eye className="size-8" /></div>}
+                    {type === 'press' && <div className="flex items-center justify-center h-full"><div className="w-8 h-8 rounded-full border-2 border-slate-400"></div></div>}
                 </div>
-                {/* Front Face */}
                 <div 
                     className="absolute w-full h-full border border-black/5"
                     style={{ backgroundColor: faceFront, transform: 'translateZ(30px)', borderBottom: `4px solid ${borderBottom}` }}
                 >
                     {type === 'pack' && <div className="flex items-center justify-center h-full text-[10px] font-black text-blue-800/40">PACK</div>}
                 </div>
-                {/* Right Face */}
                 <div 
                     className="absolute w-full h-full border border-black/5"
                     style={{ backgroundColor: faceRight, transform: 'rotateY(90deg) translateZ(30px)' }}
                 ></div>
             </div>
 
-            {/* Shadow */}
-            <div className="absolute bottom-[-10px] left-0 w-full h-4 bg-black/10 blur-sm rounded-[50%] scale-x-150 rotate-x-60 -z-10"></div>
+            <div className="absolute bottom-[-10px] left-0 w-full h-4 bg-black/10 blur-sm rounded-[50%] scale-x-150 -z-10" style={{ transform: 'rotateX(60deg)' }}></div>
             
-            {/* Selection Highlight */}
             {isSelected && <div className="absolute inset-[-10px] border-2 border-primary rounded-xl animate-pulse"></div>}
         </div>
     );
@@ -226,25 +213,25 @@ export default function FisekFabrikasiPage() {
   );
 
   return (
-    <div className="relative flex h-[calc(100vh-120px)] w-full flex-col overflow-hidden bg-background-light rounded-xl border shadow-inner">
-      <header className="flex items-center justify-between border-b bg-white dark:bg-[#111722] px-6 py-3 shrink-0 z-20">
+    <div className="relative flex h-[calc(100vh-120px)] w-full flex-col overflow-hidden bg-slate-50 rounded-xl border shadow-inner">
+      <header className="flex items-center justify-between border-b bg-white px-6 py-3 shrink-0 z-20">
         <div className="flex items-center gap-4">
           <div className="size-8 rounded bg-primary flex items-center justify-center text-white">
-            <FactoryIcon />
+            <Factory className="size-5" />
           </div>
           <h2 className="text-lg font-bold">Fişek Fabrikası Kat Planı</h2>
         </div>
         
         <div className="flex items-center gap-4">
-          <div className="flex items-center gap-3 bg-gray-100 rounded-full px-4 py-1.5 border">
-            <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">Düzenleme Modu</span>
+          <div className="flex items-center gap-3 bg-slate-100 rounded-full px-4 py-1.5 border">
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Düzenleme Modu</span>
             <Switch checked={isEditMode} onCheckedChange={setEditMode} />
           </div>
           
           <div className="relative w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-gray-400" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
             <Input 
-                className="pl-9 h-10 rounded-lg bg-gray-50 border-none" 
+                className="pl-9 h-10 rounded-lg bg-slate-50 border-slate-200" 
                 placeholder="Makine ara..." 
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
@@ -254,16 +241,16 @@ export default function FisekFabrikasiPage() {
           <div className="flex gap-2">
             <Button variant="outline" size="icon" onClick={() => setZoom(prev => Math.min(prev + 0.1, 2))}><Plus className="size-4"/></Button>
             <Button variant="outline" size="icon" onClick={() => setZoom(prev => Math.max(prev - 0.1, 0.5))}><Minus className="size-4"/></Button>
-            {isEditMode && <Button onClick={handleSaveLayout} className="gap-2"><Save className="size-4"/> Kaydet</Button>}
+            {isEditMode && <Button onClick={handleSaveLayout} className="gap-2 shadow-sm"><Save className="size-4"/> Kaydet</Button>}
           </div>
         </div>
       </header>
 
       <div className="flex flex-1 overflow-hidden">
         {/* Designer Workspace */}
-        <div className="flex-1 overflow-auto bg-gray-200/50 relative p-20 scrollbar-hide" onDragOver={(e) => e.preventDefault()} onDrop={handleDrop} onClick={() => setSelectedMachineId(null)}>
+        <div className="flex-1 overflow-auto bg-slate-200/30 relative p-20 scrollbar-hide" onDragOver={(e) => e.preventDefault()} onDrop={handleDrop} onClick={() => setSelectedMachineId(null)}>
             <div 
-                className="relative bg-white shadow-2xl rounded-sm transition-transform duration-300 origin-center"
+                className="relative bg-white shadow-xl rounded border border-slate-200 transition-transform duration-300 origin-center"
                 style={{ 
                     width: `${CANVAS_WIDTH}px`, 
                     height: `${CANVAS_HEIGHT}px`, 
@@ -275,7 +262,7 @@ export default function FisekFabrikasiPage() {
                 {/* Render Machines */}
                 {filteredMachines.map(machine => {
                     const layout = localLayouts.find(l => l.id === machine.id);
-                    if (!layout && !isEditMode) return null; // Only show placed machines unless in edit mode
+                    if (!layout && !isEditMode) return null; 
                     
                     const x = layout?.x || 0;
                     const y = layout?.y || 0;
@@ -304,21 +291,17 @@ export default function FisekFabrikasiPage() {
                     );
                 })}
 
-                {/* Legend/Info Overlay */}
-                <div className="absolute bottom-4 left-4 p-4 bg-white/90 backdrop-blur-sm rounded-lg border shadow-lg pointer-events-none">
-                    <h4 className="text-xs font-bold text-gray-400 mb-2 uppercase">Durum Göstergeleri</h4>
+                {/* Legend Overlay */}
+                <div className="absolute bottom-4 left-4 p-4 bg-white/90 backdrop-blur-sm rounded-lg border border-slate-200 shadow-lg pointer-events-none">
+                    <h4 className="text-xs font-bold text-slate-400 mb-2 uppercase tracking-tight">Durum Göstergeleri</h4>
                     <div className="space-y-2">
-                        <div className="flex items-center gap-2 text-xs font-medium text-gray-600">
+                        <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
                             <div className="size-3 rounded-full bg-[#0bda5e]"></div>
                             <span>Aktif / Çalışıyor</span>
                         </div>
-                        <div className="flex items-center gap-2 text-xs font-medium text-gray-600">
-                            <div className="size-3 rounded-full bg-[#fa6238]"></div>
+                        <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
+                            <div className="size-3 rounded-full bg-[#ef4444]"></div>
                             <span>Bakımda / Arızalı</span>
-                        </div>
-                        <div className="flex items-center gap-2 text-xs font-medium text-gray-600">
-                            <div className="size-3 rounded-full bg-[#92a4c9]"></div>
-                            <span>Boşta / Kapalı</span>
                         </div>
                     </div>
                 </div>
@@ -327,67 +310,67 @@ export default function FisekFabrikasiPage() {
 
         {/* Sidebar */}
         <aside className={cn(
-            "w-[400px] bg-white border-l shadow-2xl z-10 flex flex-col transition-transform duration-300",
+            "w-[400px] bg-white border-l border-slate-200 shadow-2xl z-10 flex flex-col transition-transform duration-300",
             !selectedMachineId && "translate-x-full"
         )}>
             {selectedMachine && (
                 <>
-                    <div className="p-6 border-b flex justify-between items-start">
+                    <div className="p-6 border-b border-slate-100 flex justify-between items-start">
                         <div>
-                            <Badge className="mb-2">{selectedMachine.department}</Badge>
-                            <h2 className="text-2xl font-black">{selectedMachine.name}</h2>
-                            <p className="text-sm text-gray-500">Model: MED-PRS-V2</p>
+                            <Badge className="mb-2 bg-slate-100 text-slate-700 hover:bg-slate-100 border-none">{selectedMachine.department}</Badge>
+                            <h2 className="text-2xl font-black text-slate-900">{selectedMachine.name}</h2>
+                            <p className="text-sm text-slate-500">Endüstriyel Üretim Birimi</p>
                         </div>
-                        <Button variant="ghost" size="icon" onClick={() => setSelectedMachineId(null)}><X className="size-5"/></Button>
+                        <Button variant="ghost" size="icon" onClick={() => setSelectedMachineId(null)} className="rounded-full"><X className="size-5 text-slate-400"/></Button>
                     </div>
 
                     <ScrollArea className="flex-1">
                         <div className="p-6 space-y-8">
                             {/* Stats */}
                             <div className="grid grid-cols-2 gap-4">
-                                <Card className="bg-green-50 border-green-100">
+                                <Card className="bg-green-50 border-green-100 shadow-none">
                                     <CardContent className="p-4">
-                                        <p className="text-[10px] font-bold text-green-600 uppercase">Haftalık Üretim</p>
-                                        <p className="text-2xl font-black text-green-700">{weeklyProduction.toLocaleString()}</p>
+                                        <p className="text-[10px] font-bold text-green-600 uppercase tracking-widest">Haftalık Üretim</p>
+                                        <p className="text-2xl font-black text-green-700 mt-1">{weeklyProduction.toLocaleString()}</p>
                                     </CardContent>
                                 </Card>
-                                <Card className="bg-blue-50 border-blue-100">
+                                <Card className="bg-blue-50 border-blue-100 shadow-none">
                                     <CardContent className="p-4">
-                                        <p className="text-[10px] font-bold text-blue-600 uppercase">Kapasite Verimi</p>
-                                        <p className="text-2xl font-black text-blue-700">%94.2</p>
+                                        <p className="text-[10px] font-bold text-blue-600 uppercase tracking-widest">Kapasite Verimi</p>
+                                        <p className="text-2xl font-black text-blue-700 mt-1">%94.2</p>
                                     </CardContent>
                                 </Card>
                             </div>
 
                             {/* Operator */}
                             <div className="space-y-3">
-                                <h4 className="text-sm font-bold uppercase tracking-widest text-gray-400">Sorumlu Operatör</h4>
+                                <h4 className="text-sm font-bold uppercase tracking-widest text-slate-400">Sorumlu Operatör</h4>
                                 {responsibleUser ? (
-                                    <div className="flex items-center gap-4 p-3 border rounded-xl bg-gray-50">
-                                        <Avatar className="size-12">
+                                    <div className="flex items-center gap-4 p-3 border border-slate-100 rounded-xl bg-slate-50">
+                                        <Avatar className="size-12 shadow-sm">
                                             <AvatarImage src={responsibleUser.avatar} />
                                             <AvatarFallback>{responsibleUser.fallback}</AvatarFallback>
                                         </Avatar>
                                         <div>
-                                            <p className="font-bold">{responsibleUser.name}</p>
-                                            <p className="text-xs text-gray-500">{responsibleUser.role}</p>
+                                            <p className="font-bold text-slate-900">{responsibleUser.name}</p>
+                                            <p className="text-xs text-slate-500">{responsibleUser.role}</p>
                                         </div>
                                     </div>
                                 ) : (
-                                    <p className="text-sm text-gray-400 italic">Atanmış operatör bulunmuyor.</p>
+                                    <p className="text-sm text-slate-400 italic">Atanmış operatör bulunmuyor.</p>
                                 )}
                             </div>
 
                             {/* Production Chart */}
                             <div className="space-y-3">
-                                <h4 className="text-sm font-bold uppercase tracking-widest text-gray-400">Son 7 Günlük Performans</h4>
-                                <div className="h-48 w-full">
+                                <h4 className="text-sm font-bold uppercase tracking-widest text-slate-400">Son 7 Günlük Performans</h4>
+                                <div className="h-48 w-full bg-slate-50 rounded-xl border border-slate-100 p-4">
                                     <ChartContainer config={{ total: { label: "Üretim", color: "hsl(var(--primary))" } }}>
                                         <ResponsiveContainer width="100%" height="100%">
                                             <BarChart data={chartData}>
-                                                <CartesianGrid vertical={false} strokeDasharray="3 3" />
-                                                <XAxis dataKey="name" fontSize={10} tickLine={false} axisLine={false} />
-                                                <YAxis fontSize={10} tickLine={false} axisLine={false} />
+                                                <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="#e2e8f0" />
+                                                <XAxis dataKey="name" fontSize={10} tickLine={false} axisLine={false} stroke="#94a3b8" />
+                                                <YAxis fontSize={10} tickLine={false} axisLine={false} stroke="#94a3b8" />
                                                 <ChartTooltip content={<ChartTooltipContent />} />
                                                 <Bar dataKey="total" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
                                             </BarChart>
@@ -398,20 +381,20 @@ export default function FisekFabrikasiPage() {
 
                             {/* Malfunctions */}
                             <div className="space-y-3">
-                                <h4 className="text-sm font-bold uppercase tracking-widest text-gray-400">Arıza Kayıtları</h4>
+                                <h4 className="text-sm font-bold uppercase tracking-widest text-slate-400">Arıza Kayıtları</h4>
                                 {activeMalfunctions.length > 0 ? (
                                     <div className="space-y-2">
                                         {activeMalfunctions.map(m => (
-                                            <div key={m.id} className="p-3 border-l-4 border-red-500 bg-red-50 rounded-r-lg text-sm">
-                                                <p className="font-bold text-red-700">{m.priority} ÖNCELİK</p>
-                                                <p className="text-red-600">{m.description}</p>
-                                                <p className="text-[10px] text-red-400 mt-1">{m.openDate}</p>
+                                            <div key={m.id} className="p-3 border-l-4 border-red-500 bg-red-50 rounded-r-lg text-sm shadow-sm">
+                                                <p className="font-bold text-red-700 uppercase text-[10px] tracking-wider">{m.priority} ÖNCELİK</p>
+                                                <p className="text-slate-700 mt-1">{m.description}</p>
+                                                <p className="text-[10px] text-slate-400 mt-2 font-medium">{m.openDate}</p>
                                             </div>
                                         ))}
                                     </div>
                                 ) : (
                                     <div className="flex items-center gap-2 text-sm text-green-600 font-medium bg-green-50 p-3 rounded-lg border border-green-100">
-                                        <PrecisionManufacturing className="size-4" />
+                                        <Wrench className="size-4" />
                                         Aktif arıza bulunmuyor.
                                     </div>
                                 )}
@@ -419,9 +402,9 @@ export default function FisekFabrikasiPage() {
                         </div>
                     </ScrollArea>
 
-                    <div className="p-6 border-t bg-gray-50 flex gap-3">
-                        <Button className="flex-1 h-12 font-bold" variant="outline">Teknik Detaylar</Button>
-                        <Button className="flex-1 h-12 font-bold" asChild>
+                    <div className="p-6 border-t border-slate-100 bg-slate-50 flex gap-3">
+                        <Button className="flex-1 h-12 font-bold shadow-sm" variant="outline">Teknik Detaylar</Button>
+                        <Button className="flex-1 h-12 font-bold shadow-sm" asChild>
                             <Link href="/maintenance">Arıza Bildir</Link>
                         </Button>
                     </div>
