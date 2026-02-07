@@ -13,7 +13,6 @@ import {
   Kanban, 
   Calendar as CalendarIcon, 
   Clock,
-  MoreHorizontal,
   Send,
   Trash2,
   X
@@ -41,7 +40,6 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -104,9 +102,9 @@ export default function CalendarTasksPage() {
   }
 
   return (
-    <div className="flex flex-col min-h-screen bg-[#f6f7f8] dark:bg-[#101922] -m-8">
+    <div className="flex flex-col min-h-screen bg-[#f6f7f8] dark:bg-[#101922] -m-8 font-display antialiased">
       {/* Header */}
-      <header className="flex flex-col md:flex-row items-start md:items-center justify-between border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-6 py-4 shadow-sm z-20">
+      <header className="flex-none flex items-center justify-between border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-6 py-4 shadow-sm z-20">
         <div className="flex items-center gap-8">
             <div className="flex items-center gap-3">
                 <div className="size-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
@@ -115,7 +113,7 @@ export default function CalendarTasksPage() {
                 <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">Takvimim</h1>
             </div>
             <div className="hidden md:flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
-                <Button variant="ghost" size="sm" className="bg-white dark:bg-slate-700 text-primary shadow-sm h-8 px-4">Ay</Button>
+                <Button variant="ghost" size="sm" className="bg-white dark:bg-slate-700 text-primary shadow-sm h-8 px-4 ring-1 ring-slate-200 dark:ring-slate-600">Ay</Button>
                 <Button variant="ghost" size="sm" className="text-slate-600 dark:text-slate-400 h-8 px-4" disabled>Hafta</Button>
                 <Button variant="ghost" size="sm" className="text-slate-600 dark:text-slate-400 h-8 px-4" disabled>Gün</Button>
             </div>
@@ -123,11 +121,11 @@ export default function CalendarTasksPage() {
         
         <div className="flex items-center gap-6">
             <div className="flex items-center gap-2">
-                <Button variant="ghost" size="icon" onClick={prevMonth} className="rounded-full"><ChevronLeft className="h-5 w-5" /></Button>
+                <Button variant="ghost" size="icon" onClick={prevMonth} className="rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"><ChevronLeft className="h-5 w-5" /></Button>
                 <span className="text-lg font-semibold w-48 text-center text-slate-900 dark:text-white">
                     {format(currentDate, 'MMMM yyyy', { locale: tr })}
                 </span>
-                <Button variant="ghost" size="icon" onClick={nextMonth} className="rounded-full"><ChevronRight className="h-5 w-5" /></Button>
+                <Button variant="ghost" size="icon" onClick={nextMonth} className="rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"><ChevronRight className="h-5 w-5" /></Button>
                 <Button variant="outline" size="sm" onClick={goToToday} className="ml-2">Bugün</Button>
             </div>
         </div>
@@ -135,9 +133,9 @@ export default function CalendarTasksPage() {
         <div className="flex items-center gap-4">
             <div className="relative hidden sm:block">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                <Input className="w-64 rounded-full border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-10 pr-4 h-9" placeholder="Görevlerde ara..." />
+                <Input className="w-64 rounded-full border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-10 pr-4 h-10 py-2 text-sm focus:border-primary focus:ring-primary dark:focus:ring-primary/50" placeholder="Görevlerde ara..." />
             </div>
-            <Button size="sm" className="bg-primary hover:bg-blue-600" asChild>
+            <Button size="sm" className="bg-primary hover:bg-blue-600 text-white rounded-lg px-4 py-2 font-medium shadow-sm shadow-primary/20" asChild>
                 <Link href="/tasks"><Plus className="h-4 w-4 mr-2" /> Yeni Görev</Link>
             </Button>
         </div>
@@ -146,9 +144,9 @@ export default function CalendarTasksPage() {
       {/* Main Content */}
       <main className="flex-1 flex flex-col overflow-hidden bg-white dark:bg-slate-950">
         {/* Weekday Headers */}
-        <div className="grid grid-cols-7 border-b border-slate-200 dark:border-slate-800">
+        <div className="grid grid-cols-7 border-b border-slate-200 dark:border-slate-800 flex-none bg-white dark:bg-slate-900">
             {['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'].map(day => (
-                <div key={day} className="py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-r last:border-r-0">
+                <div key={day} className="py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     {day}
                 </div>
             ))}
@@ -156,7 +154,7 @@ export default function CalendarTasksPage() {
 
         {/* Days Grid */}
         <div className="flex-1 overflow-y-auto">
-            <div className="grid grid-cols-7 h-full bg-slate-200 dark:bg-slate-800 gap-px border-b">
+            <div className="grid grid-cols-7 h-full min-h-full bg-slate-200 dark:bg-slate-700 gap-px border-b border-slate-200 dark:border-slate-700">
                 {calendarDays.map((day, idx) => {
                     const dayTasks = getTasksForDay(day);
                     const isCurrentMonth = isSameMonth(day, monthStart);
@@ -201,7 +199,7 @@ export default function CalendarTasksPage() {
         </div>
       </main>
 
-      <footer className="flex bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 p-4 justify-center gap-8">
+      <footer className="flex-none flex bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 p-4 justify-center gap-8">
           <Link href="/tasks" className="flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-primary transition-colors">
               <Kanban className="h-4 w-4" /> Pano Görünümüne Dön
           </Link>
@@ -221,7 +219,6 @@ export default function CalendarTasksPage() {
   );
 }
 
-// Sub-component for Task Details (Reused from tasks page for consistency)
 type TaskDetailDialogProps = {
     isOpen: boolean;
     onOpenChange: (isOpen: boolean) => void;
@@ -243,15 +240,20 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
 
     if (!task) return null;
 
+    const statusMap: Record<string, string> = {
+        'To-do': 'Yapılacak',
+        'In Progress': 'Devam Ediyor',
+        'In Review': 'İncelemede',
+        'Done': 'Tamamlandı'
+    };
+
     return (
         <Dialog open={isOpen} onOpenChange={onOpenChange}>
             <DialogContent className="max-w-2xl">
                 <DialogHeader>
                     <div className="flex items-center gap-3 mb-2">
                         <Badge variant={task.status === 'Done' ? 'default' : 'secondary'} className={cn(task.status === 'In Progress' && "bg-amber-100 text-amber-700")}>
-                            {task.status === 'To-do' ? 'Yapılacak' : 
-                             task.status === 'In Progress' ? 'Devam Ediyor' : 
-                             task.status === 'In Review' ? 'İncelemede' : 'Tamamlandı'}
+                            {statusMap[task.status]}
                         </Badge>
                         <span className="text-slate-400 dark:text-slate-500 text-xs flex items-center gap-1">
                             <Clock className="h-3 w-3" /> Oluşturan: {task.creatorName}

@@ -23,7 +23,7 @@ import {
   ChevronDown, 
   List, 
   Kanban, 
-  Calendar,
+  Calendar as LucideCalendar,
   Search,
   Settings,
   X,
@@ -76,6 +76,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command"
+import { Calendar } from "@/components/ui/calendar"
 import Link from "next/link";
 
 type ColumnId = 'Yapılacak' | 'Devam Ediyor' | 'İncelemede' | 'Tamamlandı';
@@ -161,7 +162,6 @@ const TaskColumn = ({ id, title, tasks, onCardClick }: { id: ColumnId, title: st
               </span>
           </div>
           <div className="flex gap-1">
-              <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400"><PlusCircle className="h-4 w-4"/></Button>
               <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400"><MoreHorizontal className="h-4 w-4"/></Button>
           </div>
       </div>
@@ -290,14 +290,16 @@ export default function TasksPage() {
     <div className="flex flex-col min-h-screen bg-[#f6f7f8] dark:bg-[#101922] -m-8">
       {/* Header */}
       <header className="flex flex-col md:flex-row items-start md:items-center justify-between border-b border-slate-200 dark:border-slate-700 px-6 py-3 bg-white dark:bg-[#1A2633] gap-4">
-        <div className="flex items-center gap-3">
-            <div className="size-8 rounded-lg bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center text-primary">
-                <CheckCircle2 className="h-5 w-5" />
+        <div className="flex items-center gap-4 w-full md:w-auto">
+            <div className="flex items-center gap-3">
+                <div className="size-8 rounded-lg bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center text-primary">
+                    <CheckCircle2 className="h-5 w-5" />
+                </div>
+                <h2 className="text-slate-900 dark:text-white text-lg font-bold leading-tight">Görevlerim</h2>
             </div>
-            <h2 className="text-slate-900 dark:text-white text-lg font-bold">Görevlerim</h2>
         </div>
-        <div className="flex items-center gap-4">
-            <div className="hidden md:flex w-64 relative">
+        <div className="flex items-center gap-4 w-full md:w-auto md:justify-end">
+            <div className="hidden md:flex w-full md:w-64 relative">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                     <Search className="h-4 w-4" />
                 </div>
@@ -308,28 +310,30 @@ export default function TasksPage() {
                     onChange={(e) => setSearchTerm(e.target.value)}
                 />
             </div>
-            <Button variant="outline" size="icon" className="relative"><CalendarIcon className="h-5 w-5" /><span className="absolute top-2 right-2 size-2 bg-red-500 rounded-full border-2 border-white dark:border-[#1A2633]"></span></Button>
-            <Button variant="outline" size="icon"><Settings className="h-5 w-5" /></Button>
+            <div className="flex items-center gap-2 shrink-0 ml-auto md:ml-0">
+                <Button variant="outline" size="icon" className="relative"><LucideCalendar className="h-5 w-5" /><span className="absolute top-2 right-2 size-2 bg-red-500 rounded-full border-2 border-white dark:border-[#1A2633]"></span></Button>
+                <Button variant="outline" size="icon"><Settings className="h-5 w-5" /></Button>
+            </div>
         </div>
       </header>
 
-      {/* View Switcher */}
-      <div className="bg-white dark:bg-[#1A2633] border-b border-slate-200 dark:border-slate-700">
-          <div className="flex flex-col sm:flex-row items-center justify-between px-6 pt-2">
-              <nav className="flex gap-6">
-                  <Link href="/tasks" className="flex items-center gap-2 pb-3 border-b-2 border-transparent text-slate-500 font-medium text-sm transition-all hover:text-slate-900 dark:hover:text-white">
+      {/* View Switcher & Filters */}
+      <div className="flex flex-col border-b border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1A2633]">
+          <div className="flex flex-col sm:flex-row items-center justify-between px-6 pt-2 pb-0">
+              <nav className="flex gap-6 w-full sm:w-auto border-b border-transparent">
+                  <Link href="/tasks" className="flex items-center gap-2 pb-3 border-b-2 border-transparent hover:text-slate-900 dark:hover:text-white text-slate-500 font-medium text-sm transition-colors">
                       <List className="h-4 w-4" /> Liste
                   </Link>
-                  <Link href="/tasks" className="flex items-center gap-2 pb-3 border-b-2 border-primary text-primary font-bold text-sm">
+                  <Link href="/tasks" className="flex items-center gap-2 pb-3 border-b-2 border-primary text-primary font-bold text-sm transition-colors">
                       <Kanban className="h-4 w-4" /> Pano
                   </Link>
-                  <Link href="/tasks/calendar" className="flex items-center gap-2 pb-3 border-b-2 border-transparent text-slate-500 font-medium text-sm transition-all hover:text-slate-900 dark:hover:text-white">
-                      <Calendar className="h-4 w-4" /> Takvim
+                  <Link href="/tasks/calendar" className="flex items-center gap-2 pb-3 border-b-2 border-transparent hover:text-slate-900 dark:hover:text-white text-slate-500 font-medium text-sm transition-colors">
+                      <LucideCalendar className="h-4 w-4" /> Takvim
                   </Link>
               </nav>
           </div>
           <div className="flex items-center justify-between p-3 px-6 bg-slate-50 dark:bg-slate-800/50">
-              <div className="flex items-center gap-2 overflow-x-auto">
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
                   <Button variant="outline" size="sm" className="h-8 bg-white dark:bg-slate-700 border-slate-200 dark:border-slate-600"><PlusCircle className="h-4 w-4 mr-1.5" /> Filtrele</Button>
                   <Button variant="outline" size="sm" className="h-8 bg-white dark:bg-slate-700 border-slate-200 dark:border-slate-600"><GripVertical className="h-4 w-4 mr-1.5" /> Sırala</Button>
                   <div className="h-4 w-px bg-slate-300 dark:bg-slate-600 mx-1"></div>
@@ -343,16 +347,16 @@ export default function TasksPage() {
                       <div className="flex items-center justify-center rounded-full size-7 border-2 border-white dark:border-slate-800 bg-slate-100 dark:bg-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-300">+3</div>
                   </div>
               </div>
-              <Button onClick={() => setNewTaskDialogOpen(true)} className="h-9 px-4 rounded-lg bg-primary hover:bg-blue-600 font-bold shadow-sm">
+              <Button onClick={() => setNewTaskDialogOpen(true)} className="h-9 px-4 rounded-lg bg-primary hover:bg-blue-600 text-white text-sm font-bold shadow-sm transition-colors">
                   <PlusCircle className="h-5 w-5 mr-2" /> Yeni Görev
               </Button>
           </div>
       </div>
 
-      {/* Kanban Container */}
-      <div className="flex-1 overflow-x-auto p-6">
+      {/* Kanban Board Area */}
+      <div className="flex-1 overflow-x-auto overflow-y-hidden bg-background-light dark:bg-background-dark p-6 kanban-container">
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-          <div className="flex h-full gap-6 min-w-max">
+          <div className="flex h-full gap-6 min-w-max pb-2">
               {Object.entries(columns).map(([id, tasks]) => (
                   <TaskColumn key={id} id={id as ColumnId} title={id} tasks={tasks} onCardClick={handleCardClick} />
               ))}
@@ -445,7 +449,10 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
         });
     };
     
-    const assignableUsers = canAssignToAnyone ? users : [currentUser];
+    const assignableUsers = React.useMemo(() => {
+        const list = canAssignToAnyone ? users : [currentUser];
+        return [...list].sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+    }, [canAssignToAnyone, users, currentUser]);
 
     const selectedUsers = users.filter(user => assigneeIds.includes(user.id));
     
@@ -480,7 +487,7 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
                               <PopoverTrigger asChild>
                                 <Button
                                   variant="outline"
-                                  className="w-full justify-start overflow-hidden"
+                                  className="w-full justify-start overflow-hidden min-h-[40px] h-auto"
                                 >
                                   <div className="flex gap-2 items-center flex-wrap">
                                     {selectedUsers.length > 0 ? selectedUsers.map(user => (
@@ -556,7 +563,15 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
                                     {dueDate ? format(dueDate, "d MMMM yyyy", { locale: tr }) : <span>Tarih seçin</span>}
                                 </Button>
                                 </PopoverTrigger>
-                                <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dueDate} onSelect={setDueDate} initialFocus /></PopoverContent>
+                                <PopoverContent className="w-auto p-0" align="start">
+                                    <Calendar 
+                                        mode="single" 
+                                        selected={dueDate} 
+                                        onSelect={setDueDate} 
+                                        initialFocus 
+                                        locale={tr}
+                                    />
+                                </PopoverContent>
                             </Popover>
                         </div>
                     </div>
