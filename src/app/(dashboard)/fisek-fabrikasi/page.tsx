@@ -33,7 +33,8 @@ import {
   ChevronRight,
   ChevronLeft,
   MousePointer2,
-  Move
+  Move,
+  Check
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
