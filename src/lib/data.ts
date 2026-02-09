@@ -72,6 +72,7 @@ export type FloorElement = {
   text?: string;
   fontSize?: number;
   opacity: number;
+  borderRadius?: number; // New field for rounded corners
 };
 
 export type Department = {

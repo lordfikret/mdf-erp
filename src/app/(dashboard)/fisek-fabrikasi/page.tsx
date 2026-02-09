@@ -1,14 +1,11 @@
-
 "use client"
 
 import * as React from "react"
-import { useStore, type Machine, type MachineLayout, type User, type Malfunction, type ProductionEntry, type FloorElement } from "@/lib/store"
+import Image from "next/image"
+import { useStore, type Machine, type MachineLayout, type User, type FloorElement } from "@/lib/store"
 import {
   Card,
   CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
 } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
@@ -16,28 +13,23 @@ import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { Separator } from "@/components/ui/separator"
 import { Textarea } from "@/components/ui/textarea"
+import { Slider } from "@/components/ui/slider"
 import {
-  Loader2,
   Search,
   Save,
   Plus,
   Minus,
   X,
   Factory,
-  Eye,
-  Cpu,
   LayoutGrid,
-  Wrench,
-  MousePointer2,
   Move,
-  Check,
   Type,
   Square,
   Circle,
   Type as LineIcon,
-  Eraser
+  Eraser,
+  Loader2
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
@@ -48,69 +40,71 @@ import { Bar, BarChart, CartesianGrid, XAxis, YAxis, Tooltip as ChartTooltip, Re
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart"
 import Link from "next/link"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import placeholderImages from "@/app/lib/placeholder-images.json"
 
 const GRID_SIZE = 40;
 const CANVAS_WIDTH = 2400;
 const CANVAS_HEIGHT = 1600;
 
-const MachineCube = ({ type, name, status, isSelected, onClick }: { type: 'press' | 'optic' | 'pack', name: string, status: string, isSelected: boolean, onClick: () => void }) => {
-    const statusColor = status === 'Aktif' ? '#0bda5e' : '#ef4444';
+const TrafficLight = ({ status }: { status: string }) => {
+    const isOk = status === 'Aktif';
+    return (
+        <div className="flex flex-col gap-1 bg-slate-800 p-1 rounded-sm border border-slate-600 shadow-lg">
+            <div className={cn("w-2.5 h-2.5 rounded-full border border-black/20", !isOk ? "bg-red-500 shadow-[0_0_8px_#ef4444] animate-pulse" : "bg-red-900/30")} />
+            <div className="w-2.5 h-2.5 rounded-full border border-black/20 bg-yellow-900/30" />
+            <div className={cn("w-2.5 h-2.5 rounded-full border border-black/20", isOk ? "bg-green-500 shadow-[0_0_8px_#22c55e]" : "bg-green-900/30")} />
+        </div>
+    );
+};
+
+const MachineCube = ({ machine, isSelected, onClick }: { machine: Machine, isSelected: boolean, onClick: () => void }) => {
+    const defaultImage = placeholderImages.machine3d.url;
     
-    let faceTop = "#f8fafc";
-    let faceFront = "#f1f5f9";
-    let faceRight = "#e2e8f0";
-    let borderBottom = "rgba(0,0,0,0.1)";
-
-    if (type === 'press') {
-        faceTop = "#e2e8f0";
-        faceFront = "#cbd5e1";
-        faceRight = "#94a3b8";
-        borderBottom = "#475569";
-    } else if (type === 'optic') {
-        faceTop = "#fefce8";
-        faceFront = "#fef08a";
-        faceRight = "#facc15";
-        borderBottom = "#ca8a04";
-    } else if (type === 'pack') {
-        faceTop = "#eff6ff";
-        faceFront = "#dbeafe";
-        faceRight = "#93c5fd";
-        borderBottom = "#2563eb";
-    }
-
     return (
         <div 
-            className={cn("machine-iso relative group cursor-pointer transition-all", isSelected && "z-50 scale-110")}
-            style={{ width: '60px', height: '60px' }}
+            className={cn("relative group cursor-pointer transition-all", isSelected && "z-50 scale-105")}
+            style={{ width: '80px', height: '80px' }}
             onClick={(e) => { e.stopPropagation(); onClick(); }}
         >
-            <div className="absolute -top-12 left-1/2 -translate-x-1/2 flex flex-col items-center z-50">
-                <div className="text-black text-[10px] font-black px-2.5 py-1 rounded-sm whitespace-nowrap">
-                    {name.toUpperCase()}
+            {/* Tabela Style Name */}
+            <div className="absolute -top-10 left-1/2 -translate-x-1/2 z-50">
+                <div className="bg-orange-50 border-2 border-slate-800 shadow-[2px_2px_0px_rgba(0,0,0,0.8)] px-3 py-1 rounded-sm relative">
+                    {/* Perçinler */}
+                    <div className="absolute top-0.5 left-0.5 w-1 h-1 bg-slate-400 rounded-full" />
+                    <div className="absolute top-0.5 right-0.5 w-1 h-1 bg-slate-400 rounded-full" />
+                    <div className="absolute bottom-0.5 left-0.5 w-1 h-1 bg-slate-400 rounded-full" />
+                    <div className="absolute bottom-0.5 right-0.5 w-1 h-1 bg-slate-400 rounded-full" />
+                    
+                    <span className="text-slate-900 text-[10px] font-black whitespace-nowrap block tracking-tighter">
+                        {machine.name.toUpperCase()}
+                    </span>
                 </div>
+                {/* Tabela Direği (Opsiyonel görsel detay) */}
+                <div className="w-0.5 h-3 bg-slate-800 mx-auto" />
             </div>
 
-            <div 
-                className={cn("absolute top-0 right-0 w-4 h-4 rounded-full z-20 shadow-[0_0_12px_currentColor] border-2 border-white/80", status !== 'Aktif' && "animate-pulse")}
-                style={{ backgroundColor: statusColor, color: statusColor }}
-            ></div>
-
-            <div className="relative w-full h-full preserve-3d" style={{ transform: 'rotateX(-30deg) rotateY(45deg)' }}>
-                <div 
-                    className="absolute w-full h-full border border-black/5"
-                    style={{ backgroundColor: faceTop, transform: 'rotateX(90deg) translateZ(30px)' }}
-                />
-                <div 
-                    className="absolute w-full h-full border border-black/5"
-                    style={{ backgroundColor: faceFront, transform: 'translateZ(30px)', borderBottom: `4px solid ${borderBottom}` }}
-                />
-                <div 
-                    className="absolute w-full h-full border border-black/5"
-                    style={{ backgroundColor: faceRight, transform: 'rotateY(90deg) translateZ(30px)' }}
-                />
+            {/* Traffic Light Icon */}
+            <div className="absolute -right-4 top-4 z-40">
+                <TrafficLight status={machine.status} />
             </div>
-            <div className="absolute bottom-[-10px] left-0 w-full h-4 bg-black/10 blur-md rounded-[50%] scale-x-150 -z-10" style={{ transform: 'rotateX(60deg)' }}></div>
-            {isSelected && <div className="absolute inset-[-15px] border-4 border-primary rounded-2xl animate-pulse opacity-50"></div>}
+
+            {/* 3D Machine Visual */}
+            <div className="relative w-full h-full rounded-lg overflow-hidden border-2 border-slate-200 bg-white shadow-xl group-hover:border-primary/50 transition-colors">
+                <Image 
+                    src={machine.imageUrl || defaultImage}
+                    data-ai-hint={placeholderImages.machine3d.hint}
+                    alt={machine.name}
+                    fill
+                    className="object-cover"
+                />
+                {/* Overlay for status */}
+                {machine.status !== 'Aktif' && (
+                    <div className="absolute inset-0 bg-red-500/10 mix-blend-multiply" />
+                )}
+            </div>
+
+            <div className="absolute bottom-[-5px] left-2 right-2 h-2 bg-black/20 blur-sm rounded-full -z-10"></div>
+            {isSelected && <div className="absolute inset-[-10px] border-2 border-primary rounded-xl animate-pulse opacity-50"></div>}
         </div>
     );
 };
@@ -170,16 +164,6 @@ export default function FisekFabrikasiPage() {
         }, 0);
   }, [selectedMachine, productionEntries]);
 
-  const activeMalfunctions = React.useMemo(() => {
-    if (!selectedMachine) return [];
-    return malfunctions.filter(m => m.machine === selectedMachine.name && m.status === 'Açık');
-  }, [selectedMachine, malfunctions]);
-
-  const responsibleUser = React.useMemo(() => {
-    if (!selectedMachine?.responsibleUserIds?.length) return null;
-    return users.find(u => u.id === selectedMachine.responsibleUserIds![0]);
-  }, [selectedMachine, users]);
-
   const chartData = React.useMemo(() => {
     if (!selectedMachine) return [];
     const days = [];
@@ -217,8 +201,8 @@ export default function FisekFabrikasiPage() {
     const scrollLeft = e.currentTarget.scrollLeft;
     const scrollTop = e.currentTarget.scrollTop;
     
-    const x = Math.round((e.clientX - rect.left + scrollLeft - (30 * zoom)) / (GRID_SIZE * zoom)) * GRID_SIZE;
-    const y = Math.round((e.clientY - rect.top + scrollTop - (30 * zoom)) / (GRID_SIZE * zoom)) * GRID_SIZE;
+    const x = Math.round((e.clientX - rect.left + scrollLeft - (40 * zoom)) / (GRID_SIZE * zoom)) * GRID_SIZE;
+    const y = Math.round((e.clientY - rect.top + scrollTop - (40 * zoom)) / (GRID_SIZE * zoom)) * GRID_SIZE;
 
     if (type === 'machine') {
         setLocalLayouts(prev => {
@@ -244,20 +228,13 @@ export default function FisekFabrikasiPage() {
     if (selectedMachineId === id) setSelectedMachineId(null);
   };
 
-  const getMachineType = (machine: Machine) => {
-    const name = machine.name.toLowerCase();
-    if (name.includes('optic') || name.includes('optik')) return 'optic';
-    if (name.includes('pack') || name.includes('paket')) return 'pack';
-    return 'press';
-  };
-
-  const handleAddElement = (type: FloorElement['type']) => {
+  const handleAddElement = (type: FloorElement['type'], isRounded: boolean = false) => {
       const defaults = {
-          text: { width: 200, height: 40, text: 'Yeni Metin', fontSize: 24, color: '#000000' },
-          square: { width: 160, height: 160, color: '#000000' },
-          circle: { width: 120, height: 120, color: '#000000' },
-          ellipse: { width: 200, height: 100, color: '#000000' },
-          line: { width: 400, height: 4, color: '#94a3b8' }
+          text: { width: 200, height: 40, text: 'Yeni Metin', fontSize: 24, color: '#000000', borderRadius: 0 },
+          square: { width: 160, height: 160, color: '#000000', borderRadius: isRounded ? 20 : 0 },
+          circle: { width: 120, height: 120, color: '#000000', borderRadius: 1000 },
+          ellipse: { width: 200, height: 100, color: '#000000', borderRadius: 1000 },
+          line: { width: 400, height: 4, color: '#94a3b8', borderRadius: 0 }
       };
       
       const elementDefaults = (defaults as any)[type];
@@ -286,7 +263,7 @@ export default function FisekFabrikasiPage() {
           </div>
           <div>
             <h2 className="text-lg font-black tracking-tight">Fişek Fabrikası Planı</h2>
-            <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">Endüstriyel Mimari Görünüm</p>
+            <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">3D Endüstriyel Teknik Şema</p>
           </div>
         </div>
         
@@ -366,6 +343,9 @@ export default function FisekFabrikasiPage() {
                                         <Button variant="outline" className="flex-col h-20 gap-2 border-dashed" onClick={() => handleAddElement('square')}>
                                             <Square className="size-5" /> <span className="text-[10px] font-black uppercase">Kare</span>
                                         </Button>
+                                        <Button variant="outline" className="flex-col h-20 gap-2 border-dashed" onClick={() => handleAddElement('square', true)}>
+                                            <Square className="size-5" /> <span className="text-[10px] font-black uppercase text-center">Yuvarlak Kare</span>
+                                        </Button>
                                         <Button variant="outline" className="flex-col h-20 gap-2 border-dashed" onClick={() => handleAddElement('ellipse')}>
                                             <Circle className="size-5" /> <span className="text-[10px] font-black uppercase">Elips / Daire</span>
                                         </Button>
@@ -391,6 +371,8 @@ export default function FisekFabrikasiPage() {
                     width: `${CANVAS_WIDTH}px`, 
                     height: `${CANVAS_HEIGHT}px`, 
                     transform: `scale(${zoom})`,
+                    backgroundImage: `linear-gradient(to right, rgba(0, 0, 0, 0.05) 1px, transparent 1px), linear-gradient(rgba(0, 0, 0, 0.05) 1px, transparent 1px)`,
+                    backgroundSize: '40px 40px'
                 }}
             >
                 {floorElements.map(el => (
@@ -408,7 +390,7 @@ export default function FisekFabrikasiPage() {
                             transform: `rotate(${el.rotation}deg)`,
                             opacity: el.opacity,
                             backgroundColor: el.type === 'line' ? el.color : 'transparent',
-                            borderRadius: el.type === 'circle' ? '50%' : el.type === 'ellipse' ? '100%' : '0',
+                            borderRadius: el.type === 'circle' ? '50%' : el.type === 'ellipse' ? '100%' : `${el.borderRadius || 0}px`,
                             border: (el.type === 'square' || el.type === 'circle' || el.type === 'ellipse') 
                                 ? `4px solid ${el.color}` 
                                 : 'none',
@@ -446,9 +428,7 @@ export default function FisekFabrikasiPage() {
                                 ><X className="size-3" /></Button>
                             )}
                             <MachineCube 
-                                type={getMachineType(machine)}
-                                name={machine.name}
-                                status={machine.status}
+                                machine={machine}
                                 isSelected={selectedMachineId === machine.id}
                                 onClick={() => { setSelectedMachineId(machine.id); setSelectedElementId(null); }}
                             />
@@ -487,28 +467,25 @@ export default function FisekFabrikasiPage() {
                                 </Card>
                                 <Card className="bg-blue-50 border-blue-100 shadow-none rounded-2xl">
                                     <CardContent className="p-6">
-                                        <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest">Verimlilik</p>
-                                        <p className="text-3xl font-black text-blue-700 mt-2 tracking-tighter">%94.2</p>
+                                        <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest">Durum</p>
+                                        <Badge variant={selectedMachine.status === 'Aktif' ? 'default' : 'destructive'} className="mt-2 h-8 px-4 text-sm font-black uppercase">
+                                            {selectedMachine.status}
+                                        </Badge>
                                     </CardContent>
                                 </Card>
                             </div>
 
                             <div className="space-y-4">
-                                <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400">Sorumlu Operatör</h4>
-                                {responsibleUser ? (
-                                    <div className="flex items-center gap-5 p-5 border border-slate-100 rounded-2xl bg-slate-50/50 shadow-sm">
-                                        <Avatar className="size-14 shadow-md ring-4 ring-white">
-                                            <AvatarImage src={responsibleUser.avatar} />
-                                            <AvatarFallback className="font-black">{responsibleUser.fallback}</AvatarFallback>
-                                        </Avatar>
-                                        <div>
-                                            <p className="font-black text-slate-900 text-lg tracking-tight">{responsibleUser.name}</p>
-                                            <p className="text-[10px] text-slate-500 font-black uppercase tracking-widest">{responsibleUser.role}</p>
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <p className="text-xs text-slate-400 font-bold uppercase tracking-widest italic bg-slate-50 p-5 rounded-2xl border border-dashed border-slate-200 text-center">Atanmış operatör bulunmuyor</p>
-                                )}
+                                <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400">Görsel Ayarları</h4>
+                                <div className="space-y-2">
+                                    <Label className="text-xs font-bold">Makine Görseli (URL)</Label>
+                                    <Input 
+                                        value={selectedMachine.imageUrl || ""} 
+                                        onChange={(e) => useStore.getState().updateMachine(selectedMachine.id, { imageUrl: e.target.value })}
+                                        placeholder="https://.../machine.png"
+                                    />
+                                    <p className="text-[10px] text-muted-foreground italic">Görsel girmezseniz varsayılan 3D model gösterilir.</p>
+                                </div>
                             </div>
 
                             <div className="space-y-4">
@@ -586,6 +563,17 @@ export default function FisekFabrikasiPage() {
                                 </div>
                             </div>
 
+                            {selectedElement.type === 'square' && (
+                                <div className="space-y-2">
+                                    <Label className="text-[10px] font-black uppercase tracking-widest text-slate-400">Köşe Yumuşatma (Radius)</Label>
+                                    <Slider 
+                                        min={0} max={100} step={1} 
+                                        value={[selectedElement.borderRadius || 0]} 
+                                        onValueChange={([val]) => updateFloorElement(selectedElement.id, { borderRadius: val })} 
+                                    />
+                                </div>
+                            )}
+
                             {selectedElement.type === 'text' && (
                                 <div className="space-y-2">
                                     <Label className="text-[10px] font-black uppercase tracking-widest text-slate-400">Font Boyutu</Label>
@@ -614,7 +602,6 @@ export default function FisekFabrikasiPage() {
       </div>
       
       <style jsx global>{`
-        .preserve-3d { transform-style: preserve-3d; }
         .scrollbar-hide::-webkit-scrollbar { display: none; }
         .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
       `}</style>
