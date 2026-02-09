@@ -30,7 +30,6 @@ import {
   Type as LineIcon,
   Eraser,
   Loader2,
-  PersonStanding,
   Truck,
   Box as BoxIcon,
   Play,
@@ -45,7 +44,7 @@ import { tr } from "date-fns/locale"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis, Tooltip as ChartTooltip, ResponsiveContainer } from "recharts"
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart"
 import Link from "next/link"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/tabs"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import placeholderImages from "@/app/lib/placeholder-images.json"
 
@@ -66,7 +65,6 @@ const TrafficLight = ({ status }: { status: string }) => {
 
 const MachineCube = ({ machine, isSelected, onClick }: { machine: Machine, isSelected: boolean, onClick: () => void }) => {
     const defaultImage = placeholderImages.machine3d.url;
-    const isSpecialImage = machine.imageUrl && machine.imageUrl.startsWith('http');
     
     return (
         <div 
@@ -95,10 +93,7 @@ const MachineCube = ({ machine, isSelected, onClick }: { machine: Machine, isSel
             </div>
 
             {/* Visual */}
-            <div className={cn(
-                "relative w-full h-full rounded-lg overflow-hidden border-2 border-slate-200 bg-white shadow-xl group-hover:border-primary/50 transition-colors",
-                !isSpecialImage && "transform perspective-1000 rotateX-10 rotateY--10"
-            )}>
+            <div className="relative w-full h-full rounded-lg overflow-hidden border-2 border-slate-200 bg-white shadow-xl group-hover:border-primary/50 transition-colors transform perspective-1000 rotateX-10 rotateY--10">
                 <Image 
                     src={machine.imageUrl || defaultImage}
                     data-ai-hint={placeholderImages.machine3d.hint}
@@ -120,14 +115,13 @@ const MachineCube = ({ machine, isSelected, onClick }: { machine: Machine, isSel
 const RealisticPersonnel = ({ color }: { color: string }) => (
     <div className="relative group w-full h-full flex items-center justify-center">
         <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow-xl" style={{ filter: 'drop-shadow(0 4px 6px rgba(0,0,0,0.3))' }}>
-            {/* Detailed Character */}
-            <path d="M32 8c-4.4 0-8 3.6-8 8s3.6 8 8 8 8-3.6 8-8-3.6-8-8-8z" fill="#f59e0b" /> {/* Hard Hat */}
-            <path d="M32 12c-2.2 0-4 1.8-4 4s1.8 4 4 4 4-1.8 4-4-1.8-4-4-4z" fill="#ffe0b2" /> {/* Head */}
-            <path d="M20 24h24v16H20z" fill={color} /> {/* Safety Vest */}
-            <path d="M24 24v16M40 24v16" stroke="white" strokeWidth="2" strokeDasharray="2 2" /> {/* Reflector Strips */}
-            <path d="M22 24l-4 12M42 24l4 12" stroke="#334155" strokeWidth="4" strokeLinecap="round" /> {/* Arms */}
-            <path d="M26 40v16M38 40v16" stroke="#1e293b" strokeWidth="6" strokeLinecap="round" /> {/* Legs */}
-            <path d="M24 56h4M36 56h4" stroke="black" strokeWidth="2" strokeLinecap="round" /> {/* Boots */}
+            <path d="M32 8c-4.4 0-8 3.6-8 8s3.6 8 8 8 8-3.6 8-8-3.6-8-8-8z" fill="#f59e0b" />
+            <path d="M32 12c-2.2 0-4 1.8-4 4s1.8 4 4 4 4-1.8 4-4-1.8-4-4-4z" fill="#ffe0b2" />
+            <path d="M20 24h24v16H20z" fill={color} />
+            <path d="M24 24v16M40 24v16" stroke="white" strokeWidth="2" strokeDasharray="2 2" />
+            <path d="M22 24l-4 12M42 24l4 12" stroke="#334155" strokeWidth="4" strokeLinecap="round" />
+            <path d="M26 40v16M38 40v16" stroke="#1e293b" strokeWidth="6" strokeLinecap="round" />
+            <path d="M24 56h4M36 56h4" stroke="black" strokeWidth="2" strokeLinecap="round" />
         </svg>
         <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-[60%] h-[15%] bg-black/20 blur-[3px] rounded-full" />
     </div>
@@ -136,23 +130,18 @@ const RealisticPersonnel = ({ color }: { color: string }) => (
 const RealisticForklift = ({ color }: { color: string }) => (
     <div className="relative w-full h-full flex items-center justify-center">
         <svg viewBox="0 0 120 80" className="w-full h-full drop-shadow-2xl">
-            <g transform="translate(120, 0) scale(-1, 1)">
-                {/* Chassis */}
+            <g transform="translate(0, 0)">
                 <rect x="20" y="40" width="80" height="25" rx="4" fill={color} />
                 <rect x="20" y="60" width="80" height="5" fill="#1e293b" />
-                {/* Cabin */}
                 <path d="M40 40 L45 15 H75 L80 40" fill="none" stroke="#334155" strokeWidth="3" />
                 <rect x="45" y="15" width="30" height="5" fill="#334155" />
-                {/* Mast */}
                 <rect x="95" y="10" width="4" height="55" fill="#475569" />
-                <rect x="95" y="45" width="20" height="3" fill="#94a3b8" /> {/* Forks */}
-                {/* Wheels */}
+                <rect x="95" y="45" width="20" height="3" fill="#94a3b8" />
                 <circle cx="35" cy="65" r="8" fill="#0f172a" />
                 <circle cx="35" cy="65" r="4" fill="#475569" />
                 <circle cx="85" cy="65" r="8" fill="#0f172a" />
                 <circle cx="85" cy="65" r="4" fill="#475569" />
-                {/* Details */}
-                <rect x="25" y="45" width="10" height="5" fill="#fbbf24" opacity="0.8" /> {/* Headlight */}
+                <rect x="25" y="45" width="10" height="5" fill="#fbbf24" opacity="0.8" />
             </g>
         </svg>
         <div className="absolute bottom-1 w-full h-1 bg-[repeating-linear-gradient(45deg,black,black_4px,#fbce07_4px,#fbce07_8px)] opacity-50" />
@@ -162,23 +151,15 @@ const RealisticForklift = ({ color }: { color: string }) => (
 const RealisticPallet = ({ color }: { color: string }) => (
     <div className="relative w-full h-full flex items-center justify-center">
         <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-xl">
-            {/* Wood Base */}
             <rect x="5" y="80" width="90" height="6" fill="#8B4513" rx="1" />
             <rect x="10" y="86" width="10" height="8" fill="#5D2E0A" />
             <rect x="45" y="86" width="10" height="8" fill="#5D2E0A" />
             <rect x="80" y="86" width="10" height="8" fill="#5D2E0A" />
             <rect x="5" y="94" width="90" height="4" fill="#8B4513" rx="1" />
-            
-            {/* Box Stack */}
-            {/* Bottom Row */}
             <rect x="10" y="45" width="38" height="35" fill={color} stroke="rgba(0,0,0,0.2)" strokeWidth="1" rx="2" />
             <rect x="52" y="45" width="38" height="35" fill={color} stroke="rgba(0,0,0,0.2)" strokeWidth="1" rx="2" />
-            
-            {/* Top Row */}
             <rect x="15" y="10" width="38" height="35" fill={color} stroke="rgba(0,0,0,0.2)" strokeWidth="1" rx="2" />
             <rect x="57" y="10" width="38" height="35" fill={color} stroke="rgba(0,0,0,0.2)" strokeWidth="1" rx="2" />
-            
-            {/* Tape details */}
             <rect x="10" y="60" width="38" height="4" fill="rgba(0,0,0,0.1)" />
             <rect x="52" y="60" width="38" height="4" fill="rgba(0,0,0,0.1)" />
             <rect x="15" y="25" width="38" height="4" fill="rgba(0,0,0,0.1)" />
@@ -190,15 +171,11 @@ const RealisticPallet = ({ color }: { color: string }) => (
 const RealisticConveyor = ({ color }: { color: string }) => (
     <div className="relative w-full h-full flex items-center justify-center">
         <svg viewBox="0 0 200 40" className="w-full h-full drop-shadow-lg">
-            {/* Support structure */}
             <rect x="0" y="30" width="200" height="10" fill="#334155" />
-            {/* Belt/Body */}
             <rect x="0" y="5" width="200" height="25" rx="5" fill="#1e293b" />
-            {/* Rollers */}
             {[10, 30, 50, 70, 90, 110, 130, 150, 170, 190].map((x, i) => (
                 <circle key={i} cx={x} cy="17.5" r="6" fill="#475569" stroke="#94a3b8" strokeWidth="1" />
             ))}
-            {/* Side guards */}
             <rect x="0" y="2" width="200" height="4" fill={color} opacity="0.8" />
             <rect x="0" y="34" width="200" height="4" fill={color} opacity="0.8" />
         </svg>
