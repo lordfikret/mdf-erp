@@ -1,4 +1,3 @@
-
 "use client"
 
 import * as React from "react"
@@ -370,13 +369,11 @@ export default function FisekFabrikasiPage() {
             onClick={() => setSelectedMachineId(null)}
         >
             <div 
-                className="relative bg-white shadow-2xl transition-transform duration-300 origin-top-left"
+                className="relative bg-[#F5F5DC] shadow-2xl transition-transform duration-300 origin-top-left"
                 style={{ 
                     width: `${CANVAS_WIDTH}px`, 
                     height: `${CANVAS_HEIGHT}px`, 
                     transform: `scale(${zoom})`,
-                    backgroundImage: `linear-gradient(to right, rgba(0,0,0,0.05) 1px, transparent 1px), linear-gradient(to bottom, rgba(0,0,0,0.05) 1px, transparent 1px)`,
-                    backgroundSize: `${GRID_SIZE}px ${GRID_SIZE}px`
                 }}
             >
                 {/* Render Placed Machines */}
