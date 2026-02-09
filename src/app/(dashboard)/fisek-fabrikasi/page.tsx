@@ -1,4 +1,3 @@
-
 "use client"
 
 import * as React from "react"
@@ -34,7 +33,8 @@ import {
   PersonStanding,
   Truck,
   Box as BoxIcon,
-  Play
+  Play,
+  Layers
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
@@ -153,6 +153,34 @@ const RealisticForklift = ({ color }: { color: string }) => (
             <rect x="25" y="45" width="10" height="5" fill="#fbbf24" opacity="0.8" /> {/* Headlight */}
         </svg>
         <div className="absolute bottom-1 w-full h-1 bg-[repeating-linear-gradient(45deg,black,black_4px,#fbce07_4px,#fbce07_8px)] opacity-50" />
+    </div>
+);
+
+const RealisticPallet = ({ color }: { color: string }) => (
+    <div className="relative w-full h-full flex items-center justify-center">
+        <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-xl">
+            {/* Wood Base */}
+            <rect x="5" y="80" width="90" height="6" fill="#8B4513" rx="1" />
+            <rect x="10" y="86" width="10" height="8" fill="#5D2E0A" />
+            <rect x="45" y="86" width="10" height="8" fill="#5D2E0A" />
+            <rect x="80" y="86" width="10" height="8" fill="#5D2E0A" />
+            <rect x="5" y="94" width="90" height="4" fill="#8B4513" rx="1" />
+            
+            {/* Box Stack */}
+            {/* Bottom Row */}
+            <rect x="10" y="45" width="38" height="35" fill={color} stroke="rgba(0,0,0,0.2)" strokeWidth="1" rx="2" />
+            <rect x="52" y="45" width="38" height="35" fill={color} stroke="rgba(0,0,0,0.2)" strokeWidth="1" rx="2" />
+            
+            {/* Top Row */}
+            <rect x="15" y="10" width="38" height="35" fill={color} stroke="rgba(0,0,0,0.2)" strokeWidth="1" rx="2" />
+            <rect x="57" y="10" width="38" height="35" fill={color} stroke="rgba(0,0,0,0.2)" strokeWidth="1" rx="2" />
+            
+            {/* Tape details */}
+            <rect x="10" y="60" width="38" height="4" fill="rgba(0,0,0,0.1)" />
+            <rect x="52" y="60" width="38" height="4" fill="rgba(0,0,0,0.1)" />
+            <rect x="15" y="25" width="38" height="4" fill="rgba(0,0,0,0.1)" />
+            <rect x="57" y="25" width="38" height="4" fill="rgba(0,0,0,0.1)" />
+        </svg>
     </div>
 );
 
@@ -280,7 +308,8 @@ export default function FisekFabrikasiPage() {
           line: { width: 400, height: 4, color: '#94a3b8', borderRadius: 0 },
           personnel: { width: 40, height: 40, color: '#3b82f6', borderRadius: 0, animationSpeed: 5 },
           forklift: { width: 80, height: 60, color: '#facc15', borderRadius: 0, animationSpeed: 10 },
-          box: { width: 60, height: 60, color: '#d97706', borderRadius: 0 }
+          box: { width: 60, height: 60, color: '#d97706', borderRadius: 0 },
+          pallet: { width: 80, height: 80, color: '#d97706', borderRadius: 0 }
       };
       
       const elementDefaults = (defaults as any)[type];
@@ -414,7 +443,13 @@ export default function FisekFabrikasiPage() {
                                                 <BoxIcon className="size-8 text-orange-600 drop-shadow-md" />
                                                 <BoxIcon className="size-6 mt-[-12px] opacity-80" />
                                             </div>
-                                            <span className="text-[10px] font-black uppercase">Koli / Palet</span>
+                                            <span className="text-[10px] font-black uppercase">Koli</span>
+                                        </Button>
+                                        <Button variant="outline" className="flex-col h-24 gap-2 border-dashed bg-amber-50/50" onClick={() => handleAddElement('pallet')}>
+                                            <div className="relative flex flex-col items-center">
+                                                <Layers className="size-8 text-amber-700 drop-shadow-md" />
+                                            </div>
+                                            <span className="text-[10px] font-black uppercase text-center leading-tight">Paletli Ürün</span>
                                         </Button>
                                     </div>
                                 </div>
@@ -496,6 +531,9 @@ export default function FisekFabrikasiPage() {
                                     <BoxIcon style={{ color: el.color }} className="w-[80%] h-[80%] drop-shadow-md" />
                                     <BoxIcon style={{ color: el.color }} className="w-[60%] h-[60%] mt-[-15%] opacity-80" />
                                 </div>
+                            )}
+                            {el.type === 'pallet' && (
+                                <RealisticPallet color={el.color} />
                             )}
                         </div>
                     );
@@ -691,7 +729,7 @@ export default function FisekFabrikasiPage() {
                                 </div>
                             </div>
 
-                            {(selectedElement.type === 'square' || selectedElement.type === 'box') && (
+                            {(selectedElement.type === 'square' || selectedElement.type === 'box' || selectedElement.type === 'pallet') && (
                                 <div className="space-y-2">
                                     <Label className="text-[10px] font-black uppercase tracking-widest text-slate-400">Köşe Yumuşatma (Radius)</Label>
                                     <Slider 
