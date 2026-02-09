@@ -46,6 +46,7 @@ import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart"
 import Link from "next/link"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Checkbox } from "@/components/ui/checkbox"
 import placeholderImages from "@/app/lib/placeholder-images.json"
 
 const GRID_SIZE = 40;
@@ -72,19 +73,21 @@ const MachineCube = ({ machine, isSelected, onClick }: { machine: Machine, isSel
             style={{ width: '80px', height: '80px' }}
             onClick={(e) => { e.stopPropagation(); onClick(); }}
         >
-            {/* Tabela Style Name */}
+            {/* Profesyonel Siyah Tabela Style Name */}
             <div className="absolute -top-10 left-1/2 -translate-x-1/2 z-50">
-                <div className="bg-orange-50 border-2 border-slate-800 shadow-[2px_2px_0px_rgba(0,0,0,0.8)] px-3 py-1 rounded-sm relative">
-                    <div className="absolute top-0.5 left-0.5 w-1 h-1 bg-slate-400 rounded-full" />
-                    <div className="absolute top-0.5 right-0.5 w-1 h-1 bg-slate-400 rounded-full" />
-                    <div className="absolute bottom-0.5 left-0.5 w-1 h-1 bg-slate-400 rounded-full" />
-                    <div className="absolute bottom-0.5 right-0.5 w-1 h-1 bg-slate-400 rounded-full" />
+                <div className="bg-slate-950 border border-slate-800 shadow-xl px-3 py-1.5 rounded-sm relative ring-1 ring-white/10">
+                    {/* Metalik Perçinler */}
+                    <div className="absolute top-1 left-1 w-0.5 h-0.5 bg-slate-500 rounded-full" />
+                    <div className="absolute top-1 right-1 w-0.5 h-0.5 bg-slate-500 rounded-full" />
+                    <div className="absolute bottom-1 left-1 w-0.5 h-0.5 bg-slate-500 rounded-full" />
+                    <div className="absolute bottom-1 right-1 w-0.5 h-0.5 bg-slate-500 rounded-full" />
                     
-                    <span className="text-slate-900 text-[10px] font-black whitespace-nowrap block tracking-tighter">
+                    <span className="text-slate-100 text-[10px] font-black whitespace-nowrap block tracking-tight">
                         {machine.name.toUpperCase()}
                     </span>
                 </div>
-                <div className="w-0.5 h-3 bg-slate-800 mx-auto" />
+                {/* Tabela Askı Çubuğu */}
+                <div className="w-px h-2 bg-slate-700 mx-auto" />
             </div>
 
             {/* Traffic Light Icon */}
@@ -129,7 +132,7 @@ const RealisticPersonnel = ({ color }: { color: string }) => (
 
 const RealisticForklift = ({ color }: { color: string }) => (
     <div className="relative w-full h-full flex items-center justify-center">
-        <svg viewBox="0 0 120 80" className="w-full h-full drop-shadow-2xl" transform="scale(-1, 1)">
+        <svg viewBox="0 0 120 80" className="w-full h-full drop-shadow-2xl">
             <g transform="translate(0, 0)">
                 <rect x="20" y="40" width="80" height="25" rx="4" fill={color} />
                 <rect x="20" y="60" width="80" height="5" fill="#1e293b" />
@@ -171,16 +174,11 @@ const RealisticPallet = ({ color }: { color: string }) => (
 const RealisticConveyor = ({ color }: { color: string }) => (
     <div className="relative w-full h-full flex items-center justify-center">
         <svg viewBox="0 0 200 40" className="w-full h-full drop-shadow-lg" preserveAspectRatio="none">
-            {/* Base Structure */}
             <rect x="0" y="30" width="200" height="10" fill="#334155" />
             <rect x="0" y="5" width="200" height="25" rx="5" fill="#1e293b" />
-            
-            {/* Static Rollers */}
             {[10, 30, 50, 70, 90, 110, 130, 150, 170, 190].map((x, i) => (
                 <circle key={i} cx={x} cy="17.5" r="6" fill="#475569" stroke="#94a3b8" strokeWidth="1" />
             ))}
-            
-            {/* Animated Belt Top Surface */}
             <line 
                 x1="5" y1="10" x2="195" y2="10" 
                 stroke="#000" strokeWidth="2" 
@@ -192,8 +190,6 @@ const RealisticConveyor = ({ color }: { color: string }) => (
                 strokeDasharray="8,8" 
                 className="conveyor-belt-animated"
             />
-
-            {/* Side Rails */}
             <rect x="0" y="2" width="200" height="4" fill={color} opacity="0.8" />
             <rect x="0" y="34" width="200" height="4" fill={color} opacity="0.8" />
         </svg>
