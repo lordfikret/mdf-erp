@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -116,8 +117,8 @@ const MachineCube = ({ machine, isSelected, onClick }: { machine: Machine, isSel
 };
 
 const RealisticPersonnel = ({ color }: { color: string }) => (
-    <div className="relative group scale-125">
-        <svg viewBox="0 0 64 64" className="size-12 drop-shadow-xl" style={{ filter: 'drop-shadow(0 4px 6px rgba(0,0,0,0.3))' }}>
+    <div className="relative group w-full h-full flex items-center justify-center">
+        <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow-xl" style={{ filter: 'drop-shadow(0 4px 6px rgba(0,0,0,0.3))' }}>
             {/* Detailed Character */}
             <path d="M32 8c-4.4 0-8 3.6-8 8s3.6 8 8 8 8-3.6 8-8-3.6-8-8-8z" fill="#f59e0b" /> {/* Hard Hat */}
             <path d="M32 12c-2.2 0-4 1.8-4 4s1.8 4 4 4 4-1.8 4-4-1.8-4-4-4z" fill="#ffe0b2" /> {/* Head */}
@@ -127,13 +128,13 @@ const RealisticPersonnel = ({ color }: { color: string }) => (
             <path d="M26 40v16M38 40v16" stroke="#1e293b" strokeWidth="6" strokeLinecap="round" /> {/* Legs */}
             <path d="M24 56h4M36 56h4" stroke="black" strokeWidth="2" strokeLinecap="round" /> {/* Boots */}
         </svg>
-        <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-6 h-2 bg-black/20 blur-[3px] rounded-full" />
+        <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-[60%] h-[15%] bg-black/20 blur-[3px] rounded-full" />
     </div>
 );
 
 const RealisticForklift = ({ color }: { color: string }) => (
-    <div className="relative flex items-center justify-center">
-        <svg viewBox="0 0 120 80" className="size-16 drop-shadow-2xl">
+    <div className="relative w-full h-full flex items-center justify-center">
+        <svg viewBox="0 0 120 80" className="w-full h-full drop-shadow-2xl">
             {/* Chassis */}
             <rect x="20" y="40" width="80" height="25" rx="4" fill={color} />
             <rect x="20" y="60" width="80" height="5" fill="#1e293b" />
@@ -150,8 +151,8 @@ const RealisticForklift = ({ color }: { color: string }) => (
             <circle cx="85" cy="65" r="4" fill="#475569" />
             {/* Details */}
             <rect x="25" y="45" width="10" height="5" fill="#fbbf24" opacity="0.8" /> {/* Headlight */}
-            <div className="absolute bottom-1 w-full h-1 bg-[repeating-linear-gradient(45deg,black,black_4px,#fbce07_4px,#fbce07_8px)] opacity-50" />
         </svg>
+        <div className="absolute bottom-1 w-full h-1 bg-[repeating-linear-gradient(45deg,black,black_4px,#fbce07_4px,#fbce07_8px)] opacity-50" />
     </div>
 );
 
@@ -491,9 +492,9 @@ export default function FisekFabrikasiPage() {
                                 <RealisticForklift color={el.color} />
                             )}
                             {el.type === 'box' && (
-                                <div className="relative flex flex-col gap-[-4px] items-center">
-                                    <BoxIcon style={{ color: el.color }} className="size-10 drop-shadow-md" />
-                                    <BoxIcon style={{ color: el.color }} className="size-8 mt-[-15px] opacity-80" />
+                                <div className="relative w-full h-full flex flex-col gap-[-4px] items-center justify-center">
+                                    <BoxIcon style={{ color: el.color }} className="w-[80%] h-[80%] drop-shadow-md" />
+                                    <BoxIcon style={{ color: el.color }} className="w-[60%] h-[60%] mt-[-15%] opacity-80" />
                                 </div>
                             )}
                         </div>
@@ -738,19 +739,19 @@ export default function FisekFabrikasiPage() {
 
         @keyframes patrol {
             0% { 
-                transform: translate(0, 0) rotate(0deg); 
+                transform: translate(0, 0) scaleX(1); 
             }
             45% {
-                transform: translate(var(--target-x), var(--target-y)) rotate(0deg);
+                transform: translate(var(--target-x), var(--target-y)) scaleX(1);
             }
             50% { 
-                transform: translate(var(--target-x), var(--target-y)) rotate(180deg); 
+                transform: translate(var(--target-x), var(--target-y)) scaleX(-1); 
             }
             95% {
-                transform: translate(0, 0) rotate(180deg);
+                transform: translate(0, 0) scaleX(-1);
             }
             100% { 
-                transform: translate(0, 0) rotate(0deg); 
+                transform: translate(0, 0) scaleX(1); 
             }
         }
 
