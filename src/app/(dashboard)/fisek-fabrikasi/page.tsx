@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
+import { Textarea } from "@/components/ui/textarea"
 import {
   Loader2,
   Search,
@@ -259,7 +260,7 @@ export default function FisekFabrikasiPage() {
           line: { width: 400, height: 4, color: '#94a3b8' }
       };
       
-      const elementDefaults = defaults[type];
+      const elementDefaults = (defaults as any)[type];
       addFloorElement({
           type,
           x: 400,
