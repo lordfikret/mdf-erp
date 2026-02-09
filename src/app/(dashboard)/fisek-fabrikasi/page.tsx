@@ -129,7 +129,7 @@ const RealisticPersonnel = ({ color }: { color: string }) => (
 
 const RealisticForklift = ({ color }: { color: string }) => (
     <div className="relative w-full h-full flex items-center justify-center">
-        <svg viewBox="0 0 120 80" className="w-full h-full drop-shadow-2xl">
+        <svg viewBox="0 0 120 80" className="w-full h-full drop-shadow-2xl" transform="scale(-1, 1)">
             <g transform="translate(0, 0)">
                 <rect x="20" y="40" width="80" height="25" rx="4" fill={color} />
                 <rect x="20" y="60" width="80" height="5" fill="#1e293b" />
@@ -170,12 +170,30 @@ const RealisticPallet = ({ color }: { color: string }) => (
 
 const RealisticConveyor = ({ color }: { color: string }) => (
     <div className="relative w-full h-full flex items-center justify-center">
-        <svg viewBox="0 0 200 40" className="w-full h-full drop-shadow-lg">
+        <svg viewBox="0 0 200 40" className="w-full h-full drop-shadow-lg" preserveAspectRatio="none">
+            {/* Base Structure */}
             <rect x="0" y="30" width="200" height="10" fill="#334155" />
             <rect x="0" y="5" width="200" height="25" rx="5" fill="#1e293b" />
+            
+            {/* Static Rollers */}
             {[10, 30, 50, 70, 90, 110, 130, 150, 170, 190].map((x, i) => (
                 <circle key={i} cx={x} cy="17.5" r="6" fill="#475569" stroke="#94a3b8" strokeWidth="1" />
             ))}
+            
+            {/* Animated Belt Top Surface */}
+            <line 
+                x1="5" y1="10" x2="195" y2="10" 
+                stroke="#000" strokeWidth="2" 
+                strokeOpacity="0.4"
+            />
+            <line 
+                x1="5" y1="10" x2="195" y2="10" 
+                stroke={color} strokeWidth="2" 
+                strokeDasharray="8,8" 
+                className="conveyor-belt-animated"
+            />
+
+            {/* Side Rails */}
             <rect x="0" y="2" width="200" height="4" fill={color} opacity="0.8" />
             <rect x="0" y="34" width="200" height="4" fill={color} opacity="0.8" />
         </svg>
@@ -518,7 +536,7 @@ export default function FisekFabrikasiPage() {
                             } as React.CSSProperties}
                         >
                             {el.type === 'text' && (
-                                <span style={{ fontSize: `${el.fontSize}px`, color: el.color, fontWeight: 'bold', whiteSpace: 'nowrap' }}>{el.text}</span>
+                                <span style={{ fontSize: `${el.fontSize}px`, color: el.color, fontBold: 'bold', whiteSpace: 'nowrap' }}>{el.text}</span>
                             )}
                             {el.type === 'line' && (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: el.color }} />
@@ -799,10 +817,19 @@ export default function FisekFabrikasiPage() {
             }
         }
 
+        @keyframes conveyor-belt-move {
+            from { stroke-dashoffset: 16; }
+            to { stroke-dashoffset: 0; }
+        }
+
         .moving-element {
             animation-name: patrol;
             animation-timing-function: ease-in-out;
             animation-iteration-count: infinite;
+        }
+
+        .conveyor-belt-animated {
+            animation: conveyor-belt-move 0.8s linear infinite;
         }
       `}</style>
     </div>
