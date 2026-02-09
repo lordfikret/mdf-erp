@@ -46,6 +46,7 @@ import {
   type CapsuleInventory as CapsuleInventoryType,
   type CapsuleInventoryLog as CapsuleInventoryLogType,
   type MachineLayout as MachineLayoutType,
+  type FloorElement as FloorElementType,
 } from '@/lib/data';
 import {
   getItems,
@@ -105,6 +106,7 @@ export type ReferenceSample = ReferenceSampleType;
 export type CapsuleInventory = CapsuleInventoryType;
 export type CapsuleInventoryLog = CapsuleInventoryLogType;
 export type MachineLayout = MachineLayoutType;
+export type FloorElement = FloorElementType;
 
 
 // Store context
@@ -115,6 +117,7 @@ type StoreState = {
   productionEntries: ProductionEntry[];
   machines: Machine[];
   machineLayouts: MachineLayout[];
+  floorElements: FloorElement[];
   users: User[];
   roles: Role[];
   departments: Department[];
@@ -158,6 +161,7 @@ type StoreState = {
   dataLoaded: {
     machines: boolean;
     machineLayouts: boolean;
+    floorElements: boolean;
     malfunctions: boolean;
     downtimes: boolean;
     workOrders: boolean;
@@ -200,6 +204,7 @@ type StoreActions = {
   // On-demand fetch actions
   fetchMachines: () => Promise<void>;
   fetchMachineLayouts: () => Promise<void>;
+  fetchFloorElements: () => Promise<void>;
   fetchMalfunctions: () => Promise<void>;
   fetchDowntimes: () => Promise<void>;
   fetchWorkOrders: (dateRange?: DateRange, recordLimit?: number) => Promise<void>;
@@ -236,6 +241,9 @@ type StoreActions = {
   fetchProductionEntriesForMachine: (machineName: string, days: number) => Promise<ProductionEntry[]>;
   recalculateAllWorkOrderTotals: () => Promise<void>;
   updateMachineLayout: (layouts: MachineLayout[]) => Promise<void>;
+  addFloorElement: (element: Omit<FloorElement, 'id'>) => Promise<void>;
+  updateFloorElement: (id: string, updates: Partial<FloorElement>) => Promise<void>;
+  deleteFloorElement: (id: string) => Promise<void>;
   addMalfunction: (newMalfunctionData: Omit<Malfunction, 'id' | 'openDate' | 'closeDate' | 'reporter' | 'status'>) => Promise<void>;
   updateMalfunction: (id: string, updates: Partial<Omit<Malfunction, 'id' | 'reporter' | 'openDate' | 'closeDate' | 'status'>>) => Promise<void>;
   updateMalfunctionStatus: (id: string, status: 'Açık' | 'Kapalı') => Promise<void>;
@@ -473,6 +481,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     productionEntries: [],
     machines: [],
     machineLayouts: [],
+    floorElements: [],
     users: [],
     roles: [],
     departments: [],
@@ -516,6 +525,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     dataLoaded: {
       machines: false,
       machineLayouts: false,
+      floorElements: false,
       malfunctions: false,
       downtimes: false,
       workOrders: false,
@@ -753,6 +763,32 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
     return () => unsubscribe();
   }, [state.dataLoaded.machineLayouts]);
+
+  const fetchFloorElements = React.useCallback(async () => {
+    if (state.dataLoaded.floorElements) return;
+    const q = query(collection(db, 'floorElements'));
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as FloorElement));
+      setState(prev => ({
+        ...prev,
+        floorElements: loaded,
+        dataLoaded: { ...prev.dataLoaded, floorElements: true },
+      }));
+    });
+    return () => unsubscribe();
+  }, [state.dataLoaded.floorElements]);
+
+  const addFloorElement = React.useCallback(async (element: Omit<FloorElement, 'id'>) => {
+    await addItem('floorElements', element);
+  }, []);
+
+  const updateFloorElement = React.useCallback(async (id: string, updates: Partial<FloorElement>) => {
+    await updateItem('floorElements', id, updates);
+  }, []);
+
+  const deleteFloorElement = React.useCallback(async (id: string) => {
+    await deleteItem('floorElements', id);
+  }, []);
 
   const updateMachineLayout = React.useCallback(async (layouts: MachineLayout[]) => {
     const batch = writeBatch(db);
@@ -2897,6 +2933,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     hasPermission,
     fetchMachines,
     fetchMachineLayouts,
+    fetchFloorElements,
     fetchMalfunctions,
     fetchDowntimes,
     fetchWorkOrders,
@@ -2926,6 +2963,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fetchProductionEntriesForMachine,
     recalculateAllWorkOrderTotals,
     updateMachineLayout,
+    addFloorElement,
+    updateFloorElement,
+    deleteFloorElement,
     addMalfunction,
     updateMalfunction,
     updateMalfunctionStatus,
@@ -3045,7 +3085,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fetchCapsuleInventoryLogs,
     updateCapsuleInventory,
     withdrawFromCapsuleInventory,
-  }), [state, login, loginWithId, logout, hasPermission, fetchMachines, fetchMachineLayouts, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, updateMachineLayout, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, updateRoleOrder, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, deleteMoldLog, addCupLog, updateCupLog, deleteCupLog, addOrsLog, updateOrsLog, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, addGkkItem, updateGkkItem, deleteGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType, getNextGkkLotSequence, fetchReferenceSamples, addReferenceSample, updateReferenceSample, deleteReferenceSample, fetchCapsuleInventory, fetchCapsuleInventoryLogs, updateCapsuleInventory, withdrawFromCapsuleInventory]);
+  }), [state, login, loginWithId, logout, hasPermission, fetchMachines, fetchMachineLayouts, fetchFloorElements, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, updateMachineLayout, addFloorElement, updateFloorElement, deleteFloorElement, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, updateRoleOrder, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, deleteMoldLog, addCupLog, updateCupLog, deleteCupLog, addOrsLog, updateOrsLog, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, addGkkItem, updateGkkItem, deleteGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType, getNextGkkLotSequence, fetchReferenceSamples, addReferenceSample, updateReferenceSample, deleteReferenceSample, fetchCapsuleInventory, fetchCapsuleInventoryLogs, updateCapsuleInventory, withdrawFromCapsuleInventory]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }

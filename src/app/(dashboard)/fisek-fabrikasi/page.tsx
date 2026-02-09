@@ -1,7 +1,8 @@
+
 "use client"
 
 import * as React from "react"
-import { useStore, type Machine, type MachineLayout, type User, type Malfunction, type ProductionEntry } from "@/lib/store"
+import { useStore, type Machine, type MachineLayout, type User, type Malfunction, type ProductionEntry, type FloorElement } from "@/lib/store"
 import {
   Card,
   CardContent,
@@ -24,16 +25,18 @@ import {
   Minus,
   X,
   Factory,
-  Bell,
   Eye,
   Cpu,
   LayoutGrid,
   Wrench,
-  ChevronRight,
-  ChevronLeft,
   MousePointer2,
   Move,
-  Check
+  Check,
+  Type,
+  Square,
+  Circle,
+  Type as LineIcon,
+  Eraser
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
@@ -43,6 +46,7 @@ import { tr } from "date-fns/locale"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis, Tooltip as ChartTooltip, ResponsiveContainer } from "recharts"
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart"
 import Link from "next/link"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 const GRID_SIZE = 40;
 const CANVAS_WIDTH = 2400;
@@ -79,99 +83,60 @@ const MachineCube = ({ type, name, status, isSelected, onClick }: { type: 'press
             style={{ width: '60px', height: '60px' }}
             onClick={(e) => { e.stopPropagation(); onClick(); }}
         >
-            {/* Tabela (Signboard) */}
             <div className="absolute -top-12 left-1/2 -translate-x-1/2 flex flex-col items-center z-50">
-                <div className="bg-slate-900 text-white text-[10px] font-black px-2.5 py-1 rounded-sm shadow-xl whitespace-nowrap border-b-2 border-slate-700">
+                <div className="text-black text-[10px] font-black px-2.5 py-1 rounded-sm whitespace-nowrap">
                     {name.toUpperCase()}
                 </div>
-                <div className="w-0.5 h-3 bg-slate-800 shadow-sm"></div>
             </div>
 
-            {/* Status LED */}
             <div 
-                className="absolute top-0 right-0 w-3 h-3 rounded-full z-20 shadow-[0_0_8px_currentColor] border border-white/50"
+                className={cn("absolute top-0 right-0 w-4 h-4 rounded-full z-20 shadow-[0_0_12px_currentColor] border-2 border-white/80", status !== 'Aktif' && "animate-pulse")}
                 style={{ backgroundColor: statusColor, color: statusColor }}
             ></div>
 
             <div className="relative w-full h-full preserve-3d" style={{ transform: 'rotateX(-30deg) rotateY(45deg)' }}>
-                {/* Top Face */}
                 <div 
                     className="absolute w-full h-full border border-black/5"
                     style={{ backgroundColor: faceTop, transform: 'rotateX(90deg) translateZ(30px)' }}
-                >
-                    {/* Realistic Details based on type */}
-                    {type === 'press' && (
-                        <div className="flex items-center justify-center h-full">
-                            <div className="w-8 h-8 rounded-full border-4 border-slate-400 bg-slate-300 shadow-inner flex items-center justify-center">
-                                <div className="w-4 h-4 rounded-full bg-slate-500 animate-pulse"></div>
-                            </div>
-                        </div>
-                    )}
-                    {type === 'optic' && (
-                        <div className="w-full h-full p-1">
-                            <div className="w-full h-full bg-cyan-100/50 border border-cyan-300 rounded-sm flex items-center justify-center">
-                                <Eye className="size-6 text-cyan-600/40" />
-                            </div>
-                        </div>
-                    )}
-                    {type === 'pack' && (
-                        <div className="w-full h-full flex flex-col gap-1 p-1">
-                            <div className="h-1 w-full bg-blue-200"></div>
-                            <div className="h-1 w-full bg-blue-200"></div>
-                            <div className="h-1 w-full bg-blue-200"></div>
-                            <div className="h-1 w-full bg-blue-200"></div>
-                        </div>
-                    )}
-                </div>
-
-                {/* Front Face */}
+                />
                 <div 
                     className="absolute w-full h-full border border-black/5"
                     style={{ backgroundColor: faceFront, transform: 'translateZ(30px)', borderBottom: `4px solid ${borderBottom}` }}
-                >
-                    {/* Panel Details */}
-                    <div className="absolute top-2 left-2 flex gap-1">
-                        <div className="size-1.5 rounded-full bg-red-400"></div>
-                        <div className="size-1.5 rounded-full bg-green-400"></div>
-                    </div>
-                    {type === 'optic' && (
-                        <div className="flex items-center justify-center h-full">
-                            <div className="size-8 rounded-full border-2 border-amber-600 bg-amber-500/20 flex items-center justify-center">
-                                <div className="size-4 rounded-full bg-amber-600"></div>
-                            </div>
-                        </div>
-                    )}
-                </div>
-
-                {/* Right Face */}
+                />
                 <div 
                     className="absolute w-full h-full border border-black/5"
                     style={{ backgroundColor: faceRight, transform: 'rotateY(90deg) translateZ(30px)' }}
-                >
-                    {/* Side vents */}
-                    <div className="flex flex-col gap-1 p-2 opacity-20">
-                        <div className="h-0.5 w-full bg-black"></div>
-                        <div className="h-0.5 w-full bg-black"></div>
-                        <div className="h-0.5 w-full bg-black"></div>
-                    </div>
-                </div>
+                />
             </div>
-
-            {/* Ground Shadow */}
             <div className="absolute bottom-[-10px] left-0 w-full h-4 bg-black/10 blur-md rounded-[50%] scale-x-150 -z-10" style={{ transform: 'rotateX(60deg)' }}></div>
-            
-            {/* Selection Ring */}
             {isSelected && <div className="absolute inset-[-15px] border-4 border-primary rounded-2xl animate-pulse opacity-50"></div>}
         </div>
     );
 };
 
 export default function FisekFabrikasiPage() {
-  const { machines, malfunctions, productionEntries, users, machineLayouts, fetchMachines, fetchMalfunctions, fetchRecentProductionEntries, fetchMachineLayouts, updateMachineLayout } = useStore();
+  const { 
+    machines, 
+    malfunctions, 
+    productionEntries, 
+    users, 
+    machineLayouts, 
+    floorElements,
+    fetchMachines, 
+    fetchMalfunctions, 
+    fetchRecentProductionEntries, 
+    fetchMachineLayouts, 
+    fetchFloorElements,
+    updateMachineLayout,
+    addFloorElement,
+    updateFloorElement,
+    deleteFloorElement
+  } = useStore();
   const { toast } = useToast();
 
   const [isEditMode, setEditMode] = React.useState(false);
   const [selectedMachineId, setSelectedMachineId] = React.useState<string | null>(null);
+  const [selectedElementId, setSelectedElementId] = React.useState<string | null>(null);
   const [searchTerm, setSearchTerm] = React.useState("");
   const [zoom, setZoom] = React.useState(0.8);
   const [localLayouts, setLocalLayouts] = React.useState<MachineLayout[]>([]);
@@ -183,13 +148,15 @@ export default function FisekFabrikasiPage() {
     fetchMalfunctions();
     fetchRecentProductionEntries({ days: 10 });
     fetchMachineLayouts();
-  }, [fetchMachines, fetchMalfunctions, fetchRecentProductionEntries, fetchMachineLayouts]);
+    fetchFloorElements();
+  }, [fetchMachines, fetchMalfunctions, fetchRecentProductionEntries, fetchMachineLayouts, fetchFloorElements]);
 
   React.useEffect(() => {
     setLocalLayouts(machineLayouts);
   }, [machineLayouts]);
 
   const selectedMachine = React.useMemo(() => machines.find(m => m.id === selectedMachineId), [machines, selectedMachineId]);
+  const selectedElement = React.useMemo(() => floorElements.find(e => e.id === selectedElementId), [floorElements, selectedElementId]);
   
   const weeklyProduction = React.useMemo(() => {
     if (!selectedMachine) return 0;
@@ -231,16 +198,18 @@ export default function FisekFabrikasiPage() {
     return days;
   }, [selectedMachine, productionEntries]);
 
-  const handleDragStart = (e: React.DragEvent, id: string) => {
+  const handleDragStart = (e: React.DragEvent, id: string, type: 'machine' | 'element') => {
     if (!isEditMode) return;
-    e.dataTransfer.setData("machineId", id);
+    e.dataTransfer.setData("id", id);
+    e.dataTransfer.setData("type", type);
     e.dataTransfer.effectAllowed = "move";
   };
 
   const handleDrop = (e: React.DragEvent) => {
     if (!isEditMode) return;
     e.preventDefault();
-    const id = e.dataTransfer.getData("machineId");
+    const id = e.dataTransfer.getData("id");
+    const type = e.dataTransfer.getData("type");
     if (!id) return;
 
     const rect = e.currentTarget.getBoundingClientRect();
@@ -250,13 +219,17 @@ export default function FisekFabrikasiPage() {
     const x = Math.round((e.clientX - rect.left + scrollLeft - (30 * zoom)) / (GRID_SIZE * zoom)) * GRID_SIZE;
     const y = Math.round((e.clientY - rect.top + scrollTop - (30 * zoom)) / (GRID_SIZE * zoom)) * GRID_SIZE;
 
-    setLocalLayouts(prev => {
-        const existing = prev.find(l => l.id === id);
-        if (existing) {
-            return prev.map(l => l.id === id ? { ...l, x, y } : l);
-        }
-        return [...prev, { id, x, y }];
-    });
+    if (type === 'machine') {
+        setLocalLayouts(prev => {
+            const existing = prev.find(l => l.id === id);
+            if (existing) {
+                return prev.map(l => l.id === id ? { ...l, x, y } : l);
+            }
+            return [...prev, { id, x, y }];
+        });
+    } else if (type === 'element') {
+        updateFloorElement(id, { x, y });
+    }
   };
 
   const handleSaveLayout = async () => {
@@ -277,8 +250,27 @@ export default function FisekFabrikasiPage() {
     return 'press';
   };
 
+  const handleAddElement = (type: FloorElement['type']) => {
+      const defaults = {
+          text: { width: 200, height: 40, text: 'Yeni Metin', fontSize: 24, color: '#000000' },
+          square: { width: 160, height: 160, color: '#e2e8f0' },
+          circle: { width: 120, height: 120, color: '#e2e8f0' },
+          ellipse: { width: 200, height: 100, color: '#e2e8f0' },
+          line: { width: 400, height: 4, color: '#94a3b8' }
+      };
+      
+      const elementDefaults = defaults[type];
+      addFloorElement({
+          type,
+          x: 400,
+          y: 400,
+          rotation: 0,
+          opacity: 1,
+          ...elementDefaults
+      } as any);
+  };
+
   const unplacedMachines = machines.filter(m => !localLayouts.find(l => l.id === m.id));
-  
   const filteredUnplaced = unplacedMachines.filter(m => 
     m.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
     m.department.toLowerCase().includes(searchTerm.toLowerCase())
@@ -313,60 +305,84 @@ export default function FisekFabrikasiPage() {
 
       <div className="flex flex-1 overflow-hidden relative">
         
-        {/* Left Sidebar: Unplaced Machines */}
         {isEditMode && (
             <aside className="w-80 bg-white border-r border-slate-200 z-20 flex flex-col shadow-2xl animate-in slide-in-from-left duration-300">
-                <div className="p-6 border-b bg-slate-50/50">
-                    <h3 className="font-black text-xs flex items-center gap-2 text-slate-700 uppercase tracking-widest">
-                        <LayoutGrid className="size-4 text-primary" /> Makine Deposu
-                    </h3>
-                    <p className="text-[10px] text-muted-foreground mt-2 font-medium">Yerleşimi yapılmamış makineleri fabrikaya sürükleyin.</p>
-                    <div className="relative mt-4">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
-                        <Input 
-                            className="pl-10 h-10 text-xs rounded-lg border-slate-200 bg-white focus:ring-primary shadow-sm" 
-                            placeholder="Makine veya bölüm ara..." 
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                        />
-                    </div>
-                </div>
-                <ScrollArea className="flex-1">
-                    <div className="p-4 grid grid-cols-1 gap-3">
-                        {filteredUnplaced.map(machine => (
-                            <div 
-                                key={machine.id}
-                                draggable
-                                onDragStart={(e) => handleDragStart(e, machine.id)}
-                                className="p-4 border border-slate-100 rounded-xl bg-white hover:border-primary hover:shadow-lg cursor-grab active:cursor-grabbing transition-all group relative overflow-hidden"
-                            >
-                                <div className="absolute top-0 right-0 p-1 opacity-10 group-hover:opacity-100 transition-opacity">
-                                    <Move className="size-4 text-primary" />
-                                </div>
-                                <div className="flex flex-col gap-2">
-                                    <Badge variant="outline" className="w-fit text-[9px] font-black py-0 px-1.5 bg-slate-50 text-slate-500 uppercase border-slate-200">{machine.department}</Badge>
-                                    <p className="font-black text-xs text-slate-800 tracking-tight">{machine.name.toUpperCase()}</p>
+                <Tabs defaultValue="machines" className="flex flex-1 flex-col">
+                    <TabsList className="grid w-full grid-cols-2 rounded-none h-12">
+                        <TabsTrigger value="machines" className="text-xs font-black uppercase">Makineler</TabsTrigger>
+                        <TabsTrigger value="elements" className="text-xs font-black uppercase">Öğe Ekle</TabsTrigger>
+                    </TabsList>
+                    
+                    <TabsContent value="machines" className="flex-1 flex flex-col m-0">
+                        <div className="p-6 border-b bg-slate-50/50">
+                            <h3 className="font-black text-xs flex items-center gap-2 text-slate-700 uppercase tracking-widest">
+                                <LayoutGrid className="size-4 text-primary" /> Makine Deposu
+                            </h3>
+                            <div className="relative mt-4">
+                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
+                                <Input 
+                                    className="pl-10 h-10 text-xs rounded-lg border-slate-200 bg-white focus:ring-primary shadow-sm" 
+                                    placeholder="Makine ara..." 
+                                    value={searchTerm}
+                                    onChange={(e) => setSearchTerm(e.target.value)}
+                                />
+                            </div>
+                        </div>
+                        <ScrollArea className="flex-1">
+                            <div className="p-4 grid grid-cols-1 gap-3">
+                                {filteredUnplaced.map(machine => (
+                                    <div 
+                                        key={machine.id}
+                                        draggable
+                                        onDragStart={(e) => handleDragStart(e, machine.id, 'machine')}
+                                        className="p-4 border border-slate-100 rounded-xl bg-white hover:border-primary hover:shadow-lg cursor-grab active:cursor-grabbing transition-all group relative overflow-hidden"
+                                    >
+                                        <div className="absolute top-0 right-0 p-1 opacity-10 group-hover:opacity-100 transition-opacity">
+                                            <Move className="size-4 text-primary" />
+                                        </div>
+                                        <div className="flex flex-col gap-2">
+                                            <Badge variant="outline" className="w-fit text-[9px] font-black py-0 px-1.5 bg-slate-50 text-slate-500 uppercase border-slate-200">{machine.department}</Badge>
+                                            <p className="font-black text-xs text-slate-800 tracking-tight">{machine.name.toUpperCase()}</p>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </ScrollArea>
+                    </TabsContent>
+
+                    <TabsContent value="elements" className="flex-1 flex flex-col m-0">
+                        <ScrollArea className="flex-1">
+                            <div className="p-6 space-y-6">
+                                <div>
+                                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Grafik Öğeleri</h4>
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <Button variant="outline" className="flex-col h-20 gap-2 border-dashed" onClick={() => handleAddElement('text')}>
+                                            <Type className="size-5" /> <span className="text-[10px] font-black uppercase">Yazı</span>
+                                        </Button>
+                                        <Button variant="outline" className="flex-col h-20 gap-2 border-dashed" onClick={() => handleAddElement('line')}>
+                                            <LineIcon className="size-5" /> <span className="text-[10px] font-black uppercase">Çizgi</span>
+                                        </Button>
+                                        <Button variant="outline" className="flex-col h-20 gap-2 border-dashed" onClick={() => handleAddElement('square')}>
+                                            <Square className="size-5" /> <span className="text-[10px] font-black uppercase">Kare</span>
+                                        </Button>
+                                        <Button variant="outline" className="flex-col h-20 gap-2 border-dashed" onClick={() => handleAddElement('ellipse')}>
+                                            <Circle className="size-5" /> <span className="text-[10px] font-black uppercase">Elips / Daire</span>
+                                        </Button>
+                                    </div>
                                 </div>
                             </div>
-                        ))}
-                        {filteredUnplaced.length === 0 && (
-                            <div className="text-center py-16 opacity-30">
-                                <Search className="size-12 mx-auto text-slate-300 mb-4" />
-                                <p className="text-sm font-bold uppercase tracking-widest text-slate-400">Bekleyen makine yok</p>
-                            </div>
-                        )}
-                    </div>
-                </ScrollArea>
+                        </ScrollArea>
+                    </TabsContent>
+                </Tabs>
             </aside>
         )}
 
-        {/* Designer Workspace */}
         <div 
             ref={workspaceRef}
-            className="flex-1 overflow-auto bg-slate-200/50 relative scrollbar-hide" 
+            className="flex-1 overflow-auto bg-slate-100 relative scrollbar-hide" 
             onDragOver={(e) => e.preventDefault()} 
             onDrop={handleDrop} 
-            onClick={() => setSelectedMachineId(null)}
+            onClick={() => { setSelectedMachineId(null); setSelectedElementId(null); }}
         >
             <div 
                 className="relative bg-white shadow-2xl transition-transform duration-300 origin-top-left"
@@ -376,101 +392,96 @@ export default function FisekFabrikasiPage() {
                     transform: `scale(${zoom})`,
                 }}
             >
-                {/* Render Placed Machines */}
+                {floorElements.map(el => (
+                    <div 
+                        key={el.id}
+                        draggable={isEditMode}
+                        onDragStart={(e) => handleDragStart(e, el.id, 'element')}
+                        onClick={(e) => { e.stopPropagation(); setSelectedElementId(el.id); setSelectedMachineId(null); }}
+                        className={cn("absolute transition-all cursor-pointer", selectedElementId === el.id && "ring-2 ring-primary ring-offset-2 z-50")}
+                        style={{
+                            left: `${el.x}px`,
+                            top: `${el.y}px`,
+                            width: `${el.width}px`,
+                            height: `${el.height}px`,
+                            transform: `rotate(${el.rotation}deg)`,
+                            opacity: el.opacity,
+                            backgroundColor: el.type !== 'text' && el.type !== 'line' ? el.color : 'transparent',
+                            borderRadius: el.type === 'circle' ? '50%' : el.type === 'ellipse' ? '100%' : '0',
+                            border: el.type === 'line' ? `none` : 'none',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center'
+                        }}
+                    >
+                        {el.type === 'text' && (
+                            <span style={{ fontSize: `${el.fontSize}px`, color: el.color, fontWeight: 'bold', whiteSpace: 'nowrap' }}>{el.text}</span>
+                        )}
+                        {el.type === 'line' && (
+                            <div style={{ width: '100%', height: '100%', backgroundColor: el.color }} />
+                        )}
+                    </div>
+                ))}
+
                 {machines.map(machine => {
                     const layout = localLayouts.find(l => l.id === machine.id);
                     if (!layout) return null; 
-                    
-                    const x = layout.x;
-                    const y = layout.y;
-
                     return (
                         <div 
                             key={machine.id}
                             draggable={isEditMode}
-                            onDragStart={(e) => handleDragStart(e, machine.id)}
+                            onDragStart={(e) => handleDragStart(e, machine.id, 'machine')}
                             className="absolute transition-all group"
-                            style={{ 
-                                left: `${x}px`, 
-                                top: `${y}px`,
-                                zIndex: 10,
-                            }}
+                            style={{ left: `${layout.x}px`, top: `${layout.y}px`, zIndex: 10 }}
                         >
                             {isEditMode && (
                                 <Button 
-                                    variant="destructive" 
-                                    size="icon" 
-                                    className="absolute -top-6 -left-6 size-6 rounded-full z-[100] shadow-2xl opacity-0 group-hover:opacity-100 transition-opacity hover:scale-110"
+                                    variant="destructive" size="icon" 
+                                    className="absolute -top-6 -left-6 size-6 rounded-full z-[100] shadow-2xl opacity-0 group-hover:opacity-100 transition-opacity"
                                     onClick={(e) => { e.stopPropagation(); handleRemoveFromLayout(machine.id); }}
-                                    title="Plandan Kaldır"
-                                >
-                                    <X className="size-3" />
-                                </Button>
+                                ><X className="size-3" /></Button>
                             )}
                             <MachineCube 
                                 type={getMachineType(machine)}
                                 name={machine.name}
                                 status={machine.status}
                                 isSelected={selectedMachineId === machine.id}
-                                onClick={() => setSelectedMachineId(machine.id)}
+                                onClick={() => { setSelectedMachineId(machine.id); setSelectedElementId(null); }}
                             />
                         </div>
                     );
                 })}
 
-                {/* Grid Labels */}
-                <div className="absolute top-4 left-4 text-[12px] font-black text-slate-300 select-none uppercase tracking-[0.2em] opacity-50">
+                <div className="absolute top-4 left-4 text-[12px] font-black text-slate-200 select-none uppercase tracking-[0.2em]">
                     Medef Defence Production Floor
                 </div>
             </div>
         </div>
 
-        {/* Floating Legend */}
-        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 p-4 bg-white/95 backdrop-blur-md rounded-full border border-slate-200 shadow-[0_10px_40px_-5px_rgba(0,0,0,0.1)] flex items-center gap-8 z-20 pointer-events-none px-10">
-            <div className="flex items-center gap-3 text-[10px] font-black text-slate-600 tracking-widest">
-                <div className="size-2.5 rounded-full bg-[#0bda5e] shadow-[0_0_8px_#0bda5e]"></div>
-                <span>AKTİF</span>
-            </div>
-            <div className="flex items-center gap-3 text-[10px] font-black text-slate-600 tracking-widest">
-                <div className="size-2.5 rounded-full bg-[#ef4444] shadow-[0_0_8px_#ef4444]"></div>
-                <span>ARIZA / BAKIM</span>
-            </div>
-            <div className="h-5 w-px bg-slate-200"></div>
-            <div className="flex items-center gap-3 text-[10px] font-black text-slate-400 tracking-widest">
-                <MousePointer2 className="size-4" />
-                <span>SEÇMEK İÇİN TIKLA</span>
-            </div>
-        </div>
-
-        {/* Detail Sidebar */}
         <aside className={cn(
             "w-[450px] bg-white border-l border-slate-200 shadow-[-20px_0_50px_rgba(0,0,0,0.05)] z-20 flex flex-col transition-transform duration-500 absolute right-0 top-0 h-full",
-            !selectedMachineId && "translate-x-full"
+            (!selectedMachineId && !selectedElementId) && "translate-x-full"
         )}>
             {selectedMachine && (
                 <>
                     <div className="p-8 border-b border-slate-100 flex justify-between items-start bg-slate-50/50">
                         <div>
-                            <Badge className="mb-3 bg-primary text-white hover:bg-primary font-black px-2.5 py-0.5 h-6 text-[10px] border-none tracking-widest uppercase">{selectedMachine.department}</Badge>
+                            <Badge className="mb-3 bg-primary text-white font-black px-2.5 py-0.5 h-6 text-[10px] uppercase tracking-widest">{selectedMachine.department}</Badge>
                             <h2 className="text-3xl font-black text-slate-900 tracking-tighter leading-none">{selectedMachine.name.toUpperCase()}</h2>
-                            <p className="text-xs text-slate-500 font-bold uppercase tracking-widest mt-2">Makine Teknik Göstergeleri</p>
                         </div>
-                        <Button variant="ghost" size="icon" onClick={() => setSelectedMachineId(null)} className="rounded-full hover:bg-white shadow-sm border border-slate-100 size-10"><X className="size-5 text-slate-400"/></Button>
+                        <Button variant="ghost" size="icon" onClick={() => setSelectedMachineId(null)} className="rounded-full size-10"><X className="size-5 text-slate-400"/></Button>
                     </div>
 
                     <ScrollArea className="flex-1">
                         <div className="p-8 space-y-10">
-                            {/* Stats */}
                             <div className="grid grid-cols-2 gap-6">
-                                <Card className="bg-green-50 border-green-100 shadow-none rounded-2xl overflow-hidden relative">
-                                    <div className="absolute top-0 right-0 p-2 opacity-10"><Check className="size-12" /></div>
+                                <Card className="bg-green-50 border-green-100 shadow-none rounded-2xl">
                                     <CardContent className="p-6">
                                         <p className="text-[10px] font-black text-green-600 uppercase tracking-widest">Haftalık Üretim</p>
                                         <p className="text-3xl font-black text-green-700 mt-2 tracking-tighter">{weeklyProduction.toLocaleString()}</p>
                                     </CardContent>
                                 </Card>
-                                <Card className="bg-blue-50 border-blue-100 shadow-none rounded-2xl overflow-hidden relative">
-                                    <div className="absolute top-0 right-0 p-2 opacity-10"><Cpu className="size-12" /></div>
+                                <Card className="bg-blue-50 border-blue-100 shadow-none rounded-2xl">
                                     <CardContent className="p-6">
                                         <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest">Verimlilik</p>
                                         <p className="text-3xl font-black text-blue-700 mt-2 tracking-tighter">%94.2</p>
@@ -478,7 +489,6 @@ export default function FisekFabrikasiPage() {
                                 </Card>
                             </div>
 
-                            {/* Operator */}
                             <div className="space-y-4">
                                 <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400">Sorumlu Operatör</h4>
                                 {responsibleUser ? (
@@ -497,18 +507,14 @@ export default function FisekFabrikasiPage() {
                                 )}
                             </div>
 
-                            {/* Production Chart */}
                             <div className="space-y-4">
-                                <div className="flex justify-between items-center">
-                                    <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400">7 Günlük Performans</h4>
-                                    <Badge variant="outline" className="text-[9px] font-black">CANLI VERİ</Badge>
-                                </div>
+                                <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400">7 Günlük Performans</h4>
                                 <div className="h-56 w-full bg-slate-50 rounded-2xl border border-slate-100 p-6 shadow-inner">
                                     <ChartContainer config={{ total: { label: "Üretim", color: "hsl(var(--primary))" } }}>
                                         <ResponsiveContainer width="100%" height="100%">
                                             <BarChart data={chartData}>
                                                 <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="#e2e8f0" />
-                                                <XAxis dataKey="name" fontSize={10} tickLine={false} axisLine={false} stroke="#94a3b8" fontVariant="black" />
+                                                <XAxis dataKey="name" fontSize={10} tickLine={false} axisLine={false} stroke="#94a3b8" />
                                                 <YAxis fontSize={10} tickLine={false} axisLine={false} stroke="#94a3b8" />
                                                 <ChartTooltip content={<ChartTooltipContent />} />
                                                 <Bar dataKey="total" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} />
@@ -516,34 +522,6 @@ export default function FisekFabrikasiPage() {
                                         </ResponsiveContainer>
                                     </ChartContainer>
                                 </div>
-                            </div>
-
-                            {/* Malfunctions */}
-                            <div className="space-y-4">
-                                <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400">Aktif Teknik Bildirimler</h4>
-                                {activeMalfunctions.length > 0 ? (
-                                    <div className="space-y-3">
-                                        {activeMalfunctions.map(m => (
-                                            <div key={m.id} className="p-5 border-l-4 border-red-500 bg-red-50/50 rounded-2xl text-xs shadow-sm flex gap-4 items-start">
-                                                <div className="size-8 rounded-full bg-red-100 flex items-center justify-center shrink-0">
-                                                    <Wrench className="size-4 text-red-600" />
-                                                </div>
-                                                <div className="flex-1">
-                                                    <div className="flex justify-between items-start">
-                                                        <p className="font-black text-red-700 uppercase text-[9px] tracking-widest">{m.priority} ÖNCELİK</p>
-                                                        <p className="text-[9px] text-slate-400 font-bold">{m.openDate}</p>
-                                                    </div>
-                                                    <p className="text-slate-700 mt-2 font-bold leading-relaxed">{m.description}</p>
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                ) : (
-                                    <div className="flex items-center gap-4 text-[10px] text-green-600 font-black uppercase tracking-widest bg-green-50 p-6 rounded-2xl border border-green-100 shadow-sm">
-                                        <div className="size-3 rounded-full bg-green-500 animate-pulse shadow-[0_0_8px_#22c55e]"></div>
-                                        Aktif teknik arıza bulunmuyor
-                                    </div>
-                                )}
                             </div>
                         </div>
                     </ScrollArea>
@@ -558,16 +536,83 @@ export default function FisekFabrikasiPage() {
                     </div>
                 </>
             )}
+
+            {selectedElement && (
+                <>
+                    <div className="p-8 border-b border-slate-100 flex justify-between items-start bg-slate-50/50">
+                        <div>
+                            <Badge className="mb-3 bg-slate-900 text-white font-black px-2.5 py-0.5 h-6 text-[10px] uppercase tracking-widest">Öğe Düzenle</Badge>
+                            <h2 className="text-3xl font-black text-slate-900 tracking-tighter leading-none">{selectedElement.type.toUpperCase()}</h2>
+                        </div>
+                        <Button variant="ghost" size="icon" onClick={() => setSelectedElementId(null)} className="rounded-full size-10"><X className="size-5 text-slate-400"/></Button>
+                    </div>
+
+                    <ScrollArea className="flex-1">
+                        <div className="p-8 space-y-6">
+                            {selectedElement.type === 'text' && (
+                                <div className="space-y-2">
+                                    <Label className="text-[10px] font-black uppercase tracking-widest text-slate-400">Metin İçeriği</Label>
+                                    <Textarea 
+                                        value={selectedElement.text} 
+                                        onChange={(e) => updateFloorElement(selectedElement.id, { text: e.target.value })}
+                                        className="font-bold text-lg"
+                                    />
+                                </div>
+                            )}
+
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="space-y-2">
+                                    <Label className="text-[10px] font-black uppercase tracking-widest text-slate-400">Genişlik (px)</Label>
+                                    <Input type="number" value={selectedElement.width} onChange={(e) => updateFloorElement(selectedElement.id, { width: parseInt(e.target.value) })} />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label className="text-[10px] font-black uppercase tracking-widest text-slate-400">Yükseklik (px)</Label>
+                                    <Input type="number" value={selectedElement.height} onChange={(e) => updateFloorElement(selectedElement.id, { height: parseInt(e.target.value) })} />
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="space-y-2">
+                                    <Label className="text-[10px] font-black uppercase tracking-widest text-slate-400">Döndürme (Derece)</Label>
+                                    <Input type="number" value={selectedElement.rotation} onChange={(e) => updateFloorElement(selectedElement.id, { rotation: parseInt(e.target.value) })} />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label className="text-[10px] font-black uppercase tracking-widest text-slate-400">Şeffaflık</Label>
+                                    <Input type="number" step="0.1" min="0" max="1" value={selectedElement.opacity} onChange={(e) => updateFloorElement(selectedElement.id, { opacity: parseFloat(e.target.value) })} />
+                                </div>
+                            </div>
+
+                            {selectedElement.type === 'text' && (
+                                <div className="space-y-2">
+                                    <Label className="text-[10px] font-black uppercase tracking-widest text-slate-400">Font Boyutu</Label>
+                                    <Input type="number" value={selectedElement.fontSize} onChange={(e) => updateFloorElement(selectedElement.id, { fontSize: parseInt(e.target.value) })} />
+                                </div>
+                            )}
+
+                            <div className="space-y-2">
+                                <Label className="text-[10px] font-black uppercase tracking-widest text-slate-400">Renk</Label>
+                                <div className="flex gap-2 items-center">
+                                    <Input type="color" value={selectedElement.color} onChange={(e) => updateFloorElement(selectedElement.id, { color: e.target.value })} className="w-12 h-12 p-1" />
+                                    <Input value={selectedElement.color} onChange={(e) => updateFloorElement(selectedElement.id, { color: e.target.value })} className="flex-1 font-mono uppercase" />
+                                </div>
+                            </div>
+                        </div>
+                    </ScrollArea>
+
+                    <div className="p-8 border-t border-slate-100 bg-slate-50/50 flex gap-4">
+                        <Button className="flex-1 h-14 font-black text-xs uppercase tracking-widest shadow-lg bg-destructive hover:bg-destructive/90 text-white" onClick={() => { deleteFloorElement(selectedElement.id); setSelectedElementId(null); }}>
+                            <Eraser className="mr-2 size-4" /> Öğeyi Sil
+                        </Button>
+                    </div>
+                </>
+            )}
         </aside>
       </div>
       
       <style jsx global>{`
         .preserve-3d { transform-style: preserve-3d; }
-        .rotate-x-60 { transform: rotateX(60deg); }
-        .rotate-z-45 { transform: rotateZ(45deg); }
         .scrollbar-hide::-webkit-scrollbar { display: none; }
         .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
-        .preserve-3d { transform-style: preserve-3d; }
       `}</style>
     </div>
   );

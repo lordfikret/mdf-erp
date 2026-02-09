@@ -60,6 +60,20 @@ export type MachineLayout = {
   zone?: string;
 };
 
+export type FloorElement = {
+  id: string;
+  type: 'text' | 'square' | 'circle' | 'ellipse' | 'line';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+  color: string;
+  text?: string;
+  fontSize?: number;
+  opacity: number;
+};
+
 export type Department = {
     id: string;
     name: string;
