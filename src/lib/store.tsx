@@ -133,6 +133,9 @@ type StoreState = {
   quarantineItems: QuarantineItem[];
   chemicalLogs: ChemicalLog[];
   tasks: Task[];
+  taskTodoCount: number;
+  taskInProgressCount: number;
+  taskInReviewCount: number;
   generatedLots: GeneratedLot[];
   subscriptions: Subscription[];
   mailingLists: MailingList[];
@@ -488,6 +491,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     quarantineItems: [],
     chemicalLogs: [],
     tasks: [],
+    taskTodoCount: 0,
+    taskInProgressCount: 0,
+    taskInReviewCount: 0,
     generatedLots: [],
     subscriptions: [],
     mailingLists: [],
@@ -1216,10 +1222,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [state.dataLoaded.chemicalLogs]);
 
   const fetchTasks = React.useCallback(async () => {
-    const { currentUser, dataLoaded, users } = state;
-    if (!currentUser || dataLoaded.tasks) {
-        return;
-    }
+    const { currentUser, dataLoaded } = state;
+    if (!currentUser) return;
 
     // Unsubscribe from existing listeners to avoid duplicates
     if ((window as any).tasksAssignedUnsubscribe) (window as any).tasksAssignedUnsubscribe();
@@ -1245,9 +1249,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             };
         }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         
+        // Calculate counts based on status for assigned tasks only
+        const todo = populatedTasks.filter(t => t.assigneeIds.includes(currentUser.id) && t.status === 'To-do').length;
+        const inProgress = populatedTasks.filter(t => t.assigneeIds.includes(currentUser.id) && t.status === 'In Progress').length;
+        const inReview = populatedTasks.filter(t => t.assigneeIds.includes(currentUser.id) && t.status === 'In Review').length;
+
         setState(prev => ({
             ...prev,
             tasks: populatedTasks,
+            taskTodoCount: todo,
+            taskInProgressCount: inProgress,
+            taskInReviewCount: inReview,
             dataLoaded: { ...prev.dataLoaded, tasks: true },
         }));
     };
@@ -1280,10 +1292,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
     );
 
-    // Store unsubscribe functions to be called on cleanup
     (window as any).tasksAssignedUnsubscribe = assignedUnsubscribe;
     (window as any).tasksCreatedUnsubscribe = createdUnsubscribe;
-  }, [state.currentUser, state.users, state.dataLoaded.tasks]);
+  }, [state.currentUser, state.users]);
 
   const fetchGeneratedLots = React.useCallback(async () => {
     if (state.dataLoaded.generatedLots) return;

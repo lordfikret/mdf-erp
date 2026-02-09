@@ -44,7 +44,7 @@ type NavLink = {
   href: string;
   icon: React.ElementType;
   permission: Permission;
-  badge?: 'announcements' | 'cupShipmentCounts';
+  badge?: 'announcements' | 'cupShipmentCounts' | 'taskCounts';
   subItems?: Omit<NavLink, 'subItems' | 'badge' | 'permission'>[];
 };
 
@@ -60,6 +60,7 @@ const mainFactoryLinks: NavLink[] = [
     href: "/tasks",
     icon: ClipboardCheck,
     permission: 'view_tasks',
+    badge: 'taskCounts',
     subItems: [
         { name: "Pano Görünümü", href: "/tasks", icon: Dot },
         { name: "Takvimim", href: "/tasks/calendar", icon: Calendar },
@@ -131,7 +132,7 @@ const mainFactoryLinks: NavLink[] = [
   {
     name: "Sevkiyatlar",
     href: "/shipments",
-    icon: PackageIcon,
+    icon: Package,
     permission: 'view_shipments',
   },
   {
@@ -235,7 +236,15 @@ const reportingLinks: NavLink[] = [
 
 const NavContent = ({ links }: { links: NavLink[] }) => {
     const pathname = usePathname();
-    const { unreadAnnouncementsCount, pendingQcApprovalCount, pendingKfApprovalCount, hasPermission } = useStore();
+    const { 
+        unreadAnnouncementsCount, 
+        pendingQcApprovalCount, 
+        pendingKfApprovalCount, 
+        hasPermission,
+        taskTodoCount,
+        taskInProgressCount,
+        taskInReviewCount
+    } = useStore();
 
     const isSubItemActive = (subItems: NavLink['subItems']) => {
       return subItems ? subItems.some(item => pathname.startsWith(item.href)) : false;
@@ -265,7 +274,16 @@ const NavContent = ({ links }: { links: NavLink[] }) => {
                                             <Icon />
                                             <span>{link.name}</span>
                                         </div>
-                                        <ChevronDown className="h-4 w-4 transition-transform data-[state=open]:rotate-180" />
+                                        <div className="flex items-center gap-1">
+                                            {link.badge === 'taskCounts' && (
+                                                <div className="flex items-center gap-1 mr-1">
+                                                    {taskTodoCount > 0 && <Badge variant="secondary" className="h-4 min-w-[16px] p-0 flex items-center justify-center rounded-full text-[10px] bg-slate-400 text-white">{taskTodoCount}</Badge>}
+                                                    {taskInProgressCount > 0 && <Badge variant="secondary" className="h-4 min-w-[16px] p-0 flex items-center justify-center rounded-full text-[10px] bg-orange-500 text-white">{taskInProgressCount}</Badge>}
+                                                    {taskInReviewCount > 0 && <Badge variant="secondary" className="h-4 min-w-[16px] p-0 flex items-center justify-center rounded-full text-[10px] bg-blue-500 text-white">{taskInReviewCount}</Badge>}
+                                                </div>
+                                            )}
+                                            <ChevronDown className="h-4 w-4 transition-transform data-[state=open]:rotate-180" />
+                                        </div>
                                     </SidebarMenuButton>
                                 </CollapsibleTrigger>
                                 <CollapsibleContent className="pl-6 pt-1">

@@ -28,6 +28,8 @@ export default function LoginPage() {
   const [loginId, setLoginId] = React.useState("")
   const [error, setError] = React.useState("")
   const [isLoggingIn, setIsLoggingIn] = React.useState(false);
+  
+  const idInputRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
     if (loggedInUserEmail && !isLoading && currentUser) {
@@ -107,7 +109,12 @@ export default function LoginPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Tabs defaultValue="email" className="w-full">
+            <Tabs defaultValue="email" className="w-full" onValueChange={(val) => {
+                if (val === 'id') {
+                    // Short timeout to ensure DOM is ready after tab switch
+                    setTimeout(() => idInputRef.current?.focus(), 50);
+                }
+            }}>
               <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="email">E-posta</TabsTrigger>
                 <TabsTrigger value="id">ID ile Giriş</TabsTrigger>
@@ -151,13 +158,13 @@ export default function LoginPage() {
                     <Label htmlFor="loginId" className="text-white/80">Kullanıcı ID</Label>
                     <Input
                       id="loginId"
+                      ref={idInputRef}
                       type="text"
                       placeholder="Kartınızı okutunuz..."
                       value={loginId}
                       onChange={(e) => setLoginId(e.target.value)}
                       required
                       className="bg-white/10 border-white/20 placeholder:text-gray-400 focus:bg-white/20 focus:ring-offset-0 focus:ring-yellow-400"
-                      autoFocus
                     />
                   </div>
                   <Button type="submit" className="w-full bg-white text-black hover:bg-gray-200 mt-2 font-semibold" disabled={isLoggingIn}>
