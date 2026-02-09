@@ -32,7 +32,8 @@ import {
   Loader2,
   PersonStanding,
   Truck,
-  Box as BoxIcon
+  Box as BoxIcon,
+  Play
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
@@ -43,6 +44,7 @@ import { Bar, BarChart, CartesianGrid, XAxis, YAxis, Tooltip as ChartTooltip, Re
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart"
 import Link from "next/link"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import placeholderImages from "@/app/lib/placeholder-images.json"
 
 const GRID_SIZE = 40;
@@ -62,6 +64,7 @@ const TrafficLight = ({ status }: { status: string }) => {
 
 const MachineCube = ({ machine, isSelected, onClick }: { machine: Machine, isSelected: boolean, onClick: () => void }) => {
     const defaultImage = placeholderImages.machine3d.url;
+    const isSpecialImage = machine.imageUrl && machine.imageUrl.startsWith('http');
     
     return (
         <div 
@@ -72,7 +75,6 @@ const MachineCube = ({ machine, isSelected, onClick }: { machine: Machine, isSel
             {/* Tabela Style Name */}
             <div className="absolute -top-10 left-1/2 -translate-x-1/2 z-50">
                 <div className="bg-orange-50 border-2 border-slate-800 shadow-[2px_2px_0px_rgba(0,0,0,0.8)] px-3 py-1 rounded-sm relative">
-                    {/* Perçinler */}
                     <div className="absolute top-0.5 left-0.5 w-1 h-1 bg-slate-400 rounded-full" />
                     <div className="absolute top-0.5 right-0.5 w-1 h-1 bg-slate-400 rounded-full" />
                     <div className="absolute bottom-0.5 left-0.5 w-1 h-1 bg-slate-400 rounded-full" />
@@ -90,8 +92,11 @@ const MachineCube = ({ machine, isSelected, onClick }: { machine: Machine, isSel
                 <TrafficLight status={machine.status} />
             </div>
 
-            {/* 3D Machine Visual */}
-            <div className="relative w-full h-full rounded-lg overflow-hidden border-2 border-slate-200 bg-white shadow-xl group-hover:border-primary/50 transition-colors">
+            {/* Visual */}
+            <div className={cn(
+                "relative w-full h-full rounded-lg overflow-hidden border-2 border-slate-200 bg-white shadow-xl group-hover:border-primary/50 transition-colors",
+                !isSpecialImage && "transform perspective-1000 rotateX-10 rotateY--10"
+            )}>
                 <Image 
                     src={machine.imageUrl || defaultImage}
                     data-ai-hint={placeholderImages.machine3d.hint}
@@ -109,6 +114,46 @@ const MachineCube = ({ machine, isSelected, onClick }: { machine: Machine, isSel
         </div>
     );
 };
+
+const RealisticPersonnel = ({ color }: { color: string }) => (
+    <div className="relative group scale-125">
+        <svg viewBox="0 0 64 64" className="size-12 drop-shadow-xl" style={{ filter: 'drop-shadow(0 4px 6px rgba(0,0,0,0.3))' }}>
+            {/* Detailed Character */}
+            <path d="M32 8c-4.4 0-8 3.6-8 8s3.6 8 8 8 8-3.6 8-8-3.6-8-8-8z" fill="#f59e0b" /> {/* Hard Hat */}
+            <path d="M32 12c-2.2 0-4 1.8-4 4s1.8 4 4 4 4-1.8 4-4-1.8-4-4-4z" fill="#ffe0b2" /> {/* Head */}
+            <path d="M20 24h24v16H20z" fill={color} /> {/* Safety Vest */}
+            <path d="M24 24v16M40 24v16" stroke="white" strokeWidth="2" strokeDasharray="2 2" /> {/* Reflector Strips */}
+            <path d="M22 24l-4 12M42 24l4 12" stroke="#334155" strokeWidth="4" strokeLinecap="round" /> {/* Arms */}
+            <path d="M26 40v16M38 40v16" stroke="#1e293b" strokeWidth="6" strokeLinecap="round" /> {/* Legs */}
+            <path d="M24 56h4M36 56h4" stroke="black" strokeWidth="2" strokeLinecap="round" /> {/* Boots */}
+        </svg>
+        <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-6 h-2 bg-black/20 blur-[3px] rounded-full" />
+    </div>
+);
+
+const RealisticForklift = ({ color }: { color: string }) => (
+    <div className="relative flex items-center justify-center">
+        <svg viewBox="0 0 120 80" className="size-16 drop-shadow-2xl">
+            {/* Chassis */}
+            <rect x="20" y="40" width="80" height="25" rx="4" fill={color} />
+            <rect x="20" y="60" width="80" height="5" fill="#1e293b" />
+            {/* Cabin */}
+            <path d="M40 40 L45 15 H75 L80 40" fill="none" stroke="#334155" strokeWidth="3" />
+            <rect x="45" y="15" width="30" height="5" fill="#334155" />
+            {/* Mast */}
+            <rect x="95" y="10" width="4" height="55" fill="#475569" />
+            <rect x="95" y="45" width="20" height="3" fill="#94a3b8" /> {/* Forks */}
+            {/* Wheels */}
+            <circle cx="35" cy="65" r="8" fill="#0f172a" />
+            <circle cx="35" cy="65" r="4" fill="#475569" />
+            <circle cx="85" cy="65" r="8" fill="#0f172a" />
+            <circle cx="85" cy="65" r="4" fill="#475569" />
+            {/* Details */}
+            <rect x="25" y="45" width="10" height="5" fill="#fbbf24" opacity="0.8" /> {/* Headlight */}
+            <div className="absolute bottom-1 w-full h-1 bg-[repeating-linear-gradient(45deg,black,black_4px,#fbce07_4px,#fbce07_8px)] opacity-50" />
+        </svg>
+    </div>
+);
 
 export default function FisekFabrikasiPage() {
   const { 
@@ -228,12 +273,12 @@ export default function FisekFabrikasiPage() {
   const handleAddElement = (type: FloorElement['type'], isRounded: boolean = false) => {
       const defaults = {
           text: { width: 200, height: 40, text: 'Yeni Metin', fontSize: 24, color: '#000000', borderRadius: 0 },
-          square: { width: 160, height: 160, color: '#000000', borderRadius: isRounded ? 20 : 0 },
-          circle: { width: 120, height: 120, color: '#000000', borderRadius: 1000 },
-          ellipse: { width: 200, height: 100, color: '#000000', borderRadius: 1000 },
+          square: { width: 160, height: 160, color: '#3b82f6', borderRadius: isRounded ? 20 : 0 },
+          circle: { width: 120, height: 120, color: '#ef4444', borderRadius: 1000 },
+          ellipse: { width: 200, height: 100, color: '#10b981', borderRadius: 1000 },
           line: { width: 400, height: 4, color: '#94a3b8', borderRadius: 0 },
-          personnel: { width: 40, height: 40, color: '#3b82f6', borderRadius: 0 },
-          forklift: { width: 80, height: 60, color: '#facc15', borderRadius: 0 },
+          personnel: { width: 40, height: 40, color: '#3b82f6', borderRadius: 0, animationSpeed: 5 },
+          forklift: { width: 80, height: 60, color: '#facc15', borderRadius: 0, animationSpeed: 10 },
           box: { width: 60, height: 60, color: '#d97706', borderRadius: 0 }
       };
       
@@ -263,7 +308,7 @@ export default function FisekFabrikasiPage() {
           </div>
           <div>
             <h2 className="text-lg font-black tracking-tight">Fişek Fabrikası Planı</h2>
-            <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">3D Endüstriyel Teknik Şema</p>
+            <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">Canlı Endüstriyel Teknik Şema</p>
           </div>
         </div>
         
@@ -355,16 +400,19 @@ export default function FisekFabrikasiPage() {
                                 <div>
                                     <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Canlı Figürler</h4>
                                     <div className="grid grid-cols-2 gap-3">
-                                        <Button variant="outline" className="flex-col h-20 gap-2 border-dashed bg-blue-50/50" onClick={() => handleAddElement('personnel')}>
-                                            <PersonStanding className="size-5 text-blue-600 animate-bounce" /> 
+                                        <Button variant="outline" className="flex-col h-24 gap-2 border-dashed bg-blue-50/50" onClick={() => handleAddElement('personnel')}>
+                                            <RealisticPersonnel color="#3b82f6" />
                                             <span className="text-[10px] font-black uppercase">Personel</span>
                                         </Button>
-                                        <Button variant="outline" className="flex-col h-20 gap-2 border-dashed bg-yellow-50/50" onClick={() => handleAddElement('forklift')}>
-                                            <Truck className="size-5 text-yellow-600" /> 
+                                        <Button variant="outline" className="flex-col h-24 gap-2 border-dashed bg-yellow-50/50" onClick={() => handleAddElement('forklift')}>
+                                            <RealisticForklift color="#facc15" />
                                             <span className="text-[10px] font-black uppercase">Forklift</span>
                                         </Button>
-                                        <Button variant="outline" className="flex-col h-20 gap-2 border-dashed bg-orange-50/50" onClick={() => handleAddElement('box')}>
-                                            <BoxIcon className="size-5 text-orange-600" /> 
+                                        <Button variant="outline" className="flex-col h-24 gap-2 border-dashed bg-orange-50/50" onClick={() => handleAddElement('box')}>
+                                            <div className="relative flex flex-col items-center">
+                                                <BoxIcon className="size-8 text-orange-600 drop-shadow-md" />
+                                                <BoxIcon className="size-6 mt-[-12px] opacity-80" />
+                                            </div>
                                             <span className="text-[10px] font-black uppercase">Koli / Palet</span>
                                         </Button>
                                     </div>
@@ -393,63 +441,64 @@ export default function FisekFabrikasiPage() {
                     backgroundSize: '40px 40px'
                 }}
             >
-                {floorElements.map(el => (
-                    <div 
-                        key={el.id}
-                        draggable={isEditMode}
-                        onDragStart={(e) => handleDragStart(e, el.id, 'element')}
-                        onClick={(e) => { e.stopPropagation(); setSelectedElementId(el.id); setSelectedMachineId(null); }}
-                        className={cn(
-                            "absolute transition-all cursor-pointer", 
-                            selectedElementId === el.id && "ring-2 ring-primary ring-offset-2 z-50",
-                            el.type === 'personnel' && "animate-pulse",
-                            el.type === 'forklift' && "hover:translate-x-1 transition-transform"
-                        )}
-                        style={{
-                            left: `${el.x}px`,
-                            top: `${el.y}px`,
-                            width: `${el.width}px`,
-                            height: `${el.height}px`,
-                            transform: `rotate(${el.rotation}deg)`,
-                            opacity: el.opacity,
-                            backgroundColor: (el.type === 'line' || el.type === 'personnel' || el.type === 'forklift' || el.type === 'box') ? 'transparent' : 'transparent',
-                            borderRadius: el.type === 'circle' ? '50%' : el.type === 'ellipse' ? '100%' : `${el.borderRadius || 0}px`,
-                            border: (el.type === 'square' || el.type === 'circle' || el.type === 'ellipse') 
-                                ? `4px solid ${el.color}` 
-                                : 'none',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            boxSizing: 'border-box'
-                        }}
-                    >
-                        {el.type === 'text' && (
-                            <span style={{ fontSize: `${el.fontSize}px`, color: el.color, fontWeight: 'bold', whiteSpace: 'nowrap' }}>{el.text}</span>
-                        )}
-                        {el.type === 'line' && (
-                            <div style={{ width: '100%', height: '100%', backgroundColor: el.color }} />
-                        )}
-                        {el.type === 'personnel' && (
-                            <div className="relative group scale-125">
-                                <PersonStanding style={{ color: el.color }} className="size-10 drop-shadow-md" />
-                                <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-4 h-1 bg-black/20 blur-[2px] rounded-full animate-pulse" />
-                            </div>
-                        )}
-                        {el.type === 'forklift' && (
-                            <div className="relative flex items-center justify-center">
-                                <Truck style={{ color: el.color }} className="size-12 drop-shadow-lg" />
-                                {/* Industrial stripe detail */}
-                                <div className="absolute bottom-1 w-full h-1 bg-[repeating-linear-gradient(45deg,black,black_4px,#fbce07_4px,#fbce07_8px)] opacity-50" />
-                            </div>
-                        )}
-                        {el.type === 'box' && (
-                            <div className="relative flex flex-col gap-[-4px] items-center">
-                                <BoxIcon style={{ color: el.color }} className="size-10 drop-shadow-md" />
-                                <BoxIcon style={{ color: el.color }} className="size-8 mt-[-15px] opacity-80" />
-                            </div>
-                        )}
-                    </div>
-                ))}
+                {floorElements.map(el => {
+                    const targetLayout = el.targetId ? localLayouts.find(l => l.id === el.targetId) : null;
+                    const deltaX = targetLayout ? targetLayout.x - el.x : 0;
+                    const deltaY = targetLayout ? targetLayout.y - el.y : 0;
+                    
+                    return (
+                        <div 
+                            key={el.id}
+                            draggable={isEditMode}
+                            onDragStart={(e) => handleDragStart(e, el.id, 'element')}
+                            onClick={(e) => { e.stopPropagation(); setSelectedElementId(el.id); setSelectedMachineId(null); }}
+                            className={cn(
+                                "absolute transition-all cursor-pointer", 
+                                selectedElementId === el.id && "ring-2 ring-primary ring-offset-2 z-50",
+                                el.targetId && "moving-element"
+                            )}
+                            style={{
+                                left: `${el.x}px`,
+                                top: `${el.y}px`,
+                                width: `${el.width}px`,
+                                height: `${el.height}px`,
+                                transform: `rotate(${el.rotation}deg)`,
+                                opacity: el.opacity,
+                                borderRadius: el.type === 'circle' ? '50%' : el.type === 'ellipse' ? '100%' : `${el.borderRadius || 0}px`,
+                                border: (el.type === 'square' || el.type === 'circle' || el.type === 'ellipse') 
+                                    ? `4px solid ${el.color}` 
+                                    : 'none',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                boxSizing: 'border-box',
+                                // Custom animation variables
+                                "--target-x": `${deltaX}px`,
+                                "--target-y": `${deltaY}px`,
+                                animationDuration: `${el.animationSpeed || 10}s`
+                            } as React.CSSProperties}
+                        >
+                            {el.type === 'text' && (
+                                <span style={{ fontSize: `${el.fontSize}px`, color: el.color, fontWeight: 'bold', whiteSpace: 'nowrap' }}>{el.text}</span>
+                            )}
+                            {el.type === 'line' && (
+                                <div style={{ width: '100%', height: '100%', backgroundColor: el.color }} />
+                            )}
+                            {el.type === 'personnel' && (
+                                <RealisticPersonnel color={el.color} />
+                            )}
+                            {el.type === 'forklift' && (
+                                <RealisticForklift color={el.color} />
+                            )}
+                            {el.type === 'box' && (
+                                <div className="relative flex flex-col gap-[-4px] items-center">
+                                    <BoxIcon style={{ color: el.color }} className="size-10 drop-shadow-md" />
+                                    <BoxIcon style={{ color: el.color }} className="size-8 mt-[-15px] opacity-80" />
+                                </div>
+                            )}
+                        </div>
+                    );
+                })}
 
                 {machines.map(machine => {
                     const layout = localLayouts.find(l => l.id === machine.id);
@@ -572,6 +621,42 @@ export default function FisekFabrikasiPage() {
 
                     <ScrollArea className="flex-1">
                         <div className="p-8 space-y-6">
+                            {(selectedElement.type === 'personnel' || selectedElement.type === 'forklift') && (
+                                <div className="space-y-4 p-4 border rounded-xl bg-primary/5 border-primary/10">
+                                    <h4 className="text-xs font-black uppercase tracking-widest text-primary flex items-center gap-2">
+                                        <Play className="size-3" /> Hareket Görevi Atama
+                                    </h4>
+                                    <div className="space-y-2">
+                                        <Label className="text-[10px] font-bold">Hedef Makine</Label>
+                                        <Select 
+                                            value={selectedElement.targetId || "none"} 
+                                            onValueChange={(val) => updateFloorElement(selectedElement.id, { targetId: val === "none" ? undefined : val })}
+                                        >
+                                            <SelectTrigger>
+                                                <SelectValue placeholder="Makine Seç..." />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="none">Hareketsiz (Sabit)</SelectItem>
+                                                {machines.map(m => (
+                                                    <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                    <div className="space-y-2">
+                                        <div className="flex justify-between">
+                                            <Label className="text-[10px] font-bold">Hareket Hızı</Label>
+                                            <span className="text-[10px] font-mono">{selectedElement.animationSpeed || 10}s</span>
+                                        </div>
+                                        <Slider 
+                                            min={2} max={30} step={1} 
+                                            value={[selectedElement.animationSpeed || 10]} 
+                                            onValueChange={([val]) => updateFloorElement(selectedElement.id, { animationSpeed: val })} 
+                                        />
+                                    </div>
+                                </div>
+                            )}
+
                             {selectedElement.type === 'text' && (
                                 <div className="space-y-2">
                                     <Label className="text-[10px] font-black uppercase tracking-widest text-slate-400">Metin İçeriği</Label>
@@ -647,14 +732,32 @@ export default function FisekFabrikasiPage() {
         .scrollbar-hide::-webkit-scrollbar { display: none; }
         .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
         
-        @keyframes float {
-          0% { transform: translateY(0px); }
-          50% { transform: translateY(-5px); }
-          100% { transform: translateY(0px); }
+        .perspective-1000 { perspective: 1000px; }
+        .rotateX-10 { transform: rotateX(10deg); }
+        .rotateY--10 { transform: rotateY(-10deg); }
+
+        @keyframes patrol {
+            0% { 
+                transform: translate(0, 0) rotate(0deg); 
+            }
+            45% {
+                transform: translate(var(--target-x), var(--target-y)) rotate(0deg);
+            }
+            50% { 
+                transform: translate(var(--target-x), var(--target-y)) rotate(180deg); 
+            }
+            95% {
+                transform: translate(0, 0) rotate(180deg);
+            }
+            100% { 
+                transform: translate(0, 0) rotate(0deg); 
+            }
         }
-        
-        .animate-float {
-          animation: float 3s ease-in-out infinite;
+
+        .moving-element {
+            animation-name: patrol;
+            animation-timing-function: ease-in-out;
+            animation-iteration-count: infinite;
         }
       `}</style>
     </div>

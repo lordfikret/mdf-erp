@@ -73,6 +73,8 @@ export type FloorElement = {
   fontSize?: number;
   opacity: number;
   borderRadius?: number; // New field for rounded corners
+  targetId?: string; // ID of a machine to move towards
+  animationSpeed?: number; // Duration in seconds
 };
 
 export type Department = {
