@@ -369,7 +369,7 @@ export default function FisekFabrikasiPage() {
             onClick={() => setSelectedMachineId(null)}
         >
             <div 
-                className="relative bg-[#F5F5DC] shadow-2xl transition-transform duration-300 origin-top-left"
+                className="relative bg-white shadow-2xl transition-transform duration-300 origin-top-left"
                 style={{ 
                     width: `${CANVAS_WIDTH}px`, 
                     height: `${CANVAS_HEIGHT}px`, 
