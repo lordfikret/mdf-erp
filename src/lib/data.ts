@@ -62,7 +62,7 @@ export type MachineLayout = {
 
 export type FloorElement = {
   id: string;
-  type: 'text' | 'square' | 'circle' | 'ellipse' | 'line';
+  type: 'text' | 'square' | 'circle' | 'ellipse' | 'line' | 'personnel' | 'forklift' | 'box';
   x: number;
   y: number;
   width: number;
@@ -288,7 +288,7 @@ export type KovanPresLog = BaseMoldLog & {
 
 export type OrsLog = BaseMoldLog;
 export type CupLog = BaseMoldLog;
-export type LeadcoreLog = FmjPresLogType;
+export type LeadcoreLog = BaseMoldLog;
 export type FmjPresLog = BaseMoldLog;
 export type TirnakAcmaLog = BaseMoldLog;
 

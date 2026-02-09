@@ -29,7 +29,10 @@ import {
   Circle,
   Type as LineIcon,
   Eraser,
-  Loader2
+  Loader2,
+  PersonStanding,
+  Truck,
+  Box as BoxIcon
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
@@ -49,10 +52,10 @@ const CANVAS_HEIGHT = 1600;
 const TrafficLight = ({ status }: { status: string }) => {
     const isOk = status === 'Aktif';
     return (
-        <div className="flex flex-col gap-1 bg-slate-800 p-1 rounded-sm border border-slate-600 shadow-lg">
-            <div className={cn("w-2.5 h-2.5 rounded-full border border-black/20", !isOk ? "bg-red-500 shadow-[0_0_8px_#ef4444] animate-pulse" : "bg-red-900/30")} />
-            <div className="w-2.5 h-2.5 rounded-full border border-black/20 bg-yellow-900/30" />
-            <div className={cn("w-2.5 h-2.5 rounded-full border border-black/20", isOk ? "bg-green-500 shadow-[0_0_8px_#22c55e]" : "bg-green-900/30")} />
+        <div className="flex flex-col gap-1 bg-slate-800 p-1 rounded-sm border border-slate-600 shadow-lg scale-75">
+            <div className={cn("w-3 h-3 rounded-full border border-black/40", !isOk ? "bg-red-500 shadow-[0_0_12px_#ef4444] animate-pulse" : "bg-red-900/30")} />
+            <div className="w-3 h-3 rounded-full border border-black/40 bg-yellow-900/30" />
+            <div className={cn("w-3 h-3 rounded-full border border-black/40", isOk ? "bg-green-500 shadow-[0_0_12px_#22c55e]" : "bg-green-900/30")} />
         </div>
     );
 };
@@ -79,12 +82,11 @@ const MachineCube = ({ machine, isSelected, onClick }: { machine: Machine, isSel
                         {machine.name.toUpperCase()}
                     </span>
                 </div>
-                {/* Tabela Direği (Opsiyonel görsel detay) */}
                 <div className="w-0.5 h-3 bg-slate-800 mx-auto" />
             </div>
 
             {/* Traffic Light Icon */}
-            <div className="absolute -right-4 top-4 z-40">
+            <div className="absolute -right-6 top-2 z-40">
                 <TrafficLight status={machine.status} />
             </div>
 
@@ -97,7 +99,6 @@ const MachineCube = ({ machine, isSelected, onClick }: { machine: Machine, isSel
                     fill
                     className="object-cover"
                 />
-                {/* Overlay for status */}
                 {machine.status !== 'Aktif' && (
                     <div className="absolute inset-0 bg-red-500/10 mix-blend-multiply" />
                 )}
@@ -112,20 +113,17 @@ const MachineCube = ({ machine, isSelected, onClick }: { machine: Machine, isSel
 export default function FisekFabrikasiPage() {
   const { 
     machines, 
-    malfunctions, 
     productionEntries, 
-    users, 
-    machineLayouts, 
     floorElements,
     fetchMachines, 
-    fetchMalfunctions, 
     fetchRecentProductionEntries, 
     fetchMachineLayouts, 
     fetchFloorElements,
     updateMachineLayout,
     addFloorElement,
     updateFloorElement,
-    deleteFloorElement
+    deleteFloorElement,
+    machineLayouts
   } = useStore();
   const { toast } = useToast();
 
@@ -140,11 +138,10 @@ export default function FisekFabrikasiPage() {
 
   React.useEffect(() => {
     fetchMachines();
-    fetchMalfunctions();
     fetchRecentProductionEntries({ days: 10 });
     fetchMachineLayouts();
     fetchFloorElements();
-  }, [fetchMachines, fetchMalfunctions, fetchRecentProductionEntries, fetchMachineLayouts, fetchFloorElements]);
+  }, [fetchMachines, fetchRecentProductionEntries, fetchMachineLayouts, fetchFloorElements]);
 
   React.useEffect(() => {
     setLocalLayouts(machineLayouts);
@@ -234,7 +231,10 @@ export default function FisekFabrikasiPage() {
           square: { width: 160, height: 160, color: '#000000', borderRadius: isRounded ? 20 : 0 },
           circle: { width: 120, height: 120, color: '#000000', borderRadius: 1000 },
           ellipse: { width: 200, height: 100, color: '#000000', borderRadius: 1000 },
-          line: { width: 400, height: 4, color: '#94a3b8', borderRadius: 0 }
+          line: { width: 400, height: 4, color: '#94a3b8', borderRadius: 0 },
+          personnel: { width: 40, height: 40, color: '#3b82f6', borderRadius: 0 },
+          forklift: { width: 80, height: 60, color: '#facc15', borderRadius: 0 },
+          box: { width: 60, height: 60, color: '#d97706', borderRadius: 0 }
       };
       
       const elementDefaults = (defaults as any)[type];
@@ -332,7 +332,7 @@ export default function FisekFabrikasiPage() {
                         <ScrollArea className="flex-1">
                             <div className="p-6 space-y-6">
                                 <div>
-                                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Grafik Öğeleri</h4>
+                                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Temel Öğeler</h4>
                                     <div className="grid grid-cols-2 gap-3">
                                         <Button variant="outline" className="flex-col h-20 gap-2 border-dashed" onClick={() => handleAddElement('text')}>
                                             <Type className="size-5" /> <span className="text-[10px] font-black uppercase">Yazı</span>
@@ -348,6 +348,24 @@ export default function FisekFabrikasiPage() {
                                         </Button>
                                         <Button variant="outline" className="flex-col h-20 gap-2 border-dashed" onClick={() => handleAddElement('ellipse')}>
                                             <Circle className="size-5" /> <span className="text-[10px] font-black uppercase">Elips / Daire</span>
+                                        </Button>
+                                    </div>
+                                </div>
+                                
+                                <div>
+                                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Canlı Figürler</h4>
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <Button variant="outline" className="flex-col h-20 gap-2 border-dashed bg-blue-50/50" onClick={() => handleAddElement('personnel')}>
+                                            <PersonStanding className="size-5 text-blue-600 animate-bounce" /> 
+                                            <span className="text-[10px] font-black uppercase">Personel</span>
+                                        </Button>
+                                        <Button variant="outline" className="flex-col h-20 gap-2 border-dashed bg-yellow-50/50" onClick={() => handleAddElement('forklift')}>
+                                            <Truck className="size-5 text-yellow-600" /> 
+                                            <span className="text-[10px] font-black uppercase">Forklift</span>
+                                        </Button>
+                                        <Button variant="outline" className="flex-col h-20 gap-2 border-dashed bg-orange-50/50" onClick={() => handleAddElement('box')}>
+                                            <BoxIcon className="size-5 text-orange-600" /> 
+                                            <span className="text-[10px] font-black uppercase">Koli / Palet</span>
                                         </Button>
                                     </div>
                                 </div>
@@ -381,7 +399,12 @@ export default function FisekFabrikasiPage() {
                         draggable={isEditMode}
                         onDragStart={(e) => handleDragStart(e, el.id, 'element')}
                         onClick={(e) => { e.stopPropagation(); setSelectedElementId(el.id); setSelectedMachineId(null); }}
-                        className={cn("absolute transition-all cursor-pointer", selectedElementId === el.id && "ring-2 ring-primary ring-offset-2 z-50")}
+                        className={cn(
+                            "absolute transition-all cursor-pointer", 
+                            selectedElementId === el.id && "ring-2 ring-primary ring-offset-2 z-50",
+                            el.type === 'personnel' && "animate-pulse",
+                            el.type === 'forklift' && "hover:translate-x-1 transition-transform"
+                        )}
                         style={{
                             left: `${el.x}px`,
                             top: `${el.y}px`,
@@ -389,7 +412,7 @@ export default function FisekFabrikasiPage() {
                             height: `${el.height}px`,
                             transform: `rotate(${el.rotation}deg)`,
                             opacity: el.opacity,
-                            backgroundColor: el.type === 'line' ? el.color : 'transparent',
+                            backgroundColor: (el.type === 'line' || el.type === 'personnel' || el.type === 'forklift' || el.type === 'box') ? 'transparent' : 'transparent',
                             borderRadius: el.type === 'circle' ? '50%' : el.type === 'ellipse' ? '100%' : `${el.borderRadius || 0}px`,
                             border: (el.type === 'square' || el.type === 'circle' || el.type === 'ellipse') 
                                 ? `4px solid ${el.color}` 
@@ -405,6 +428,25 @@ export default function FisekFabrikasiPage() {
                         )}
                         {el.type === 'line' && (
                             <div style={{ width: '100%', height: '100%', backgroundColor: el.color }} />
+                        )}
+                        {el.type === 'personnel' && (
+                            <div className="relative group scale-125">
+                                <PersonStanding style={{ color: el.color }} className="size-10 drop-shadow-md" />
+                                <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-4 h-1 bg-black/20 blur-[2px] rounded-full animate-pulse" />
+                            </div>
+                        )}
+                        {el.type === 'forklift' && (
+                            <div className="relative flex items-center justify-center">
+                                <Truck style={{ color: el.color }} className="size-12 drop-shadow-lg" />
+                                {/* Industrial stripe detail */}
+                                <div className="absolute bottom-1 w-full h-1 bg-[repeating-linear-gradient(45deg,black,black_4px,#fbce07_4px,#fbce07_8px)] opacity-50" />
+                            </div>
+                        )}
+                        {el.type === 'box' && (
+                            <div className="relative flex flex-col gap-[-4px] items-center">
+                                <BoxIcon style={{ color: el.color }} className="size-10 drop-shadow-md" />
+                                <BoxIcon style={{ color: el.color }} className="size-8 mt-[-15px] opacity-80" />
+                            </div>
                         )}
                     </div>
                 ))}
@@ -563,7 +605,7 @@ export default function FisekFabrikasiPage() {
                                 </div>
                             </div>
 
-                            {selectedElement.type === 'square' && (
+                            {(selectedElement.type === 'square' || selectedElement.type === 'box') && (
                                 <div className="space-y-2">
                                     <Label className="text-[10px] font-black uppercase tracking-widest text-slate-400">Köşe Yumuşatma (Radius)</Label>
                                     <Slider 
@@ -604,6 +646,16 @@ export default function FisekFabrikasiPage() {
       <style jsx global>{`
         .scrollbar-hide::-webkit-scrollbar { display: none; }
         .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        @keyframes float {
+          0% { transform: translateY(0px); }
+          50% { transform: translateY(-5px); }
+          100% { transform: translateY(0px); }
+        }
+        
+        .animate-float {
+          animation: float 3s ease-in-out infinite;
+        }
       `}</style>
     </div>
   );
