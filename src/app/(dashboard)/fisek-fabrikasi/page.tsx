@@ -254,9 +254,9 @@ export default function FisekFabrikasiPage() {
   const handleAddElement = (type: FloorElement['type']) => {
       const defaults = {
           text: { width: 200, height: 40, text: 'Yeni Metin', fontSize: 24, color: '#000000' },
-          square: { width: 160, height: 160, color: '#e2e8f0' },
-          circle: { width: 120, height: 120, color: '#e2e8f0' },
-          ellipse: { width: 200, height: 100, color: '#e2e8f0' },
+          square: { width: 160, height: 160, color: '#000000' },
+          circle: { width: 120, height: 120, color: '#000000' },
+          ellipse: { width: 200, height: 100, color: '#000000' },
           line: { width: 400, height: 4, color: '#94a3b8' }
       };
       
@@ -380,13 +380,13 @@ export default function FisekFabrikasiPage() {
 
         <div 
             ref={workspaceRef}
-            className="flex-1 overflow-auto bg-slate-100 relative scrollbar-hide" 
+            className="flex-1 overflow-auto bg-white relative scrollbar-hide" 
             onDragOver={(e) => e.preventDefault()} 
             onDrop={handleDrop} 
             onClick={() => { setSelectedMachineId(null); setSelectedElementId(null); }}
         >
             <div 
-                className="relative bg-white shadow-2xl transition-transform duration-300 origin-top-left"
+                className="relative bg-white transition-transform duration-300 origin-top-left"
                 style={{ 
                     width: `${CANVAS_WIDTH}px`, 
                     height: `${CANVAS_HEIGHT}px`, 
@@ -407,12 +407,15 @@ export default function FisekFabrikasiPage() {
                             height: `${el.height}px`,
                             transform: `rotate(${el.rotation}deg)`,
                             opacity: el.opacity,
-                            backgroundColor: el.type !== 'text' && el.type !== 'line' ? el.color : 'transparent',
+                            backgroundColor: el.type === 'line' ? el.color : 'transparent',
                             borderRadius: el.type === 'circle' ? '50%' : el.type === 'ellipse' ? '100%' : '0',
-                            border: el.type === 'line' ? `none` : 'none',
+                            border: (el.type === 'square' || el.type === 'circle' || el.type === 'ellipse') 
+                                ? `4px solid ${el.color}` 
+                                : 'none',
                             display: 'flex',
                             alignItems: 'center',
-                            justifyContent: 'center'
+                            justifyContent: 'center',
+                            boxSizing: 'border-box'
                         }}
                     >
                         {el.type === 'text' && (
