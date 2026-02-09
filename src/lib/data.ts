@@ -62,7 +62,7 @@ export type MachineLayout = {
 
 export type FloorElement = {
   id: string;
-  type: 'text' | 'square' | 'circle' | 'ellipse' | 'line' | 'personnel' | 'forklift' | 'box' | 'pallet';
+  type: 'text' | 'square' | 'circle' | 'ellipse' | 'line' | 'personnel' | 'forklift' | 'box' | 'pallet' | 'conveyor';
   x: number;
   y: number;
   width: number;

@@ -34,7 +34,8 @@ import {
   Truck,
   Box as BoxIcon,
   Play,
-  Layers
+  Layers,
+  ArrowRightLeft
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
@@ -44,7 +45,7 @@ import { tr } from "date-fns/locale"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis, Tooltip as ChartTooltip, ResponsiveContainer } from "recharts"
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart"
 import Link from "next/link"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/tabs"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import placeholderImages from "@/app/lib/placeholder-images.json"
 
@@ -135,22 +136,24 @@ const RealisticPersonnel = ({ color }: { color: string }) => (
 const RealisticForklift = ({ color }: { color: string }) => (
     <div className="relative w-full h-full flex items-center justify-center">
         <svg viewBox="0 0 120 80" className="w-full h-full drop-shadow-2xl">
-            {/* Chassis */}
-            <rect x="20" y="40" width="80" height="25" rx="4" fill={color} />
-            <rect x="20" y="60" width="80" height="5" fill="#1e293b" />
-            {/* Cabin */}
-            <path d="M40 40 L45 15 H75 L80 40" fill="none" stroke="#334155" strokeWidth="3" />
-            <rect x="45" y="15" width="30" height="5" fill="#334155" />
-            {/* Mast */}
-            <rect x="95" y="10" width="4" height="55" fill="#475569" />
-            <rect x="95" y="45" width="20" height="3" fill="#94a3b8" /> {/* Forks */}
-            {/* Wheels */}
-            <circle cx="35" cy="65" r="8" fill="#0f172a" />
-            <circle cx="35" cy="65" r="4" fill="#475569" />
-            <circle cx="85" cy="65" r="8" fill="#0f172a" />
-            <circle cx="85" cy="65" r="4" fill="#475569" />
-            {/* Details */}
-            <rect x="25" y="45" width="10" height="5" fill="#fbbf24" opacity="0.8" /> {/* Headlight */}
+            <g transform="translate(120, 0) scale(-1, 1)">
+                {/* Chassis */}
+                <rect x="20" y="40" width="80" height="25" rx="4" fill={color} />
+                <rect x="20" y="60" width="80" height="5" fill="#1e293b" />
+                {/* Cabin */}
+                <path d="M40 40 L45 15 H75 L80 40" fill="none" stroke="#334155" strokeWidth="3" />
+                <rect x="45" y="15" width="30" height="5" fill="#334155" />
+                {/* Mast */}
+                <rect x="95" y="10" width="4" height="55" fill="#475569" />
+                <rect x="95" y="45" width="20" height="3" fill="#94a3b8" /> {/* Forks */}
+                {/* Wheels */}
+                <circle cx="35" cy="65" r="8" fill="#0f172a" />
+                <circle cx="35" cy="65" r="4" fill="#475569" />
+                <circle cx="85" cy="65" r="8" fill="#0f172a" />
+                <circle cx="85" cy="65" r="4" fill="#475569" />
+                {/* Details */}
+                <rect x="25" y="45" width="10" height="5" fill="#fbbf24" opacity="0.8" /> {/* Headlight */}
+            </g>
         </svg>
         <div className="absolute bottom-1 w-full h-1 bg-[repeating-linear-gradient(45deg,black,black_4px,#fbce07_4px,#fbce07_8px)] opacity-50" />
     </div>
@@ -180,6 +183,24 @@ const RealisticPallet = ({ color }: { color: string }) => (
             <rect x="52" y="60" width="38" height="4" fill="rgba(0,0,0,0.1)" />
             <rect x="15" y="25" width="38" height="4" fill="rgba(0,0,0,0.1)" />
             <rect x="57" y="25" width="38" height="4" fill="rgba(0,0,0,0.1)" />
+        </svg>
+    </div>
+);
+
+const RealisticConveyor = ({ color }: { color: string }) => (
+    <div className="relative w-full h-full flex items-center justify-center">
+        <svg viewBox="0 0 200 40" className="w-full h-full drop-shadow-lg">
+            {/* Support structure */}
+            <rect x="0" y="30" width="200" height="10" fill="#334155" />
+            {/* Belt/Body */}
+            <rect x="0" y="5" width="200" height="25" rx="5" fill="#1e293b" />
+            {/* Rollers */}
+            {[10, 30, 50, 70, 90, 110, 130, 150, 170, 190].map((x, i) => (
+                <circle key={i} cx={x} cy="17.5" r="6" fill="#475569" stroke="#94a3b8" strokeWidth="1" />
+            ))}
+            {/* Side guards */}
+            <rect x="0" y="2" width="200" height="4" fill={color} opacity="0.8" />
+            <rect x="0" y="34" width="200" height="4" fill={color} opacity="0.8" />
         </svg>
     </div>
 );
@@ -309,7 +330,8 @@ export default function FisekFabrikasiPage() {
           personnel: { width: 40, height: 40, color: '#3b82f6', borderRadius: 0, animationSpeed: 5 },
           forklift: { width: 80, height: 60, color: '#facc15', borderRadius: 0, animationSpeed: 10 },
           box: { width: 60, height: 60, color: '#d97706', borderRadius: 0 },
-          pallet: { width: 80, height: 80, color: '#d97706', borderRadius: 0 }
+          pallet: { width: 80, height: 80, color: '#d97706', borderRadius: 0 },
+          conveyor: { width: 200, height: 40, color: '#94a3b8', borderRadius: 0 }
       };
       
       const elementDefaults = (defaults as any)[type];
@@ -451,6 +473,10 @@ export default function FisekFabrikasiPage() {
                                             </div>
                                             <span className="text-[10px] font-black uppercase text-center leading-tight">Paletli Ürün</span>
                                         </Button>
+                                        <Button variant="outline" className="flex-col h-24 gap-2 border-dashed bg-slate-50/50" onClick={() => handleAddElement('conveyor')}>
+                                            <RealisticConveyor color="#94a3b8" />
+                                            <span className="text-[10px] font-black uppercase">Konveyör</span>
+                                        </Button>
                                     </div>
                                 </div>
                             </div>
@@ -534,6 +560,9 @@ export default function FisekFabrikasiPage() {
                             )}
                             {el.type === 'pallet' && (
                                 <RealisticPallet color={el.color} />
+                            )}
+                            {el.type === 'conveyor' && (
+                                <RealisticConveyor color={el.color} />
                             )}
                         </div>
                     );
@@ -729,7 +758,7 @@ export default function FisekFabrikasiPage() {
                                 </div>
                             </div>
 
-                            {(selectedElement.type === 'square' || selectedElement.type === 'box' || selectedElement.type === 'pallet') && (
+                            {(selectedElement.type === 'square' || selectedElement.type === 'box' || selectedElement.type === 'pallet' || selectedElement.type === 'conveyor') && (
                                 <div className="space-y-2">
                                     <Label className="text-[10px] font-black uppercase tracking-widest text-slate-400">Köşe Yumuşatma (Radius)</Label>
                                     <Slider 
