@@ -49,7 +49,8 @@ import {
   Activity,
   Timer,
   Scan,
-  AlertTriangle
+  AlertTriangle,
+  Layout
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
@@ -139,7 +140,7 @@ const RealisticPersonnel = ({ color }: { color: string }) => (
 
 const RealisticForklift = ({ color }: { color: string }) => (
     <div className="relative w-full h-full flex items-center justify-center">
-        <svg viewBox="0 0 120 80" className="w-full h-full drop-shadow-2xl" style={{ transform: 'scaleX(-1)' }}>
+        <svg viewBox="0 0 120 80" className="w-full h-full drop-shadow-2xl">
             <g transform="translate(0, 0)">
                 <rect x="20" y="40" width="80" height="25" rx="4" fill={color} />
                 <rect x="20" y="60" width="80" height="5" fill="#1e293b" />
@@ -234,6 +235,27 @@ const RealisticConveyor = ({ color }: { color: string }) => (
                 strokeDasharray="8,8" 
                 className="conveyor-belt-animated"
             />
+        </svg>
+    </div>
+);
+
+const RealisticIndustrialShelf = ({ color }: { color: string }) => (
+    <div className="relative w-full h-full flex items-center justify-center">
+        <svg viewBox="0 0 200 80" className="w-full h-full drop-shadow-lg" preserveAspectRatio="none">
+            {/* Main Rack Structure */}
+            <rect x="0" y="0" width="200" height="80" fill="none" stroke="#475569" strokeWidth="4" />
+            {/* Uprights */}
+            <rect x="0" y="0" width="10" height="80" fill="#334155" />
+            <rect x="190" y="0" width="10" height="80" fill="#334155" />
+            <rect x="95" y="0" width="10" height="80" fill="#334155" />
+            {/* Horizontal Beams */}
+            <rect x="10" y="5" width="180" height="5" fill="#94a3b8" />
+            <rect x="10" y="70" width="180" height="5" fill="#94a3b8" />
+            {/* Content (Boxes on shelf) */}
+            <rect x="15" y="15" width="30" height="50" rx="2" fill={color} opacity="0.6" stroke="rgba(0,0,0,0.2)" />
+            <rect x="50" y="15" width="30" height="50" rx="2" fill={color} opacity="0.8" stroke="rgba(0,0,0,0.2)" />
+            <rect x="110" y="15" width="30" height="50" rx="2" fill={color} opacity="0.7" stroke="rgba(0,0,0,0.2)" />
+            <rect x="145" y="15" width="30" height="50" rx="2" fill={color} opacity="0.9" stroke="rgba(0,0,0,0.2)" />
         </svg>
     </div>
 );
@@ -509,7 +531,8 @@ export default function FisekFabrikasiPage() {
           cup_ors_shipment_sign: { width: 240, height: 240, color: '#0f172a' },
           malfunction_sign: { width: 240, height: 240, color: '#0f172a' },
           downtime_sign: { width: 240, height: 240, color: '#0f172a' },
-          quarantine_area: { width: 320, height: 320, color: '#3b82f6' }
+          quarantine_area: { width: 320, height: 320, color: '#3b82f6' },
+          industrial_shelf: { width: 200, height: 80, color: '#d97706' }
       };
       
       addFloorElement({
@@ -518,7 +541,9 @@ export default function FisekFabrikasiPage() {
           y: 400,
           rotation: 0,
           opacity: 1,
-          ...defaults[type]
+          ...defaults[type],
+          ...(extra.width && { width: extra.width }),
+          ...(extra.height && { height: extra.height })
       });
   };
 
@@ -568,7 +593,6 @@ export default function FisekFabrikasiPage() {
                     <TabsContent value="machines" className="flex-1 flex flex-col m-0">
                         <div className="p-6 border-b bg-slate-50/50">
                             <div className="relative">
-                                Search Icon...
                                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
                                 <Input 
                                     className="pl-10 h-10 text-xs rounded-lg border-slate-200 bg-white shadow-sm" 
@@ -627,6 +651,8 @@ export default function FisekFabrikasiPage() {
                                         <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold" onClick={() => handleAddElement('washing_machine')}><Waves className="size-4" />YIKAMA MAK.</Button>
                                         <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold" onClick={() => handleAddElement('empty_pallet')}><Layers className="size-4" />BOŞ PALET</Button>
                                         <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold" onClick={() => handleAddElement('warehouse_stock')}><Package className="size-4" />STOK YIĞINI</Button>
+                                        <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold" onClick={() => handleAddElement('industrial_shelf', { width: 400, height: 80 })}><Layout className="size-4" />BÜYÜK RAF</Button>
+                                        <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold" onClick={() => handleAddElement('industrial_shelf', { width: 200, height: 80 })}><Layout className="size-4" />KÜÇÜK RAF</Button>
                                     </div>
                                 </div>
 
@@ -659,7 +685,6 @@ export default function FisekFabrikasiPage() {
         )}
 
         <div 
-            ref={workspaceRef}
             className="flex-1 overflow-auto bg-white relative scrollbar-hide" 
             onDragOver={(e) => e.preventDefault()} 
             onDrop={handleDrop} 
@@ -725,6 +750,7 @@ export default function FisekFabrikasiPage() {
                             {el.type === 'office_desk' && <DetailedOfficeTable />}
                             {el.type === 'xray_machine' && <RealisticXRayMachine />}
                             {el.type === 'security_officer' && <RealisticPersonnel color="#1e293b" />}
+                            {el.type === 'industrial_shelf' && <RealisticIndustrialShelf color={el.color} />}
                             
                             {/* Signboards */}
                             {el.type === 'work_order_sign' && <WorkOrderSign order={workOrders.find(wo => wo.id === el.linkedId)} departments={departments} />}

@@ -65,7 +65,7 @@ export type FloorElement = {
   type: 
     | 'text' | 'square' | 'circle' | 'ellipse' | 'line' | 'personnel' | 'forklift' | 'box' | 'pallet' | 'conveyor'
     | 'computer_desk' | 'office_desk' | 'manager_office' | 'empty_room' | 'pallet_jack' | 'washing_machine' | 'empty_pallet' | 'full_table' | 'empty_table' | 'security_gate' | 'security_officer' | 'warehouse_stock'
-    | 'work_order_sign' | 'shipments_sign' | 'cup_ors_shipment_sign' | 'quarantine_area';
+    | 'work_order_sign' | 'shipments_sign' | 'cup_ors_shipment_sign' | 'quarantine_area' | 'industrial_shelf';
   x: number;
   y: number;
   width: number;
