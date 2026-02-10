@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Image from "next/image"
-import { useStore, type Machine, type MachineLayout, type User, type FloorElement, type WorkOrder, type Shipment, type CupShipment, type QuarantineItem } from "@/lib/store"
+import { useStore, type Machine, type MachineLayout, type User, type FloorElement, type WorkOrder, type Shipment, type CupShipment, type QuarantineItem, type Malfunction, type Downtime } from "@/lib/store"
 import {
   Card,
   CardContent,
@@ -45,7 +45,11 @@ import {
   TrendingUp,
   PackageCheck,
   AlertOctagon,
-  Package
+  Package,
+  Activity,
+  Timer,
+  Scan,
+  AlertTriangle
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
@@ -135,7 +139,7 @@ const RealisticPersonnel = ({ color }: { color: string }) => (
 
 const RealisticForklift = ({ color }: { color: string }) => (
     <div className="relative w-full h-full flex items-center justify-center">
-        <svg viewBox="0 0 120 80" className="w-full h-full drop-shadow-2xl">
+        <svg viewBox="0 0 120 80" className="w-full h-full drop-shadow-2xl" style={{ transform: 'scaleX(-1)' }}>
             <g transform="translate(0, 0)">
                 <rect x="20" y="40" width="80" height="25" rx="4" fill={color} />
                 <rect x="20" y="60" width="80" height="5" fill="#1e293b" />
@@ -170,6 +174,52 @@ const RealisticPallet = ({ color }: { color: string }) => (
     </div>
 );
 
+const RealisticEmptyPallet = () => (
+    <div className="relative w-full h-full flex items-center justify-center">
+        <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-lg">
+            <rect x="5" y="20" width="90" height="8" fill="#A0522D" rx="1" />
+            <rect x="5" y="40" width="90" height="8" fill="#A0522D" rx="1" />
+            <rect x="5" y="60" width="90" height="8" fill="#A0522D" rx="1" />
+            <rect x="5" y="80" width="90" height="8" fill="#A0522D" rx="1" />
+            <rect x="10" y="20" width="10" height="68" fill="#8B4513" />
+            <rect x="45" y="20" width="10" height="68" fill="#8B4513" />
+            <rect x="80" y="20" width="10" height="68" fill="#8B4513" />
+        </svg>
+    </div>
+);
+
+const DetailedComputerDesk = () => (
+    <div className="relative w-full h-full flex items-center justify-center">
+        <svg viewBox="0 0 120 100" className="w-full h-full drop-shadow-md">
+            <rect x="10" y="40" width="100" height="10" rx="2" fill="#475569" />
+            <rect x="15" y="50" width="5" height="40" fill="#334155" />
+            <rect x="100" y="50" width="5" height="40" fill="#334155" />
+            <rect x="35" y="10" width="50" height="30" rx="2" fill="#1e293b" />
+            <rect x="40" y="15" width="40" height="20" rx="1" fill="#3b82f6" opacity="0.3" />
+            <rect x="45" y="35" width="30" height="2" fill="#1e293b" />
+            <rect x="40" y="42" width="20" height="4" rx="1" fill="#94a3b8" />
+            <circle cx="70" cy="44" r="2" fill="#94a3b8" />
+        </svg>
+    </div>
+);
+
+const RealisticXRayMachine = () => (
+    <div className="relative w-full h-full flex items-center justify-center">
+        <svg viewBox="0 0 200 120" className="w-full h-full drop-shadow-2xl">
+            <rect x="40" y="20" width="120" height="80" rx="4" fill="#334155" />
+            <rect x="0" y="70" width="200" height="15" fill="#1e293b" />
+            {[10, 30, 50, 70, 90, 110, 130, 150, 170, 190].map((x, i) => (
+                <circle key={i} cx={x} cy="77.5" r="4" fill="#475569" />
+            ))}
+            <rect x="50" y="30" width="100" height="60" fill="black" opacity="0.5" />
+            <rect x="165" y="10" width="30" height="40" rx="2" fill="#475569" />
+            <rect x="170" y="15" width="20" height="15" fill="#22c55e" opacity="0.4" />
+            <path d="M60 20 L60 100 M140 20 L140 100" stroke="#fbbf24" strokeWidth="2" strokeDasharray="4 4" />
+            <circle cx="180" cy="40" r="3" fill="red" className="animate-pulse" />
+        </svg>
+    </div>
+);
+
 const RealisticConveyor = ({ color }: { color: string }) => (
     <div className="relative w-full h-full flex items-center justify-center">
         <svg viewBox="0 0 200 40" className="w-full h-full drop-shadow-lg" preserveAspectRatio="none">
@@ -184,42 +234,6 @@ const RealisticConveyor = ({ color }: { color: string }) => (
                 strokeDasharray="8,8" 
                 className="conveyor-belt-animated"
             />
-        </svg>
-    </div>
-);
-
-const RealisticWarehouseStock = ({ color }: { color: string }) => (
-    <div className="relative w-full h-full flex items-center justify-center">
-        <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-xl">
-            <rect x="10" y="60" width="30" height="30" fill={color} stroke="black" strokeWidth="1" rx="2" />
-            <rect x="45" y="60" width="30" height="30" fill={color} stroke="black" strokeWidth="1" rx="2" />
-            <rect x="25" y="30" width="30" height="30" fill={color} stroke="black" strokeWidth="1" rx="2" />
-            <rect x="60" y="30" width="30" height="30" fill={color} stroke="black" strokeWidth="1" rx="2" />
-            <rect x="10" y="0" width="30" height="30" fill={color} stroke="black" strokeWidth="1" rx="2" />
-        </svg>
-    </div>
-);
-
-const RealisticPalletJack = ({ color }: { color: string }) => (
-    <div className="relative w-full h-full flex items-center justify-center">
-        <svg viewBox="0 0 100 60" className="w-full h-full drop-shadow-lg">
-            <rect x="10" y="40" width="60" height="10" rx="2" fill="#475569" />
-            <rect x="70" y="10" width="10" height="40" rx="2" fill={color} />
-            <rect x="70" y="5" width="20" height="5" rx="2" fill="#1e293b" />
-            <circle cx="20" cy="50" r="5" fill="black" />
-            <circle cx="60" cy="50" r="5" fill="black" />
-        </svg>
-    </div>
-);
-
-const RealisticWashingMachine = ({ color }: { color: string }) => (
-    <div className="relative w-full h-full flex items-center justify-center">
-        <svg viewBox="0 0 80 100" className="w-full h-full drop-shadow-xl">
-            <rect x="5" y="5" width="70" height="90" rx="4" fill="#e2e8f0" stroke="#94a3b8" strokeWidth="2" />
-            <circle cx="40" cy="55" r="25" fill="#f8fafc" stroke={color} strokeWidth="4" />
-            <circle cx="40" cy="55" r="15" fill="#bae6fd" opacity="0.5" />
-            <rect x="15" y="15" width="50" height="10" rx="2" fill="#94a3b8" />
-            <circle cx="60" cy="20" r="3" fill="red" />
         </svg>
     </div>
 );
@@ -276,6 +290,75 @@ const ShipmentsSign = ({ shipments }: { shipments: Shipment[] }) => {
     );
 };
 
+const MalfunctionsSign = ({ malfunctions }: { malfunctions: Malfunction[] }) => {
+    const active = malfunctions.filter(m => m.status === 'Açık').slice(0, 6);
+    return (
+        <div className="bg-slate-950 border-2 border-red-600 rounded-lg p-3 text-white w-full h-full flex flex-col gap-2 shadow-2xl ring-1 ring-red-600/20">
+            <div className="flex items-center gap-2 border-b border-slate-800 pb-1 text-red-500">
+                <AlertTriangle className="size-3" />
+                <span className="text-[10px] font-black uppercase tracking-widest">AKTİF ARIZALAR</span>
+            </div>
+            <div className="space-y-1 flex-1">
+                {active.length > 0 ? active.map(m => (
+                    <div key={m.id} className="flex justify-between items-center bg-red-950/20 p-1.5 rounded border border-red-900/30">
+                        <div className="flex flex-col overflow-hidden">
+                            <span className="text-[9px] font-bold truncate">{m.machine.toUpperCase()}</span>
+                            <span className="text-[7px] text-slate-400 truncate">{m.description}</span>
+                        </div>
+                        <Badge variant="destructive" className="text-[6px] h-3 px-1">{m.priority}</Badge>
+                    </div>
+                )) : <p className="text-[8px] text-slate-500 text-center py-4">Aktif arıza yok.</p>}
+            </div>
+        </div>
+    );
+};
+
+const DowntimesSign = ({ downtimes }: { downtimes: Downtime[] }) => {
+    const active = downtimes.filter(d => d.status === 'Açık').slice(0, 6);
+    return (
+        <div className="bg-slate-950 border-2 border-orange-500 rounded-lg p-3 text-white w-full h-full flex flex-col gap-2 shadow-2xl ring-1 ring-orange-500/20">
+            <div className="flex items-center gap-2 border-b border-slate-800 pb-1 text-orange-500">
+                <Timer className="size-3" />
+                <span className="text-[10px] font-black uppercase tracking-widest">PLANLI DURUŞLAR</span>
+            </div>
+            <div className="space-y-1 flex-1">
+                {active.length > 0 ? active.map(d => (
+                    <div key={d.id} className="flex justify-between items-center bg-orange-950/20 p-1.5 rounded border border-orange-900/30">
+                        <div className="flex flex-col overflow-hidden">
+                            <span className="text-[9px] font-bold truncate">{d.machine.toUpperCase()}</span>
+                            <span className="text-[7px] text-slate-400 truncate">{d.description}</span>
+                        </div>
+                        <Badge variant="secondary" className="text-[6px] h-3 px-1 bg-orange-600 text-white">DURUŞ</Badge>
+                    </div>
+                )) : <p className="text-[8px] text-slate-500 text-center py-4">Aktif duruş yok.</p>}
+            </div>
+        </div>
+    );
+};
+
+const CupOrsShipmentSign = ({ cupShipments }: { cupShipments: CupShipment[] }) => {
+    const active = cupShipments.filter(s => s.status === 'Onay Bekliyor').slice(0, 5);
+    return (
+        <div className="bg-slate-950 border-2 border-teal-500 rounded-lg p-3 text-white w-full h-full flex flex-col gap-2 shadow-2xl ring-1 ring-teal-500/20">
+            <div className="flex items-center gap-2 border-b border-slate-800 pb-1 text-teal-500">
+                <PackageCheck className="size-3" />
+                <span className="text-[10px] font-black uppercase tracking-widest">CUP/ÖRS ONAY BEKLEYEN</span>
+            </div>
+            <div className="space-y-1 flex-1">
+                {active.length > 0 ? active.map(s => (
+                    <div key={s.id} className="flex justify-between items-center bg-teal-950/20 p-1.5 rounded border border-teal-900/30">
+                        <div className="flex flex-col">
+                            <span className="text-[9px] font-bold">{s.productName.toUpperCase()}</span>
+                            <span className="text-[7px] text-slate-400">LOT: {s.lotNumber}</span>
+                        </div>
+                        <span className="text-[9px] font-black text-teal-400">{s.quantity} kg</span>
+                    </div>
+                )) : <p className="text-[8px] text-slate-500 text-center py-4">Onay bekleyen kayıt yok.</p>}
+            </div>
+        </div>
+    );
+};
+
 const QuarantineAreaDisplay = ({ items }: { items: QuarantineItem[] }) => {
     const active = items.filter(i => i.status === 'active');
     const totalQty = active.reduce((sum, i) => sum + i.approxQuantity, 0);
@@ -311,6 +394,9 @@ export default function FisekFabrikasiPage() {
     floorElements,
     workOrders,
     shipments,
+    cupShipments,
+    malfunctions,
+    downtimes,
     quarantineItems,
     departments,
     fetchMachines, 
@@ -319,6 +405,9 @@ export default function FisekFabrikasiPage() {
     fetchFloorElements,
     fetchWorkOrders,
     fetchShipments,
+    fetchCupShipments,
+    fetchMalfunctions,
+    fetchDowntimes,
     fetchQuarantineItems,
     updateMachineLayout,
     addFloorElement,
@@ -344,8 +433,11 @@ export default function FisekFabrikasiPage() {
     fetchFloorElements();
     fetchWorkOrders();
     fetchShipments();
+    fetchCupShipments();
+    fetchMalfunctions();
+    fetchDowntimes();
     fetchQuarantineItems();
-  }, [fetchMachines, fetchRecentProductionEntries, fetchMachineLayouts, fetchFloorElements, fetchWorkOrders, fetchShipments, fetchQuarantineItems]);
+  }, [fetchMachines, fetchRecentProductionEntries, fetchMachineLayouts, fetchFloorElements, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchMalfunctions, fetchDowntimes, fetchQuarantineItems]);
 
   React.useEffect(() => {
     setLocalLayouts(machineLayouts);
@@ -420,12 +512,14 @@ export default function FisekFabrikasiPage() {
           empty_pallet: { width: 80, height: 80, color: '#8B4513' },
           full_table: { width: 160, height: 80, color: '#d97706' },
           empty_table: { width: 160, height: 80, color: '#d97706' },
-          security_gate: { width: 200, height: 80, color: '#1e293b' },
+          xray_machine: { width: 200, height: 120, color: '#1e293b' },
           security_officer: { width: 40, height: 40, color: '#1e293b' },
           warehouse_stock: { width: 120, height: 120, color: '#d97706' },
           work_order_sign: { width: 240, height: 160, color: '#0f172a' },
           shipments_sign: { width: 240, height: 240, color: '#0f172a' },
-          cup_ors_shipment_sign: { width: 240, height: 160, color: '#0f172a' },
+          cup_ors_shipment_sign: { width: 240, height: 240, color: '#0f172a' },
+          malfunction_sign: { width: 240, height: 240, color: '#0f172a' },
+          downtime_sign: { width: 240, height: 240, color: '#0f172a' },
           quarantine_area: { width: 320, height: 320, color: '#dc2626' }
       };
       
@@ -549,7 +643,7 @@ export default function FisekFabrikasiPage() {
                                 <div>
                                     <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Güvenlik & Canlı</h4>
                                     <div className="grid grid-cols-2 gap-2">
-                                        <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold" onClick={() => handleAddElement('security_gate')}><UserCheck className="size-4" />GÜVENLİK GEÇİDİ</Button>
+                                        <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold" onClick={() => handleAddElement('xray_machine')}><Scan className="size-4" />X-RAY CİHAZI</Button>
                                         <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold" onClick={() => handleAddElement('security_officer')}><Badge className="size-4" />GÜVENLİKÇİ</Button>
                                         <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold" onClick={() => handleAddElement('personnel')}><Plus className="size-4" />PERSONEL</Button>
                                         <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold" onClick={() => handleAddElement('forklift')}><Truck className="size-4" />FORKLİFT</Button>
@@ -561,6 +655,9 @@ export default function FisekFabrikasiPage() {
                                     <div className="grid grid-cols-2 gap-2">
                                         <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold text-primary" onClick={() => handleAddElement('work_order_sign')}><TrendingUp className="size-4" />İŞ EMRİ PANO</Button>
                                         <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold text-primary" onClick={() => handleAddElement('shipments_sign')}><Truck className="size-4" />SEVKİYAT PANO</Button>
+                                        <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold text-teal-500" onClick={() => handleAddElement('cup_ors_shipment_sign')}><PackageCheck className="size-4" />CUP/ÖRS SEV.</Button>
+                                        <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold text-red-500" onClick={() => handleAddElement('malfunction_sign')}><Activity className="size-4" />ARIZA PANO</Button>
+                                        <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold text-orange-500" onClick={() => handleAddElement('downtime_sign')}><Timer className="size-4" />DURUŞ PANO</Button>
                                         <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold text-destructive" onClick={() => handleAddElement('quarantine_area')}><AlertOctagon className="size-4" />KARANTİNA ALAN</Button>
                                     </div>
                                 </div>
@@ -624,28 +721,32 @@ export default function FisekFabrikasiPage() {
                                 animationDuration: `${el.animationSpeed || 10}s`
                             } as React.CSSProperties}
                         >
-                            {el.type === 'text' && <span style={{ fontSize: `${el.fontSize}px`, color: el.color, fontBold: 'bold', whiteSpace: 'nowrap' }}>{el.text}</span>}
+                            {el.type === 'text' && <span style={{ fontSize: `${el.fontSize}px`, color: el.color, fontWeight: 'bold', whiteSpace: 'nowrap' }}>{el.text}</span>}
                             {el.type === 'line' && <div style={{ width: '100%', height: '100%', backgroundColor: el.color }} />}
                             {el.type === 'personnel' && <RealisticPersonnel color={el.color} />}
                             {el.type === 'forklift' && <RealisticForklift color={el.color} />}
                             {el.type === 'pallet' && <RealisticPallet color={el.color} />}
+                            {el.type === 'empty_pallet' && <RealisticEmptyPallet />}
                             {el.type === 'conveyor' && <RealisticConveyor color={el.color} />}
                             {el.type === 'warehouse_stock' && <RealisticWarehouseStock color={el.color} />}
                             {el.type === 'pallet_jack' && <RealisticPalletJack color={el.color} />}
                             {el.type === 'washing_machine' && <RealisticWashingMachine color={el.color} />}
+                            {el.type === 'computer_desk' && <DetailedComputerDesk />}
+                            {el.type === 'office_desk' && <DetailedOfficeTable />}
+                            {el.type === 'xray_machine' && <RealisticXRayMachine />}
+                            {el.type === 'security_officer' && <RealisticPersonnel color="#1e293b" />}
                             
                             {/* Signboards */}
                             {el.type === 'work_order_sign' && <WorkOrderSign order={workOrders.find(wo => wo.id === el.linkedId)} departments={departments} />}
                             {el.type === 'shipments_sign' && <ShipmentsSign shipments={shipments} />}
+                            {el.type === 'cup_ors_shipment_sign' && <CupOrsShipmentSign cupShipments={cupShipments} />}
+                            {el.type === 'malfunction_sign' && <MalfunctionsSign malfunctions={malfunctions} />}
+                            {el.type === 'downtime_sign' && <DowntimesSign downtimes={downtimes} />}
                             {el.type === 'quarantine_area' && <QuarantineAreaDisplay items={quarantineItems} />}
                             
-                            {/* Simple Generic Icons */}
-                            {el.type === 'computer_desk' && <div className="bg-slate-200 border-2 border-slate-400 w-full h-full rounded flex items-center justify-center"><Monitor className="size-6 text-slate-500"/></div>}
-                            {el.type === 'office_desk' && <div className="bg-slate-200 border-2 border-slate-400 w-full h-full rounded flex items-center justify-center"><Armchair className="size-6 text-slate-500"/></div>}
+                            {/* Structural Elements */}
                             {el.type === 'empty_room' && <div className="bg-slate-100 border-2 border-slate-300 w-full h-full rounded-lg flex items-start p-2"><span className="text-[10px] font-bold text-slate-400">ODA</span></div>}
                             {el.type === 'manager_office' && <div className="bg-slate-200 border-2 border-slate-400 w-full h-full rounded-lg flex items-start p-2"><Lock className="size-4 text-slate-400 mr-1"/><span className="text-[10px] font-bold text-slate-500">YÖNETİCİ</span></div>}
-                            {el.type === 'security_gate' && <div className="bg-slate-800 border-2 border-slate-600 w-full h-full rounded flex items-center justify-center"><UserCheck className="size-8 text-slate-400"/></div>}
-                            {el.type === 'security_officer' && <RealisticPersonnel color="#1e293b" />}
                         </div>
                     );
                 })}
@@ -799,3 +900,54 @@ export default function FisekFabrikasiPage() {
     </div>
   );
 }
+
+const RealisticPalletJack = ({ color }: { color: string }) => (
+    <div className="relative w-full h-full flex items-center justify-center">
+        <svg viewBox="0 0 100 60" className="w-full h-full drop-shadow-lg">
+            <rect x="10" y="40" width="60" height="10" rx="2" fill="#475569" />
+            <rect x="70" y="10" width="10" height="40" rx="2" fill={color} />
+            <rect x="70" y="5" width="20" height="5" rx="2" fill="#1e293b" />
+            <circle cx="20" cy="50" r="5" fill="black" />
+            <circle cx="60" cy="50" r="5" fill="black" />
+        </svg>
+    </div>
+);
+
+const RealisticWashingMachine = ({ color }: { color: string }) => (
+    <div className="relative w-full h-full flex items-center justify-center">
+        <svg viewBox="0 0 80 100" className="w-full h-full drop-shadow-xl">
+            <rect x="5" y="5" width="70" height="90" rx="4" fill="#e2e8f0" stroke="#94a3b8" strokeWidth="2" />
+            <circle cx="40" cy="55" r="25" fill="#f8fafc" stroke={color} strokeWidth="4" />
+            <circle cx="40" cy="55" r="15" fill="#bae6fd" opacity="0.5" />
+            <rect x="15" y="15" width="50" height="10" rx="2" fill="#94a3b8" />
+            <circle cx="60" cy="20" r="3" fill="red" />
+        </svg>
+    </div>
+);
+
+const RealisticWarehouseStock = ({ color }: { color: string }) => (
+    <div className="relative w-full h-full flex items-center justify-center">
+        <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-xl">
+            <rect x="10" y="60" width="30" height="30" fill={color} stroke="black" strokeWidth="1" rx="2" />
+            <rect x="45" y="60" width="30" height="30" fill={color} stroke="black" strokeWidth="1" rx="2" />
+            <rect x="25" y="30" width="30" height="30" fill={color} stroke="black" strokeWidth="1" rx="2" />
+            <rect x="60" y="30" width="30" height="30" fill={color} stroke="black" strokeWidth="1" rx="2" />
+            <rect x="10" y="0" width="30" height="30" fill={color} stroke="black" strokeWidth="1" rx="2" />
+        </svg>
+    </div>
+);
+
+const DetailedOfficeTable = () => (
+    <div className="relative w-full h-full flex items-center justify-center">
+        <svg viewBox="0 0 120 80" className="w-full h-full drop-shadow-md">
+            <rect x="5" y="30" width="110" height="8" rx="2" fill="#8B4513" />
+            <rect x="15" y="38" width="4" height="30" fill="#5D2E0A" />
+            <rect x="101" y="38" width="4" height="30" fill="#5D2E0A" />
+            <rect x="20" y="15" width="25" height="12" rx="1" fill="#f8fafc" stroke="#e2e8f0" strokeWidth="1" />
+            <rect x="22" y="18" width="21" height="1" fill="#e2e8f0" />
+            <rect x="22" y="21" width="21" height="1" fill="#e2e8f0" />
+            <rect x="70" y="10" width="30" height="18" rx="2" fill="#334155" />
+            <rect x="75" y="8" width="20" height="4" rx="1" fill="#1e293b" />
+        </svg>
+    </div>
+);
