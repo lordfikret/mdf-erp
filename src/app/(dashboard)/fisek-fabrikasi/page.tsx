@@ -362,27 +362,16 @@ const CupOrsShipmentSign = ({ cupShipments }: { cupShipments: CupShipment[] }) =
 const QuarantineAreaDisplay = ({ items }: { items: QuarantineItem[] }) => {
     const active = items.filter(i => i.status === 'active');
     const totalQty = active.reduce((sum, i) => sum + i.approxQuantity, 0);
-    const totalWeight = active.reduce((sum, i) => sum + i.weightKg, 0);
     return (
-        <div className="bg-red-950/20 border-2 border-red-600 border-dashed rounded-lg p-3 text-red-600 w-full h-full flex flex-col items-center justify-center gap-1 shadow-inner backdrop-blur-sm">
-            <AlertOctagon className="size-8 opacity-50 animate-pulse" />
+        <div className="bg-blue-950/20 border-2 border-blue-600 border-dashed rounded-lg p-3 text-blue-600 w-full h-full flex flex-col items-center justify-center gap-3 shadow-inner backdrop-blur-sm">
+            <AlertOctagon className="size-12 opacity-50 animate-pulse" />
             <div className="text-center">
-                <span className="text-[10px] font-black uppercase tracking-widest block">KARANTİNA BÖLGESİ</span>
-                <div className="mt-2 space-y-0.5">
-                    <p className="text-xs font-black">{totalQty.toLocaleString()} ADET</p>
-                    <p className="text-[8px] font-bold opacity-70">{totalWeight.toLocaleString()} KG</p>
-                </div>
+                <span className="text-[12px] font-black uppercase tracking-widest block mb-2">KARANTİNA TOPLAMI</span>
+                <p className="text-4xl font-black tabular-nums tracking-tighter">
+                    {totalQty.toLocaleString('tr-TR')}
+                </p>
+                <span className="text-[10px] font-bold uppercase opacity-70">ADET ÜRÜN</span>
             </div>
-            {active.length > 0 && (
-                <div className="mt-2 w-full max-h-24 overflow-hidden flex flex-col gap-1">
-                    {active.slice(0, 3).map(i => (
-                        <div key={i.id} className="text-[7px] bg-red-600/10 p-1 rounded border border-red-600/20 flex justify-between">
-                            <span className="font-bold">{i.productType}</span>
-                            <span>{i.approxQuantity} ad.</span>
-                        </div>
-                    ))}
-                </div>
-            )}
         </div>
     );
 };
@@ -520,7 +509,7 @@ export default function FisekFabrikasiPage() {
           cup_ors_shipment_sign: { width: 240, height: 240, color: '#0f172a' },
           malfunction_sign: { width: 240, height: 240, color: '#0f172a' },
           downtime_sign: { width: 240, height: 240, color: '#0f172a' },
-          quarantine_area: { width: 320, height: 320, color: '#dc2626' }
+          quarantine_area: { width: 320, height: 320, color: '#3b82f6' }
       };
       
       addFloorElement({
@@ -579,6 +568,7 @@ export default function FisekFabrikasiPage() {
                     <TabsContent value="machines" className="flex-1 flex flex-col m-0">
                         <div className="p-6 border-b bg-slate-50/50">
                             <div className="relative">
+                                Search Icon...
                                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
                                 <Input 
                                     className="pl-10 h-10 text-xs rounded-lg border-slate-200 bg-white shadow-sm" 
@@ -658,7 +648,7 @@ export default function FisekFabrikasiPage() {
                                         <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold text-teal-500" onClick={() => handleAddElement('cup_ors_shipment_sign')}><PackageCheck className="size-4" />CUP/ÖRS SEV.</Button>
                                         <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold text-red-500" onClick={() => handleAddElement('malfunction_sign')}><Activity className="size-4" />ARIZA PANO</Button>
                                         <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold text-orange-500" onClick={() => handleAddElement('downtime_sign')}><Timer className="size-4" />DURUŞ PANO</Button>
-                                        <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold text-destructive" onClick={() => handleAddElement('quarantine_area')}><AlertOctagon className="size-4" />KARANTİNA ALAN</Button>
+                                        <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold text-blue-600" onClick={() => handleAddElement('quarantine_area')}><AlertOctagon className="size-4" />KARANTİNA ALAN</Button>
                                     </div>
                                 </div>
                             </div>
@@ -837,6 +827,39 @@ export default function FisekFabrikasiPage() {
                                 </div>
                             )}
 
+                            {/* Patrol / Hareket Ayarları */}
+                            {(selectedElement.type === 'personnel' || selectedElement.type === 'forklift') && (
+                                <div className="space-y-4 p-4 border rounded-xl bg-slate-50 border-slate-200">
+                                    <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400 flex items-center gap-2">
+                                        <Play className="size-3" /> Devriye / Görev Ayarları
+                                    </h4>
+                                    <div className="space-y-2">
+                                        <Label className="text-xs">Hedef Makine (Devriye Rotası)</Label>
+                                        <Select 
+                                            value={selectedElement.targetId || "none"} 
+                                            onValueChange={(val) => updateFloorElement(selectedElement.id, { targetId: val === "none" ? undefined : val })}
+                                        >
+                                            <SelectTrigger><SelectValue placeholder="Makine Seç..." /></SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="none">Hareketsiz (Sabit)</SelectItem>
+                                                {machines.map(m => <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>)}
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                    <div className="space-y-3 pt-2">
+                                        <div className="flex justify-between text-[10px] font-bold text-slate-500 uppercase">
+                                            <span>Hareket Hızı</span>
+                                            <span>{selectedElement.animationSpeed || 10}s</span>
+                                        </div>
+                                        <Slider 
+                                            value={[selectedElement.animationSpeed || 10]} 
+                                            onValueChange={([val]) => updateFloorElement(selectedElement.id, { animationSpeed: val })} 
+                                            min={2} max={30} step={1}
+                                        />
+                                    </div>
+                                </div>
+                            )}
+
                             {selectedElement.type === 'text' && (
                                 <div className="space-y-2">
                                     <Label className="text-[10px] font-black uppercase tracking-widest text-slate-400">Metin İçeriği</Label>
@@ -901,7 +924,7 @@ export default function FisekFabrikasiPage() {
   );
 }
 
-const RealisticPalletJack = ({ color }: { color: string }) => (
+const RealisticPallet_Jack = ({ color }: { color: string }) => (
     <div className="relative w-full h-full flex items-center justify-center">
         <svg viewBox="0 0 100 60" className="w-full h-full drop-shadow-lg">
             <rect x="10" y="40" width="60" height="10" rx="2" fill="#475569" />
@@ -948,6 +971,18 @@ const DetailedOfficeTable = () => (
             <rect x="22" y="21" width="21" height="1" fill="#e2e8f0" />
             <rect x="70" y="10" width="30" height="18" rx="2" fill="#334155" />
             <rect x="75" y="8" width="20" height="4" rx="1" fill="#1e293b" />
+        </svg>
+    </div>
+);
+
+const RealisticPalletJack = ({ color }: { color: string }) => (
+    <div className="relative w-full h-full flex items-center justify-center">
+        <svg viewBox="0 0 100 60" className="w-full h-full drop-shadow-lg">
+            <rect x="10" y="40" width="60" height="10" rx="2" fill="#475569" />
+            <rect x="70" y="10" width="10" height="40" rx="2" fill={color} />
+            <rect x="70" y="5" width="20" height="5" rx="2" fill="#1e293b" />
+            <circle cx="20" cy="50" r="5" fill="black" />
+            <circle cx="60" cy="50" r="5" fill="black" />
         </svg>
     </div>
 );
