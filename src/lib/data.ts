@@ -62,7 +62,10 @@ export type MachineLayout = {
 
 export type FloorElement = {
   id: string;
-  type: 'text' | 'square' | 'circle' | 'ellipse' | 'line' | 'personnel' | 'forklift' | 'box' | 'pallet' | 'conveyor';
+  type: 
+    | 'text' | 'square' | 'circle' | 'ellipse' | 'line' | 'personnel' | 'forklift' | 'box' | 'pallet' | 'conveyor'
+    | 'computer_desk' | 'office_desk' | 'manager_office' | 'empty_room' | 'pallet_jack' | 'washing_machine' | 'empty_pallet' | 'full_table' | 'empty_table' | 'security_gate' | 'security_officer' | 'warehouse_stock'
+    | 'work_order_sign' | 'shipments_sign' | 'cup_ors_shipment_sign' | 'quarantine_area';
   x: number;
   y: number;
   width: number;
@@ -72,9 +75,10 @@ export type FloorElement = {
   text?: string;
   fontSize?: number;
   opacity: number;
-  borderRadius?: number; // New field for rounded corners
-  targetId?: string; // ID of a machine to move towards
-  animationSpeed?: number; // Duration in seconds
+  borderRadius?: number;
+  targetId?: string; // ID of a machine to move towards (for personnel/forklift)
+  linkedId?: string; // ID of a WorkOrder, Shipment etc. for signboards
+  animationSpeed?: number;
 };
 
 export type Department = {
