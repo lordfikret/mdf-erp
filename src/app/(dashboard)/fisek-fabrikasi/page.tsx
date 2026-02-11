@@ -69,16 +69,16 @@ import { Progress } from "@/components/ui/progress"
 import placeholderImages from "@/app/lib/placeholder-images.json"
 
 const GRID_SIZE = 40;
-const CANVAS_WIDTH = 2800;
-const CANVAS_HEIGHT = 2000;
+const CANVAS_WIDTH = 3200;
+const CANVAS_HEIGHT = 2400;
 
 const TrafficLight = ({ status }: { status: string }) => {
     const isOk = status === 'Aktif';
     return (
-        <div className="flex flex-col gap-1 bg-slate-800 p-1 rounded-sm border border-slate-600 shadow-lg scale-75">
-            <div className={cn("w-3 h-3 rounded-full border border-black/40", !isOk ? "bg-red-500 shadow-[0_0_12px_#ef4444] animate-pulse" : "bg-red-900/30")} />
-            <div className="w-3 h-3 rounded-full border border-black/40 bg-yellow-900/30" />
-            <div className={cn("w-3 h-3 rounded-full border border-black/40", isOk ? "bg-green-500 shadow-[0_0_12px_#22c55e]" : "bg-green-900/30")} />
+        <div className="flex flex-col gap-1 bg-slate-800/90 p-1 rounded-sm border border-slate-600 shadow-xl scale-90 backdrop-blur-sm">
+            <div className={cn("w-2.5 h-2.5 rounded-full border border-black/40", !isOk ? "bg-red-500 shadow-[0_0_8px_#ef4444] animate-pulse" : "bg-red-900/30")} />
+            <div className="w-2.5 h-2.5 rounded-full border border-black/40 bg-yellow-900/30" />
+            <div className={cn("w-2.5 h-2.5 rounded-full border border-black/40", isOk ? "bg-green-500 shadow-[0_0_8px_#22c55e]" : "bg-green-900/30")} />
         </div>
     );
 };
@@ -88,55 +88,67 @@ const MachineCube = ({ machine, isSelected, onClick }: { machine: Machine, isSel
     
     return (
         <div 
-            className={cn("relative cursor-pointer transition-all group", isSelected && "z-50")}
-            style={{ width: '100px', height: '100px' }}
+            className={cn("relative cursor-pointer transition-all group machine-3d-wrapper", isSelected && "z-50")}
+            style={{ width: '120px', height: '120px' }}
             onClick={(e) => { e.stopPropagation(); onClick(); }}
         >
-            {/* Tabela (Upright/Billboard) */}
-            <div className="absolute -top-12 left-1/2 -translate-x-1/2 z-50 billboard-element">
-                <div className="bg-slate-950 border border-slate-800 shadow-2xl px-3 py-1.5 rounded-sm relative ring-1 ring-white/10 min-w-[80px]">
-                    <div className="absolute top-1 left-1 w-0.5 h-0.5 bg-slate-500 rounded-full" />
-                    <div className="absolute top-1 right-1 w-0.5 h-0.5 bg-slate-500 rounded-full" />
-                    <span className="text-slate-100 text-[10px] font-black whitespace-nowrap block tracking-tight text-center">
-                        {machine.name.toUpperCase()}
+            {/* Tabela (Billboarded - Always facing camera) */}
+            <div className="absolute -top-16 left-1/2 -translate-x-1/2 z-50 billboard-element pointer-events-none">
+                <div className="bg-slate-950/95 border-2 border-slate-800 shadow-[0_10px_20px_rgba(0,0,0,0.4)] px-4 py-2 rounded-md relative ring-1 ring-white/10 min-w-[100px] backdrop-blur-sm">
+                    <div className="absolute top-1 left-1 w-1 h-1 bg-slate-600 rounded-full" />
+                    <div className="absolute top-1 right-1 w-1 h-1 bg-slate-600 rounded-full" />
+                    <span className="text-slate-100 text-[11px] font-black whitespace-nowrap block tracking-tight text-center uppercase">
+                        {machine.name}
                     </span>
                 </div>
-                <div className="w-px h-4 bg-slate-700 mx-auto" />
+                <div className="w-0.5 h-6 bg-gradient-to-b from-slate-700 to-transparent mx-auto" />
             </div>
 
             {/* 3D Isometric Machine Body */}
             <div className="machine-3d-body relative w-full h-full">
-                {/* Right Side */}
-                <div className="absolute inset-0 bg-slate-400 origin-right transform rotateY-90 translate-x-[50px] w-full h-full border-r-4 border-slate-500 shadow-inner"></div>
-                {/* Front Side */}
-                <div className="absolute inset-0 bg-slate-300 origin-bottom transform rotateX-90 translate-y-[50px] w-full h-full border-b-4 border-slate-400 shadow-inner"></div>
-                {/* Top Side (Visual Face) */}
+                {/* Right Face (Side) */}
+                <div className="absolute inset-0 bg-gradient-to-br from-slate-500 to-slate-600 origin-right transform rotateY-90 translate-x-[60px] w-full h-full border-r-4 border-slate-700/50 shadow-inner overflow-hidden">
+                    <div className="w-full h-px bg-white/10 mt-4" />
+                    <div className="w-full h-px bg-white/10 mt-8" />
+                </div>
+                
+                {/* Front Face */}
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-400 to-slate-500 origin-bottom transform rotateX-90 translate-y-[60px] w-full h-full border-b-4 border-slate-600/50 shadow-inner">
+                    <div className="flex justify-center items-center h-full">
+                        <div className="w-8 h-8 rounded-full bg-slate-800/20 border border-white/5" />
+                    </div>
+                </div>
+
+                {/* Top Face (Visual Image) */}
                 <div className={cn(
-                    "absolute inset-0 rounded-sm overflow-hidden border-2 border-slate-200 bg-white shadow-xl transition-colors",
-                    isSelected ? "border-primary ring-4 ring-primary/30" : "group-hover:border-primary/50"
+                    "absolute inset-0 rounded-sm overflow-hidden border-2 border-slate-200 bg-slate-100 shadow-2xl transition-all duration-300",
+                    isSelected ? "border-primary ring-[6px] ring-primary/40 -translate-y-1" : "group-hover:border-primary/50 group-hover:-translate-y-0.5"
                 )}>
                     <Image 
                         src={machine.imageUrl || defaultImage}
                         data-ai-hint={placeholderImages.machine3d.hint}
                         alt={machine.name}
                         fill
-                        className="object-cover"
+                        className="object-cover opacity-90 group-hover:opacity-100 transition-opacity"
                     />
+                    {/* Status Overlay */}
                     {machine.status !== 'Aktif' && (
-                        <div className="absolute inset-0 bg-red-500/20 mix-blend-multiply flex items-center justify-center">
-                             <AlertTriangle className="text-white size-8 animate-pulse drop-shadow-lg" />
+                        <div className="absolute inset-0 bg-red-600/30 mix-blend-multiply flex items-center justify-center">
+                             <AlertTriangle className="text-white size-10 animate-pulse drop-shadow-[0_0_10px_rgba(255,255,255,0.5)]" />
                         </div>
                     )}
+                    {/* Glossy highlight */}
+                    <div className="absolute inset-0 bg-gradient-to-tr from-white/0 via-white/5 to-white/20 pointer-events-none" />
                 </div>
             </div>
 
             {/* Traffic Light (Billboarded) */}
-            <div className="absolute -right-8 top-4 z-40 billboard-element">
+            <div className="absolute -right-6 top-6 z-40 billboard-element">
                 <TrafficLight status={machine.status} />
             </div>
 
-            {/* Ground Shadow */}
-            <div className="absolute bottom-[-20px] left-4 right-[-20px] h-full bg-black/20 blur-xl rounded-full -z-10 transform scale-y-50"></div>
+            {/* Realistic Ground Shadow */}
+            <div className="absolute bottom-[-30px] left-6 right-[-30px] h-full bg-black/30 blur-2xl rounded-full -z-10 transform scale-y-50 scale-x-110"></div>
         </div>
     );
 };
@@ -486,9 +498,9 @@ export default function FisekFabrikasiPage() {
     const scrollLeft = e.currentTarget.scrollLeft;
     const scrollTop = e.currentTarget.scrollTop;
     
-    // Adjust x,y for isometric shift during drop (approximate)
-    const x = Math.round((e.clientX - rect.left + scrollLeft - (50 * zoom)) / (GRID_SIZE * zoom)) * GRID_SIZE;
-    const y = Math.round((e.clientY - rect.top + scrollTop - (50 * zoom)) / (GRID_SIZE * zoom)) * GRID_SIZE;
+    // Convert mouse coordinates to grid coordinates, adjusting for isometric scale and perspective
+    const x = Math.round((e.clientX - rect.left + scrollLeft - (60 * zoom)) / (GRID_SIZE * zoom)) * GRID_SIZE;
+    const y = Math.round((e.clientY - rect.top + scrollTop - (60 * zoom)) / (GRID_SIZE * zoom)) * GRID_SIZE;
 
     if (type === 'machine') {
         setLocalLayouts(prev => {
@@ -549,8 +561,8 @@ export default function FisekFabrikasiPage() {
       
       addFloorElement({
           type,
-          x: 400,
-          y: 400,
+          x: 800,
+          y: 800,
           rotation: 0,
           opacity: 1,
           ...defaults[type],
@@ -573,8 +585,8 @@ export default function FisekFabrikasiPage() {
             <Factory className="size-5" />
           </div>
           <div>
-            <h2 className="text-lg font-black tracking-tight text-white">Dijital İkiz (Isometric)</h2>
-            <p className="text-[10px] text-primary uppercase font-black tracking-widest">3D Fabrika Görünümü</p>
+            <h2 className="text-lg font-black tracking-tight text-white">Dijital İkiz (3D Isometric)</h2>
+            <p className="text-[10px] text-primary uppercase font-black tracking-widest">Volumetrik Fabrika Şeması</p>
           </div>
         </div>
         
@@ -709,12 +721,14 @@ export default function FisekFabrikasiPage() {
                     height: `${CANVAS_HEIGHT}px`, 
                     transform: `scale(${zoom}) rotateX(55deg) rotateZ(-45deg)`,
                     backgroundImage: `linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px), linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px)`,
-                    backgroundSize: '40px 40px'
+                    backgroundSize: '40px 40px',
+                    marginLeft: '20%',
+                    marginTop: '10%'
                 }}
             >
                 {/* Ground markings */}
                 <div className="absolute inset-0 pointer-events-none">
-                    <div className="absolute top-[10%] left-[10%] w-[80%] h-[80%] border-2 border-primary/10 border-dashed rounded-[40px]"></div>
+                    <div className="absolute top-[5%] left-[5%] w-[90%] h-[90%] border-4 border-primary/5 border-dashed rounded-[60px]"></div>
                 </div>
 
                 {floorElements.map(el => {
@@ -730,7 +744,7 @@ export default function FisekFabrikasiPage() {
                             onClick={(e) => { e.stopPropagation(); setSelectedElementId(el.id); setSelectedMachineId(null); }}
                             className={cn(
                                 "absolute transition-all cursor-pointer", 
-                                selectedElementId === el.id && "ring-2 ring-primary ring-offset-4 ring-offset-slate-900 z-50",
+                                selectedElementId === el.id && "ring-4 ring-primary ring-offset-8 ring-offset-slate-900 z-50 rounded-lg",
                                 el.targetId && "moving-element"
                             )}
                             style={{
@@ -769,7 +783,7 @@ export default function FisekFabrikasiPage() {
                             {el.type === 'security_officer' && <RealisticPersonnel color="#1e293b" />}
                             {el.type === 'industrial_shelf' && <RealisticIndustrialShelf color={el.color} />}
                             
-                            {/* Signboards */}
+                            {/* Signboards (Billboarded) */}
                             {el.type === 'work_order_sign' && <WorkOrderSign order={workOrders.find(wo => wo.id === el.linkedId)} departments={departments} />}
                             {el.type === 'shipments_sign' && <ShipmentsSign shipments={shipments} />}
                             {el.type === 'cup_ors_shipment_sign' && <CupOrsShipmentSign cupShipments={cupShipments} />}
@@ -798,9 +812,9 @@ export default function FisekFabrikasiPage() {
                             {isEditMode && (
                                 <Button 
                                     variant="destructive" size="icon" 
-                                    className="absolute -top-16 -left-6 size-6 rounded-full z-[100] shadow-2xl opacity-0 group-hover:opacity-100 transition-opacity billboard-element"
+                                    className="absolute -top-24 -left-8 size-8 rounded-full z-[100] shadow-2xl opacity-0 group-hover:opacity-100 transition-opacity billboard-element"
                                     onClick={(e) => { e.stopPropagation(); handleRemoveFromLayout(machine.id); }}
-                                ><X className="size-3" /></Button>
+                                ><X className="size-4" /></Button>
                             )}
                             <MachineCube 
                                 machine={machine}
@@ -828,13 +842,41 @@ export default function FisekFabrikasiPage() {
                     </div>
                     <ScrollArea className="flex-1">
                         <div className="p-8 space-y-6">
-                            <Label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Görsel Ayarları</Label>
-                            <Input 
-                                className="bg-slate-900 border-slate-800 text-white"
-                                value={selectedMachine.imageUrl || ""} 
-                                onChange={(e) => useStore.getState().updateMachine(selectedMachine.id, { imageUrl: e.target.value })}
-                                placeholder="Resim URL..."
-                            />
+                            <div className="space-y-4">
+                                <Label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Görsel Ayarları</Label>
+                                <Input 
+                                    className="bg-slate-900 border-slate-800 text-white"
+                                    value={selectedMachine.imageUrl || ""} 
+                                    onChange={(e) => useStore.getState().updateMachine(selectedMachine.id, { imageUrl: e.target.value })}
+                                    placeholder="Makine 3D Render URL..."
+                                />
+                                <div className="aspect-video relative rounded-lg overflow-hidden border border-slate-800 bg-slate-900/50 flex items-center justify-center">
+                                    {selectedMachine.imageUrl ? (
+                                        <Image src={selectedMachine.imageUrl} alt={selectedMachine.name} fill className="object-contain" />
+                                    ) : (
+                                        <div className="text-center p-4">
+                                            <Factory className="size-12 text-slate-700 mx-auto mb-2" />
+                                            <p className="text-[10px] text-slate-500 uppercase font-bold">Önizleme Yok</p>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                            
+                            <div className="pt-4 border-t border-slate-800">
+                                <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-4">Makine Bilgileri</h4>
+                                <div className="space-y-2">
+                                    <div className="flex justify-between py-2 border-b border-slate-800/50">
+                                        <span className="text-xs text-slate-400">Durum:</span>
+                                        <Badge variant={selectedMachine.status === 'Aktif' ? 'default' : 'destructive'} className="text-[10px] uppercase">
+                                            {selectedMachine.status}
+                                        </Badge>
+                                    </div>
+                                    <div className="flex justify-between py-2 border-b border-slate-800/50">
+                                        <span className="text-xs text-slate-400">Bölüm:</span>
+                                        <span className="text-xs font-bold text-slate-200">{selectedMachine.department}</span>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </ScrollArea>
                 </>
@@ -922,10 +964,10 @@ export default function FisekFabrikasiPage() {
 
                             <div className="space-y-2">
                                 <Label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Renk</Label>
-                                <Input type="color" value={selectedElement.color} onChange={(e) => updateFloorElement(selectedElement.id, { color: e.target.value })} className="h-12 bg-slate-900 border-slate-800" />
+                                <Input type="color" value={selectedElement.color} onChange={(e) => updateFloorElement(selectedElement.id, { color: e.target.value })} className="h-12 bg-slate-900 border-slate-800 p-1" />
                             </div>
 
-                            <Button className="w-full bg-destructive text-white hover:bg-destructive/90" onClick={() => { deleteFloorElement(selectedElement.id); setSelectedElementId(null); }}>
+                            <Button className="w-full bg-destructive text-white hover:bg-destructive/90 font-bold" onClick={() => { deleteFloorElement(selectedElement.id); setSelectedElementId(null); }}>
                                 <Eraser className="mr-2 size-4" /> Öğeyi Sil
                             </Button>
                         </div>
@@ -962,19 +1004,28 @@ export default function FisekFabrikasiPage() {
             animation: conveyor-belt-move 0.8s linear infinite;
         }
 
-        /* Isometric adjustments */
+        /* 3D Isometric Projection Engine */
         .isometric-container {
             transform-style: preserve-3d;
+            perspective: 2000px;
         }
 
-        /* Billboarding: Keeps labels and signs facing the camera in isometric view */
+        /* Billboarding: Keeps labels and signs facing the camera directly */
         .billboard-element {
             transform: rotateZ(45deg) rotateX(-55deg) !important;
-            transform-origin: center center;
+            transform-origin: center bottom;
+        }
+
+        .machine-3d-wrapper {
+            transform-style: preserve-3d;
         }
 
         .machine-3d-body {
             transform-style: preserve-3d;
+        }
+
+        .machine-3d-wrapper:hover .machine-3d-body {
+            /* hover effect subtle lift */
         }
       `}</style>
     </div>
