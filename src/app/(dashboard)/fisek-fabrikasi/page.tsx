@@ -73,10 +73,9 @@ const CANVAS_HEIGHT = 1600;
 const TrafficLight = ({ status }: { status: string }) => {
     const isOk = status === 'Aktif';
     return (
-        <div className="flex flex-col gap-1 bg-slate-800/95 p-1.5 rounded border border-slate-600 shadow-xl scale-75 backdrop-blur-sm">
-            <div className={cn("w-3 h-3 rounded-full border border-black/40", !isOk ? "bg-red-500 shadow-[0_0_8px_#ef4444] animate-pulse" : "bg-red-950")} />
-            <div className="w-3 h-3 rounded-full border border-black/40 bg-yellow-900/20" />
-            <div className={cn("w-3 h-3 rounded-full border border-black/40", isOk ? "bg-green-500 shadow-[0_0_8px_#22c55e]" : "bg-green-950")} />
+        <div className="flex flex-col gap-1 bg-slate-900/80 p-1 rounded-full border border-white/20 shadow-xl scale-75 backdrop-blur-sm">
+            <div className={cn("w-2.5 h-2.5 rounded-full border border-black/40", !isOk ? "bg-red-500 shadow-[0_0_8px_#ef4444] animate-pulse" : "bg-red-950")} />
+            <div className={cn("w-2.5 h-2.5 rounded-full border border-black/40", isOk ? "bg-green-500 shadow-[0_0_8px_#22c55e]" : "bg-green-950")} />
         </div>
     );
 };
@@ -99,69 +98,52 @@ const MachineCube = ({ machine, isSelected, onClick, rotation = 45 }: { machine:
             }}
             onClick={(e) => { e.stopPropagation(); onClick(); }}
         >
-            {/* Tabela (Billboard) */}
+            {/* Tabela (Billboard) - Improved Label Design */}
             <div 
-                className="absolute -top-24 left-1/2 -translate-x-1/2 z-[60] billboard-element pointer-events-none"
+                className="absolute -top-16 left-1/2 -translate-x-1/2 z-[60] billboard-element pointer-events-none"
                 style={{ '--bb-rotate': `rotateZ(${billboardRotation}deg) rotateX(-55deg)` } as React.CSSProperties}
             >
-                <div className="bg-slate-900/95 border-2 border-slate-700 shadow-2xl px-4 py-2 rounded-lg relative ring-1 ring-white/10 min-w-[120px] backdrop-blur-md">
-                    <div className="absolute top-1 left-1 w-1 h-1 bg-slate-600 rounded-full" />
-                    <div className="absolute top-1 right-1 w-1 h-1 bg-slate-600 rounded-full" />
-                    <span className="text-white text-[12px] font-black whitespace-nowrap block tracking-tight text-center uppercase">
+                <div className={cn(
+                    "px-3 py-1.5 rounded-lg shadow-2xl transition-all border backdrop-blur-md min-w-[100px]",
+                    isSelected ? "bg-primary border-primary ring-2 ring-primary/50 shadow-primary/20" : "bg-slate-900/90 border-slate-700"
+                )}>
+                    <span className="text-white text-[11px] font-black whitespace-nowrap block tracking-tight text-center uppercase">
                         {machine.name}
                     </span>
                 </div>
-                <div className="w-0.5 h-10 bg-gradient-to-b from-slate-700 to-transparent mx-auto" />
             </div>
 
-            {/* 3D Cube Body */}
+            {/* Simplified Machine Visual (No side faces) */}
             <div className="machine-3d-body relative w-full h-full transform-style-3d">
-                {/* TOP FACE (Main Visual) */}
                 <div className={cn(
-                    "absolute inset-0 rounded-sm overflow-hidden border-2 border-slate-400 bg-slate-200 shadow-xl transition-all duration-300 z-30",
-                    isSelected ? "border-primary ring-[8px] ring-primary/40 -translate-y-2" : "group-hover:border-primary/50 group-hover:-translate-y-1"
+                    "absolute inset-0 rounded-xl overflow-hidden border-2 transition-all duration-300 z-30 shadow-lg",
+                    isSelected ? "border-primary ring-4 ring-primary/30 -translate-y-2" : "border-slate-200 bg-white group-hover:border-primary/40 group-hover:-translate-y-1"
                 )}>
                     <Image 
                         src={machine.imageUrl || defaultImage}
                         data-ai-hint={placeholderImages.machine3d.hint}
                         alt={machine.name}
                         fill
-                        className="object-cover opacity-90 group-hover:opacity-100 transition-opacity"
+                        className="object-cover"
                     />
                     {machine.status !== 'Aktif' && (
-                        <div className="absolute inset-0 bg-red-600/40 mix-blend-overlay flex items-center justify-center">
-                             <AlertTriangle className="text-white size-12 animate-pulse" />
+                        <div className="absolute inset-0 bg-red-600/30 flex items-center justify-center">
+                             <AlertTriangle className="text-white size-10 animate-pulse" />
                         </div>
                     )}
-                    <div className="absolute inset-0 bg-gradient-to-tr from-white/0 via-white/5 to-white/10 pointer-events-none" />
-                </div>
-
-                {/* FRONT FACE */}
-                <div className="absolute top-full left-0 right-0 h-[60px] bg-slate-300 origin-top rotate-x-90 translate-z-0 border-x-2 border-b-2 border-slate-400/50 shadow-inner flex items-center justify-center overflow-hidden">
-                    <div className="w-full h-1 bg-slate-400/20 absolute top-2" />
-                    <div className="w-12 h-12 rounded-full border-4 border-slate-400/30 opacity-50" />
-                </div>
-
-                {/* RIGHT FACE */}
-                <div className="absolute top-0 bottom-0 left-full w-[60px] bg-slate-400 origin-left rotate-y-90 translate-z-0 border-y-2 border-r-2 border-slate-500/50 shadow-inner overflow-hidden">
-                    <div className="h-full w-1 bg-slate-500/20 absolute left-2" />
-                    <div className="flex flex-col gap-2 p-2 opacity-30">
-                        <div className="h-1 w-full bg-slate-200" />
-                        <div className="h-1 w-full bg-slate-200" />
-                    </div>
                 </div>
             </div>
 
             {/* Traffic Light (Billboarded) */}
             <div 
-                className="absolute -right-8 top-0 z-[55] billboard-element"
+                className="absolute -right-4 -top-4 z-[55] billboard-element"
                 style={{ '--bb-rotate': `rotateZ(${billboardRotation}deg) rotateX(-55deg)` } as React.CSSProperties}
             >
                 <TrafficLight status={machine.status} />
             </div>
 
-            {/* Ground Shadow */}
-            <div className="absolute bottom-[-40px] left-10 right-[-40px] h-full bg-black/10 blur-3xl rounded-full -z-10 transform scale-y-50 scale-x-125"></div>
+            {/* Subtle Ground Shadow */}
+            <div className="absolute bottom-[-10px] left-2 right-[-10px] h-full bg-black/5 blur-xl rounded-full -z-10 transform scale-y-50"></div>
         </div>
     );
 };
@@ -687,7 +669,7 @@ export default function FisekFabrikasiPage() {
                             {isEditMode && (
                                 <Button 
                                     variant="destructive" size="icon" 
-                                    className="absolute -top-32 -left-8 size-8 rounded-full z-[100] shadow-2xl opacity-0 group-hover:opacity-100 transition-opacity billboard-element"
+                                    className="absolute -top-24 -left-8 size-8 rounded-full z-[100] shadow-2xl opacity-0 group-hover:opacity-100 transition-opacity billboard-element"
                                     onClick={(e) => { e.stopPropagation(); handleRemoveFromLayout(machine.id); }}
                                 ><X className="size-4" /></Button>
                             )}
