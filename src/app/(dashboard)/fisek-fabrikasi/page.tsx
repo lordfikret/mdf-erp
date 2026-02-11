@@ -48,7 +48,12 @@ import {
   Timer,
   Scan,
   AlertTriangle,
-  Layout
+  Layout,
+  Table as TableIcon,
+  Computer,
+  ShieldAlert,
+  ArrowRight,
+  Warehouse as WarehouseIcon
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
@@ -62,8 +67,8 @@ import { Progress } from "@/components/ui/progress"
 import placeholderImages from "@/app/lib/placeholder-images.json"
 
 const GRID_SIZE = 40;
-const CANVAS_WIDTH = 2400; 
-const CANVAS_HEIGHT = 1800; 
+const CANVAS_WIDTH = 2000; 
+const CANVAS_HEIGHT = 1600; 
 
 const TrafficLight = ({ status }: { status: string }) => {
     const isOk = status === 'Aktif';
@@ -76,18 +81,29 @@ const TrafficLight = ({ status }: { status: string }) => {
     );
 };
 
-const MachineCube = ({ machine, isSelected, onClick }: { machine: Machine, isSelected: boolean, onClick: () => void }) => {
+const MachineCube = ({ machine, isSelected, onClick, rotation = 45 }: { machine: Machine, isSelected: boolean, onClick: () => void, rotation?: number }) => {
     const defaultImage = placeholderImages.machine3d.url;
     const cubeSize = 120;
     
+    // Billboard needs to counteract the machine's rotation to stay facing the user
+    const billboardRotation = 45 - rotation;
+
     return (
         <div 
             className={cn("relative cursor-pointer transition-all group machine-3d-wrapper", isSelected && "z-50")}
-            style={{ width: `${cubeSize}px`, height: `${cubeSize}px` }}
+            style={{ 
+                width: `${cubeSize}px`, 
+                height: `${cubeSize}px`,
+                transform: `rotateZ(${rotation}deg)`,
+                transformStyle: 'preserve-3d'
+            }}
             onClick={(e) => { e.stopPropagation(); onClick(); }}
         >
             {/* Tabela (Billboard) */}
-            <div className="absolute -top-24 left-1/2 -translate-x-1/2 z-[60] billboard-element pointer-events-none">
+            <div 
+                className="absolute -top-24 left-1/2 -translate-x-1/2 z-[60] billboard-element pointer-events-none"
+                style={{ '--bb-rotate': `rotateZ(${billboardRotation}deg) rotateX(-55deg)` } as React.CSSProperties}
+            >
                 <div className="bg-slate-900/95 border-2 border-slate-700 shadow-2xl px-4 py-2 rounded-lg relative ring-1 ring-white/10 min-w-[120px] backdrop-blur-md">
                     <div className="absolute top-1 left-1 w-1 h-1 bg-slate-600 rounded-full" />
                     <div className="absolute top-1 right-1 w-1 h-1 bg-slate-600 rounded-full" />
@@ -137,7 +153,10 @@ const MachineCube = ({ machine, isSelected, onClick }: { machine: Machine, isSel
             </div>
 
             {/* Traffic Light (Billboarded) */}
-            <div className="absolute -right-8 top-0 z-[55] billboard-element">
+            <div 
+                className="absolute -right-8 top-0 z-[55] billboard-element"
+                style={{ '--bb-rotate': `rotateZ(${billboardRotation}deg) rotateX(-55deg)` } as React.CSSProperties}
+            >
                 <TrafficLight status={machine.status} />
             </div>
 
@@ -659,7 +678,11 @@ export default function FisekFabrikasiPage() {
                             draggable={isEditMode}
                             onDragStart={(e) => handleDragStart(e, machine.id, 'machine')}
                             className="absolute transition-all"
-                            style={{ left: `${layout.x}px`, top: `${layout.y}px`, zIndex: 10 }}
+                            style={{ 
+                                left: `${layout.x}px`, 
+                                top: `${layout.y}px`, 
+                                zIndex: 10
+                            }}
                         >
                             {isEditMode && (
                                 <Button 
@@ -672,6 +695,7 @@ export default function FisekFabrikasiPage() {
                                 machine={machine}
                                 isSelected={selectedMachineId === machine.id}
                                 onClick={() => { setSelectedMachineId(machine.id); setSelectedElementId(null); }}
+                                rotation={layout.rotation || 45}
                             />
                         </div>
                     );
@@ -758,7 +782,7 @@ export default function FisekFabrikasiPage() {
         .translate-z-0 { transform: translateZ(0); }
         
         .billboard-element {
-            transform: rotateZ(45deg) rotateX(-55deg) !important;
+            transform: var(--bb-rotate, rotateZ(45deg) rotateX(-55deg)) !important;
             transform-origin: center bottom;
         }
 
