@@ -1829,7 +1829,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 const lotNo = (data.metrics['Kapsül Lot'] || data.metrics['Lot No']) as string;
 
                 if (kalibre && paketTipi && adet > 0) {
-                    const typeKey = paketTipi === 'Separatör' ? 'Separator' : 'Bulk';
+                    const typeKey = paketTipi === 'Separatör' ? 'Separatör' : 'Bulk';
                     const inventoryId = `${kalibre}_${typeKey}`;
                     const inventoryRef = doc(db, 'capsuleInventory', inventoryId);
                     
@@ -1841,8 +1841,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                         });
                     } else {
                         transaction.set(inventoryRef, {
-                            product: kalibre,
-                            type: paketTipi,
+                            product: kalibre as any,
+                            type: typeKey as any,
                             quantity: adet,
                             lastUpdated: new Date().toISOString()
                         });
@@ -1852,7 +1852,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     transaction.set(logRef, {
                         inventoryId,
                         product: kalibre,
-                        type: paketTipi,
+                        type: typeKey,
                         change: adet,
                         reason: 'Üretim',
                         description: `${machine.name} üzerinden üretim girişi. İş Emri: ${currentWorkOrder.id_custom}`,
@@ -1952,6 +1952,38 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 }
                 
                 transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
+
+                // REVERSE CAPSULE INVENTORY UPDATE
+                if (machine.name.includes('Paketleme')) {
+                    const kalibre = entryToDelete.metrics['Kalibre'] as string;
+                    const paketTipi = entryToDelete.metrics['Paket Tipi'] as string;
+                    const adet = totalProductionFromEntry;
+                    const lotNo = (entryToDelete.metrics['Kapsül Lot'] || entryToDelete.metrics['Lot No']) as string;
+
+                    if (kalibre && paketTipi && adet > 0) {
+                        const typeKey = paketTipi === 'Separatör' ? 'Separatör' : 'Bulk';
+                        const inventoryId = `${kalibre}_${typeKey}`;
+                        const inventoryRef = doc(db, 'capsuleInventory', inventoryId);
+                        
+                        transaction.update(inventoryRef, {
+                            quantity: increment(-adet),
+                            lastUpdated: new Date().toISOString()
+                        });
+
+                        const logRef = doc(collection(db, 'capsuleInventoryLogs'));
+                        transaction.set(logRef, {
+                            inventoryId,
+                            product: kalibre,
+                            type: typeKey,
+                            change: -adet,
+                            reason: 'Manuel Düzeltme',
+                            description: `Üretim girişi silindi (ID: ${entryId}). Makine: ${machine.name}`,
+                            operator: state.currentUser?.name || 'Sistem',
+                            timestamp: new Date().toISOString(),
+                            lotNumber: lotNo
+                        });
+                    }
+                }
           });
           await _recalculateAndSaveWorkOrder(workOrderId, machines, departments, state.malfunctions, state.downtimes);
           await fetchRecentProductionEntries({hat: department.hat});
@@ -2988,6 +3020,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     copyMachine,
     addUser,
     updateUser,
+    updateUserReportConfig,
+    deleteUser,
+    updatePassword,
+    updateUserMachineAuth,
+    addRole,
+    deleteRole,
     updateUserReportConfig,
     deleteUser,
     updatePassword,
