@@ -1,4 +1,3 @@
-
 "use client"
 
 import * as React from "react"
@@ -43,8 +42,8 @@ import { Progress } from "@/components/ui/progress"
 import placeholderImages from "@/app/lib/placeholder-images.json"
 
 const GRID_SIZE = 40;
-const CANVAS_WIDTH = 1800;
-const CANVAS_HEIGHT = 2500;
+const CANVAS_WIDTH = 2500;
+const CANVAS_HEIGHT = 1200;
 
 const TrafficLight = ({ status }: { status: string }) => {
     const isOk = status === 'Aktif';
