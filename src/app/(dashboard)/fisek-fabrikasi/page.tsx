@@ -33,7 +33,8 @@ import {
   Waves,
   AlertOctagon,
   TrendingUp,
-  Package
+  Package,
+  Calendar
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
@@ -46,8 +47,8 @@ import { Progress } from "@/components/ui/progress"
 import placeholderImages from "@/app/lib/placeholder-images.json"
 
 const GRID_SIZE = 40;
-const CANVAS_WIDTH = 4000; 
-const CANVAS_HEIGHT = 4000; 
+const CANVAS_WIDTH = 2000; 
+const CANVAS_HEIGHT = 2000; 
 
 const TrafficLight = ({ status }: { status: string }) => {
     const isOk = status === 'Aktif';
