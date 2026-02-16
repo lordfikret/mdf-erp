@@ -2536,10 +2536,109 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const revertCupShipmentStatus = React.useCallback(async (shipmentId: string) => {
     if (!hasPermission('revert_cup_shipment_status')) return;
     const shipment = state.cupShipments.find(s => s.id === shipmentId);
-    if (!shipment || shipment.status === 'Onay Bekliyor') return;
+    if (!shipment) return;
     
-    let updates: Partial<CupShipment> = { status: 'Onay Bekliyor', isQcApproved: null, isKfApproved: null, isKkConditionalApproved: null, isKfConditionalApproved: null };
-    await updateItem('cupShipments', shipmentId, updates);
+    let updates: Partial<CupShipment> = {};
+
+    switch (shipment.status) {
+      case 'Beklemede':
+      case 'Şartlı Kabul Bekliyor (KK)':
+        // Geri QC kontrolüne çek
+        updates = {
+          status: 'Onay Bekliyor',
+          isQcApproved: null,
+          qcTechnicianName: null,
+          qcTechnicianEmail: null,
+          qcTimestamp: null,
+          qcNotes: null
+        };
+        break;
+
+      case 'Kapsül Fabrikası Onayı Bekliyor':
+        // Eğer yönetici şartlı onayından geldiyse yönetici aşamasına, direkt onaydan geldiyse QC aşamasına çek
+        if (shipment.isKkConditionalApproved === true) {
+          updates = {
+            status: 'Şartlı Kabul Bekliyor (KK)',
+            isKkConditionalApproved: null,
+            kkConditionalApproverName: null,
+            kkConditionalApproverEmail: null,
+            kkConditionalApprovalTimestamp: null,
+            kkConditionalApprovalNotes: null
+          };
+        } else {
+          updates = {
+            status: 'Onay Bekliyor',
+            isQcApproved: null,
+            qcTechnicianName: null,
+            qcTechnicianEmail: null,
+            qcTimestamp: null,
+            qcNotes: null
+          };
+        }
+        break;
+
+      case 'Şartlı Kabul Bekliyor (KF)':
+        // KF reddi geri al, KF onay bekliyor durumuna dön
+        updates = {
+          status: 'Kapsül Fabrikası Onayı Bekliyor',
+          isKfApproved: null,
+          capsuleFactoryApproverName: null,
+          capsuleFactoryApproverEmail: null,
+          capsuleFactoryApprovalTimestamp: null,
+          kfNotes: null
+        };
+        break;
+
+      case 'Onaylandı':
+        // KF yöneticisinden mi yoksa direkt KF onayından mı geldi?
+        if (shipment.isKfConditionalApproved === true) {
+          updates = {
+            status: 'Şartlı Kabul Bekliyor (KF)',
+            isKfConditionalApproved: null,
+            kfConditionalApproverName: null,
+            kfConditionalApproverEmail: null,
+            kfConditionalApprovalTimestamp: null,
+            kfConditionalApprovalNotes: null
+          };
+        } else {
+          updates = {
+            status: 'Kapsül Fabrikası Onayı Bekliyor',
+            isKfApproved: null,
+            capsuleFactoryApproverName: null,
+            capsuleFactoryApproverEmail: null,
+            capsuleFactoryApprovalTimestamp: null,
+            kfNotes: null
+          };
+        }
+        break;
+
+      case 'Reddedildi':
+        // Hangi aşamada reddedildiyse o şartlı kabul aşamasına dön
+        if (shipment.isKfConditionalApproved === false) {
+          updates = {
+            status: 'Şartlı Kabul Bekliyor (KF)',
+            isKfConditionalApproved: null,
+            kfConditionalApproverName: null,
+            kfConditionalApproverEmail: null,
+            kfConditionalApprovalTimestamp: null,
+            kfConditionalApprovalNotes: null
+          };
+        } else if (shipment.isKkConditionalApproved === false) {
+          updates = {
+            status: 'Şartlı Kabul Bekliyor (KK)',
+            isKkConditionalApproved: null,
+            kkConditionalApproverName: null,
+            kkConditionalApproverEmail: null,
+            kkConditionalApprovalTimestamp: null,
+            kkConditionalApprovalNotes: null
+          };
+        }
+        break;
+    }
+
+    if (Object.keys(updates).length > 0) {
+        await updateItem('cupShipments', shipmentId, updates);
+    }
   }, [hasPermission, state.cupShipments]);
 
   // Mold Logs
