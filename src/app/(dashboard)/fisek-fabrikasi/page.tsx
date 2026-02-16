@@ -3,7 +3,7 @@
 
 import * as React from "react"
 import Image from "next/image"
-import { useStore, type Machine, type MachineLayout, type User, type FloorElement, type WorkOrder, type Shipment, type CupShipment, type QuarantineItem, type Malfunction, type Downtime } from "@/lib/store"
+import { useStore, type Machine, type MachineLayout, type User, type FloorElement, type WorkOrder, type Shipment, type QuarantineItem, type Malfunction, type Downtime } from "@/lib/store"
 import {
   Card,
   CardContent,
@@ -30,32 +30,26 @@ import {
   Activity,
   Timer,
   ArrowRightLeft,
-  Waves,
   AlertOctagon,
   TrendingUp,
-  Package,
-  Calendar
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { format } from "date-fns"
-import { tr } from "date-fns/locale"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Progress } from "@/components/ui/progress"
 import placeholderImages from "@/app/lib/placeholder-images.json"
 
 const GRID_SIZE = 40;
-const CANVAS_WIDTH = 2000; 
-const CANVAS_HEIGHT = 2000; 
+const CANVAS_SIZE = 2000; 
 
 const TrafficLight = ({ status }: { status: string }) => {
     const isOk = status === 'Aktif';
     return (
         <div className="flex gap-1 bg-slate-900/90 p-1 rounded-full border border-white/20 shadow-md backdrop-blur-sm">
-            <div className={cn("w-2.5 h-2.5 rounded-full border border-black/40", !isOk ? "bg-red-500 shadow-[0_0_8px_#ef4444] animate-pulse" : "bg-red-950")} />
-            <div className={cn("w-2.5 h-2.5 rounded-full border border-black/40", isOk ? "bg-green-500 shadow-[0_0_8px_#22c55e]" : "bg-green-950")} />
+            <div className={cn("size-2.5 rounded-full border border-black/40", !isOk ? "bg-red-500 shadow-[0_0_8px_#ef4444] animate-pulse" : "bg-red-950")} />
+            <div className={cn("size-2.5 rounded-full border border-black/40", isOk ? "bg-green-500 shadow-[0_0_8px_#22c55e]" : "bg-green-950")} />
         </div>
     );
 };
@@ -491,6 +485,16 @@ export default function FisekFabrikasiPage() {
     m.name.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  const allDataLoaded = dataLoaded.machines && dataLoaded.floorElements && dataLoaded.workOrders && dataLoaded.shipments && dataLoaded.malfunctions && dataLoaded.downtimes && dataLoaded.quarantineItems && dataLoaded.departments;
+
+  if (!allDataLoaded) {
+    return (
+        <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
+            <Loader2 className="h-8 w-8 animate-spin" />
+        </div>
+    );
+  }
+
   return (
     <div className="relative flex h-[calc(100vh-120px)] w-full flex-col overflow-hidden bg-slate-50 rounded-xl border-slate-200 border shadow-2xl font-sans">
       <header className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-3 shrink-0 z-30">
@@ -582,8 +586,8 @@ export default function FisekFabrikasiPage() {
             <div 
                 className="relative bg-white transition-all duration-300 border border-slate-300 shadow-xl"
                 style={{ 
-                    width: `${CANVAS_WIDTH}px`, 
-                    height: `${CANVAS_HEIGHT}px`, 
+                    width: `${CANVAS_SIZE}px`, 
+                    height: `${CANVAS_SIZE}px`, 
                     transform: `scale(${zoom})`,
                     backgroundImage: `linear-gradient(to right, rgba(0, 0, 0, 0.05) 1px, transparent 1px), linear-gradient(rgba(0, 0, 0, 0.05) 1px, transparent 1px)`,
                     backgroundSize: '40px 40px',
@@ -682,7 +686,7 @@ export default function FisekFabrikasiPage() {
                                 </div>
                             </div>
                             <div className="pt-6 border-t border-slate-200 space-y-4">
-                                h4 className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Durum Bilgisi</h4>
+                                <h4 className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Durum Bilgisi</h4>
                                 <div className="flex justify-between items-center py-3 border-b border-slate-200/50">
                                     <span className="text-sm text-slate-600">Anlık Durum</span>
                                     <Badge variant={selectedMachine.status === 'Aktif' ? 'default' : 'destructive'} className="uppercase font-black">{selectedMachine.status}</Badge>
