@@ -43,7 +43,8 @@ import { Progress } from "@/components/ui/progress"
 import placeholderImages from "@/app/lib/placeholder-images.json"
 
 const GRID_SIZE = 40;
-const CANVAS_SIZE = 2000; 
+const CANVAS_WIDTH = 1800;
+const CANVAS_HEIGHT = 2500;
 
 const TrafficLight = ({ status }: { status: string }) => {
     const isOk = status === 'Aktif';
@@ -174,8 +175,8 @@ const WorkOrderSign = ({ order, departments }: { order?: WorkOrder, departments:
     if (!order) return <div className="text-white text-center text-[10px] p-2 bg-slate-900 rounded">İş Emri Seçilmedi</div>;
     const depts = order.activeDepartments || departments.filter(d => d.hat === order.hat).map(d => d.name);
     return (
-        <div className="bg-slate-950 border border-slate-700 rounded-lg p-2 text-white w-full h-full flex flex-col gap-1 shadow-xl overflow-hidden">
-            <span className="text-[8px] font-bold uppercase tracking-wider text-primary border-b border-slate-800 pb-1">İŞ EMRİ: {order.id_custom}</span>
+        <div className="bg-slate-950 border border-slate-700 rounded-lg p-2 text-white w-full h-full flex flex-col gap-1 shadow-xl overflow-hidden text-left">
+            <span className="text-[8px] font-bold uppercase tracking-wider text-primary border-b border-slate-800 pb-1 block">İŞ EMRİ: {order.id_custom}</span>
             <div className="space-y-1 mt-1">
                 {depts.slice(0, 3).map(deptName => {
                     const produced = order.producedByDepartment?.[deptName] || 0;
@@ -198,7 +199,7 @@ const WorkOrderSign = ({ order, departments }: { order?: WorkOrder, departments:
 const ShipmentsSign = ({ shipments }: { shipments: Shipment[] }) => {
     const preparing = shipments.filter(s => s.status === 'Hazırlanıyor').slice(0, 4);
     return (
-        <div className="bg-slate-950 border border-primary/30 rounded-lg p-2 text-white w-full h-full flex flex-col gap-1 shadow-xl">
+        <div className="bg-slate-950 border border-primary/30 rounded-lg p-2 text-white w-full h-full flex flex-col gap-1 shadow-xl text-left">
             <div className="flex items-center gap-1 border-b border-slate-800 pb-1 text-primary">
                 <Truck className="size-2" />
                 <span className="text-[8px] font-bold uppercase">SEVKİYATLAR</span>
@@ -218,7 +219,7 @@ const ShipmentsSign = ({ shipments }: { shipments: Shipment[] }) => {
 const MalfunctionsSign = ({ malfunctions }: { malfunctions: Malfunction[] }) => {
     const active = malfunctions.filter(m => m.status === 'Açık').slice(0, 4);
     return (
-        <div className="bg-slate-950 border border-red-600/30 rounded-lg p-2 text-white w-full h-full flex flex-col gap-1 shadow-xl">
+        <div className="bg-slate-950 border border-red-600/30 rounded-lg p-2 text-white w-full h-full flex flex-col gap-1 shadow-xl text-left">
             <div className="flex items-center gap-1 border-b border-slate-800 pb-1 text-red-500">
                 <Activity className="size-2" />
                 <span className="text-[8px] font-bold uppercase">AKTİF ARIZALAR</span>
@@ -238,7 +239,7 @@ const MalfunctionsSign = ({ malfunctions }: { malfunctions: Malfunction[] }) => 
 const DowntimesSign = ({ downtimes }: { downtimes: Downtime[] }) => {
     const active = downtimes.filter(d => d.status === 'Açık').slice(0, 4);
     return (
-        <div className="bg-slate-950 border border-orange-500/30 rounded-lg p-2 text-white w-full h-full flex flex-col gap-1 shadow-xl">
+        <div className="bg-slate-950 border border-orange-500/30 rounded-lg p-2 text-white w-full h-full flex flex-col gap-1 shadow-xl text-left">
             <div className="flex items-center gap-1 border-b border-slate-800 pb-1 text-orange-500">
                 <Timer className="size-2" />
                 <span className="text-[8px] font-bold uppercase">DURUŞLAR</span>
@@ -505,7 +506,7 @@ export default function FisekFabrikasiPage() {
 
                     <TabsContent value="elements" className="flex-1 flex flex-col m-0 overflow-hidden">
                         <ScrollArea className="flex-1">
-                            <div className="p-6 space-y-8">
+                            <div className="p-6 space-y-8 text-left">
                                 <div>
                                     <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Ekipman</h4>
                                     <div className="grid grid-cols-2 gap-2">
@@ -537,8 +538,8 @@ export default function FisekFabrikasiPage() {
             <div 
                 className="relative bg-white border border-slate-300 shadow-xl transition-transform duration-200 origin-center"
                 style={{ 
-                    width: `${CANVAS_SIZE}px`, 
-                    height: `${CANVAS_SIZE}px`, 
+                    width: `${CANVAS_WIDTH}px`, 
+                    height: `${CANVAS_HEIGHT}px`, 
                     transform: `scale(${zoom})`,
                     backgroundImage: `linear-gradient(to right, rgba(0, 0, 0, 0.05) 1px, transparent 1px), linear-gradient(rgba(0, 0, 0, 0.05) 1px, transparent 1px)`,
                     backgroundSize: '40px 40px',
@@ -623,12 +624,12 @@ export default function FisekFabrikasiPage() {
         )}>
             {selectedMachine && (
                 <>
-                    <div className="p-8 border-b border-slate-200 bg-slate-50/50">
+                    <div className="p-8 border-b border-slate-200 bg-slate-50/50 text-left">
                         <Badge className="mb-3 bg-primary/10 text-primary border-primary/20 uppercase font-black text-[9px] tracking-widest">{selectedMachine.department}</Badge>
                         <h2 className="text-3xl font-black text-slate-900 tracking-tighter uppercase leading-none">{selectedMachine.name}</h2>
                     </div>
                     <ScrollArea className="flex-1 p-8">
-                        <div className="space-y-8">
+                        <div className="space-y-8 text-left">
                             <div className="space-y-4">
                                 <Label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Makine Görseli</Label>
                                 <Input className="bg-slate-50 border-slate-200 text-xs" value={selectedMachine.imageUrl || ""} onChange={(e) => useStore.getState().updateMachine(selectedMachine.id, { imageUrl: e.target.value })} placeholder="Resim URL..." />
@@ -650,12 +651,12 @@ export default function FisekFabrikasiPage() {
 
             {selectedElement && (
                 <>
-                    <div className="p-8 border-b border-slate-200 bg-slate-50/50">
+                    <div className="p-8 border-b border-slate-200 bg-slate-50/50 text-left">
                         <Badge className="mb-3 bg-slate-200 text-slate-600 border-slate-300 uppercase font-black text-[9px] tracking-widest">Yerleşim Öğesi</Badge>
                         <h2 className="text-3xl font-black text-slate-900 tracking-tighter uppercase leading-none">{selectedElement.type.replace('_', ' ')}</h2>
                     </div>
                     <ScrollArea className="flex-1 p-8">
-                        <div className="space-y-8">
+                        <div className="space-y-8 text-left">
                             {selectedElement.type === 'work_order_sign' && (
                                 <div className="space-y-4 p-6 border rounded-2xl bg-primary/10 border-primary/20">
                                     <Label className="text-xs font-black uppercase tracking-widest text-primary">İş Emri Bağlantısı</Label>
