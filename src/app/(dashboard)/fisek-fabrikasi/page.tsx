@@ -178,6 +178,20 @@ const RealisticConveyor = ({ color }: { color: string }) => (
     </div>
 );
 
+const RealisticXRayMachine = () => (
+    <div className="relative w-full h-full flex items-center justify-center">
+        <svg viewBox="0 0 200 120" className="w-full h-full drop-shadow-md">
+            <rect x="10" y="20" width="180" height="80" rx="4" fill="#334155" />
+            <rect x="20" y="30" width="160" height="60" rx="2" fill="#1e293b" />
+            <rect x="40" y="40" width="120" height="40" fill="#475569" opacity="0.5" />
+            <circle cx="30" cy="90" r="5" fill="#facc15" />
+            <circle cx="170" cy="90" r="5" fill="#22c55e" />
+            <path d="M100 20 V10" stroke="#94a3b8" strokeWidth="2" />
+            <rect x="90" y="5" width="20" height="5" fill="#ef4444" />
+        </svg>
+    </div>
+);
+
 const RealisticIndustrialShelf = ({ color }: { color: string }) => (
     <div className="relative w-full h-full flex items-center justify-center">
         <svg viewBox="0 0 200 80" className="w-full h-full drop-shadow-md" preserveAspectRatio="none">
@@ -668,7 +682,7 @@ export default function FisekFabrikasiPage() {
                                 </div>
                             </div>
                             <div className="pt-6 border-t border-slate-200 space-y-4">
-                                <h4 className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Durum Bilgisi</h4>
+                                h4 className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Durum Bilgisi</h4>
                                 <div className="flex justify-between items-center py-3 border-b border-slate-200/50">
                                     <span className="text-sm text-slate-600">Anlık Durum</span>
                                     <Badge variant={selectedMachine.status === 'Aktif' ? 'default' : 'destructive'} className="uppercase font-black">{selectedMachine.status}</Badge>
