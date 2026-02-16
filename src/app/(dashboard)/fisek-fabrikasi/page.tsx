@@ -15,7 +15,6 @@ import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Textarea } from "@/components/ui/textarea"
-import { Slider } from "@/components/ui/slider"
 import {
   Search,
   Save,
@@ -24,36 +23,17 @@ import {
   X,
   Factory,
   GripVertical,
-  Type,
-  Square,
-  Circle,
-  Type as LineIcon,
-  Eraser,
-  Loader2,
-  Truck,
-  Box as BoxIcon,
-  Play,
-  Layers,
-  ArrowRightLeft,
-  Monitor,
-  Armchair,
-  Waves,
-  Building2,
-  Lock,
-  TrendingUp,
-  PackageCheck,
-  AlertOctagon,
-  Package,
-  Activity,
-  Timer,
-  Scan,
   AlertTriangle,
   Layout,
-  Table as TableIcon,
-  Computer,
-  ShieldAlert,
-  ArrowRight,
-  Warehouse as WarehouseIcon
+  Truck,
+  Box as BoxIcon,
+  Activity,
+  Timer,
+  ArrowRightLeft,
+  Waves,
+  AlertOctagon,
+  TrendingUp,
+  Package
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
@@ -62,7 +42,6 @@ import { format } from "date-fns"
 import { tr } from "date-fns/locale"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Progress } from "@/components/ui/progress"
 import placeholderImages from "@/app/lib/placeholder-images.json"
 
@@ -73,7 +52,7 @@ const CANVAS_HEIGHT = 1600;
 const TrafficLight = ({ status }: { status: string }) => {
     const isOk = status === 'Aktif';
     return (
-        <div className="flex flex-col gap-1 bg-slate-900/80 p-1 rounded-full border border-white/20 shadow-xl scale-75 backdrop-blur-sm">
+        <div className="flex flex-col gap-1 bg-slate-900/90 p-1 rounded-full border border-white/20 shadow-xl scale-75 backdrop-blur-sm">
             <div className={cn("w-2.5 h-2.5 rounded-full border border-black/40", !isOk ? "bg-red-500 shadow-[0_0_8px_#ef4444] animate-pulse" : "bg-red-950")} />
             <div className={cn("w-2.5 h-2.5 rounded-full border border-black/40", isOk ? "bg-green-500 shadow-[0_0_8px_#22c55e]" : "bg-green-950")} />
         </div>
@@ -84,7 +63,6 @@ const MachineCube = ({ machine, isSelected, onClick, rotation = 45 }: { machine:
     const defaultImage = placeholderImages.machine3d.url;
     const cubeSize = 120;
     
-    // Billboard needs to counteract the machine's rotation to stay facing the user
     const billboardRotation = 45 - rotation;
 
     return (
@@ -98,26 +76,33 @@ const MachineCube = ({ machine, isSelected, onClick, rotation = 45 }: { machine:
             }}
             onClick={(e) => { e.stopPropagation(); onClick(); }}
         >
-            {/* Tabela (Billboard) - Improved Label Design */}
+            {/* Lider Çizgili İsim Etiketi (Leader-line Label) */}
             <div 
-                className="absolute -top-16 left-1/2 -translate-x-1/2 z-[60] billboard-element pointer-events-none"
+                className="absolute -top-32 left-1/2 -translate-x-1/2 z-[60] billboard-element pointer-events-none flex flex-col items-center"
                 style={{ '--bb-rotate': `rotateZ(${billboardRotation}deg) rotateX(-55deg)` } as React.CSSProperties}
             >
                 <div className={cn(
-                    "px-3 py-1.5 rounded-lg shadow-2xl transition-all border backdrop-blur-md min-w-[100px]",
-                    isSelected ? "bg-primary border-primary ring-2 ring-primary/50 shadow-primary/20" : "bg-slate-900/90 border-slate-700"
+                    "px-4 py-2 rounded-xl shadow-2xl transition-all border backdrop-blur-md min-w-[120px] flex flex-col items-center",
+                    isSelected ? "bg-primary border-primary ring-4 ring-primary/30" : "bg-slate-900/95 border-slate-700 shadow-black/40"
                 )}>
-                    <span className="text-white text-[11px] font-black whitespace-nowrap block tracking-tight text-center uppercase">
+                    <span className="text-white text-[12px] font-black whitespace-nowrap block tracking-tight text-center uppercase">
                         {machine.name}
                     </span>
+                    <div className="flex items-center gap-1 mt-1">
+                        <span className={cn("size-1.5 rounded-full", machine.status === 'Aktif' ? "bg-green-500" : "bg-red-500 animate-pulse")}></span>
+                        <span className="text-[8px] text-slate-400 font-bold tracking-widest uppercase">{machine.status}</span>
+                    </div>
                 </div>
+                {/* Lider Çizgisi (Leader Line) */}
+                <div className="w-0.5 h-16 bg-gradient-to-b from-slate-700/50 to-transparent mt-1"></div>
+                <div className="size-2 rounded-full bg-slate-900/50 border border-slate-700/50 -mt-1"></div>
             </div>
 
-            {/* Simplified Machine Visual (No side faces) */}
+            {/* Sadeleştirilmiş Makine Görseli */}
             <div className="machine-3d-body relative w-full h-full transform-style-3d">
                 <div className={cn(
-                    "absolute inset-0 rounded-xl overflow-hidden border-2 transition-all duration-300 z-30 shadow-lg",
-                    isSelected ? "border-primary ring-4 ring-primary/30 -translate-y-2" : "border-slate-200 bg-white group-hover:border-primary/40 group-hover:-translate-y-1"
+                    "absolute inset-0 rounded-2xl overflow-hidden border-2 transition-all duration-300 z-30 shadow-2xl",
+                    isSelected ? "border-primary ring-8 ring-primary/20 -translate-y-4" : "border-slate-200 bg-white group-hover:border-primary/40 group-hover:-translate-y-2"
                 )}>
                     <Image 
                         src={machine.imageUrl || defaultImage}
@@ -127,30 +112,30 @@ const MachineCube = ({ machine, isSelected, onClick, rotation = 45 }: { machine:
                         className="object-cover"
                     />
                     {machine.status !== 'Aktif' && (
-                        <div className="absolute inset-0 bg-red-600/30 flex items-center justify-center">
-                             <AlertTriangle className="text-white size-10 animate-pulse" />
+                        <div className="absolute inset-0 bg-red-600/20 flex items-center justify-center backdrop-blur-[1px]">
+                             <AlertTriangle className="text-white size-12 drop-shadow-lg animate-pulse" />
                         </div>
                     )}
                 </div>
             </div>
 
-            {/* Traffic Light (Billboarded) */}
+            {/* Trafik Lambası */}
             <div 
-                className="absolute -right-4 -top-4 z-[55] billboard-element"
+                className="absolute -right-6 -top-6 z-[55] billboard-element"
                 style={{ '--bb-rotate': `rotateZ(${billboardRotation}deg) rotateX(-55deg)` } as React.CSSProperties}
             >
                 <TrafficLight status={machine.status} />
             </div>
 
-            {/* Subtle Ground Shadow */}
-            <div className="absolute bottom-[-10px] left-2 right-[-10px] h-full bg-black/5 blur-xl rounded-full -z-10 transform scale-y-50"></div>
+            {/* Zemin Gölgesi */}
+            <div className="absolute bottom-[-20px] left-4 right-[-20px] h-full bg-black/10 blur-2xl rounded-full -z-10 transform scale-y-50"></div>
         </div>
     );
 };
 
 const RealisticPersonnel = ({ color }: { color: string }) => (
-    <div className="relative group w-full h-full flex items-center justify-center">
-        <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow-xl billboard-element">
+    <div className="relative group w-full h-full flex items-center justify-center billboard-element">
+        <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow-xl">
             <path d="M32 8c-4.4 0-8 3.6-8 8s3.6 8 8 8 8-3.6 8-8-3.6-8-8-8z" fill="#f59e0b" />
             <path d="M32 12c-2.2 0-4 1.8-4 4s1.8 4 4 4 4-1.8 4-4-1.8-4-4-4z" fill="#ffe0b2" />
             <path d="M20 24h24v16H20z" fill={color} />
@@ -163,8 +148,8 @@ const RealisticPersonnel = ({ color }: { color: string }) => (
 );
 
 const RealisticForklift = ({ color }: { color: string }) => (
-    <div className="relative w-full h-full flex items-center justify-center">
-        <svg viewBox="0 0 120 80" className="w-full h-full drop-shadow-2xl billboard-element">
+    <div className="relative w-full h-full flex items-center justify-center billboard-element">
+        <svg viewBox="0 0 120 80" className="w-full h-full drop-shadow-2xl">
             <rect x="20" y="40" width="80" height="25" rx="4" fill={color} />
             <rect x="20" y="60" width="80" height="5" fill="#1e293b" />
             <path d="M40 40 L45 15 H75 L80 40" fill="none" stroke="#334155" strokeWidth="3" />
@@ -386,7 +371,6 @@ export default function FisekFabrikasiPage() {
     floorElements,
     workOrders,
     shipments,
-    cupShipments,
     malfunctions,
     downtimes,
     quarantineItems,
@@ -396,7 +380,6 @@ export default function FisekFabrikasiPage() {
     fetchFloorElements,
     fetchWorkOrders,
     fetchShipments,
-    fetchCupShipments,
     fetchMalfunctions,
     fetchDowntimes,
     fetchQuarantineItems,
@@ -412,7 +395,7 @@ export default function FisekFabrikasiPage() {
   const [selectedMachineId, setSelectedMachineId] = React.useState<string | null>(null);
   const [selectedElementId, setSelectedElementId] = React.useState<string | null>(null);
   const [searchTerm, setSearchTerm] = React.useState("");
-  const [zoom, setZoom] = React.useState(0.8);
+  const [zoom, setZoom] = React.useState(1.2);
   const [localLayouts, setLocalLayouts] = React.useState<MachineLayout[]>([]);
 
   React.useEffect(() => {
@@ -421,11 +404,10 @@ export default function FisekFabrikasiPage() {
     fetchFloorElements();
     fetchWorkOrders();
     fetchShipments();
-    fetchCupShipments();
     fetchMalfunctions();
     fetchDowntimes();
     fetchQuarantineItems();
-  }, [fetchMachines, fetchMachineLayouts, fetchFloorElements, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchMalfunctions, fetchDowntimes, fetchQuarantineItems]);
+  }, [fetchMachines, fetchMachineLayouts, fetchFloorElements, fetchWorkOrders, fetchShipments, fetchMalfunctions, fetchDowntimes, fetchQuarantineItems]);
 
   React.useEffect(() => {
     setLocalLayouts(machineLayouts);
@@ -506,7 +488,7 @@ export default function FisekFabrikasiPage() {
       };
       
       addFloorElement({
-          type, x: 400, y: 400, rotation: 0, opacity: 1, ...defaults[type], ...extra
+          type, x: 400, y: 400, rotation: 45, opacity: 1, ...defaults[type], ...extra
       });
   };
 
@@ -516,54 +498,54 @@ export default function FisekFabrikasiPage() {
   );
 
   return (
-    <div className="relative flex h-[calc(100vh-120px)] w-full flex-col overflow-hidden bg-white rounded-xl border-slate-200 border shadow-2xl font-sans">
-      <header className="flex items-center justify-between border-b border-slate-200 bg-slate-50/50 px-6 py-3 shrink-0 z-30 backdrop-blur-md">
+    <div className="relative flex h-[calc(100vh-120px)] w-full flex-col overflow-hidden bg-slate-50 rounded-xl border-slate-200 border shadow-2xl font-sans">
+      <header className="flex items-center justify-between border-b border-slate-200 bg-white/80 px-6 py-3 shrink-0 z-30 backdrop-blur-md">
         <div className="flex items-center gap-4">
-          <div className="size-10 rounded-lg bg-primary flex items-center justify-center text-white shadow-lg shadow-primary/20">
+          <div className="size-10 rounded-xl bg-primary flex items-center justify-center text-white shadow-lg shadow-primary/20">
             <Factory className="size-6" />
           </div>
           <div>
-            <h2 className="text-xl font-black tracking-tight text-slate-900 uppercase">Dijital İkiz 3D</h2>
-            <p className="text-[10px] text-primary font-black tracking-widest uppercase">Gerçek Zamanlı Fabrika Şeması</p>
+            <h2 className="text-xl font-black tracking-tight text-slate-900 uppercase">Fabrika 3D</h2>
+            <p className="text-[10px] text-primary font-black tracking-widest uppercase">Dijital İkiz Görünümü</p>
           </div>
         </div>
         
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-3 bg-slate-100 rounded-full px-4 py-2 border border-slate-200">
-            <span className="text-[10px] font-black text-slate-600 uppercase tracking-widest">Düzenleme Modu</span>
+            <span className="text-[10px] font-black text-slate-600 uppercase tracking-widest">Düzenleme</span>
             <Switch checked={isEditMode} onCheckedChange={setEditMode} />
           </div>
           
           <div className="flex gap-2">
-            <Button variant="outline" size="icon" onClick={() => setZoom(prev => Math.min(prev + 0.1, 2))} className="rounded-full bg-white border-slate-200 text-slate-900 shadow-sm"><Plus className="size-4"/></Button>
+            <Button variant="outline" size="icon" onClick={() => setZoom(prev => Math.min(prev + 0.1, 3))} className="rounded-full bg-white border-slate-200 text-slate-900 shadow-sm"><Plus className="size-4"/></Button>
             <Button variant="outline" size="icon" onClick={() => setZoom(prev => Math.max(prev - 0.1, 0.2))} className="rounded-full bg-white border-slate-200 text-slate-900 shadow-sm"><Minus className="size-4"/></Button>
-            {isEditMode && <Button onClick={handleSaveLayout} className="gap-2 font-black text-xs uppercase tracking-widest"><Save className="size-4"/> Planı Kaydet</Button>}
+            {isEditMode && <Button onClick={handleSaveLayout} className="gap-2 font-black text-xs uppercase tracking-widest shadow-md"><Save className="size-4"/> Kaydet</Button>}
           </div>
         </div>
       </header>
 
       <div className="flex flex-1 overflow-hidden relative">
         {isEditMode && (
-            <aside className="w-80 bg-slate-50 border-r border-slate-200 z-20 flex flex-col shadow-2xl">
+            <aside className="w-80 bg-white border-r border-slate-200 z-20 flex flex-col shadow-2xl">
                 <Tabs defaultValue="machines" className="flex flex-1 flex-col">
-                    <TabsList className="grid w-full grid-cols-2 rounded-none h-14 bg-slate-100">
+                    <TabsList className="grid w-full grid-cols-2 rounded-none h-14 bg-slate-50 border-b">
                         <TabsTrigger value="machines" className="text-xs font-black uppercase tracking-widest">Makineler</TabsTrigger>
                         <TabsTrigger value="elements" className="text-xs font-black uppercase tracking-widest">Öğe Ekle</TabsTrigger>
                     </TabsList>
                     
                     <TabsContent value="machines" className="flex-1 flex flex-col m-0">
-                        <div className="p-4 border-b border-slate-200">
+                        <div className="p-4 border-b border-slate-100">
                             <div className="relative">
                                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
-                                <Input className="pl-10 h-10 text-xs bg-white border-slate-200" placeholder="Makine ara..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+                                <Input className="pl-10 h-10 text-xs bg-slate-50 border-slate-200" placeholder="Makine ara..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
                             </div>
                         </div>
                         <ScrollArea className="flex-1">
                             <div className="p-4 space-y-3">
                                 {filteredUnplaced.map(machine => (
-                                    <div key={machine.id} draggable onDragStart={(e) => handleDragStart(e, machine.id, 'machine')} className="p-4 border border-slate-200 rounded-xl bg-white hover:border-primary cursor-grab transition-all shadow-sm">
-                                        <p className="font-black text-[11px] text-slate-500 uppercase mb-1">{machine.department}</p>
-                                        <p className="font-bold text-sm text-slate-900">{machine.name.toUpperCase()}</p>
+                                    <div key={machine.id} draggable onDragStart={(e) => handleDragStart(e, machine.id, 'machine')} className="p-4 border border-slate-200 rounded-xl bg-white hover:border-primary cursor-grab transition-all shadow-sm group">
+                                        <p className="font-black text-[10px] text-slate-400 uppercase mb-1">{machine.department}</p>
+                                        <p className="font-bold text-sm text-slate-900 group-hover:text-primary transition-colors">{machine.name.toUpperCase()}</p>
                                     </div>
                                 ))}
                             </div>
@@ -580,6 +562,8 @@ export default function FisekFabrikasiPage() {
                                         <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold border-slate-200 bg-white" onClick={() => handleAddElement('industrial_shelf', { width: 240, height: 80 })}><Layout className="size-4" />RAF</Button>
                                         <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold border-slate-200 bg-white" onClick={() => handleAddElement('forklift')}><Truck className="size-4" />FORKLİFT</Button>
                                         <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold border-slate-200 bg-white" onClick={() => handleAddElement('pallet')}><BoxIcon className="size-4" />PALETLİ ÜRÜN</Button>
+                                        <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold border-slate-200 bg-white" onClick={() => handleAddElement('personnel')}><GripVertical className="size-4" />PERSONEL</Button>
+                                        <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold border-slate-200 bg-white" onClick={() => handleAddElement('xray_machine')}><Search className="size-4" />X-RAY</Button>
                                     </div>
                                 </div>
                                 <div>
@@ -600,7 +584,7 @@ export default function FisekFabrikasiPage() {
 
         <main className="flex-1 overflow-auto bg-slate-50 relative grid place-items-center" onDragOver={(e) => e.preventDefault()} onDrop={handleDrop} onClick={() => { setSelectedMachineId(null); setSelectedElementId(null); }}>
             <div 
-                className="relative bg-white transition-transform duration-700 isometric-container border border-slate-200 shadow-sm"
+                className="relative bg-white transition-all duration-700 isometric-container border border-slate-200 shadow-sm"
                 style={{ 
                     width: `${CANVAS_WIDTH}px`, 
                     height: `${CANVAS_HEIGHT}px`, 
@@ -612,44 +596,50 @@ export default function FisekFabrikasiPage() {
                 {/* 3D Floor Markings */}
                 <div className="absolute inset-0 border-8 border-primary/10 rounded-[100px] pointer-events-none"></div>
 
-                {floorElements.map(el => (
-                    <div 
-                        key={el.id}
-                        draggable={isEditMode}
-                        onDragStart={(e) => handleDragStart(e, el.id, 'element')}
-                        onClick={(e) => { e.stopPropagation(); setSelectedElementId(el.id); setSelectedMachineId(null); }}
-                        className={cn(
-                            "absolute transition-all cursor-pointer", 
-                            selectedElementId === el.id && "ring-4 ring-primary ring-offset-8 ring-offset-white z-50 rounded-2xl shadow-2xl"
-                        )}
-                        style={{
-                            left: `${el.x}px`,
-                            top: `${el.y}px`,
-                            width: `${el.width}px`,
-                            height: `${el.height}px`,
-                            transform: `rotate(${el.rotation}deg)`,
-                            opacity: el.opacity,
-                            borderRadius: el.type === 'circle' ? '50%' : `${el.borderRadius || 0}px`,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                        }}
-                    >
-                        {el.type === 'text' && <span className="billboard-element font-black uppercase text-center" style={{ fontSize: `${el.fontSize}px`, color: el.color }}>{el.text}</span>}
-                        {el.type === 'personnel' && <RealisticPersonnel color={el.color} />}
-                        {el.type === 'forklift' && <RealisticForklift color={el.color} />}
-                        {el.type === 'pallet' && <RealisticPallet color={el.color} />}
-                        {el.type === 'empty_pallet' && <RealisticEmptyPallet />}
-                        {el.type === 'conveyor' && <RealisticConveyor color={el.color} />}
-                        {el.type === 'xray_machine' && <RealisticXRayMachine />}
-                        {el.type === 'industrial_shelf' && <RealisticIndustrialShelf color={el.color} />}
-                        {el.type === 'work_order_sign' && <WorkOrderSign order={workOrders.find(wo => wo.id === el.linkedId)} departments={departments} />}
-                        {el.type === 'shipments_sign' && <ShipmentsSign shipments={shipments} />}
-                        {el.type === 'malfunction_sign' && <MalfunctionsSign malfunctions={malfunctions} />}
-                        {el.type === 'downtime_sign' && <DowntimesSign downtimes={downtimes} />}
-                        {el.type === 'quarantine_area' && <QuarantineAreaDisplay items={quarantineItems} />}
-                    </div>
-                ))}
+                {floorElements.map(el => {
+                    const billboardRotation = 45 - (el.rotation || 0);
+                    return (
+                        <div 
+                            key={el.id}
+                            draggable={isEditMode}
+                            onDragStart={(e) => handleDragStart(e, el.id, 'element')}
+                            onClick={(e) => { e.stopPropagation(); setSelectedElementId(el.id); setSelectedMachineId(null); }}
+                            className={cn(
+                                "absolute transition-all cursor-pointer", 
+                                selectedElementId === el.id && "ring-4 ring-primary ring-offset-8 ring-offset-white z-50 rounded-2xl shadow-2xl"
+                            )}
+                            style={{
+                                left: `${el.x}px`,
+                                top: `${el.y}px`,
+                                width: `${el.width}px`,
+                                height: `${el.height}px`,
+                                transform: `rotate(${el.rotation}deg)`,
+                                opacity: el.opacity,
+                                borderRadius: el.type === 'circle' ? '50%' : `${el.borderRadius || 0}px`,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                transformStyle: 'preserve-3d'
+                            }}
+                        >
+                            <div className="w-full h-full flex items-center justify-center" style={{ '--bb-rotate': `rotateZ(${billboardRotation}deg) rotateX(-55deg)` } as React.CSSProperties}>
+                                {el.type === 'text' && <span className="billboard-element font-black uppercase text-center" style={{ fontSize: `${el.fontSize}px`, color: el.color }}>{el.text}</span>}
+                                {el.type === 'personnel' && <RealisticPersonnel color={el.color} />}
+                                {el.type === 'forklift' && <RealisticForklift color={el.color} />}
+                                {el.type === 'pallet' && <RealisticPallet color={el.color} />}
+                                {el.type === 'empty_pallet' && <RealisticEmptyPallet />}
+                                {el.type === 'conveyor' && <RealisticConveyor color={el.color} />}
+                                {el.type === 'xray_machine' && <RealisticXRayMachine />}
+                                {el.type === 'industrial_shelf' && <RealisticIndustrialShelf color={el.color} />}
+                                {el.type === 'work_order_sign' && <WorkOrderSign order={workOrders.find(wo => wo.id === el.linkedId)} departments={departments} />}
+                                {el.type === 'shipments_sign' && <ShipmentsSign shipments={shipments} />}
+                                {el.type === 'malfunction_sign' && <MalfunctionsSign malfunctions={malfunctions} />}
+                                {el.type === 'downtime_sign' && <DowntimesSign downtimes={downtimes} />}
+                                {el.type === 'quarantine_area' && <QuarantineAreaDisplay items={quarantineItems} />}
+                            </div>
+                        </div>
+                    );
+                })}
 
                 {machines.map(machine => {
                     const layout = localLayouts.find(l => l.id === machine.id);
@@ -663,15 +653,16 @@ export default function FisekFabrikasiPage() {
                             style={{ 
                                 left: `${layout.x}px`, 
                                 top: `${layout.y}px`, 
-                                zIndex: 10
+                                zIndex: 10,
+                                transformStyle: 'preserve-3d'
                             }}
                         >
                             {isEditMode && (
                                 <Button 
                                     variant="destructive" size="icon" 
-                                    className="absolute -top-24 -left-8 size-8 rounded-full z-[100] shadow-2xl opacity-0 group-hover:opacity-100 transition-opacity billboard-element"
+                                    className="absolute -top-40 -left-12 size-10 rounded-full z-[100] shadow-2xl opacity-0 group-hover:opacity-100 transition-opacity billboard-element"
                                     onClick={(e) => { e.stopPropagation(); handleRemoveFromLayout(machine.id); }}
-                                ><X className="size-4" /></Button>
+                                ><X className="size-5" /></Button>
                             )}
                             <MachineCube 
                                 machine={machine}
@@ -747,8 +738,12 @@ export default function FisekFabrikasiPage() {
                                 <Label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Renk ve Görünüm</Label>
                                 <Input type="color" value={selectedElement.color} onChange={(e) => updateFloorElement(selectedElement.id, { color: e.target.value })} className="h-14 bg-white border-slate-200 p-1" />
                             </div>
+                            <div className="space-y-4">
+                                <Label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Dönüş Açısı</Label>
+                                <Input type="number" value={selectedElement.rotation} onChange={(e) => updateFloorElement(selectedElement.id, { rotation: parseInt(e.target.value) })} className="bg-white border-slate-200" />
+                            </div>
                             <Button className="w-full h-12 bg-destructive/10 text-destructive hover:bg-destructive hover:text-white border border-destructive/20 font-black uppercase tracking-widest text-xs" onClick={() => { deleteFloorElement(selectedElement.id); setSelectedElementId(null); }}>
-                                <Eraser className="mr-2 size-4" /> Öğeyi Sil
+                                <Trash2 className="mr-2 size-4" /> Öğeyi Sil
                             </Button>
                         </div>
                     </ScrollArea>
@@ -759,12 +754,9 @@ export default function FisekFabrikasiPage() {
       
       <style jsx global>{`
         .transform-style-3d { transform-style: preserve-3d; }
-        .rotate-x-90 { transform: rotateX(-90deg); }
-        .rotate-y-90 { transform: rotateY(90deg); }
-        .translate-z-0 { transform: translateZ(0); }
         
         .billboard-element {
-            transform: var(--bb-rotate, rotateZ(45deg) rotateX(-55deg)) !important;
+            transform: var(--bb-rotate, rotateZ(0deg) rotateX(-55deg)) !important;
             transform-origin: center bottom;
         }
 
