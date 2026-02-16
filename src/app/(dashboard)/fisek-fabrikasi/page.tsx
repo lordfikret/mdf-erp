@@ -43,8 +43,8 @@ import { Progress } from "@/components/ui/progress"
 import placeholderImages from "@/app/lib/placeholder-images.json"
 
 const GRID_SIZE = 40;
-const CANVAS_WIDTH = 2500;
-const CANVAS_HEIGHT = 1200;
+const CANVAS_WIDTH = 2800;
+const CANVAS_HEIGHT = 1500;
 
 const TrafficLight = ({ status }: { status: string }) => {
     const isOk = status === 'Aktif';
