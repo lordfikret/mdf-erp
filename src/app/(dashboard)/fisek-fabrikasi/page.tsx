@@ -46,8 +46,8 @@ import { Progress } from "@/components/ui/progress"
 import placeholderImages from "@/app/lib/placeholder-images.json"
 
 const GRID_SIZE = 40;
-const CANVAS_WIDTH = 2000; 
-const CANVAS_HEIGHT = 1600; 
+const CANVAS_WIDTH = 4000; 
+const CANVAS_HEIGHT = 4000; 
 
 const TrafficLight = ({ status }: { status: string }) => {
     const isOk = status === 'Aktif';
@@ -76,10 +76,9 @@ const MachineCube = ({ machine, isSelected, onClick, rotation = 45 }: { machine:
             }}
             onClick={(e) => { e.stopPropagation(); onClick(); }}
         >
-            {/* Machine Body */}
             <div className="machine-3d-body relative w-full h-full transform-style-3d">
                 <div className={cn(
-                    "absolute inset-0 rounded-2xl overflow-hidden border-2 transition-all duration-300 z-30 shadow-2xl",
+                    "absolute inset-0 rounded-2xl overflow-hidden border-2 transition-all duration-300 z-30 shadow-xl",
                     isSelected ? "border-primary ring-8 ring-primary/20 -translate-y-4" : "border-slate-200 bg-white group-hover:border-primary/40 group-hover:-translate-y-2"
                 )}>
                     <Image 
@@ -97,7 +96,6 @@ const MachineCube = ({ machine, isSelected, onClick, rotation = 45 }: { machine:
                 </div>
             </div>
 
-            {/* Traffic Light - Billboarded to face camera */}
             <div 
                 className="absolute -right-6 -top-6 z-[55] billboard-element"
                 style={{ '--bb-rotate': `rotateZ(${billboardRotation}deg) rotateX(-55deg)` } as React.CSSProperties}
@@ -105,8 +103,7 @@ const MachineCube = ({ machine, isSelected, onClick, rotation = 45 }: { machine:
                 <TrafficLight status={machine.status} />
             </div>
 
-            {/* Ground Shadow */}
-            <div className="absolute bottom-[-20px] left-4 right-[-20px] h-full bg-black/10 blur-2xl rounded-full -z-10 transform scale-y-50"></div>
+            <div className="absolute bottom-[-10px] left-2 right-[-10px] h-full bg-black/5 blur-xl rounded-full -z-10 transform scale-y-50"></div>
         </div>
     );
 };
@@ -391,6 +388,49 @@ export default function FisekFabrikasiPage() {
     setLocalLayouts(machineLayouts);
   }, [machineLayouts]);
 
+  // Keyboard movement logic
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+        if (!isEditMode) return;
+        
+        const id = selectedMachineId || selectedElementId;
+        if (!id) return;
+
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+            e.preventDefault();
+        } else {
+            return;
+        }
+
+        let dx = 0;
+        let dy = 0;
+        const step = GRID_SIZE;
+
+        if (e.key === 'ArrowUp') dy = -step;
+        if (e.key === 'ArrowDown') dy = step;
+        if (e.key === 'ArrowLeft') dx = -step;
+        if (e.key === 'ArrowRight') dx = step;
+
+        if (selectedMachineId) {
+            setLocalLayouts(prev => {
+                const existing = prev.find(l => l.id === selectedMachineId);
+                if (existing) {
+                    return prev.map(l => l.id === selectedMachineId ? { ...l, x: l.x + dx, y: l.y + dy } : l);
+                }
+                return prev;
+            });
+        } else if (selectedElementId) {
+            const el = floorElements.find(e => e.id === selectedElementId);
+            if (el) {
+                updateFloorElement(selectedElementId, { x: el.x + dx, y: el.y + dy });
+            }
+        }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isEditMode, selectedMachineId, selectedElementId, localLayouts, floorElements, updateFloorElement]);
+
   const selectedMachine = React.useMemo(() => machines.find(m => m.id === selectedMachineId), [machines, selectedMachineId]);
   const selectedElement = React.useMemo(() => floorElements.find(e => e.id === selectedElementId), [floorElements, selectedElementId]);
   
@@ -519,11 +559,11 @@ export default function FisekFabrikasiPage() {
                             </div>
                         </div>
                         <ScrollArea className="flex-1">
-                            <div className="p-4 space-y-3">
+                            <div className="grid grid-cols-2 gap-3 p-4">
                                 {filteredUnplaced.map(machine => (
-                                    <div key={machine.id} draggable onDragStart={(e) => handleDragStart(e, machine.id, 'machine')} className="p-4 border border-slate-200 rounded-xl bg-white hover:border-primary cursor-grab transition-all shadow-sm group">
-                                        <p className="font-black text-[10px] text-slate-400 uppercase mb-1">{machine.department}</p>
-                                        <p className="font-bold text-sm text-slate-900 group-hover:text-primary transition-colors">{machine.name.toUpperCase()}</p>
+                                    <div key={machine.id} draggable onDragStart={(e) => handleDragStart(e, machine.id, 'machine')} className="aspect-square border-2 border-slate-200 rounded-xl bg-white hover:border-primary cursor-grab transition-all shadow-sm group p-2 flex flex-col items-center justify-center text-center">
+                                        <p className="font-black text-[8px] text-slate-400 uppercase mb-1 truncate w-full">{machine.department}</p>
+                                        <p className="font-bold text-[10px] text-slate-900 group-hover:text-primary transition-colors leading-tight line-clamp-2">{machine.name.toUpperCase()}</p>
                                     </div>
                                 ))}
                             </div>
@@ -537,11 +577,13 @@ export default function FisekFabrikasiPage() {
                                     <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Lojistik & Ekipman</h4>
                                     <div className="grid grid-cols-2 gap-2">
                                         <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold border-slate-200 bg-white" onClick={() => handleAddElement('conveyor')}><ArrowRightLeft className="size-4" />KONVEYÖR</Button>
-                                        <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold border-slate-200 bg-white" onClick={() => handleAddElement('industrial_shelf', { width: 240, height: 80 })}><Layout className="size-4" />RAF</Button>
+                                        <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold border-slate-200 bg-white" onClick={() => handleAddElement('industrial_shelf', { width: 240, height: 80 })}><Layout className="size-4" />BÜYÜK RAF</Button>
+                                        <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold border-slate-200 bg-white" onClick={() => handleAddElement('industrial_shelf', { width: 120, height: 80 })}><Layout className="size-4" />KÜÇÜK RAF</Button>
                                         <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold border-slate-200 bg-white" onClick={() => handleAddElement('forklift')}><Truck className="size-4" />FORKLİFT</Button>
                                         <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold border-slate-200 bg-white" onClick={() => handleAddElement('pallet')}><BoxIcon className="size-4" />PALETLİ ÜRÜN</Button>
                                         <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold border-slate-200 bg-white" onClick={() => handleAddElement('personnel')}><GripVertical className="size-4" />PERSONEL</Button>
                                         <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold border-slate-200 bg-white" onClick={() => handleAddElement('xray_machine')}><Search className="size-4" />X-RAY</Button>
+                                        <Button variant="outline" className="h-16 flex-col gap-1 text-[9px] font-bold border-slate-200 bg-white" onClick={() => handleAddElement('empty_pallet')}><BoxIcon className="size-4" />BOŞ PALET</Button>
                                     </div>
                                 </div>
                                 <div>
@@ -572,7 +614,7 @@ export default function FisekFabrikasiPage() {
                 }}
             >
                 {/* 3D Floor Markings */}
-                <div className="absolute inset-0 border-8 border-primary/10 rounded-[100px] pointer-events-none"></div>
+                <div className="absolute inset-0 border-8 border-primary/5 rounded-[100px] pointer-events-none"></div>
 
                 {floorElements.map(el => {
                     const billboardRotation = 45 - (el.rotation || 0);
