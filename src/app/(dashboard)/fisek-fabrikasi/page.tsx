@@ -32,12 +32,13 @@ import {
   AlertOctagon,
   TrendingUp,
   Loader2,
+  Trash2,
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Progress } from "@/components/ui/progress"
 import placeholderImages from "@/app/lib/placeholder-images.json"
 
@@ -87,10 +88,6 @@ const MachineCard = ({ machine, isSelected, onClick }: { machine: Machine, isSel
                      <AlertTriangle className="text-white size-6 drop-shadow-lg animate-pulse" />
                 </div>
             )}
-            
-            <div className="absolute inset-x-0 bottom-0 bg-black/50 backdrop-blur-sm p-1">
-                <p className="text-[8px] font-bold text-white text-center uppercase truncate">{machine.name}</p>
-            </div>
         </div>
     );
 };
@@ -449,7 +446,7 @@ export default function FisekFabrikasiPage() {
   }
 
   return (
-    <div className="relative flex h-[calc(100vh-120px)] w-full flex-col overflow-hidden bg-slate-50 rounded-xl border-slate-200 border shadow-2xl font-sans">
+    <div className="relative flex h-[calc(100vh-120px)] w-full flex-col overflow-hidden bg-white rounded-xl border-slate-200 border shadow-2xl font-sans">
       <header className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-3 shrink-0 z-30">
         <div className="flex items-center gap-4">
           <div className="size-10 rounded-xl bg-primary flex items-center justify-center text-white shadow-lg shadow-primary/20">
