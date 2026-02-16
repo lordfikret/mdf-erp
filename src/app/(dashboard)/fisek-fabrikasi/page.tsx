@@ -32,6 +32,7 @@ import {
   ArrowRightLeft,
   AlertOctagon,
   TrendingUp,
+  Loader2,
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
@@ -94,7 +95,6 @@ const MachineCard = ({ machine, isSelected, onClick }: { machine: Machine, isSel
     );
 };
 
-// Realistic Helper Components for Floor Elements
 const RealisticPersonnel = ({ color }: { color: string }) => (
     <div className="relative group w-full h-full flex items-center justify-center">
         <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow-md">
@@ -292,7 +292,7 @@ export default function FisekFabrikasiPage() {
     updateFloorElement,
     deleteFloorElement,
     machineLayouts,
-    dataLoaded // Correctly destructured now
+    dataLoaded
   } = useStore();
   const { toast } = useToast();
 
@@ -318,7 +318,6 @@ export default function FisekFabrikasiPage() {
     setLocalLayouts(machineLayouts);
   }, [machineLayouts]);
 
-  // Keyboard movement logic
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
         if (!isEditMode) return;
@@ -382,7 +381,6 @@ export default function FisekFabrikasiPage() {
     const scrollLeft = e.currentTarget.scrollLeft;
     const scrollTop = e.currentTarget.scrollTop;
     
-    // Simple 2D drop coordinates
     const x = Math.round((e.clientX - rect.left + scrollLeft - 60) / GRID_SIZE) * GRID_SIZE;
     const y = Math.round((e.clientY - rect.top + scrollTop - 60) / GRID_SIZE) * GRID_SIZE;
 
