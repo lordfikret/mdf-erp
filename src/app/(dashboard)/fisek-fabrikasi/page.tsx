@@ -76,29 +76,7 @@ const MachineCube = ({ machine, isSelected, onClick, rotation = 45 }: { machine:
             }}
             onClick={(e) => { e.stopPropagation(); onClick(); }}
         >
-            {/* Lider Çizgili İsim Etiketi (Leader-line Label) */}
-            <div 
-                className="absolute -top-32 left-1/2 -translate-x-1/2 z-[60] billboard-element pointer-events-none flex flex-col items-center"
-                style={{ '--bb-rotate': `rotateZ(${billboardRotation}deg) rotateX(-55deg)` } as React.CSSProperties}
-            >
-                <div className={cn(
-                    "px-4 py-2 rounded-xl shadow-2xl transition-all border backdrop-blur-md min-w-[120px] flex flex-col items-center",
-                    isSelected ? "bg-primary border-primary ring-4 ring-primary/30" : "bg-slate-900/95 border-slate-700 shadow-black/40"
-                )}>
-                    <span className="text-white text-[12px] font-black whitespace-nowrap block tracking-tight text-center uppercase">
-                        {machine.name}
-                    </span>
-                    <div className="flex items-center gap-1 mt-1">
-                        <span className={cn("size-1.5 rounded-full", machine.status === 'Aktif' ? "bg-green-500" : "bg-red-500 animate-pulse")}></span>
-                        <span className="text-[8px] text-slate-400 font-bold tracking-widest uppercase">{machine.status}</span>
-                    </div>
-                </div>
-                {/* Lider Çizgisi (Leader Line) */}
-                <div className="w-0.5 h-16 bg-gradient-to-b from-slate-700/50 to-transparent mt-1"></div>
-                <div className="size-2 rounded-full bg-slate-900/50 border border-slate-700/50 -mt-1"></div>
-            </div>
-
-            {/* Sadeleştirilmiş Makine Görseli */}
+            {/* Machine Body */}
             <div className="machine-3d-body relative w-full h-full transform-style-3d">
                 <div className={cn(
                     "absolute inset-0 rounded-2xl overflow-hidden border-2 transition-all duration-300 z-30 shadow-2xl",
@@ -119,7 +97,7 @@ const MachineCube = ({ machine, isSelected, onClick, rotation = 45 }: { machine:
                 </div>
             </div>
 
-            {/* Trafik Lambası */}
+            {/* Traffic Light - Billboarded to face camera */}
             <div 
                 className="absolute -right-6 -top-6 z-[55] billboard-element"
                 style={{ '--bb-rotate': `rotateZ(${billboardRotation}deg) rotateX(-55deg)` } as React.CSSProperties}
@@ -127,7 +105,7 @@ const MachineCube = ({ machine, isSelected, onClick, rotation = 45 }: { machine:
                 <TrafficLight status={machine.status} />
             </div>
 
-            {/* Zemin Gölgesi */}
+            {/* Ground Shadow */}
             <div className="absolute bottom-[-20px] left-4 right-[-20px] h-full bg-black/10 blur-2xl rounded-full -z-10 transform scale-y-50"></div>
         </div>
     );
@@ -262,7 +240,7 @@ const WorkOrderSign = ({ order, departments }: { order?: WorkOrder, departments:
     if (!order) return <div className="text-white text-center text-[10px] p-2 bg-slate-900 rounded border border-slate-700 billboard-element">İş Emri Bağlı Değil</div>;
     const activeDepts = order.activeDepartments || departments.filter(d => d.hat === order.hat).map(d => d.name);
     return (
-        <div className="bg-slate-900 border-2 border-slate-700 rounded-lg p-3 text-white w-full h-full flex flex-col gap-2 shadow-2xl overflow-hidden ring-1 ring-white/10 billboard-element">
+        <div className="bg-slate-950 border-2 border-slate-700 rounded-lg p-3 text-white w-full h-full flex flex-col gap-2 shadow-2xl overflow-hidden ring-1 ring-white/10 billboard-element">
             <div className="flex justify-between items-center border-b border-slate-700 pb-1">
                 <span className="text-[10px] font-black uppercase tracking-widest text-primary">İŞ EMRİ: {order.id_custom}</span>
                 <Badge className="text-[8px] h-4 bg-orange-500">{order.status}</Badge>
