@@ -2543,7 +2543,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     switch (shipment.status) {
       case 'Beklemede':
       case 'Şartlı Kabul Bekliyor (KK)':
-        // Geri QC kontrolüne çek
+        // Geri QC kontrolüne çek, o aşamadaki verileri sil
         updates = {
           status: 'Onay Bekliyor',
           isQcApproved: null,

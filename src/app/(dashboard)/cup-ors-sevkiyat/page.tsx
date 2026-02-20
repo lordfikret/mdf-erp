@@ -1114,7 +1114,7 @@ export default function SevkiyatPage() {
                                                                 <Edit className="mr-2 h-4 w-4" /> Düzenle
                                                             </DropdownMenuItem>
                                                         )}
-                                                        {canRevert && shipment.status !== 'Onay Bekliyor' && (
+                                                        {canRevert && !['Onay Bekliyor', 'Onaylandı', 'Reddedildi'].includes(shipment.status) && (
                                                           <DropdownMenuItem onSelect={() => handleRevertStatus(shipment.id)}>
                                                               <Undo2 className="mr-2 h-4 w-4" /> İşlemi Geri Al
                                                           </DropdownMenuItem>
@@ -1343,28 +1343,3 @@ function EditShipmentDialog({
         </Dialog>
     );
 }
-
-    
-    
-    
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    
-
-
