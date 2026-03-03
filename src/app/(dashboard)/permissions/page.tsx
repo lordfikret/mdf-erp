@@ -453,7 +453,7 @@ export default function PermissionsPage() {
                               </TableCell>
                               <TableCell>{user.lastLogin}</TableCell>
                                 <TableCell className="text-right">
-                                {currentUser.id !== user.id && (
+                                {(currentUser.id !== user.id || currentUser.role === 'Admin') && (
                                     <DropdownMenu modal={false}>
                                     <DropdownMenuTrigger asChild>
                                         <Button variant="ghost" size="icon">
@@ -467,12 +467,12 @@ export default function PermissionsPage() {
                                                 Düzenle
                                             </DropdownMenuItem>
                                         )}
-                                        {canAssignMachines && (
+                                        {canAssignMachines && user.role !== 'Admin' && (
                                             <DropdownMenuItem onSelect={() => handleOpenAuthDialog(user)}>
                                                 Makine Yetkisi Ver
                                             </DropdownMenuItem>
                                         )}
-                                        {canDeleteUser && (
+                                        {canDeleteUser && currentUser.id !== user.id && (
                                             <>
                                                 <DropdownMenuSeparator />
                                                 <DropdownMenuItem className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground" onSelect={() => handleDeleteClick(user)}>
@@ -732,7 +732,7 @@ export default function PermissionsPage() {
               </div>
               <div className="grid grid-cols-4 items-center gap-4">
                 <Label htmlFor="edit-role" className="text-right">Rol</Label>
-                <Select value={editedRole} onValueChange={setEditedRole}>
+                <Select value={editedRole} onValueChange={setEditedRole} disabled={editingUser?.id === currentUser.id}>
                   <SelectTrigger className="col-span-3">
                     <SelectValue />
                   </SelectTrigger>
