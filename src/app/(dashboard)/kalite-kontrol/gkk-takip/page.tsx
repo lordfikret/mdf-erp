@@ -74,22 +74,51 @@ const GkkDialog = ({
   const { gkkSuppliers, gkkProducts, gkkTypes, getNextGkkLotSequence } = useStore();
   const isEditing = !!item;
 
-  const [shipmentDate, setShipmentDate] = React.useState<Date | undefined>(
-    item ? new Date(item.shipmentDate) : new Date()
-  );
-  const [acceptanceDate, setAcceptanceDate] = React.useState<Date | undefined>(
-    item ? new Date(item.acceptanceDate) : new Date()
-  );
-  const [supplier, setSupplier] = React.useState(item?.supplier || "");
-  const [product, setProduct] = React.useState(item?.product || "");
-  const [productType, setProductType] = React.useState(item?.productType || "");
-  const [quantityKg, setQuantityKg] = React.useState(item ? String(item.quantityKg || "") : "");
-  const [quantityUnits, setQuantityUnits] = React.useState(item ? String(item.quantityUnits || "") : "");
-  const [packagingCount, setPackagingCount] = React.useState(item?.packagingCount || "");
-  const [invoiceNumber, setInvoiceNumber] = React.useState(item?.invoiceNumber || "");
-  const [rawMaterialLot, setRawMaterialLot] = React.useState(item?.rawMaterialLot || "");
-  const [description, setDescription] = React.useState(item?.description || "");
-  const [status, setStatus] = React.useState<GkkItem['status']>(item?.status || "Onaylandı");
+  const [shipmentDate, setShipmentDate] = React.useState<Date | undefined>(new Date());
+  const [acceptanceDate, setAcceptanceDate] = React.useState<Date | undefined>(new Date());
+  const [supplier, setSupplier] = React.useState("");
+  const [product, setProduct] = React.useState("");
+  const [productType, setProductType] = React.useState("");
+  const [quantityKg, setQuantityKg] = React.useState("");
+  const [quantityUnits, setQuantityUnits] = React.useState("");
+  const [packagingCount, setPackagingCount] = React.useState("");
+  const [invoiceNumber, setInvoiceNumber] = React.useState("");
+  const [rawMaterialLot, setRawMaterialLot] = React.useState("");
+  const [description, setDescription] = React.useState("");
+  const [status, setStatus] = React.useState<GkkItem['status']>("Onaylandı");
+
+  // Sync state with item when editing or opening for new
+  React.useEffect(() => {
+    if (isOpen) {
+      if (item) {
+        setShipmentDate(new Date(item.shipmentDate));
+        setAcceptanceDate(new Date(item.acceptanceDate));
+        setSupplier(item.supplier || "");
+        setProduct(item.product || "");
+        setProductType(item.productType || "");
+        setQuantityKg(item.quantityKg ? String(item.quantityKg).replace('.', ',') : "");
+        setQuantityUnits(item.quantityUnits ? String(item.quantityUnits) : "");
+        setPackagingCount(item.packagingCount || "");
+        setInvoiceNumber(item.invoiceNumber || "");
+        setRawMaterialLot(item.rawMaterialLot || "");
+        setDescription(item.description || "");
+        setStatus(item.status || "Onaylandı");
+      } else {
+        setShipmentDate(new Date());
+        setAcceptanceDate(new Date());
+        setSupplier("");
+        setProduct("");
+        setProductType("");
+        setQuantityKg("");
+        setQuantityUnits("");
+        setPackagingCount("");
+        setInvoiceNumber("");
+        setRawMaterialLot("");
+        setDescription("");
+        setStatus("Onaylandı");
+      }
+    }
+  }, [item, isOpen]);
 
   const generateLotNumber = React.useCallback(async () => {
       if (isEditing || !product || !supplier) {
@@ -157,7 +186,7 @@ const GkkDialog = ({
                                 {shipmentDate ? format(shipmentDate, "d MMMM yyyy", { locale: tr }) : <span>Tarih seçin</span>}
                             </Button>
                         </PopoverTrigger>
-                        <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={shipmentDate} onSelect={setShipmentDate} initialFocus /></PopoverContent>
+                        <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={shipmentDate} onSelect={setShipmentDate} initialFocus locale={tr}/></PopoverContent>
                     </Popover>
                 </div>
                 <div className="space-y-2">
@@ -169,7 +198,7 @@ const GkkDialog = ({
                                 {acceptanceDate ? format(acceptanceDate, "d MMMM yyyy", { locale: tr }) : <span>Tarih seçin</span>}
                             </Button>
                         </PopoverTrigger>
-                        <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={acceptanceDate} onSelect={setAcceptanceDate} initialFocus /></PopoverContent>
+                        <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={acceptanceDate} onSelect={setAcceptanceDate} initialFocus locale={tr}/></PopoverContent>
                     </Popover>
                 </div>
                 <div className="space-y-2">
