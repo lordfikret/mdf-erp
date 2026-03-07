@@ -390,6 +390,7 @@ export type GkkItem = {
     packagingCount: string;
     invoiceNumber: string;
     rawMaterialLot: string;
+    status: 'Onaylandı' | 'Şartlı Kabul' | 'Reddedildi';
     description?: string;
     createdAt: string;
     createdBy: string;

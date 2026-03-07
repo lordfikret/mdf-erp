@@ -48,7 +48,7 @@ import {
 } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { Loader2, PlusCircle, CalendarIcon, MoreHorizontal, Edit, Trash2, Printer } from "lucide-react";
+import { Loader2, PlusCircle, CalendarIcon, MoreHorizontal, Edit, Trash2, Printer, CheckCircle2, AlertTriangle, XCircle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { tr } from "date-fns/locale";
@@ -57,6 +57,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Badge } from "@/components/ui/badge";
 
 
 const GkkDialog = ({
@@ -88,6 +89,7 @@ const GkkDialog = ({
   const [invoiceNumber, setInvoiceNumber] = React.useState(item?.invoiceNumber || "");
   const [rawMaterialLot, setRawMaterialLot] = React.useState(item?.rawMaterialLot || "");
   const [description, setDescription] = React.useState(item?.description || "");
+  const [status, setStatus] = React.useState<GkkItem['status']>(item?.status || "Onaylandı");
 
   const generateLotNumber = React.useCallback(async () => {
       if (isEditing || !product || !supplier) {
@@ -130,6 +132,7 @@ const GkkDialog = ({
       invoiceNumber,
       rawMaterialLot,
       description,
+      status,
     };
     onSave(data);
   };
@@ -143,83 +146,114 @@ const GkkDialog = ({
             Girdi kalite kontrolü için bilgileri girin.
           </DialogDescription>
         </DialogHeader>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 py-4">
-            <div className="space-y-2">
-                <Label>Sevk Tarihi</Label>
-                <Popover>
-                    <PopoverTrigger asChild>
-                        <Button variant={"outline"} className={cn("w-full justify-start text-left font-normal", !shipmentDate && "text-muted-foreground")}>
-                            <CalendarIcon className="mr-2 h-4 w-4" />
-                            {shipmentDate ? format(shipmentDate, "d MMMM yyyy", { locale: tr }) : <span>Tarih seçin</span>}
+        <ScrollArea className="max-h-[70vh] pr-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 py-4">
+                <div className="space-y-2">
+                    <Label>Sevk Tarihi</Label>
+                    <Popover>
+                        <PopoverTrigger asChild>
+                            <Button variant={"outline"} className={cn("w-full justify-start text-left font-normal", !shipmentDate && "text-muted-foreground")}>
+                                <CalendarIcon className="mr-2 h-4 w-4" />
+                                {shipmentDate ? format(shipmentDate, "d MMMM yyyy", { locale: tr }) : <span>Tarih seçin</span>}
+                            </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={shipmentDate} onSelect={setShipmentDate} initialFocus /></PopoverContent>
+                    </Popover>
+                </div>
+                <div className="space-y-2">
+                    <Label>Kabul Tarihi</Label>
+                    <Popover>
+                        <PopoverTrigger asChild>
+                            <Button variant={"outline"} className={cn("w-full justify-start text-left font-normal", !acceptanceDate && "text-muted-foreground")}>
+                                <CalendarIcon className="mr-2 h-4 w-4" />
+                                {acceptanceDate ? format(acceptanceDate, "d MMMM yyyy", { locale: tr }) : <span>Tarih seçin</span>}
+                            </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={acceptanceDate} onSelect={setAcceptanceDate} initialFocus /></PopoverContent>
+                    </Popover>
+                </div>
+                <div className="space-y-2">
+                    <Label>Sevkiyatı Yapan Firma</Label>
+                    <Select value={supplier} onValueChange={setSupplier}>
+                        <SelectTrigger><SelectValue placeholder="Firma Seçin" /></SelectTrigger>
+                        <SelectContent>
+                            {gkkSuppliers.map(s => <SelectItem key={s.id} value={s.name}>{s.code} - {s.name}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                </div>
+                <div className="space-y-2">
+                    <Label>Gelen Ürün</Label>
+                    <Select value={product} onValueChange={setProduct}>
+                        <SelectTrigger><SelectValue placeholder="Ürün Seçin" /></SelectTrigger>
+                        <SelectContent>
+                            {gkkProducts.map(p => <SelectItem key={p.id} value={p.name}>{p.code} - {p.name}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                </div>
+                <div className="space-y-2">
+                    <Label>Türü</Label>
+                    <Select value={productType} onValueChange={setProductType}>
+                        <SelectTrigger><SelectValue placeholder="Tür Seçin" /></SelectTrigger>
+                        <SelectContent>
+                            {gkkTypes.map(t => <SelectItem key={t.id} value={t.name}>{t.name}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                </div>
+                <div className="space-y-2">
+                    <Label>Miktar (kg)</Label>
+                    <Input type="text" value={quantityKg} onChange={e => setQuantityKg(e.target.value)} placeholder="Opsiyonel" />
+                </div>
+                <div className="space-y-2">
+                    <Label>Miktar (Adet)</Label>
+                    <Input type="number" value={quantityUnits} onChange={e => setQuantityUnits(e.target.value)} placeholder="Opsiyonel" />
+                </div>
+                <div className="space-y-2">
+                    <Label>Sandık/Palet Sayısı</Label>
+                    <Input value={packagingCount} onChange={e => setPackagingCount(e.target.value)} />
+                </div>
+                <div className="space-y-2">
+                    <Label>Fatura No</Label>
+                    <Input value={invoiceNumber} onChange={e => setInvoiceNumber(e.target.value)} />
+                </div>
+                <div className="space-y-2">
+                    <Label>Hammadde Lot Numarası</Label>
+                    <Input value={rawMaterialLot} onChange={e => setRawMaterialLot(e.target.value)} />
+                </div>
+                <div className="space-y-2 col-span-1 md:col-span-2">
+                    <Label>Onay Durumu</Label>
+                    <div className="flex gap-2">
+                        <Button 
+                            type="button" 
+                            variant={status === 'Onaylandı' ? 'default' : 'outline'} 
+                            className={cn("flex-1", status === 'Onaylandı' && "bg-green-600 hover:bg-green-700")}
+                            onClick={() => setStatus('Onaylandı')}
+                        >
+                            <CheckCircle2 className="mr-2 h-4 w-4" /> Onaylandı
                         </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={shipmentDate} onSelect={setShipmentDate} initialFocus /></PopoverContent>
-                </Popover>
-            </div>
-            <div className="space-y-2">
-                <Label>Kabul Tarihi</Label>
-                <Popover>
-                    <PopoverTrigger asChild>
-                        <Button variant={"outline"} className={cn("w-full justify-start text-left font-normal", !acceptanceDate && "text-muted-foreground")}>
-                            <CalendarIcon className="mr-2 h-4 w-4" />
-                            {acceptanceDate ? format(acceptanceDate, "d MMMM yyyy", { locale: tr }) : <span>Tarih seçin</span>}
+                        <Button 
+                            type="button" 
+                            variant={status === 'Şartlı Kabul' ? 'default' : 'outline'} 
+                            className={cn("flex-1", status === 'Şartlı Kabul' && "bg-yellow-500 hover:bg-yellow-600 text-black")}
+                            onClick={() => setStatus('Şartlı Kabul')}
+                        >
+                            <AlertTriangle className="mr-2 h-4 w-4" /> Şartlı Kabul
                         </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={acceptanceDate} onSelect={setAcceptanceDate} initialFocus /></PopoverContent>
-                </Popover>
+                        <Button 
+                            type="button" 
+                            variant={status === 'Reddedildi' ? 'default' : 'outline'} 
+                            className={cn("flex-1", status === 'Reddedildi' && "bg-red-600 hover:bg-red-700")}
+                            onClick={() => setStatus('Reddedildi')}
+                        >
+                            <XCircle className="mr-2 h-4 w-4" /> Red
+                        </Button>
+                    </div>
+                </div>
+                <div className="space-y-2 col-span-1 md:col-span-2 lg:col-span-3">
+                    <Label>Açıklamalar</Label>
+                    <Textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="GKK test sonuçları veya ek notlar..."/>
+                </div>
             </div>
-            <div className="space-y-2">
-                <Label>Sevkiyatı Yapan Firma</Label>
-                <Select value={supplier} onValueChange={setSupplier}>
-                    <SelectTrigger><SelectValue placeholder="Firma Seçin" /></SelectTrigger>
-                    <SelectContent>
-                        {gkkSuppliers.map(s => <SelectItem key={s.id} value={s.name}>{s.code} - {s.name}</SelectItem>)}
-                    </SelectContent>
-                </Select>
-            </div>
-            <div className="space-y-2">
-                <Label>Gelen Ürün</Label>
-                <Select value={product} onValueChange={setProduct}>
-                    <SelectTrigger><SelectValue placeholder="Ürün Seçin" /></SelectTrigger>
-                    <SelectContent>
-                        {gkkProducts.map(p => <SelectItem key={p.id} value={p.name}>{p.code} - {p.name}</SelectItem>)}
-                    </SelectContent>
-                </Select>
-            </div>
-            <div className="space-y-2">
-                <Label>Türü</Label>
-                <Select value={productType} onValueChange={setProductType}>
-                    <SelectTrigger><SelectValue placeholder="Tür Seçin" /></SelectTrigger>
-                    <SelectContent>
-                        {gkkTypes.map(t => <SelectItem key={t.id} value={t.name}>{t.name}</SelectItem>)}
-                    </SelectContent>
-                </Select>
-            </div>
-            <div className="space-y-2">
-                <Label>Miktar (kg)</Label>
-                <Input type="text" value={quantityKg} onChange={e => setQuantityKg(e.target.value)} placeholder="Opsiyonel" />
-            </div>
-            <div className="space-y-2">
-                <Label>Miktar (Adet)</Label>
-                <Input type="number" value={quantityUnits} onChange={e => setQuantityUnits(e.target.value)} placeholder="Opsiyonel" />
-            </div>
-            <div className="space-y-2">
-                <Label>Sandık/Palet Sayısı</Label>
-                <Input value={packagingCount} onChange={e => setPackagingCount(e.target.value)} />
-            </div>
-            <div className="space-y-2">
-                <Label>Fatura No</Label>
-                <Input value={invoiceNumber} onChange={e => setInvoiceNumber(e.target.value)} />
-            </div>
-            <div className="space-y-2">
-                <Label>Hammadde Lot Numarası</Label>
-                <Input value={rawMaterialLot} onChange={e => setRawMaterialLot(e.target.value)} />
-            </div>
-             <div className="space-y-2 col-span-1 md:col-span-2 lg:col-span-3">
-                <Label>Açıklamalar</Label>
-                <Textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="Ek notlar..."/>
-            </div>
-        </div>
+        </ScrollArea>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>İptal</Button>
           <Button onClick={handleSubmit}>{isEditing ? 'Kaydet' : 'Oluştur'}</Button>
@@ -458,6 +492,8 @@ export default function GkkTakipPage() {
                 <TableHead>Lot No</TableHead>
                 <TableHead>Miktar</TableHead>
                 <TableHead>Fatura No</TableHead>
+                <TableHead>Onay Durumu</TableHead>
+                <TableHead>Açıklama</TableHead>
                 <TableHead>Oluşturan</TableHead>
                 {canManage && <TableHead className="text-right">Eylemler</TableHead>}
               </TableRow>
@@ -465,34 +501,52 @@ export default function GkkTakipPage() {
             <TableBody>
               {gkkItems.map((item) => (
                 <TableRow key={item.id}>
-                  <TableCell>{format(new Date(item.acceptanceDate), "d MMMM yyyy", { locale: tr })}</TableCell>
-                  <TableCell>{item.product}</TableCell>
-                  <TableCell>{item.rawMaterialLot}</TableCell>
-                  <TableCell>
+                  <TableCell className="whitespace-nowrap">{format(new Date(item.acceptanceDate), "d MMMM yyyy", { locale: tr })}</TableCell>
+                  <TableCell className="font-medium">{item.product}</TableCell>
+                  <TableCell className="font-mono text-xs">{item.rawMaterialLot}</TableCell>
+                  <TableCell className="whitespace-nowrap">
                     {item.quantityKg && `${item.quantityKg} kg`}
                     {item.quantityKg && item.quantityUnits && " / "}
                     {item.quantityUnits && `${item.quantityUnits} adet`}
                   </TableCell>
                   <TableCell>{item.invoiceNumber}</TableCell>
+                  <TableCell>
+                    <Badge className={cn({
+                        "bg-green-600 text-white hover:bg-green-700": item.status === "Onaylandı",
+                        "bg-yellow-500 text-black hover:bg-yellow-600": item.status === "Şartlı Kabul",
+                        "bg-red-600 text-white hover:bg-red-700": item.status === "Reddedildi",
+                    })}>
+                        {item.status}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="max-w-[200px] truncate text-xs" title={item.description}>{item.description || '—'}</TableCell>
                   <TableCell>{item.createdBy}</TableCell>
                    {canManage && (
                     <TableCell className="text-right">
-                       <Button variant="outline" size="sm" className="mr-2" onClick={() => handleOpenDialog(item)}>
-                            <Edit className="h-4 w-4 mr-1"/> Düzenle
-                        </Button>
-                         <Button variant="outline" size="sm" className="mr-2" onClick={() => handleOpenPrintDialog(item)}>
-                            <Printer className="h-4 w-4 mr-1"/> Etiket
-                        </Button>
-                        <Button variant="destructive" size="sm" onClick={() => handleDeleteClick(item.id)}>
-                            <Trash2 className="h-4 w-4 mr-1"/> Sil
-                        </Button>
+                       <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                            <DropdownMenuLabel>İşlemler</DropdownMenuLabel>
+                            <DropdownMenuItem onSelect={() => handleOpenDialog(item)}>
+                                <Edit className="h-4 w-4 mr-2"/> Düzenle
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => handleOpenPrintDialog(item)}>
+                                <Printer className="h-4 w-4 mr-2"/> Etiket Yazdır
+                            </DropdownMenuItem>
+                            <DropdownMenuItem className="text-destructive focus:text-destructive-foreground" onSelect={() => handleDeleteClick(item.id)}>
+                                <Trash2 className="h-4 w-4 mr-2"/> Sil
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                       </DropdownMenu>
                     </TableCell>
                    )}
                 </TableRow>
               ))}
               {gkkItems.length === 0 && (
                 <TableRow>
-                    <TableCell colSpan={canManage ? 7 : 6} className="h-24 text-center">Henüz GKK kaydı bulunmuyor.</TableCell>
+                    <TableCell colSpan={canManage ? 9 : 8} className="h-24 text-center">Henüz GKK kaydı bulunmuyor.</TableCell>
                 </TableRow>
               )}
             </TableBody>
