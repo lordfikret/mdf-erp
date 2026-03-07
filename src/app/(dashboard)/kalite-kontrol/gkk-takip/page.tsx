@@ -519,7 +519,7 @@ export default function GkkTakipPage() {
                         {item.status}
                     </Badge>
                   </TableCell>
-                  <TableCell className="max-w-[200px] truncate text-xs" title={item.description}>{item.description || '—'}</TableCell>
+                  <TableCell className="max-w-[300px] whitespace-pre-wrap break-words text-xs">{item.description || '—'}</TableCell>
                   <TableCell>{item.createdBy}</TableCell>
                    {canManage && (
                     <TableCell className="text-right">
