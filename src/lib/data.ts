@@ -207,6 +207,7 @@ export type Shipment = {
   capsuleFactoryApproverName: string | null;
   capsuleFactoryApproverEmail: string | null;
   capsuleFactoryApprovalTimestamp: string | null;
+  fileLink?: string;
 };
 
 export type CupShipment = {

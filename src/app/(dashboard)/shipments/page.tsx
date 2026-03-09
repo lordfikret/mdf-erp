@@ -1,5 +1,4 @@
 
-
 "use client"
 
 import * as React from "react"
@@ -21,7 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, PlusCircle, Trash2, Loader2 } from "lucide-react"
+import { MoreHorizontal, PlusCircle, Trash2, Loader2, Link as LinkIcon, ExternalLink } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -148,6 +147,7 @@ export default function ShipmentsPage() {
                   <TableHead>Palet Sayısı</TableHead>
                   <TableHead>Şahit Numune</TableHead>
                   <TableHead>Kalite Sertifikaları</TableHead>
+                  <TableHead>Dosya Linki</TableHead>
                   <TableHead>Açıklama</TableHead>
                   <TableHead>Durum</TableHead>
                   <TableHead>Oluşturan</TableHead>
@@ -171,6 +171,18 @@ export default function ShipmentsPage() {
                         <Badge variant={shipment.qualityCertificates === 'Oluşturuldu' ? 'default' : 'outline'} className={cn({'bg-green-500': shipment.qualityCertificates === 'Oluşturuldu'})}>
                             {shipment.qualityCertificates}
                         </Badge>
+                    </TableCell>
+                    <TableCell>
+                        {shipment.fileLink ? (
+                            <Button variant="ghost" size="sm" asChild className="h-8 px-2 text-primary hover:text-primary">
+                                <a href={shipment.fileLink} target="_blank" rel="noopener noreferrer">
+                                    <ExternalLink className="h-4 w-4 mr-1" />
+                                    Dosyayı Gör
+                                </a>
+                            </Button>
+                        ) : (
+                            <span className="text-muted-foreground text-xs">—</span>
+                        )}
                     </TableCell>
                     <TableCell className="whitespace-pre-wrap break-words">{shipment.description || '—'}</TableCell>
                     <TableCell>
@@ -252,6 +264,7 @@ function ShipmentDialog({ isOpen, setOpen, shipment }: ShipmentDialogProps) {
     const [customerName, setCustomerName] = React.useState("");
     const [palletCount, setPalletCount] = React.useState("");
     const [description, setDescription] = React.useState("");
+    const [fileLink, setFileLink] = React.useState("");
     const [referenceSample, setReferenceSample] = React.useState<'Alındı' | 'Alınmadı'>('Alınmadı');
     const [qualityCertificates, setQualityCertificates] = React.useState<'Oluşturuldu' | 'Hazırlanıyor'>('Hazırlanıyor');
 
@@ -263,6 +276,7 @@ function ShipmentDialog({ isOpen, setOpen, shipment }: ShipmentDialogProps) {
             setCustomerName(shipment.customerName);
             setPalletCount(String(shipment.palletCount));
             setDescription(shipment.description || "");
+            setFileLink(shipment.fileLink || "");
             setReferenceSample(shipment.referenceSample || 'Alınmadı');
             setQualityCertificates(shipment.qualityCertificates || 'Hazırlanıyor');
         } else {
@@ -272,6 +286,7 @@ function ShipmentDialog({ isOpen, setOpen, shipment }: ShipmentDialogProps) {
             setCustomerName("");
             setPalletCount("");
             setDescription("");
+            setFileLink("");
             setReferenceSample('Alınmadı');
             setQualityCertificates('Hazırlanıyor');
         }
@@ -289,6 +304,7 @@ function ShipmentDialog({ isOpen, setOpen, shipment }: ShipmentDialogProps) {
             customerName,
             palletCount: parseInt(palletCount, 10),
             description,
+            fileLink,
             referenceSample,
             qualityCertificates,
         };
@@ -368,6 +384,19 @@ function ShipmentDialog({ isOpen, setOpen, shipment }: ShipmentDialogProps) {
                                 <SelectItem value="Hazırlanıyor">Hazırlanıyor</SelectItem>
                             </SelectContent>
                         </Select>
+                    </div>
+                </div>
+                <div className="space-y-2">
+                    <Label htmlFor="fileLink">Dosya Linki (Drive, Dropbox vb.)</Label>
+                    <div className="flex gap-2">
+                        <Input id="fileLink" value={fileLink} onChange={(e) => setFileLink(e.target.value)} placeholder="https://..." />
+                        {fileLink && (
+                            <Button variant="outline" size="icon" asChild>
+                                <a href={fileLink} target="_blank" rel="noopener noreferrer">
+                                    <ExternalLink className="h-4 w-4" />
+                                </a>
+                            </Button>
+                        )}
                     </div>
                 </div>
                 <div className="space-y-2">
