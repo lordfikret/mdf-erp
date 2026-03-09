@@ -1,4 +1,3 @@
-
 "use client"
 
 import * as React from "react"
@@ -29,8 +28,9 @@ import {
   DropdownMenuTrigger,
   DropdownMenuSub,
   DropdownMenuSubTrigger,
-  DropdownMenuSubContent,
   DropdownMenuPortal,
+  DropdownMenuSubContent,
+  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
 import {
   Dialog,
@@ -64,8 +64,9 @@ export default function ShipmentsPage() {
         fetchShipments, 
         addShipment, 
         deleteShipment,
-        reviewShipment, // We'll use this for status updates
-        hasPermission 
+        reviewShipment, 
+        hasPermission,
+        updateShipment
     } = useStore();
     const { toast } = useToast();
 
@@ -76,7 +77,7 @@ export default function ShipmentsPage() {
         fetchShipments();
     }, [fetchShipments]);
 
-    const canManage = hasPermission('manage_shipments'); // Assuming a new permission
+    const canManage = hasPermission('manage_shipments');
 
     const handleOpenDialog = (shipment: Shipment | null = null) => {
         setEditingShipment(shipment);
@@ -94,9 +95,6 @@ export default function ShipmentsPage() {
 
     const handleStatusChange = async (shipmentId: string, status: Shipment['status']) => {
         try {
-            // Using reviewShipment as a generic status updater. 
-            // The second argument is a "decision" which we can map to our new statuses.
-            // The third argument is notes, which we can leave empty for simple status changes.
             await reviewShipment(shipmentId, status as any, `Durum manuel olarak "${status}" olarak güncellendi.`);
             toast({ title: "Başarılı", description: "Sevkiyat durumu güncellendi." });
         } catch (error) {
@@ -138,101 +136,106 @@ export default function ShipmentsPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>İş Emri</TableHead>
-                  <TableHead>Ürün</TableHead>
-                  <TableHead className="w-[200px]">Müşteri</TableHead>
-                  <TableHead>Palet Sayısı</TableHead>
-                  <TableHead>Şahit Numune</TableHead>
-                  <TableHead>Kalite Sertifikaları</TableHead>
-                  <TableHead>Dosya Linki</TableHead>
-                  <TableHead>Açıklama</TableHead>
-                  <TableHead>Durum</TableHead>
-                  <TableHead>Oluşturan</TableHead>
-                  <TableHead>Tarih</TableHead>
-                  <TableHead><span className="sr-only">Eylemler</span></TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {shipments.map((shipment) => (
-                  <TableRow key={shipment.id}>
-                    <TableCell className="font-medium">{shipment.workOrderNumber}</TableCell>
-                    <TableCell>{shipment.product || '—'}</TableCell>
-                    <TableCell>{shipment.customerName}</TableCell>
-                    <TableCell>{shipment.palletCount}</TableCell>
-                    <TableCell>
-                        <Badge variant={shipment.referenceSample === 'Alındı' ? 'default' : 'outline'} className={cn({'bg-green-500': shipment.referenceSample === 'Alındı'})}>
-                            {shipment.referenceSample}
-                        </Badge>
-                    </TableCell>
-                    <TableCell>
-                        <Badge variant={shipment.qualityCertificates === 'Oluşturuldu' ? 'default' : 'outline'} className={cn({'bg-green-500': shipment.qualityCertificates === 'Oluşturuldu'})}>
-                            {shipment.qualityCertificates}
-                        </Badge>
-                    </TableCell>
-                    <TableCell>
-                        {shipment.fileLink ? (
-                            <Button variant="ghost" size="sm" asChild className="h-8 px-2 text-primary hover:text-primary">
-                                <a href={shipment.fileLink} target="_blank" rel="noopener noreferrer">
-                                    <ExternalLink className="h-4 w-4 mr-1" />
-                                    Dosyayı Gör
-                                </a>
-                            </Button>
-                        ) : (
-                            <span className="text-muted-foreground text-xs">—</span>
-                        )}
-                    </TableCell>
-                    <TableCell className="whitespace-pre-wrap break-words">{shipment.description || '—'}</TableCell>
-                    <TableCell>
-                      <Badge className={cn({
-                          "bg-blue-500": shipment.status === "Hazırlanıyor",
-                          "bg-green-500": shipment.status === "Tamamlandı",
-                          "bg-purple-500": shipment.status === "Sevk Edildi",
-                          "bg-yellow-500": shipment.status === "Onay Bekliyor",
-                          "bg-red-500": shipment.status === "Reddedildi",
-                          "bg-orange-500": shipment.status === "Kapsül Fabrikası Onayı Bekliyor" || shipment.status === "Şartlı Kabul Bekliyor",
-                      })}>
-                        {shipment.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>{shipment.operatorName}</TableCell>
-                    <TableCell>{new Date(shipment.submissionTimestamp).toLocaleDateString('tr-TR')}</TableCell>
-                    <TableCell className="text-right">
-                         <DropdownMenu modal={false}>
-                          <DropdownMenuTrigger asChild>
-                              <Button aria-haspopup="true" size="icon" variant="ghost" disabled={!canManage}>
-                              <MoreHorizontal className="h-4 w-4" />
-                              <span className="sr-only">Menüyü aç</span>
-                              </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                              <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
-                              <DropdownMenuSub>
-                                <DropdownMenuSubTrigger>Durumu Güncelle</DropdownMenuSubTrigger>
-                                <DropdownMenuPortal>
-                                    <DropdownMenuSubContent>
-                                        {SHIPMENT_STATUSES.map(status => (
-                                            <DropdownMenuItem key={status} onSelect={() => handleStatusChange(shipment.id, status)}>
-                                                {status}
-                                            </DropdownMenuItem>
-                                        ))}
-                                    </DropdownMenuSubContent>
-                                </DropdownMenuPortal>
-                              </DropdownMenuSub>
-                              <DropdownMenuItem onSelect={() => handleOpenDialog(shipment)}>Detayları Düzenle</DropdownMenuItem>
-                                <DropdownMenuItem onSelect={() => handleDeleteClick(shipment.id)} className="text-destructive focus:text-destructive-foreground">
-                                    <Trash2 className="mr-2 h-4 w-4" />
-                                    Sil
-                                </DropdownMenuItem>
-                          </DropdownMenuContent>
-                         </DropdownMenu>
-                    </TableCell>
+            <div className="rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-[100px]">İş Emri</TableHead>
+                    <TableHead className="w-[80px]">Ürün</TableHead>
+                    <TableHead className="w-[140px]">Müşteri</TableHead>
+                    <TableHead className="w-[80px] text-center">Palet</TableHead>
+                    <TableHead className="w-[100px]">Şahit Numune</TableHead>
+                    <TableHead className="w-[120px]">Sertifikalar</TableHead>
+                    <TableHead className="w-[100px]">Dosya</TableHead>
+                    <TableHead className="min-w-[300px]">Açıklama</TableHead>
+                    <TableHead className="w-[120px]">Durum</TableHead>
+                    <TableHead className="w-[120px]">Oluşturan</TableHead>
+                    <TableHead className="w-[100px]">Tarih</TableHead>
+                    <TableHead className="w-[50px]"><span className="sr-only">Eylemler</span></TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {shipments.map((shipment) => (
+                    <TableRow key={shipment.id}>
+                      <TableCell className="font-medium text-xs">{shipment.workOrderNumber}</TableCell>
+                      <TableCell className="text-xs">{shipment.product || '—'}</TableCell>
+                      <TableCell className="text-xs truncate max-w-[140px]" title={shipment.customerName}>{shipment.customerName}</TableCell>
+                      <TableCell className="text-center font-bold">{shipment.palletCount}</TableCell>
+                      <TableCell>
+                          <Badge variant={shipment.referenceSample === 'Alındı' ? 'default' : 'outline'} className={cn('text-[10px] h-5', {'bg-green-500 hover:bg-green-600': shipment.referenceSample === 'Alındı'})}>
+                              {shipment.referenceSample}
+                          </Badge>
+                      </TableCell>
+                      <TableCell>
+                          <Badge variant={shipment.qualityCertificates === 'Oluşturuldu' ? 'default' : 'outline'} className={cn('text-[10px] h-5', {'bg-green-500 hover:bg-green-600': shipment.qualityCertificates === 'Oluşturuldu'})}>
+                              {shipment.qualityCertificates}
+                          </Badge>
+                      </TableCell>
+                      <TableCell>
+                          {shipment.fileLink ? (
+                              <Button variant="ghost" size="sm" asChild className="h-7 px-2 text-primary hover:text-primary text-[10px]">
+                                  <a href={shipment.fileLink} target="_blank" rel="noopener noreferrer">
+                                      <ExternalLink className="h-3 w-3 mr-1" />
+                                      Gör
+                                  </a>
+                              </Button>
+                          ) : (
+                              <span className="text-muted-foreground text-[10px]">—</span>
+                          )}
+                      </TableCell>
+                      <TableCell className="whitespace-pre-wrap break-words text-xs py-2 leading-relaxed">
+                        {shipment.description || <span className="text-muted-foreground/50">Açıklama yok</span>}
+                      </TableCell>
+                      <TableCell>
+                        <Badge className={cn('text-[10px] h-5', {
+                            "bg-blue-500 hover:bg-blue-600": shipment.status === "Hazırlanıyor",
+                            "bg-green-500 hover:bg-green-600": shipment.status === "Tamamlandı",
+                            "bg-purple-500 hover:bg-purple-600": shipment.status === "Sevk Edildi",
+                            "bg-yellow-500 hover:bg-yellow-600": shipment.status === "Onay Bekliyor",
+                            "bg-red-500 hover:bg-red-600": shipment.status === "Reddedildi",
+                            "bg-orange-500 hover:bg-orange-600": shipment.status === "Kapsül Fabrikası Onayı Bekliyor" || shipment.status === "Şartlı Kabul Bekliyor",
+                        })}>
+                          {shipment.status}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-[10px]">{shipment.operatorName}</TableCell>
+                      <TableCell className="text-[10px] whitespace-nowrap">{new Date(shipment.submissionTimestamp).toLocaleDateString('tr-TR')}</TableCell>
+                      <TableCell className="text-right">
+                           <DropdownMenu modal={false}>
+                            <DropdownMenuTrigger asChild>
+                                <Button aria-haspopup="true" size="icon" variant="ghost" disabled={!canManage} className="h-8 w-8">
+                                <MoreHorizontal className="h-4 w-4" />
+                                <span className="sr-only">Menüyü aç</span>
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                                <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
+                                <DropdownMenuSub>
+                                  <DropdownMenuSubTrigger>Durumu Güncelle</DropdownMenuSubTrigger>
+                                  <DropdownMenuPortal>
+                                      <DropdownMenuSubContent>
+                                          {SHIPMENT_STATUSES.map(status => (
+                                              <DropdownMenuItem key={status} onSelect={() => handleStatusChange(shipment.id, status)}>
+                                                  {status}
+                                              </DropdownMenuItem>
+                                          ))}
+                                      </DropdownMenuSubContent>
+                                  </DropdownMenuPortal>
+                                </DropdownMenuSub>
+                                <DropdownMenuItem onSelect={() => handleOpenDialog(shipment)}>Detayları Düzenle</DropdownMenuItem>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem onSelect={() => handleDeleteClick(shipment.id)} className="text-destructive focus:bg-destructive/90 focus:text-destructive-foreground">
+                                      <Trash2 className="mr-2 h-4 w-4" />
+                                      Sil
+                                  </DropdownMenuItem>
+                            </DropdownMenuContent>
+                           </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -254,7 +257,7 @@ type ShipmentDialogProps = {
 };
 
 function ShipmentDialog({ isOpen, setOpen, shipment }: ShipmentDialogProps) {
-    const { addShipment, updateShipment } = useStore(); // Assuming updateShipment exists
+    const { addShipment, updateShipment } = useStore();
     const { toast } = useToast();
     const isEditing = !!shipment;
 
