@@ -13,7 +13,7 @@ export function removeUndefinedFields<T extends object>(obj: T): Partial<T> {
   }
 
   if (Array.isArray(obj)) {
-    return obj.map(item => removeUndefinedFields(item)) as Partial<T>;
+    return obj.map(item => removeUndefinedFields(item)) as unknown as Partial<T>;
   }
 
   if (typeof obj !== 'object') {
@@ -38,8 +38,8 @@ export function removeUndefinedFields<T extends object>(obj: T): Partial<T> {
 }
 
 
-export function parseTurkishDate(dateString: string): Date {
-  if (!dateString) return new Date(0); // Return epoch for invalid input
+export function parseTurkishDate(dateString: string): Date | null {
+  if (!dateString) return null; // Return null for invalid input
 
   const isoDate = new Date(dateString);
   if (!isNaN(isoDate.getTime()) && dateString.includes('T')) {
@@ -84,7 +84,7 @@ export function parseTurkishDate(dateString: string): Date {
     return fallbackDate;
   }
 
-  return new Date(0); // Return a default value on failure
+  return null; // Return null on failure
 }
 
     

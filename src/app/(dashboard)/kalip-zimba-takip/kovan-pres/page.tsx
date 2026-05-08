@@ -498,7 +498,7 @@ const TablePrintDialog = ({
             printWindow.document.write(content);
             printWindow.document.write('</body></html>');
             printWindow.document.close();
-            printWindow.document.focus();
+            printWindow.focus();
             printWindow.print();
         }
     };

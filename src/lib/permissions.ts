@@ -35,8 +35,10 @@ export type Permission =
   | 'review_cup_shipment_kf'
   | 'review_cup_shipment_conditional'
   | 'revert_cup_shipment_status'
+  | 'override_cup_shipment_status'
   | 'delete_cup_shipment'
   | 'manage_shipments' // Manages the old shipment page
+  | 'review_shipments'
   // Quarantine
   | 'view_quarantine'
   | 'manage_quarantine'
@@ -46,7 +48,6 @@ export type Permission =
   // Maintenance
   | 'view_maintenance'
   | 'manage_malfunctions'
-  // Downtime
   | 'view_downtime'
   | 'manage_downtime'
   // Reports
@@ -66,6 +67,7 @@ export type Permission =
   | 'delete_user'
   | 'assign_machine_auth'
   | 'manage_roles'
+  | 'manage_users'
   // Settings
   | 'view_settings';
 
@@ -140,8 +142,10 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'review_cup_shipment_kf', label: 'Cup/Örs KF Onayı Ver' },
             { id: 'review_cup_shipment_conditional', label: 'Cup/Örs Şartlı Onay Ver' },
             { id: 'revert_cup_shipment_status', label: 'Cup/Örs İşlemini Geri Al' },
+            { id: 'override_cup_shipment_status', label: 'Cup/Örs Ürün Onay Değiştirme Yetkisi' },
             { id: 'delete_cup_shipment', label: 'Cup/Örs Sevkiyatı Sil' },
             { id: 'manage_shipments', label: 'Genel Sevkiyatları Yönet' },
+            { id: 'review_shipments', label: 'Sevkiyatları İncele' },
             { id: 'view_quarantine', label: 'Karantina Sayfasını Görüntüle'},
             { id: 'manage_quarantine', label: 'Karantinayı Yönet (Ekle/Çıkar)'},
             { id: 'view_quality_control', label: 'Kalite Kontrol Sayfalarını Görüntüle' },
@@ -181,6 +185,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'delete_user', label: 'Kullanıcı Sil' },
             { id: 'assign_machine_auth', label: 'Kullanıcıya Makine Yetkisi Ata' },
             { id: 'manage_roles', label: 'Rolleri ve Yetkilerini Yönet' },
+            { id: 'manage_users', label: 'Kullanıcıları Yönet' },
         ]
     }
 };

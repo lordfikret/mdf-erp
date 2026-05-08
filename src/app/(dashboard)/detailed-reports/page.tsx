@@ -617,8 +617,8 @@ export default function DetailedReportsPage() {
 
         // Handle date sorting for timestamp
         if (sortConfig.id === 'timestamp') {
-          valA = parseTurkishDate(valA).getTime();
-          valB = parseTurkishDate(valB).getTime();
+          valA = parseTurkishDate(valA)?.getTime() || 0;
+          valB = parseTurkishDate(valB)?.getTime() || 0;
         }
 
         if (valA < valB) return sortConfig.desc ? 1 : -1;

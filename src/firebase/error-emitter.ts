@@ -13,7 +13,7 @@ class TypedEventEmitter<TEvents extends Record<string, any>> {
     eventName: TEventName,
     ...eventArg: Parameters<TEvents[TEventName]>
   ) {
-    this.emitter.emit(eventName as string | symbol, ...(eventArg as []));
+    this.emitter.emit(eventName as string | symbol, ...(eventArg as any[]));
   }
 
   on<TEventName extends keyof TEvents>(

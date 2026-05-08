@@ -23,7 +23,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
-import { AlertTriangle, Wrench, ClipboardPlus, HardHat, CheckCircle, List } from "lucide-react"
+import { AlertTriangle, Wrench, ClipboardPlus, HardHat, CheckCircle, List, Settings2 } from "lucide-react"
 import { Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
@@ -316,6 +316,7 @@ export default function OperatorViewPage() {
                       <Wrench className="h-12 w-12 text-amber-600 dark:text-amber-500" />
                   </CardContent>
               </Card>
+
               <Card className="bg-primary/10 border-primary/30 hover:bg-primary/20 transition-colors">
                    <Link href="/uretim-girisi">
                       <CardContent className="p-6 flex items-center justify-between">

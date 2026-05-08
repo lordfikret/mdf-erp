@@ -116,7 +116,6 @@ export async function setupInitialDataIfNeeded() {
       manage_mold_logs: true,
       add_chemical_warehouse: true,
       remove_chemical_warehouse: true,
-      create_shipments: true,
       review_shipments: true,
       manage_shipments: true,
       manage_quarantine: true,
@@ -213,7 +212,7 @@ export async function setupInitialDataIfNeeded() {
         permissions: { 
             view_dashboard: true,
             view_shipments: true, 
-            create_shipments: true,
+            manage_shipments: true,
             review_shipments: true, 
             view_quarantine: true,
             manage_quarantine: true,

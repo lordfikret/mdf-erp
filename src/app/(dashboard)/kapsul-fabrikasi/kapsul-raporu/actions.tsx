@@ -27,7 +27,7 @@ export async function getReportHtmlForKapsul(payload: ReportPayload) {
         }
     };
     
-    const html = render(<KapsulReportEmail {...emailProps} />);
+    const html = await render(<KapsulReportEmail {...emailProps} />);
     const text = htmlToText(html);
     
     return { html, text };

@@ -39,15 +39,15 @@ import { tr } from "date-fns/locale"
 import { type DateRange } from "react-day-picker"
 import { cn, parseTurkishDate } from "@/lib/utils"
 import _ from "lodash"
-import { DndContext, closestCenter, useSensor, useSensors, PointerSensor, DragEndEvent, KeyboardSensor, sortableKeyboardCoordinates } from '@dnd-kit/core';
-import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { DndContext, closestCenter, useSensor, useSensors, PointerSensor, DragEndEvent, KeyboardSensor } from '@dnd-kit/core';
+import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Checkbox } from "@/components/ui/checkbox"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Badge } from "@/components/ui/badge"
 import { DialogFooter } from "@/components/ui/dialog"
 import * as XLSX from "xlsx"
-import { getReportHtmlForKapsul, sendTestEmail } from "./actions.tsx";
+import { getReportHtmlForKapsul, sendTestEmail } from "../kapsul-raporu/actions";
 import { Textarea } from "@/components/ui/textarea"
 import { DialogDescription } from "@radix-ui/react-dialog"
 import html2canvas from 'html2canvas';
@@ -389,7 +389,7 @@ export default function KapsulRaporu3Page() {
 
     React.useEffect(() => {
         const groupedByDateVardiyaKalibre = _.groupBy(productionEntries, (entry) => {
-            const datePart = parseTurkishDate(entry.timestamp).toLocaleDateString('tr-TR');
+            const datePart = parseTurkishDate(entry.timestamp)?.toLocaleDateString('tr-TR') || entry.timestamp;
             const vardiya = entry.metrics['Vardiya'] as string || 'Bilinmiyor';
             const kalibre = entry.metrics['Kalibre'] as string || 'Bilinmiyor';
             return `${datePart}#${vardiya}#${kalibre}`;
@@ -420,7 +420,7 @@ export default function KapsulRaporu3Page() {
             return row;
         });
         
-        const sortedData = processedData.sort((a,b) => parseTurkishDate(a.tarih).getTime() - parseTurkishDate(b.tarih).getTime());
+        const sortedData = processedData.sort((a,b) => (parseTurkishDate(a.tarih) || new Date(0)).getTime() - (parseTurkishDate(b.tarih) || new Date(0)).getTime());
         setFullReportData(sortedData);
 
     }, [productionEntries, machines]);

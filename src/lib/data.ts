@@ -58,6 +58,8 @@ export type MachineLayout = {
   y: number;
   rotation?: number;
   zone?: string;
+  width?: number;
+  height?: number;
 };
 
 export type FloorElement = {
@@ -298,6 +300,9 @@ export type CupLog = BaseMoldLog;
 export type LeadcoreLog = BaseMoldLog;
 export type FmjPresLog = BaseMoldLog;
 export type TirnakAcmaLog = BaseMoldLog;
+
+export type MoldLog = KovanPresLog | OrsLog | CupLog | LeadcoreLog | FmjPresLog | TirnakAcmaLog;
+
 
 export type QuarantineItem = {
     id: string;

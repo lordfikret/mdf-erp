@@ -185,8 +185,30 @@ export default function SubscriptionsPage() {
 }
 
 
-function SubscriptionsTab({ subscriptions, productionEntries, departments, machines, deleteSubscription, setDialogOpen, setEditingSubscription }: any) {
-  const { updateSubscription } = useStore();
+interface SubscriptionsTabProps {
+  subscriptions: Subscription[];
+  productionEntries: any[]; // Assuming any for now until ProductionEntry is exported/defined
+  departments: any[];
+  machines: any[];
+  updateSubscription: (id: string, updates: Partial<Subscription>) => Promise<void>;
+  addSubscription: (sub: Omit<Subscription, 'id' | 'status'>) => Promise<void>;
+  deleteSubscription: (id: string) => Promise<void>;
+  setDialogOpen: (open: boolean) => void;
+  setEditingSubscription: (sub: Subscription | null) => void;
+}
+
+function SubscriptionsTab({ 
+    subscriptions, 
+    productionEntries, 
+    departments, 
+    machines, 
+    deleteSubscription, 
+    updateSubscription,
+    addSubscription,
+    setDialogOpen, 
+    setEditingSubscription 
+}: SubscriptionsTabProps) {
+
   const [isSendingTestMail, setIsSendingTestMail] = React.useState<string | null>(null);
   const [isPreviewOpen, setPreviewOpen] = React.useState(false);
   const [previewHtml, setPreviewHtml] = React.useState("");
@@ -212,7 +234,11 @@ function SubscriptionsTab({ subscriptions, productionEntries, departments, machi
     }
   }
 
-  const prepareReportData = React.useCallback((reportType: string, timeRange: 'Günlük' | 'Haftalık' | 'Aylık', selectedDepartmentNames: string[]) => {
+  const prepareReportData = React.useCallback((
+    reportType: string, 
+    timeRange: 'Günlük' | 'Haftalık' | 'Aylık', 
+    selectedDepartmentNames: string[]
+  ) => {
       let data: any = {};
       const today = new Date();
       let startDate: Date;
@@ -236,7 +262,7 @@ function SubscriptionsTab({ subscriptions, productionEntries, departments, machi
       
       const relevantEntries = productionEntries.filter((entry: any) => {
           const entryDate = parseTurkishDate(entry.timestamp);
-          return entryDate >= startDate && entryDate <= endDate;
+          return entryDate && entryDate >= startDate && entryDate <= endDate;
       });
 
       const deptsToInclude = selectedDepartmentNames[0] === 'all'
@@ -434,7 +460,16 @@ function SubscriptionsTab({ subscriptions, productionEntries, departments, machi
     );
 }
 
-function MailingListsTab({ mailingLists, deleteMailingList, setDialogOpen, setEditingList }: any) {
+interface MailingListsTabProps {
+  mailingLists: MailingList[];
+  addMailingList: (data: any) => Promise<any>;
+  updateMailingList: (id: string, data: any) => Promise<any>;
+  deleteMailingList: (id: string) => Promise<any>;
+  setDialogOpen: (open: boolean) => void;
+  setEditingList: (list: MailingList | null) => void;
+}
+
+function MailingListsTab({ mailingLists, deleteMailingList, setDialogOpen, setEditingList }: MailingListsTabProps) {
   const [isAlertOpen, setAlertOpen] = React.useState(false);
   const [listToDelete, setListToDelete] = React.useState<string | null>(null);
   const { toast } = useToast();
@@ -520,7 +555,15 @@ function MailingListsTab({ mailingLists, deleteMailingList, setDialogOpen, setEd
   );
 }
 
-function MailingListDialog({ isOpen, setOpen, onSave, list, onClose }: any) {
+interface MailingListDialogProps {
+  isOpen: boolean;
+  setOpen: (open: boolean) => void;
+  onSave: (data: any) => Promise<any>;
+  list: MailingList | null;
+  onClose: () => void;
+}
+
+function MailingListDialog({ isOpen, setOpen, onSave, list, onClose }: MailingListDialogProps) {
   const [name, setName] = React.useState("");
   const [emails, setEmails] = React.useState("");
   const isEditing = !!list;
@@ -567,7 +610,14 @@ function MailingListDialog({ isOpen, setOpen, onSave, list, onClose }: any) {
   );
 }
 
-function SubscriptionDialog({ isOpen, setOpen, onSave, subscription }: any) {
+interface SubscriptionDialogProps {
+  isOpen: boolean;
+  setOpen: (open: boolean) => void;
+  onSave: (data: any) => Promise<any>;
+  subscription: Subscription | null;
+}
+
+function SubscriptionDialog({ isOpen, setOpen, onSave, subscription }: SubscriptionDialogProps) {
     const { departments } = useStore();
     const isEditing = !!subscription;
     

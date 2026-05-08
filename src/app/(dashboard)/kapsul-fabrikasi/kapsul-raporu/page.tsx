@@ -26,7 +26,7 @@ import _ from 'lodash';
 import * as XLSX from "xlsx"
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { getReportHtmlForKapsul, sendTestEmail } from "./actions.tsx";
+import { getReportHtmlForKapsul, sendTestEmail } from "./actions";
 import { Textarea } from "@/components/ui/textarea"
 
 
@@ -278,13 +278,13 @@ export default function KapsulRaporuPage() {
 
   const processEntries = React.useCallback((entries: ProductionEntry[]): { reportData: ReportRow[], totals: any } => {
     // 1. Sort entries by date first to ensure chronological order
-    const sortedEntries = _.sortBy(entries, entry => parseTurkishDate(entry.timestamp).getTime());
+    const sortedEntries = _.sortBy(entries, entry => (parseTurkishDate(entry.timestamp) || new Date(0)).getTime());
 
     // 2. Group sorted entries
     const groupedByDateVardiyaKalibre = _.groupBy(sortedEntries, (entry) => {
         const vardiya = entry.metrics['Vardiya'] || 'Bilinmiyor';
         const kalibre = entry.metrics['Kalibre'] || 'Bilinmiyor';
-        const datePart = parseTurkishDate(entry.timestamp).toLocaleDateString('tr-TR');
+        const datePart = parseTurkishDate(entry.timestamp)?.toLocaleDateString('tr-TR') || entry.timestamp;
         return `${datePart}#${vardiya}#${kalibre}`;
     });
 
@@ -314,8 +314,8 @@ export default function KapsulRaporuPage() {
     
     // Sort final report data again to be absolutely sure, as object key order isn't guaranteed
     reportData.sort((a, b) => {
-        const dateA = parseTurkishDate(a.date);
-        const dateB = parseTurkishDate(b.date);
+        const dateA = parseTurkishDate(a.date) || new Date(0);
+        const dateB = parseTurkishDate(b.date) || new Date(0);
         if(dateA.getTime() !== dateB.getTime()) {
            return dateA.getTime() - dateB.getTime();
         }
@@ -409,7 +409,7 @@ export default function KapsulRaporuPage() {
             const to = date.to ? endOfDay(date.to) : endOfDay(date.from);
             entriesToProcess = productionEntries.filter(entry => {
                 const entryDate = parseTurkishDate(entry.timestamp);
-                return !isNaN(entryDate.getTime()) && entryDate >= from && entryDate <= to;
+                return entryDate && !isNaN(entryDate.getTime()) && entryDate >= from && entryDate <= to;
             });
         }
         
@@ -468,7 +468,7 @@ export default function KapsulRaporuPage() {
             const rowData: (string | number)[] = [row.date, row.vardiya, row.kalibre];
             kapsulDepartments.forEach(dept => {
                 (machinesByDepartment[dept.name] || []).filter(m => !m.name.toLowerCase().includes('manuel kontrol')).forEach(m => {
-                    const machineData = m.name.includes('1.Hat') ? row.hat1[machine.name] : row.hat2[machine.name];
+                    const machineData = m.name.includes('1.Hat') ? row.hat1[m.name] : row.hat2[m.name];
                     const uretim = machineData?.uretim || 0;
                     const hurda = machineData?.hurda || 0;
                     const isSimple = m.name.includes('Ecza Sürme') || m.name.includes('Kağıt Kesme') || m.name.includes('Paketleme');
@@ -487,11 +487,11 @@ export default function KapsulRaporuPage() {
         
         const totalsRow: (string | number)[] = ['AY TOPLAMI', '', ''];
         kapsulDepartments.forEach(dept => {
-            (machinesByDepartment[dept.name] || []).filter(m => !m.name.toLowerCase().includes('manuel kontrol')).forEach(m => {
-                 const hatData = m.name.includes('1.Hat') ? reportTotals.hat1 : reportTotals.hat2;
-                 const uretim = hatData[machine.name]?.uretim || 0;
-                 const hurda = hatData[machine.name]?.hurda || 0;
-                 const isSimple = m.name.includes('Ecza Sürme') || m.name.includes('Kağıt Kesme') || m.name.includes('Paketleme');
+                 (machinesByDepartment[dept.name] || []).filter(m => !m.name.toLowerCase().includes('manuel kontrol')).forEach(m => {
+                  const hatData = m.name.includes('1.Hat') ? reportTotals.hat1 : reportTotals.hat2;
+                  const uretim = hatData[m.name]?.uretim || 0;
+                  const hurda = hatData[m.name]?.hurda || 0;
+                  const isSimple = m.name.includes('Ecza Sürme') || m.name.includes('Kağıt Kesme') || m.name.includes('Paketleme');
 
                  if(isSimple) {
                      totalsRow.push(uretim, hurda);
@@ -505,7 +505,7 @@ export default function KapsulRaporuPage() {
 
         const worksheet = XLSX.utils.aoa_to_sheet([headers, subHeaders, subSubHeaders, ...dataToExport, totalsRow]);
 
-        const merges = [];
+        const merges: XLSX.Range[] = [];
         let col = 3;
         kapsulDepartments.forEach(dept => {
             const deptMachines = (machinesByDepartment[dept.name] || []).filter(m => !m.name.toLowerCase().includes('manuel kontrol'));

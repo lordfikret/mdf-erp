@@ -302,7 +302,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
 
                     <div>
                         <Label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Yorumlar</Label>
-                        <util.ScrollArea className="h-48 mt-2 border rounded-md">
+                        <ScrollArea className="h-48 mt-2 border rounded-md">
                             <div className="p-4 space-y-4">
                                 {task.comments && task.comments.length > 0 ? (
                                     task.comments.map(comment => (
@@ -324,7 +324,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                                     <p className="text-sm text-center text-muted-foreground py-4">Henüz yorum yok.</p>
                                 )}
                             </div>
-                        </util.ScrollArea>
+                        </ScrollArea>
                     </div>
                      <div className="space-y-2">
                         <Label htmlFor="new-comment">Yorum Yap</Label>

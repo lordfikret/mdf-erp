@@ -292,7 +292,7 @@ const GkkDialog = ({
   );
 };
 
-const LabelToPrint = ({ item, width, height, labelIndex, totalLabels }: { item: GkkItem, width: number, height: number, labelIndex: number, totalLabels: number }) => {
+const LabelToPrint = ({ item, width, height, labelIndex, totalLabels, showDescription, descriptionOverride }: { item: GkkItem, width: number, height: number, labelIndex: number, totalLabels: number, showDescription: boolean, descriptionOverride: string }) => {
     const formatMiktar = () => {
         const kg = item.quantityKg ? `${item.quantityKg.toLocaleString('tr-TR')} kg` : '';
         const adet = item.quantityUnits ? `${item.quantityUnits.toLocaleString('tr-TR')} adet` : '';
@@ -320,12 +320,20 @@ const LabelToPrint = ({ item, width, height, labelIndex, totalLabels }: { item: 
                     <p><strong className="font-semibold w-[90px] inline-block">KONTROL TARİHİ:</strong>{format(new Date(item.acceptanceDate), 'dd.MM.yyyy')}</p>
                  </div>
              </div>
-             <div className="mt-2 text-center">
+            <div className="mt-2 text-center">
                 <strong className="block text-xs font-semibold mb-1">LOT NUMARASI</strong>
                 <p className="font-bold text-xl border-2 border-black py-1 rounded-md tracking-wider">
                   {formattedLotNumber}
                 </p>
             </div>
+            {showDescription && descriptionOverride && (
+                <div className="mt-2 border-t border-dotted border-black pt-1">
+                    <strong className="text-[10px] font-semibold block">AÇIKLAMA:</strong>
+                    <p className="text-[10px] leading-tight whitespace-pre-wrap break-words">
+                        {descriptionOverride}
+                    </p>
+                </div>
+            )}
             <div className="text-center text-[8px] mt-auto border-t border-black pt-1">
                 Bu Etiket MEDEF ERP sistemi tarafından hazırlanmıştır.
             </div>
@@ -345,6 +353,15 @@ const PrintPreviewDialog = ({
 }) => {
     const [width, setWidth] = React.useState(100);
     const [height, setHeight] = React.useState(70);
+    const [showDescription, setShowDescription] = React.useState(true);
+    const [descriptionOverride, setDescriptionOverride] = React.useState("");
+    
+    React.useEffect(() => {
+        if (item) {
+            setDescriptionOverride(item.description || "");
+            setShowDescription(!!item.description);
+        }
+    }, [item]);
     
     if (!item) return null;
 
@@ -389,7 +406,7 @@ const PrintPreviewDialog = ({
                         {totalLabels} adet etiket yazdırılacak. Her etiket ayrı bir sayfada basılacaktır.
                     </DialogDescription>
                 </DialogHeader>
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid grid-cols-4 gap-4 items-end">
                      <div className="space-y-2">
                         <Label htmlFor="width">Genişlik (mm)</Label>
                         <Input id="width" type="number" value={width} onChange={(e) => setWidth(Number(e.target.value))} />
@@ -398,11 +415,40 @@ const PrintPreviewDialog = ({
                         <Label htmlFor="height">Yükseklik (mm)</Label>
                         <Input id="height" type="number" value={height} onChange={(e) => setHeight(Number(e.target.value))} />
                     </div>
+                    <div className="space-y-2 col-span-2">
+                        <div className="flex items-center space-x-2 mb-2">
+                            <input 
+                                type="checkbox" 
+                                id="showDesc" 
+                                checked={showDescription} 
+                                onChange={(e) => setShowDescription(e.target.checked)}
+                                className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+                            />
+                            <Label htmlFor="showDesc" className="cursor-pointer">Açıklama Yazdır</Label>
+                        </div>
+                        {showDescription && (
+                            <Input 
+                                placeholder="Etiket açıklaması..." 
+                                value={descriptionOverride} 
+                                onChange={(e) => setDescriptionOverride(e.target.value)}
+                                className="h-8 text-xs"
+                            />
+                        )}
+                    </div>
                 </div>
                 <ScrollArea className="h-[60vh] border rounded-md p-4 bg-muted">
                     <div id="print-area" className="flex flex-col gap-4 items-center">
                         {Array.from({ length: totalLabels }).map((_, index) => (
-                            <LabelToPrint key={index} item={item} width={width} height={height} labelIndex={index + 1} totalLabels={totalLabels} />
+                            <LabelToPrint 
+                                key={index} 
+                                item={item} 
+                                width={width} 
+                                height={height} 
+                                labelIndex={index + 1} 
+                                totalLabels={totalLabels} 
+                                showDescription={showDescription}
+                                descriptionOverride={descriptionOverride}
+                            />
                         ))}
                     </div>
                 </ScrollArea>

@@ -215,8 +215,8 @@ const PrintDialog = ({
             printWindow.document.write(content);
             printWindow.document.write('</body></html>');
             printWindow.document.close();
-            printWindow.document.focus();
-            printWindow.document.print();
+            printWindow.focus();
+            printWindow.print();
             printWindow.close();
         }
     };

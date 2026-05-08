@@ -8,6 +8,8 @@ import { tr } from "date-fns/locale"
 import { DateRange } from "react-day-picker"
 import * as XLSX from "xlsx"
 import { renderToStaticMarkup } from 'react-dom/server';
+import jsPDF from 'jspdf';
+import html2canvas from 'html2canvas';
 
 
 import { Button } from "@/components/ui/button"
@@ -205,6 +207,58 @@ const OperatorLabel = ({ shipment }: { shipment: CupShipment }) => {
         </div>
     );
 };
+
+const ProductLabel = React.forwardRef<HTMLDivElement, { 
+    data: any, 
+    width: number, 
+    height: number 
+}>(({ data, width, height }, ref) => {
+    // 1mm = ~3.78px for standard 96dpi screen
+    const pxWidth = width * 3.78;
+    const pxHeight = height * 3.78;
+    
+    return (
+        <div 
+            ref={ref}
+            className="printable-label bg-white text-black font-sans flex flex-col justify-between overflow-hidden"
+            style={{ 
+                width: `${pxWidth}px`, 
+                height: `${pxHeight}px`, 
+                padding: '8px',
+                boxSizing: 'border-box',
+                border: '1px solid black',
+            }}
+        >
+            {/* Üst Kısım: Kalibre ve Ş.Kalın */}
+            <div className="flex justify-between pb-[2px] mb-[2px] shrink-0">
+                <div className="flex flex-col w-1/2 pr-1">
+                    <span className="font-bold text-[9px] uppercase leading-none text-gray-700 mb-[2px]">KALİBRE</span>
+                    <span className="font-extrabold text-[14px] uppercase leading-none whitespace-nowrap">{data.caliber === 'Diğer' ? data.caliberOther : data.caliber}</span>
+                </div>
+                <div className="flex flex-col w-1/2 items-end border-l border-black pl-1">
+                    <span className="font-bold text-[9px] uppercase leading-none text-gray-700 mb-[2px]">Ş.KALIN</span>
+                    <span className="font-extrabold text-[14px] uppercase leading-none whitespace-nowrap">{data.stripThickness}</span>
+                </div>
+            </div>
+            
+            {/* Alt Kısım: Diğer Bilgiler */}
+            <div className="flex flex-col gap-[2px]">
+                <div className="font-bold text-[11px] uppercase whitespace-nowrap leading-[1.2]">TARİH: {format(new Date(), 'dd.MM.yyyy HH:mm')}</div>
+                <div className="font-bold text-[11px] uppercase whitespace-nowrap leading-[1.2]">VARDİYA: {data.shift} - M.GÖZ: {data.machineEye}</div>
+                <div className="font-bold text-[11px] uppercase whitespace-nowrap leading-[1.2]">ÇAP: {data.diameter} - BOY: {data.heightValue}</div>
+                <div className="font-bold text-[11px] uppercase whitespace-nowrap leading-[1.2]">Ş.LOT: {data.stripLot}</div>
+                <div className="font-bold text-[11px] uppercase whitespace-nowrap leading-[1.2]">OPERATÖR: {data.operatorName}</div>
+                
+                {data.description && (
+                    <div className="font-medium text-[9px] border-t border-black pt-1 mt-[2px] shrink-0 italic leading-normal whitespace-normal break-words">
+                        NOT: {data.description}
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+});
+ProductLabel.displayName = 'ProductLabel';
 
 const ApprovalLabel = ({ shipment, type }: { shipment: CupShipment; type: ApprovalType }) => {
     let approvalData: any = null;
@@ -442,15 +496,18 @@ const TablePrintDialog = ({
 
 
 export default function SevkiyatPage() {
+    const labelRef = React.useRef<HTMLDivElement>(null);
     const { 
         cupShipments, addCupShipment, reviewCupShipment, revertCupShipmentStatus, 
         deleteCupShipment, updateCupShipment, hasPermission, dataLoaded, fetchCupShipments, 
-        pendingQcApprovalCount, pendingKfApprovalCount, pendingKkConditionalApprovalCount, pendingKfConditionalApprovalCount
+        pendingQcApprovalCount, pendingKfApprovalCount, pendingKkConditionalApprovalCount, pendingKfConditionalApprovalCount,
+        currentUser
     } = useStore()
     const { toast } = useToast()
     
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
     const [isTablePrintDialogOpen, setIsTablePrintDialogOpen] = React.useState(false);
+    const [isProductLabelDialogOpen, setIsProductLabelDialogOpen] = React.useState(false);
     const [shipmentToPrint, setShipmentToPrint] = React.useState<{ shipment: CupShipment; type: PrintType } | null>(null);
 
     const triggerIndividualPrint = (shipment: CupShipment, type: PrintType) => {
@@ -469,6 +526,29 @@ export default function SevkiyatPage() {
     const [stripThickness, setStripThickness] = React.useState<string>("");
     const [quantity, setQuantity] = React.useState("")
     const [description, setDescription] = React.useState("");
+
+    // Product Label State
+    const [labelData, setLabelData] = React.useState({
+        caliber: "9mm",
+        caliberOther: "",
+        shift: "X",
+        machineEye: "1",
+        diameter: "",
+        heightValue: "",
+        stripThickness: "",
+        stripLot: "",
+        description: "",
+        operatorName: currentUser?.name || "",
+        operatorType: "Auto"
+    });
+    const [labelWidth, setLabelWidth] = React.useState(56);
+    const [labelHeight, setLabelHeight] = React.useState(40);
+
+    React.useEffect(() => {
+        if (currentUser && labelData.operatorType === "Auto") {
+            setLabelData(prev => ({ ...prev, operatorName: currentUser.name }));
+        }
+    }, [currentUser, labelData.operatorType]);
 
     // QC Dialog state
     const [isReviewDialogOpen, setReviewDialogOpen] = React.useState(false)
@@ -499,7 +579,8 @@ export default function SevkiyatPage() {
     const canReviewQc = hasPermission('review_cup_shipment_qc');
     const canReviewKf = hasPermission('review_cup_shipment_kf');
     const canReviewConditional = hasPermission('review_cup_shipment_conditional');
-    const canRevert = hasPermission('revert_cup_shipment_status');
+    const canRevertBase = hasPermission('revert_cup_shipment_status');
+    const canOverride = hasPermission('override_cup_shipment_status');
     const canDelete = hasPermission('delete_cup_shipment');
     const canEdit = hasPermission('manage_users'); // Only Admin/Yonetici can edit
 
@@ -752,6 +833,13 @@ export default function SevkiyatPage() {
                             Ürünleri tartıp kalite kontrol onayı için sevkiyat kaydı oluşturun.
                         </p>
                     </div>
+                    <Button 
+                        size="lg" 
+                        className="bg-blue-600 hover:bg-blue-700 text-white font-bold"
+                        onClick={() => setIsProductLabelDialogOpen(true)}
+                    >
+                        <Printer className="mr-2 h-5 w-5" /> Ürün Etiket Oluştur
+                    </Button>
                 </div>
                  <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                     <Card>
@@ -970,7 +1058,7 @@ export default function SevkiyatPage() {
                                     const showKfActions = canReviewKf && shipment.status === 'Kapsül Fabrikası Onayı Bekliyor';
                                     const showKfManagerActions = canReviewConditional && shipment.status === 'Şartlı Kabul Bekliyor (KF)';
                                     
-                                    const canPerformAction = showQcActions || showKkManagerActions || showKfActions || showKfManagerActions || canDelete || canEdit || canRevert;
+                                    const canPerformAction = showQcActions || showKkManagerActions || showKfActions || showKfManagerActions || canDelete || canEdit || canRevertBase || canOverride;
 
                                     const isRejectedByQc = shipment.isQcApproved === false;
                                     const isRejectedByKf = shipment.isKfApproved === false;
@@ -1114,7 +1202,7 @@ export default function SevkiyatPage() {
                                                                 <Edit className="mr-2 h-4 w-4" /> Düzenle
                                                             </DropdownMenuItem>
                                                         )}
-                                                        {canRevert && !['Onay Bekliyor', 'Onaylandı', 'Reddedildi'].includes(shipment.status) && (
+                                                        {((canRevertBase && !['Onay Bekliyor', 'Onaylandı', 'Reddedildi'].includes(shipment.status)) || (canOverride && shipment.status !== 'Onay Bekliyor')) && (
                                                           <DropdownMenuItem onSelect={() => handleRevertStatus(shipment.id)}>
                                                               <Undo2 className="mr-2 h-4 w-4" /> İşlemi Geri Al
                                                           </DropdownMenuItem>
@@ -1232,6 +1320,264 @@ export default function SevkiyatPage() {
                   </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>
+
+            <Dialog open={isProductLabelDialogOpen} onOpenChange={setIsProductLabelDialogOpen}>
+                <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+                    <DialogHeader>
+                        <DialogTitle>Ürün Etiket Oluştur</DialogTitle>
+                        <DialogDescription>
+                            Üretim için etiket bilgilerini girin ve yazdırın.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-8 py-4">
+                        <div className="space-y-4">
+                            <div className="space-y-2">
+                                <Label>Kalibre</Label>
+                                <div className="flex flex-wrap gap-2">
+                                    {["9mm", "5.56mm", "7.62mm", "Diğer"].map((cal) => (
+                                        <Button
+                                            key={cal}
+                                            type="button"
+                                            variant={labelData.caliber === cal ? "default" : "outline"}
+                                            size="sm"
+                                            onClick={() => setLabelData({ ...labelData, caliber: cal })}
+                                        >
+                                            {cal}
+                                        </Button>
+                                    ))}
+                                </div>
+                                {labelData.caliber === "Diğer" && (
+                                    <Input
+                                        placeholder="Kalibre girin..."
+                                        value={labelData.caliberOther}
+                                        onChange={(e) => setLabelData({ ...labelData, caliberOther: e.target.value })}
+                                        className="mt-2"
+                                    />
+                                )}
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="space-y-2">
+                                    <Label>Vardiya</Label>
+                                    <div className="flex gap-2">
+                                        {["X", "Y", "Z"].map((s) => (
+                                            <Button
+                                                key={s}
+                                                type="button"
+                                                variant={labelData.shift === s ? "default" : "outline"}
+                                                className="flex-1"
+                                                onClick={() => setLabelData({ ...labelData, shift: s })}
+                                            >
+                                                {s}
+                                            </Button>
+                                        ))}
+                                    </div>
+                                </div>
+                                <div className="space-y-2">
+                                    <Label>Makine Göz</Label>
+                                    <div className="grid grid-cols-4 gap-1">
+                                        {Array.from({ length: 12 }, (_, i) => String(i + 1)).map((eye) => (
+                                            <Button
+                                                key={eye}
+                                                type="button"
+                                                variant={labelData.machineEye === eye ? "default" : "outline"}
+                                                size="sm"
+                                                className="p-1 h-9 text-xs"
+                                                onClick={() => setLabelData({ ...labelData, machineEye: eye })}
+                                            >
+                                                {eye}
+                                            </Button>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-4">
+                                <div className="space-y-2">
+                                    <Label>Çap</Label>
+                                    <Input
+                                        value={labelData.diameter}
+                                        onChange={(e) => setLabelData({ ...labelData, diameter: e.target.value })}
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label>Boy</Label>
+                                    <Input
+                                        value={labelData.heightValue}
+                                        onChange={(e) => setLabelData({ ...labelData, heightValue: e.target.value })}
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label>Şerit Kalınlığı</Label>
+                                    <Input
+                                        value={labelData.stripThickness}
+                                        onChange={(e) => setLabelData({ ...labelData, stripThickness: e.target.value })}
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="space-y-2">
+                                <Label>Şerit Lot No</Label>
+                                <Input
+                                    value={labelData.stripLot}
+                                    onChange={(e) => setLabelData({ ...labelData, stripLot: e.target.value })}
+                                />
+                            </div>
+
+                            <div className="space-y-2">
+                                <Label>Operatör</Label>
+                                <div className="flex gap-2 mb-2">
+                                    <Button
+                                        key="op-auto"
+                                        type="button"
+                                        variant={labelData.operatorType === "Auto" ? "default" : "outline"}
+                                        size="sm"
+                                        onClick={() => setLabelData({ ...labelData, operatorType: "Auto", operatorName: currentUser?.name || "" })}
+                                    >
+                                        Sistem
+                                    </Button>
+                                    <Button
+                                        key="op-manual"
+                                        type="button"
+                                        variant={labelData.operatorType === "Manual" ? "default" : "outline"}
+                                        size="sm"
+                                        onClick={() => setLabelData({ ...labelData, operatorType: "Manual" })}
+                                    >
+                                        Diğer
+                                    </Button>
+                                </div>
+                                <Input 
+                                    value={labelData.operatorName} 
+                                    onChange={(e) => setLabelData({ ...labelData, operatorName: e.target.value })}
+                                    disabled={labelData.operatorType === "Auto"} 
+                                    placeholder="Operatör ismi girin..."
+                                />
+                            </div>
+
+                            <div className="space-y-2">
+                                <Label>Açıklama</Label>
+                                <Textarea
+                                    value={labelData.description}
+                                    onChange={(e) => setLabelData({ ...labelData, description: e.target.value })}
+                                    rows={2}
+                                />
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-4 pt-4 border-t">
+                                <div className="space-y-2">
+                                    <Label>Genişlik (mm)</Label>
+                                    <Input
+                                        type="number"
+                                        value={labelWidth}
+                                        onChange={(e) => setLabelWidth(Number(e.target.value))}
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label>Yükseklik (mm)</Label>
+                                    <Input
+                                        type="number"
+                                        value={labelHeight}
+                                        onChange={(e) => setLabelHeight(Number(e.target.value))}
+                                    />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="flex flex-col items-center justify-center bg-gray-100 dark:bg-gray-800 rounded-lg p-8 relative overflow-hidden">
+                            <Label className="mb-4 text-gray-500 uppercase tracking-widest text-xs">Etiket Önizleme</Label>
+                            
+                            {/* Ekranda görünen önizleme */}
+                            <div className="shadow-2xl bg-white overflow-hidden transition-transform" id="pdf-capture-area">
+                                <ProductLabel data={labelData} width={labelWidth} height={labelHeight} ref={labelRef} />
+                            </div>
+                            
+                            <p className="mt-12 text-xs text-gray-400 italic">Önizleme birebir boyuttadır.</p>
+                        </div>
+                    </div>
+
+                    <DialogFooter className="gap-2">
+                        <Button variant="outline" onClick={() => setIsProductLabelDialogOpen(false)}>
+                            İptal
+                        </Button>
+                        <Button 
+                            onClick={async () => {
+                                if (!labelRef.current) return;
+                                
+                                try {
+                                    // Sadece görünür DOM'u yakala
+                                    const canvas = await html2canvas(labelRef.current, {
+                                        scale: 5, // Netlik için yüksek çözünürlük
+                                        useCORS: true,
+                                        logging: false,
+                                        backgroundColor: '#ffffff',
+                                    });
+
+                                    const imgData = canvas.toDataURL('image/png', 1.0);
+                                    const pdf = new jsPDF({
+                                        orientation: labelWidth > labelHeight ? 'landscape' : 'portrait',
+                                        unit: 'mm',
+                                        format: [labelWidth, labelHeight]
+                                    });
+
+                                    // 0, 0 noktasından başlayıp tam mm boyutunda yerleştiriyoruz
+                                    pdf.addImage(imgData, 'PNG', 0, 0, labelWidth, labelHeight, undefined, 'FAST');
+                                    
+                                    pdf.autoPrint();
+                                    const hRef = pdf.output('bloburl');
+                                    window.open(hRef, '_blank');
+                                } catch (error) {
+                                    console.error("PDF oluşturma hatası:", error);
+                                }
+                            }}
+                            className="bg-blue-600 hover:bg-blue-700"
+                        >
+                            <Printer className="mr-2 h-4 w-4" /> PDF Yazdır
+                        </Button>
+                        <Button 
+                            onClick={() => {
+                                const content = renderToStaticMarkup(
+                                    <ProductLabel data={labelData} width={labelWidth} height={labelHeight} />
+                                );
+                                const printWindow = window.open('', '', 'height=600,width=800');
+                                if (printWindow) {
+                                    printWindow.document.write('<html><head><title>Ürün Etiketi</title>');
+                                    const styles = Array.from(document.styleSheets)
+                                    .map(styleSheet => {
+                                        try {
+                                            return Array.from(styleSheet.cssRules)
+                                                .map(rule => rule.cssText)
+                                                .join('');
+                                        } catch (e) {
+                                            return '';
+                                        }
+                                    })
+                                    .join('\n');
+                                    printWindow.document.write(`
+                                        <style>
+                                            ${styles}
+                                            @page { size: ${labelWidth}mm ${labelHeight}mm; margin: 0; }
+                                            body { margin: 0; padding: 0; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+                                            .printable-label { border: none !important; }
+                                        </style>`);
+                                    printWindow.document.write('</head><body>');
+                                    printWindow.document.write(content);
+                                    printWindow.document.write('</body></html>');
+                                    printWindow.document.close();
+                                    printWindow.focus();
+                                    setTimeout(() => {
+                                        printWindow.print();
+                                        printWindow.close();
+                                    }, 250);
+                                }
+                            }}
+                            className="bg-green-600 hover:bg-green-700"
+                        >
+                            <Printer className="mr-2 h-4 w-4" /> Normal Yazdır
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </div>
     )
 }

@@ -188,7 +188,7 @@ const PrintableWorkOrder = ({ order, departments }: { order: WorkOrder, departme
         if (!dateString) return '—';
         try {
             const parsedDate = parseTurkishDate(dateString);
-            if (isNaN(parsedDate.getTime())) return dateString;
+            if (!parsedDate || isNaN(parsedDate.getTime())) return dateString;
             return format(parsedDate, "d MMMM yyyy", { locale: tr });
         } catch (e) {
             return dateString;
@@ -770,8 +770,8 @@ export default function WorkOrdersPage() {
                 {filteredWorkOrders.map((order) => {
                     const deptsInHat = (order.activeDepartments || departments.filter(d => d.hat === order.hat).map(d => d.name))
                         .map(deptName => departments.find(d => d.name === deptName))
-                        .filter(Boolean)
-                        .sort((a, b) => a.sortOrder - b.sortOrder) as Department[];
+                        .filter((d): d is Department => !!d)
+                        .sort((a, b) => a.sortOrder - b.sortOrder);
 
                     const isOpen = openWorkOrderId === order.id;
 
@@ -1320,15 +1320,15 @@ function WorkOrderForm({ initialData, hats, departments, onSave }: WorkOrderForm
     const [description, setDescription] = React.useState(initialData?.description || "");
     const [siparisNumarasi, setSiparisNumarasi] = React.useState(initialData?.siparisNumarasi || "");
     const [uretimBaslamaTarihi, setUretimBaslamaTarihi] = React.useState<Date | undefined>(
-        initialData?.uretimBaslamaTarihi ? parseTurkishDate(initialData.uretimBaslamaTarihi) : undefined
+        initialData?.uretimBaslamaTarihi ? (parseTurkishDate(initialData.uretimBaslamaTarihi) || undefined) : undefined
     );
     const [uretimBitisTarihi, setUretimBitisTarihi] = React.useState<Date | undefined>(
-        initialData?.uretimBitisTarihi ? parseTurkishDate(initialData.uretimBitisTarihi) : undefined
+        initialData?.uretimBitisTarihi ? (parseTurkishDate(initialData.uretimBitisTarihi) || undefined) : undefined
     );
     const [markalama, setMarkalama] = React.useState(initialData?.markalama || "");
     const [toplamSiparisAdedi, setToplamSiparisAdedi] = React.useState(String(initialData?.toplamSiparisAdedi || ""));
     const [terminTarihi, setTerminTarihi] = React.useState<Date | undefined>(
-        initialData?.terminTarihi ? parseTurkishDate(initialData.terminTarihi) : undefined
+        initialData?.terminTarihi ? (parseTurkishDate(initialData.terminTarihi) || undefined) : undefined
     );
     
     const [urun, setUrun] = React.useState(initialData?.urun || "");
@@ -1381,9 +1381,9 @@ function WorkOrderForm({ initialData, hats, departments, onSave }: WorkOrderForm
             siparisNumarasi: siparisNumarasi || undefined,
             toplamSiparisAdedi: toplamSiparisAdedi ? parseInt(toplamSiparisAdedi, 10) : undefined,
             markalama: markalama || undefined,
-            uretimBaslamaTarihi: uretimBaslamaTarihi ? format(uretimBaslamaTarihi, 'd MMM yyyy', { locale: tr }) : undefined,
-            uretimBitisTarihi: uretimBitisTarihi ? format(uretimBitisTarihi, 'd MMMM yyyy', { locale: tr }) : undefined,
-            terminTarihi: terminTarihi ? format(terminTarihi, 'd MMMM yyyy', { locale: tr }) : undefined,
+            uretimBaslamaTarihi: uretimBaslamaTarihi ? format(uretimBaslamaTarihi, 'd MMM yyyy', { locale: tr }) : "",
+            uretimBitisTarihi: uretimBitisTarihi ? format(uretimBitisTarihi, 'd MMMM yyyy', { locale: tr }) : "",
+            terminTarihi: terminTarihi ? format(terminTarihi, 'd MMMM yyyy', { locale: tr }) : "",
             urun: urun || undefined,
             grain: grain || undefined,
             ceketMalzeme: ceketMalzeme || undefined,
