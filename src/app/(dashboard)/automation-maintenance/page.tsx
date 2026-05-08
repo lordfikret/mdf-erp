@@ -59,6 +59,10 @@ export default function AutomationMaintenancePage() {
     hasPermission 
   } = useStore();
 
+  const sortedDepartments = [...departments].sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+  const sortedMachines = [...machines].sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+  const userNames = [...new Set(users.map(u => u.name))].sort((a, b) => a.localeCompare(b, 'tr'));
+
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [selectedFault, setSelectedFault] = useState<AutomationFault | null>(null);
@@ -203,7 +207,7 @@ export default function AutomationMaintenancePage() {
                         <SelectValue placeholder="Bölüm seçin" />
                       </SelectTrigger>
                       <SelectContent>
-                        {departments.map(dept => (
+                        {sortedDepartments.map(dept => (
                           <SelectItem key={dept.id} value={dept.name}>{dept.name}</SelectItem>
                         ))}
                       </SelectContent>
@@ -216,7 +220,7 @@ export default function AutomationMaintenancePage() {
                         <SelectValue placeholder="Makine seçin" />
                       </SelectTrigger>
                       <SelectContent>
-                        {machines.map(m => (
+                        {sortedMachines.map(m => (
                           <SelectItem key={m.id} value={m.name}>{m.name}</SelectItem>
                         ))}
                       </SelectContent>
@@ -262,16 +266,18 @@ export default function AutomationMaintenancePage() {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="responsiblePersonnel">Sorumlu Personel</Label>
-                    <Select value={formData.responsiblePersonnel} onValueChange={(val) => setFormData({...formData, responsiblePersonnel: val})}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Personel seçin" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {users.map(u => (
-                          <SelectItem key={u.id} value={u.name}>{u.name}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <Input 
+                      id="responsiblePersonnel" 
+                      list="user-names-list"
+                      value={formData.responsiblePersonnel} 
+                      onChange={(e) => setFormData({...formData, responsiblePersonnel: e.target.value})}
+                      placeholder="Personel seçin veya yazın..."
+                    />
+                    <datalist id="user-names-list">
+                      {userNames.map(name => (
+                        <option key={name} value={name} />
+                      ))}
+                    </datalist>
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="operatorName">Makine Operatörü</Label>
@@ -451,7 +457,7 @@ export default function AutomationMaintenancePage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {departments.map(dept => (
+                    {sortedDepartments.map(dept => (
                       <SelectItem key={dept.id} value={dept.name}>{dept.name}</SelectItem>
                     ))}
                   </SelectContent>
@@ -464,7 +470,7 @@ export default function AutomationMaintenancePage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {machines.map(m => (
+                    {sortedMachines.map(m => (
                       <SelectItem key={m.id} value={m.name}>{m.name}</SelectItem>
                     ))}
                   </SelectContent>
@@ -509,16 +515,17 @@ export default function AutomationMaintenancePage() {
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="edit-responsiblePersonnel">Sorumlu Personel</Label>
-                <Select value={formData.responsiblePersonnel} onValueChange={(val) => setFormData({...formData, responsiblePersonnel: val})}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {users.map(u => (
-                      <SelectItem key={u.id} value={u.name}>{u.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Input 
+                  id="edit-responsiblePersonnel" 
+                  list="edit-user-names-list"
+                  value={formData.responsiblePersonnel} 
+                  onChange={(e) => setFormData({...formData, responsiblePersonnel: e.target.value})}
+                />
+                <datalist id="edit-user-names-list">
+                  {userNames.map(name => (
+                    <option key={name} value={name} />
+                  ))}
+                </datalist>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="edit-operatorName">Makine Operatörü</Label>
