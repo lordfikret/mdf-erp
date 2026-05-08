@@ -50,6 +50,9 @@ export type Permission =
   | 'manage_malfunctions'
   | 'view_downtime'
   | 'manage_downtime'
+  // Automation Faults
+  | 'view_automation_faults'
+  | 'manage_automation_faults'
   // Reports
   | 'view_detailed_reports'
   | 'export_reports'
@@ -159,6 +162,8 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'manage_malfunctions', label: 'Arızaları Yönet' },
             { id: 'view_downtime', label: 'Duruş/Bakım Yönetimini Görüntüle' },
             { id: 'manage_downtime', label: 'Duruşları Yönet' },
+            { id: 'view_automation_faults', label: 'Otomasyon Arıza Yönetimini Görüntüle' },
+            { id: 'manage_automation_faults', label: 'Otomasyon Arızalarını Yönet' },
         ]
     },
     analysis: {

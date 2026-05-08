@@ -96,6 +96,7 @@ export async function setupInitialDataIfNeeded() {
       view_quarantine: true,
       view_maintenance: true,
       view_downtime: true,
+      view_automation_faults: true,
       view_detailed_reports: true,
       export_reports: true,
       view_announcements: true,
@@ -121,6 +122,7 @@ export async function setupInitialDataIfNeeded() {
       manage_quarantine: true,
       manage_malfunctions: true,
       manage_downtime: true,
+      manage_automation_faults: true,
       manage_announcements: true,
     };
 

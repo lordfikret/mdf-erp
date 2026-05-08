@@ -47,7 +47,7 @@ import {
   type CapsuleInventoryLog as CapsuleInventoryLogType,
   type MachineLayout as MachineLayoutType,
   type FloorElement as FloorElementType,
-
+  type AutomationFault as AutomationFaultType,
 } from '@/lib/data';
 import {
   getItems,
@@ -108,6 +108,7 @@ export type CapsuleInventory = CapsuleInventoryType;
 export type CapsuleInventoryLog = CapsuleInventoryLogType;
 export type MachineLayout = MachineLayoutType;
 export type FloorElement = FloorElementType;
+export type AutomationFault = AutomationFaultType;
 
 
 
@@ -151,6 +152,7 @@ type StoreState = {
   referenceSamples: ReferenceSample[];
   capsuleInventory: CapsuleInventory[];
   capsuleInventoryLogs: CapsuleInventoryLog[];
+  automationFaults: AutomationFault[];
   currentUser: User | null;
   loggedInUserEmail: string | null;
   isLoading: boolean;
@@ -196,6 +198,7 @@ type StoreState = {
     referenceSamples: boolean;
     capsuleInventory: boolean;
     capsuleInventoryLogs: boolean;
+    automationFaults: boolean;
   };
 };
 
@@ -233,6 +236,7 @@ type StoreActions = {
   fetchGeneratedLots: () => Promise<void>;
   fetchSubscriptions: () => Promise<void>;
   fetchMailingLists: () => Promise<void>;
+  fetchAutomationFaults: () => Promise<void>;
   fetchAndSetProductionEntries: (filters: {
     date: DateRange | undefined;
     selectedCategory: string;
@@ -298,6 +302,9 @@ type StoreActions = {
   updateShipment: (shipmentId: string, updates: Partial<Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp'>>) => Promise<void>;
   deleteShipment: (shipmentId: string) => Promise<void>;
   addCupShipment: (newShipmentData: Partial<Omit<CupShipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp'>>) => Promise<void>;
+  addAutomationFault: (newFaultData: Omit<AutomationFault, 'id' | 'faultId' | 'createdAt'>) => Promise<void>;
+  updateAutomationFault: (id: string, updates: Partial<AutomationFault>) => Promise<void>;
+  deleteAutomationFault: (id: string) => Promise<void>;
   reviewCupShipment: (shipmentId: string, decision: 'Onaylandı' | 'Reddet' | 'Beklemede', notes: string) => Promise<void>;
   updateCupShipment: (shipmentId: string, updates: Partial<CupShipment>) => Promise<void>;
   deleteCupShipment: (shipmentId: string) => Promise<void>;
@@ -518,6 +525,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     referenceSamples: [],
     capsuleInventory: [],
     capsuleInventoryLogs: [],
+    automationFaults: [],
     currentUser: null,
     loggedInUserEmail: null,
     isLoading: true,
@@ -563,6 +571,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       referenceSamples: false,
       capsuleInventory: false,
       capsuleInventoryLogs: false,
+      automationFaults: false,
     },
   });
   
@@ -1397,6 +1406,101 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     );
     
   }, [state.dataLoaded.mailingLists]);
+
+  const fetchAutomationFaults = React.useCallback(async () => {
+    try {
+      const data = await getItems('automationFaults');
+      setState(prev => ({ 
+        ...prev, 
+        automationFaults: data as AutomationFault[], 
+        dataLoaded: { ...prev.dataLoaded, automationFaults: true } 
+      }));
+    } catch (error) {
+      console.error("Error fetching automation faults:", error);
+    }
+  }, []);
+
+  const generateAutomationFaultId = React.useCallback(async () => {
+    const year = new Date().getFullYear().toString().slice(-2);
+    const automationFaultsRef = collection(db, 'automationFaults');
+    const q = query(
+      automationFaultsRef,
+      where('faultId', '>=', `${year}-`),
+      where('faultId', '<=', `${year}-\uf8ff`),
+      orderBy('faultId', 'desc'),
+      limit(1)
+    );
+    const querySnapshot = await getDocs(q);
+    
+    if (querySnapshot.empty) {
+      return `${year}-AA-001`;
+    }
+
+    const lastId = querySnapshot.docs[0].data().faultId;
+    const parts = lastId.split('-');
+    if (parts.length !== 3) return `${year}-AA-001`; 
+
+    const lastLetters = parts[1];
+    const lastNumberStr = parts[2];
+    
+    let nextNumber = parseInt(lastNumberStr) + 1;
+    let nextLetters = lastLetters;
+
+    if (nextNumber > 999) {
+      nextNumber = 1;
+      let char1 = lastLetters[0];
+      let char2 = lastLetters[1];
+      
+      let charCode2 = char2.charCodeAt(0) + 1;
+      if (charCode2 > 90) { 
+        charCode2 = 65; 
+        let charCode1 = char1.charCodeAt(0) + 1;
+        if (charCode1 > 90) charCode1 = 65; 
+        char1 = String.fromCharCode(charCode1);
+      }
+      char2 = String.fromCharCode(charCode2);
+      nextLetters = char1 + char2;
+    }
+
+    const nextNumberStr = nextNumber.toString().padStart(3, '0');
+    return `${year}-${nextLetters}-${nextNumberStr}`;
+  }, []);
+
+  const addAutomationFault = React.useCallback(async (data: Omit<AutomationFault, 'id' | 'faultId' | 'createdAt'>) => {
+    try {
+      const faultId = await generateAutomationFaultId();
+      const createdAt = new Date().toLocaleString('tr-TR');
+      await addItem('automationFaults', {
+        ...data,
+        faultId,
+        createdAt
+      });
+      await fetchAutomationFaults();
+    } catch (error) {
+      console.error("Error adding automation fault:", error);
+      throw error;
+    }
+  }, [fetchAutomationFaults, generateAutomationFaultId]);
+
+  const updateAutomationFault = React.useCallback(async (id: string, updates: Partial<AutomationFault>) => {
+    try {
+      await updateItem('automationFaults', id, updates);
+      await fetchAutomationFaults();
+    } catch (error) {
+      console.error("Error updating automation fault:", error);
+      throw error;
+    }
+  }, [fetchAutomationFaults]);
+
+  const deleteAutomationFault = React.useCallback(async (id: string) => {
+    try {
+      await deleteItem('automationFaults', id);
+      await fetchAutomationFaults();
+    } catch (error) {
+      console.error("Error deleting automation fault:", error);
+      throw error;
+    }
+  }, [fetchAutomationFaults]);
 
   const fetchAndSetProductionEntries = React.useCallback(async (filters: {
     date: DateRange | undefined;
@@ -3092,6 +3196,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fetchGeneratedLots,
     fetchSubscriptions,
     fetchMailingLists,
+    fetchAutomationFaults,
 
     fetchAndSetProductionEntries,
     fetchRecentProductionEntries,
@@ -3151,6 +3256,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateShipment,
     deleteShipment,
     addCupShipment,
+    addAutomationFault,
+    updateAutomationFault,
+    deleteAutomationFault,
     reviewCupShipment,
     updateCupShipment,
     deleteCupShipment,

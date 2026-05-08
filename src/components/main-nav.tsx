@@ -28,6 +28,7 @@ import {
   ClipboardCheck,
   Wand2,
   Mail,
+  Zap,
   ListPlus,
   TestTube,
   Package,
@@ -146,6 +147,12 @@ const mainFactoryLinks: NavLink[] = [
         { name: "Şahit Numune", href: "/kalite-kontrol/sahit-numune", icon: TestTube},
         { name: "GKK Tanımlamaları", href: "/kalite-kontrol/gkk-tanimlamalari", icon: ListPlus },
     ]
+  },
+  {
+    name: "Otomasyon Arıza Yönetim",
+    href: "/automation-maintenance",
+    icon: Zap,
+    permission: 'view_automation_faults',
   },
   {
     name: "Arıza Yönetimi",

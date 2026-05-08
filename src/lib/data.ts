@@ -455,3 +455,17 @@ export type CapsuleInventoryLog = {
   timestamp: string;
   lotNumber?: string;
 };
+
+export type AutomationFault = {
+    id: string; // Firestore ID
+    faultId: string; // Custom ID like 26-AA-001
+    department: string;
+    machineName: string;
+    type: "Planlı" | "Plansız";
+    procedure: string;
+    responsiblePersonnel: string;
+    sparePartCode?: string;
+    operator: string;
+    status: "Çalışıyor" | "Çalışmıyor";
+    createdAt: string;
+};
