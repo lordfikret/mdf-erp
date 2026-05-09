@@ -1469,7 +1469,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const addAutomationFault = React.useCallback(async (data: Omit<AutomationFault, 'id' | 'faultId' | 'createdAt'>) => {
     try {
       const faultId = await generateAutomationFaultId();
-      const createdAt = new Date().toLocaleString('tr-TR');
+      const createdAt = new Date().toISOString();
       await addItem('automationFaults', {
         ...data,
         faultId,

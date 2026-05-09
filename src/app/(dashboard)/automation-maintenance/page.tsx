@@ -57,7 +57,7 @@ import { toast } from "sonner";
 import { format, subDays, isWithinInterval, startOfDay, endOfDay } from "date-fns";
 import { tr } from "date-fns/locale";
 import { DateRange } from "react-day-picker";
-import { cn } from "@/lib/utils";
+import { cn, parseTurkishDate } from "@/lib/utils";
 import * as XLSX from "xlsx";
 import { AutomationFault } from '@/lib/data';
 
@@ -144,15 +144,18 @@ export default function AutomationMaintenancePage() {
       const start = startOfDay(dateRange.from);
       const end = endOfDay(dateRange.to);
       result = result.filter(fault => {
-        const faultDate = new Date(fault.createdAt);
+        const faultDate = parseTurkishDate(fault.createdAt);
+        if (!faultDate) return false;
         return isWithinInterval(faultDate, { start, end });
       });
     }
 
     // Sort by createdAt desc (Newest first)
-    return result.sort((a, b) => 
-      new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
+    return result.sort((a, b) => {
+      const dateA = parseTurkishDate(a.createdAt)?.getTime() || 0;
+      const dateB = parseTurkishDate(b.createdAt)?.getTime() || 0;
+      return dateB - dateA;
+    });
   }, [automationFaults, searchQuery, dateRange]);
 
   const totalPages = Math.ceil(filteredAndSortedFaults.length / itemsPerPage);
@@ -476,7 +479,10 @@ export default function AutomationMaintenancePage() {
                   paginatedFaults.map((fault) => (
                     <TableRow key={fault.id} className="hover:bg-slate-50/50 transition-colors">
                       <TableCell className="text-sm text-slate-500">
-                        {format(new Date(fault.createdAt), 'dd.MM.yy HH:mm', { locale: tr })}
+                        {(() => {
+                          const date = parseTurkishDate(fault.createdAt);
+                          return date ? format(date, 'dd.MM.yy HH:mm', { locale: tr }) : '---';
+                        })()}
                       </TableCell>
                       <TableCell className="font-medium text-indigo-600">{fault.faultId}</TableCell>
                       <TableCell>
