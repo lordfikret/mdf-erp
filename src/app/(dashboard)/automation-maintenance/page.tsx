@@ -12,7 +12,10 @@ import {
   Clock,
   LayoutGrid,
   List,
-  Download
+  Download,
+  Calendar as CalendarIcon,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { Button } from '@/components/ui/button';
@@ -40,13 +43,21 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { format } from "date-fns";
+import { format, subDays, isWithinInterval, startOfDay, endOfDay } from "date-fns";
 import { tr } from "date-fns/locale";
+import { DateRange } from "react-day-picker";
+import { cn } from "@/lib/utils";
 import * as XLSX from "xlsx";
 import { AutomationFault } from '@/lib/data';
 
@@ -72,6 +83,12 @@ export default function AutomationMaintenancePage() {
   const [selectedFault, setSelectedFault] = useState<AutomationFault | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
+  const [dateRange, setDateRange] = useState<DateRange | undefined>({
+    from: subDays(new Date(), 30),
+    to: new Date(),
+  });
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 30;
 
   const [formData, setFormData] = useState({
     department: '',
@@ -107,6 +124,42 @@ export default function AutomationMaintenancePage() {
     XLSX.utils.book_append_sheet(workbook, worksheet, "Otomasyon Arızaları");
     XLSX.writeFile(workbook, `Otomasyon_Arizalari_${format(new Date(), 'dd_MM_yyyy')}.xlsx`);
   };
+
+  const filteredAndSortedFaults = React.useMemo(() => {
+    let result = [...automationFaults];
+
+    // Search query filter
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      result = result.filter(fault => 
+        fault.faultId.toLowerCase().includes(q) ||
+        fault.machineName.toLowerCase().includes(q) ||
+        fault.procedure.toLowerCase().includes(q) ||
+        fault.responsiblePersonnel.toLowerCase().includes(q)
+      );
+    }
+
+    // Date range filter
+    if (dateRange?.from && dateRange?.to) {
+      const start = startOfDay(dateRange.from);
+      const end = endOfDay(dateRange.to);
+      result = result.filter(fault => {
+        const faultDate = new Date(fault.createdAt);
+        return isWithinInterval(faultDate, { start, end });
+      });
+    }
+
+    // Sort by createdAt desc (Newest first)
+    return result.sort((a, b) => 
+      new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+  }, [automationFaults, searchQuery, dateRange]);
+
+  const totalPages = Math.ceil(filteredAndSortedFaults.length / itemsPerPage);
+  const paginatedFaults = filteredAndSortedFaults.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
+  );
 
   const handleAddFault = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -346,8 +399,8 @@ export default function AutomationMaintenancePage() {
 
       <Card className="border-none shadow-sm overflow-hidden">
         <CardHeader className="bg-white border-b px-6 py-4">
-          <div className="flex items-center gap-4">
-            <div className="relative flex-1">
+          <div className="flex flex-col sm:flex-row items-center gap-4">
+            <div className="relative flex-1 w-full">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
               <Input 
                 placeholder="ID, makine veya işlem ara..." 
@@ -356,6 +409,45 @@ export default function AutomationMaintenancePage() {
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
             </div>
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    id="date"
+                    variant={"outline"}
+                    className={cn(
+                      "w-full sm:w-[300px] justify-start text-left font-normal bg-slate-50 border-none",
+                      !dateRange && "text-muted-foreground"
+                    )}
+                  >
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {dateRange?.from ? (
+                      dateRange.to ? (
+                        <>
+                          {format(dateRange.from, "LLL dd, y", { locale: tr })} -{" "}
+                          {format(dateRange.to, "LLL dd, y", { locale: tr })}
+                        </>
+                      ) : (
+                        format(dateRange.from, "LLL dd, y", { locale: tr })
+                      )
+                    ) : (
+                      <span>Tarih aralığı seçin</span>
+                    )}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="end">
+                  <Calendar
+                    initialFocus
+                    mode="range"
+                    defaultMonth={dateRange?.from}
+                    selected={dateRange}
+                    onSelect={setDateRange}
+                    numberOfMonths={2}
+                    locale={tr}
+                  />
+                </PopoverContent>
+              </Popover>
+            </div>
           </div>
         </CardHeader>
         <CardContent className="p-0">
@@ -363,6 +455,7 @@ export default function AutomationMaintenancePage() {
             <Table>
               <TableHeader className="bg-slate-50/50">
                 <TableRow>
+                  <TableHead className="font-semibold text-slate-700">Tarih</TableHead>
                   <TableHead className="font-semibold text-slate-700">ID</TableHead>
                   <TableHead className="font-semibold text-slate-700">Bölüm / Makine</TableHead>
                   <TableHead className="font-semibold text-slate-700">Tip</TableHead>
@@ -373,15 +466,18 @@ export default function AutomationMaintenancePage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredFaults.length === 0 ? (
+                {paginatedFaults.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={7} className="h-32 text-center text-slate-500">
+                    <TableCell colSpan={8} className="h-32 text-center text-slate-500">
                       Kayıt bulunamadı.
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filteredFaults.map((fault) => (
+                  paginatedFaults.map((fault) => (
                     <TableRow key={fault.id} className="hover:bg-slate-50/50 transition-colors">
+                      <TableCell className="text-sm text-slate-500">
+                        {format(new Date(fault.createdAt), 'dd.MM.yy HH:mm', { locale: tr })}
+                      </TableCell>
                       <TableCell className="font-medium text-indigo-600">{fault.faultId}</TableCell>
                       <TableCell>
                         <div className="flex flex-col">
@@ -429,7 +525,7 @@ export default function AutomationMaintenancePage() {
             </Table>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 p-6">
-              {filteredFaults.map((fault) => (
+              {paginatedFaults.map((fault) => (
                 <Card key={fault.id} className="border border-slate-200 hover:border-indigo-200 hover:shadow-md transition-all group">
                   <CardHeader className="pb-2">
                     <div className="flex justify-between items-start">
@@ -476,6 +572,44 @@ export default function AutomationMaintenancePage() {
             </div>
           )}
         </CardContent>
+        {totalPages > 1 && (
+          <div className="p-4 border-t flex items-center justify-between bg-slate-50/30">
+            <div className="text-sm text-slate-500">
+              Toplam {filteredAndSortedFaults.length} kayıttan {(currentPage - 1) * itemsPerPage + 1}-{Math.min(currentPage * itemsPerPage, filteredAndSortedFaults.length)} arası gösteriliyor
+            </div>
+            <div className="flex items-center gap-2">
+              <Button 
+                variant="outline" 
+                size="sm" 
+                onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                disabled={currentPage === 1}
+              >
+                <ChevronLeft className="h-4 w-4 mr-1" /> Önceki
+              </Button>
+              <div className="flex items-center gap-1">
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
+                  <Button
+                    key={page}
+                    variant={currentPage === page ? "secondary" : "ghost"}
+                    size="sm"
+                    onClick={() => setCurrentPage(page)}
+                    className="w-8"
+                  >
+                    {page}
+                  </Button>
+                ))}
+              </div>
+              <Button 
+                variant="outline" 
+                size="sm" 
+                onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                disabled={currentPage === totalPages}
+              >
+                Sonraki <ChevronRight className="h-4 w-4 ml-1" />
+              </Button>
+            </div>
+          </div>
+        )}
       </Card>
 
       {/* Edit Dialog */}
