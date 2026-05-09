@@ -1514,34 +1514,34 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       try {
           const { date, selectedCategory, selectedHat, selectedDepartment, selectedMachine, selectedWorkOrder } = filters;
           
-          let constraints: QueryConstraint[] = [orderBy('queryTimestamp', 'desc'), limit(2000)];
+          let constraints: QueryConstraint[] = [];
+
+          if (selectedWorkOrder !== 'all') {
+              constraints.push(where('workOrderId', '==', selectedWorkOrder));
+          } else if (selectedMachine !== 'all') {
+              constraints.push(where('machine', '==', selectedMachine));
+          } else if (selectedDepartment !== 'all') {
+              constraints.push(where('department', '==', selectedDepartment));
+          } else if (selectedHat !== 'all') {
+              constraints.push(where('hat', '==', selectedHat));
+          } else if (selectedCategory !== 'all') {
+              constraints.push(where('category', '==', selectedCategory));
+          }
+
+          if (date?.from) {
+              const from = startOfDay(date.from).toISOString();
+              const to = date.to ? endOfDay(date.to).toISOString() : endOfDay(date.from).toISOString();
+              constraints.push(where('queryTimestamp', '>=', from));
+              constraints.push(where('queryTimestamp', '<=', to));
+          }
+
+          constraints.push(orderBy('queryTimestamp', 'desc'));
+          constraints.push(limit(500));
 
           const q = query(collection(db, 'productionEntries'), ...constraints);
 
           const querySnapshot = await getDocs(q);
-          let entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
-          
-          // Apply filters client-side
-          if (selectedWorkOrder !== 'all') {
-              entries = entries.filter(e => e.workOrderId === selectedWorkOrder);
-          } else if (selectedMachine !== 'all') {
-              entries = entries.filter(e => e.machine === selectedMachine);
-          } else if (selectedDepartment !== 'all') {
-              entries = entries.filter(e => e.department === selectedDepartment);
-          } else if (selectedHat !== 'all') {
-              entries = entries.filter(e => e.hat === selectedHat);
-          } else if (selectedCategory !== 'all') {
-              entries = entries.filter(e => e.category === selectedCategory);
-          }
-          
-          if (date?.from) {
-              const from = startOfDay(date.from);
-              const to = date.to ? endOfDay(date.to) : endOfDay(date.from);
-              entries = entries.filter(e => {
-                  const entryDate = parseTurkishDate(e.timestamp);
-                  return entryDate && !isNaN(entryDate.getTime()) && entryDate >= from && entryDate <= to;
-              });
-          }
+          const entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
           
           setState(prev => ({...prev, productionEntries: entries, isFetchingProductionEntries: false}));
 
@@ -1554,30 +1554,35 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const fetchRecentProductionEntries = React.useCallback(async (filters: { category?: string; hat?: string; department?: string; machine?: string; limit?: number; days?: number }) => {
       if (!state.currentUser) return;
       
-      const { category, hat, department, machine, limit: recordLimit = 500, days } = filters;
+      const { category, hat, department, machine, limit: recordLimit = 100, days } = filters;
       
-      let constraints: QueryConstraint[] = [orderBy('queryTimestamp', 'desc')];
+      let constraints: QueryConstraint[] = [];
+
+      if (machine && machine !== 'all') {
+          constraints.push(where('machine', '==', machine));
+      } else if (department && department !== 'all') {
+          constraints.push(where('department', '==', department));
+      } else if (hat && hat !== 'all') {
+          constraints.push(where('hat', '==', hat));
+      } else if (category && category !== 'all') {
+          constraints.push(where('category', '==', category));
+      }
       
       if (days) {
           const startDate = new Date();
           startDate.setDate(startDate.getDate() - days);
-          startDate.setHours(0, 0, 0, 0); // Start of the day N days ago
+          startDate.setHours(0, 0, 0, 0);
           constraints.push(where('queryTimestamp', '>=', startDate.toISOString()));
-      } else {
-          constraints.push(limit(recordLimit));
       }
+
+      constraints.push(orderBy('queryTimestamp', 'desc'));
+      constraints.push(limit(recordLimit));
 
       const q = query(collection(db, 'productionEntries'), ...constraints);
       
       try {
           const querySnapshot = await getDocs(q);
-          let entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
-          
-          if (machine && machine !== 'all') entries = entries.filter(e => e.machine === machine);
-          else if (department && department !== 'all') entries = entries.filter(e => e.department === department);
-          else if (hat && hat !== 'all') entries = entries.filter(e => e.hat === hat);
-          else if (category && category !== 'all') entries = entries.filter(e => e.category === category);
-          
+          const entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
           setState(prev => ({ ...prev, productionEntries: entries }));
       } catch (error) {
           console.error("Error fetching recent production entries:", error);
@@ -1586,19 +1591,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const fetchProductionEntriesForMachine = React.useCallback(async (machineName: string, days: number): Promise<ProductionEntry[]> => {
     try {
-        const querySnapshot = await getDocs(query(collection(db, 'productionEntries'), where('machine', '==', machineName)));
-        const machineEntries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
-        
         const endDate = new Date();
         const startDate = startOfDay(addDays(endDate, -days + 1));
         
-        const recentEntries = machineEntries.filter(e => {
-          const entryDate = new Date(e.queryTimestamp);
-          return entryDate >= startDate && entryDate <= endDate;
-        });
+        const q = query(
+          collection(db, 'productionEntries'), 
+          where('machine', '==', machineName),
+          where('queryTimestamp', '>=', startDate.toISOString()),
+          where('queryTimestamp', '<=', endDate.toISOString()),
+          orderBy('queryTimestamp', 'desc')
+        );
 
-        return recentEntries.sort((a,b) => new Date(b.queryTimestamp).getTime() - new Date(a.queryTimestamp).getTime());
-
+        const querySnapshot = await getDocs(q);
+        return querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
     } catch (error) {
         console.error(`Error fetching production entries for machine ${machineName}:`, error);
         return [];
