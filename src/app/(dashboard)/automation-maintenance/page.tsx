@@ -11,7 +11,8 @@ import {
   XCircle, 
   Clock,
   LayoutGrid,
-  List
+  List,
+  Download
 } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { Button } from '@/components/ui/button';
@@ -44,6 +45,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
+import { format } from "date-fns";
+import { tr } from "date-fns/locale";
+import * as XLSX from "xlsx";
 import { AutomationFault } from '@/lib/data';
 
 export default function AutomationMaintenancePage() {
@@ -83,6 +87,26 @@ export default function AutomationMaintenancePage() {
   useEffect(() => {
     fetchAutomationFaults();
   }, [fetchAutomationFaults]);
+
+  const handleExportExcel = () => {
+    const dataToExport = automationFaults.map(fault => ({
+      'Kayıt ID': fault.faultId,
+      'Bölüm': fault.department,
+      'Makine Adı': fault.machineName,
+      'Arıza Tipi': fault.type,
+      'Yapılan İşlem': fault.procedure,
+      'Sorumlu Personel': fault.responsiblePersonnel,
+      'Yedek Parça (Kod)': fault.sparePartCode || '',
+      'Makine Operatörü': fault.operatorName,
+      'Durum': fault.status,
+      'Tarih': format(new Date(fault.createdAt || Date.now()), 'dd.MM.yyyy HH:mm', { locale: tr })
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(dataToExport);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Otomasyon Arızaları");
+    XLSX.writeFile(workbook, `Otomasyon_Arizalari_${format(new Date(), 'dd_MM_yyyy')}.xlsx`);
+  };
 
   const handleAddFault = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -187,6 +211,14 @@ export default function AutomationMaintenancePage() {
               Kart
             </Button>
           </div>
+          <Button 
+            variant="outline" 
+            onClick={handleExportExcel}
+            className="border-green-600 text-green-600 hover:bg-green-50 transition-all active:scale-95"
+          >
+            <Download className="h-4 w-4 mr-2" />
+            Excel'e Aktar
+          </Button>
           <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
             <DialogTrigger asChild>
               <Button className="bg-indigo-600 hover:bg-indigo-700 shadow-md transition-all active:scale-95">
