@@ -202,29 +202,33 @@ export default function AutomationMaintenancePage() {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="department">Bölüm</Label>
-                    <Select value={formData.department} onValueChange={(val) => setFormData({...formData, department: val})}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Bölüm seçin" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {sortedDepartments.map(dept => (
-                          <SelectItem key={dept.id} value={dept.name}>{dept.name}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <Input 
+                      id="department" 
+                      list="department-names-list"
+                      value={formData.department} 
+                      onChange={(e) => setFormData({...formData, department: e.target.value})}
+                      placeholder="Bölüm seçin veya yazın..."
+                    />
+                    <datalist id="department-names-list">
+                      {sortedDepartments.map(dept => (
+                        <option key={dept.id} value={dept.name} />
+                      ))}
+                    </datalist>
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="machineName">Makine Adı</Label>
-                    <Select value={formData.machineName} onValueChange={(val) => setFormData({...formData, machineName: val})}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Makine seçin" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {sortedMachines.map(m => (
-                          <SelectItem key={m.id} value={m.name}>{m.name}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <Input 
+                      id="machineName" 
+                      list="machine-names-list"
+                      value={formData.machineName} 
+                      onChange={(e) => setFormData({...formData, machineName: e.target.value})}
+                      placeholder="Makine seçin veya yazın..."
+                    />
+                    <datalist id="machine-names-list">
+                      {sortedMachines.map(m => (
+                        <option key={m.id} value={m.name} />
+                      ))}
+                    </datalist>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-4">
@@ -452,29 +456,31 @@ export default function AutomationMaintenancePage() {
              <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="edit-department">Bölüm</Label>
-                <Select value={formData.department} onValueChange={(val) => setFormData({...formData, department: val})}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {sortedDepartments.map(dept => (
-                      <SelectItem key={dept.id} value={dept.name}>{dept.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Input 
+                  id="edit-department" 
+                  list="edit-department-names-list"
+                  value={formData.department} 
+                  onChange={(e) => setFormData({...formData, department: e.target.value})}
+                />
+                <datalist id="edit-department-names-list">
+                  {sortedDepartments.map(dept => (
+                    <option key={dept.id} value={dept.name} />
+                  ))}
+                </datalist>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="edit-machineName">Makine Adı</Label>
-                <Select value={formData.machineName} onValueChange={(val) => setFormData({...formData, machineName: val})}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {sortedMachines.map(m => (
-                      <SelectItem key={m.id} value={m.name}>{m.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Input 
+                  id="edit-machineName" 
+                  list="edit-machine-names-list"
+                  value={formData.machineName} 
+                  onChange={(e) => setFormData({...formData, machineName: e.target.value})}
+                />
+                <datalist id="edit-machine-names-list">
+                  {sortedMachines.map(m => (
+                    <option key={m.id} value={m.name} />
+                  ))}
+                </datalist>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-4">
