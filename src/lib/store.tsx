@@ -157,6 +157,7 @@ type StoreState = {
   loggedInUserEmail: string | null;
   isLoading: boolean;
   isFetchingProductionEntries: boolean;
+  isFetchingCupShipments: boolean;
   unreadAnnouncementsCount: number;
   pendingQcApprovalCount: number;
   pendingKfApprovalCount: number;
@@ -216,6 +217,7 @@ type StoreActions = {
   fetchWorkOrders: (dateRange?: DateRange, recordLimit?: number) => Promise<void>;
   fetchShipments: () => Promise<void>;
   fetchCupShipments: () => Promise<void>;
+  fetchAndSetCupShipments: (dateRange: DateRange | undefined) => Promise<void>;
   fetchUsers: () => Promise<void>;
   fetchRoles: () => Promise<void>;
   fetchDepartments: () => Promise<void>;
@@ -530,6 +532,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     loggedInUserEmail: null,
     isLoading: true,
     isFetchingProductionEntries: false,
+    isFetchingCupShipments: false,
     unreadAnnouncementsCount: 0,
     pendingQcApprovalCount: 0,
     pendingKfApprovalCount: 0,
@@ -935,14 +938,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const fetchCupShipments = React.useCallback(async () => {
     if (state.dataLoaded.cupShipments) return;
-    const q = query(collection(db, 'cupShipments'), orderBy('submissionTimestamp', 'desc'));
+    // For global badges, we only really need "Active" shipments.
+    // However, to keep it simple and compatible with existing logic, 
+    // we'll fetch everything that isn't Onaylandı/Reddedildi or just the last 30 days.
+    // Let's go with all pending ones for the badges.
+    const q = query(
+        collection(db, 'cupShipments'), 
+        where('status', 'not-in', ['Onaylandı', 'Reddedildi'])
+    );
+    
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
       const loadedShipments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CupShipment));
       const { qcCount, kkConditionalCount, kfCount, kfConditionalCount } = calculatePendingCupShipments(loadedShipments);
       setState(prev => ({
           ...prev,
-          cupShipments: loadedShipments,
+          // We don't overwrite cupShipments here if we are on the page which uses fetchAndSetCupShipments
+          // but for the layout badges it's fine.
           pendingQcApprovalCount: qcCount,
           pendingKkConditionalApprovalCount: kkConditionalCount,
           pendingKfApprovalCount: kfCount,
@@ -959,6 +971,56 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     );
     
   }, [state.dataLoaded.cupShipments, calculatePendingCupShipments]);
+
+  const fetchAndSetCupShipments = React.useCallback(async (dateRange: DateRange | undefined) => {
+      setState(prev => ({ ...prev, isFetchingCupShipments: true }));
+      try {
+          // Query 1: All pending items (regardless of date)
+          const pendingQ = query(
+              collection(db, 'cupShipments'), 
+              where('status', 'not-in', ['Onaylandı', 'Reddedildi'])
+          );
+          const pendingSnapshot = await getDocs(pendingQ);
+          const pendingItems = pendingSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CupShipment));
+
+          // Query 2: Date-ranged historical items
+          let constraints: QueryConstraint[] = [];
+          if (dateRange?.from) {
+              const from = startOfDay(dateRange.from).toISOString();
+              const to = dateRange.to ? endOfDay(dateRange.to).toISOString() : endOfDay(dateRange.from).toISOString();
+              constraints.push(where('queryTimestamp', '>=', from));
+              constraints.push(where('queryTimestamp', '<=', to));
+          } else {
+              const defaultFrom = new Date();
+              defaultFrom.setDate(defaultFrom.getDate() - 3);
+              constraints.push(where('queryTimestamp', '>=', defaultFrom.toISOString()));
+          }
+          constraints.push(orderBy('queryTimestamp', 'desc'));
+          constraints.push(limit(1000));
+
+          const historicalQ = query(collection(db, 'cupShipments'), ...constraints);
+          const historicalSnapshot = await getDocs(historicalQ);
+          const historicalItems = historicalSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CupShipment));
+
+          // Combine and deduplicate
+          const combinedMap = new Map<string, CupShipment>();
+          pendingItems.forEach(item => combinedMap.set(item.id, item));
+          historicalItems.forEach(item => combinedMap.set(item.id, item));
+          
+          const finalItems = Array.from(combinedMap.values()).sort((a, b) => 
+              new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime()
+          );
+
+          setState(prev => ({
+              ...prev,
+              cupShipments: finalItems,
+              isFetchingCupShipments: false
+          }));
+      } catch (error) {
+          console.error("Error fetching cup shipments:", error);
+          setState(prev => ({ ...prev, isFetchingCupShipments: false }));
+      }
+  }, []);
 
   const fetchUsers = React.useCallback(async () => {
     if (state.dataLoaded.users) return;
@@ -1516,18 +1578,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           
           let constraints: QueryConstraint[] = [];
 
-          if (selectedWorkOrder !== 'all') {
-              constraints.push(where('workOrderId', '==', selectedWorkOrder));
-          } else if (selectedMachine !== 'all') {
-              constraints.push(where('machine', '==', selectedMachine));
-          } else if (selectedDepartment !== 'all') {
-              constraints.push(where('department', '==', selectedDepartment));
-          } else if (selectedHat !== 'all') {
-              constraints.push(where('hat', '==', selectedHat));
-          } else if (selectedCategory !== 'all') {
-              constraints.push(where('category', '==', selectedCategory));
-          }
-
+          // To avoid needing complex composite indexes, we only filter by date on the server
+          // and do the rest on the client. This is still MUCH faster than fetching all data.
           if (date?.from) {
               const from = startOfDay(date.from).toISOString();
               const to = date.to ? endOfDay(date.to).toISOString() : endOfDay(date.from).toISOString();
@@ -1535,13 +1587,38 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               constraints.push(where('queryTimestamp', '<=', to));
           }
 
-          constraints.push(orderBy('queryTimestamp', 'desc'));
-          constraints.push(limit(500));
+          // Use the queryTimestamp for sorting ONLY if it's being used for filtering
+          // Otherwise, orderBy(queryTimestamp) will EXCLUDE documents that don't have it yet.
+          if (date?.from) {
+              constraints.push(orderBy('queryTimestamp', 'desc'));
+          }
+          
+          constraints.push(limit(2000)); // Increase limit since we filter more on client
 
           const q = query(collection(db, 'productionEntries'), ...constraints);
 
           const querySnapshot = await getDocs(q);
-          const entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
+          let entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
+          
+          // Client-side filtering for other criteria
+          if (selectedWorkOrder !== 'all') {
+              entries = entries.filter(e => e.workOrderId === selectedWorkOrder);
+          } else if (selectedMachine !== 'all') {
+              entries = entries.filter(e => e.machine === selectedMachine);
+          } else if (selectedDepartment !== 'all') {
+              entries = entries.filter(e => e.department === selectedDepartment);
+          } else if (selectedHat !== 'all') {
+              entries = entries.filter(e => e.hat === selectedHat);
+          } else if (selectedCategory !== 'all') {
+              entries = entries.filter(e => e.category === selectedCategory);
+          }
+
+          // Client-side sorting as a fallback
+          entries.sort((a, b) => {
+              const dateA = a.queryTimestamp || parseTurkishDate(a.timestamp)?.toISOString() || '';
+              const dateB = b.queryTimestamp || parseTurkishDate(b.timestamp)?.toISOString() || '';
+              return dateB.localeCompare(dateA);
+          });
           
           setState(prev => ({...prev, productionEntries: entries, isFetchingProductionEntries: false}));
 
@@ -2534,6 +2611,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       operatorName: currentUser.name,
       operatorEmail: currentUser.email,
       submissionTimestamp: new Date().toISOString(),
+      queryTimestamp: new Date().toISOString(),
       status: 'Onay Bekliyor' as const,
     };
     
@@ -3182,6 +3260,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fetchWorkOrders,
     fetchShipments,
     fetchCupShipments,
+    fetchAndSetCupShipments,
     fetchUsers,
     fetchRoles,
     fetchDepartments,
@@ -3333,7 +3412,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fetchCapsuleInventoryLogs,
     updateCapsuleInventory,
     withdrawFromCapsuleInventory,
-  }), [state, login, loginWithId, logout, hasPermission, fetchMachines, fetchMachineLayouts, fetchFloorElements, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, updateMachineLayout, addFloorElement, updateFloorElement, deleteFloorElement, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, updateRoleOrder, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, deleteMoldLog, addCupLog, updateCupLog, deleteCupLog, addOrsLog, updateOrsLog, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, addGkkItem, updateGkkItem, deleteGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType, getNextGkkLotSequence, fetchReferenceSamples, addReferenceSample, updateReferenceSample, deleteReferenceSample, fetchCapsuleInventory, fetchCapsuleInventoryLogs, updateCapsuleInventory, withdrawFromCapsuleInventory]);
+  }), [state, login, loginWithId, logout, hasPermission, fetchMachines, fetchMachineLayouts, fetchFloorElements, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchAndSetCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, updateMachineLayout, addFloorElement, updateFloorElement, deleteFloorElement, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, updateRoleOrder, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, deleteMoldLog, addCupLog, updateCupLog, deleteCupLog, addOrsLog, updateOrsLog, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, addGkkItem, updateGkkItem, deleteGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType, getNextGkkLotSequence, fetchReferenceSamples, addReferenceSample, updateReferenceSample, deleteReferenceSample, fetchCapsuleInventory, fetchCapsuleInventoryLogs, updateCapsuleInventory, withdrawFromCapsuleInventory]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }

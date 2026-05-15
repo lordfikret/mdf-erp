@@ -496,7 +496,7 @@ export default function AutomationMaintenancePage() {
                           {fault.type}
                         </Badge>
                       </TableCell>
-                      <TableCell className="max-w-[200px] truncate" title={fault.procedure}>
+                      <TableCell className="min-w-[200px] whitespace-normal break-words">
                         {fault.procedure}
                       </TableCell>
                       <TableCell>
@@ -545,7 +545,7 @@ export default function AutomationMaintenancePage() {
                     </div>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    <div className="text-sm text-slate-600 line-clamp-3 min-h-[60px]">
+                    <div className="text-sm text-slate-600 whitespace-normal break-words min-h-[60px]">
                       {fault.procedure}
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-xs">

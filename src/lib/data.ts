@@ -223,6 +223,7 @@ export type CupShipment = {
   operatorEmail: string;
   operatorNotes?: string;
   submissionTimestamp: string;
+  queryTimestamp?: string;
   status: 
     | 'Onay Bekliyor' // KK onayı bekliyor
     | 'Kapsül Fabrikası Onayı Bekliyor' // KF onayı bekliyor

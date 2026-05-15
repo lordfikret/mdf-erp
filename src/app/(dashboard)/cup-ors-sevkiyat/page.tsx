@@ -30,7 +30,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, Printer, Trash2, Loader2, Calendar as CalendarIcon, PackageCheck, Factory, AlertTriangle, Download, UserCheck, Edit, CheckCircle, XCircle, Undo2, PauseCircle } from "lucide-react"
+import { MoreHorizontal, Printer, Trash2, Loader2, Calendar as CalendarIcon, PackageCheck, Factory, AlertTriangle, Download, UserCheck, Edit, CheckCircle, XCircle, Undo2, PauseCircle, ClipboardCheck } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -501,7 +501,7 @@ export default function SevkiyatPage() {
         cupShipments, addCupShipment, reviewCupShipment, revertCupShipmentStatus, 
         deleteCupShipment, updateCupShipment, hasPermission, dataLoaded, fetchCupShipments, 
         pendingQcApprovalCount, pendingKfApprovalCount, pendingKkConditionalApprovalCount, pendingKfConditionalApprovalCount,
-        currentUser
+        currentUser, fetchAndSetCupShipments, isFetchingCupShipments
     } = useStore()
     const { toast } = useToast()
     
@@ -516,8 +516,9 @@ export default function SevkiyatPage() {
     };
 
     React.useEffect(() => {
-        fetchCupShipments();
+        fetchCupShipments(); // For badges
     }, [fetchCupShipments]);
+
 
     // Operator form state
     const [productName, setProductName] = React.useState("")
@@ -569,9 +570,30 @@ export default function SevkiyatPage() {
     const [statusFilter, setStatusFilter] = React.useState<'all' | string>('all');
     const [productFilter, setProductFilter] = React.useState<'all' | 'cup' | 'ors'>('all');
     const [date, setDate] = React.useState<DateRange | undefined>({
-      from: new Date(new Date().setDate(new Date().getDate() - 2)),
+      from: new Date(new Date().setDate(new Date().getDate() - 2)), // 3 days including today
       to: new Date(),
     });
+    const [showKkFollowUp, setShowKkFollowUp] = React.useState(false);
+
+    const handleDateChange = (newDate: DateRange | undefined) => {
+        if (newDate?.from && newDate?.to && currentUser?.role !== 'Admin') {
+            const diffTime = Math.abs(newDate.to.getTime() - newDate.from.getTime());
+            const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+            if (diffDays > 31) {
+                toast({
+                    title: "Kısıtlı Veri Aralığı",
+                    description: "Standart kullanıcılar maksimum 1 aylık veri görüntüleyebilir. Lütfen daha dar bir aralık seçin.",
+                    variant: "destructive"
+                });
+                return;
+            }
+        }
+        setDate(newDate);
+    };
+
+    React.useEffect(() => {
+        fetchAndSetCupShipments(date);
+    }, [fetchAndSetCupShipments, date]);
     const [currentPage, setCurrentPage] = React.useState(1);
     const itemsPerPage = 50;
     
@@ -591,7 +613,7 @@ export default function SevkiyatPage() {
     const filteredShipments = React.useMemo(() => {
         let shipments = cupShipments;
 
-        // Filter by date
+        // 1. Filter by date (ALWAYS respect the date)
         if (date?.from) {
           const fromDate = new Date(date.from);
           fromDate.setHours(0, 0, 0, 0);
@@ -603,41 +625,48 @@ export default function SevkiyatPage() {
           });
         }
 
-        // Filter by product type
-        if (productFilter !== 'all') {
-            shipments = shipments.filter(shipment => {
-                const lowerCaseProduct = shipment.productName.toLowerCase();
-                if (productFilter === 'cup') return lowerCaseProduct.includes('cup');
-                if (productFilter === 'ors') return lowerCaseProduct.includes('örs');
-                return true;
-            });
-        }
-        
-        // Filter by status
-        if (statusFilter !== 'all') {
-            if(statusFilter === 'Şartlı Kabul Bekliyor') {
-                shipments = shipments.filter(s => s.status.startsWith('Şartlı Kabul Bekliyor'));
-            } else if(statusFilter === 'Reddedildi') {
-                 shipments = shipments.filter(s => s.status === 'Reddedildi');
-            }
-             else {
-                shipments = shipments.filter(s => s.status === statusFilter);
-            }
-        }
-        
-        // Filter by search term
+        // 2. Filter by Search Term
         if (searchFilter) {
-            const lowercasedFilter = searchFilter.toLowerCase();
-            shipments = shipments.filter(s =>
-                s.productName.toLowerCase().includes(lowercasedFilter) ||
-                s.lotNumber.toLowerCase().includes(lowercasedFilter) ||
-                s.operatorName.toLowerCase().includes(lowercasedFilter) ||
-                (s.stripLotNumber && s.stripLotNumber.toLowerCase().includes(lowercasedFilter))
+            const lowerSearch = searchFilter.toLowerCase();
+            shipments = shipments.filter(s => 
+                s.lotNumber.toLowerCase().includes(lowerSearch) ||
+                s.productName.toLowerCase().includes(lowerSearch) ||
+                s.operatorName.toLowerCase().includes(lowerSearch) ||
+                (s.stripLotNumber && s.stripLotNumber.toLowerCase().includes(lowerSearch))
             );
         }
 
-        return shipments;
-    }, [cupShipments, date, productFilter, statusFilter, searchFilter]);
+        // 3. Apply KK Follow-up OR standard filters
+        if (showKkFollowUp) {
+            // Sadece KK Şartlı Bekleyenler ve KK Şartlı Kabul Edilenler
+            shipments = shipments.filter(s => 
+                s.status === 'Şartlı Kabul Bekliyor (KK)' || 
+                s.isKkConditionalApproved === true
+            );
+        } else {
+            // Normal filtreler
+            if (productFilter !== 'all') {
+                shipments = shipments.filter(shipment => {
+                    const lowerCaseProduct = shipment.productName.toLowerCase();
+                    if (productFilter === 'cup') return lowerCaseProduct.includes('cup');
+                    if (productFilter === 'ors') return lowerCaseProduct.includes('örs');
+                    return true;
+                });
+            }
+            
+            if (statusFilter !== 'all') {
+                if(statusFilter === 'Şartlı Kabul Bekliyor') {
+                    shipments = shipments.filter(s => s.status.startsWith('Şartlı Kabul Bekliyor'));
+                } else if(statusFilter === 'Reddedildi') {
+                    shipments = shipments.filter(s => s.status === 'Reddedildi');
+                } else {
+                    shipments = shipments.filter(s => s.status === statusFilter);
+                }
+            }
+        }
+
+        return [...shipments].sort((a, b) => new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime());
+    }, [cupShipments, date, statusFilter, productFilter, searchFilter, showKkFollowUp]);
 
     const paginatedShipments = React.useMemo(() => {
       const startIndex = (currentPage - 1) * itemsPerPage;
@@ -994,6 +1023,19 @@ export default function SevkiyatPage() {
                                     onChange={(e) => setSearchFilter(e.target.value)}
                                     className="max-w-xs"
                                 />
+                                {canReviewConditional && (
+                                    <Button 
+                                        variant={showKkFollowUp ? "default" : "outline"}
+                                        onClick={() => setShowKkFollowUp(!showKkFollowUp)}
+                                        className={cn(
+                                            "gap-2",
+                                            showKkFollowUp && "bg-blue-600 hover:bg-blue-700 text-white"
+                                        )}
+                                    >
+                                        <ClipboardCheck className="h-4 w-4" />
+                                        KK Şartlı Kabul
+                                    </Button>
+                                )}
                                 <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as any)}>
                                     <SelectTrigger className="w-[220px]">
                                         <SelectValue placeholder="Duruma Göre Filtrele" />
@@ -1021,7 +1063,7 @@ export default function SevkiyatPage() {
                                         </Button>
                                     </PopoverTrigger>
                                     <PopoverContent className="w-auto p-0" align="end">
-                                        <Calendar initialFocus mode="range" defaultMonth={date?.from} selected={date} onSelect={setDate} numberOfMonths={2} locale={tr} />
+                                        <Calendar initialFocus mode="range" defaultMonth={date?.from} selected={date} onSelect={handleDateChange} numberOfMonths={2} locale={tr} />
                                     </PopoverContent>
                                 </Popover>
                                 <Button onClick={() => setIsTablePrintDialogOpen(true)} variant="outline" disabled={filteredShipments.length === 0}>
@@ -1034,7 +1076,15 @@ export default function SevkiyatPage() {
                             </div>
                         </div>
                     </CardHeader>
-                    <CardContent>
+                    <CardContent className="relative">
+                        {isFetchingCupShipments && (
+                            <div className="absolute inset-0 bg-white/50 backdrop-blur-[1px] z-10 flex items-center justify-center rounded-md">
+                                <div className="flex flex-col items-center gap-2">
+                                    <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                                    <p className="text-sm font-medium">Veriler yükleniyor...</p>
+                                </div>
+                            </div>
+                        )}
                         <Table>
                             <TableHeader>
                                 <TableRow>

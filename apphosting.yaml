@@ -3,7 +3,7 @@
 
 # Specifies the region where the backend will be deployed.
 # Ensure this matches your project's primary region.
-location: europe-west1
+location: us-central1
 
 runConfig:
   # Increase this value if you'd like to automatically spin up
