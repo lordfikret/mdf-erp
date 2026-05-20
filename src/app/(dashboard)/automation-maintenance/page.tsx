@@ -97,7 +97,7 @@ export default function AutomationMaintenancePage() {
     procedure: '',
     responsiblePersonnel: '',
     sparePartCode: '',
-    operatorName: '',
+    operator: '',
     status: 'Çalışıyor' as 'Çalışıyor' | 'Çalışmıyor'
   });
 
@@ -114,7 +114,7 @@ export default function AutomationMaintenancePage() {
       'Yapılan İşlem': fault.procedure,
       'Sorumlu Personel': fault.responsiblePersonnel,
       'Yedek Parça (Kod)': fault.sparePartCode || '',
-      'Makine Operatörü': fault.operatorName,
+      'Makine Operatörü': fault.operator,
       'Durum': fault.status,
       'Tarih': format(new Date(fault.createdAt || Date.now()), 'dd.MM.yyyy HH:mm', { locale: tr })
     }));
@@ -210,7 +210,7 @@ export default function AutomationMaintenancePage() {
       procedure: fault.procedure,
       responsiblePersonnel: fault.responsiblePersonnel,
       sparePartCode: fault.sparePartCode || '',
-      operatorName: fault.operatorName,
+      operator: fault.operator,
       status: fault.status
     });
     setIsEditDialogOpen(true);
@@ -224,7 +224,7 @@ export default function AutomationMaintenancePage() {
       procedure: '',
       responsiblePersonnel: '',
       sparePartCode: '',
-      operatorName: '',
+      operator: '',
       status: 'Çalışıyor'
     });
   };
@@ -372,11 +372,11 @@ export default function AutomationMaintenancePage() {
                     </datalist>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="operatorName">Makine Operatörü</Label>
+                    <Label htmlFor="operator">Makine Operatörü</Label>
                     <Input 
-                      id="operatorName" 
-                      value={formData.operatorName} 
-                      onChange={(e) => setFormData({...formData, operatorName: e.target.value})}
+                      id="operator" 
+                      value={formData.operator} 
+                      onChange={(e) => setFormData({...formData, operator: e.target.value})}
                       placeholder="Operatör adı"
                     />
                   </div>
@@ -502,7 +502,7 @@ export default function AutomationMaintenancePage() {
                       <TableCell>
                         <div className="flex flex-col">
                           <span className="text-sm font-medium">{fault.responsiblePersonnel}</span>
-                          <span className="text-xs text-slate-500">Op: {fault.operatorName}</span>
+                          <span className="text-xs text-slate-500">Op: {fault.operator}</span>
                         </div>
                       </TableCell>
                       <TableCell className="text-center">
@@ -706,11 +706,11 @@ export default function AutomationMaintenancePage() {
                 </datalist>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="edit-operatorName">Makine Operatörü</Label>
+                <Label htmlFor="edit-operator">Makine Operatörü</Label>
                 <Input 
-                  id="edit-operatorName" 
-                  value={formData.operatorName} 
-                  onChange={(e) => setFormData({...formData, operatorName: e.target.value})}
+                  id="edit-operator" 
+                  value={formData.operator} 
+                  onChange={(e) => setFormData({...formData, operator: e.target.value})}
                 />
               </div>
             </div>

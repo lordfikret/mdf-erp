@@ -186,13 +186,8 @@ const PrintDialog = ({
 
 
 export default function DurusBakimPage() {
-    const { downtimes, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, machines, dataLoaded, hasPermission, fetchDowntimes, fetchMachines } = useStore();
+    const { downtimes, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, machines, dataLoaded, hasPermission, fetchAndSetDowntimes, fetchMachines } = useStore();
     const { toast } = useToast();
-
-    React.useEffect(() => {
-        fetchDowntimes();
-        fetchMachines();
-    }, [fetchDowntimes, fetchMachines]);
 
     const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);
     const [isEditDialogOpen, setEditDialogOpen] = React.useState(false);
@@ -200,9 +195,19 @@ export default function DurusBakimPage() {
     const [selectedMachine, setSelectedMachine] = React.useState("all");
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
     const [date, setDate] = React.useState<DateRange | undefined>({
-      from: new Date(new Date().setDate(new Date().getDate() - 7)),
+      from: new Date(new Date().setDate(new Date().getDate() - 30)),
       to: new Date(),
     });
+
+    React.useEffect(() => {
+        fetchMachines();
+        // Global fetch only gets 'Açık' ones. We need history for this page.
+        let unsub: any = null;
+        fetchAndSetDowntimes(date, selectedMachine).then(u => { unsub = u; });
+        return () => {
+            if (unsub && typeof unsub === 'function') unsub();
+        };
+    }, [fetchAndSetDowntimes, fetchMachines, date, selectedMachine]);
 
 
     // State for new downtime form

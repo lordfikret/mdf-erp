@@ -189,13 +189,8 @@ const PrintDialog = ({
 
 
 export default function MaintenancePage() {
-    const { malfunctions, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, machines, dataLoaded, hasPermission, fetchMalfunctions, fetchMachines } = useStore();
+    const { malfunctions, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, machines, dataLoaded, hasPermission, fetchAndSetMalfunctions, fetchMachines } = useStore();
     const { toast } = useToast();
-
-    React.useEffect(() => {
-        fetchMalfunctions();
-        fetchMachines();
-    }, [fetchMalfunctions, fetchMachines]);
 
     const [isCreateDialogOpen, setCreateDialogOpen] = React.useState(false);
     const [isEditDialogOpen, setEditDialogOpen] = React.useState(false);
@@ -203,9 +198,20 @@ export default function MaintenancePage() {
     const [selectedMachine, setSelectedMachine] = React.useState("all");
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
     const [date, setDate] = React.useState<DateRange | undefined>({
-      from: new Date(new Date().setDate(new Date().getDate() - 7)),
-      to: new Date(),
+        from: new Date(new Date().setDate(new Date().getDate() - 30)),
+        to: new Date(),
     });
+
+    React.useEffect(() => {
+        fetchMachines();
+        // Global fetch only gets 'Açık' ones. We need history for this page.
+        // We fetch history based on the selected date range.
+        let unsub: any = null;
+        fetchAndSetMalfunctions(date, selectedMachine).then(u => { unsub = u; });
+        return () => {
+            if (unsub && typeof unsub === 'function') unsub();
+        };
+    }, [fetchAndSetMalfunctions, fetchMachines, date, selectedMachine]);
 
     // State for new malfunction form
     const [newMalfunctionMachine, setNewMalfunctionMachine] = React.useState("");

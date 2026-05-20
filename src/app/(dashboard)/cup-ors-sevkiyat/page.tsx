@@ -592,7 +592,17 @@ export default function SevkiyatPage() {
     };
 
     React.useEffect(() => {
-        fetchAndSetCupShipments(date);
+        let unsubscribe: (() => void) | undefined;
+        const setup = async () => {
+            const unsub = await fetchAndSetCupShipments(date);
+            if (typeof unsub === 'function') {
+                unsubscribe = unsub;
+            }
+        };
+        setup();
+        return () => {
+            if (unsubscribe) unsubscribe();
+        };
     }, [fetchAndSetCupShipments, date]);
     const [currentPage, setCurrentPage] = React.useState(1);
     const itemsPerPage = 50;

@@ -57,8 +57,20 @@ export default function DashboardLayout({
 
   if (isLoading || !currentUser) {
     return (
-      <div className="flex h-screen w-full items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin" />
+      <div className="flex flex-col h-screen w-full items-center justify-center gap-4">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <p className="text-muted-foreground animate-pulse">Veriler yükleniyor, lütfen bekleyin...</p>
+        {!isLoading && !currentUser && loggedInUserEmail && (
+          <div className="text-center space-y-2 mt-4 max-w-md px-4">
+            <p className="text-sm text-red-500 font-medium">Kullanıcı profiliniz yüklenemedi. Lütfen yetkilerinizi kontrol edin veya tekrar giriş yapın.</p>
+            <button 
+              onClick={() => window.location.href = '/'}
+              className="text-xs text-blue-600 hover:underline"
+            >
+              Giriş sayfasına dön
+            </button>
+          </div>
+        )}
       </div>
     );
   }

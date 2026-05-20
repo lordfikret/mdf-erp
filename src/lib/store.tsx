@@ -212,12 +212,15 @@ type StoreActions = {
   fetchMachines: () => Promise<void>;
   fetchMachineLayouts: () => Promise<void>;
   fetchFloorElements: () => Promise<void>;
-  fetchMalfunctions: () => Promise<void>;
-  fetchDowntimes: () => Promise<void>;
+  fetchMalfunctions: () => Promise<any>;
+  fetchDowntimes: () => Promise<any>;
   fetchWorkOrders: (dateRange?: DateRange, recordLimit?: number) => Promise<void>;
-  fetchShipments: () => Promise<void>;
+  fetchShipments: () => Promise<any>;
   fetchCupShipments: () => Promise<void>;
-  fetchAndSetCupShipments: (dateRange: DateRange | undefined) => Promise<void>;
+  fetchAndSetMalfunctions: (dateRange: DateRange | undefined, machineName?: string) => Promise<any>;
+  fetchAndSetDowntimes: (dateRange: DateRange | undefined, machineName?: string) => Promise<any>;
+  fetchAndSetShipments: () => Promise<any>;
+  fetchAndSetCupShipments: (dateRange: DateRange | undefined) => Promise<any>;
   fetchUsers: () => Promise<void>;
   fetchRoles: () => Promise<void>;
   fetchDepartments: () => Promise<void>;
@@ -594,11 +597,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   React.useEffect(() => {
+    const timeoutId = setTimeout(() => {
+      setState(prevState => {
+        if (prevState.isLoading) {
+          console.warn("Auth state change/initial data loading timed out. Forcing isLoading to false.");
+          return { ...prevState, isLoading: false };
+        }
+        return prevState;
+      });
+    }, 15000); // 15 second fail-safe
+
     const unsubscribe = onAuthStateChanged(auth, async (authUser) => {
       setState(prevState => ({ ...prevState, isLoading: true }));
       try {
         if (authUser) {
-          await setupInitialDataIfNeeded();
+          // Trigger initial data setup in the background, don't block login
+          setupInitialDataIfNeeded().catch(err => console.error("Initial data setup failed:", err));
           
           const userProfile = await getUserProfile(authUser.uid);
 
@@ -647,14 +661,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
       } catch (error) {
         console.error("Critical error during authentication state change:", error);
+      } finally {
+        clearTimeout(timeoutId);
         setState(prevState => ({
             ...prevState,
-            currentUser: null,
-            loggedInUserEmail: null,
             isLoading: false,
         }));
       }
     });
+
+    return () => {
+      unsubscribe();
+      clearTimeout(timeoutId);
+    };
 
     
   }, [calculatePendingCupShipments]);
@@ -749,7 +768,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       (snapshot) => {
         const loadedMachines = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Machine));
         setState(prev => {
-            if (_.isEqual(prev.machines, loadedMachines)) return prev;
+            if (_.isEqual(prev.machines, loadedMachines)) {
+                if (prev.dataLoaded.machines) return prev;
+                return {
+                    ...prev,
+                    dataLoaded: { ...prev.dataLoaded, machines: true },
+                };
+            }
             const finalMachines = _recalculateMachineStatuses(loadedMachines, prev.malfunctions, prev.downtimes);
             return {
                 ...prev,
@@ -759,10 +784,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         });
       },
       (error) => {
+          console.error("Firestore Error (machines):", error);
           errorEmitter.emit('permission-error', new FirestorePermissionError({
               path: 'machines',
               operation: 'list',
           }));
+          setState(prev => ({ ...prev, dataLoaded: { ...prev.dataLoaded, machines: true } }));
       }
     );
     // No return here to match Promise<void> interface
@@ -819,57 +846,175 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const fetchMalfunctions = React.useCallback(async () => {
     if (state.dataLoaded.malfunctions) return;
-    const q = query(collection(db, 'malfunctions'));
+    // Performant global fetch: Only fetch 'Açık' malfunctions for machine status tracking
+    const q = query(collection(db, 'malfunctions'), where('status', '==', 'Açık'));
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
         const loadedMalfunctions = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Malfunction));
         setState(prev => {
-           if (_.isEqual(prev.malfunctions, loadedMalfunctions)) return prev;
-            const finalMachines = _recalculateMachineStatuses(prev.machines, loadedMalfunctions, prev.downtimes);
+            // Merge with existing malfunctions if any (from on-demand history fetches)
+            // But for global state, we primarily care about active ones
+            const otherMalfunctions = prev.malfunctions.filter(m => m.status !== 'Açık');
+            const allMalfunctions = [...loadedMalfunctions, ...otherMalfunctions];
+            const uniqueMalfunctions = Array.from(new Map(allMalfunctions.map(m => [m.id, m])).values());
+
+            if (_.isEqual(prev.malfunctions, uniqueMalfunctions)) {
+                if (prev.dataLoaded.malfunctions) return prev;
+                return {
+                    ...prev,
+                    dataLoaded: { ...prev.dataLoaded, malfunctions: true },
+                };
+            }
+            
+            const finalMachines = _recalculateMachineStatuses(prev.machines, uniqueMalfunctions, prev.downtimes);
             return {
                 ...prev,
-                malfunctions: loadedMalfunctions,
+                malfunctions: uniqueMalfunctions,
                 machines: finalMachines,
                 dataLoaded: { ...prev.dataLoaded, malfunctions: true },
             };
         });
       },
       (error) => {
+          console.error("Firestore Error (malfunctions):", error);
           errorEmitter.emit('permission-error', new FirestorePermissionError({
               path: 'malfunctions',
               operation: 'list',
           }));
+          setState(prev => ({ ...prev, dataLoaded: { ...prev.dataLoaded, malfunctions: true } }));
       }
     );
     
+    return unsubscribe;
   }, [state.dataLoaded.malfunctions]);
+
+  const fetchAndSetMalfunctions = React.useCallback(async (dateRange?: DateRange, machine?: string) => {
+    setState(prev => ({ ...prev, isFetchingMalfunctions: true }));
+    try {
+        let constraints: QueryConstraint[] = [orderBy('openDate', 'desc')];
+        
+        // Note: Firestore doesn't support complex string date filtering well without specific indexing.
+        // We'll fetch the last 100 items by default or filter by machine if provided.
+        if (machine && machine !== 'all') {
+            constraints.push(where('machine', '==', machine));
+        }
+
+        // Limitation: Since our dates are strings "DD.MM.YYYY", we can't easily query range on server.
+        // We'll fetch a reasonable limit and filter client-side, or use a better strategy.
+        // For now, let's fetch more items if a date range is requested.
+        constraints.push(limit(dateRange ? 1000 : 300));
+
+        const q = query(collection(db, 'malfunctions'), ...constraints);
+        const unsubscribe = onSnapshot(q, 
+          (snapshot) => {
+            const loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Malfunction));
+            setState(prev => {
+                const combined = [...prev.malfunctions, ...loaded];
+                const unique = Array.from(new Map(combined.map(m => [m.id, m])).values());
+                return {
+                    ...prev,
+                    malfunctions: unique,
+                    isFetchingMalfunctions: false,
+                    dataLoaded: { ...prev.dataLoaded, malfunctions: true }
+                };
+            });
+          },
+          (error) => {
+              console.error("Firestore Error (fetchAndSetMalfunctions):", error);
+              setState(prev => ({ 
+                ...prev, 
+                isFetchingMalfunctions: false,
+                dataLoaded: { ...prev.dataLoaded, malfunctions: true }
+              }));
+          }
+        );
+        return unsubscribe;
+    } catch (error) {
+        console.error("Error setting up malfunctions snapshot:", error);
+        setState(prev => ({ ...prev, isFetchingMalfunctions: false, dataLoaded: { ...prev.dataLoaded, malfunctions: true } }));
+    }
+  }, []);
   
   const fetchDowntimes = React.useCallback(async () => {
     if (state.dataLoaded.downtimes) return;
-    const q = query(collection(db, 'downtimes'));
+    // Performant global fetch: Only fetch 'Açık' downtimes
+    const q = query(collection(db, 'downtimes'), where('status', '==', 'Açık'));
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
        const loadedDowntimes = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Downtime));
        setState(prev => {
-          if (_.isEqual(prev.downtimes, loadedDowntimes)) return prev;
-          const finalMachines = _recalculateMachineStatuses(prev.machines, prev.malfunctions, loadedDowntimes);
+          const otherDowntimes = prev.downtimes.filter(d => d.status !== 'Açık');
+          const allDowntimes = [...loadedDowntimes, ...otherDowntimes];
+          const uniqueDowntimes = Array.from(new Map(allDowntimes.map(d => [d.id, d])).values());
+
+          if (_.isEqual(prev.downtimes, uniqueDowntimes)) {
+              if (prev.dataLoaded.downtimes) return prev;
+              return {
+                  ...prev,
+                  dataLoaded: { ...prev.dataLoaded, downtimes: true },
+              };
+          }
+          const finalMachines = _recalculateMachineStatuses(prev.machines, prev.malfunctions, uniqueDowntimes);
           return {
               ...prev,
-              downtimes: loadedDowntimes,
+              downtimes: uniqueDowntimes,
               machines: finalMachines,
               dataLoaded: { ...prev.dataLoaded, downtimes: true },
           };
       });
     },
       (error) => {
+          console.error("Firestore Error (downtimes):", error);
           errorEmitter.emit('permission-error', new FirestorePermissionError({
               path: 'downtimes',
               operation: 'list',
           }));
+          setState(prev => ({ ...prev, dataLoaded: { ...prev.dataLoaded, downtimes: true } }));
       }
     );
     
+    return unsubscribe;
   }, [state.dataLoaded.downtimes]);
+
+  const fetchAndSetDowntimes = React.useCallback(async (dateRange?: DateRange, machine?: string) => {
+    setState(prev => ({ ...prev, isFetchingDowntimes: true }));
+    try {
+        let constraints: QueryConstraint[] = [orderBy('startTime', 'desc')];
+        if (machine && machine !== 'all') {
+            constraints.push(where('machine', '==', machine));
+        }
+        constraints.push(limit(dateRange ? 1000 : 300));
+
+        const q = query(collection(db, 'downtimes'), ...constraints);
+        const unsubscribe = onSnapshot(q, 
+          (snapshot) => {
+            const loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Downtime));
+            setState(prev => {
+                const combined = [...prev.downtimes, ...loaded];
+                const unique = Array.from(new Map(combined.map(d => [d.id, d])).values());
+                return {
+                    ...prev,
+                    downtimes: unique,
+                    isFetchingDowntimes: false,
+                    dataLoaded: { ...prev.dataLoaded, downtimes: true }
+                };
+            });
+          },
+          (error) => {
+              console.error("Firestore Error (fetchAndSetDowntimes):", error);
+              setState(prev => ({ 
+                ...prev, 
+                isFetchingDowntimes: false,
+                dataLoaded: { ...prev.dataLoaded, downtimes: true }
+              }));
+          }
+        );
+        return unsubscribe;
+    } catch (error) {
+        console.error("Error setting up downtimes snapshot:", error);
+        setState(prev => ({ ...prev, isFetchingDowntimes: false, dataLoaded: { ...prev.dataLoaded, downtimes: true } }));
+    }
+  }, []);
 
   const fetchWorkOrders = React.useCallback(async (dateRange?: DateRange, recordLimit?: number) => {
     let constraints: QueryConstraint[] = [];
@@ -905,10 +1050,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }));
     },
       (error) => {
+          console.error("Firestore Error (workOrders):", error);
           errorEmitter.emit('permission-error', new FirestorePermissionError({
               path: 'workOrders',
               operation: 'list',
           }));
+          setState(prev => ({ ...prev, dataLoaded: { ...prev.dataLoaded, workOrders: true } }));
       }
     );
     
@@ -916,25 +1063,74 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const fetchShipments = React.useCallback(async () => {
     if (state.dataLoaded.shipments) return;
-    const q = query(collection(db, 'shipments'), orderBy('submissionTimestamp', 'desc'));
+    // Performant global fetch: Only fetch 'Hazırlanıyor' classic shipments for Dashboard
+    const q = query(
+        collection(db, 'shipments'), 
+        where('status', '==', 'Hazırlanıyor')
+    );
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
       const loadedShipments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Shipment));
-      setState(prev => ({
-          ...prev,
-          shipments: loadedShipments,
-          dataLoaded: { ...prev.dataLoaded, shipments: true },
-      }));
+      setState(prev => {
+          const otherShipments = prev.shipments.filter(s => s.status !== 'Hazırlanıyor');
+          const allShipments = [...loadedShipments, ...otherShipments];
+          const uniqueShipments = Array.from(new Map(allShipments.map(s => [s.id, s])).values());
+          return {
+              ...prev,
+              shipments: uniqueShipments,
+              dataLoaded: { ...prev.dataLoaded, shipments: true },
+          };
+      });
     },
       (error) => {
+          console.error("Firestore Error (shipments):", error);
           errorEmitter.emit('permission-error', new FirestorePermissionError({
               path: 'shipments',
               operation: 'list',
           }));
+          setState(prev => ({ ...prev, dataLoaded: { ...prev.dataLoaded, shipments: true } }));
       }
     );
     
+    return unsubscribe;
   }, [state.dataLoaded.shipments]);
+
+  const fetchAndSetShipments = React.useCallback(async (dateRange?: DateRange) => {
+    setState(prev => ({ ...prev, isFetchingShipments: true }));
+    try {
+        let constraints: QueryConstraint[] = [orderBy('submissionTimestamp', 'desc')];
+        constraints.push(limit(dateRange ? 1000 : 300));
+
+        const q = query(collection(db, 'shipments'), ...constraints);
+        const unsubscribe = onSnapshot(q, 
+          (snapshot) => {
+            const loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Shipment));
+            setState(prev => {
+                const combined = [...prev.shipments, ...loaded];
+                const unique = Array.from(new Map(combined.map(s => [s.id, s])).values());
+                return {
+                    ...prev,
+                    shipments: unique,
+                    isFetchingShipments: false,
+                    dataLoaded: { ...prev.dataLoaded, shipments: true }
+                };
+            });
+          },
+          (error) => {
+              console.error("Firestore Error (fetchAndSetShipments):", error);
+              setState(prev => ({ 
+                ...prev, 
+                isFetchingShipments: false,
+                dataLoaded: { ...prev.dataLoaded, shipments: true }
+              }));
+          }
+        );
+        return unsubscribe;
+    } catch (error) {
+        console.error("Error setting up classic shipments snapshot:", error);
+        setState(prev => ({ ...prev, isFetchingShipments: false, dataLoaded: { ...prev.dataLoaded, shipments: true } }));
+    }
+  }, []);
 
   const fetchCupShipments = React.useCallback(async () => {
     if (state.dataLoaded.cupShipments) return;
@@ -963,10 +1159,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }));
     },
       (error) => {
+          console.error("Firestore Error (cupShipments):", error);
           errorEmitter.emit('permission-error', new FirestorePermissionError({
               path: 'cupShipments',
               operation: 'list',
           }));
+          setState(prev => ({ ...prev, dataLoaded: { ...prev.dataLoaded, cupShipments: true } }));
       }
     );
     
@@ -980,8 +1178,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               collection(db, 'cupShipments'), 
               where('status', 'not-in', ['Onaylandı', 'Reddedildi'])
           );
-          const pendingSnapshot = await getDocs(pendingQ);
-          const pendingItems = pendingSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CupShipment));
 
           // Query 2: Date-ranged historical items
           let constraints: QueryConstraint[] = [];
@@ -999,26 +1195,56 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           constraints.push(limit(1000));
 
           const historicalQ = query(collection(db, 'cupShipments'), ...constraints);
-          const historicalSnapshot = await getDocs(historicalQ);
-          const historicalItems = historicalSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CupShipment));
-
-          // Combine and deduplicate
-          const combinedMap = new Map<string, CupShipment>();
-          pendingItems.forEach(item => combinedMap.set(item.id, item));
-          historicalItems.forEach(item => combinedMap.set(item.id, item));
           
-          const finalItems = Array.from(combinedMap.values()).sort((a, b) => 
-              new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime()
+          let pendingItems: CupShipment[] = [];
+          let historicalItems: CupShipment[] = [];
+
+          const updateState = () => {
+              const combinedMap = new Map<string, CupShipment>();
+              pendingItems.forEach(item => combinedMap.set(item.id, item));
+              historicalItems.forEach(item => combinedMap.set(item.id, item));
+              
+              const finalItems = Array.from(combinedMap.values()).sort((a, b) => 
+                  new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime()
+              );
+
+              setState(prev => ({
+                  ...prev,
+                  cupShipments: finalItems,
+                  isFetchingCupShipments: false,
+                  dataLoaded: { ...prev.dataLoaded, cupShipments: true }
+              }));
+          };
+
+          const unsub1 = onSnapshot(pendingQ, 
+            (snapshot) => {
+              pendingItems = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CupShipment));
+              updateState();
+            },
+            (error) => {
+                console.error("Firestore Error (cupShipments pending):", error);
+                setState(prev => ({ ...prev, isFetchingCupShipments: false, dataLoaded: { ...prev.dataLoaded, cupShipments: true } }));
+            }
           );
 
-          setState(prev => ({
-              ...prev,
-              cupShipments: finalItems,
-              isFetchingCupShipments: false
-          }));
+          const unsub2 = onSnapshot(historicalQ, 
+            (snapshot) => {
+              historicalItems = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CupShipment));
+              updateState();
+            },
+            (error) => {
+                console.error("Firestore Error (cupShipments historical):", error);
+                setState(prev => ({ ...prev, isFetchingCupShipments: false, dataLoaded: { ...prev.dataLoaded, cupShipments: true } }));
+            }
+          );
+
+          return () => {
+              unsub1();
+              unsub2();
+          };
       } catch (error) {
-          console.error("Error fetching cup shipments:", error);
-          setState(prev => ({ ...prev, isFetchingCupShipments: false }));
+          console.error("Error setting up cup shipments snapshot:", error);
+          setState(prev => ({ ...prev, isFetchingCupShipments: false, dataLoaded: { ...prev.dataLoaded, cupShipments: true } }));
       }
   }, []);
 
@@ -1067,10 +1293,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setState(prev => ({ ...prev, departments: loaded, dataLoaded: { ...prev.dataLoaded, departments: true }}));
     },
       (error) => {
+          console.error("Firestore Error (departments):", error);
           errorEmitter.emit('permission-error', new FirestorePermissionError({
               path: 'departments',
               operation: 'list',
           }));
+          setState(prev => ({ ...prev, dataLoaded: { ...prev.dataLoaded, departments: true } }));
       }
     );
     
@@ -1085,10 +1313,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setState(prev => ({ ...prev, hats: loaded, dataLoaded: { ...prev.dataLoaded, hats: true }}));
     },
       (error) => {
+          console.error("Firestore Error (hats):", error);
           errorEmitter.emit('permission-error', new FirestorePermissionError({
               path: 'hats',
               operation: 'list',
           }));
+          setState(prev => ({ ...prev, dataLoaded: { ...prev.dataLoaded, hats: true } }));
       }
     );
     
@@ -1103,10 +1333,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setState(prev => ({ ...prev, categories: loaded, dataLoaded: { ...prev.dataLoaded, categories: true }}));
     },
       (error) => {
+          console.error("Firestore Error (categories):", error);
           errorEmitter.emit('permission-error', new FirestorePermissionError({
               path: 'categories',
               operation: 'list',
           }));
+          setState(prev => ({ ...prev, dataLoaded: { ...prev.dataLoaded, categories: true } }));
       }
     );
     
@@ -1114,7 +1346,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const fetchAnnouncements = React.useCallback(async () => {
     if (state.dataLoaded.announcements) return;
-    const q = query(collection(db, 'announcements'), orderBy('timestamp', 'desc'));
+    const q = query(collection(db, 'announcements'), orderBy('timestamp', 'desc'), limit(50));
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
       const loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Announcement));
@@ -3260,6 +3492,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fetchWorkOrders,
     fetchShipments,
     fetchCupShipments,
+    fetchAndSetMalfunctions,
+    fetchAndSetDowntimes,
+    fetchAndSetShipments,
     fetchAndSetCupShipments,
     fetchUsers,
     fetchRoles,
@@ -3412,7 +3647,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fetchCapsuleInventoryLogs,
     updateCapsuleInventory,
     withdrawFromCapsuleInventory,
-  }), [state, login, loginWithId, logout, hasPermission, fetchMachines, fetchMachineLayouts, fetchFloorElements, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchAndSetCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, updateMachineLayout, addFloorElement, updateFloorElement, deleteFloorElement, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, updateRoleOrder, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, deleteMoldLog, addCupLog, updateCupLog, deleteCupLog, addOrsLog, updateOrsLog, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, addGkkItem, updateGkkItem, deleteGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType, getNextGkkLotSequence, fetchReferenceSamples, addReferenceSample, updateReferenceSample, deleteReferenceSample, fetchCapsuleInventory, fetchCapsuleInventoryLogs, updateCapsuleInventory, withdrawFromCapsuleInventory]);
+  }), [state, login, loginWithId, logout, hasPermission, fetchMachines, fetchMachineLayouts, fetchFloorElements, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchAndSetMalfunctions, fetchAndSetDowntimes, fetchAndSetShipments, fetchAndSetCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, updateMachineLayout, addFloorElement, updateFloorElement, deleteFloorElement, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, updateRoleOrder, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, deleteMoldLog, addCupLog, updateCupLog, deleteCupLog, addOrsLog, updateOrsLog, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, addGkkItem, updateGkkItem, deleteGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType, getNextGkkLotSequence, fetchReferenceSamples, addReferenceSample, updateReferenceSample, deleteReferenceSample, fetchCapsuleInventory, fetchCapsuleInventoryLogs, updateCapsuleInventory, withdrawFromCapsuleInventory]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }

@@ -61,7 +61,7 @@ export default function ShipmentsPage() {
     const { 
         shipments, 
         dataLoaded, 
-        fetchShipments, 
+        fetchAndSetShipments, 
         addShipment, 
         deleteShipment,
         reviewShipment, 
@@ -74,8 +74,13 @@ export default function ShipmentsPage() {
     const [editingShipment, setEditingShipment] = React.useState<Shipment | null>(null);
 
     React.useEffect(() => {
-        fetchShipments();
-    }, [fetchShipments]);
+        // Global fetch only gets 'Hazırlanıyor' ones. We need history for this page.
+        let unsub: any = null;
+        fetchAndSetShipments().then(u => { unsub = u; });
+        return () => {
+            if (unsub && typeof unsub === 'function') unsub();
+        };
+    }, [fetchAndSetShipments]);
 
     const canManage = hasPermission('manage_shipments');
 

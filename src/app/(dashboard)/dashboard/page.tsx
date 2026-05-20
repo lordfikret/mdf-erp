@@ -129,12 +129,36 @@ export default function DashboardPage() {
     };
   }, [machines, malfunctions, downtimes, workOrders, departments, shipments]);
 
+  const [showAnyway, setShowAnyway] = React.useState(false);
+  const [loadingTimeout, setLoadingTimeout] = React.useState(false);
+
+  React.useEffect(() => {
+    const timer = setTimeout(() => {
+        setLoadingTimeout(true);
+    }, 10000);
+    return () => clearTimeout(timer);
+  }, []);
+
   const allDataLoaded = dataLoaded.machines && dataLoaded.malfunctions && dataLoaded.downtimes && dataLoaded.workOrders && dataLoaded.departments && dataLoaded.shipments;
   
-  if (!allDataLoaded) {
+  if (!allDataLoaded && !showAnyway) {
     return (
-        <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
-            <Loader2 className="h-8 w-8 animate-spin" />
+        <div className="flex flex-col h-[calc(100vh-200px)] w-full items-center justify-center gap-4">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            <div className="text-center">
+                <p className="text-muted-foreground animate-pulse">Gösterge paneli verileri hazırlanıyor...</p>
+                {loadingTimeout && (
+                    <div className="mt-4 space-y-4">
+                        <p className="text-xs text-orange-500">Bazı verilerin yüklenmesi beklenenden uzun sürüyor.</p>
+                        <button 
+                            onClick={() => setShowAnyway(true)}
+                            className="text-xs bg-secondary hover:bg-secondary/80 text-secondary-foreground px-3 py-1 rounded-md transition-colors"
+                        >
+                            Yine de Göster
+                        </button>
+                    </div>
+                )}
+            </div>
         </div>
     );
   }
