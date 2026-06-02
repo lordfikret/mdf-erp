@@ -92,7 +92,7 @@ export const KapsulReport3Email = ({ reportDate, data }: KapsulReport3EmailProps
                     </table>
                 </Section>
 
-                <Link href="https://retim-takip.web.app/kapsul-fabrikasi/kapsul-raporu-3" style={button}>
+                <Link href="https://retim-takip.web.app/kapsul-fabrikasi/kapsul-raporu" style={button}>
                     Detaylı Raporu Gör
                 </Link>
                 <Text style={footer}>

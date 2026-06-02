@@ -219,14 +219,8 @@ const capsuleFactoryLinks: NavLink[] = [
       permission: 'manage_chemical_lots',
     },
     {
-        name: "Kapsül Raporu",
+        name: "Kapsül Rapor Sayfası",
         href: "/kapsul-fabrikasi/kapsul-raporu",
-        icon: FileSpreadsheet,
-        permission: 'view_detailed_reports',
-    },
-    {
-        name: "Kapsül Raporu 3",
-        href: "/kapsul-fabrikasi/kapsul-raporu-3",
         icon: FileSpreadsheet,
         permission: 'view_detailed_reports',
     },
