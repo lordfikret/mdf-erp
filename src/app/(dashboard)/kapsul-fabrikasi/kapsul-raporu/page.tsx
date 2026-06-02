@@ -785,24 +785,53 @@ export default function KapsulRaporuPage() {
         const container = document.createElement('div');
         container.style.position = 'absolute';
         container.style.left = '-9999px';
+        container.style.width = '1600px';
         container.style.display = 'flex';
         container.style.flexDirection = 'column';
-        container.style.gap = '16px';
-        container.style.padding = '10px';
+        container.style.gap = '20px';
+        container.style.padding = '24px';
         container.style.background = 'white';
 
         const summaryCard = document.getElementById('donem-ozeti-card');
         if (summaryCard) {
             const clonedSummary = summaryCard.cloneNode(true) as HTMLElement;
+            
+            // Force horizontal layout for Period Summary Card in PDF
+            const gridEl = clonedSummary.querySelector('.grid');
+            if (gridEl) {
+                gridEl.classList.remove('grid-cols-1', 'md:grid-cols-3', 'gap-8');
+                (gridEl as HTMLElement).style.display = 'grid';
+                (gridEl as HTMLElement).style.gridTemplateColumns = 'repeat(3, minmax(0, 1fr))';
+                (gridEl as HTMLElement).style.gap = '20px';
+            }
+            
+            clonedSummary.classList.remove('shadow-md');
+            clonedSummary.style.boxShadow = 'none';
+            clonedSummary.style.border = '1px solid #e2e8f0';
+            
             container.appendChild(clonedSummary);
         }
         
         const tablesContainer = document.createElement('div');
         tablesContainer.style.display = 'flex';
-        tablesContainer.style.gap = '16px';
+        tablesContainer.style.gap = '20px';
+        tablesContainer.style.width = '100%';
         
         validElements.forEach(el => {
             const clone = el.cloneNode(true) as HTMLElement;
+            clone.style.flex = '1 1 0%';
+            clone.style.minWidth = '0';
+            clone.style.width = '33%';
+            clone.classList.remove('shadow-md');
+            clone.style.boxShadow = 'none';
+            clone.style.border = '1px solid #e2e8f0';
+            
+            // Hide action buttons in PDF headers
+            const buttonsContainer = clone.querySelector('.flex.items-center.gap-2');
+            if (buttonsContainer) {
+                (buttonsContainer as HTMLElement).style.display = 'none';
+            }
+            
             tablesContainer.appendChild(clone);
         });
         
@@ -810,26 +839,36 @@ export default function KapsulRaporuPage() {
         document.body.appendChild(container);
 
         try {
-            const canvas = await html2canvas(container, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+            const canvas = await html2canvas(container, { 
+                scale: 2, 
+                backgroundColor: '#ffffff', 
+                useCORS: true,
+                logging: false
+            });
             document.body.removeChild(container);
-            const imgData = canvas.toDataURL('image/jpeg', 0.7);
+            const imgData = canvas.toDataURL('image/jpeg', 0.8);
             const pdf = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
 
+            const margin = 24;
             const pdfWidth = pdf.internal.pageSize.getWidth();
             const pdfHeight = pdf.internal.pageSize.getHeight();
+            const usableWidth = pdfWidth - (margin * 2);
+            const usableHeight = pdfHeight - (margin * 2);
+
             const imgWidth = canvas.width;
             const imgHeight = canvas.height;
             const ratio = imgWidth / imgHeight;
-            let finalImgWidth = pdfWidth; 
+            
+            let finalImgWidth = usableWidth; 
             let finalImgHeight = finalImgWidth / ratio;
             
-            if (finalImgHeight > pdfHeight) {
-              finalImgHeight = pdfHeight;
-              finalImgWidth = finalImgHeight * ratio;
+            if (finalImgHeight > usableHeight) {
+                finalImgHeight = usableHeight;
+                finalImgWidth = finalImgHeight * ratio;
             }
 
-            const x = (pdfWidth - finalImgWidth) / 2;
-            const y = (pdfHeight - finalImgHeight) / 2;
+            const x = margin + (usableWidth - finalImgWidth) / 2;
+            const y = margin + (usableHeight - finalImgHeight) / 2;
 
             pdf.addImage(imgData, 'JPEG', x, y, finalImgWidth, finalImgHeight, undefined, 'FAST');
             pdf.save(`Kapsul_Raporu_Birlestirilmis_${format(new Date(), 'yyyy-MM-dd')}.pdf`);
@@ -1003,9 +1042,9 @@ export default function KapsulRaporuPage() {
                               </div>
                           </div>
 
-                          {/* 3. Günlük Üretim Trendi */}
+                          {/* 3. Günlük Üretim Tablosu */}
                           <div className="bg-slate-50/50 p-4 rounded-xl border border-slate-100 flex flex-col">
-                              <h3 className="text-md font-bold text-slate-700 border-b pb-2 mb-4">Günlük Üretim Trendi (Paketleme)</h3>
+                              <h3 className="text-md font-bold text-slate-700 border-b pb-2 mb-4">Günlük Üretim Tablosu (Paketleme)</h3>
                               <div className="w-full h-48 flex-grow">
                                   {dailyTrendData.length > 0 ? (
                                       <ResponsiveContainer width="100%" height="100%">
