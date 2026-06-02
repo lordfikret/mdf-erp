@@ -118,6 +118,7 @@ const HatReportTable = ({
     fullReportData,
     handleExport,
     handlePdfDownload,
+    onRefresh,
 }: { 
     title: string;
     departmentNames: string[];
@@ -127,6 +128,7 @@ const HatReportTable = ({
     fullReportData: any[];
     handleExport: (hatTitle: string, data: any[], columns: Column[], totals: any) => void;
     handlePdfDownload: (tableId: string, fileName: string) => void;
+    onRefresh: () => Promise<void>;
 }) => {
     const { toast } = useToast();
     const { productionEntries, updateProductionEntry, deleteProductionEntry, hasPermission } = useStore();
@@ -293,6 +295,7 @@ const HatReportTable = ({
                 metrics: editMetrics,
                 timestamp: editTimestamp,
             });
+            await onRefresh();
             toast({ title: "Başarılı", description: "Veri başarıyla güncellendi." });
             setEditingEntryId(null);
         } catch (error) {
@@ -306,6 +309,7 @@ const HatReportTable = ({
         if (!window.confirm("Bu üretim kaydını tamamen silmek istediğinize emin misiniz? Bu işlem geri alınamaz.")) return;
         try {
             await deleteProductionEntry(entryId);
+            await onRefresh();
             toast({ title: "Başarılı", description: "Üretim kaydı silindi." });
         } catch (error) {
             toast({ title: "Hata", description: "Veri silinirken bir sorun oluştu.", variant: "destructive" });
@@ -1160,9 +1164,9 @@ export default function KapsulRaporuPage() {
                 <div className="flex justify-center items-center h-96"><Loader2 className="h-10 w-10 animate-spin text-primary" /></div>
             ) : wasReportGenerated ? (
                  <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start w-full">
-                    <HatReportTable title="Üretim Hattı 1" departmentNames={hatDepartments['1']} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePdfDownload={handlePdfDownload} />
-                    <HatReportTable title="Üretim Hattı 2" departmentNames={hatDepartments['2']} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePdfDownload={handlePdfDownload} />
-                    <HatReportTable title="Üretim Hattı 3" departmentNames={hatDepartments['3']} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePdfDownload={handlePdfDownload} />
+                    <HatReportTable title="Üretim Hattı 1" departmentNames={hatDepartments['1']} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePdfDownload={handlePdfDownload} onRefresh={handleGenerateReport} />
+                    <HatReportTable title="Üretim Hattı 2" departmentNames={hatDepartments['2']} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePdfDownload={handlePdfDownload} onRefresh={handleGenerateReport} />
+                    <HatReportTable title="Üretim Hattı 3" departmentNames={hatDepartments['3']} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePdfDownload={handlePdfDownload} onRefresh={handleGenerateReport} />
                 </div>
             ) : (
                 <div className="text-center py-20 border-2 border-dashed border-slate-200 rounded-xl text-slate-400 bg-slate-50/50">
