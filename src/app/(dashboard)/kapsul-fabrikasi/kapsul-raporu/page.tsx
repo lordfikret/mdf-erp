@@ -143,6 +143,7 @@ const HatReportTable = ({
     const [selectedCell, setSelectedCell] = React.useState<{ row: any; col: Column } | null>(null);
     const [editingEntryId, setEditingEntryId] = React.useState<string | null>(null);
     const [editMetrics, setEditMetrics] = React.useState<Record<string, string | number>>({});
+    const [editTimestamp, setEditTimestamp] = React.useState<string>("");
     const [isSavingEntry, setIsSavingEntry] = React.useState(false);
 
     const hasConfigChanged = React.useMemo(() => !_.isEqual(initialVisibleColumns, visibleColumns), [initialVisibleColumns, visibleColumns]);
@@ -282,6 +283,7 @@ const HatReportTable = ({
     const handleStartEdit = (entry: ProductionEntry) => {
         setEditingEntryId(entry.id);
         setEditMetrics({ ...entry.metrics });
+        setEditTimestamp(entry.timestamp);
     };
 
     const handleSaveEdit = async (entry: ProductionEntry) => {
@@ -289,6 +291,7 @@ const HatReportTable = ({
         try {
             await updateProductionEntry(entry.id, {
                 metrics: editMetrics,
+                timestamp: editTimestamp,
             });
             toast({ title: "Başarılı", description: "Veri başarıyla güncellendi." });
             setEditingEntryId(null);
@@ -555,6 +558,15 @@ const HatReportTable = ({
                                                 {isEditing ? (
                                                     <div className="space-y-4 border-t pt-3">
                                                         <div className="grid grid-cols-2 gap-4">
+                                                            <div className="space-y-1 col-span-2">
+                                                                <Label className="text-xs font-semibold text-slate-700">Kayıt Tarih ve Saati</Label>
+                                                                <Input 
+                                                                    type="text"
+                                                                    value={editTimestamp}
+                                                                    onChange={(e) => setEditTimestamp(e.target.value)}
+                                                                    placeholder="Örn: 02.06.2026 15:30:00"
+                                                                />
+                                                            </div>
                                                             {Object.entries(editMetrics).map(([metricName, val]) => {
                                                                 // Don't edit structural metrics like Calibre or Vardiya directly here to keep aggregation consistent
                                                                 if (['Vardiya', 'Kalibre', 'Makine'].includes(metricName)) return null;
