@@ -693,7 +693,7 @@ export default function KapsulRaporuPage() {
         });
     }, [fullReportData, machines]);
 
-    const setQuickDateRange = (range: 'today' | 'yesterday' | 'this_week' | 'this_month') => {
+    const setQuickDateRange = (range: 'today' | 'yesterday' | 'this_week' | 'this_month' | 'last_month') => {
         const today = new Date();
         if (range === 'today') setDateRange({ from: today, to: today });
         else if (range === 'yesterday') {
@@ -702,6 +702,11 @@ export default function KapsulRaporuPage() {
         }
         else if (range === 'this_week') setDateRange({ from: startOfWeek(today, { weekStartsOn: 1 }), to: today });
         else if (range === 'this_month') setDateRange({ from: startOfMonth(today), to: endOfMonth(today) });
+        else if (range === 'last_month') {
+            const firstOfLastMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+            const lastOfLastMonth = new Date(today.getFullYear(), today.getMonth(), 0);
+            setDateRange({ from: firstOfLastMonth, to: lastOfLastMonth });
+        }
     };
 
     const handleExport = (hatTitle: string, data: any[], columns: Column[], totals: any) => {
@@ -902,6 +907,7 @@ export default function KapsulRaporuPage() {
                             <Button variant="outline" className="border-slate-300" size="sm" onClick={() => setQuickDateRange('today')}>Bugün</Button>
                             <Button variant="outline" className="border-slate-300" size="sm" onClick={() => setQuickDateRange('this_week')}>Bu Hafta</Button>
                             <Button variant="outline" className="border-slate-300" size="sm" onClick={() => setQuickDateRange('this_month')}>Bu Ay</Button>
+                            <Button variant="outline" className="border-slate-300" size="sm" onClick={() => setQuickDateRange('last_month')}>Geçen Ay</Button>
                         </div>
                          <div className="flex gap-2 border-l border-slate-200 pl-3 ml-1 h-10 items-center">
                             <Button variant="outline" className="border-slate-300" onClick={() => handleOpenExportDialog('excel')} disabled={!wasReportGenerated || fullReportData.length === 0}>
