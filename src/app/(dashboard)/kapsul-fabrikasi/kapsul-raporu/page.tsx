@@ -329,9 +329,8 @@ const HatReportTable = ({
             const machineName = col.id.substring(0, dblIdx);
             if (!seen.has(machineName)) {
                 seen.add(machineName);
-                // Shorten machine name: e.g. "1. Hat Kapsül Paketleme" -> "Paketleme"
-                const parts = machineName.split(' ');
-                const shortName = parts[parts.length - 1] || machineName;
+                // Remove numeric prefix like "1. Hat ", "2. Hat " etc., but keep the descriptive name (e.g. "Kapsül Paketleme")
+                const shortName = machineName.replace(/^[0-9]+\.\s*(Hat|Hattı)\s*/i, '');
                 groups.push({
                     machineName,
                     shortName,
@@ -368,7 +367,7 @@ const HatReportTable = ({
                     </div>
                 </div>
             </CardHeader>
-            <CardContent className="flex-1 p-0">
+            <CardContent className="flex-1 p-0 overflow-x-auto scrollbar-thin">
                  <table className="w-full border-collapse text-[10px]">
                     <thead>
                         {/* Machine group spanning headers */}
@@ -1148,7 +1147,7 @@ export default function KapsulRaporuPage() {
             {isLoading ? (
                 <div className="flex justify-center items-center h-96"><Loader2 className="h-10 w-10 animate-spin text-primary" /></div>
             ) : wasReportGenerated ? (
-                 <div className="grid grid-cols-3 gap-3 items-start w-full">
+                 <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start w-full">
                     <HatReportTable title="Üretim Hattı 1" departmentNames={hatDepartments['1']} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePdfDownload={handlePdfDownload} />
                     <HatReportTable title="Üretim Hattı 2" departmentNames={hatDepartments['2']} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePdfDownload={handlePdfDownload} />
                     <HatReportTable title="Üretim Hattı 3" departmentNames={hatDepartments['3']} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePdfDownload={handlePdfDownload} />
