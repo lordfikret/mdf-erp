@@ -311,91 +311,141 @@ const HatReportTable = ({
 
     const canEdit = hasPermission('enter_direct_production') || currentUser?.role === 'Admin';
 
+    // Group visible columns by machine for spanning headers
+    const relevantColumns = React.useMemo(() => {
+        return visibleColumns.filter(col => 
+            ['tarih', 'vardiya', 'kalibre'].includes(col.id) || 
+            hatMachines.some(m => col.id.startsWith(`${m.name}__`))
+        );
+    }, [visibleColumns, hatMachines]);
+
+    const machineGroups = React.useMemo(() => {
+        const groups: { machineName: string; shortName: string; cols: Column[] }[] = [];
+        const seen = new Set<string>();
+        relevantColumns.forEach(col => {
+            if (['tarih', 'vardiya', 'kalibre'].includes(col.id)) return;
+            const dblIdx = col.id.indexOf('__');
+            if (dblIdx === -1) return;
+            const machineName = col.id.substring(0, dblIdx);
+            if (!seen.has(machineName)) {
+                seen.add(machineName);
+                // Shorten machine name: e.g. "1. Hat Kapsül Paketleme" -> "Paketleme"
+                const parts = machineName.split(' ');
+                const shortName = parts[parts.length - 1] || machineName;
+                groups.push({
+                    machineName,
+                    shortName,
+                    cols: relevantColumns.filter(c => c.id.startsWith(`${machineName}__`))
+                });
+            }
+        });
+        return groups;
+    }, [relevantColumns]);
+
+    // Short label for a metric column: extract only the part after " - "
+    const getShortLabel = (col: Column): string => {
+        const parts = col.label.split(' - ');
+        if (parts.length > 1) return parts[parts.length - 1];
+        return col.label;
+    };
+
+    const baseCols = relevantColumns.filter(c => ['tarih', 'vardiya', 'kalibre'].includes(c.id));
+
     return (
-        <Card id={tableId} className="flex-1 w-full min-w-0 flex flex-col border border-slate-200/80 shadow-md">
-            <CardHeader className="bg-slate-50/50 border-b pb-4">
+        <Card id={tableId} className="flex-1 w-full min-w-0 flex flex-col border border-slate-200/80 shadow-sm rounded-lg">
+            <CardHeader className="bg-gradient-to-r from-slate-50 to-slate-100/80 border-b py-2.5 px-3">
                 <div className="flex justify-between items-center">
-                    <CardTitle className="text-xl font-bold text-slate-800">{title}</CardTitle>
-                    <div className="flex items-center gap-2">
-                         <Button size="sm" variant="outline" className="border-slate-300" onClick={() => handleExport(title, reportDataForThisHat, visibleColumns, reportTotals)}>
-                            <Download className="h-4 w-4 mr-2 text-slate-600" /> Excel
+                    <CardTitle className="text-sm font-extrabold text-slate-800 tracking-tight">{title}</CardTitle>
+                    <div className="flex items-center gap-1">
+                         <Button size="sm" variant="ghost" className="h-7 px-2 text-[10px]" onClick={() => handleExport(title, reportDataForThisHat, visibleColumns, reportTotals)}>
+                            <Download className="h-3 w-3 mr-1 text-slate-500" /> Excel
                         </Button>
-                        <Button size="sm" variant="outline" className="border-slate-300" onClick={() => handlePdfDownload(tableId, title)}>
-                            <FileDown className="h-4 w-4 mr-2 text-slate-600" /> PDF
+                        <Button size="sm" variant="ghost" className="h-7 px-2 text-[10px]" onClick={() => handlePdfDownload(tableId, title)}>
+                            <FileDown className="h-3 w-3 mr-1 text-slate-500" /> PDF
                         </Button>
-                        {hasConfigChanged && <Badge variant="destructive" className="mr-2">Kaydedilmemiş</Badge>}
-                        <Button variant="outline" className="border-slate-300" onClick={() => setConfigOpen(true)}><Settings2 className="mr-2 h-4 w-4"/>Sütunlar</Button>
+                        {hasConfigChanged && <Badge variant="destructive" className="text-[9px] h-5 px-1.5">Kaydedilmemiş</Badge>}
+                        <Button variant="ghost" size="sm" className="h-7 px-2 text-[10px]" onClick={() => setConfigOpen(true)}><Settings2 className="mr-1 h-3 w-3"/>Sütunlar</Button>
                     </div>
                 </div>
             </CardHeader>
-            <CardContent className="overflow-auto flex-1 p-0">
-                 <Table className="border-collapse">
-                    <TableHeader className="bg-slate-100/80">
-                        <TableRow>
-                            {visibleColumns.map((col, index) => {
-                                const isRelevant = ['tarih', 'vardiya', 'kalibre'].includes(col.id) || hatMachines.some(m => col.id.startsWith(`${m.name}__`));
-                                if (!isRelevant) return null;
-                                return <TableHead key={`${col.id}-${index}`} className="p-2 text-xs w-28 text-center font-bold text-slate-700 border-r border-b border-slate-200">{col.label}</TableHead>
-                            })}
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
+            <CardContent className="flex-1 p-0">
+                 <table className="w-full border-collapse text-[10px]">
+                    <thead>
+                        {/* Machine group spanning headers */}
+                        <tr className="bg-slate-700 text-white">
+                            {baseCols.length > 0 && (
+                                <th colSpan={baseCols.length} className="px-1 py-1 text-[9px] font-bold text-center border-r border-slate-600 whitespace-nowrap">Genel</th>
+                            )}
+                            {machineGroups.map(g => (
+                                <th key={g.machineName} colSpan={g.cols.length} className="px-1 py-1 text-[9px] font-bold text-center border-r border-slate-600 whitespace-nowrap">
+                                    {g.shortName}
+                                </th>
+                            ))}
+                        </tr>
+                        {/* Individual column headers */}
+                        <tr className="bg-slate-100">
+                            {baseCols.map(col => (
+                                <th key={col.id} className="px-1 py-1 text-[9px] font-semibold text-center text-slate-600 border-r border-b border-slate-200 whitespace-nowrap">{col.label}</th>
+                            ))}
+                            {machineGroups.map(g => g.cols.map(col => (
+                                <th key={col.id} className="px-1 py-1 text-[9px] font-semibold text-center text-slate-600 border-r border-b border-slate-200 whitespace-nowrap">{getShortLabel(col)}</th>
+                            )))}
+                        </tr>
+                    </thead>
+                    <tbody>
                         {reportDataForThisHat.length > 0 && reportTotals && (
-                            <TableRow className="bg-slate-100/60 font-bold hover:bg-slate-100">
-                                {visibleColumns.map((col, index) => {
-                                    const isRelevant = ['tarih', 'vardiya', 'kalibre'].includes(col.id) || hatMachines.some(m => col.id.startsWith(`${m.name}__`));
-                                    if (!isRelevant) return null;
-
-                                    if (['tarih', 'vardiya', 'kalibre'].includes(col.id)) return <TableCell key={`total-${col.id}-${index}`} className="p-2 text-xs border-r border-b border-slate-200">{index === 0 ? 'Genel Toplam' : ''}</TableCell>;
-                                    if (col.id.includes('HataOrani')) return <TableCell key={`total-${col.id}-${index}`} className="p-2 text-xs text-center border-r border-b border-slate-200">-</TableCell>;
+                            <tr className="bg-slate-200/70 font-bold">
+                                {baseCols.map((col, index) => (
+                                    <td key={`total-${col.id}`} className="px-1 py-0.5 text-[9px] border-r border-b border-slate-200 text-center font-bold text-slate-700">{index === 0 ? 'TOPLAM' : ''}</td>
+                                ))}
+                                {machineGroups.map(g => g.cols.map(col => {
+                                    if (col.id.includes('HataOrani')) return <td key={`total-${col.id}`} className="px-1 py-0.5 text-[9px] text-center border-r border-b border-slate-200 text-slate-500">-</td>;
                                     const totalValue = reportTotals?.[col.id] || 0;
-                                    return <TableCell key={`total-${col.id}-${index}`} className="p-2 text-xs text-center border-r border-b border-slate-200">{totalValue > 0 ? totalValue.toLocaleString('tr-TR') : '-'}</TableCell>
-                                })}
-                            </TableRow>
+                                    return <td key={`total-${col.id}`} className="px-1 py-0.5 text-[9px] text-center border-r border-b border-slate-200 font-bold text-slate-800">{totalValue > 0 ? totalValue.toLocaleString('tr-TR') : '-'}</td>
+                                }))}
+                            </tr>
                         )}
                         {reportDataForThisHat.map((row, index) => {
                             return (
-                                <TableRow key={index} className={cn(
-                                    row.kalibre === "SP" && (row.vardiya === 'Y' ? "bg-green-500/15 hover:bg-green-500/25" : "bg-green-300/20 hover:bg-green-300/30"),
-                                    row.kalibre === "SR" && (row.vardiya === 'Y' ? "bg-red-500/15 hover:bg-red-500/25" : "bg-red-300/20 hover:bg-red-300/30"),
-                                    row.kalibre === "LR" && (row.vardiya === 'Y' ? "bg-blue-500/15 hover:bg-blue-500/25" : "bg-blue-300/20 hover:bg-blue-300/30"),
+                                <tr key={index} className={cn(
+                                    "transition-colors",
+                                    row.kalibre === "SP" && (row.vardiya === 'Y' ? "bg-green-500/15 hover:bg-green-500/25" : "bg-green-300/15 hover:bg-green-300/25"),
+                                    row.kalibre === "SR" && (row.vardiya === 'Y' ? "bg-red-500/15 hover:bg-red-500/25" : "bg-red-300/15 hover:bg-red-300/25"),
+                                    row.kalibre === "LR" && (row.vardiya === 'Y' ? "bg-blue-500/15 hover:bg-blue-500/25" : "bg-blue-300/15 hover:bg-blue-300/25"),
                                 )}>
-                                    {visibleColumns.map((col, colIndex) => {
-                                        const isRelevant = ['tarih', 'vardiya', 'kalibre'].includes(col.id) || hatMachines.some(m => col.id.startsWith(`${m.name}__`));
-                                        if (!isRelevant) return null;
-
+                                    {baseCols.map(col => (
+                                        <td key={`${col.id}-${index}`} className="px-1 py-0.5 text-[9px] text-center border-r border-b border-slate-200 whitespace-nowrap text-slate-700">{row[col.id] || '-'}</td>
+                                    ))}
+                                    {machineGroups.map(g => g.cols.map(col => {
                                         const cellValue = row[col.id];
                                         let displayValue: any = cellValue;
                                         if (typeof cellValue === 'number') {
                                             if (col.id.includes('HataOrani')) {
-                                                displayValue = `%${cellValue.toFixed(2).replace('.', ',')}`;
+                                                displayValue = `%${cellValue.toFixed(1).replace('.', ',')}`;
                                             } else {
                                                 displayValue = cellValue !== 0 ? cellValue.toLocaleString('tr-TR') : '-';
                                             }
                                         }
-
-                                        // Clickable details if it's a metric value (and not caliber/shift/date/error rates)
-                                        const isClickable = !['tarih', 'vardiya', 'kalibre'].includes(col.id) && !col.id.includes('HataOrani');
-
+                                        const isClickable = !col.id.includes('HataOrani');
                                         return (
-                                            <TableCell 
-                                                key={`${col.id}-${colIndex}`} 
+                                            <td
+                                                key={`${col.id}-${index}`}
                                                 className={cn(
-                                                    "p-2 text-xs text-center border-r border-b border-slate-200 transition-all",
-                                                    isClickable && "cursor-pointer hover:bg-slate-300/40 hover:font-semibold text-slate-800"
+                                                    "px-1 py-0.5 text-[9px] text-center border-r border-b border-slate-200 tabular-nums",
+                                                    isClickable && "cursor-pointer hover:bg-slate-300/40 hover:font-bold text-slate-800"
                                                 )}
                                                 onClick={() => isClickable && setSelectedCell({ row, col })}
-                                                title={isClickable ? "Detayları görmek ve düzenlemek için tıklayın" : undefined}
+                                                title={isClickable ? "Detayları görmek için tıklayın" : undefined}
                                             >
                                                 {displayValue || '-'}
-                                            </TableCell>
+                                            </td>
                                         );
-                                    })}
-                                </TableRow>
+                                    }))}
+                                </tr>
                             )
                         })}
-                    </TableBody>
-                </Table>
+                    </tbody>
+                </table>
             </CardContent>
             
             {/* Sütun Yapılandırma Modalı */}
@@ -922,11 +972,11 @@ export default function KapsulRaporuPage() {
     };
 
     return (
-        <div className="flex flex-col gap-8 p-1">
-            <div className="flex justify-between items-start">
+        <div className="flex flex-col gap-6 p-1">
+            <div className="flex justify-between items-center">
                 <div>
-                    <h1 className="text-3xl font-extrabold text-slate-800 tracking-tight">Kapsül Rapor Sayfası</h1>
-                    <p className="text-slate-500 mt-1">Üretim hatları için dinamik verileri yapılandırın, detayları düzenleyin ve anlık grafikleri izleyin.</p>
+                    <h1 className="text-2xl font-extrabold text-slate-800 tracking-tight flex items-center gap-2">Kapsül Rapor Sayfası</h1>
+                    <p className="text-slate-500 text-sm mt-0.5">Üretim hatları için dinamik verileri yapılandırın, detayları düzenleyin ve anlık grafikleri izleyin.</p>
                 </div>
             </div>
 
@@ -1098,7 +1148,7 @@ export default function KapsulRaporuPage() {
             {isLoading ? (
                 <div className="flex justify-center items-center h-96"><Loader2 className="h-10 w-10 animate-spin text-primary" /></div>
             ) : wasReportGenerated ? (
-                 <div className="flex flex-col lg:flex-row gap-6 items-stretch w-full min-w-0">
+                 <div className="grid grid-cols-3 gap-3 items-start w-full">
                     <HatReportTable title="Üretim Hattı 1" departmentNames={hatDepartments['1']} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePdfDownload={handlePdfDownload} />
                     <HatReportTable title="Üretim Hattı 2" departmentNames={hatDepartments['2']} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePdfDownload={handlePdfDownload} />
                     <HatReportTable title="Üretim Hattı 3" departmentNames={hatDepartments['3']} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePdfDownload={handlePdfDownload} />
