@@ -785,11 +785,11 @@ export default function KapsulRaporuPage() {
         const container = document.createElement('div');
         container.style.position = 'absolute';
         container.style.left = '-9999px';
-        container.style.width = '1600px';
+        container.style.width = '2200px';
         container.style.display = 'flex';
         container.style.flexDirection = 'column';
         container.style.gap = '20px';
-        container.style.padding = '24px';
+        container.style.padding = '16px';
         container.style.background = 'white';
 
         const summaryCard = document.getElementById('donem-ozeti-card');
@@ -821,10 +821,21 @@ export default function KapsulRaporuPage() {
             const clone = el.cloneNode(true) as HTMLElement;
             clone.style.flex = '1 1 0%';
             clone.style.minWidth = '0';
-            clone.style.width = '33%';
             clone.classList.remove('shadow-md');
             clone.style.boxShadow = 'none';
             clone.style.border = '1px solid #e2e8f0';
+            
+            // Ensure all columns are fully visible without clipping or scrollbars
+            const tableWrapper = clone.querySelector('.overflow-auto');
+            if (tableWrapper) {
+                (tableWrapper as HTMLElement).style.overflow = 'visible';
+                (tableWrapper as HTMLElement).style.width = '100%';
+            }
+            const tableEl = clone.querySelector('table');
+            if (tableEl) {
+                tableEl.style.width = '100%';
+                tableEl.style.tableLayout = 'auto';
+            }
             
             // Hide action buttons in PDF headers
             const buttonsContainer = clone.querySelector('.flex.items-center.gap-2');
@@ -846,10 +857,10 @@ export default function KapsulRaporuPage() {
                 logging: false
             });
             document.body.removeChild(container);
-            const imgData = canvas.toDataURL('image/jpeg', 0.8);
+            const imgData = canvas.toDataURL('image/jpeg', 0.85);
             const pdf = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
 
-            const margin = 24;
+            const margin = 10; // minimum margin
             const pdfWidth = pdf.internal.pageSize.getWidth();
             const pdfHeight = pdf.internal.pageSize.getHeight();
             const usableWidth = pdfWidth - (margin * 2);
