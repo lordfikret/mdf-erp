@@ -384,10 +384,10 @@ const HatReportTable = ({
                         {/* Individual column headers */}
                         <tr className="bg-slate-100">
                             {baseCols.map(col => (
-                                <th key={col.id} className="px-1 py-1 text-[9px] font-semibold text-center text-slate-600 border-r border-b border-slate-200 whitespace-nowrap">{col.label}</th>
+                                <th key={col.id} className="px-1 py-1 text-[9px] font-semibold text-center text-slate-600 border-r border-b border-slate-200">{col.label}</th>
                             ))}
                             {machineGroups.map(g => g.cols.map(col => (
-                                <th key={col.id} className="px-1 py-1 text-[9px] font-semibold text-center text-slate-600 border-r border-b border-slate-200 whitespace-nowrap">{getShortLabel(col)}</th>
+                                <th key={col.id} className="px-1 py-1 text-[9px] font-semibold text-center text-slate-600 border-r border-b border-slate-200">{getShortLabel(col)}</th>
                             )))}
                         </tr>
                     </thead>
