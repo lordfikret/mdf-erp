@@ -30,8 +30,27 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogFooter,
+  DialogDescription,
 } from "@/components/ui/dialog"
-import { Loader2, Settings2, Calendar as CalendarIcon, Save, Search, GripVertical, X, Download, Printer, FileDown, Eye, Mail, FileOutput, Box } from "lucide-react"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { 
+  Loader2, 
+  Settings2, 
+  Calendar as CalendarIcon, 
+  Save, 
+  Search, 
+  GripVertical, 
+  X, 
+  Download, 
+  FileDown, 
+  FileOutput, 
+  Edit, 
+  Trash2, 
+  Check, 
+  AlertTriangle 
+} from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { format, startOfWeek, startOfMonth, endOfMonth, endOfDay, startOfDay, subDays } from "date-fns"
 import { tr } from "date-fns/locale"
@@ -44,13 +63,24 @@ import { CSS } from '@dnd-kit/utilities';
 import { Checkbox } from "@/components/ui/checkbox"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Badge } from "@/components/ui/badge"
-import { DialogFooter } from "@/components/ui/dialog"
 import * as XLSX from "xlsx"
-import { Textarea } from "@/components/ui/textarea"
-import { DialogDescription } from "@radix-ui/react-dialog"
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 
+// Recharts imports for beautiful visualization
+import { 
+  ResponsiveContainer, 
+  PieChart, 
+  Pie, 
+  Cell, 
+  Tooltip, 
+  Legend, 
+  AreaChart, 
+  Area, 
+  XAxis, 
+  YAxis, 
+  CartesianGrid 
+} from 'recharts';
 
 type Column = {
   id: string
@@ -99,6 +129,7 @@ const HatReportTable = ({
     handlePdfDownload: (tableId: string, fileName: string) => void;
 }) => {
     const { toast } = useToast();
+    const { productionEntries, updateProductionEntry, deleteProductionEntry, hasPermission } = useStore();
     const tableId = `report-table-${title.replace(/\s/g, '-')}`;
     const configId = `kapsulRaporu_${departmentNames[0].replace(/\s/g, '')}`;
 
@@ -108,6 +139,12 @@ const HatReportTable = ({
     const [isConfigOpen, setConfigOpen] = React.useState(false);
     const [isSavingConfig, setIsSavingConfig] = React.useState(false);
     
+    // Cell details & editing states
+    const [selectedCell, setSelectedCell] = React.useState<{ row: any; col: Column } | null>(null);
+    const [editingEntryId, setEditingEntryId] = React.useState<string | null>(null);
+    const [editMetrics, setEditMetrics] = React.useState<Record<string, string | number>>({});
+    const [isSavingEntry, setIsSavingEntry] = React.useState(false);
+
     const hasConfigChanged = React.useMemo(() => !_.isEqual(initialVisibleColumns, visibleColumns), [initialVisibleColumns, visibleColumns]);
 
     const hatMachines = React.useMemo(() => 
@@ -152,7 +189,6 @@ const HatReportTable = ({
     const reportDataForThisHat = React.useMemo(() => {
        return fullReportData.filter(row => {
           return hatMachines.some(machine => {
-              // Show the row if any of its visible columns (for this hat) has data
               return visibleColumns.some(col => {
                   if (col.id.startsWith(`${machine.name}__`)) {
                       const value = row[col.id];
@@ -224,54 +260,105 @@ const HatReportTable = ({
         }
     };
 
+    // Filter matching entries for the clicked cell
+    const matchingEntries = React.useMemo(() => {
+        if (!selectedCell) return [];
+        const { row, col } = selectedCell;
+        const doubleUnderscoreIndex = col.id.indexOf('__');
+        const machineName = doubleUnderscoreIndex !== -1 ? col.id.substring(0, doubleUnderscoreIndex) : '';
+
+        return productionEntries.filter(entry => {
+            const entryDate = parseTurkishDate(entry.timestamp)?.toLocaleDateString('tr-TR') || entry.timestamp;
+            const vardiya = entry.metrics['Vardiya'] as string;
+            const kalibre = entry.metrics['Kalibre'] as string;
+
+            return entryDate === row.tarih && 
+                   vardiya === row.vardiya && 
+                   kalibre === row.kalibre && 
+                   entry.machine === machineName;
+        });
+    }, [selectedCell, productionEntries]);
+
+    const handleStartEdit = (entry: ProductionEntry) => {
+        setEditingEntryId(entry.id);
+        setEditMetrics({ ...entry.metrics });
+    };
+
+    const handleSaveEdit = async (entry: ProductionEntry) => {
+        setIsSavingEntry(true);
+        try {
+            await updateProductionEntry(entry.id, {
+                metrics: editMetrics,
+            });
+            toast({ title: "Başarılı", description: "Veri başarıyla güncellendi." });
+            setEditingEntryId(null);
+        } catch (error) {
+            toast({ title: "Hata", description: "Veri güncellenirken bir sorun oluştu.", variant: "destructive" });
+        } finally {
+            setIsSavingEntry(false);
+        }
+    };
+
+    const handleDeleteEntry = async (entryId: string) => {
+        if (!window.confirm("Bu üretim kaydını tamamen silmek istediğinize emin misiniz? Bu işlem geri alınamaz.")) return;
+        try {
+            await deleteProductionEntry(entryId);
+            toast({ title: "Başarılı", description: "Üretim kaydı silindi." });
+        } catch (error) {
+            toast({ title: "Hata", description: "Veri silinirken bir sorun oluştu.", variant: "destructive" });
+        }
+    };
+
+    const canEdit = hasPermission('enter_direct_production') || currentUser?.role === 'Admin';
+
     return (
-        <Card id={tableId} className="flex-1 w-full min-w-0 flex flex-col">
-            <CardHeader>
+        <Card id={tableId} className="flex-1 w-full min-w-0 flex flex-col border border-slate-200/80 shadow-md">
+            <CardHeader className="bg-slate-50/50 border-b pb-4">
                 <div className="flex justify-between items-center">
-                    <CardTitle>{title}</CardTitle>
+                    <CardTitle className="text-xl font-bold text-slate-800">{title}</CardTitle>
                     <div className="flex items-center gap-2">
-                         <Button size="sm" variant="outline" onClick={() => handleExport(title, reportDataForThisHat, visibleColumns, reportTotals)}>
-                            <Download className="h-4 w-4 mr-2" /> Excel
+                         <Button size="sm" variant="outline" className="border-slate-300" onClick={() => handleExport(title, reportDataForThisHat, visibleColumns, reportTotals)}>
+                            <Download className="h-4 w-4 mr-2 text-slate-600" /> Excel
                         </Button>
-                        <Button size="sm" variant="outline" onClick={() => handlePdfDownload(tableId, title)}>
-                            <FileDown className="h-4 w-4 mr-2" /> PDF İndir
+                        <Button size="sm" variant="outline" className="border-slate-300" onClick={() => handlePdfDownload(tableId, title)}>
+                            <FileDown className="h-4 w-4 mr-2 text-slate-600" /> PDF
                         </Button>
                         {hasConfigChanged && <Badge variant="destructive" className="mr-2">Kaydedilmemiş</Badge>}
-                        <Button variant="outline" onClick={() => setConfigOpen(true)}><Settings2 className="mr-2 h-4 w-4"/>Yönet</Button>
+                        <Button variant="outline" className="border-slate-300" onClick={() => setConfigOpen(true)}><Settings2 className="mr-2 h-4 w-4"/>Sütunlar</Button>
                     </div>
                 </div>
             </CardHeader>
-            <CardContent className="overflow-auto flex-1">
-                 <Table>
-                    <TableHeader>
+            <CardContent className="overflow-auto flex-1 p-0">
+                 <Table className="border-collapse">
+                    <TableHeader className="bg-slate-100/80">
                         <TableRow>
                             {visibleColumns.map((col, index) => {
                                 const isRelevant = ['tarih', 'vardiya', 'kalibre'].includes(col.id) || hatMachines.some(m => col.id.startsWith(`${m.name}__`));
                                 if (!isRelevant) return null;
-                                return <TableHead key={`${col.id}-${index}`} className="p-1 text-xs w-28 text-center font-bold text-black border">{col.label}</TableHead>
+                                return <TableHead key={`${col.id}-${index}`} className="p-2 text-xs w-28 text-center font-bold text-slate-700 border-r border-b border-slate-200">{col.label}</TableHead>
                             })}
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         {reportDataForThisHat.length > 0 && reportTotals && (
-                            <TableRow className="bg-muted/80 font-bold hover:bg-muted">
+                            <TableRow className="bg-slate-100/60 font-bold hover:bg-slate-100">
                                 {visibleColumns.map((col, index) => {
                                     const isRelevant = ['tarih', 'vardiya', 'kalibre'].includes(col.id) || hatMachines.some(m => col.id.startsWith(`${m.name}__`));
                                     if (!isRelevant) return null;
 
-                                    if (['tarih', 'vardiya', 'kalibre'].includes(col.id)) return <TableCell key={`total-${col.id}-${index}`} className="p-1 text-xs border">{index === 0 ? 'Genel Toplam' : ''}</TableCell>;
-                                    if (col.id.includes('HataOrani')) return <TableCell key={`total-${col.id}-${index}`} className="p-1 text-xs text-center border">-</TableCell>;
+                                    if (['tarih', 'vardiya', 'kalibre'].includes(col.id)) return <TableCell key={`total-${col.id}-${index}`} className="p-2 text-xs border-r border-b border-slate-200">{index === 0 ? 'Genel Toplam' : ''}</TableCell>;
+                                    if (col.id.includes('HataOrani')) return <TableCell key={`total-${col.id}-${index}`} className="p-2 text-xs text-center border-r border-b border-slate-200">-</TableCell>;
                                     const totalValue = reportTotals?.[col.id] || 0;
-                                    return <TableCell key={`total-${col.id}-${index}`} className="p-1 text-xs text-center border">{totalValue > 0 ? totalValue.toLocaleString('tr-TR') : '-'}</TableCell>
+                                    return <TableCell key={`total-${col.id}-${index}`} className="p-2 text-xs text-center border-r border-b border-slate-200">{totalValue > 0 ? totalValue.toLocaleString('tr-TR') : '-'}</TableCell>
                                 })}
                             </TableRow>
                         )}
                         {reportDataForThisHat.map((row, index) => {
                             return (
                                 <TableRow key={index} className={cn(
-                                    row.kalibre === "SP" && (row.vardiya === 'Y' ? "bg-green-500/70" : "bg-green-300/70"),
-                                    row.kalibre === "SR" && (row.vardiya === 'Y' ? "bg-red-500/70" : "bg-red-300/70"),
-                                    row.kalibre === "LR" && (row.vardiya === 'Y' ? "bg-blue-500/70" : "bg-blue-300/70"),
+                                    row.kalibre === "SP" && (row.vardiya === 'Y' ? "bg-green-500/15 hover:bg-green-500/25" : "bg-green-300/20 hover:bg-green-300/30"),
+                                    row.kalibre === "SR" && (row.vardiya === 'Y' ? "bg-red-500/15 hover:bg-red-500/25" : "bg-red-300/20 hover:bg-red-300/30"),
+                                    row.kalibre === "LR" && (row.vardiya === 'Y' ? "bg-blue-500/15 hover:bg-blue-500/25" : "bg-blue-300/20 hover:bg-blue-300/30"),
                                 )}>
                                     {visibleColumns.map((col, colIndex) => {
                                         const isRelevant = ['tarih', 'vardiya', 'kalibre'].includes(col.id) || hatMachines.some(m => col.id.startsWith(`${m.name}__`));
@@ -286,7 +373,23 @@ const HatReportTable = ({
                                                 displayValue = cellValue !== 0 ? cellValue.toLocaleString('tr-TR') : '-';
                                             }
                                         }
-                                        return <TableCell key={`${col.id}-${colIndex}`} className="p-1 text-xs text-center border">{displayValue || '-'}</TableCell>
+
+                                        // Clickable details if it's a metric value (and not caliber/shift/date/error rates)
+                                        const isClickable = !['tarih', 'vardiya', 'kalibre'].includes(col.id) && !col.id.includes('HataOrani');
+
+                                        return (
+                                            <TableCell 
+                                                key={`${col.id}-${colIndex}`} 
+                                                className={cn(
+                                                    "p-2 text-xs text-center border-r border-b border-slate-200 transition-all",
+                                                    isClickable && "cursor-pointer hover:bg-slate-300/40 hover:font-semibold text-slate-800"
+                                                )}
+                                                onClick={() => isClickable && setSelectedCell({ row, col })}
+                                                title={isClickable ? "Detayları görmek ve düzenlemek için tıklayın" : undefined}
+                                            >
+                                                {displayValue || '-'}
+                                            </TableCell>
+                                        );
                                     })}
                                 </TableRow>
                             )
@@ -295,6 +398,7 @@ const HatReportTable = ({
                 </Table>
             </CardContent>
             
+            {/* Sütun Yapılandırma Modalı */}
             <Dialog open={isConfigOpen} onOpenChange={setConfigOpen}>
                 <DialogContent className="max-w-4xl">
                     <DialogHeader>
@@ -302,18 +406,18 @@ const HatReportTable = ({
                     </DialogHeader>
                     <div className="py-4 grid grid-cols-2 gap-8">
                         <div className="space-y-4">
-                            <h4 className="font-semibold">Kullanılabilir Sütunlar</h4>
-                            <ScrollArea className="h-96 border rounded-md p-4">
+                            <h4 className="font-semibold text-slate-700">Kullanılabilir Sütunlar</h4>
+                            <ScrollArea className="h-96 border rounded-md p-4 bg-slate-50">
                                 {hatMachines.map(machine => (
-                                    <div key={machine.id} className="mb-4">
-                                        <h5 className="font-medium mb-2">{machine.name}</h5>
-                                        <div className="pl-4 space-y-2">
+                                    <div key={machine.id} className="mb-4 bg-white p-3 rounded-lg border">
+                                        <h5 className="font-bold text-sm text-slate-800 mb-2 border-b pb-1">{machine.name}</h5>
+                                        <div className="pl-2 space-y-2">
                                             {allPossibleColumns.filter(c => c.id.startsWith(`${machine.name}__`)).map(col => {
                                                 const isSelected = visibleColumns.some(vc => vc.id === col.id);
                                                 return (
                                                     <div key={col.id} className="flex items-center space-x-2">
                                                         <Checkbox id={`check-${configId}-${col.id}`} checked={isSelected} onCheckedChange={(checked) => handleColumnSelectionChange(col, !!checked)} />
-                                                        <label htmlFor={`check-${configId}-${col.id}`} className="text-sm">{col.label.split(' - ')[1]}</label>
+                                                        <label htmlFor={`check-${configId}-${col.id}`} className="text-sm cursor-pointer">{col.label.split(' - ')[1]}</label>
                                                     </div>
                                                 );
                                             })}
@@ -323,7 +427,7 @@ const HatReportTable = ({
                             </ScrollArea>
                         </div>
                         <div className="space-y-4">
-                            <h4 className="font-semibold">Seçili Sütunlar ve Sıralama</h4>
+                            <h4 className="font-semibold text-slate-700">Seçili Sütunlar ve Sıralama</h4>
                             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
                                 <ScrollArea className="h-96 border rounded-md p-2">
                                     <SortableContext items={visibleColumns.map(c => c.id)} strategy={verticalListSortingStrategy}>
@@ -346,6 +450,118 @@ const HatReportTable = ({
                      </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            {/* Hücre Detay ve Veri Düzenleme Modalı */}
+            <Dialog open={!!selectedCell} onOpenChange={() => { setSelectedCell(null); setEditingEntryId(null); }}>
+                <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
+                    <DialogHeader>
+                        <DialogTitle className="text-xl font-bold flex items-center gap-2">
+                            <span>Veri Detayı ve Düzenleme</span>
+                        </DialogTitle>
+                        <DialogDescription>
+                            {selectedCell && (
+                                <span className="text-sm font-semibold text-slate-500">
+                                    {selectedCell.row.tarih} | Vardiya: {selectedCell.row.vardiya} | Kalibre: {selectedCell.row.kalibre} | Sütun: {selectedCell.col.label}
+                                </span>
+                            )}
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="py-4 space-y-4">
+                        <h4 className="font-bold text-slate-700">Bu Toplama Ait Girişler ({matchingEntries.length} Adet)</h4>
+                        
+                        {matchingEntries.length === 0 ? (
+                            <div className="text-center py-8 text-slate-400 flex flex-col items-center gap-2">
+                                <AlertTriangle className="h-8 w-8 text-yellow-500" />
+                                <span>Bu kritere uygun detaylı girdi kaydı bulunamadı.</span>
+                            </div>
+                        ) : (
+                            <div className="space-y-4">
+                                {matchingEntries.map((entry) => {
+                                    const isEditing = editingEntryId === entry.id;
+
+                                    return (
+                                        <Card key={entry.id} className={cn("border-l-4 transition-all shadow-sm", isEditing ? "border-l-indigo-600 bg-indigo-50/20" : "border-l-slate-400 bg-white")}>
+                                            <CardContent className="p-4 space-y-4">
+                                                <div className="flex justify-between items-start">
+                                                    <div>
+                                                        <div className="flex items-center gap-2">
+                                                            <span className="text-xs text-slate-500 font-mono">{entry.timestamp}</span>
+                                                            <Badge variant="outline" className="text-[10px]">{entry.operator}</Badge>
+                                                        </div>
+                                                    </div>
+                                                    
+                                                    {canEdit && !isEditing && (
+                                                        <div className="flex items-center gap-2">
+                                                            <Button size="sm" variant="outline" className="h-8 border-slate-300" onClick={() => handleStartEdit(entry)}>
+                                                                <Edit className="h-3 w-3 mr-1" /> Düzenle
+                                                            </Button>
+                                                            <Button size="sm" variant="ghost" className="h-8 text-destructive hover:bg-destructive/10" onClick={() => handleDeleteEntry(entry.id)}>
+                                                                <Trash2 className="h-3 w-3" />
+                                                            </Button>
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                {isEditing ? (
+                                                    <div className="space-y-4 border-t pt-3">
+                                                        <div className="grid grid-cols-2 gap-4">
+                                                            {Object.entries(editMetrics).map(([metricName, val]) => {
+                                                                // Don't edit structural metrics like Calibre or Vardiya directly here to keep aggregation consistent
+                                                                if (['Vardiya', 'Kalibre', 'Makine'].includes(metricName)) return null;
+                                                                return (
+                                                                    <div key={metricName} className="space-y-1">
+                                                                        <Label className="text-xs font-semibold text-slate-700">{metricName}</Label>
+                                                                        <Input 
+                                                                            type={typeof val === 'number' ? 'number' : 'text'}
+                                                                            value={val}
+                                                                            onChange={(e) => setEditMetrics(prev => ({
+                                                                                ...prev,
+                                                                                [metricName]: typeof val === 'number' ? Number(e.target.value) : e.target.value
+                                                                            }))}
+                                                                        />
+                                                                    </div>
+                                                                )
+                                                            })}
+                                                        </div>
+                                                        <div className="flex justify-end gap-2">
+                                                            <Button size="sm" variant="outline" onClick={() => setEditingEntryId(null)}>İptal</Button>
+                                                            <Button size="sm" onClick={() => handleSaveEdit(entry)} disabled={isSavingEntry}>
+                                                                {isSavingEntry ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <Check className="h-3 w-3 mr-1" />}
+                                                                Değişiklikleri Kaydet
+                                                            </Button>
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    <div className="space-y-2">
+                                                        <div className="grid grid-cols-3 gap-2 bg-slate-50 p-2 rounded-md border text-xs">
+                                                            {Object.entries(entry.metrics).map(([metricName, val]) => {
+                                                                if (['Vardiya', 'Kalibre', 'Makine'].includes(metricName)) return null;
+                                                                return (
+                                                                    <div key={metricName} className="flex justify-between">
+                                                                        <span className="text-slate-500">{metricName}:</span>
+                                                                        <span className="font-bold text-slate-800">
+                                                                            {typeof val === 'number' ? val.toLocaleString('tr-TR') : String(val)}
+                                                                        </span>
+                                                                    </div>
+                                                                )
+                                                            })}
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </CardContent>
+                                        </Card>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+                    
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => { setSelectedCell(null); setEditingEntryId(null); }}>Kapat</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </Card>
     )
 }
@@ -363,7 +579,6 @@ export default function KapsulRaporuPage() {
     const [isExportDialogOpen, setExportDialogOpen] = React.useState(false);
     const [exportType, setExportType] = React.useState<'excel' | 'pdf' | null>(null);
     const [selectedHatsForExport, setSelectedHatsForExport] = React.useState<string[]>(['1', '2', '3']);
-
 
     React.useEffect(() => { fetchMachines(); }, [fetchMachines]);
     
@@ -439,6 +654,43 @@ export default function KapsulRaporuPage() {
           else if (row.kalibre === 'LR') totals.LR += rowTotal;
       });
       return totals;
+    }, [fullReportData, machines]);
+
+    // Pie chart data for calibre distribution
+    const pieChartData = React.useMemo(() => {
+        return Object.entries(packageTotals)
+            .filter(([_, total]) => (total as number) > 0)
+            .map(([kalibre, total]) => ({
+                name: kalibre === 'SP' ? 'SP 9mm' : kalibre === 'SR' ? 'SR 5.56mm' : 'LR 7.62mm',
+                value: total,
+                color: kalibre === 'SP' ? '#22c55e' : kalibre === 'SR' ? '#ef4444' : '#3b82f6'
+            }));
+    }, [packageTotals]);
+
+    // Daily trend data for the area chart
+    const dailyTrendData = React.useMemo(() => {
+        const dailyMap: Record<string, any> = {};
+        const paketlemeMachines = machines.filter(m => m.name.includes("Paketleme"));
+        
+        fullReportData.forEach(row => {
+            let rowTotal = 0;
+            paketlemeMachines.forEach(m => {
+                const uretimMetric = m.metricDefinitions.find(d => d.role === 'primary')?.name || 'Paketlenen Adet';
+                rowTotal += row[`${m.name}__${uretimMetric}`] || 0;
+            });
+            
+            if (!dailyMap[row.tarih]) {
+                dailyMap[row.tarih] = { name: row.tarih, SP: 0, SR: 0, LR: 0, Toplam: 0 };
+            }
+            dailyMap[row.tarih][row.kalibre] = (dailyMap[row.tarih][row.kalibre] || 0) + rowTotal;
+            dailyMap[row.tarih].Toplam += rowTotal;
+        });
+
+        return Object.values(dailyMap).sort((a, b) => {
+            const dateA = parseTurkishDate(a.name) || new Date(0);
+            const dateB = parseTurkishDate(b.name) || new Date(0);
+            return dateA.getTime() - dateB.getTime();
+        });
     }, [fullReportData, machines]);
 
     const setQuickDateRange = (range: 'today' | 'yesterday' | 'this_week' | 'this_month') => {
@@ -587,7 +839,6 @@ export default function KapsulRaporuPage() {
         }
     };
 
-
     const handleGlobalExport = () => {
         if (!exportType) return;
 
@@ -616,88 +867,172 @@ export default function KapsulRaporuPage() {
     };
 
     return (
-        <div className="flex flex-col gap-8">
-            <div>
-                <h1 className="text-3xl font-bold">Kapsül Rapor Sayfası</h1>
-                <p className="text-muted-foreground">Üretim hatları için verileri ayrı ayrı yapılandırın ve görüntüleyin.</p>
+        <div className="flex flex-col gap-8 p-1">
+            <div className="flex justify-between items-start">
+                <div>
+                    <h1 className="text-3xl font-extrabold text-slate-800 tracking-tight">Kapsül Rapor Sayfası</h1>
+                    <p className="text-slate-500 mt-1">Üretim hatları için dinamik verileri yapılandırın, detayları düzenleyin ve anlık grafikleri izleyin.</p>
+                </div>
             </div>
-            <Card>
-                <CardHeader>
-                    <CardTitle>Rapor Kontrol Paneli</CardTitle>
+
+            <Card className="border border-slate-200 shadow-md">
+                <CardHeader className="bg-slate-50/50 border-b pb-4">
+                    <CardTitle className="text-lg font-bold text-slate-700">Rapor Tarih Kontrol Paneli</CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
-                     <div className="flex flex-wrap items-end gap-2 p-4 border rounded-lg bg-muted/50">
+                <CardContent className="space-y-4 pt-6">
+                     <div className="flex flex-wrap items-end gap-3 p-2">
                         <div className="space-y-1">
-                            <Label>Tarih Aralığı</Label>
+                            <Label className="text-xs font-semibold text-slate-600">Filtre Tarih Aralığı</Label>
                             <Popover>
                                 <PopoverTrigger asChild>
-                                    <Button id="date-shared" variant={"outline"} className={cn("w-[260px] justify-start text-left font-normal bg-background", !dateRange && "text-muted-foreground")}>
-                                        <CalendarIcon className="mr-2 h-4 w-4" />
+                                    <Button id="date-shared" variant={"outline"} className={cn("w-[280px] justify-start text-left font-normal bg-background border-slate-300", !dateRange && "text-muted-foreground")}>
+                                        <CalendarIcon className="mr-2 h-4 w-4 text-slate-500" />
                                         {dateRange?.from ? (dateRange.to ? (<>{format(dateRange.from, "d MMM yyyy", { locale: tr })} - {format(dateRange.to, "d MMMM yyyy", { locale: tr })}</>) : (format(dateRange.from, "d MMMM yyyy", { locale: tr }))) : (<span>Tarih aralığı seçin</span>)}
                                     </Button>
                                 </PopoverTrigger>
                                 <PopoverContent className="w-auto p-0" align="start"><Calendar initialFocus mode="range" defaultMonth={dateRange?.from} selected={dateRange} onSelect={setDateRange} numberOfMonths={2} locale={tr} /></PopoverContent>
                             </Popover>
                         </div>
-                        <Button onClick={handleGenerateReport} disabled={isLoading}>
+                        <Button className="h-10 px-6 font-semibold" onClick={handleGenerateReport} disabled={isLoading}>
                             {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Search className="mr-2 h-4 w-4" />}
                             Raporu Oluştur
                         </Button>
-                        <div className="flex gap-2 border-l pl-2 ml-2">
-                            <Button variant="outline" size="sm" onClick={() => setQuickDateRange('yesterday')}>Dün</Button>
-                            <Button variant="outline" size="sm" onClick={() => setQuickDateRange('today')}>Bugün</Button>
-                            <Button variant="outline" size="sm" onClick={() => setQuickDateRange('this_week')}>Bu Hafta</Button>
-                            <Button variant="outline" size="sm" onClick={() => setQuickDateRange('this_month')}>Bu Ay</Button>
+                        <div className="flex gap-2 border-l border-slate-200 pl-3 ml-1 h-10 items-center">
+                            <Button variant="outline" className="border-slate-300" size="sm" onClick={() => setQuickDateRange('yesterday')}>Dün</Button>
+                            <Button variant="outline" className="border-slate-300" size="sm" onClick={() => setQuickDateRange('today')}>Bugün</Button>
+                            <Button variant="outline" className="border-slate-300" size="sm" onClick={() => setQuickDateRange('this_week')}>Bu Hafta</Button>
+                            <Button variant="outline" className="border-slate-300" size="sm" onClick={() => setQuickDateRange('this_month')}>Bu Ay</Button>
                         </div>
-                         <div className="flex gap-2 border-l pl-2 ml-2">
-                            <Button variant="outline" onClick={() => handleOpenExportDialog('excel')} disabled={!wasReportGenerated || fullReportData.length === 0}>
-                                <Download className="mr-2 h-4 w-4" /> Tümünü Excel'e Aktar
+                         <div className="flex gap-2 border-l border-slate-200 pl-3 ml-1 h-10 items-center">
+                            <Button variant="outline" className="border-slate-300" onClick={() => handleOpenExportDialog('excel')} disabled={!wasReportGenerated || fullReportData.length === 0}>
+                                <Download className="mr-2 h-4 w-4 text-slate-600" /> Excel'e Aktar
                             </Button>
-                             <Button variant="outline" onClick={() => handleOpenExportDialog('pdf')} disabled={!wasReportGenerated || fullReportData.length === 0}>
-                                <FileDown className="mr-2 h-4 w-4" /> Tümünü PDF İndir
+                             <Button variant="outline" className="border-slate-300" onClick={() => handleOpenExportDialog('pdf')} disabled={!wasReportGenerated || fullReportData.length === 0}>
+                                <FileDown className="mr-2 h-4 w-4 text-slate-600" /> PDF İndir
                             </Button>
                         </div>
                     </div>
                 </CardContent>
             </Card>
 
+            {/* Dönem Özeti ve Grafikler */}
             {wasReportGenerated && !isLoading && fullReportData.length > 0 && (
-                <Card id="donem-ozeti-card">
-                    <CardHeader>
-                        <CardTitle>Dönem Özeti</CardTitle>
+                <Card id="donem-ozeti-card" className="border border-slate-200 shadow-md">
+                    <CardHeader className="bg-slate-50/50 border-b pb-4">
+                        <CardTitle className="text-xl font-extrabold text-slate-800">Dönem Özet & Analiz Paneli</CardTitle>
                     </CardHeader>
-                    <CardContent className="flex items-start justify-between">
-                         <div className="space-y-4">
-                              <h3 className="text-lg font-semibold">Toplam Paketlenen Adetler</h3>
-                              <div className="flex gap-8">
-                                  {Object.entries(packageTotals).map(([kalibre, total]) => (
-                                      (total as number) > 0 && (
-                                          <div key={kalibre} className="flex flex-col items-center gap-2">
-                                              <div className="flex items-center gap-2">
-                                                  <div className={cn("w-4 h-4 rounded-sm", {
-                                                      "bg-green-300 border border-green-600": kalibre === "SP",
-                                                      "bg-red-300 border border-red-600": kalibre === "SR",
-                                                      "bg-blue-300 border border-blue-600": kalibre === "LR",
-                                                  })}></div>
-                                                  <span className="font-bold text-lg">{kalibre}</span>
+                    <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-8 pt-6">
+                         
+                         {/* 1. Paketleme Rakamları */}
+                         <div className="space-y-4 bg-slate-50/50 p-4 rounded-xl border border-slate-100 flex flex-col justify-between">
+                              <div>
+                                  <h3 className="text-md font-bold text-slate-700 border-b pb-2 mb-4">Toplam Paketleme Adetleri</h3>
+                                  <div className="space-y-6">
+                                      {Object.entries(packageTotals).map(([kalibre, total]) => (
+                                          (total as number) > 0 && (
+                                              <div key={kalibre} className="flex items-center justify-between p-2 rounded-lg bg-white shadow-sm border border-slate-100">
+                                                  <div className="flex items-center gap-3">
+                                                      <div className={cn("w-4 h-4 rounded-full", {
+                                                          "bg-green-500": kalibre === "SP",
+                                                          "bg-red-500": kalibre === "SR",
+                                                          "bg-blue-500": kalibre === "LR",
+                                                      })}></div>
+                                                      <span className="font-extrabold text-slate-800 text-base">{kalibre === 'SP' ? 'SP 9mm' : kalibre === 'SR' ? 'SR 5.56mm' : 'LR 7.62mm'}</span>
+                                                  </div>
+                                                  <span className="text-xl font-black text-slate-900">{(total as number).toLocaleString('tr-TR')}</span>
                                               </div>
-                                              <div className="flex items-center gap-2">
-                                                  <span className="text-2xl font-bold">{(total as number).toLocaleString('tr-TR')}</span>
-                                              </div>
-                                          </div>
-                                      )
-                                  ))}
+                                          )
+                                      ))}
+                                  </div>
+                              </div>
+                              <div className="border-t pt-4 mt-4">
+                                  <h4 className="text-xs font-bold text-slate-500 mb-2">Vardiya / Renk Bilgisi</h4>
+                                  <div className="grid grid-cols-2 gap-2 text-[10px] text-slate-600 font-medium">
+                                      <div className="flex items-center gap-1.5"><div className="w-2.5 h-2.5 rounded bg-green-300/80 border border-green-500/20"></div>SP 9mm (X/Z)</div>
+                                      <div className="flex items-center gap-1.5"><div className="w-2.5 h-2.5 rounded bg-green-500/80"></div>SP 9mm (Y)</div>
+                                      <div className="flex items-center gap-1.5"><div className="w-2.5 h-2.5 rounded bg-red-300/80 border border-red-500/20"></div>SR 5.56 (X/Z)</div>
+                                      <div className="flex items-center gap-1.5"><div className="w-2.5 h-2.5 rounded bg-red-500/80"></div>SR 5.56 (Y)</div>
+                                      <div className="flex items-center gap-1.5"><div className="w-2.5 h-2.5 rounded bg-blue-300/80 border border-blue-500/20"></div>LR 7.62 (X/Z)</div>
+                                      <div className="flex items-center gap-1.5"><div className="w-2.5 h-2.5 rounded bg-blue-500/80"></div>LR 7.62 (Y)</div>
+                                  </div>
                               </div>
                           </div>
-                          <div>
-                              <h3 className="text-lg font-semibold mb-2">Renk Açıklamaları</h3>
-                              <div className="space-y-2">
-                                  <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-green-300/70"></div><span className="text-sm">SP 9mm (X/Z Vardiya)</span></div>
-                                  <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-green-500/70"></div><span className="text-sm">SP 9mm (Y Vardiya)</span></div>
-                                  <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-red-300/70"></div><span className="text-sm">SR 5.56mm (X/Z Vardiya)</span></div>
-                                  <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-red-500/70"></div><span className="text-sm">SR 5.56mm (Y Vardiya)</span></div>
-                                  <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-blue-300/70"></div><span className="text-sm">LR 7.62mm (X/Z Vardiya)</span></div>
-                                   <div className="flex items-center gap-2"><div className="w-4 h-4 rounded-sm bg-blue-500/70"></div><span className="text-sm">LR 7.62mm (Y Vardiya)</span></div>
+
+                          {/* 2. Kalibre Dağılım Pastası */}
+                          <div className="flex flex-col items-center bg-slate-50/50 p-4 rounded-xl border border-slate-100">
+                              <h3 className="text-md font-bold text-slate-700 border-b pb-2 mb-4 w-full text-center">Üretim Kalibre Dağılımı</h3>
+                              <div className="w-full h-48 flex items-center justify-center">
+                                  {pieChartData.length > 0 ? (
+                                      <ResponsiveContainer width="100%" height="100%">
+                                          <PieChart>
+                                              <Pie
+                                                  data={pieChartData}
+                                                  cx="50%"
+                                                  cy="50%"
+                                                  innerRadius={45}
+                                                  outerRadius={70}
+                                                  paddingAngle={4}
+                                                  dataKey="value"
+                                              >
+                                                  {pieChartData.map((entry, index) => (
+                                                      <Cell key={`cell-${index}`} fill={entry.color} />
+                                                  ))}
+                                              </Pie>
+                                              <Tooltip 
+                                                  formatter={(value) => `${Number(value).toLocaleString('tr-TR')} Adet`}
+                                                  contentStyle={{ borderRadius: '8px', fontSize: '12px' }}
+                                              />
+                                              <Legend 
+                                                  verticalAlign="bottom" 
+                                                  height={36} 
+                                                  iconType="circle"
+                                                  iconSize={8}
+                                                  formatter={(value) => <span className="text-[11px] font-bold text-slate-600">{value}</span>}
+                                              />
+                                          </PieChart>
+                                      </ResponsiveContainer>
+                                  ) : (
+                                      <span className="text-xs text-slate-400">Veri Yok</span>
+                                  )}
+                              </div>
+                          </div>
+
+                          {/* 3. Günlük Üretim Trendi */}
+                          <div className="bg-slate-50/50 p-4 rounded-xl border border-slate-100 flex flex-col">
+                              <h3 className="text-md font-bold text-slate-700 border-b pb-2 mb-4">Günlük Üretim Trendi (Paketleme)</h3>
+                              <div className="w-full h-48 flex-grow">
+                                  {dailyTrendData.length > 0 ? (
+                                      <ResponsiveContainer width="100%" height="100%">
+                                          <AreaChart data={dailyTrendData} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+                                              <defs>
+                                                  <linearGradient id="colorTotal" x1="0" y1="0" x2="0" y2="1">
+                                                      <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.25}/>
+                                                      <stop offset="95%" stopColor="#4f46e5" stopOpacity={0}/>
+                                                  </linearGradient>
+                                              </defs>
+                                              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                                              <XAxis 
+                                                  dataKey="name" 
+                                                  tickLine={false} 
+                                                  axisLine={false} 
+                                                  tick={{ fill: '#64748b', fontSize: 10, fontWeight: 'bold' }} 
+                                              />
+                                              <YAxis 
+                                                  tickLine={false} 
+                                                  axisLine={false} 
+                                                  tick={{ fill: '#64748b', fontSize: 10, fontWeight: 'bold' }}
+                                                  tickFormatter={(value) => value > 0 ? `${(value/1000).toFixed(0)}k` : '0'}
+                                              />
+                                              <Tooltip 
+                                                  formatter={(value) => [`${Number(value).toLocaleString('tr-TR')} Adet`, 'Üretim']}
+                                                  contentStyle={{ borderRadius: '8px', fontSize: '12px' }}
+                                              />
+                                              <Area type="monotone" dataKey="Toplam" stroke="#4f46e5" strokeWidth={2.5} fillOpacity={1} fill="url(#colorTotal)" />
+                                          </AreaChart>
+                                      </ResponsiveContainer>
+                                  ) : (
+                                      <span className="text-xs text-slate-400">Veri Yok</span>
+                                  )}
                               </div>
                           </div>
                     </CardContent>
@@ -705,15 +1040,18 @@ export default function KapsulRaporuPage() {
             )}
 
             {isLoading ? (
-                <div className="flex justify-center items-center h-96"><Loader2 className="h-8 w-8 animate-spin" /></div>
+                <div className="flex justify-center items-center h-96"><Loader2 className="h-10 w-10 animate-spin text-primary" /></div>
             ) : wasReportGenerated ? (
-                 <div className="flex flex-col lg:flex-row gap-8">
+                 <div className="flex flex-col lg:flex-row gap-6 items-stretch w-full min-w-0">
                     <HatReportTable title="Üretim Hattı 1" departmentNames={hatDepartments['1']} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePdfDownload={handlePdfDownload} />
                     <HatReportTable title="Üretim Hattı 2" departmentNames={hatDepartments['2']} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePdfDownload={handlePdfDownload} />
                     <HatReportTable title="Üretim Hattı 3" departmentNames={hatDepartments['3']} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePdfDownload={handlePdfDownload} />
                 </div>
             ) : (
-                <div className="text-center py-16 text-muted-foreground">Raporu görüntülemek için lütfen tarih aralığı seçip "Raporu Oluştur" butonuna tıklayın.</div>
+                <div className="text-center py-20 border-2 border-dashed border-slate-200 rounded-xl text-slate-400 bg-slate-50/50">
+                    <AlertTriangle className="h-10 w-10 mx-auto mb-2 text-slate-400" />
+                    <span className="text-sm font-semibold">Raporu görüntülemek için lütfen tarih aralığı seçip "Raporu Oluştur" butonuna tıklayın.</span>
+                </div>
             )}
             
             <Dialog open={isExportDialogOpen} onOpenChange={setExportDialogOpen}>
