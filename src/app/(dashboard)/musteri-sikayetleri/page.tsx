@@ -581,8 +581,9 @@ export default function MusteriSikayetleriPage() {
         </div>
         <div className="flex gap-2">
           {canManage && (
-            <Button size="sm" onClick={() => { resetForm(); setIsCreateOpen(true); }} className="gap-1 bg-indigo-600 hover:bg-indigo-700">
-              <Plus className="h-4 w-4" /> Şikayet Oluştur
+            <Button size="sm" onClick={() => { resetForm(); setIsCreateOpen(true); }} className="gap-1 bg-indigo-600 hover:bg-indigo-700 flex flex-col items-center py-1.5 h-auto">
+              <span className="text-xs font-bold flex items-center gap-1"><Plus className="h-3.5 w-3.5" /> Create Complaint</span>
+              <span className="text-[9px] italic opacity-85 font-normal">Yeni Şikayet Oluştur</span>
             </Button>
           )}
         </div>
@@ -699,15 +700,42 @@ export default function MusteriSikayetleriPage() {
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
                   <tr className="bg-slate-100 text-slate-600 font-semibold border-b">
-                    <th className="p-3 w-[100px]">Şikayet No</th>
-                    <th className="p-3 w-[120px]">Tarih</th>
-                    <th className="p-3 w-[150px]">Müşteri</th>
-                    <th className="p-3 w-[120px]">Kalibre</th>
-                    <th className="p-3 w-[100px]">Lot No</th>
-                    <th className="p-3">Şikayet Detayı</th>
-                    <th className="p-3 w-[100px]">Hatalı Adet</th>
-                    <th className="p-3 w-[100px]">Durum</th>
-                    <th className="p-3 w-[80px] text-center">İşlem</th>
+                    <th className="p-3 w-[100px]">
+                      <div>Complaint No</div>
+                      <div className="text-[9px] italic font-normal text-slate-400">Şikayet No</div>
+                    </th>
+                    <th className="p-3 w-[120px]">
+                      <div>Date</div>
+                      <div className="text-[9px] italic font-normal text-slate-400">Tarih</div>
+                    </th>
+                    <th className="p-3 w-[150px]">
+                      <div>Customer</div>
+                      <div className="text-[9px] italic font-normal text-slate-400">Müşteri</div>
+                    </th>
+                    <th className="p-3 w-[120px]">
+                      <div>Caliber</div>
+                      <div className="text-[9px] italic font-normal text-slate-400">Kalibre</div>
+                    </th>
+                    <th className="p-3 w-[100px]">
+                      <div>Lot No</div>
+                      <div className="text-[9px] italic font-normal text-slate-400">Lot No</div>
+                    </th>
+                    <th className="p-3">
+                      <div>Description</div>
+                      <div className="text-[9px] italic font-normal text-slate-400">Şikayet Detayı</div>
+                    </th>
+                    <th className="p-3 w-[100px]">
+                      <div>Affected Rounds</div>
+                      <div className="text-[9px] italic font-normal text-slate-400">Hatalı Adet</div>
+                    </th>
+                    <th className="p-3 w-[100px]">
+                      <div>Status</div>
+                      <div className="text-[9px] italic font-normal text-slate-400">Durum</div>
+                    </th>
+                    <th className="p-3 w-[80px] text-center">
+                      <div>Action</div>
+                      <div className="text-[9px] italic font-normal text-slate-400">İşlem</div>
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
