@@ -580,9 +580,6 @@ export default function MusteriSikayetleriPage() {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => setIsHelpOpen(true)} className="gap-1 text-slate-600 border-slate-300">
-            <HelpCircle className="h-4 w-4" /> Google Form Entegrasyonu
-          </Button>
           {canManage && (
             <Button size="sm" onClick={() => { resetForm(); setIsCreateOpen(true); }} className="gap-1 bg-indigo-600 hover:bg-indigo-700">
               <Plus className="h-4 w-4" /> Şikayet Oluştur
