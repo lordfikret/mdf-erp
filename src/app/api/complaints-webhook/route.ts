@@ -32,7 +32,8 @@ export async function POST(request: Request) {
       modificationDetails = '',
       equipmentDamage = '',
       channel = 'Google Form', 
-      timestamp 
+      timestamp,
+      mediaUrls = ''
     } = body;
 
     if (!customerName || !detail) {
@@ -89,6 +90,7 @@ export async function POST(request: Request) {
       result: '',
       satisfaction: 0,
       status: 'Yeni',
+      mediaUrls,
       createdAt: new Date().toISOString(),
     };
 
