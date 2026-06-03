@@ -803,8 +803,41 @@ export default function KapsulRaporuPage() {
 
         toast({ title: 'PDF Oluşturuluyor', description: 'Lütfen bekleyin...' });
 
+        // Clone the table element to prevent editing the live DOM
+        const clone = tableElement.cloneNode(true) as HTMLElement;
+        clone.style.position = 'absolute';
+        clone.style.left = '-9999px';
+        clone.style.width = '1200px';
+        clone.style.background = 'white';
+        clone.style.boxShadow = 'none';
+        clone.style.border = '1px solid #e2e8f0';
+
+        // Hide action buttons in header
+        const buttonsContainer = clone.querySelector('.flex.items-center.gap-1');
+        if (buttonsContainer) {
+            (buttonsContainer as HTMLElement).style.display = 'none';
+        }
+
+        const tableWrapper = clone.querySelector('.overflow-x-auto');
+        if (tableWrapper) {
+            (tableWrapper as HTMLElement).style.overflow = 'visible';
+            (tableWrapper as HTMLElement).style.width = '100%';
+        }
+        const tableEl = clone.querySelector('table');
+        if (tableEl) {
+            tableEl.style.width = '100%';
+            tableEl.style.tableLayout = 'auto';
+        }
+
+        document.body.appendChild(clone);
+
         try {
-            const canvas = await html2canvas(tableElement, { scale: 2 });
+            const canvas = await html2canvas(clone, { 
+                scale: 2,
+                backgroundColor: '#ffffff',
+                useCORS: true
+            });
+            document.body.removeChild(clone);
             const imgData = canvas.toDataURL('image/jpeg', 0.7);
 
             const pdf = new jsPDF({
@@ -834,6 +867,7 @@ export default function KapsulRaporuPage() {
              toast({ title: 'Başarılı', description: 'PDF dosyası indirildi.' });
         } catch(error) {
             console.error("PDF generation error: ", error);
+            document.body.removeChild(clone);
             toast({ title: 'Hata', description: 'PDF oluşturulurken bir sorun oluştu.', variant: 'destructive' });
         }
     };
@@ -902,8 +936,8 @@ export default function KapsulRaporuPage() {
                 tableEl.style.tableLayout = 'auto';
             }
             
-            // Hide action buttons in PDF headers
-            const buttonsContainer = clone.querySelector('.flex.items-center.gap-2');
+            // Hide action buttons and config indicators in PDF table headers
+            const buttonsContainer = clone.querySelector('.flex.items-center.gap-1');
             if (buttonsContainer) {
                 (buttonsContainer as HTMLElement).style.display = 'none';
             }
