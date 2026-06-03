@@ -72,7 +72,10 @@ export type Permission =
   | 'manage_roles'
   | 'manage_users'
   // Settings
-  | 'view_settings';
+  | 'view_settings'
+  // Customer Complaints
+  | 'view_customer_complaints'
+  | 'manage_customer_complaints';
 
 type PermissionInfo = {
   id: Permission;
@@ -191,6 +194,13 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'assign_machine_auth', label: 'Kullanıcıya Makine Yetkisi Ata' },
             { id: 'manage_roles', label: 'Rolleri ve Yetkilerini Yönet' },
             { id: 'manage_users', label: 'Kullanıcıları Yönet' },
+        ]
+    },
+    complaints: {
+        label: "Müşteri Şikayetleri",
+        permissions: [
+            { id: 'view_customer_complaints', label: 'Müşteri Şikayetlerini Görüntüle' },
+            { id: 'manage_customer_complaints', label: 'Müşteri Şikayetlerini Yönet' },
         ]
     }
 };

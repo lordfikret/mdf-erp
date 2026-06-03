@@ -33,6 +33,7 @@ import {
   TestTube,
   Package,
   Calendar,
+  MessageSquareWarning,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarSeparator } from "@/components/ui/sidebar";
@@ -94,6 +95,12 @@ const mainFactoryLinks: NavLink[] = [
     href: "/work-orders",
     icon: ClipboardList,
     permission: 'view_work_orders',
+  },
+  {
+    name: "Müşteri Şikayetleri",
+    href: "/musteri-sikayetleri",
+    icon: MessageSquareWarning,
+    permission: 'view_customer_complaints',
   },
   {
     name: "Üretim Girişi",
