@@ -582,18 +582,6 @@ export default function MusteriSikayetleriPage() {
           </p>
         </div>
         <div className="flex gap-2">
-          {canManage && (
-            <>
-              <Button size="sm" variant="outline" onClick={() => setIsHelpOpen(true)} className="gap-1 border-indigo-200 text-indigo-700 hover:bg-indigo-50 flex flex-col items-center py-1.5 h-auto">
-                <span className="text-xs font-bold flex items-center gap-1"><Settings className="h-3.5 w-3.5" /> Sheets Integration</span>
-                <span className="text-[9px] italic opacity-85 font-normal">E-Tablo Entegrasyon Kılavuzu</span>
-              </Button>
-              <Button size="sm" onClick={() => { resetForm(); setIsCreateOpen(true); }} className="gap-1 bg-indigo-600 hover:bg-indigo-700 flex flex-col items-center py-1.5 h-auto">
-                <span className="text-xs font-bold flex items-center gap-1"><Plus className="h-3.5 w-3.5" /> Create Complaint</span>
-                <span className="text-[9px] italic opacity-85 font-normal">Yeni Şikayet Oluştur</span>
-              </Button>
-            </>
-          )}
         </div>
       </div>
 
