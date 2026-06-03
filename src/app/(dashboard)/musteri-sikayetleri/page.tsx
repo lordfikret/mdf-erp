@@ -201,71 +201,53 @@ export default function MusteriSikayetleriPage() {
     );
   }
 
-  // Google Apps Script code for display
-  const appsScriptCode = `function onSubmit(e) {
-  var form = FormApp.getActiveForm();
-  var responses = form.getResponses();
-  var lastResponse = responses[responses.length - 1];
-  var itemResponses = lastResponse.getItemResponses();
-
+  // Google Apps Script code for E-Tablo (Google Sheets) integration
+  const appsScriptCode = `function onEditSheet(e) {
+  // Bu tetikleyici E-Tabloya yeni satır eklendiğinde çalışacaktır.
+  // Not: Apps Script editöründe Tetikleyicilerden (Trigger) "Form Gönderildiğinde" (On Form Submit) olarak ayarlayınız.
+  
+  var sheet = SpreadsheetApp.getActiveSheet();
+  var range = e.range;
+  var row = range.getRow();
+  
+  // Sadece yeni eklenen satırın tüm verilerini çek
+  var numColumns = sheet.getLastColumn();
+  var values = sheet.getRange(row, 1, 1, numColumns).getValues()[0];
+  
+  // Kolon Sırasına Göre Eşleştirme (A=1, B=2, C=3, D=4 ...)
+  // Soru başlıkları değişse bile, kolon sıraları korunduğu sürece bu kod ASLA bozulmaz.
   var data = {
-    customerName: "",
-    contactInfo: "",
-    caliber: "",
-    lotNumber: "",
-    purchaseDate: "",
-    placeOfPurchase: "",
-    storageCondition: "",
-    originalPackaging: "",
-    oneTimeOccurrence: "",
-    natureOfIssue: "",
-    detail: "",
-    affectedRounds: "",
-    totalFired: "",
-    firearmBrandModel: "",
-    firearmPurchaseDate: "",
-    firearmTotalRounds: "",
-    lastMaintenance: "",
-    lastService: "",
-    recoilSpringReplaced: "",
-    roundsSinceRecoilSpring: "",
-    firearmModified: "",
-    modificationDetails: "",
-    equipmentDamage: "",
-    channel: "Google Form",
-    timestamp: lastResponse.getTimestamp().toLocaleString("tr-TR"),
-    mediaUrls: ""
+    timestamp: values[0] ? String(values[0]) : new Date().toLocaleString("tr-TR"), // A Kolonu (Zaman damgası)
+    customerName: values[1] ? String(values[1]) : "",       // B Kolonu (Company/Customer Name)
+    contactInfo: values[2] ? String(values[2]) : "",        // C Kolonu (Contact Information)
+    caliber: values[3] ? String(values[3]) : "",            // D Kolonu (Caliber)
+    lotNumber: values[4] ? String(values[4]) : "",          // E Kolonu (Lot Number)
+    purchaseDate: values[5] ? String(values[5]) : "",       // F Kolonu (Purchase Date)
+    placeOfPurchase: values[6] ? String(values[6]) : "",    // G Kolonu (Place of Purchase)
+    storageCondition: values[7] ? String(values[7]) : "",   // H Kolonu (Storage Condition)
+    originalPackaging: values[8] ? String(values[8]) : "",  // I Kolonu (Stored in Original Packaging)
+    oneTimeOccurrence: values[9] ? String(values[9]) : "",  // J Kolonu (Was it a One-Time Occurrence)
+    natureOfIssue: values[10] ? String(values[10]) : "",    // K Kolonu (Nature of Damage/Issue)
+    detail: values[11] ? String(values[11]) : "",           // L Kolonu (Detailed Description)
+    mediaUrls: values[12] ? String(values[12]) : "",        // M Kolonu (Please Upload Videos Or Pictures)
+    affectedRounds: values[13] ? String(values[13]) : "",   // N Kolonu (Number of Affected Rounds)
+    totalFired: values[14] ? String(values[14]) : "",       // O Kolonu (Total Rounds Fired)
+    firearmBrandModel: values[15] ? String(values[15]) : "",// P Kolonu (Firearm Brand & Model)
+    firearmPurchaseDate: values[16] ? String(values[16]) : "",// Q Kolonu (Purchase Date of Firearm)
+    firearmTotalRounds: values[17] ? String(values[17]) : "",// R Kolonu (Estimated Total Rounds Fired)
+    lastMaintenance: values[18] ? String(values[18]) : "",  // S Kolonu (Date of Last Maintenance)
+    lastService: values[19] ? String(values[19]) : "",      // T Kolonu (Date of Last Service)
+    recoilSpringReplaced: values[20] ? String(values[20]) : "",// U Kolonu (When Recoil Spring Replaced)
+    roundsSinceRecoilSpring: values[21] ? String(values[21]) : "",// V Kolonu (Rounds since Recoil Spring)
+    firearmModified: values[22] ? String(values[22]) : "",   // W Kolonu (Has Firearm Been Modified)
+    modificationDetails: values[23] ? String(values[23]) : "",// X Kolonu (If Yes, Specify Details)
+    equipmentDamage: values[24] ? String(values[24]) : "",    // Y Kolonu (Equipment Damage)
+    channel: "Google E-Tablo"
   };
 
-  // Google Form sorularını eşleştir
-  for (var i = 0; i < itemResponses.length; i++) {
-    var title = itemResponses[i].getItem().getTitle().trim();
-    var response = itemResponses[i].getResponse();
-    
-    if (title === "Company/Customer Name") data.customerName = response;
-    else if (title === "Contact Information") data.contactInfo = response;
-    else if (title === "Caliber") data.caliber = response;
-    else if (title === "Lot Number") data.lotNumber = response;
-    else if (title === "Purchase Date of the Product") data.purchaseDate = response;
-    else if (title === "Place of Purchase") data.placeOfPurchase = response;
-    else if (title === "Storage Condition Of Cartridges:") data.storageCondition = response;
-    else if (title === "Were Cartridges Stored In Original Packaging?") data.originalPackaging = response;
-    else if (title === "Was The Issue A One-Time Occurrence?") data.oneTimeOccurrence = response;
-    else if (title === "Nature Of Damage/Issue") data.natureOfIssue = Array.isArray(response) ? response.join(", ") : response;
-    else if (title === "Detailed Description Of the Issue") data.detail = response;
-    else if (title === "Number Of Affected Rounds:") data.affectedRounds = response;
-    else if (title === "Total Rounds Has Been Fired") data.totalFired = response;
-    else if (title === "Firearm Brand & Model:") data.firearmBrandModel = response;
-    else if (title === "Puchase Date Of The Firearm") data.firearmPurchaseDate = response;
-    else if (title === "Estimated Total Rounds Fired With The Firearm") data.firearmTotalRounds = response;
-    else if (title === "Date Of Last Maintenance/Cleaning:") data.lastMaintenance = response;
-    else if (title === "Date Of Last Service") data.lastService = response;
-    else if (title === "When Was The Recoil Spring Last Replaced?") data.recoilSpringReplaced = response;
-    else if (title === "Approx. Rounds Fired Since Recoil Spring Replaced?") data.roundsSinceRecoilSpring = response;
-    else if (title === "Has The Firearm Been Modified?") data.firearmModified = response;
-    else if (title === "If Yes, Specify:") data.modificationDetails = response;
-    else if (title === "Equipment Damage?") data.equipmentDamage = response;
-    else if (title === "Please Upload Videos Or Pictures Of The Issue.") data.mediaUrls = Array.isArray(response) ? response.join(", ") : response;
+  // Eğer Müşteri Adı ve Detay boşsa gönderme (Başlık satırı tetiklenirse engellemek için)
+  if (!data.customerName || !data.detail) {
+    return;
   }
 
   var url = "${typeof window !== 'undefined' ? window.location.origin : ''}/api/complaints-webhook";
@@ -601,10 +583,16 @@ export default function MusteriSikayetleriPage() {
         </div>
         <div className="flex gap-2">
           {canManage && (
-            <Button size="sm" onClick={() => { resetForm(); setIsCreateOpen(true); }} className="gap-1 bg-indigo-600 hover:bg-indigo-700 flex flex-col items-center py-1.5 h-auto">
-              <span className="text-xs font-bold flex items-center gap-1"><Plus className="h-3.5 w-3.5" /> Create Complaint</span>
-              <span className="text-[9px] italic opacity-85 font-normal">Yeni Şikayet Oluştur</span>
-            </Button>
+            <>
+              <Button size="sm" variant="outline" onClick={() => setIsHelpOpen(true)} className="gap-1 border-indigo-200 text-indigo-700 hover:bg-indigo-50 flex flex-col items-center py-1.5 h-auto">
+                <span className="text-xs font-bold flex items-center gap-1"><Settings className="h-3.5 w-3.5" /> Sheets Integration</span>
+                <span className="text-[9px] italic opacity-85 font-normal">E-Tablo Entegrasyon Kılavuzu</span>
+              </Button>
+              <Button size="sm" onClick={() => { resetForm(); setIsCreateOpen(true); }} className="gap-1 bg-indigo-600 hover:bg-indigo-700 flex flex-col items-center py-1.5 h-auto">
+                <span className="text-xs font-bold flex items-center gap-1"><Plus className="h-3.5 w-3.5" /> Create Complaint</span>
+                <span className="text-[9px] italic opacity-85 font-normal">Yeni Şikayet Oluştur</span>
+              </Button>
+            </>
           )}
         </div>
       </div>
@@ -1446,18 +1434,18 @@ export default function MusteriSikayetleriPage() {
           
           <div className="space-y-4 py-2 text-xs text-slate-700 leading-relaxed">
             <div className="space-y-1.5">
-              <span className="font-bold text-slate-800">Adım 1: Google Form'a Gidin</span>
-              <p>Müşterilerinizin doldurduğu veya dolduracağı Google Form sayfasını düzenleme modunda açın.</p>
+              <span className="font-bold text-slate-800">Adım 1: Google E-Tabloya (Google Sheets) Gidin</span>
+              <p>Google Formunuzun yanıtlarının toplandığı Google E-Tablo dosyasını açın.</p>
             </div>
 
             <div className="space-y-1.5">
               <span className="font-bold text-slate-800">Adım 2: Apps Script Editörünü Açın</span>
-              <p>Sağ üstteki üç nokta (...) menüsünden ya da üst menüdeki <b>Uzantılar (Extensions)</b> altından <b>Apps Script</b> seçeneğine tıklayın.</p>
+              <p>Üst menüdeki <b>Uzantılar (Extensions)</b> altından <b>Apps Script</b> seçeneğine tıklayın.</p>
             </div>
 
             <div className="space-y-1.5">
               <span className="font-bold text-slate-800">Adım 3: Kodu Yapıştırın</span>
-              <p>Editördeki tüm varsayılan kodları silin ve aşağıdaki kodu kopyalayıp yapıştırın:</p>
+              <p>Editördeki tüm varsayılan kodları silin ve aşağıdaki kodu kopyalayıp yapıştırın (Kod kolon sırasına duyarlıdır, kolonlarınızı sırasıyla A, B, C... şeklinde yerleştirin):</p>
               
               <div className="relative mt-2 border rounded-md bg-slate-900 text-slate-100 p-3 font-mono text-[10px] max-h-60 overflow-y-auto">
                 <pre>{appsScriptCode}</pre>
@@ -1476,8 +1464,8 @@ export default function MusteriSikayetleriPage() {
               <span className="font-bold text-slate-800">Adım 4: Tetikleyici (Trigger) Ekleyin</span>
               <p>Apps Script ekranında sol taraftaki saat simgeli <b>Tetikleyiciler (Triggers)</b> sekmesine gelin. Sağ alttaki <b>Tetikleyici Ekle (Add Trigger)</b> butonuna basın:</p>
               <ul className="list-disc pl-5 space-y-1 mt-1 text-[11px]">
-                <li>Çalıştırılacak fonksiyon: <code className="bg-slate-100 px-1 py-0.5 rounded">onSubmit</code></li>
-                <li>Etkinlik kaynağını seçin: <code className="bg-slate-100 px-1 py-0.5 rounded">Formdan</code></li>
+                <li>Çalıştırılacak fonksiyon: <code className="bg-slate-100 px-1 py-0.5 rounded">onEditSheet</code></li>
+                <li>Etkinlik kaynağını seçin: <code className="bg-slate-100 px-1 py-0.5 rounded">E-tablodan</code></li>
                 <li>Etkinlik türünü seçin: <code className="bg-slate-100 px-1 py-0.5 rounded">Form gönderildiğinde (On form submit)</code></li>
               </ul>
               <p className="mt-1">Kaydet butonuna basın ve Google hesabınız için gerekli erişim izinlerini onaylayın.</p>
@@ -1486,7 +1474,7 @@ export default function MusteriSikayetleriPage() {
             <div className="bg-indigo-50 border border-indigo-100 rounded-lg p-3 text-indigo-700 flex items-start gap-2">
               <CheckCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
               <span>
-                <b>Harika! Entegrasyon Tamamlandı.</b> Artık müşterileriniz Google Formu doldurduğu anda, yeni şikayetler anında listelenmeye başlayacaktır.
+                <b>Harika! Entegrasyon Tamamlandı.</b> Artık müşterileriniz Google Formu doldurup yanıt e-tabloya düştüğü anda, tetikleyici çalışarak verileri kolon sırasına göre ERP'ye güvenle aktaracaktır.
               </span>
             </div>
           </div>
