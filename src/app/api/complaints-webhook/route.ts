@@ -7,7 +7,33 @@ export async function POST(request: Request) {
     const body = await request.json();
     
     // Extract fields from Google Form POST body
-    const { customerName, detail, channel = 'Google Form', timestamp } = body;
+    const { 
+      customerName, 
+      contactInfo = '',
+      caliber = '',
+      lotNumber = '',
+      purchaseDate = '',
+      placeOfPurchase = '',
+      storageCondition = '',
+      originalPackaging = '',
+      oneTimeOccurrence = '',
+      natureOfIssue = '',
+      detail, 
+      affectedRounds = '',
+      totalFired = '',
+      firearmBrandModel = '',
+      firearmPurchaseDate = '',
+      firearmTotalRounds = '',
+      lastMaintenance = '',
+      lastService = '',
+      recoilSpringReplaced = '',
+      roundsSinceRecoilSpring = '',
+      firearmModified = '',
+      modificationDetails = '',
+      equipmentDamage = '',
+      channel = 'Google Form', 
+      timestamp 
+    } = body;
 
     if (!customerName || !detail) {
       return NextResponse.json({ error: 'Müşteri adı ve şikayet detayı zorunludur.' }, { status: 400 });
@@ -34,7 +60,28 @@ export async function POST(request: Request) {
       complaintNoSeq: nextSeq,
       timestamp: dateStr,
       customerName,
+      contactInfo,
+      caliber,
+      lotNumber,
+      purchaseDate,
+      placeOfPurchase,
+      storageCondition,
+      originalPackaging,
+      oneTimeOccurrence,
+      natureOfIssue,
       detail,
+      affectedRounds,
+      totalFired,
+      firearmBrandModel,
+      firearmPurchaseDate,
+      firearmTotalRounds,
+      lastMaintenance,
+      lastService,
+      recoilSpringReplaced,
+      roundsSinceRecoilSpring,
+      firearmModified,
+      modificationDetails,
+      equipmentDamage,
       channel,
       department: 'Seçilmedi',
       returnStatus: 'Değerlendiriliyor',
