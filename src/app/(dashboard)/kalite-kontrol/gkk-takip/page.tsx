@@ -58,6 +58,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { renderToStaticMarkup } from "react-dom/server";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
+import { GkkReportFormDialog } from "./gkk-report-form-dialog";
+import { FileSpreadsheet } from "lucide-react";
 
 
 const GkkDialog = ({
@@ -482,6 +484,8 @@ export default function GkkTakipPage() {
   const [itemToDelete, setItemToDelete] = React.useState<string | null>(null);
   const [isPrintDialogOpen, setPrintDialogOpen] = React.useState(false);
   const [itemToPrint, setItemToPrint] = React.useState<GkkItem | null>(null);
+  const [isReportOpen, setReportOpen] = React.useState(false);
+  const [reportItem, setReportItem] = React.useState<GkkItem | null>(null);
 
   const canManage = hasPermission('manage_gkk_definitions');
 
@@ -500,6 +504,11 @@ export default function GkkTakipPage() {
   const handleOpenPrintDialog = (item: GkkItem) => {
     setItemToPrint(item);
     setPrintDialogOpen(true);
+  };
+
+  const handleOpenReportDialog = (item: GkkItem) => {
+    setReportItem(item);
+    setReportOpen(true);
   };
 
   const handleSave = async (data: any) => {
@@ -607,6 +616,9 @@ export default function GkkTakipPage() {
                             <DropdownMenuItem onSelect={() => handleOpenDialog(item)}>
                                 <Edit className="h-4 w-4 mr-2"/> Düzenle
                             </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => handleOpenReportDialog(item)}>
+                                <FileSpreadsheet className="h-4 w-4 mr-2"/> Rapor Düzenle
+                            </DropdownMenuItem>
                             <DropdownMenuItem onSelect={() => handleOpenPrintDialog(item)}>
                                 <Printer className="h-4 w-4 mr-2"/> Etiket Yazdır
                             </DropdownMenuItem>
@@ -652,6 +664,12 @@ export default function GkkTakipPage() {
         isOpen={isPrintDialogOpen}
         setOpen={setPrintDialogOpen}
         item={itemToPrint}
+      />
+      <GkkReportFormDialog
+        isOpen={isReportOpen}
+        setOpen={setReportOpen}
+        item={reportItem}
+        onSaveSuccess={() => fetchGkkItems()}
       />
     </>
   );

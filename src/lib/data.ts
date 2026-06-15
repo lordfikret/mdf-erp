@@ -415,6 +415,7 @@ export type GkkProduct = {
     id: string;
     code: string;
     name: string;
+    template?: any; // Stores the quality report criteria configuration
 };
 
 export type GkkType = {
