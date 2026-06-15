@@ -101,7 +101,28 @@ interface CustomerComplaint {
   status: 'Yeni' | 'İnceleniyor' | 'Çözüldü' | 'İptal Edildi';
   createdAt: string;
   mediaUrls?: string;
+  sikayetiAlan?: string;
+  oncelik?: 'Yüksek' | 'Orta' | 'Düşük';
+  musteriTalebi?: string;
+  incelemeTarihi?: string;
+  duzelticiFaaliyetler?: string;
+  duzelticiFaaliyetTarihi?: string;
+  faaliyetEtkinligi?: string;
+  musteriBildirimTarihi?: string;
+  musteriGeriBildirimi?: string;
+  kapanisTarihi?: string;
+  cozumDetaylari?: string;
+  sonuclar?: string;
+  kapanisOnayi?: string;
+  izlemeIyilestirme?: string;
+  yapilanIyilestirmeler?: string;
+  surekliIyilestirmePlani?: string;
+  hazirlayan?: string;
+  onaylayan?: string;
+  revizyonNo?: string;
+  yayinTarihi?: string;
 }
+
 
 const translateStatus = (status: string) => {
   switch (status) {
@@ -237,6 +258,26 @@ export default function MusteriSikayetleriPage() {
   const [formStatus, setFormStatus] = React.useState<'Yeni' | 'İnceleniyor' | 'Çözüldü' | 'İptal Edildi'>('Yeni');
   const [formTimestamp, setFormTimestamp] = React.useState('');
   const [formMediaUrls, setFormMediaUrls] = React.useState('');
+  const [formSikayetiAlan, setFormSikayetiAlan] = React.useState('');
+  const [formOncelik, setFormOncelik] = React.useState<'Yüksek' | 'Orta' | 'Düşük'>('Orta');
+  const [formMusteriTalebi, setFormMusteriTalebi] = React.useState('');
+  const [formIncelemeTarihi, setFormIncelemeTarihi] = React.useState('');
+  const [formDuzelticiFaaliyetler, setFormDuzelticiFaaliyetler] = React.useState('');
+  const [formDuzelticiFaaliyetTarihi, setFormDuzelticiFaaliyetTarihi] = React.useState('');
+  const [formFaaliyetEtkinligi, setFormFaaliyetEtkinligi] = React.useState('');
+  const [formMusteriBildirimTarihi, setFormMusteriBildirimTarihi] = React.useState('');
+  const [formMusteriGeriBildirimi, setFormMusteriGeriBildirimi] = React.useState('');
+  const [formKapanisTarihi, setFormKapanisTarihi] = React.useState('');
+  const [formCozumDetaylari, setFormCozumDetaylari] = React.useState('');
+  const [formSonuclar, setFormSonuclar] = React.useState('');
+  const [formKapanisOnayi, setFormKapanisOnayi] = React.useState('');
+  const [formIzlemeIyilestirme, setFormIzlemeIyilestirme] = React.useState('');
+  const [formYapilanIyilestirmeler, setFormYapilanIyilestirmeler] = React.useState('');
+  const [formSurekliIyilestirmePlani, setFormSurekliIyilestirmePlani] = React.useState('');
+  const [formHazirlayan, setFormHazirlayan] = React.useState('Yönetim Sistemleri');
+  const [formOnaylayan, setFormOnaylayan] = React.useState('Genel Müdür');
+  const [formRevizyonNo, setFormRevizyonNo] = React.useState('0');
+  const [formYayinTarihi, setFormYayinTarihi] = React.useState('04.03.2025');
 
   const [copied, setCopied] = React.useState(false);
 
@@ -397,6 +438,26 @@ export default function MusteriSikayetleriPage() {
         satisfaction: Number(formSatisfaction),
         status: formStatus,
         mediaUrls: formMediaUrls,
+        sikayetiAlan: formSikayetiAlan,
+        oncelik: formOncelik,
+        musteriTalebi: formMusteriTalebi,
+        incelemeTarihi: formIncelemeTarihi,
+        duzelticiFaaliyetler: formDuzelticiFaaliyetler,
+        duzelticiFaaliyetTarihi: formDuzelticiFaaliyetTarihi,
+        faaliyetEtkinligi: formFaaliyetEtkinligi,
+        musteriBildirimTarihi: formMusteriBildirimTarihi,
+        musteriGeriBildirimi: formMusteriGeriBildirimi,
+        kapanisTarihi: formKapanisTarihi,
+        cozumDetaylari: formCozumDetaylari,
+        sonuclar: formSonuclar,
+        kapanisOnayi: formKapanisOnayi,
+        izlemeIyilestirme: formIzlemeIyilestirme,
+        yapilanIyilestirmeler: formYapilanIyilestirmeler,
+        surekliIyilestirmePlani: formSurekliIyilestirmePlani,
+        hazirlayan: formHazirlayan,
+        onaylayan: formOnaylayan,
+        revizyonNo: formRevizyonNo,
+        yayinTarihi: formYayinTarihi,
         createdAt: new Date().toISOString()
       });
 
@@ -445,7 +506,27 @@ export default function MusteriSikayetleriPage() {
         satisfaction: Number(formSatisfaction),
         status: formStatus,
         timestamp: formTimestamp,
-        mediaUrls: formMediaUrls
+        mediaUrls: formMediaUrls,
+        sikayetiAlan: formSikayetiAlan,
+        oncelik: formOncelik,
+        musteriTalebi: formMusteriTalebi,
+        incelemeTarihi: formIncelemeTarihi,
+        duzelticiFaaliyetler: formDuzelticiFaaliyetler,
+        duzelticiFaaliyetTarihi: formDuzelticiFaaliyetTarihi,
+        faaliyetEtkinligi: formFaaliyetEtkinligi,
+        musteriBildirimTarihi: formMusteriBildirimTarihi,
+        musteriGeriBildirimi: formMusteriGeriBildirimi,
+        kapanisTarihi: formKapanisTarihi,
+        cozumDetaylari: formCozumDetaylari,
+        sonuclar: formSonuclar,
+        kapanisOnayi: formKapanisOnayi,
+        izlemeIyilestirme: formIzlemeIyilestirme,
+        yapilanIyilestirmeler: formYapilanIyilestirmeler,
+        surekliIyilestirmePlani: formSurekliIyilestirmePlani,
+        hazirlayan: formHazirlayan,
+        onaylayan: formOnaylayan,
+        revizyonNo: formRevizyonNo,
+        yayinTarihi: formYayinTarihi
       });
 
       toast({ title: 'Başarılı', description: 'Şikayet başarıyla güncellendi.' });
@@ -484,7 +565,27 @@ export default function MusteriSikayetleriPage() {
         satisfaction: Number(formSatisfaction),
         status: formStatus,
         timestamp: formTimestamp,
-        mediaUrls: formMediaUrls
+        mediaUrls: formMediaUrls,
+        sikayetiAlan: formSikayetiAlan,
+        oncelik: formOncelik,
+        musteriTalebi: formMusteriTalebi,
+        incelemeTarihi: formIncelemeTarihi,
+        duzelticiFaaliyetler: formDuzelticiFaaliyetler,
+        duzelticiFaaliyetTarihi: formDuzelticiFaaliyetTarihi,
+        faaliyetEtkinligi: formFaaliyetEtkinligi,
+        musteriBildirimTarihi: formMusteriBildirimTarihi,
+        musteriGeriBildirimi: formMusteriGeriBildirimi,
+        kapanisTarihi: formKapanisTarihi,
+        cozumDetaylari: formCozumDetaylari,
+        sonuclar: formSonuclar,
+        kapanisOnayi: formKapanisOnayi,
+        izlemeIyilestirme: formIzlemeIyilestirme,
+        yapilanIyilestirmeler: formYapilanIyilestirmeler,
+        surekliIyilestirmePlani: formSurekliIyilestirmePlani,
+        hazirlayan: formHazirlayan,
+        onaylayan: formOnaylayan,
+        revizyonNo: formRevizyonNo,
+        yayinTarihi: formYayinTarihi
       };
       
       setSelectedComplaint(updated);
@@ -537,6 +638,26 @@ export default function MusteriSikayetleriPage() {
     setFormStatus(complaint.status);
     setFormTimestamp(complaint.timestamp);
     setFormMediaUrls(complaint.mediaUrls || '');
+    setFormSikayetiAlan(complaint.sikayetiAlan || '');
+    setFormOncelik(complaint.oncelik || 'Orta');
+    setFormMusteriTalebi(complaint.musteriTalebi || '');
+    setFormIncelemeTarihi(complaint.incelemeTarihi || '');
+    setFormDuzelticiFaaliyetler(complaint.duzelticiFaaliyetler || '');
+    setFormDuzelticiFaaliyetTarihi(complaint.duzelticiFaaliyetTarihi || '');
+    setFormFaaliyetEtkinligi(complaint.faaliyetEtkinligi || '');
+    setFormMusteriBildirimTarihi(complaint.musteriBildirimTarihi || '');
+    setFormMusteriGeriBildirimi(complaint.musteriGeriBildirimi || '');
+    setFormKapanisTarihi(complaint.kapanisTarihi || '');
+    setFormCozumDetaylari(complaint.cozumDetaylari || '');
+    setFormSonuclar(complaint.sonuclar || '');
+    setFormKapanisOnayi(complaint.kapanisOnayi || '');
+    setFormIzlemeIyilestirme(complaint.izlemeIyilestirme || '');
+    setFormYapilanIyilestirmeler(complaint.yapilanIyilestirmeler || '');
+    setFormSurekliIyilestirmePlani(complaint.surekliIyilestirmePlani || '');
+    setFormHazirlayan(complaint.hazirlayan || 'Yönetim Sistemleri');
+    setFormOnaylayan(complaint.onaylayan || 'Genel Müdür');
+    setFormRevizyonNo(complaint.revizyonNo || '0');
+    setFormYayinTarihi(complaint.yayinTarihi || '04.03.2025');
     setIsEditing(true);
   };
 
@@ -573,6 +694,26 @@ export default function MusteriSikayetleriPage() {
     setFormStatus('Yeni');
     setFormTimestamp('');
     setFormMediaUrls('');
+    setFormSikayetiAlan('');
+    setFormOncelik('Orta');
+    setFormMusteriTalebi('');
+    setFormIncelemeTarihi('');
+    setFormDuzelticiFaaliyetler('');
+    setFormDuzelticiFaaliyetTarihi('');
+    setFormFaaliyetEtkinligi('');
+    setFormMusteriBildirimTarihi('');
+    setFormMusteriGeriBildirimi('');
+    setFormKapanisTarihi('');
+    setFormCozumDetaylari('');
+    setFormSonuclar('');
+    setFormKapanisOnayi('');
+    setFormIzlemeIyilestirme('');
+    setFormYapilanIyilestirmeler('');
+    setFormSurekliIyilestirmePlani('');
+    setFormHazirlayan('Yönetim Sistemleri');
+    setFormOnaylayan('Genel Müdür');
+    setFormRevizyonNo('0');
+    setFormYayinTarihi('04.03.2025');
   };
 
   const openDetails = (complaint: CustomerComplaint) => {
@@ -620,6 +761,420 @@ export default function MusteriSikayetleriPage() {
     }
   };
 
+  const handleDownloadFeedbackFormPdf = async (complaint: CustomerComplaint) => {
+    toast({ title: 'PDF Hazırlanıyor', description: 'Geri bildirim formu oluşturuluyor...' });
+    try {
+      const tempDiv = document.createElement('div');
+      tempDiv.style.position = 'absolute';
+      tempDiv.style.left = '-9999px';
+      tempDiv.style.top = '-9999px';
+      tempDiv.style.width = '800px';
+      tempDiv.className = 'bg-white p-8 font-sans text-slate-800 space-y-6';
+
+      tempDiv.innerHTML = `
+        <div class="border-b-2 border-indigo-600 pb-4 flex justify-between items-center">
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <img src="/MusteriSikayet/logo-medefence-light.png" style="height: 40px; object-fit: contain;" />
+            <div>
+              <h2 class="text-xl font-bold text-slate-900" style="margin: 0;">MÜŞTERİ GERİ BİLDİRİM FORMU</h2>
+              <p class="text-xs text-slate-500" style="margin: 0;">Customer Feedback Form</p>
+            </div>
+          </div>
+          <div class="text-right">
+            <span class="text-sm font-mono font-bold bg-indigo-50 text-indigo-700 px-3 py-1 rounded border border-indigo-150">
+              ${complaint.complaintNo}
+            </span>
+            <p class="text-[10px] text-slate-400 mt-1">${formatDate(complaint.timestamp)}</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4 text-xs">
+          <div class="space-y-1">
+            <span class="font-bold text-slate-500 block">Müşteri / Firma Adı:</span>
+            <span class="text-slate-800 block p-2 bg-slate-50 rounded border">${complaint.customerName}</span>
+          </div>
+          <div class="space-y-1">
+            <span class="font-bold text-slate-500 block">İletişim Bilgileri:</span>
+            <span class="text-slate-800 block p-2 bg-slate-50 rounded border">${complaint.contactInfo || '-'}</span>
+          </div>
+          <div class="space-y-1">
+            <span class="font-bold text-slate-500 block">Kalibre:</span>
+            <span class="text-slate-800 block p-2 bg-slate-50 rounded border">${complaint.caliber || '-'}</span>
+          </div>
+          <div class="space-y-1">
+            <span class="font-bold text-slate-500 block">Lot Numarası:</span>
+            <span class="text-slate-800 block p-2 bg-slate-50 rounded border">${complaint.lotNumber || '-'}</span>
+          </div>
+          <div class="space-y-1">
+            <span class="font-bold text-slate-500 block">Satın Alma Tarihi:</span>
+            <span class="text-slate-800 block p-2 bg-slate-50 rounded border">${complaint.purchaseDate || '-'}</span>
+          </div>
+          <div class="space-y-1">
+            <span class="font-bold text-slate-500 block">Satın Alınan Yer:</span>
+            <span class="text-slate-800 block p-2 bg-slate-50 rounded border">${complaint.placeOfPurchase || '-'}</span>
+          </div>
+        </div>
+
+        <div class="space-y-2 text-xs">
+          <h3 class="font-bold text-slate-900 border-b pb-1">Sorun Detayları</h3>
+          <div class="grid grid-cols-2 gap-4">
+            <div class="space-y-1">
+              <span class="font-bold text-slate-500 block">Depolama Koşulu:</span>
+              <span class="text-slate-800 block p-2 bg-slate-50 rounded border">${complaint.storageCondition || '-'}</span>
+            </div>
+            <div class="space-y-1">
+              <span class="font-bold text-slate-500 block">Orijinal Ambalajında mı?</span>
+              <span class="text-slate-800 block p-2 bg-slate-50 rounded border">${complaint.originalPackaging || '-'}</span>
+            </div>
+            <div class="space-y-1">
+              <span class="font-bold text-slate-500 block">Hata Tek Seferlik mi?</span>
+              <span class="text-slate-800 block p-2 bg-slate-50 rounded border">${complaint.oneTimeOccurrence || '-'}</span>
+            </div>
+            <div class="space-y-1">
+              <span class="font-bold text-slate-500 block">Hatalı Adet / Atılan Toplam:</span>
+              <span class="text-slate-800 block p-2 bg-slate-50 rounded border">${complaint.affectedRounds || '-'} / ${complaint.totalFired || '-'}</span>
+            </div>
+          </div>
+          <div class="space-y-1 mt-2">
+            <span class="font-bold text-slate-500 block">Hata/Arıza Türü:</span>
+            <span class="text-slate-800 block p-2 bg-slate-50 rounded border font-medium">${complaint.natureOfIssue || '-'}</span>
+          </div>
+          <div class="space-y-1 mt-2">
+            <span class="font-bold text-slate-500 block">Açıklama:</span>
+            <span class="text-slate-800 block p-2 bg-slate-50 rounded border whitespace-pre-wrap">${complaint.detail}</span>
+          </div>
+        </div>
+
+        ${complaint.firearmBrandModel ? `
+        <div class="space-y-2 text-xs">
+          <h3 class="font-bold text-slate-900 border-b pb-1">Silah Bilgileri (Firearm Details)</h3>
+          <div class="grid grid-cols-2 gap-4">
+            <div><span class="font-bold text-slate-500 block">Marka/Model:</span> <span class="text-slate-800 block p-2 bg-slate-50 rounded border">${complaint.firearmBrandModel}</span></div>
+            <div><span class="font-bold text-slate-500 block">Toplam Atım:</span> <span class="text-slate-800 block p-2 bg-slate-50 rounded border">${complaint.firearmTotalRounds || '-'}</span></div>
+            <div><span class="font-bold text-slate-500 block">Son Bakım:</span> <span class="text-slate-800 block p-2 bg-slate-50 rounded border">${complaint.lastMaintenance || '-'}</span></div>
+            <div><span class="font-bold text-slate-500 block">Geri Tepme Yayı Durumu:</span> <span class="text-slate-800 block p-2 bg-slate-50 rounded border">${complaint.recoilSpringReplaced || '-'} (${complaint.roundsSinceRecoilSpring || '-'} atım)</span></div>
+          </div>
+        </div>
+        ` : ''}
+      `;
+
+      document.body.appendChild(tempDiv);
+      const canvas = await html2canvas(tempDiv, { scale: 2 });
+      const imgData = canvas.toDataURL('image/jpeg', 0.85);
+
+      const pdf = new jsPDF({
+        orientation: 'portrait',
+        unit: 'pt',
+        format: 'a4'
+      });
+
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = pdf.internal.pageSize.getHeight();
+      const ratio = canvas.width / canvas.height;
+      let finalImgWidth = pdfWidth - 40;
+      let finalImgHeight = finalImgWidth / ratio;
+
+      if (finalImgHeight > pdfHeight - 40) {
+        finalImgHeight = pdfHeight - 40;
+        finalImgWidth = finalImgHeight * ratio;
+      }
+
+      pdf.addImage(imgData, 'JPEG', 20, 20, finalImgWidth, finalImgHeight, undefined, 'FAST');
+      pdf.save(`Feedback_Form_${complaint.complaintNo}.pdf`);
+      document.body.removeChild(tempDiv);
+      toast({ title: 'Başarılı', description: 'Feedback Form PDF olarak indirildi.' });
+    } catch (err) {
+      console.error(err);
+      toast({ title: 'Hata', description: 'Feedback Form PDF oluşturulamadı.', variant: 'destructive' });
+    }
+  };
+
+  const handleDownloadFR06Pdf = async (complaint: CustomerComplaint) => {
+    toast({ title: 'PDF Hazırlanıyor', description: 'FR-06 Müşteri Şikayet Formu oluşturuluyor...' });
+    try {
+      const pdf = new jsPDF({
+        orientation: 'portrait',
+        unit: 'pt',
+        format: 'a4'
+      });
+
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = pdf.internal.pageSize.getHeight();
+
+      // PAGE 1
+      const tempDiv1 = document.createElement('div');
+      tempDiv1.style.position = 'absolute';
+      tempDiv1.style.left = '-9999px';
+      tempDiv1.style.top = '-9999px';
+      tempDiv1.style.width = '700px';
+      tempDiv1.style.minHeight = '980px';
+      tempDiv1.style.position = 'relative';
+      tempDiv1.style.background = 'white';
+      tempDiv1.className = 'p-6 font-sans text-slate-800 space-y-4';
+
+      tempDiv1.innerHTML = `
+        <!-- Header -->
+        <table style="width: 100%; border-collapse: collapse; border: 1.5px solid black; font-size: 10px;">
+          <tr>
+            <td style="width: 25%; border: 1.5px solid black; text-align: center; padding: 4px; vertical-align: middle;">
+              <img src="/MusteriSikayet/logo-medefence-light.png" style="height: 35px; object-fit: contain; margin: 0 auto; display: block;" />
+            </td>
+            <td style="width: 50%; border: 1.5px solid black; text-align: center; padding: 8px; vertical-align: middle;">
+              <div style="font-size: 12px; font-weight: bold; letter-spacing: 1px;">MÜŞTERİ ŞİKAYET FORMU</div>
+              <div style="font-size: 9px; font-weight: normal; color: gray; margin-top: 1px;">CUSTOMER COMPLAINT FORM</div>
+            </td>
+            <td style="width: 25%; border: 1.5px solid black; text-align: left; padding: 6px; font-size: 8px; line-height: 1.3;">
+              <div><b>Doküman Kodu:</b> FR-06</div>
+              <div><b>Yayın Tarihi:</b> ${complaint.yayinTarihi || '04.03.2025'}</div>
+              <div><b>Sayfa No:</b> 1/2</div>
+            </td>
+          </tr>
+        </table>
+
+        <!-- 1. Müşteri ve Şikayet Kaydı -->
+        <div>
+          <h3 class="font-bold text-xs mb-1 underline">1. Müşteri ve Şikayet Kaydı</h3>
+          <table style="width: 100%; border-collapse: collapse; border: 1px solid black; font-size: 9px;">
+            <tr>
+              <td style="border: 1px solid black; padding: 5px; width: 18%; font-weight: bold; background-color: #f8f9fa;">Şikayet No:</td>
+              <td style="border: 1px solid black; padding: 5px; width: 32%; font-weight: 600; color: #4f46e5;">${complaint.complaintNo}</td>
+              <td style="border: 1px solid black; padding: 5px; width: 18%; font-weight: bold; background-color: #f8f9fa;">Ürün:</td>
+              <td style="border: 1px solid black; padding: 5px; width: 32%;">${complaint.caliber || '-'}</td>
+            </tr>
+            <tr>
+              <td style="border: 1px solid black; padding: 5px; font-weight: bold; background-color: #f8f9fa;">Şikayet Tarihi:</td>
+              <td style="border: 1px solid black; padding: 5px;">${formatDate(complaint.timestamp)}</td>
+              <td style="border: 1px solid black; padding: 5px; font-weight: bold; background-color: #f8f9fa;">Parti Numarası:</td>
+              <td style="border: 1px solid black; padding: 5px;">${complaint.lotNumber || '-'}</td>
+            </tr>
+            <tr>
+              <td style="border: 1px solid black; padding: 5px; font-weight: bold; background-color: #f8f9fa;">Müşteri Adı:</td>
+              <td style="border: 1px solid black; padding: 5px; font-weight: 600;">${complaint.customerName}</td>
+              <td style="border: 1px solid black; padding: 5px; font-weight: bold; background-color: #f8f9fa;">Şikayet Adedi:</td>
+              <td style="border: 1px solid black; padding: 5px;">${complaint.affectedRounds || '-'}</td>
+            </tr>
+            <tr>
+              <td style="border: 1px solid black; padding: 5px; font-weight: bold; background-color: #f8f9fa;">Şikayet Bildirim Kanalı:</td>
+              <td style="border: 1px solid black; padding: 5px;">${complaint.channel || '-'}</td>
+              <td style="border: 1px solid black; padding: 5px; font-weight: bold; background-color: #f8f9fa;">Şikayet Detayları:</td>
+              <td style="border: 1px solid black; padding: 5px;">Atılan: ${complaint.totalFired || '-'} / Hatalı: ${complaint.affectedRounds || '-'}</td>
+            </tr>
+            <tr>
+              <td style="border: 1px solid black; padding: 5px; font-weight: bold; background-color: #f8f9fa;">Şikayeti Alan:</td>
+              <td style="border: 1px solid black; padding: 5px;">${complaint.sikayetiAlan || '-'}</td>
+              <td style="border: 1px solid black; padding: 5px; font-weight: bold; background-color: #f8f9fa;">Şikayet İlgili Departman:</td>
+              <td style="border: 1px solid black; padding: 5px;">${complaint.department || '-'}</td>
+            </tr>
+            <tr>
+              <td style="border: 1px solid black; padding: 5px; font-weight: bold; background-color: #f8f9fa;">Müşteri Talebi:</td>
+              <td style="border: 1px solid black; padding: 5px;">${complaint.musteriTalebi || '-'}</td>
+              <td style="border: 1px solid black; padding: 5px; font-weight: bold; background-color: #f8f9fa;">Öncelik:</td>
+              <td style="border: 1px solid black; padding: 5px;">${complaint.oncelik || 'Orta'}</td>
+            </tr>
+          </table>
+        </div>
+
+        <!-- 2. Şikayetin Değerlendirilmesi -->
+        <div>
+          <h3 class="font-bold text-xs mb-1 underline">2. Şikayetin Değerlendirilmesi</h3>
+          <table style="width: 100%; border-collapse: collapse; border: 1px solid black; font-size: 9px;">
+            <tr>
+              <td style="border: 1px solid black; padding: 5px; width: 30%; font-weight: bold; background-color: #f8f9fa;">İnceleme Tarihi:</td>
+              <td style="border: 1px solid black; padding: 5px; width: 70%;">${complaint.incelemeTarihi || '-'}</td>
+            </tr>
+            <tr>
+              <td style="border: 1px solid black; padding: 5px; font-weight: bold; background-color: #f8f9fa; vertical-align: top;">Kök Neden Analizi:</td>
+              <td style="border: 1px solid black; padding: 5px; min-height: 45px; vertical-align: top;">${complaint.rootCause || '-'}</td>
+            </tr>
+            <tr>
+              <td style="border: 1px solid black; padding: 5px; font-weight: bold; background-color: #f8f9fa; vertical-align: top;">Düzeltici Faaliyetler:</td>
+              <td style="border: 1px solid black; padding: 5px; min-height: 45px; vertical-align: top;">${complaint.duzelticiFaaliyetler || '-'}</td>
+            </tr>
+            <tr>
+              <td style="border: 1px solid black; padding: 5px; font-weight: bold; background-color: #f8f9fa;">Sorumlu Kişi / Departman:</td>
+              <td style="border: 1px solid black; padding: 5px;">${complaint.department || '-'}</td>
+            </tr>
+            <tr>
+              <td style="border: 1px solid black; padding: 5px; font-weight: bold; background-color: #f8f9fa;">Düzeltici Faaliyet Uygulama Tarihi:</td>
+              <td style="border: 1px solid black; padding: 5px;">${complaint.duzelticiFaaliyetTarihi || '-'}</td>
+            </tr>
+            <tr>
+              <td style="border: 1px solid black; padding: 5px; font-weight: bold; background-color: #f8f9fa;">Faaliyet Etkinliği:</td>
+              <td style="border: 1px solid black; padding: 5px;">${complaint.faaliyetEtkinligi || '-'}</td>
+            </tr>
+          </table>
+        </div>
+
+        <!-- 3. Müşteri ile İletişim ve Çözüm -->
+        <div>
+          <h3 class="font-bold text-xs mb-1 underline">3. Müşteri ile İletişim ve Çözüm</h3>
+          <table style="width: 100%; border-collapse: collapse; border: 1px solid black; font-size: 9px;">
+            <tr>
+              <td style="border: 1px solid black; padding: 5px; width: 30%; font-weight: bold; background-color: #f8f9fa;">Müşteri Bildirim Tarihi:</td>
+              <td style="border: 1px solid black; padding: 5px; width: 70%;">${complaint.musteriBildirimTarihi || '-'}</td>
+            </tr>
+            <tr>
+              <td style="border: 1px solid black; padding: 5px; font-weight: bold; background-color: #f8f9fa;">Müşteri Geri Bildirimi:</td>
+              <td style="border: 1px solid black; padding: 5px;">${complaint.musteriGeriBildirimi || '-'}</td>
+            </tr>
+            <tr>
+              <td style="border: 1px solid black; padding: 5px; font-weight: bold; background-color: #f8f9fa;">Şikayet Kapanış Tarihi:</td>
+              <td style="border: 1px solid black; padding: 5px;">${complaint.kapanisTarihi || '-'}</td>
+            </tr>
+            <tr>
+              <td style="border: 1px solid black; padding: 5px; font-weight: bold; background-color: #f8f9fa;">İade Durumu:</td>
+              <td style="border: 1px solid black; padding: 5px;">${complaint.returnStatus || 'Değerlendiriliyor'}</td>
+            </tr>
+          </table>
+        </div>
+
+        <!-- 4. Kapanış Raporu -->
+        <div>
+          <h3 class="font-bold text-xs mb-1 underline">4. Kapanış Raporu</h3>
+          <table style="width: 100%; border-collapse: collapse; border: 1px solid black; font-size: 9px;">
+            <tr>
+              <td style="border: 1px solid black; padding: 5px; width: 30%; font-weight: bold; background-color: #f8f9fa; vertical-align: top;">Çözüm Detayları:</td>
+              <td style="border: 1px solid black; padding: 5px; width: 70%; min-height: 35px; vertical-align: top;">${complaint.cozumDetaylari || '-'}</td>
+            </tr>
+            <tr>
+              <td style="border: 1px solid black; padding: 5px; font-weight: bold; background-color: #f8f9fa; vertical-align: top;">Sonuçlar:</td>
+              <td style="border: 1px solid black; padding: 5px; min-height: 25px; vertical-align: top;">${complaint.sonuclar || '-'}</td>
+            </tr>
+          </table>
+        </div>
+
+        <!-- Footer (Alt Bilgi - Absolute positioned) -->
+        <table style="width: 652px; border-collapse: collapse; border: 1px solid black; font-size: 8px; text-align: center; position: absolute; bottom: 20px; left: 24px; right: 24px;">
+          <tr style="background-color: #f8f9fa;">
+            <td style="border: 1px solid black; padding: 4px; font-weight: bold; width: 25%;">Hazırlayan</td>
+            <td style="border: 1px solid black; padding: 4px; font-weight: bold; width: 25%;">Onaylayan</td>
+            <td style="border: 1px solid black; padding: 4px; font-weight: bold; width: 25%;">Revizyon No</td>
+            <td style="border: 1px solid black; padding: 4px; font-weight: bold; width: 25%;">Yayın Tarihi</td>
+          </tr>
+          <tr>
+            <td style="border: 1px solid black; padding: 4px;">${complaint.hazirlayan || 'Yönetim Sistemleri'}</td>
+            <td style="border: 1px solid black; padding: 4px;">${complaint.onaylayan || 'Genel Müdür'}</td>
+            <td style="border: 1px solid black; padding: 4px;">${complaint.revizyonNo || '0'}</td>
+            <td style="border: 1px solid black; padding: 4px;">${complaint.yayinTarihi || '04.03.2025'}</td>
+          </tr>
+        </table>
+      `;
+
+      document.body.appendChild(tempDiv1);
+      const canvas1 = await html2canvas(tempDiv1, { scale: 2 });
+      const imgData1 = canvas1.toDataURL('image/jpeg', 0.85);
+
+      const ratio1 = canvas1.width / canvas1.height;
+      let finalImgWidth1 = pdfWidth - 40;
+      let finalImgHeight1 = finalImgWidth1 / ratio1;
+      if (finalImgHeight1 > pdfHeight - 40) {
+        finalImgHeight1 = pdfHeight - 40;
+        finalImgWidth1 = finalImgHeight1 * ratio1;
+      }
+      pdf.addImage(imgData1, 'JPEG', 20, 20, finalImgWidth1, finalImgHeight1, undefined, 'FAST');
+      document.body.removeChild(tempDiv1);
+
+      // PAGE 2
+      pdf.addPage();
+      const tempDiv2 = document.createElement('div');
+      tempDiv2.style.position = 'absolute';
+      tempDiv2.style.left = '-9999px';
+      tempDiv2.style.top = '-9999px';
+      tempDiv2.style.width = '700px';
+      tempDiv2.style.minHeight = '980px';
+      tempDiv2.style.position = 'relative';
+      tempDiv2.style.background = 'white';
+      tempDiv2.className = 'p-6 font-sans text-slate-800 space-y-6';
+
+      tempDiv2.innerHTML = `
+        <!-- Header -->
+        <table style="width: 100%; border-collapse: collapse; border: 1.5px solid black; font-size: 10px;">
+          <tr>
+            <td style="width: 25%; border: 1.5px solid black; text-align: center; padding: 4px; vertical-align: middle;">
+              <img src="/MusteriSikayet/logo-medefence-light.png" style="height: 35px; object-fit: contain; margin: 0 auto; display: block;" />
+            </td>
+            <td style="width: 50%; border: 1.5px solid black; text-align: center; padding: 8px; vertical-align: middle;">
+              <div style="font-size: 12px; font-weight: bold; letter-spacing: 1px;">MÜŞTERİ ŞİKAYET FORMU</div>
+              <div style="font-size: 9px; font-weight: normal; color: gray; margin-top: 1px;">CUSTOMER COMPLAINT FORM</div>
+            </td>
+            <td style="width: 25%; border: 1.5px solid black; text-align: left; padding: 6px; font-size: 8px; line-height: 1.3;">
+              <div><b>Doküman Kodu:</b> FR-06</div>
+              <div><b>Yayın Tarihi:</b> ${complaint.yayinTarihi || '04.03.2025'}</div>
+              <div><b>Sayfa No:</b> 2/2</div>
+            </td>
+          </tr>
+        </table>
+
+        <!-- Memnuniyet ve Kapanış -->
+        <table style="width: 100%; border-collapse: collapse; border: 1px solid black; font-size: 9px; margin-top: 10px;">
+          <tr>
+            <td style="border: 1px solid black; padding: 8px; width: 30%; font-weight: bold; background-color: #f8f9fa;">Müşteri Memnuniyet Puanı (1-5):</td>
+            <td style="border: 1px solid black; padding: 8px; width: 70%; font-weight: 600;">${complaint.satisfaction ? `${complaint.satisfaction} / 5` : 'Ölçülmedi'}</td>
+          </tr>
+          <tr>
+            <td style="border: 1px solid black; padding: 8px; font-weight: bold; background-color: #f8f9fa;">Şikayet Kapanış Onayı:</td>
+            <td style="border: 1px solid black; padding: 8px;">${complaint.kapanisOnayi || '-'}</td>
+          </tr>
+        </table>
+
+        <!-- 5. İzleme ve Sürekli İyileştirme -->
+        <div>
+          <h3 class="font-bold text-xs mb-1 underline">5. İzleme ve Sürekli İyileştirme</h3>
+          <table style="width: 100%; border-collapse: collapse; border: 1px solid black; font-size: 9px;">
+            <tr>
+              <td style="border: 1px solid black; padding: 8px; width: 30%; font-weight: bold; background-color: #f8f9fa; vertical-align: top;">İzleme ve İyileştirme:</td>
+              <td style="border: 1px solid black; padding: 8px; width: 70%; min-height: 80px; vertical-align: top;">${complaint.izlemeIyilestirme || '-'}</td>
+            </tr>
+            <tr>
+              <td style="border: 1px solid black; padding: 8px; font-weight: bold; background-color: #f8f9fa; vertical-align: top;">Yapılan İyileştirme Faaliyetleri:</td>
+              <td style="border: 1px solid black; padding: 8px; min-height: 80px; vertical-align: top;">${complaint.yapilanIyilestirmeler || '-'}</td>
+            </tr>
+            <tr>
+              <td style="border: 1px solid black; padding: 8px; font-weight: bold; background-color: #f8f9fa; vertical-align: top;">Sürekli İyileştirme Planı:</td>
+              <td style="border: 1px solid black; padding: 8px; min-height: 80px; vertical-align: top;">${complaint.surekliIyilestirmePlani || '-'}</td>
+            </tr>
+          </table>
+        </div>
+
+        <!-- Footer (Alt Bilgi - Absolute positioned) -->
+        <table style="width: 652px; border-collapse: collapse; border: 1px solid black; font-size: 8px; text-align: center; position: absolute; bottom: 20px; left: 24px; right: 24px;">
+          <tr style="background-color: #f8f9fa;">
+            <td style="border: 1px solid black; padding: 4px; font-weight: bold; width: 25%;">Hazırlayan</td>
+            <td style="border: 1px solid black; padding: 4px; font-weight: bold; width: 25%;">Onaylayan</td>
+            <td style="border: 1px solid black; padding: 4px; font-weight: bold; width: 25%;">Revizyon No</td>
+            <td style="border: 1px solid black; padding: 4px; font-weight: bold; width: 25%;">Yayın Tarihi</td>
+          </tr>
+          <tr>
+            <td style="border: 1px solid black; padding: 4px;">${complaint.hazirlayan || 'Yönetim Sistemleri'}</td>
+            <td style="border: 1px solid black; padding: 4px;">${complaint.onaylayan || 'Genel Müdür'}</td>
+            <td style="border: 1px solid black; padding: 4px;">${complaint.revizyonNo || '0'}</td>
+            <td style="border: 1px solid black; padding: 4px;">${complaint.yayinTarihi || '04.03.2025'}</td>
+          </tr>
+        </table>
+      `;
+
+      document.body.appendChild(tempDiv2);
+      const canvas2 = await html2canvas(tempDiv2, { scale: 2 });
+      const imgData2 = canvas2.toDataURL('image/jpeg', 0.85);
+
+      const ratio2 = canvas2.width / canvas2.height;
+      let finalImgWidth2 = pdfWidth - 40;
+      let finalImgHeight2 = finalImgWidth2 / ratio2;
+      if (finalImgHeight2 > pdfHeight - 40) {
+        finalImgHeight2 = pdfHeight - 40;
+        finalImgWidth2 = finalImgHeight2 * ratio2;
+      }
+      pdf.addImage(imgData2, 'JPEG', 20, 20, finalImgWidth2, finalImgHeight2, undefined, 'FAST');
+      document.body.removeChild(tempDiv2);
+
+      pdf.save(`FR-06_Musteri_Sikayet_Formu_${complaint.complaintNo}.pdf`);
+      toast({ title: 'Başarılı', description: 'FR-06 Formu PDF olarak indirildi.' });
+    } catch (err) {
+      console.error(err);
+      toast({ title: 'Hata', description: 'FR-06 PDF oluşturulamadı.', variant: 'destructive' });
+    }
+  };
+
   // Metrics
   const totalCount = complaints.length;
   const pendingCount = complaints.filter(c => c.status === 'Yeni' || c.status === 'İnceleniyor').length;
@@ -650,9 +1205,6 @@ export default function MusteriSikayetleriPage() {
           <h1 className="text-2xl font-extrabold text-slate-800 tracking-tight flex items-center gap-2">
             <MessageSquareWarning className="h-6 w-6 text-indigo-600" /> Müşteri Şikayetleri Yönetimi
           </h1>
-          <p className="text-slate-500 text-sm mt-0.5">
-            Müşterilerden gelen geri bildirimleri anlık olarak izleyin, kök neden analizi yapın ve aksiyon alın.
-          </p>
         </div>
         <div className="flex gap-2">
         </div>
@@ -1177,7 +1729,7 @@ export default function MusteriSikayetleriPage() {
               {selectedComplaint && (
                 <div className="flex gap-2">
                   <Button variant="outline" size="sm" onClick={() => handleDownloadPdf(selectedComplaint)} className="h-8 gap-1">
-                    <FileDown className="h-3.5 w-3.5" /> Rapor İndir (PDF)
+                    <FileDown className="h-3.5 w-3.5" /> Analiz Raporu (PDF)
                   </Button>
                   {canManage && (
                     <Button variant="destructive" size="sm" onClick={() => handleDelete(selectedComplaint.id)} className="h-8 gap-1">
@@ -1191,6 +1743,60 @@ export default function MusteriSikayetleriPage() {
 
           {selectedComplaint && (
             <div className="space-y-6 py-4">
+              {/* Kolay ve Anlaşılır Yönetim Butonları Paneli */}
+              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+                <h4 className="font-bold text-xs text-slate-500 uppercase tracking-wider">İşlemler</h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+                  <Button
+                    onClick={() => {
+                      startEdit(selectedComplaint);
+                      setIsEditing(true);
+                      setTimeout(() => {
+                        const customerFormEl = document.getElementById("customer-form-edit-section");
+                        if (customerFormEl) {
+                          customerFormEl.scrollIntoView({ behavior: 'smooth' });
+                        }
+                      }, 100);
+                    }}
+                    className="bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs py-2 h-10 shadow-sm"
+                  >
+                    📝 Müşteri Formunu Düzenle
+                  </Button>
+
+                  <Button
+                    variant="outline"
+                    onClick={() => handleDownloadFeedbackFormPdf(selectedComplaint)}
+                    className="border-emerald-200 text-emerald-700 hover:bg-emerald-50 font-medium text-xs py-2 h-10 shadow-sm"
+                  >
+                    📄 Feedback Form PDF
+                  </Button>
+
+                  <Button
+                    onClick={() => {
+                      startEdit(selectedComplaint);
+                      setIsEditing(true);
+                      setTimeout(() => {
+                        const fr06El = document.getElementById("fr06-edit-section");
+                        if (fr06El) {
+                          fr06El.scrollIntoView({ behavior: 'smooth' });
+                        }
+                      }, 100);
+                    }}
+                    className="bg-amber-600 hover:bg-amber-700 text-white font-medium text-xs py-2 h-10 shadow-sm"
+                  >
+                    📋 FR-06 Formu Düzenle
+                  </Button>
+
+                  <Button
+                    variant="outline"
+                    onClick={() => handleDownloadFR06Pdf(selectedComplaint)}
+                    className="border-rose-200 text-rose-700 hover:bg-rose-50 font-medium text-xs py-2 h-10 shadow-sm"
+                  >
+                    📄 FR-06 PDF İndir
+                  </Button>
+                </div>
+              </div>
+
               {/* PDF Preview Area */}
               <div 
                 id={`complaint-report-pdf-${selectedComplaint.id}`}
@@ -1200,7 +1806,7 @@ export default function MusteriSikayetleriPage() {
                 <div className="bg-slate-950 text-white p-4 rounded-t-lg -mx-6 -mt-6 flex justify-between items-center border-b border-indigo-500">
                   <div className="flex items-center gap-3">
                     <img 
-                      src="https://images.crunchbase.com/image/upload/c_pad,h_256,w_256,f_auto,q_auto:eco,dpr_1/54a422821e1b446994fa413bb11a79ac" 
+                      src="/MusteriSikayet/logo-medefence-light.png" 
                       alt="Medef Defence Logo" 
                       className="h-12 w-12 object-contain bg-white rounded p-0.5"
                       crossOrigin="anonymous"
@@ -1415,254 +2021,352 @@ export default function MusteriSikayetleriPage() {
                   </div>
 
                   {isEditing && (
-                    <div className="bg-slate-50 p-4 rounded-lg border space-y-4">
-                      <div className="grid grid-cols-2 gap-4 text-xs">
-                        <div className="col-span-2 border-b pb-1">
-                          <span className="font-bold text-slate-700">Müşteri ve Ürün Bilgilerini Güncelle</span>
+                    <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-md space-y-6 animate-in fade-in duration-200">
+                      
+                      {/* BÖLÜM: Google Form Gelen Bilgileri Düzenleme */}
+                      <div id="customer-form-edit-section" className="space-y-4 scroll-mt-6 border-b pb-6">
+                        <div className="flex items-center gap-2 border-b pb-2">
+                          <span className="text-lg">📝</span>
+                          <h3 className="font-bold text-sm text-slate-800">Müşteri Formu Bilgileri (Google Form Alanları)</h3>
                         </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="Company/Customer Name" turkish="Müşteri / Firma Adı" />
-                          <Input value={formCustomerName} onChange={(e) => setFormCustomerName(e.target.value)} />
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                          <div className="space-y-1">
+                            <BilingualLabel english="Company/Customer Name" turkish="Müşteri / Firma Adı" />
+                            <Input value={formCustomerName} onChange={(e) => setFormCustomerName(e.target.value)} />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Record Timestamp" turkish="Kayıt Tarihi" />
+                            <Input value={formTimestamp} onChange={(e) => setFormTimestamp(e.target.value)} />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Contact Information" turkish="İletişim Bilgileri" />
+                            <Input value={formContactInfo} onChange={(e) => setFormContactInfo(e.target.value)} />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Caliber" turkish="Kalibre" />
+                            <Input value={formCaliber} onChange={(e) => setFormCaliber(e.target.value)} />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Lot Number" turkish="Lot Numarası" />
+                            <Input value={formLotNumber} onChange={(e) => setFormLotNumber(e.target.value)} />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Number Of Affected Rounds:" turkish="Hatalı Mühimmat Adedi" />
+                            <Input value={formAffectedRounds} onChange={(e) => setFormAffectedRounds(e.target.value)} />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Purchase Date of the Product" turkish="Ürün Satın Alma Tarihi" />
+                            <Input value={formPurchaseDate} onChange={(e) => setFormPurchaseDate(e.target.value)} />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Place of Purchase" turkish="Satın Alınan Yer" />
+                            <Input value={formPlaceOfPurchase} onChange={(e) => setFormPlaceOfPurchase(e.target.value)} />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Storage Condition Of Cartridges" turkish="Depolama Koşulu" />
+                            <Input value={formStorageCondition} onChange={(e) => setFormStorageCondition(e.target.value)} />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Were Cartridges Stored In Original Packaging?" turkish="Orijinal Kutuda mı Depolandı?" />
+                            <Select value={formOriginalPackaging} onValueChange={setFormOriginalPackaging}>
+                              <SelectTrigger>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="Yes">Yes (Evet)</SelectItem>
+                                <SelectItem value="No">No (Hayır)</SelectItem>
+                                <SelectItem value="Değerlendirilmedi">Değerlendirilmedi</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Was The Issue A One-Time Occurrence?" turkish="Hata Tek Seferlik miydi?" />
+                            <Select value={formOneTimeOccurrence} onValueChange={setFormOneTimeOccurrence}>
+                              <SelectTrigger>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="Yes">Yes (Evet)</SelectItem>
+                                <SelectItem value="No">No (Hayır)</SelectItem>
+                                <SelectItem value="Değerlendirilmedi">Değerlendirilmedi</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Nature Of Damage/Issue" turkish="Hata/Arıza Türü" />
+                            <Input value={formNatureOfIssue} onChange={(e) => setFormNatureOfIssue(e.target.value)} />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Total Rounds Has Been Fired" turkish="Atılan Toplam Mühimmat Adedi" />
+                            <Input value={formTotalFired} onChange={(e) => setFormTotalFired(e.target.value)} />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Firearm Brand & Model" turkish="Silah Marka & Model" />
+                            <Input value={formFirearmBrandModel} onChange={(e) => setFormFirearmBrandModel(e.target.value)} />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Purchase Date Of The Firearm" turkish="Silah Satın Alma Tarihi" />
+                            <Input value={formFirearmPurchaseDate} onChange={(e) => setFormFirearmPurchaseDate(e.target.value)} />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Estimated Total Rounds Fired With The Firearm" turkish="Silah Toplam Atım Adedi" />
+                            <Input value={formFirearmTotalRounds} onChange={(e) => setFormFirearmTotalRounds(e.target.value)} />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Date Of Last Maintenance/Cleaning" turkish="Son Bakım/Temizlik Tarihi" />
+                            <Input value={formLastMaintenance} onChange={(e) => setFormLastMaintenance(e.target.value)} />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Date Of Last Service" turkish="Son Servis Tarihi" />
+                            <Input value={formLastService} onChange={(e) => setFormLastService(e.target.value)} />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="When Was The Recoil Spring Last Replaced?" turkish="Geri Tepme Yayı Değişim Tarihi" />
+                            <Input value={formRecoilSpringReplaced} onChange={(e) => setFormRecoilSpringReplaced(e.target.value)} />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Approx. Rounds Fired Since Recoil Spring Replaced?" turkish="Yay Değişiminden Sonraki Atım" />
+                            <Input value={formRoundsSinceRecoilSpring} onChange={(e) => setFormRoundsSinceRecoilSpring(e.target.value)} />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Has The Firearm Been Modified?" turkish="Silah Modifiye Edildi mi?" />
+                            <Select value={formFirearmModified} onValueChange={setFormFirearmModified}>
+                              <SelectTrigger>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="Yes">Yes (Evet)</SelectItem>
+                                <SelectItem value="No">No (Hayır)</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="If Yes, Specify Details" turkish="Modifikasyon Detayları (Varsa)" />
+                            <Input value={formModificationDetails} onChange={(e) => setFormModificationDetails(e.target.value)} />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Equipment Damage?" turkish="Cihaz/Silah Hasarı Var mı?" />
+                            <Select value={formEquipmentDamage} onValueChange={setFormEquipmentDamage}>
+                              <SelectTrigger>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="Yes">Yes (Evet)</SelectItem>
+                                <SelectItem value="No">No (Hayır)</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Channel" turkish="Kayıt Kanalı" />
+                            <Input value={formChannel} onChange={(e) => setFormChannel(e.target.value)} />
+                          </div>
+                          <div className="space-y-1 col-span-2">
+                            <BilingualLabel english="Detailed Description Of the Issue" turkish="Şikayet Açıklaması / Detayı" />
+                            <Textarea value={formDetail} onChange={(e) => setFormDetail(e.target.value)} rows={3} />
+                          </div>
+                          <div className="space-y-1 col-span-2">
+                            <BilingualLabel english="Please Upload Videos Or Pictures Of The Issue. (URLs)" turkish="Resim/Video Yükleme Linkleri" />
+                            <Input value={formMediaUrls} onChange={(e) => setFormMediaUrls(e.target.value)} placeholder="Dosya linkleri (örn. Google Drive)..." />
+                          </div>
                         </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="Record Timestamp" turkish="Kayıt Tarihi" />
-                          <Input value={formTimestamp} onChange={(e) => setFormTimestamp(e.target.value)} />
-                        </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="Contact Information" turkish="İletişim Bilgileri" />
-                          <Input value={formContactInfo} onChange={(e) => setFormContactInfo(e.target.value)} />
-                        </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="Caliber" turkish="Kalibre" />
-                          <Input value={formCaliber} onChange={(e) => setFormCaliber(e.target.value)} />
-                        </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="Lot Number" turkish="Lot Numarası" />
-                          <Input value={formLotNumber} onChange={(e) => setFormLotNumber(e.target.value)} />
-                        </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="Number Of Affected Rounds:" turkish="Hatalı Mühimmat Adedi" />
-                          <Input value={formAffectedRounds} onChange={(e) => setFormAffectedRounds(e.target.value)} />
-                        </div>
-                        <div className="space-y-1 col-span-2">
-                          <BilingualLabel english="Detailed Description Of the Issue" turkish="Şikayet Açıklaması / Detayı" />
-                          <Textarea value={formDetail} onChange={(e) => setFormDetail(e.target.value)} rows={3} />
-                        </div>
-                        <div className="space-y-1 col-span-2">
-                          <BilingualLabel english="Please Upload Videos Or Pictures Of The Issue. (URLs)" turkish="Resim/Video Yükleme Linkleri" />
-                          <Input value={formMediaUrls} onChange={(e) => setFormMediaUrls(e.target.value)} placeholder="Dosya linkleri (örn. Google Drive)..." />
-                        </div>
+                      </div>
 
-                        <div className="space-y-1">
-                          <BilingualLabel english="Purchase Date of the Product" turkish="Ürün Satın Alma Tarihi" />
-                          <Input value={formPurchaseDate} onChange={(e) => setFormPurchaseDate(e.target.value)} />
+                      {/* BÖLÜM: FR-06 Müşteri Şikayet Formu Düzenleme */}
+                      <div id="fr06-edit-section" className="space-y-4 scroll-mt-6 border-b pb-6">
+                        <div className="flex items-center gap-2 border-b pb-2">
+                          <span className="text-lg">📋</span>
+                          <h3 className="font-bold text-sm text-slate-800">FR-06 Müşteri Şikayet Formu Düzenleme (Bölüm 1 - 5)</h3>
                         </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="Place of Purchase" turkish="Satın Alınan Yer" />
-                          <Input value={formPlaceOfPurchase} onChange={(e) => setFormPlaceOfPurchase(e.target.value)} />
-                        </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="Storage Condition Of Cartridges" turkish="Depolama Koşulu" />
-                          <Input value={formStorageCondition} onChange={(e) => setFormStorageCondition(e.target.value)} />
-                        </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="Were Cartridges Stored In Original Packaging?" turkish="Orijinal Kutuda mı Depolandı?" />
-                          <Select value={formOriginalPackaging} onValueChange={setFormOriginalPackaging}>
-                            <SelectTrigger>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="Yes">Yes (Evet)</SelectItem>
-                              <SelectItem value="No">No (Hayır)</SelectItem>
-                              <SelectItem value="Değerlendirilmedi">Değerlendirilmedi</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="Was The Issue A One-Time Occurrence?" turkish="Hata Tek Seferlik miydi?" />
-                          <Select value={formOneTimeOccurrence} onValueChange={setFormOneTimeOccurrence}>
-                            <SelectTrigger>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="Yes">Yes (Evet)</SelectItem>
-                              <SelectItem value="No">No (Hayır)</SelectItem>
-                              <SelectItem value="Değerlendirilmedi">Değerlendirilmedi</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="Nature Of Damage/Issue" turkish="Hata/Arıza Türü" />
-                          <Input value={formNatureOfIssue} onChange={(e) => setFormNatureOfIssue(e.target.value)} />
-                        </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="Total Rounds Has Been Fired" turkish="Atılan Toplam Mühimmat Adedi" />
-                          <Input value={formTotalFired} onChange={(e) => setFormTotalFired(e.target.value)} />
-                        </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="Firearm Brand & Model" turkish="Silah Marka & Model" />
-                          <Input value={formFirearmBrandModel} onChange={(e) => setFormFirearmBrandModel(e.target.value)} />
-                        </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="Purchase Date Of The Firearm" turkish="Silah Satın Alma Tarihi" />
-                          <Input value={formFirearmPurchaseDate} onChange={(e) => setFormFirearmPurchaseDate(e.target.value)} />
-                        </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="Estimated Total Rounds Fired With The Firearm" turkish="Silah Toplam Atım Adedi" />
-                          <Input value={formFirearmTotalRounds} onChange={(e) => setFormFirearmTotalRounds(e.target.value)} />
-                        </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="Date Of Last Maintenance/Cleaning" turkish="Son Bakım/Temizlik Tarihi" />
-                          <Input value={formLastMaintenance} onChange={(e) => setFormLastMaintenance(e.target.value)} />
-                        </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="Date Of Last Service" turkish="Son Servis Tarihi" />
-                          <Input value={formLastService} onChange={(e) => setFormLastService(e.target.value)} />
-                        </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="When Was The Recoil Spring Last Replaced?" turkish="Geri Tepme Yayı Değişim Tarihi" />
-                          <Input value={formRecoilSpringReplaced} onChange={(e) => setFormRecoilSpringReplaced(e.target.value)} />
-                        </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="Approx. Rounds Fired Since Recoil Spring Replaced?" turkish="Yay Değişiminden Sonraki Atım" />
-                          <Input value={formRoundsSinceRecoilSpring} onChange={(e) => setFormRoundsSinceRecoilSpring(e.target.value)} />
-                        </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="Has The Firearm Been Modified?" turkish="Silah Modifiye Edildi mi?" />
-                          <Select value={formFirearmModified} onValueChange={setFormFirearmModified}>
-                            <SelectTrigger>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="Yes">Yes (Evet)</SelectItem>
-                              <SelectItem value="No">No (Hayır)</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="If Yes, Specify Details" turkish="Modifikasyon Detayları (Varsa)" />
-                          <Input value={formModificationDetails} onChange={(e) => setFormModificationDetails(e.target.value)} />
-                        </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="Equipment Damage?" turkish="Cihaz/Silah Hasarı Var mı?" />
-                          <Select value={formEquipmentDamage} onValueChange={setFormEquipmentDamage}>
-                            <SelectTrigger>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="Yes">Yes (Evet)</SelectItem>
-                              <SelectItem value="No">No (Hayır)</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="Channel" turkish="Kayıt Kanalı" />
-                          <Input value={formChannel} onChange={(e) => setFormChannel(e.target.value)} />
-                        </div>
-
-                        {/* Evaluator Actions */}
-                        <div className="col-span-2 border-b pb-1 pt-2">
-                          <span className="font-bold text-slate-700">İnceleme ve Kök Neden Analizi</span>
-                        </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="Responsible Department" turkish="Sorumlu Departman" />
-                          <Select 
-                            value={existingDepartments.includes(formDepartment) ? formDepartment : 'Diğer'} 
-                            onValueChange={val => {
-                              if (val === 'Diğer') {
-                                setFormDepartment('');
-                              } else {
-                                setFormDepartment(val);
-                              }
-                            }}
-                          >
-                            <SelectTrigger>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {existingDepartments.filter(d => d !== 'Diğer').map(d => (
-                                <SelectItem key={d} value={d}>{d}</SelectItem>
-                              ))}
-                              <SelectItem value="Diğer">Diğer (Elle Yaz...)</SelectItem>
-                            </SelectContent>
-                          </Select>
-                          {(!existingDepartments.includes(formDepartment) || formDepartment === '') && (
-                            <Input 
-                              className="mt-1"
-                              value={formDepartment} 
-                              onChange={(e) => setFormDepartment(e.target.value)} 
-                              placeholder="Yeni Departman Adı Yazınız..."
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                          {/* FR-06 BÖLÜM 1 */}
+                          <div className="col-span-2 bg-slate-50 p-2 rounded font-bold text-slate-700">FR-06 Bölüm 1 — Şikayet Kaydı</div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Complaint Received By" turkish="Şikayeti Alan" />
+                            <Input value={formSikayetiAlan} onChange={(e) => setFormSikayetiAlan(e.target.value)} placeholder="Şikayeti alan kişi" />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Priority" turkish="Öncelik" />
+                            <Select value={formOncelik} onValueChange={(val: any) => setFormOncelik(val)}>
+                              <SelectTrigger>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="Yüksek">Yüksek (High)</SelectItem>
+                                <SelectItem value="Orta">Orta (Medium)</SelectItem>
+                                <SelectItem value="Düşük">Düşük (Low)</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div className="space-y-1 col-span-2">
+                            <BilingualLabel english="Customer Request" turkish="Müşteri Talebi" />
+                            <Textarea 
+                              value={formMusteriTalebi} 
+                              onChange={(e) => setFormMusteriTalebi(e.target.value)} 
+                              placeholder="Müşterinin talebi (iade/değişim/geri ödeme vb.)..."
+                              rows={2} 
                             />
-                          )}
-                        </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="Return Status" turkish="İade Durumu" />
-                          <Select value={formReturnStatus} onValueChange={formReturnStatus => setFormReturnStatus(formReturnStatus)}>
-                            <SelectTrigger>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="Değerlendiriliyor">Değerlendiriliyor</SelectItem>
-                              <SelectItem value="İade Alındı">İade Alındı</SelectItem>
-                              <SelectItem value="İade Yok">İade Yok</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="Complaint Status" turkish="Şikayet Durumu" />
-                          <Select value={formStatus} onValueChange={(val: any) => setFormStatus(val)}>
-                            <SelectTrigger>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="Yeni">Yeni</SelectItem>
-                              <SelectItem value="İnceleniyor">İnceleniyor</SelectItem>
-                              <SelectItem value="Çözüldü">Çözüldü</SelectItem>
-                              <SelectItem value="İptal Edildi">İptal Edildi</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <div className="space-y-1">
-                          <BilingualLabel english="Customer Satisfaction Score" turkish="Müşteri Memnuniyeti" />
-                          <Select value={formSatisfaction} onValueChange={formSatisfaction => setFormSatisfaction(formSatisfaction)}>
-                            <SelectTrigger>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="0">Derecelendirilmedi</SelectItem>
-                              <SelectItem value="1">1 Yıldız (Kötü)</SelectItem>
-                              <SelectItem value="2">2 Yıldız (Orta Altı)</SelectItem>
-                              <SelectItem value="3">3 Yıldız (Orta)</SelectItem>
-                              <SelectItem value="4">4 Yıldız (İyi)</SelectItem>
-                              <SelectItem value="5">5 Yıldız (Mükemmel)</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        
-                        <div className="space-y-1 col-span-2">
-                          <BilingualLabel english="Root Cause Analysis" turkish="Kök Neden Analizi (Root Cause)" />
-                          <Textarea 
-                            value={formRootCause} 
-                            onChange={(e) => setFormRootCause(e.target.value)} 
-                            placeholder="Mühimmat veya silahta tespit edilen asıl hata gerekçesi..."
-                            rows={3} 
-                          />
-                        </div>
+                          </div>
 
-                        <div className="space-y-1 col-span-2">
-                          <BilingualLabel english="Corrective Action & Results" turkish="Düzeltici Aksiyon ve Sonuç" />
-                          <Textarea 
-                            value={formResult} 
-                            onChange={(e) => setFormResult(e.target.value)} 
-                            placeholder="Şikayetin çözümü için müşteriye uygulanan aksiyon ve teknik çalışma..."
-                            rows={3} 
-                          />
+                          {/* FR-06 BÖLÜM 2 */}
+                          <div className="col-span-2 bg-slate-50 p-2 rounded font-bold text-slate-700">FR-06 Bölüm 2 — Şikayetin Değerlendirilmesi</div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Evaluation Date" turkish="İnceleme Tarihi" />
+                            <Input value={formIncelemeTarihi} onChange={(e) => setFormIncelemeTarihi(e.target.value)} placeholder="Örn: GG.AA.YYYY" />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Responsible Person / Department" turkish="Sorumlu Kişi / Departman" />
+                            <Input value={formDepartment} onChange={(e) => setFormDepartment(e.target.value)} placeholder="Sorumlu departman veya yetkili" />
+                          </div>
+                          <div className="space-y-1 col-span-2">
+                            <BilingualLabel english="Root Cause Analysis" turkish="Kök Neden Analizi" />
+                            <Textarea 
+                              value={formRootCause} 
+                              onChange={(e) => setFormRootCause(e.target.value)} 
+                              placeholder="Kök neden analizi detayları..."
+                              rows={2} 
+                            />
+                          </div>
+                          <div className="space-y-1 col-span-2">
+                            <BilingualLabel english="Corrective Actions" turkish="Düzeltici Faaliyetler" />
+                            <Textarea 
+                              value={formDuzelticiFaaliyetler} 
+                              onChange={(e) => setFormDuzelticiFaaliyetler(e.target.value)} 
+                              placeholder="Planlanan veya uygulanan düzeltici aksiyonlar..."
+                              rows={2} 
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Action Implementation Date" turkish="Düzeltici Faaliyet Uygulama Tarihi" />
+                            <Input value={formDuzelticiFaaliyetTarihi} onChange={(e) => setFormDuzelticiFaaliyetTarihi(e.target.value)} placeholder="Uygulama tarihi" />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Activity Effectiveness" turkish="Faaliyet Etkinliği" />
+                            <Input value={formFaaliyetEtkinligi} onChange={(e) => setFormFaaliyetEtkinligi(e.target.value)} placeholder="Faaliyet etkinliği değerlendirmesi" />
+                          </div>
+
+                          {/* FR-06 BÖLÜM 3 */}
+                          <div className="col-span-2 bg-slate-50 p-2 rounded font-bold text-slate-700">FR-06 Bölüm 3 — Müşteri ile İletişim ve Çözüm</div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Customer Notification Date" turkish="Müşteri Bildirim Tarihi" />
+                            <Input value={formMusteriBildirimTarihi} onChange={(e) => setFormMusteriBildirimTarihi(e.target.value)} placeholder="Müşteriye bildirim yapılan tarih" />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Customer Feedback" turkish="Müşteri Geri Bildirimi" />
+                            <Input value={formMusteriGeriBildirimi} onChange={(e) => setFormMusteriGeriBildirimi(e.target.value)} placeholder="Müşterinin geri bildirimi/aksiyona cevabı" />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Complaint Closure Date" turkish="Şikayet Kapanış Tarihi" />
+                            <Input value={formKapanisTarihi} onChange={(e) => setFormKapanisTarihi(e.target.value)} placeholder="Kapanış tarihi" />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Return Status" turkish="İade Durumu" />
+                            <Select value={formReturnStatus} onValueChange={formReturnStatus => setFormReturnStatus(formReturnStatus)}>
+                              <SelectTrigger>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="Değerlendiriliyor">Değerlendiriliyor</SelectItem>
+                                <SelectItem value="İade Alındı">İade Alındı</SelectItem>
+                                <SelectItem value="İade Yok">İade Yok</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+
+                          {/* FR-06 BÖLÜM 4 */}
+                          <div className="col-span-2 bg-slate-50 p-2 rounded font-bold text-slate-700">FR-06 Bölüm 4 — Kapanış Raporu</div>
+                          <div className="space-y-1 col-span-2">
+                            <BilingualLabel english="Resolution Details" turkish="Çözüm Detayları" />
+                            <Textarea 
+                              value={formCozumDetaylari} 
+                              onChange={(e) => setFormCozumDetaylari(e.target.value)} 
+                              placeholder="Uygulanan çözümün teknik detayları..."
+                              rows={2} 
+                            />
+                          </div>
+                          <div className="space-y-1 col-span-2">
+                            <BilingualLabel english="Results" turkish="Sonuçlar" />
+                            <Textarea 
+                              value={formSonuclar} 
+                              onChange={(e) => setFormSonuclar(e.target.value)} 
+                              placeholder="Elde edilen nihai sonuçlar..."
+                              rows={2} 
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Customer Satisfaction (1-5)" turkish="Müşteri Memnuniyeti" />
+                            <Select value={formSatisfaction} onValueChange={formSatisfaction => setFormSatisfaction(formSatisfaction)}>
+                              <SelectTrigger>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="0">Derecelendirilmedi</SelectItem>
+                                <SelectItem value="1">1 Yıldız (Kötü)</SelectItem>
+                                <SelectItem value="2">2 Yıldız (Orta Altı)</SelectItem>
+                                <SelectItem value="3">3 Yıldız (Orta)</SelectItem>
+                                <SelectItem value="4">4 Yıldız (İyi)</SelectItem>
+                                <SelectItem value="5">5 Yıldız (Mükemmel)</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                           <div className="space-y-1">
+                            <BilingualLabel english="Complaint Closure Approval" turkish="Şikayet Kapanış Onayı" />
+                            <Input value={formKapanisOnayi} onChange={(e) => setFormKapanisOnayi(e.target.value)} placeholder="Onaylayan kişi / unvan" />
+                          </div>
+
+                          {/* FR-06 DÖKÜMAN BİLGİLERİ */}
+                          <div className="col-span-2 bg-slate-50 p-2 rounded font-bold text-slate-700">FR-06 Belge Alt Bilgi Bilgileri</div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Prepared By" turkish="Hazırlayan" />
+                            <Input value={formHazirlayan} onChange={(e) => setFormHazirlayan(e.target.value)} placeholder="Örn: Yönetim Sistemleri" />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Approved By" turkish="Onaylayan" />
+                            <Input value={formOnaylayan} onChange={(e) => setFormOnaylayan(e.target.value)} placeholder="Örn: Genel Müdür" />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Revision No" turkish="Revizyon No" />
+                            <Input value={formRevizyonNo} onChange={(e) => setFormRevizyonNo(e.target.value)} placeholder="Örn: 0" />
+                          </div>
+                          <div className="space-y-1">
+                            <BilingualLabel english="Release Date" turkish="Yayın Tarihi" />
+                            <Input value={formYayinTarihi} onChange={(e) => setFormYayinTarihi(e.target.value)} placeholder="Örn: 04.03.2025" />
+                          </div>
+
+                          {/* FR-06 BÖLÜM 5 */}
+                          <div className="col-span-2 bg-slate-50 p-2 rounded font-bold text-slate-700">FR-06 Bölüm 5 — İzleme ve Sürekli İyileştirme</div>
+                          <div className="space-y-1 col-span-2">
+                            <BilingualLabel english="Monitoring & Improvement" turkish="İzleme ve İyileştirme" />
+                            <Textarea 
+                              value={formIzlemeIyilestirme} 
+                              onChange={(e) => setFormIzlemeIyilestirme(e.target.value)} 
+                              placeholder="Sonraki süreçte izleme faaliyetleri..."
+                              rows={2} 
+                            />
+                          </div>
+                          <div className="space-y-1 col-span-2">
+                            <BilingualLabel english="Implemented Improvement Activities" turkish="Yapılan İyileştirme Faaliyetleri" />
+                            <Textarea 
+                              value={formYapilanIyilestirmeler} 
+                              onChange={(e) => setFormYapilanIyilestirmeler(e.target.value)} 
+                              placeholder="Uzun vadeli kalıcı iyileştirmeler..."
+                              rows={2} 
+                            />
+                          </div>
+                          <div className="space-y-1 col-span-2">
+                            <BilingualLabel english="Continuous Improvement Plan" turkish="Sürekli İyileştirme Planı" />
+                            <Textarea 
+                              value={formSurekliIyilestirmePlani} 
+                              onChange={(e) => setFormSurekliIyilestirmePlani(e.target.value)} 
+                              placeholder="Geleceğe dönük planlanan aksiyonlar..."
+                              rows={2} 
+                            />
+                          </div>
                         </div>
                       </div>
 
                       <div className="flex justify-end gap-2 border-t pt-3">
                         <Button variant="outline" size="sm" onClick={() => setIsEditing(false)}>İptal</Button>
-                        <Button size="sm" onClick={handleUpdate} className="bg-indigo-600 hover:bg-indigo-700">Kaydet</Button>
+                        <Button size="sm" onClick={handleUpdate} className="bg-indigo-600 hover:bg-indigo-700 text-white">Kaydet</Button>
                       </div>
                     </div>
                   )}
