@@ -1,39 +1,35 @@
 "use client";
 
 import * as React from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
+import { useStore, type GkkItem, type GkkProduct } from "@/lib/store";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
-import { type GkkItem } from "@/lib/data";
-import { useStore } from "@/lib/store";
-import { FileDown, Plus, Trash2 } from "lucide-react";
+import { format } from "date-fns";
+import { tr } from "date-fns/locale";
+import { Badge } from "@/components/ui/badge";
+import { Loader2, FileDown, Plus, Trash2, Edit } from "lucide-react";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 
-interface MeasurementRow {
-  id: string;
-  numuneNo: number;
-  boy?: string;
-  disCap?: string;
-  agizCapi?: string;
-  agirlik?: string;
-  etKalinligi?: string;
-  sertlik?: string;
-  notlar?: string;
-}
-
-export const GkkReportDialog = ({
+// Dynamic Report Modal Component
+const DynamicGkkReportDialog = ({
   isOpen,
   setOpen,
   item,
+  productObj,
+  onSaveSuccess
 }: {
   isOpen: boolean;
   setOpen: (open: boolean) => void;
   item: GkkItem | null;
+  productObj: GkkProduct | null;
+  onSaveSuccess: () => void;
 }) => {
   const { updateGkkItem, currentUser } = useStore();
   const { toast } = useToast();
@@ -42,61 +38,50 @@ export const GkkReportDialog = ({
   const [onaylayan, setOnaylayan] = React.useState("");
   const [kontrolTarihi, setKontrolTarihi] = React.useState("");
   const [karar, setKarar] = React.useState<"Onaylandı" | "Şartlı Kabul" | "Reddedildi">("Onaylandı");
-  const [measurements, setMeasurements] = React.useState<MeasurementRow[]>([]);
+  const [measurements, setMeasurements] = React.useState<any[]>([]);
 
-  // Standart Toleranslar (9 mm Kovan Kase CuZn30)
-  const TOLERANCES = {
-    boy: { min: 19.00, max: 19.30, target: "19.15" },
-    disCap: { min: 9.60, max: 9.70, target: "9.65" },
-    agizCapi: { min: 9.60, max: 9.70, target: "9.65" },
-    agirlik: { min: 4.00, max: 4.20, target: "4.10" },
-    etKalinligi: { min: 0.30, max: 0.40, target: "0.35" },
-    sertlik: { min: 110, max: 130, target: "120 HV" }
-  };
+  const criteriaList = productObj?.criteria || [];
 
   React.useEffect(() => {
     if (isOpen && item) {
       const savedReport = item.report || {};
       setKontrolEden(savedReport.kontrolEden || currentUser?.name || "");
-      setOnaylayan(savedReport.onaylayan || "Kalite Yönetici");
+      setOnaylayan(savedReport.onaylayan || "Kalite Sorumlusu");
       setKontrolTarihi(savedReport.kontrolTarihi || new Date().toISOString().split('T')[0]);
       setKarar(item.status || "Onaylandı");
 
       if (savedReport.measurements && savedReport.measurements.length > 0) {
         setMeasurements(savedReport.measurements);
       } else {
-        // İlk açılışta 5 adet boş numune satırı koyalım
-        const initialRows: MeasurementRow[] = Array.from({ length: 5 }).map((_, i) => ({
-          id: Math.random().toString(36).substr(2, 9),
-          numuneNo: i + 1,
-          boy: "",
-          disCap: "",
-          agizCapi: "",
-          agirlik: "",
-          etKalinligi: "",
-          sertlik: "",
-          notlar: ""
-        }));
+        // Create 5 default sample rows dynamically based on product criteria
+        const initialRows = Array.from({ length: 5 }).map((_, i) => {
+          const row: any = {
+            id: Math.random().toString(36).substr(2, 9),
+            numuneNo: i + 1,
+            notlar: ""
+          };
+          criteriaList.forEach(c => {
+            row[c.name] = "";
+          });
+          return row;
+        });
         setMeasurements(initialRows);
       }
     }
-  }, [isOpen, item, currentUser]);
+  }, [isOpen, item, currentUser, productObj]);
 
   const handleAddNumune = () => {
-    setMeasurements((prev) => [
-      ...prev,
-      {
+    setMeasurements((prev) => {
+      const newRow: any = {
         id: Math.random().toString(36).substr(2, 9),
         numuneNo: prev.length + 1,
-        boy: "",
-        disCap: "",
-        agizCapi: "",
-        agirlik: "",
-        etKalinligi: "",
-        sertlik: "",
         notlar: ""
-      }
-    ]);
+      };
+      criteriaList.forEach(c => {
+        newRow[c.name] = "";
+      });
+      return [...prev, newRow];
+    });
   };
 
   const handleRemoveNumune = (id: string) => {
@@ -106,17 +91,17 @@ export const GkkReportDialog = ({
     });
   };
 
-  const handleValueChange = (id: string, field: keyof MeasurementRow, value: string) => {
+  const handleValueChange = (id: string, field: string, value: string) => {
     setMeasurements((prev) =>
       prev.map((m) => (m.id === id ? { ...m, [field]: value } : m))
     );
   };
 
-  const checkTolerance = (val: string | undefined, tolerance: { min: number; max: number }) => {
+  const checkTolerance = (val: string | undefined, min: number, max: number) => {
     if (!val) return "normal";
     const num = parseFloat(val.replace(",", "."));
     if (isNaN(num)) return "normal";
-    if (num < tolerance.min || num > tolerance.max) return "out-of-tolerance";
+    if (num < min || num > max) return "out-of-tolerance";
     return "normal";
   };
 
@@ -135,7 +120,8 @@ export const GkkReportDialog = ({
         report: reportPayload
       });
 
-      toast({ title: "Başarılı", description: "Kalite raporu kaydedildi." });
+      toast({ title: "Başarılı", description: "Kalite kontrol raporu kaydedildi." });
+      onSaveSuccess();
       setOpen(false);
     } catch (e: any) {
       toast({ title: "Hata", description: "Rapor kaydedilemedi: " + e.message, variant: "destructive" });
@@ -143,14 +129,11 @@ export const GkkReportDialog = ({
   };
 
   const handleDownloadPDF = async () => {
-    const reportElement = document.getElementById("gkk-pdf-print-area");
+    const reportElement = document.getElementById("gkk-pdf-print-area-dynamic");
     if (!reportElement) return;
 
     try {
-      // PDF nesnesini oluştur
       const pdf = new jsPDF("p", "pt", "a4");
-      
-      // Canvas olarak render et
       const canvas = await html2canvas(reportElement, {
         scale: 2,
         useCORS: true,
@@ -158,15 +141,13 @@ export const GkkReportDialog = ({
       });
 
       const imgData = canvas.toDataURL("image/png");
-      const imgWidth = 595.28; // A4 Genişlik
-      const pageHeight = 841.89; // A4 Yükseklik
+      const imgWidth = 595.28;
       const imgHeight = (canvas.height * imgWidth) / canvas.width;
 
       pdf.addImage(imgData, "PNG", 0, 0, imgWidth, imgHeight);
-      pdf.save(`GKK_Raporu_${item?.rawMaterialLot || "Kovan_Kase"}.pdf`);
+      pdf.save(`GKK_Raporu_${item?.rawMaterialLot || "Urun"}.pdf`);
       toast({ title: "Başarılı", description: "PDF rapor başarıyla indirildi." });
     } catch (err: any) {
-      console.error(err);
       toast({ title: "Hata", description: "PDF oluşturulamadı: " + err.message, variant: "destructive" });
     }
   };
@@ -175,9 +156,9 @@ export const GkkReportDialog = ({
     <Dialog open={isOpen} onOpenChange={setOpen}>
       <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Giriş Kalite Kontrol Raporu Düzenleme</DialogTitle>
+          <DialogTitle>Kalite Raporu Hazırlama: {item?.product}</DialogTitle>
           <DialogDescription>
-            {item?.product} ({item?.rawMaterialLot}) malzemesi için ölçüm değerlerini ve test sonuçlarını girin.
+            Tedarikçi firma ve Lot bazlı teknik ölçüm sonuçlarını girin.
           </DialogDescription>
         </DialogHeader>
 
@@ -210,100 +191,73 @@ export const GkkReportDialog = ({
         </div>
 
         {/* Tablo Girişi */}
-        <div className="border rounded-md overflow-hidden mb-4">
-          <Table>
-            <TableHeader className="bg-slate-50 text-[10px]">
-              <TableRow>
-                <TableHead className="w-12 text-center">Numune No</TableHead>
-                <TableHead className="text-center">Boy (mm)<br/>{TOLERANCES.boy.min}-{TOLERANCES.boy.max}</TableHead>
-                <TableHead className="text-center">Dış Çap (mm)<br/>{TOLERANCES.disCap.min}-{TOLERANCES.disCap.max}</TableHead>
-                <TableHead className="text-center">Ağız Çapı (mm)<br/>{TOLERANCES.agizCapi.min}-{TOLERANCES.agizCapi.max}</TableHead>
-                <TableHead className="text-center">Ağırlık (g)<br/>{TOLERANCES.agirlik.min}-{TOLERANCES.agirlik.max}</TableHead>
-                <TableHead className="text-center">Et Kalınlığı (mm)<br/>{TOLERANCES.etKalinligi.min}-{TOLERANCES.etKalinligi.max}</TableHead>
-                <TableHead className="text-center">Sertlik (HV)<br/>{TOLERANCES.sertlik.min}-{TOLERANCES.sertlik.max}</TableHead>
-                <TableHead className="min-w-[120px]">Açıklama / Notlar</TableHead>
-                <TableHead className="w-12"></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {measurements.map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell className="text-center font-bold text-xs">{row.numuneNo}</TableCell>
-                  <TableCell>
-                    <Input
-                      value={row.boy}
-                      onChange={(e) => handleValueChange(row.id, "boy", e.target.value)}
-                      className={`h-8 text-center text-xs ${checkTolerance(row.boy, TOLERANCES.boy) === "out-of-tolerance" ? "border-rose-500 bg-rose-50 text-rose-700" : ""}`}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Input
-                      value={row.disCap}
-                      onChange={(e) => handleValueChange(row.id, "disCap", e.target.value)}
-                      className={`h-8 text-center text-xs ${checkTolerance(row.disCap, TOLERANCES.disCap) === "out-of-tolerance" ? "border-rose-500 bg-rose-50 text-rose-700" : ""}`}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Input
-                      value={row.agizCapi}
-                      onChange={(e) => handleValueChange(row.id, "agizCapi", e.target.value)}
-                      className={`h-8 text-center text-xs ${checkTolerance(row.agizCapi, TOLERANCES.agizCapi) === "out-of-tolerance" ? "border-rose-500 bg-rose-50 text-rose-700" : ""}`}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Input
-                      value={row.agirlik}
-                      onChange={(e) => handleValueChange(row.id, "agirlik", e.target.value)}
-                      className={`h-8 text-center text-xs ${checkTolerance(row.agirlik, TOLERANCES.agirlik) === "out-of-tolerance" ? "border-rose-500 bg-rose-50 text-rose-700" : ""}`}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Input
-                      value={row.etKalinligi}
-                      onChange={(e) => handleValueChange(row.id, "etKalinligi", e.target.value)}
-                      className={`h-8 text-center text-xs ${checkTolerance(row.etKalinligi, TOLERANCES.etKalinligi) === "out-of-tolerance" ? "border-rose-500 bg-rose-50 text-rose-700" : ""}`}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Input
-                      value={row.sertlik}
-                      onChange={(e) => handleValueChange(row.id, "sertlik", e.target.value)}
-                      className={`h-8 text-center text-xs ${checkTolerance(row.sertlik, TOLERANCES.sertlik) === "out-of-tolerance" ? "border-rose-500 bg-rose-50 text-rose-700" : ""}`}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Input
-                      value={row.notlar}
-                      onChange={(e) => handleValueChange(row.id, "notlar", e.target.value)}
-                      className="h-8 text-xs"
-                      placeholder="Notlar..."
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Button variant="ghost" size="icon" onClick={() => handleRemoveNumune(row.id)} className="h-8 w-8 text-rose-500">
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </TableCell>
+        {criteriaList.length === 0 ? (
+          <div className="bg-yellow-50 text-yellow-800 p-4 rounded text-xs">
+            Dikkat: GKK Tanımlamaları sayfasında bu ürün için hiç kalite kriteri (tolerans limitleri) tanımlanmamış. Rapor oluşturabilmek için lütfen önce <strong>GKK Tanımlamaları</strong> sayfasından bu ürüne ait kriterleri tanımlayın.
+          </div>
+        ) : (
+          <div className="border rounded-md overflow-x-auto mb-4">
+            <Table>
+              <TableHeader className="bg-slate-50 text-[10px]">
+                <TableRow>
+                  <TableHead className="w-12 text-center">Numune No</TableHead>
+                  {criteriaList.map((c, idx) => (
+                    <TableHead key={idx} className="text-center min-w-[100px]">
+                      {c.name} ({c.unit})<br/>
+                      <span className="text-muted-foreground text-[8px]">Nominal: {c.nominal} ({c.min}-{c.max})</span>
+                    </TableHead>
+                  ))}
+                  <TableHead className="min-w-[120px]">Açıklama / Notlar</TableHead>
+                  <TableHead className="w-12"></TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+              </TableHeader>
+              <TableBody>
+                {measurements.map((row) => (
+                  <TableRow key={row.id}>
+                    <TableCell className="text-center font-bold text-xs">{row.numuneNo}</TableCell>
+                    {criteriaList.map((c, idx) => (
+                      <TableCell key={idx}>
+                        <Input
+                          value={row[c.name] || ""}
+                          onChange={(e) => handleValueChange(row.id, c.name, e.target.value)}
+                          className={`h-8 text-center text-xs ${checkTolerance(row[c.name], c.min, c.max) === "out-of-tolerance" ? "border-rose-500 bg-rose-50 text-rose-700" : ""}`}
+                        />
+                      </TableCell>
+                    ))}
+                    <TableCell>
+                      <Input
+                        value={row.notlar || ""}
+                        onChange={(e) => handleValueChange(row.id, "notlar", e.target.value)}
+                        className="h-8 text-xs"
+                        placeholder="Notlar..."
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <Button variant="ghost" size="icon" onClick={() => handleRemoveNumune(row.id)} className="h-8 w-8 text-rose-500">
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
 
         <div className="flex justify-between items-center mb-6">
-          <Button variant="outline" size="sm" onClick={handleAddNumune} className="text-indigo-600 border-indigo-200 hover:bg-indigo-50">
+          <Button variant="outline" size="sm" onClick={handleAddNumune} disabled={criteriaList.length === 0} className="text-indigo-600 border-indigo-200 hover:bg-indigo-50">
             <Plus className="h-4 w-4 mr-1" /> Numune Satırı Ekle
           </Button>
 
-          <Button variant="outline" size="sm" onClick={handleDownloadPDF} className="text-emerald-600 border-emerald-200 hover:bg-emerald-50">
+          <Button variant="outline" size="sm" onClick={handleDownloadPDF} disabled={criteriaList.length === 0} className="text-emerald-600 border-emerald-200 hover:bg-emerald-50">
             <FileDown className="h-4 w-4 mr-1" /> Resmi Rapor PDF İndir
           </Button>
         </div>
 
-        {/* GİZLİ YAZDIRMA ALANI - BİREBİR ŞABLON TASARIMI */}
+        {/* GİZLİ YAZDIRMA ALANI - DİNAMİK TASARIM */}
         <div className="overflow-hidden h-0 w-0">
           <div
-            id="gkk-pdf-print-area"
+            id="gkk-pdf-print-area-dynamic"
             style={{
               width: "595px",
               minHeight: "841px",
@@ -314,7 +268,7 @@ export const GkkReportDialog = ({
               fontSize: "9px"
             }}
           >
-            {/* Header / Üst Kısım */}
+            {/* Header */}
             <div style={{ display: "flex", border: "1px solid #000000", marginBottom: "15px" }}>
               <div style={{ width: "130px", borderRight: "1px solid #000000", padding: "10px", display: "flex", alignItems: "center", justifyContent: "center" }}>
                 <img src="/MusteriSikayet/logo-medefence-light.png" alt="Logo" style={{ maxWidth: "100%", maxHeight: "40px" }} />
@@ -363,25 +317,26 @@ export const GkkReportDialog = ({
             <table style={{ width: "100%", borderCollapse: "collapse", border: "1px solid #000000", marginBottom: "15px", textAlign: "center" }}>
               <thead>
                 <tr style={{ backgroundColor: "#f2f2f2" }}>
-                  <th style={{ border: "1px solid #000000", padding: "4px", width: "80px" }}>Numune No</th>
-                  <th style={{ border: "1px solid #000000", padding: "4px" }}>Boy (mm)<br/><span style={{ fontSize: "7px" }}>Nominal: {TOLERANCES.boy.target} ({TOLERANCES.boy.min}-{TOLERANCES.boy.max})</span></th>
-                  <th style={{ border: "1px solid #000000", padding: "4px" }}>Dış Çap (mm)<br/><span style={{ fontSize: "7px" }}>Nominal: {TOLERANCES.disCap.target} ({TOLERANCES.disCap.min}-{TOLERANCES.disCap.max})</span></th>
-                  <th style={{ border: "1px solid #000000", padding: "4px" }}>Ağız Çapı (mm)<br/><span style={{ fontSize: "7px" }}>Nominal: {TOLERANCES.agizCapi.target} ({TOLERANCES.agizCapi.min}-{TOLERANCES.agizCapi.max})</span></th>
-                  <th style={{ border: "1px solid #000000", padding: "4px" }}>Ağırlık (g)<br/><span style={{ fontSize: "7px" }}>Nominal: {TOLERANCES.agirlik.target} ({TOLERANCES.agirlik.min}-{TOLERANCES.agirlik.max})</span></th>
-                  <th style={{ border: "1px solid #000000", padding: "4px" }}>Et Kalınlığı (mm)<br/><span style={{ fontSize: "7px" }}>Nominal: {TOLERANCES.etKalinligi.target} ({TOLERANCES.etKalinligi.min}-{TOLERANCES.etKalinligi.max})</span></th>
-                  <th style={{ border: "1px solid #000000", padding: "4px" }}>Sertlik (HV)<br/><span style={{ fontSize: "7px" }}>Nominal: {TOLERANCES.sertlik.target} ({TOLERANCES.sertlik.min}-{TOLERANCES.sertlik.max})</span></th>
+                  <th style={{ border: "1px solid #000000", padding: "4px", width: "50px" }}>Numune No</th>
+                  {criteriaList.map((c, idx) => (
+                    <th key={idx} style={{ border: "1px solid #000000", padding: "4px", fontSize: "7px" }}>
+                      {c.name} ({c.unit})<br/>
+                      <span style={{ fontSize: "6px", fontWeight: "normal" }}>Nominal: {c.nominal} ({c.min}-{c.max})</span>
+                    </th>
+                  ))}
+                  <th style={{ border: "1px solid #000000", padding: "4px" }}>Notlar</th>
                 </tr>
               </thead>
               <tbody>
                 {measurements.map((row) => (
                   <tr key={row.id}>
                     <td style={{ border: "1px solid #000000", padding: "3px", fontWeight: "bold" }}>{row.numuneNo}</td>
-                    <td style={{ border: "1px solid #000000", padding: "3px", color: checkTolerance(row.boy, TOLERANCES.boy) === "out-of-tolerance" ? "red" : "black" }}>{row.boy || "-"}</td>
-                    <td style={{ border: "1px solid #000000", padding: "3px", color: checkTolerance(row.disCap, TOLERANCES.disCap) === "out-of-tolerance" ? "red" : "black" }}>{row.disCap || "-"}</td>
-                    <td style={{ border: "1px solid #000000", padding: "3px", color: checkTolerance(row.agizCapi, TOLERANCES.agizCapi) === "out-of-tolerance" ? "red" : "black" }}>{row.agizCapi || "-"}</td>
-                    <td style={{ border: "1px solid #000000", padding: "3px", color: checkTolerance(row.agirlik, TOLERANCES.agirlik) === "out-of-tolerance" ? "red" : "black" }}>{row.agirlik || "-"}</td>
-                    <td style={{ border: "1px solid #000000", padding: "3px", color: checkTolerance(row.etKalinligi, TOLERANCES.etKalinligi) === "out-of-tolerance" ? "red" : "black" }}>{row.etKalinligi || "-"}</td>
-                    <td style={{ border: "1px solid #000000", padding: "3px", color: checkTolerance(row.sertlik, TOLERANCES.sertlik) === "out-of-tolerance" ? "red" : "black" }}>{row.sertlik || "-"}</td>
+                    {criteriaList.map((c, idx) => (
+                      <td key={idx} style={{ border: "1px solid #000000", padding: "3px", color: checkTolerance(row[c.name], c.min, c.max) === "out-of-tolerance" ? "red" : "black" }}>
+                        {row[c.name] || "-"}
+                      </td>
+                    ))}
+                    <td style={{ border: "1px solid #000000", padding: "3px", textAlign: "left" }}>{row.notlar || "-"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -413,9 +368,108 @@ export const GkkReportDialog = ({
 
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>Vazgeç</Button>
-          <Button onClick={handleSave} className="bg-indigo-600 hover:bg-indigo-700 text-white">Raporu Kaydet</Button>
+          <Button onClick={handleSave} disabled={criteriaList.length === 0} className="bg-indigo-600 hover:bg-indigo-700 text-white">Raporu Kaydet</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 };
+
+export default function GkkRaporlariPage() {
+  const { gkkItems, gkkProducts, fetchGkkItems, fetchGkkProducts, dataLoaded } = useStore();
+  const [reportItem, setReportItem] = React.useState<GkkItem | null>(null);
+  const [productObj, setProductObj] = React.useState<GkkProduct | null>(null);
+  const [isDialogOpen, setDialogOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    fetchGkkItems();
+    fetchGkkProducts();
+  }, [fetchGkkItems, fetchGkkProducts]);
+
+  const handleOpenReport = (item: GkkItem) => {
+    // Find the product criteria from GkkProducts definitions
+    const matchedProduct = gkkProducts.find(p => p.name === item.product) || null;
+    setProductObj(matchedProduct);
+    setReportItem(item);
+    setDialogOpen(true);
+  };
+
+  if (!dataLoaded.gkkItems || !dataLoaded.gkkProducts) {
+    return (
+      <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>Giriş Kalite Kontrol (GKK) Raporları</CardTitle>
+          <CardDescription>
+            Giriş kalite kayıtları yapılan hammadde ve yarı mamullerin kalite ölçüm raporlarını buradan oluşturup PDF olarak indirebilirsiniz.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Kabul Tarihi</TableHead>
+                <TableHead>Ürün Adı</TableHead>
+                <TableHead>Lot Numarası</TableHead>
+                <TableHead>Fatura No</TableHead>
+                <TableHead>Durum</TableHead>
+                <TableHead>Rapor Durumu</TableHead>
+                <TableHead className="text-right">Eylem</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {gkkItems.map((item) => {
+                const hasReport = !!item.report?.measurements;
+                return (
+                  <TableRow key={item.id}>
+                    <TableCell>{format(new Date(item.acceptanceDate), "d MMMM yyyy", { locale: tr })}</TableCell>
+                    <TableCell className="font-bold">{item.product}</TableCell>
+                    <TableCell className="font-mono text-xs">{item.rawMaterialLot}</TableCell>
+                    <TableCell>{item.invoiceNumber}</TableCell>
+                    <TableCell>
+                      <Badge variant={item.status === "Onaylandı" ? "default" : item.status === "Şartlı Kabul" ? "secondary" : "destructive"}>
+                        {item.status}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      {hasReport ? (
+                        <Badge className="bg-emerald-600 hover:bg-emerald-700 text-white">Rapor Hazır</Badge>
+                      ) : (
+                        <Badge className="bg-slate-400 hover:bg-slate-500 text-white">Hazırlanmadı</Badge>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button size="xs" onClick={() => handleOpenReport(item)} className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs h-7">
+                        <Edit className="h-3 w-3 mr-1" /> {hasReport ? "Raporu Güncelle" : "Rapor Oluştur"}
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+              {gkkItems.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={7} className="h-24 text-center">GKK kaydı bulunamadı.</TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      <DynamicGkkReportDialog
+        isOpen={isDialogOpen}
+        setOpen={setDialogOpen}
+        item={reportItem}
+        productObj={productObj}
+        onSaveSuccess={() => fetchGkkItems()}
+      />
+    </div>
+  );
+}

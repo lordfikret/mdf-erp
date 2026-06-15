@@ -46,6 +46,14 @@ import {
 
 type ItemType = 'supplier' | 'product' | 'type';
 
+interface CriteriaRow {
+  name: string;
+  nominal: string;
+  min: string;
+  max: string;
+  unit: string;
+}
+
 const DefinitionDialog = ({
   isOpen,
   setOpen,
@@ -55,28 +63,54 @@ const DefinitionDialog = ({
 }: {
   isOpen: boolean;
   setOpen: (open: boolean) => void;
-  onSave: (data: { name: string; code?: string }) => void;
-  item: { id: string; name: string; code?: string } | null;
+  onSave: (data: { name: string; code?: string; criteria?: any[] }) => void;
+  item: { id: string; name: string; code?: string; criteria?: any[] } | null;
   itemType: ItemType;
 }) => {
   const [name, setName] = React.useState("");
   const [code, setCode] = React.useState("");
+  const [criteria, setCriteria] = React.useState<CriteriaRow[]>([]);
   const needsCode = itemType === 'supplier' || itemType === 'product';
+  const isProduct = itemType === 'product';
   const { toast } = useToast();
 
   React.useEffect(() => {
     if (item) {
       setName(item.name);
       setCode(item.code || "");
+      if (item.criteria) {
+        setCriteria(item.criteria.map(c => ({
+          name: c.name,
+          nominal: String(c.nominal),
+          min: String(c.min),
+          max: String(c.max),
+          unit: c.unit
+        })));
+      } else {
+        setCriteria([]);
+      }
     } else {
       setName("");
       setCode("");
+      setCriteria([]);
     }
   }, [item, isOpen]);
 
+  const handleAddCriteria = () => {
+    setCriteria(prev => [...prev, { name: "", nominal: "", min: "", max: "", unit: "mm" }]);
+  };
+
+  const handleRemoveCriteria = (index: number) => {
+    setCriteria(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const handleCriteriaChange = (index: number, field: keyof CriteriaRow, val: string) => {
+    setCriteria(prev => prev.map((c, i) => i === index ? { ...c, [field]: val } : c));
+  };
+
   const typeLabels = {
     supplier: { title: "Tedarikçi", description: "tedarikçi firma kodu ve adı" },
-    product: { title: "Ürün", description: "gelen ürün kodu ve adı" },
+    product: { title: "Ürün", description: "gelen ürün kodu, adı ve ölçüm tolerans limitleri" },
     type: { title: "Tür", description: "ürün türü (örn: hammadde)" },
   };
 
@@ -85,16 +119,29 @@ const DefinitionDialog = ({
         toast({ title: "Eksik Bilgi", description: `Lütfen ${typeLabels[itemType].title} için tüm alanları doldurun.`, variant: "destructive" });
         return;
     }
-    const dataToSave: { name: string; code?: string } = { name: name.trim() };
+
+    const parsedCriteria = criteria.map(c => ({
+      name: c.name.trim(),
+      nominal: c.nominal.trim(),
+      min: parseFloat(c.min.replace(",", ".")) || 0,
+      max: parseFloat(c.max.replace(",", ".")) || 0,
+      unit: c.unit.trim()
+    })).filter(c => c.name !== "");
+
+    const dataToSave: { name: string; code?: string; criteria?: any[] } = { name: name.trim() };
     if (needsCode) {
       dataToSave.code = code.trim();
     }
+    if (isProduct) {
+      dataToSave.criteria = parsedCriteria;
+    }
+    
     onSave(dataToSave);
   };
 
   return (
     <Dialog open={isOpen} onOpenChange={setOpen}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className={isProduct ? "max-w-2xl max-h-[85vh] overflow-y-auto" : "sm:max-w-md"}>
         <DialogHeader>
           <DialogTitle>{item ? `${typeLabels[itemType].title} Düzenle` : `Yeni ${typeLabels[itemType].title} Ekle`}</DialogTitle>
           <DialogDescription>
@@ -112,6 +159,38 @@ const DefinitionDialog = ({
                 <Label htmlFor="name">Ad</Label>
                 <Input id="name" value={name} onChange={(e) => setName(e.target.value)} />
             </div>
+
+            {/* Ürün Kalite Kriterleri Bölümü */}
+            {isProduct && (
+              <div className="space-y-3 border-t pt-4">
+                <div className="flex justify-between items-center">
+                  <Label className="font-bold text-slate-700">Kalite Kontrol Kriterleri (Tolerans Limitleri)</Label>
+                  <Button type="button" size="xs" variant="outline" onClick={handleAddCriteria} className="text-xs h-7">
+                    + Kriter Ekle
+                  </Button>
+                </div>
+                {criteria.length === 0 ? (
+                  <p className="text-[10px] text-muted-foreground italic">Henüz kalite kontrol kriteri tanımlanmamış. Bu ürünün raporu oluşturulurken ölçüm tablosu oluşabilmesi için lütfen kriter ekleyin.</p>
+                ) : (
+                  <div className="space-y-2 max-h-60 overflow-y-auto border p-2 rounded">
+                    {criteria.map((c, index) => (
+                      <div key={index} className="grid grid-cols-5 gap-2 items-center text-xs">
+                        <Input placeholder="Ölçü Adı (örn: Boy)" value={c.name} onChange={(e) => handleCriteriaChange(index, "name", e.target.value)} className="h-8 text-xs" />
+                        <Input placeholder="Nominal (19.15)" value={c.nominal} onChange={(e) => handleCriteriaChange(index, "nominal", e.target.value)} className="h-8 text-xs text-center" />
+                        <Input placeholder="Min" value={c.min} onChange={(e) => handleCriteriaChange(index, "min", e.target.value)} className="h-8 text-xs text-center" />
+                        <Input placeholder="Max" value={c.max} onChange={(e) => handleCriteriaChange(index, "max", e.target.value)} className="h-8 text-xs text-center" />
+                        <div className="flex gap-1 items-center">
+                          <Input placeholder="Birim" value={c.unit} onChange={(e) => handleCriteriaChange(index, "unit", e.target.value)} className="h-8 text-xs w-16 text-center" />
+                          <Button type="button" size="icon" variant="ghost" onClick={() => handleRemoveCriteria(index)} className="h-8 w-8 text-rose-500 hover:text-rose-700">
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>İptal</Button>

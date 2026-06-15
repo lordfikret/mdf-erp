@@ -151,6 +151,7 @@ const mainFactoryLinks: NavLink[] = [
      subItems: [
         { name: "Kalite Verileri", href: "/kalite-kontrol/kalite-verileri", icon: Dot},
         { name: "GKK Takip", href: "/kalite-kontrol/gkk-takip", icon: Dot},
+        { name: "GKK Raporları", href: "/kalite-kontrol/gkk-raporlari", icon: FileSpreadsheet},
         { name: "Şahit Numune", href: "/kalite-kontrol/sahit-numune", icon: TestTube},
         { name: "GKK Tanımlamaları", href: "/kalite-kontrol/gkk-tanimlamalari", icon: ListPlus },
     ]
