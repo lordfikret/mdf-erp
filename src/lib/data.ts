@@ -415,13 +415,6 @@ export type GkkProduct = {
     id: string;
     code: string;
     name: string;
-    criteria?: {
-      name: string;      // Boy, Dış Çap, vb.
-      nominal: string;   // 19.15
-      min: number;       // 19.00
-      max: number;       // 19.30
-      unit: string;      // mm, g, HV vb.
-    }[];
 };
 
 export type GkkType = {

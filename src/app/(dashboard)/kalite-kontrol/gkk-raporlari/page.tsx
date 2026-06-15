@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useStore, type GkkItem, type GkkProduct } from "@/lib/store";
+import { useStore, type GkkItem } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -17,18 +17,24 @@ import { Loader2, FileDown, Plus, Trash2, Edit } from "lucide-react";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 
-// Dynamic Report Modal Component
+// Dynamic quality criteria definition model
+interface DynamicCriteria {
+  name: string;
+  nominal: string;
+  min: number;
+  max: number;
+  unit: string;
+}
+
 const DynamicGkkReportDialog = ({
   isOpen,
   setOpen,
   item,
-  productObj,
   onSaveSuccess
 }: {
   isOpen: boolean;
   setOpen: (open: boolean) => void;
   item: GkkItem | null;
-  productObj: GkkProduct | null;
   onSaveSuccess: () => void;
 }) => {
   const { updateGkkItem, currentUser } = useStore();
@@ -38,9 +44,21 @@ const DynamicGkkReportDialog = ({
   const [onaylayan, setOnaylayan] = React.useState("");
   const [kontrolTarihi, setKontrolTarihi] = React.useState("");
   const [karar, setKarar] = React.useState<"Onaylandı" | "Şartlı Kabul" | "Reddedildi">("Onaylandı");
+  
+  // Custom criteria list managed in the report dialog itself
+  const [criteriaList, setCriteriaList] = React.useState<DynamicCriteria[]>([]);
+  // Measurements where each sample stores raw keys by criteria name
   const [measurements, setMeasurements] = React.useState<any[]>([]);
 
-  const criteriaList = productObj?.criteria || [];
+  // Default initial configuration for Kovan Kase as a template if report is empty
+  const defaultCriteria: DynamicCriteria[] = [
+    { name: "Boy", nominal: "19.15", min: 19.00, max: 19.30, unit: "mm" },
+    { name: "Dış Çap", nominal: "9.65", min: 9.60, max: 9.70, unit: "mm" },
+    { name: "Ağız Çapı", nominal: "9.65", min: 9.60, max: 9.70, unit: "mm" },
+    { name: "Ağırlık", nominal: "4.10", min: 4.00, max: 4.20, unit: "g" },
+    { name: "Et Kalınlığı", nominal: "0.35", min: 0.30, max: 0.40, unit: "mm" },
+    { name: "Sertlik", nominal: "120", min: 110, max: 130, unit: "HV" }
+  ];
 
   React.useEffect(() => {
     if (isOpen && item) {
@@ -50,17 +68,21 @@ const DynamicGkkReportDialog = ({
       setKontrolTarihi(savedReport.kontrolTarihi || new Date().toISOString().split('T')[0]);
       setKarar(item.status || "Onaylandı");
 
+      // Load saved criteria or fallback to default template
+      const loadedCriteria = savedReport.criteriaList || defaultCriteria;
+      setCriteriaList(loadedCriteria);
+
       if (savedReport.measurements && savedReport.measurements.length > 0) {
         setMeasurements(savedReport.measurements);
       } else {
-        // Create 5 default sample rows dynamically based on product criteria
+        // Create 5 default sample rows dynamically based on the current criteria
         const initialRows = Array.from({ length: 5 }).map((_, i) => {
           const row: any = {
             id: Math.random().toString(36).substr(2, 9),
             numuneNo: i + 1,
             notlar: ""
           };
-          criteriaList.forEach(c => {
+          loadedCriteria.forEach((c: DynamicCriteria) => {
             row[c.name] = "";
           });
           return row;
@@ -68,7 +90,47 @@ const DynamicGkkReportDialog = ({
         setMeasurements(initialRows);
       }
     }
-  }, [isOpen, item, currentUser, productObj]);
+  }, [isOpen, item, currentUser]);
+
+  // Criteria Management inside the report page
+  const handleAddCriteria = () => {
+    const defaultName = `Parametre ${criteriaList.length + 1}`;
+    setCriteriaList(prev => [...prev, { name: defaultName, nominal: "0.00", min: 0, max: 0, unit: "mm" }]);
+    setMeasurements(prev => prev.map(m => ({ ...m, [defaultName]: "" })));
+  };
+
+  const handleRemoveCriteria = (indexName: string) => {
+    setCriteriaList(prev => prev.filter(c => c.name !== indexName));
+    setMeasurements(prev => prev.map(m => {
+      const copy = { ...m };
+      delete copy[indexName];
+      return copy;
+    }));
+  };
+
+  const handleCriteriaChange = (index: number, field: keyof DynamicCriteria, value: any) => {
+    const oldName = criteriaList[index].name;
+    setCriteriaList(prev => prev.map((c, i) => {
+      if (i === index) {
+        let val = value;
+        if (field === 'min' || field === 'max') {
+          val = parseFloat(String(value).replace(",", ".")) || 0;
+        }
+        return { ...c, [field]: val };
+      }
+      return c;
+    }));
+
+    // If key name changes, map old value keys in measurements to the new key name
+    if (field === 'name' && value.trim() !== "" && value !== oldName) {
+      setMeasurements(prev => prev.map(m => {
+        const copy = { ...m };
+        copy[value] = copy[oldName];
+        delete copy[oldName];
+        return copy;
+      }));
+    }
+  };
 
   const handleAddNumune = () => {
     setMeasurements((prev) => {
@@ -112,6 +174,7 @@ const DynamicGkkReportDialog = ({
         kontrolEden,
         onaylayan,
         kontrolTarihi,
+        criteriaList,
         measurements
       };
 
@@ -158,11 +221,12 @@ const DynamicGkkReportDialog = ({
         <DialogHeader>
           <DialogTitle>Kalite Raporu Hazırlama: {item?.product}</DialogTitle>
           <DialogDescription>
-            Tedarikçi firma ve Lot bazlı teknik ölçüm sonuçlarını girin.
+            Rapor başlık bilgilerini, ölçüm parametrelerini ve tolerans sınırlarını doğrudan bu ekrandan ekleyip değiştirebilirsiniz.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4 text-xs">
+        {/* Üst Bilgi Düzenleme */}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6 text-xs">
           <div>
             <Label>Kontrol Eden (Prepared By)</Label>
             <Input value={kontrolEden} onChange={(e) => setKontrolEden(e.target.value)} />
@@ -190,59 +254,113 @@ const DynamicGkkReportDialog = ({
           </div>
         </div>
 
-        {/* Tablo Girişi */}
-        {criteriaList.length === 0 ? (
-          <div className="bg-yellow-50 text-yellow-800 p-4 rounded text-xs">
-            Dikkat: GKK Tanımlamaları sayfasında bu ürün için hiç kalite kriteri (tolerans limitleri) tanımlanmamış. Rapor oluşturabilmek için lütfen önce <strong>GKK Tanımlamaları</strong> sayfasından bu ürüne ait kriterleri tanımlayın.
+        {/* 1. Kriter ve Tolerans Limitlerini Tanımlama Arayüzü */}
+        <div className="border p-4 rounded-md bg-slate-50 mb-6 space-y-3">
+          <div className="flex justify-between items-center border-b pb-2">
+            <h4 className="font-bold text-xs text-slate-800">1. Ölçü Parametreleri ve Tolerans Sınırları</h4>
+            <Button size="xs" onClick={handleAddCriteria} className="bg-indigo-600 text-white hover:bg-indigo-700 h-7 text-xs">
+              + Yeni Ölçüm/Parametre Ekle
+            </Button>
           </div>
-        ) : (
-          <div className="border rounded-md overflow-x-auto mb-4">
-            <Table>
-              <TableHeader className="bg-slate-50 text-[10px]">
-                <TableRow>
-                  <TableHead className="w-12 text-center">Numune No</TableHead>
+          
+          {criteriaList.length === 0 ? (
+            <p className="text-xs text-muted-foreground italic text-center py-2">Henüz hiçbir ölçüm kriteri eklenmemiş.</p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-48 overflow-y-auto">
+              {criteriaList.map((c, idx) => (
+                <div key={idx} className="flex gap-2 items-center bg-white p-2 rounded border text-xs">
+                  <Input 
+                    placeholder="Ölçü Adı (örn: Boy)" 
+                    value={c.name} 
+                    onChange={(e) => handleCriteriaChange(idx, "name", e.target.value)} 
+                    className="h-8 text-xs font-semibold w-1/4"
+                  />
+                  <div className="flex gap-1 items-center flex-1">
+                    <span className="text-[10px] text-muted-foreground">Nom:</span>
+                    <Input 
+                      placeholder="19.15" 
+                      value={c.nominal} 
+                      onChange={(e) => handleCriteriaChange(idx, "nominal", e.target.value)} 
+                      className="h-8 text-xs text-center w-14"
+                    />
+                    <span className="text-[10px] text-muted-foreground">Min:</span>
+                    <Input 
+                      placeholder="19.00" 
+                      value={c.min} 
+                      onChange={(e) => handleCriteriaChange(idx, "min", e.target.value)} 
+                      className="h-8 text-xs text-center w-14"
+                    />
+                    <span className="text-[10px] text-muted-foreground">Max:</span>
+                    <Input 
+                      placeholder="19.30" 
+                      value={c.max} 
+                      onChange={(e) => handleCriteriaChange(idx, "max", e.target.value)} 
+                      className="h-8 text-xs text-center w-14"
+                    />
+                    <span className="text-[10px] text-muted-foreground">Birim:</span>
+                    <Input 
+                      placeholder="mm" 
+                      value={c.unit} 
+                      onChange={(e) => handleCriteriaChange(idx, "unit", e.target.value)} 
+                      className="h-8 text-xs text-center w-10"
+                    />
+                  </div>
+                  <Button size="icon" variant="ghost" onClick={() => handleRemoveCriteria(c.name)} className="h-8 w-8 text-rose-500 hover:text-rose-700">
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* 2. Ölçüm Satırları Giriş Tablosu */}
+        <div className="border rounded-md overflow-x-auto mb-4">
+          <Table>
+            <TableHeader className="bg-slate-100 text-[10px]">
+              <TableRow>
+                <TableHead className="w-12 text-center">Numune No</TableHead>
+                {criteriaList.map((c, idx) => (
+                  <TableHead key={idx} className="text-center min-w-[100px]">
+                    {c.name} ({c.unit})<br/>
+                    <span className="text-muted-foreground text-[8px]">Nom: {c.nominal} ({c.min}-{c.max})</span>
+                  </TableHead>
+                ))}
+                <TableHead className="min-w-[120px]">Açıklama / Notlar</TableHead>
+                <TableHead className="w-12"></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {measurements.map((row) => (
+                <TableRow key={row.id}>
+                  <TableCell className="text-center font-bold text-xs">{row.numuneNo}</TableCell>
                   {criteriaList.map((c, idx) => (
-                    <TableHead key={idx} className="text-center min-w-[100px]">
-                      {c.name} ({c.unit})<br/>
-                      <span className="text-muted-foreground text-[8px]">Nominal: {c.nominal} ({c.min}-{c.max})</span>
-                    </TableHead>
-                  ))}
-                  <TableHead className="min-w-[120px]">Açıklama / Notlar</TableHead>
-                  <TableHead className="w-12"></TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {measurements.map((row) => (
-                  <TableRow key={row.id}>
-                    <TableCell className="text-center font-bold text-xs">{row.numuneNo}</TableCell>
-                    {criteriaList.map((c, idx) => (
-                      <TableCell key={idx}>
-                        <Input
-                          value={row[c.name] || ""}
-                          onChange={(e) => handleValueChange(row.id, c.name, e.target.value)}
-                          className={`h-8 text-center text-xs ${checkTolerance(row[c.name], c.min, c.max) === "out-of-tolerance" ? "border-rose-500 bg-rose-50 text-rose-700" : ""}`}
-                        />
-                      </TableCell>
-                    ))}
-                    <TableCell>
+                    <TableCell key={idx}>
                       <Input
-                        value={row.notlar || ""}
-                        onChange={(e) => handleValueChange(row.id, "notlar", e.target.value)}
-                        className="h-8 text-xs"
-                        placeholder="Notlar..."
+                        value={row[c.name] || ""}
+                        onChange={(e) => handleValueChange(row.id, c.name, e.target.value)}
+                        className={`h-8 text-center text-xs ${checkTolerance(row[c.name], c.min, c.max) === "out-of-tolerance" ? "border-rose-500 bg-rose-50 text-rose-700" : ""}`}
                       />
                     </TableCell>
-                    <TableCell>
-                      <Button variant="ghost" size="icon" onClick={() => handleRemoveNumune(row.id)} className="h-8 w-8 text-rose-500">
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
+                  ))}
+                  <TableCell>
+                    <Input
+                      value={row.notlar || ""}
+                      onChange={(e) => handleValueChange(row.id, "notlar", e.target.value)}
+                      className="h-8 text-xs"
+                      placeholder="Notlar..."
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Button variant="ghost" size="icon" onClick={() => handleRemoveNumune(row.id)} className="h-8 w-8 text-rose-500">
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
 
         <div className="flex justify-between items-center mb-6">
           <Button variant="outline" size="sm" onClick={handleAddNumune} disabled={criteriaList.length === 0} className="text-indigo-600 border-indigo-200 hover:bg-indigo-50">
@@ -254,7 +372,7 @@ const DynamicGkkReportDialog = ({
           </Button>
         </div>
 
-        {/* GİZLİ YAZDIRMA ALANI - DİNAMİK TASARIM */}
+        {/* GİZLİ YAZDIRMA ALANI - BİREBİR ŞABLON TASARIMI */}
         <div className="overflow-hidden h-0 w-0">
           <div
             id="gkk-pdf-print-area-dynamic"
@@ -376,25 +494,20 @@ const DynamicGkkReportDialog = ({
 };
 
 export default function GkkRaporlariPage() {
-  const { gkkItems, gkkProducts, fetchGkkItems, fetchGkkProducts, dataLoaded } = useStore();
+  const { gkkItems, fetchGkkItems, dataLoaded } = useStore();
   const [reportItem, setReportItem] = React.useState<GkkItem | null>(null);
-  const [productObj, setProductObj] = React.useState<GkkProduct | null>(null);
   const [isDialogOpen, setDialogOpen] = React.useState(false);
 
   React.useEffect(() => {
     fetchGkkItems();
-    fetchGkkProducts();
-  }, [fetchGkkItems, fetchGkkProducts]);
+  }, [fetchGkkItems]);
 
   const handleOpenReport = (item: GkkItem) => {
-    // Find the product criteria from GkkProducts definitions
-    const matchedProduct = gkkProducts.find(p => p.name === item.product) || null;
-    setProductObj(matchedProduct);
     setReportItem(item);
     setDialogOpen(true);
   };
 
-  if (!dataLoaded.gkkItems || !dataLoaded.gkkProducts) {
+  if (!dataLoaded.gkkItems) {
     return (
       <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin" />
@@ -467,7 +580,6 @@ export default function GkkRaporlariPage() {
         isOpen={isDialogOpen}
         setOpen={setDialogOpen}
         item={reportItem}
-        productObj={productObj}
         onSaveSuccess={() => fetchGkkItems()}
       />
     </div>
