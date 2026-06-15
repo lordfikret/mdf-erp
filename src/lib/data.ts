@@ -22,6 +22,7 @@ export type User = {
     };
   };
   loginId?: string; // New field for ID-based login
+  customPermissions?: Partial<Record<Permission, boolean>>;
 };
 
 export type MetricDefinition = {
@@ -401,6 +402,7 @@ export type GkkItem = {
     description?: string;
     createdAt: string;
     createdBy: string;
+    report?: any;
 };
 
 export type GkkSupplier = {
