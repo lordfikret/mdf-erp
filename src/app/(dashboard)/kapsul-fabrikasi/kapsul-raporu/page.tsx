@@ -681,11 +681,28 @@ export default function KapsulRaporuPage() {
                 const machineEntries = entries.filter(e => e.machine === m.name);
                 if (machineEntries.length === 0) return;
 
-                const primaryProdMetric = m.metricDefinitions.find(d => d.role === 'primary')?.name || 'Üretim Adedi';
-                const scrapMetric = m.metricDefinitions.find(d => d.role === 'scrap')?.name || 'Hurda';
+                let primaryProdMetric = m.metricDefinitions.find(d => d.role === 'primary')?.name;
+                if (!primaryProdMetric) {
+                    if (m.name.includes('Paketleme')) {
+                        primaryProdMetric = m.metricDefinitions.find(d => d.name === 'Paketlenen Adet' || d.name === 'Paketlenen adet')?.name || 'Paketlenen Adet';
+                    } else {
+                        primaryProdMetric = m.metricDefinitions.find(d => d.name === 'Üretim Adedi' || d.name === 'Üretim adeti' || d.name === 'Üretim')?.name || 'Üretim Adedi';
+                    }
+                }
 
-                const uretim = _.sumBy(machineEntries, e => Number(e.metrics[primaryProdMetric]) || 0);
-                const hurda = _.sumBy(machineEntries, e => Number(e.metrics[scrapMetric]) || 0);
+                let scrapMetric = m.metricDefinitions.find(d => d.role === 'scrap')?.name;
+                if (!scrapMetric) {
+                    scrapMetric = m.metricDefinitions.find(d => d.name === 'Hurda' || d.name === 'Hurda Adeti' || d.name === 'Hurda adeti' || d.name === 'Paketleme Hurdası')?.name || 'Hurda';
+                }
+
+                const uretim = _.sumBy(machineEntries, e => {
+                    const val = e.metrics[primaryProdMetric] !== undefined ? e.metrics[primaryProdMetric] : (e.metrics['Paketlenen Adet'] || e.metrics['Paketlenen adet'] || e.metrics['Üretim Adedi'] || e.metrics['Üretim adeti'] || 0);
+                    return Number(val) || 0;
+                });
+                const hurda = _.sumBy(machineEntries, e => {
+                    const val = e.metrics[scrapMetric] !== undefined ? e.metrics[scrapMetric] : (e.metrics['Hurda'] || e.metrics['Hurda Adeti'] || e.metrics['Hurda adeti'] || e.metrics['Paketleme Hurdası'] || 0);
+                    return Number(val) || 0;
+                });
                 
                 row[`${m.name}__OK`] = uretim - hurda;
                 row[`${m.name}__HataOrani`] = uretim > 0 ? (hurda / uretim) * 100 : 0;
@@ -807,7 +824,7 @@ export default function KapsulRaporuPage() {
         const clone = tableElement.cloneNode(true) as HTMLElement;
         clone.style.position = 'absolute';
         clone.style.left = '-9999px';
-        clone.style.width = '1200px';
+        clone.style.width = '2400px';
         clone.style.background = 'white';
         clone.style.boxShadow = 'none';
         clone.style.border = '1px solid #e2e8f0';
@@ -818,11 +835,11 @@ export default function KapsulRaporuPage() {
             (buttonsContainer as HTMLElement).style.display = 'none';
         }
 
-        const tableWrapper = clone.querySelector('.overflow-x-auto');
-        if (tableWrapper) {
-            (tableWrapper as HTMLElement).style.overflow = 'visible';
-            (tableWrapper as HTMLElement).style.width = '100%';
-        }
+        const tableWrappers = clone.querySelectorAll('.overflow-auto, .overflow-x-auto');
+        tableWrappers.forEach(tw => {
+            (tw as HTMLElement).style.overflow = 'visible';
+            (tw as HTMLElement).style.width = '100%';
+        });
         const tableEl = clone.querySelector('table');
         if (tableEl) {
             tableEl.style.width = '100%';
@@ -884,11 +901,14 @@ export default function KapsulRaporuPage() {
         const container = document.createElement('div');
         container.style.position = 'absolute';
         container.style.left = '-9999px';
-        container.style.width = '2200px';
+        // Dynamically compute width based on number of selected tables (1800px per table to avoid compression)
+        const widthPerTable = 1800;
+        const totalWidth = Math.max(2200, validElements.length * widthPerTable);
+        container.style.width = `${totalWidth}px`;
         container.style.display = 'flex';
         container.style.flexDirection = 'column';
         container.style.gap = '20px';
-        container.style.padding = '16px';
+        container.style.padding = '24px';
         container.style.background = 'white';
 
         const summaryCard = document.getElementById('donem-ozeti-card');
@@ -925,11 +945,11 @@ export default function KapsulRaporuPage() {
             clone.style.border = '1px solid #e2e8f0';
             
             // Ensure all columns are fully visible without clipping or scrollbars
-            const tableWrapper = clone.querySelector('.overflow-auto');
-            if (tableWrapper) {
-                (tableWrapper as HTMLElement).style.overflow = 'visible';
-                (tableWrapper as HTMLElement).style.width = '100%';
-            }
+            const tableWrappers = clone.querySelectorAll('.overflow-auto, .overflow-x-auto');
+            tableWrappers.forEach(tw => {
+                (tw as HTMLElement).style.overflow = 'visible';
+                (tw as HTMLElement).style.width = '100%';
+            });
             const tableEl = clone.querySelector('table');
             if (tableEl) {
                 tableEl.style.width = '100%';
@@ -1025,7 +1045,6 @@ export default function KapsulRaporuPage() {
             <div className="flex justify-between items-center">
                 <div>
                     <h1 className="text-2xl font-extrabold text-slate-800 tracking-tight flex items-center gap-2">Kapsül Rapor Sayfası</h1>
-                    <p className="text-slate-500 text-sm mt-0.5">Üretim hatları için dinamik verileri yapılandırın, detayları düzenleyin ve anlık grafikleri izleyin.</p>
                 </div>
             </div>
 
