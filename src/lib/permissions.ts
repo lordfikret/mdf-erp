@@ -30,6 +30,7 @@ export type Permission =
   | 'manage_capsule_inventory'
   // Shipments
   | 'view_shipments' // Generic shipment view permission
+  | 'view_unlimited_shipment_history' // Permission to bypass date limit in Cup/Ors page
   | 'create_cup_shipment'
   | 'review_cup_shipment_qc'
   | 'review_cup_shipment_kf'
@@ -143,6 +144,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         label: "Kalite ve Sevkiyat",
         permissions: [
             { id: 'view_shipments', label: 'Sevkiyatları Görüntüle' },
+            { id: 'view_unlimited_shipment_history', label: 'Cup/Örs Sınırsız Sevkiyat Tarihi Seçme Yetkisi' },
             { id: 'create_cup_shipment', label: 'Cup/Örs Sevkiyatı Oluştur' },
             { id: 'review_cup_shipment_qc', label: 'Cup/Örs KK Onayı Ver' },
             { id: 'review_cup_shipment_kf', label: 'Cup/Örs KF Onayı Ver' },

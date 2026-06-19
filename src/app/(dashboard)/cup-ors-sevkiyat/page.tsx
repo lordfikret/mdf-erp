@@ -576,7 +576,7 @@ export default function SevkiyatPage() {
     const [showKkFollowUp, setShowKkFollowUp] = React.useState(false);
 
     const handleDateChange = (newDate: DateRange | undefined) => {
-        if (newDate?.from && newDate?.to && currentUser?.role !== 'Admin') {
+        if (newDate?.from && newDate?.to && !hasPermission('view_unlimited_shipment_history') && currentUser?.role !== 'Admin') {
             const diffTime = Math.abs(newDate.to.getTime() - newDate.from.getTime());
             const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
             if (diffDays > 31) {
@@ -633,6 +633,9 @@ export default function SevkiyatPage() {
               const shipmentDate = new Date(shipment.submissionTimestamp);
               return shipmentDate >= fromDate && shipmentDate <= toDate;
           });
+        } else {
+          // Return empty when date is empty to prevent showing all historical data
+          return [];
         }
 
         // 2. Filter by Search Term
