@@ -828,6 +828,34 @@ export default function KapsulRaporuPage() {
         clone.style.background = 'white';
         clone.style.boxShadow = 'none';
         clone.style.border = '1px solid #e2e8f0';
+        clone.style.padding = '24px';
+
+        // Add Header Info (Title and Date Range) to PDF
+        const headerDiv = document.createElement('div');
+        headerDiv.style.padding = '15px 0 25px 0';
+        headerDiv.style.textAlign = 'center';
+        headerDiv.style.borderBottom = '2px solid #e2e8f0';
+        headerDiv.style.marginBottom = '25px';
+        
+        const titleEl = document.createElement('h1');
+        titleEl.textContent = 'KAPSÜL FABRİKASI ÜRETİM RAPORU';
+        titleEl.style.fontSize = '28px';
+        titleEl.style.fontWeight = 'bold';
+        titleEl.style.color = '#1e293b';
+        titleEl.style.margin = '0 0 8px 0';
+        headerDiv.appendChild(titleEl);
+
+        const subTitleEl = document.createElement('p');
+        const rangeText = dateRange?.from ? (
+            dateRange.to ? `${format(dateRange.from, 'dd.MM.yyyy', { locale: tr })} - ${format(dateRange.to, 'dd.MM.yyyy', { locale: tr })}` : format(dateRange.from, 'dd.MM.yyyy', { locale: tr })
+        ) : '';
+        subTitleEl.textContent = `Rapor Tarih Aralığı: ${rangeText} | Hat: ${fileName || 'Genel Rapor'}`;
+        subTitleEl.style.fontSize = '16px';
+        subTitleEl.style.color = '#64748b';
+        subTitleEl.style.margin = '0';
+        headerDiv.appendChild(subTitleEl);
+
+        clone.insertBefore(headerDiv, clone.firstChild);
 
         // Hide action buttons in header
         const buttonsContainer = clone.querySelector('.flex.items-center.gap-1');
@@ -908,8 +936,36 @@ export default function KapsulRaporuPage() {
         container.style.display = 'flex';
         container.style.flexDirection = 'column';
         container.style.gap = '20px';
-        container.style.padding = '24px';
+        container.style.padding = '32px';
         container.style.background = 'white';
+
+        // Add Header Info (Title and Date Range) to PDF
+        const headerDiv = document.createElement('div');
+        headerDiv.style.padding = '15px 0 25px 0';
+        headerDiv.style.textAlign = 'center';
+        headerDiv.style.borderBottom = '2px solid #e2e8f0';
+        headerDiv.style.marginBottom = '25px';
+        headerDiv.style.width = '100%';
+        
+        const titleEl = document.createElement('h1');
+        titleEl.textContent = 'KAPSÜL FABRİKASI ÜRETİM RAPORU';
+        titleEl.style.fontSize = '32px';
+        titleEl.style.fontWeight = 'bold';
+        titleEl.style.color = '#1e293b';
+        titleEl.style.margin = '0 0 8px 0';
+        headerDiv.appendChild(titleEl);
+
+        const subTitleEl = document.createElement('p');
+        const rangeText = dateRange?.from ? (
+            dateRange.to ? `${format(dateRange.from, 'dd.MM.yyyy', { locale: tr })} - ${format(dateRange.to, 'dd.MM.yyyy', { locale: tr })}` : format(dateRange.from, 'dd.MM.yyyy', { locale: tr })
+        ) : '';
+        subTitleEl.textContent = `Rapor Tarih Aralığı: ${rangeText} | Birleşik Hat Raporları`;
+        subTitleEl.style.fontSize = '18px';
+        subTitleEl.style.color = '#64748b';
+        subTitleEl.style.margin = '0';
+        headerDiv.appendChild(subTitleEl);
+
+        container.appendChild(headerDiv);
 
         const summaryCard = document.getElementById('donem-ozeti-card');
         if (summaryCard) {
