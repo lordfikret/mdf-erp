@@ -1,0 +1,5 @@
+# Proje Geliştirme Kuralları (Project Rules)
+
+1. **Deploy Onayı:** Kullanıcıdan kesin ve yazılı onay almadan asla deploy (dağıtım) işlemi başlatma. Her deploy öncesi kullanıcıya sorulmalıdır.
+2. **Git Commit İşlemleri:** Kod üzerinde yapılan her anlamlı değişiklikten veya düzeltmeden sonra, ilgili dosyalar Git'e eklenmeli (`git add`) ve açıklayıcı bir commit mesajı ile commitlemelidir (`git commit`).
+3. **Kullanıcı İletişimi:** Kullanıcıya her zaman Türkçe dilinde cevap verilecektir.
