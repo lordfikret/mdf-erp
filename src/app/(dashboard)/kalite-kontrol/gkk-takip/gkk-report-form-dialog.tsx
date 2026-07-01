@@ -20,6 +20,12 @@ interface MeasurementRow {
   [key: string]: any;
 }
 
+interface ChecklistItem {
+  id: string;
+  name: string;
+  status: "OK" | "RET";
+}
+
 export const GkkReportFormDialog = ({
   isOpen,
   setOpen,
@@ -63,6 +69,9 @@ export const GkkReportFormDialog = ({
   const [kontrolEdenGorev, setKontrolEdenGorev] = React.useState("");
   const [onaylayanGorev, setOnaylayanGorev] = React.useState("");
 
+  // Checklist state
+  const [checklist, setChecklist] = React.useState<ChecklistItem[]>([]);
+
   // Default criteria in case product template is not defined
   const defaultCriteria = [
     { name: "Boy", min: "19.00", max: "19.30", unit: "mm", type: "numeric" },
@@ -94,11 +103,23 @@ export const GkkReportFormDialog = ({
       setSketch(savedReport.sketch || matchedProduct?.template?.sketch || "");
 
       // Load checklist
-      setAmbalajYeterli(savedReport.ambalajYeterli !== undefined ? savedReport.ambalajYeterli : true);
-      setDeformasyonVar(savedReport.deformasyonVar !== undefined ? savedReport.deformasyonVar : false);
-      setSertifikaVar(savedReport.sertifikaVar !== undefined ? savedReport.sertifikaVar : true);
-      setHasarVar(savedReport.hasarVar !== undefined ? savedReport.hasarVar : false);
-      setEtiketYeterli(savedReport.etiketYeterli !== undefined ? savedReport.etiketYeterli : true);
+      if (savedReport.checklist && savedReport.checklist.length > 0) {
+        setChecklist(savedReport.checklist);
+      } else {
+        const legacyAmbalaj = savedReport.ambalajYeterli !== undefined ? savedReport.ambalajYeterli : true;
+        const legacySertifika = savedReport.sertifikaVar !== undefined ? savedReport.sertifikaVar : true;
+        const legacyEtiket = savedReport.etiketYeterli !== undefined ? savedReport.etiketYeterli : true;
+        const legacyDeformasyon = savedReport.deformasyonVar !== undefined ? savedReport.deformasyonVar : false;
+        const legacyHasar = savedReport.hasarVar !== undefined ? savedReport.hasarVar : false;
+
+        setChecklist([
+          { id: "1", name: "Ambalajlama Yeterli mi?", status: legacyAmbalaj ? "OK" : "RET" },
+          { id: "2", name: "K.K. Raporu veya Sertifikası Var mı?", status: legacySertifika ? "OK" : "RET" },
+          { id: "3", name: "Tanımlama Etiketleri Yeterli mi?", status: legacyEtiket ? "OK" : "RET" },
+          { id: "4", name: "Malzemelerde Deformasyon Var mı?", status: legacyDeformasyon ? "RET" : "OK" },
+          { id: "5", name: "Hasarlı Malzeme Var mı?", status: legacyHasar ? "RET" : "OK" },
+        ]);
+      }
 
       // Load staff roles
       setKontrolEdenGorev(savedReport.kontrolEdenGorev || "");
@@ -125,6 +146,73 @@ export const GkkReportFormDialog = ({
       }
     }
   }, [isOpen, item, gkkProducts, currentUser]);
+
+  const handleAddChecklistItem = () => {
+    const name = window.prompt("Yeni Sevk ve Ambalaj Kriteri Adı:");
+    if (!name || !name.trim()) return;
+    setChecklist((prev) => [
+      ...prev,
+      {
+        id: Math.random().toString(36).substr(2, 9),
+        name: name.trim(),
+        status: "OK",
+      },
+    ]);
+  };
+
+  const handleRemoveChecklistItem = (id: string) => {
+    setChecklist((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const handleChecklistStatusChange = (id: string, status: "OK" | "RET") => {
+    setChecklist((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, status } : item))
+    );
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, numuneNo: number, criteriaName: string, colIndex: number) => {
+    if (e.key === "Tab") {
+      e.preventDefault();
+      const isShift = e.shiftKey;
+      const nextNumuneNo = isShift ? numuneNo - 1 : numuneNo + 1;
+      const nextInput = document.getElementById(`input-${nextNumuneNo}-${criteriaName}`) as HTMLInputElement | null;
+      
+      if (nextInput) {
+        nextInput.focus();
+        nextInput.select();
+      } else {
+        if (!isShift) {
+          const nextCriteria = criteriaList[colIndex + 1];
+          if (nextCriteria) {
+            const firstInputOfNextCol = document.getElementById(`input-1-${nextCriteria.name}`) as HTMLInputElement | null;
+            if (firstInputOfNextCol) {
+              firstInputOfNextCol.focus();
+              firstInputOfNextCol.select();
+            }
+          }
+        } else {
+          const prevCriteria = criteriaList[colIndex - 1];
+          if (prevCriteria) {
+            const lastInputOfPrevCol = document.getElementById(`input-${measurements.length}-${prevCriteria.name}`) as HTMLInputElement | null;
+            if (lastInputOfPrevCol) {
+              lastInputOfPrevCol.focus();
+              lastInputOfPrevCol.select();
+            }
+          }
+        }
+      }
+    }
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      const nextInput = document.getElementById(`input-${numuneNo + 1}-${criteriaName}`) as HTMLInputElement | null;
+      if (nextInput) { nextInput.focus(); nextInput.select(); }
+    }
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      const prevInput = document.getElementById(`input-${numuneNo - 1}-${criteriaName}`) as HTMLInputElement | null;
+      if (prevInput) { prevInput.focus(); prevInput.select(); }
+    }
+  };
 
   const handleAddNumune = () => {
     setMeasurements((prev) => {
@@ -180,11 +268,12 @@ export const GkkReportFormDialog = ({
         revDate,
         drawingNo,
         sketch,
-        ambalajYeterli,
-        deformasyonVar,
-        sertifikaVar,
-        hasarVar,
-        etiketYeterli,
+        checklist,
+        ambalajYeterli: checklist.find(c => c.name.includes("Ambalaj"))?.status === "OK",
+        deformasyonVar: checklist.find(c => c.name.includes("Deformasyon"))?.status === "RET",
+        sertifikaVar: checklist.find(c => c.name.includes("Sertifika") || c.name.includes("Rapor"))?.status === "OK",
+        hasarVar: checklist.find(c => c.name.includes("Hasar"))?.status === "RET",
+        etiketYeterli: checklist.find(c => c.name.includes("Etiket"))?.status === "OK",
         kontrolEdenGorev,
         onaylayanGorev,
         redDegerlendirme,
@@ -296,61 +385,37 @@ export const GkkReportFormDialog = ({
           </div>
         </div>
 
-        {/* 2. GİRİŞ SEVK / AMBALAJ KRİTERLERİ (TİKLİ KISIMLAR) */}
-        <div className="mb-4 p-3 bg-indigo-50/50 border border-indigo-100 rounded-md text-xs space-y-2">
-          <span className="font-bold text-indigo-900 block border-b pb-1">Sevk ve Ambalaj Giriş Kontrol Kriterleri</span>
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
-            <div>
-              <Label className="block mb-1 text-[11px] font-semibold text-slate-700">Ambalajlama Yeterli mi?</Label>
-              <Select value={ambalajYeterli ? "yes" : "no"} onValueChange={(v) => setAmbalajYeterli(v === "yes")}>
-                <SelectTrigger className="h-8 text-xs bg-white"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="yes">√ Evet (OK)</SelectItem>
-                  <SelectItem value="no">X Hayır (RET)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
-              <Label className="block mb-1 text-[11px] font-semibold text-slate-700">K.K. Raporu/Sertifikası Var mı?</Label>
-              <Select value={sertifikaVar ? "yes" : "no"} onValueChange={(v) => setSertifikaVar(v === "yes")}>
-                <SelectTrigger className="h-8 text-xs bg-white"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="yes">√ Evet (OK)</SelectItem>
-                  <SelectItem value="no">X Hayır (RET)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
-              <Label className="block mb-1 text-[11px] font-semibold text-slate-700">Tanımlama Etiketleri Yeterli mi?</Label>
-              <Select value={ambalajYeterli ? "yes" : "no"} onValueChange={(v) => setEtiketYeterli(v === "yes")}>
-                <SelectTrigger className="h-8 text-xs bg-white"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="yes">√ Evet (OK)</SelectItem>
-                  <SelectItem value="no">X Hayır (RET)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
-              <Label className="block mb-1 text-[11px] font-semibold text-slate-700">Deformasyon Var mı?</Label>
-              <Select value={deformasyonVar ? "yes" : "no"} onValueChange={(v) => setDeformasyonVar(v === "yes")}>
-                <SelectTrigger className="h-8 text-xs bg-white"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="yes">X Evet (Deformasyon Var)</SelectItem>
-                  <SelectItem value="no">√ Hayır (Yok / Temiz)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
-              <Label className="block mb-1 text-[11px] font-semibold text-slate-700">Hasarlı Malzeme Var mı?</Label>
-              <Select value={hasarVar ? "yes" : "no"} onValueChange={(v) => setHasarVar(v === "yes")}>
-                <SelectTrigger className="h-8 text-xs bg-white"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="yes">X Evet (Hasarlı Ürün Var)</SelectItem>
-                  <SelectItem value="no">√ Hayır (Yok / Temiz)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+        {/* 2. GİRİŞ SEVK / AMBALAJ KRİTERLERİ (DİNAMİK LİSTE) */}
+        <div className="mb-4 p-3 bg-indigo-50/50 border border-indigo-100 rounded-md text-xs space-y-3">
+          <div className="flex justify-between items-center border-b pb-1">
+            <span className="font-bold text-indigo-900">Sevk ve Ambalaj Giriş Kontrol Kriterleri</span>
+            <Button type="button" variant="ghost" size="sm" onClick={handleAddChecklistItem} className="h-6 text-[10px] text-indigo-700 hover:text-indigo-850 hover:bg-indigo-100/50">
+              <Plus className="h-3 w-3 mr-1" /> Kriter Ekle
+            </Button>
           </div>
+          {checklist.length === 0 ? (
+            <div className="text-center py-2 text-slate-400">Kriter bulunmuyor.</div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {checklist.map((c) => (
+                <div key={c.id} className="flex items-center justify-between p-2 bg-white rounded border border-indigo-100/80">
+                  <span className="font-semibold text-slate-700 truncate pr-2" title={c.name}>{c.name}</span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Select value={c.status} onValueChange={(v: "OK" | "RET") => handleChecklistStatusChange(c.id, v)}>
+                      <SelectTrigger className="h-7 text-[10px] w-20 bg-white"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="OK">√ OK</SelectItem>
+                        <SelectItem value="RET">X RET</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Button type="button" variant="ghost" size="icon" onClick={() => handleRemoveChecklistItem(c.id)} className="h-7 w-7 text-rose-500 hover:bg-rose-50">
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* 3. RED DEĞERLENDİRME SONUCU (KOŞULLU TEXTAREA) */}
@@ -374,7 +439,7 @@ export const GkkReportFormDialog = ({
                 <TableHead className="w-12 text-center">Numune No</TableHead>
                 {criteriaList.map((c, idx) => (
                   <TableHead key={idx} className="text-center min-w-[100px]">
-                    {c.name} {c.unit ? `(${c.unit})` : ""}<br/>
+                    {c.name} {c.unit && c.type !== "boolean" ? `(${c.unit})` : ""}<br/>
                     {c.type === "boolean" ? (
                       <span className="text-muted-foreground text-[8px]">Tik/Onay</span>
                     ) : (
@@ -407,8 +472,10 @@ export const GkkReportFormDialog = ({
                         </Select>
                       ) : (
                         <Input
+                          id={`input-${row.numuneNo}-${c.name}`}
                           value={row[c.name] || ""}
                           onChange={(e) => handleValueChange(row.id, c.name, e.target.value)}
+                          onKeyDown={(e) => handleKeyDown(e, row.numuneNo, c.name, idx)}
                           className={`h-8 text-center text-xs ${checkTolerance(row[c.name], c.min, c.max, c.type) === "out-of-tolerance" ? "border-rose-500 bg-rose-50 text-rose-700" : ""}`}
                         />
                       )}
@@ -543,24 +610,35 @@ export const GkkReportFormDialog = ({
                 </tr>
               </thead>
               <tbody>
-                <tr>
-                  <td style={{ border: "1px solid #000000", padding: "3px", fontWeight: "bold" }}>Ambalajlama Yeterli mi?</td>
-                  <td style={{ border: "1px solid #000000", padding: "3px", textAlign: "center", fontWeight: "bold", fontSize: "10px", color: ambalajYeterli ? "green" : "red" }}>{ambalajYeterli ? "√" : "X"}</td>
-                  <td style={{ border: "1px solid #000000", padding: "3px", fontWeight: "bold" }}>Malzemelerde Deformasyon Var mı?</td>
-                  <td style={{ border: "1px solid #000000", padding: "3px", textAlign: "center", fontWeight: "bold", fontSize: "10px", color: deformasyonVar ? "red" : "green" }}>{deformasyonVar ? "X" : "√"}</td>
-                </tr>
-                <tr>
-                  <td style={{ border: "1px solid #000000", padding: "3px", fontWeight: "bold" }}>K.K. Raporu veya Sertifikası Var mı?</td>
-                  <td style={{ border: "1px solid #000000", padding: "3px", textAlign: "center", fontWeight: "bold", fontSize: "10px", color: sertifikaVar ? "green" : "red" }}>{sertifikaVar ? "√" : "X"}</td>
-                  <td style={{ border: "1px solid #000000", padding: "3px", fontWeight: "bold" }}>Hasarlı Malzeme Var mı?</td>
-                  <td style={{ border: "1px solid #000000", padding: "3px", textAlign: "center", fontWeight: "bold", fontSize: "10px", color: hasarVar ? "red" : "green" }}>{hasarVar ? "X" : "√"}</td>
-                </tr>
-                <tr>
-                  <td style={{ border: "1px solid #000000", padding: "3px", fontWeight: "bold" }}>Tanımlama Etiketleri Yeterli mi?</td>
-                  <td style={{ border: "1px solid #000000", padding: "3px", textAlign: "center", fontWeight: "bold", fontSize: "10px", color: etiketYeterli ? "green" : "red" }}>{etiketYeterli ? "√" : "X"}</td>
-                  <td style={{ border: "1px solid #000000", padding: "3px", backgroundColor: "#f9f9f9" }}>-</td>
-                  <td style={{ border: "1px solid #000000", padding: "3px", backgroundColor: "#f9f9f9", textAlign: "center" }}>-</td>
-                </tr>
+                {(() => {
+                  // Group checklist into pairs (2 columns)
+                  const pairs = [];
+                  for (let i = 0; i < checklist.length; i += 2) {
+                    pairs.push([checklist[i], checklist[i + 1]]);
+                  }
+                  return pairs.map((pair, idx) => (
+                    <tr key={idx}>
+                      <td style={{ border: "1px solid #000000", padding: "3px", fontWeight: "bold" }}>{pair[0].name}</td>
+                      <td style={{ border: "1px solid #000000", padding: "3px", textAlign: "center", fontWeight: "bold", fontSize: "10px", color: pair[0].status === "OK" ? "green" : "red" }}>{pair[0].status === "OK" ? "√" : "X"}</td>
+                      {pair[1] ? (
+                        <>
+                          <td style={{ border: "1px solid #000000", padding: "3px", fontWeight: "bold" }}>{pair[1].name}</td>
+                          <td style={{ border: "1px solid #000000", padding: "3px", textAlign: "center", fontWeight: "bold", fontSize: "10px", color: pair[1].status === "OK" ? "green" : "red" }}>{pair[1].status === "OK" ? "√" : "X"}</td>
+                        </>
+                      ) : (
+                        <>
+                          <td style={{ border: "1px solid #000000", padding: "3px", backgroundColor: "#f9f9f9" }}>-</td>
+                          <td style={{ border: "1px solid #000000", padding: "3px", backgroundColor: "#f9f9f9", textAlign: "center" }}>-</td>
+                        </>
+                      )}
+                    </tr>
+                  ));
+                })()}
+                {checklist.length === 0 && (
+                  <tr>
+                    <td colSpan={4} style={{ border: "1px solid #000000", padding: "4px", textAlign: "center", color: "#666" }}>Kriter bulunmuyor.</td>
+                  </tr>
+                )}
               </tbody>
             </table>
 
@@ -572,7 +650,7 @@ export const GkkReportFormDialog = ({
                   <th style={{ border: "1px solid #000000", padding: "3px", width: "45px" }}>Numune No</th>
                   {criteriaList.map((c, idx) => (
                     <th key={idx} style={{ border: "1px solid #000000", padding: "3px", fontSize: "7px" }}>
-                      {c.name} {c.unit ? `(${c.unit})` : ""}<br/>
+                      {c.name} {c.unit && c.type !== "boolean" ? `(${c.unit})` : ""}<br/>
                       {c.type === "boolean" ? (
                         <span style={{ fontSize: "6px", fontWeight: "normal" }}>Tik/Onay</span>
                       ) : (
