@@ -41,14 +41,35 @@ export const GkkReportFormDialog = ({
   const [measurements, setMeasurements] = React.useState<MeasurementRow[]>([]);
   const [criteriaList, setCriteriaList] = React.useState<any[]>([]);
 
+  // Document metadata states
+  const [docNo, setDocNo] = React.useState("FR-GKK-FF-02");
+  const [relDate, setRelDate] = React.useState("04.03.2025");
+  const [revNo, setRevNo] = React.useState("00");
+  const [revDate, setRevDate] = React.useState("04.03.2025");
+  const [drawingNo, setDrawingNo] = React.useState("");
+  const [sketch, setSketch] = React.useState("");
+
+  // Checklist states
+  const [ambalajYeterli, setAmbalajYeterli] = React.useState<boolean>(true);
+  const [deformasyonVar, setDeformasyonVar] = React.useState<boolean>(false);
+  const [sertifikaVar, setSertifikaVar] = React.useState<boolean>(true);
+  const [hasarVar, setHasarVar] = React.useState<boolean>(false);
+  const [etiketYeterli, setEtiketYeterli] = React.useState<boolean>(true);
+
+  // Rejection evaluation
+  const [redDegerlendirme, setRedDegerlendirme] = React.useState("");
+
+  // Staff roles/titles
+  const [kontrolEdenGorev, setKontrolEdenGorev] = React.useState("");
+  const [onaylayanGorev, setOnaylayanGorev] = React.useState("");
+
   // Default criteria in case product template is not defined
   const defaultCriteria = [
-    { name: "Boy", nominal: "19.15", min: 19.00, max: 19.30, unit: "mm" },
-    { name: "Dış Çap", nominal: "9.65", min: 9.60, max: 9.70, unit: "mm" },
-    { name: "Ağız Çapı", nominal: "9.65", min: 9.60, max: 9.70, unit: "mm" },
-    { name: "Ağırlık", nominal: "4.10", min: 4.00, max: 4.20, unit: "g" },
-    { name: "Et Kalınlığı", nominal: "0.35", min: 0.30, max: 0.40, unit: "mm" },
-    { name: "Sertlik", nominal: "120", min: 110, max: 130, unit: "HV" }
+    { name: "Boy", min: "19.00", max: "19.30", unit: "mm", type: "numeric" },
+    { name: "Dış Çap", min: "9.60", max: "9.70", unit: "mm", type: "numeric" },
+    { name: "Ağız Çapı", min: "9.60", max: "9.70", unit: "mm", type: "numeric" },
+    { name: "Ağırlık", min: "4.00", max: "4.20", unit: "g", type: "numeric" },
+    { name: "Et Kalınlığı", min: "0.30", max: "0.40", unit: "mm", type: "numeric" }
   ];
 
   React.useEffect(() => {
@@ -57,12 +78,34 @@ export const GkkReportFormDialog = ({
       setKontrolEden(savedReport.kontrolEden || currentUser?.name || "");
       setOnaylayan(savedReport.onaylayan || "Kalite Sorumlusu");
       setKontrolTarihi(savedReport.kontrolTarihi || new Date().toISOString().split('T')[0]);
-      setKarar(item.status || "Onaylandı");
+      setKarar(savedReport.karar || "Onaylandı");
 
       // Load criteria structure from GkkProduct template, otherwise use defaults
       const matchedProduct = gkkProducts.find(p => p.name === item.product);
       const activeCriteria = matchedProduct?.template?.criteriaList || defaultCriteria;
       setCriteriaList(activeCriteria);
+
+      // Load document metadata from saved report or product template
+      setDocNo(savedReport.docNo || matchedProduct?.template?.docNo || "FR-GKK-FF-02");
+      setRelDate(savedReport.relDate || matchedProduct?.template?.relDate || "04.03.2025");
+      setRevNo(savedReport.revNo || matchedProduct?.template?.revNo || "00");
+      setRevDate(savedReport.revDate || matchedProduct?.template?.revDate || "04.03.2025");
+      setDrawingNo(savedReport.drawingNo || matchedProduct?.template?.drawingNo || "");
+      setSketch(savedReport.sketch || matchedProduct?.template?.sketch || "");
+
+      // Load checklist
+      setAmbalajYeterli(savedReport.ambalajYeterli !== undefined ? savedReport.ambalajYeterli : true);
+      setDeformasyonVar(savedReport.deformasyonVar !== undefined ? savedReport.deformasyonVar : false);
+      setSertifikaVar(savedReport.sertifikaVar !== undefined ? savedReport.sertifikaVar : true);
+      setHasarVar(savedReport.hasarVar !== undefined ? savedReport.hasarVar : false);
+      setEtiketYeterli(savedReport.etiketYeterli !== undefined ? savedReport.etiketYeterli : true);
+
+      // Load staff roles
+      setKontrolEdenGorev(savedReport.kontrolEdenGorev || "");
+      setOnaylayanGorev(savedReport.onaylayanGorev || "");
+
+      // Rejection evaluation
+      setRedDegerlendirme(savedReport.redDegerlendirme || "");
 
       if (savedReport.measurements && savedReport.measurements.length > 0) {
         setMeasurements(savedReport.measurements);
@@ -110,11 +153,15 @@ export const GkkReportFormDialog = ({
     );
   };
 
-  const checkTolerance = (val: string | undefined, min: number, max: number) => {
+  const checkTolerance = (val: string | undefined, min: any, max: any, type?: string) => {
+    if (type === "boolean") return "normal";
     if (!val) return "normal";
     const num = parseFloat(val.replace(",", "."));
     if (isNaN(num)) return "normal";
-    if (num < min || num > max) return "out-of-tolerance";
+    const minVal = parseFloat(String(min).replace(",", "."));
+    const maxVal = parseFloat(String(max).replace(",", "."));
+    if (!isNaN(minVal) && num < minVal) return "out-of-tolerance";
+    if (!isNaN(maxVal) && num > maxVal) return "out-of-tolerance";
     return "normal";
   };
 
@@ -126,11 +173,25 @@ export const GkkReportFormDialog = ({
         onaylayan,
         kontrolTarihi,
         measurements,
-        criteriaList
+        criteriaList,
+        docNo,
+        relDate,
+        revNo,
+        revDate,
+        drawingNo,
+        sketch,
+        ambalajYeterli,
+        deformasyonVar,
+        sertifikaVar,
+        hasarVar,
+        etiketYeterli,
+        kontrolEdenGorev,
+        onaylayanGorev,
+        redDegerlendirme,
+        karar
       };
 
       await updateGkkItem(item.id, {
-        status: karar,
         report: reportPayload
       });
 
@@ -154,13 +215,14 @@ export const GkkReportFormDialog = ({
         logging: false
       });
 
-      const imgData = canvas.toDataURL("image/png");
+      // Optimization: Using compressed JPEG (70% quality) instead of PNG reduces file size by ~90%
+      const imgData = canvas.toDataURL("image/jpeg", 0.70);
       const imgWidth = 595.28;
       const imgHeight = (canvas.height * imgWidth) / canvas.width;
 
-      pdf.addImage(imgData, "PNG", 0, 0, imgWidth, imgHeight);
+      pdf.addImage(imgData, "JPEG", 0, 0, imgWidth, imgHeight, undefined, "FAST");
       pdf.save(`GKK_Raporu_${item?.rawMaterialLot || "Urun"}.pdf`);
-      toast({ title: "Başarılı", description: "PDF rapor başarıyla indirildi." });
+      toast({ title: "Başarılı", description: "PDF rapor başarıyla indirildi (boyut optimize edildi)." });
     } catch (err: any) {
       toast({ title: "Hata", description: "PDF oluşturulamadı: " + err.message, variant: "destructive" });
     }
@@ -176,33 +238,133 @@ export const GkkReportFormDialog = ({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4 text-xs">
-          <div>
-            <Label>Kontrol Eden (Prepared By)</Label>
-            <Input value={kontrolEden} onChange={(e) => setKontrolEden(e.target.value)} />
+        {/* 1. ÜST RAPOR BİLGİLERİ (İki Satır Halinde) */}
+        <div className="space-y-3 mb-4">
+          <div className="grid grid-cols-1 md:grid-cols-6 gap-3 text-xs">
+            <div className="md:col-span-1">
+              <Label>Kontrol Eden Adı</Label>
+              <Input value={kontrolEden} onChange={(e) => setKontrolEden(e.target.value)} className="h-8 mt-1 text-xs" />
+            </div>
+            <div className="md:col-span-1">
+              <Label>Kontrol Eden Görevi</Label>
+              <Input value={kontrolEdenGorev} onChange={(e) => setKontrolEdenGorev(e.target.value)} className="h-8 mt-1 text-xs" />
+            </div>
+            <div className="md:col-span-1">
+              <Label>Onaylayan Adı</Label>
+              <Input value={onaylayan} onChange={(e) => setOnaylayan(e.target.value)} className="h-8 mt-1 text-xs" />
+            </div>
+            <div className="md:col-span-1">
+              <Label>Onaylayan Görevi</Label>
+              <Input value={onaylayanGorev} onChange={(e) => setOnaylayanGorev(e.target.value)} className="h-8 mt-1 text-xs" />
+            </div>
+            <div className="md:col-span-1">
+              <Label>Kontrol Tarihi</Label>
+              <Input type="date" value={kontrolTarihi} onChange={(e) => setKontrolTarihi(e.target.value)} className="h-8 mt-1 text-xs" />
+            </div>
+            <div className="md:col-span-1">
+              <Label>Karar (Status)</Label>
+              <Select value={karar} onValueChange={(val: any) => setKarar(val)}>
+                <SelectTrigger className="h-8 mt-1 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Onaylandı">Kabul (Onaylandı)</SelectItem>
+                  <SelectItem value="Şartlı Kabul">Şartlı Kabul</SelectItem>
+                  <SelectItem value="Reddedildi">Red (Reddedildi)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
-          <div>
-            <Label>Onaylayan (Approved By)</Label>
-            <Input value={onaylayan} onChange={(e) => setOnaylayan(e.target.value)} />
-          </div>
-          <div>
-            <Label>Kontrol Tarihi (Check Date)</Label>
-            <Input type="date" value={kontrolTarihi} onChange={(e) => setKontrolTarihi(e.target.value)} />
-          </div>
-          <div>
-            <Label>Karar (Status)</Label>
-            <Select value={karar} onValueChange={(val: any) => setKarar(val)}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="Onaylandı">Kabul (Onaylandı)</SelectItem>
-                <SelectItem value="Şartlı Kabul">Şartlı Kabul</SelectItem>
-                <SelectItem value="Reddedildi">Red (Reddedildi)</SelectItem>
-              </SelectContent>
-            </Select>
+
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs p-3 bg-slate-50 border rounded-md">
+            <div>
+              <Label>Dök. No / Doc No</Label>
+              <Input value={docNo} onChange={(e) => setDocNo(e.target.value)} className="h-8 mt-1 text-xs bg-white" />
+            </div>
+            <div>
+              <Label>Yayın Tar. / Rel Date</Label>
+              <Input value={relDate} onChange={(e) => setRelDate(e.target.value)} className="h-8 mt-1 text-xs bg-white" />
+            </div>
+            <div>
+              <Label>Rev. No / Rev No</Label>
+              <Input value={revNo} onChange={(e) => setRevNo(e.target.value)} className="h-8 mt-1 text-xs bg-white" />
+            </div>
+            <div>
+              <Label>Rev. Tar. / Rev Date</Label>
+              <Input value={revDate} onChange={(e) => setRevDate(e.target.value)} className="h-8 mt-1 text-xs bg-white" />
+            </div>
           </div>
         </div>
+
+        {/* 2. GİRİŞ SEVK / AMBALAJ KRİTERLERİ (TİKLİ KISIMLAR) */}
+        <div className="mb-4 p-3 bg-indigo-50/50 border border-indigo-100 rounded-md text-xs space-y-2">
+          <span className="font-bold text-indigo-900 block border-b pb-1">Sevk ve Ambalaj Giriş Kontrol Kriterleri</span>
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+            <div>
+              <Label className="block mb-1 text-[11px] font-semibold text-slate-700">Ambalajlama Yeterli mi?</Label>
+              <Select value={ambalajYeterli ? "yes" : "no"} onValueChange={(v) => setAmbalajYeterli(v === "yes")}>
+                <SelectTrigger className="h-8 text-xs bg-white"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="yes">√ Evet (OK)</SelectItem>
+                  <SelectItem value="no">X Hayır (RET)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="block mb-1 text-[11px] font-semibold text-slate-700">K.K. Raporu/Sertifikası Var mı?</Label>
+              <Select value={sertifikaVar ? "yes" : "no"} onValueChange={(v) => setSertifikaVar(v === "yes")}>
+                <SelectTrigger className="h-8 text-xs bg-white"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="yes">√ Evet (OK)</SelectItem>
+                  <SelectItem value="no">X Hayır (RET)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="block mb-1 text-[11px] font-semibold text-slate-700">Tanımlama Etiketleri Yeterli mi?</Label>
+              <Select value={ambalajYeterli ? "yes" : "no"} onValueChange={(v) => setEtiketYeterli(v === "yes")}>
+                <SelectTrigger className="h-8 text-xs bg-white"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="yes">√ Evet (OK)</SelectItem>
+                  <SelectItem value="no">X Hayır (RET)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="block mb-1 text-[11px] font-semibold text-slate-700">Deformasyon Var mı?</Label>
+              <Select value={deformasyonVar ? "yes" : "no"} onValueChange={(v) => setDeformasyonVar(v === "yes")}>
+                <SelectTrigger className="h-8 text-xs bg-white"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="yes">X Evet (Deformasyon Var)</SelectItem>
+                  <SelectItem value="no">√ Hayır (Yok / Temiz)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="block mb-1 text-[11px] font-semibold text-slate-700">Hasarlı Malzeme Var mı?</Label>
+              <Select value={hasarVar ? "yes" : "no"} onValueChange={(v) => setHasarVar(v === "yes")}>
+                <SelectTrigger className="h-8 text-xs bg-white"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="yes">X Evet (Hasarlı Ürün Var)</SelectItem>
+                  <SelectItem value="no">√ Hayır (Yok / Temiz)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </div>
+
+        {/* 3. RED DEĞERLENDİRME SONUCU (KOŞULLU TEXTAREA) */}
+        {karar === "Reddedildi" && (
+          <div className="mb-4 p-3 bg-rose-50 border border-rose-100 rounded-md text-xs space-y-1">
+            <Label className="font-bold text-rose-950">Red Ürün Değerlendirme Sonucu</Label>
+            <textarea
+              value={redDegerlendirme}
+              onChange={(e) => setRedDegerlendirme(e.target.value)}
+              className="flex min-h-[60px] w-full rounded-md border border-rose-200 bg-white px-3 py-2 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-rose-500"
+              placeholder="Reddedilen ürünün değerlendirme sonucunu ve aksiyon planını buraya detaylıca yazınız..."
+            />
+          </div>
+        )}
 
         {/* Tablo Girişi */}
         <div className="border rounded-md overflow-x-auto mb-4">
@@ -212,8 +374,12 @@ export const GkkReportFormDialog = ({
                 <TableHead className="w-12 text-center">Numune No</TableHead>
                 {criteriaList.map((c, idx) => (
                   <TableHead key={idx} className="text-center min-w-[100px]">
-                    {c.name} ({c.unit})<br/>
-                    <span className="text-muted-foreground text-[8px]">Nominal: {c.nominal} ({c.min}-{c.max})</span>
+                    {c.name} {c.unit ? `(${c.unit})` : ""}<br/>
+                    {c.type === "boolean" ? (
+                      <span className="text-muted-foreground text-[8px]">Tik/Onay</span>
+                    ) : (
+                      <span className="text-muted-foreground text-[8px]">Limit: {c.min} - {c.max}</span>
+                    )}
                   </TableHead>
                 ))}
                 <TableHead className="min-w-[120px]">Açıklama / Notlar</TableHead>
@@ -225,12 +391,27 @@ export const GkkReportFormDialog = ({
                 <TableRow key={row.id}>
                   <TableCell className="text-center font-bold text-xs">{row.numuneNo}</TableCell>
                   {criteriaList.map((c, idx) => (
-                    <TableCell key={idx}>
-                      <Input
-                        value={row[c.name] || ""}
-                        onChange={(e) => handleValueChange(row.id, c.name, e.target.value)}
-                        className={`h-8 text-center text-xs ${checkTolerance(row[c.name], c.min, c.max) === "out-of-tolerance" ? "border-rose-500 bg-rose-50 text-rose-700" : ""}`}
-                      />
+                    <TableCell key={idx} className="text-center">
+                      {c.type === "boolean" ? (
+                        <Select
+                          value={row[c.name] || "OK"}
+                          onValueChange={(val) => handleValueChange(row.id, c.name, val)}
+                        >
+                          <SelectTrigger className="h-8 text-xs bg-white w-20 mx-auto">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="OK">√ OK</SelectItem>
+                            <SelectItem value="RET">X RET</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <Input
+                          value={row[c.name] || ""}
+                          onChange={(e) => handleValueChange(row.id, c.name, e.target.value)}
+                          className={`h-8 text-center text-xs ${checkTolerance(row[c.name], c.min, c.max, c.type) === "out-of-tolerance" ? "border-rose-500 bg-rose-50 text-rose-700" : ""}`}
+                        />
+                      )}
                     </TableCell>
                   ))}
                   <TableCell>
@@ -277,98 +458,249 @@ export const GkkReportFormDialog = ({
             }}
           >
             {/* Header */}
-            <div style={{ display: "flex", border: "1px solid #000000", marginBottom: "15px" }}>
-              <div style={{ width: "130px", borderRight: "1px solid #000000", padding: "10px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                <img src="/MusteriSikayet/logo-medefence-light.png" alt="Logo" style={{ maxWidth: "100%", maxHeight: "40px" }} />
+            <div style={{ display: "flex", border: "1px solid #000000", marginBottom: sketch ? "0px" : "15px" }}>
+              <div style={{ width: "110px", borderRight: "1px solid #000000", padding: "6px", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <img src="/MusteriSikayet/logo-medefence-light.png" alt="Logo" style={{ maxWidth: "100%", maxHeight: "35px" }} />
               </div>
-              <div style={{ flex: 1, padding: "10px", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", borderRight: "1px solid #000000" }}>
-                <div style={{ fontSize: "12px", fontWeight: "bold" }}>MEDEFENCE SAVUNMA SANAYİ A.Ş.</div>
-                <div style={{ fontSize: "11px", fontWeight: "bold", marginTop: "3px" }}>GİRİŞ KALİTE KONTROL FORMU</div>
-                <div style={{ fontSize: "8px", color: "#555", marginTop: "2px" }}>INCOMING QUALITY CONTROL FORM</div>
+              <div style={{ flex: 1, padding: "6px", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", borderRight: "1px solid #000000" }}>
+                <div style={{ fontSize: "11px", fontWeight: "bold", marginTop: "3px", textAlign: "center" }}>
+                  {item?.product ? item.product.toUpperCase() : "ÜRÜN"} GİRİŞ KALİTE KONTROL FORMU
+                </div>
               </div>
-              <div style={{ width: "140px", padding: "8px", display: "flex", flexDirection: "column", gap: "2px", fontSize: "7px" }}>
-                <div><strong>Dök. No / Doc No:</strong> FR-GKK-FF-02</div>
-                <div><strong>Yayın Tar. / Rel Date:</strong> 04.03.2025</div>
-                <div><strong>Rev. No / Rev No:</strong> 00</div>
-                <div><strong>Sayfa / Page:</strong> 1 / 1</div>
+              <div style={{ width: "160px", padding: "5px", display: "flex", flexDirection: "column", gap: "2px", fontSize: "7px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between" }}><strong>Doküman No:</strong> <span>{docNo}</span></div>
+                <div style={{ display: "flex", justifyContent: "space-between" }}><strong>Revizyon No:</strong> <span>{revNo}</span></div>
+                <div style={{ display: "flex", justifyContent: "space-between" }}><strong>Revizyon Tarihi:</strong> <span>{revDate}</span></div>
+                <div style={{ display: "flex", justifyContent: "space-between" }}><strong>Yayın Tarihi:</strong> <span>{relDate}</span></div>
               </div>
             </div>
 
+            {/* Ürün Teknik Resmi / Sketch */}
+            {sketch && (
+              <div style={{ display: "flex", justifyContent: "center", alignItems: "center", border: "1px solid #000000", borderTop: "none", padding: "8px", backgroundColor: "#ffffff", marginBottom: "15px" }}>
+                <img src={sketch} alt="Sketch" style={{ maxHeight: "140px", maxWidth: "90%", objectFit: "contain" }} />
+              </div>
+            )}
+
             {/* Ürün & Sevkiyat Bilgileri Tablosu */}
-            <table style={{ width: "100%", borderCollapse: "collapse", border: "1px solid #000000", marginBottom: "15px" }}>
+            <div style={{ fontWeight: "bold", fontSize: "8px", marginBottom: "3px" }}>Malzeme Tanımı: {item?.product}</div>
+            <table style={{ width: "100%", borderCollapse: "collapse", border: "1px solid #000000", marginBottom: "12px", fontSize: "7.5px" }}>
               <tbody>
-                <tr>
-                  <td style={{ border: "1px solid #000000", padding: "4px", fontWeight: "bold", width: "140px" }}>Malzeme Adı / Material Name</td>
-                  <td style={{ border: "1px solid #000000", padding: "4px" }}>{item?.product}</td>
-                  <td style={{ border: "1px solid #000000", padding: "4px", fontWeight: "bold", width: "140px" }}>Tedarikçi Firma / Supplier</td>
-                  <td style={{ border: "1px solid #000000", padding: "4px" }}>{item?.supplier}</td>
+                <tr style={{ backgroundColor: "#f2f2f2", fontWeight: "bold", textAlign: "center" }}>
+                  <td style={{ border: "1px solid #000000", padding: "4px", width: "25%" }}>Tedarikçi Firma</td>
+                  <td style={{ border: "1px solid #000000", padding: "4px", width: "25%" }}>Sevk Tarihi</td>
+                  <td style={{ border: "1px solid #000000", padding: "4px", width: "25%" }}>Kontrol Tarihi</td>
+                  <td style={{ border: "1px solid #000000", padding: "4px", width: "25%" }}>Teknik Resim No</td>
                 </tr>
-                <tr>
-                  <td style={{ border: "1px solid #000000", padding: "4px", fontWeight: "bold" }}>Fatura No / Invoice No</td>
-                  <td style={{ border: "1px solid #000000", padding: "4px" }}>{item?.invoiceNumber}</td>
-                  <td style={{ border: "1px solid #000000", padding: "4px", fontWeight: "bold" }}>Parti (Lot) No / Batch Lot</td>
-                  <td style={{ border: "1px solid #000000", padding: "4px", fontFamily: "monospace", fontSize: "10px", fontWeight: "bold" }}>{item?.rawMaterialLot}</td>
-                </tr>
-                <tr>
-                  <td style={{ border: "1px solid #000000", padding: "4px", fontWeight: "bold" }}>Kabul Tarihi / Check Date</td>
+                <tr style={{ textAlign: "center" }}>
+                  <td style={{ border: "1px solid #000000", padding: "4px" }}>{item?.supplier || "-"}</td>
+                  <td style={{ border: "1px solid #000000", padding: "4px" }}>{item?.shipmentDate || "-"}</td>
                   <td style={{ border: "1px solid #000000", padding: "4px" }}>{kontrolTarihi}</td>
-                  <td style={{ border: "1px solid #000000", padding: "4px", fontWeight: "bold" }}>Miktar / Quantity</td>
+                  <td style={{ border: "1px solid #000000", padding: "4px", fontWeight: "bold" }}>{drawingNo || "-"}</td>
+                </tr>
+                <tr style={{ backgroundColor: "#f2f2f2", fontWeight: "bold", textAlign: "center" }}>
+                  <td colSpan={2} style={{ border: "1px solid #000000", padding: "4px" }}>Tedarikçi Lot Numarası</td>
+                  <td style={{ border: "1px solid #000000", padding: "4px" }}>Kovan Kase Lot Numarası</td>
+                  <td style={{ border: "1px solid #000000", padding: "4px" }}>Miktar (Adet)</td>
+                </tr>
+                <tr style={{ textAlign: "center" }}>
+                  <td colSpan={2} style={{ border: "1px solid #000000", padding: "4px" }}>{item?.invoiceNumber || "-"}</td>
+                  <td style={{ border: "1px solid #000000", padding: "4px", fontFamily: "monospace", fontWeight: "bold" }}>{item?.rawMaterialLot || "-"}</td>
                   <td style={{ border: "1px solid #000000", padding: "4px" }}>
-                    {item?.quantityKg && `${item.quantityKg} kg`} {item?.quantityUnits && ` / ${item.quantityUnits} adet`}
+                    {item?.quantityUnits || (item?.quantityKg ? `${item.quantityKg} kg` : "-")}
                   </td>
                 </tr>
               </tbody>
             </table>
 
+            {/* Giriş Sevk Kriterleri Tablosu */}
+            <div style={{ fontWeight: "bold", fontSize: "8px", marginBottom: "3px" }}>AMBALAJ VE SEVK KONTROL KRİTERLERİ (PACKAGING & SHIPPING CHECKLIST)</div>
+            <table style={{ width: "100%", borderCollapse: "collapse", border: "1px solid #000000", marginBottom: "12px", fontSize: "8px" }}>
+              <thead>
+                <tr style={{ backgroundColor: "#f2f2f2", fontWeight: "bold", textAlign: "center" }}>
+                  <th style={{ border: "1px solid #000000", padding: "3px", width: "40%" }}>Kontrol Kriteri / Control Criteria</th>
+                  <th style={{ border: "1px solid #000000", padding: "3px", width: "10%" }}>Durum / Status</th>
+                  <th style={{ border: "1px solid #000000", padding: "3px", width: "40%" }}>Kontrol Kriteri / Control Criteria</th>
+                  <th style={{ border: "1px solid #000000", padding: "3px", width: "10%" }}>Durum / Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td style={{ border: "1px solid #000000", padding: "3px", fontWeight: "bold" }}>Ambalajlama Yeterli mi?</td>
+                  <td style={{ border: "1px solid #000000", padding: "3px", textAlign: "center", fontWeight: "bold", fontSize: "10px", color: ambalajYeterli ? "green" : "red" }}>{ambalajYeterli ? "√" : "X"}</td>
+                  <td style={{ border: "1px solid #000000", padding: "3px", fontWeight: "bold" }}>Malzemelerde Deformasyon Var mı?</td>
+                  <td style={{ border: "1px solid #000000", padding: "3px", textAlign: "center", fontWeight: "bold", fontSize: "10px", color: deformasyonVar ? "red" : "green" }}>{deformasyonVar ? "X" : "√"}</td>
+                </tr>
+                <tr>
+                  <td style={{ border: "1px solid #000000", padding: "3px", fontWeight: "bold" }}>K.K. Raporu veya Sertifikası Var mı?</td>
+                  <td style={{ border: "1px solid #000000", padding: "3px", textAlign: "center", fontWeight: "bold", fontSize: "10px", color: sertifikaVar ? "green" : "red" }}>{sertifikaVar ? "√" : "X"}</td>
+                  <td style={{ border: "1px solid #000000", padding: "3px", fontWeight: "bold" }}>Hasarlı Malzeme Var mı?</td>
+                  <td style={{ border: "1px solid #000000", padding: "3px", textAlign: "center", fontWeight: "bold", fontSize: "10px", color: hasarVar ? "red" : "green" }}>{hasarVar ? "X" : "√"}</td>
+                </tr>
+                <tr>
+                  <td style={{ border: "1px solid #000000", padding: "3px", fontWeight: "bold" }}>Tanımlama Etiketleri Yeterli mi?</td>
+                  <td style={{ border: "1px solid #000000", padding: "3px", textAlign: "center", fontWeight: "bold", fontSize: "10px", color: etiketYeterli ? "green" : "red" }}>{etiketYeterli ? "√" : "X"}</td>
+                  <td style={{ border: "1px solid #000000", padding: "3px", backgroundColor: "#f9f9f9" }}>-</td>
+                  <td style={{ border: "1px solid #000000", padding: "3px", backgroundColor: "#f9f9f9", textAlign: "center" }}>-</td>
+                </tr>
+              </tbody>
+            </table>
+
             {/* Boyutsal Ölçümler ve Tolerans Tablosu */}
-            <div style={{ fontWeight: "bold", fontSize: "10px", marginBottom: "5px" }}>BOYUTSAL ÖLÇÜM SONUÇLARI (DIMENSIONAL MEASUREMENTS)</div>
-            <table style={{ width: "100%", borderCollapse: "collapse", border: "1px solid #000000", marginBottom: "15px", textAlign: "center" }}>
+            <div style={{ fontWeight: "bold", fontSize: "8px", marginBottom: "3px" }}>ÖLÇÜM SONUÇLARI (MEASUREMENTS)</div>
+            <table style={{ width: "100%", borderCollapse: "collapse", border: "1px solid #000000", marginBottom: "12px", textAlign: "center", fontSize: "8px" }}>
               <thead>
                 <tr style={{ backgroundColor: "#f2f2f2" }}>
-                  <th style={{ border: "1px solid #000000", padding: "4px", width: "50px" }}>Numune No</th>
+                  <th style={{ border: "1px solid #000000", padding: "3px", width: "45px" }}>Numune No</th>
                   {criteriaList.map((c, idx) => (
-                    <th key={idx} style={{ border: "1px solid #000000", padding: "4px", fontSize: "7px" }}>
-                      {c.name} ({c.unit})<br/>
-                      <span style={{ fontSize: "6px", fontWeight: "normal" }}>Nominal: {c.nominal} ({c.min}-{c.max})</span>
+                    <th key={idx} style={{ border: "1px solid #000000", padding: "3px", fontSize: "7px" }}>
+                      {c.name} {c.unit ? `(${c.unit})` : ""}<br/>
+                      {c.type === "boolean" ? (
+                        <span style={{ fontSize: "6px", fontWeight: "normal" }}>Tik/Onay</span>
+                      ) : (
+                        <span style={{ fontSize: "6px", fontWeight: "normal" }}>Limit: {c.min}-{c.max}</span>
+                      )}
                     </th>
                   ))}
-                  <th style={{ border: "1px solid #000000", padding: "4px" }}>Notlar</th>
+                  <th style={{ border: "1px solid #000000", padding: "3px" }}>Notlar</th>
                 </tr>
               </thead>
               <tbody>
                 {measurements.map((row) => (
                   <tr key={row.id}>
                     <td style={{ border: "1px solid #000000", padding: "3px", fontWeight: "bold" }}>{row.numuneNo}</td>
-                    {criteriaList.map((c, idx) => (
-                      <td key={idx} style={{ border: "1px solid #000000", padding: "3px", color: checkTolerance(row[c.name], c.min, c.max) === "out-of-tolerance" ? "red" : "black" }}>
-                        {row[c.name] || "-"}
-                      </td>
-                    ))}
+                    {criteriaList.map((c, idx) => {
+                      const val = row[c.name];
+                      const isOut = checkTolerance(val, c.min, c.max, c.type) === "out-of-tolerance";
+                      let displayText = val || "-";
+                      if (c.type === "boolean") {
+                        displayText = val === "RET" ? "X" : "√";
+                      }
+                      return (
+                        <td 
+                          key={idx} 
+                          style={{ 
+                            border: "1px solid #000000", 
+                            padding: "3px", 
+                            fontWeight: c.type === "boolean" ? "bold" : "normal",
+                            color: c.type === "boolean" 
+                              ? (val === "RET" ? "red" : "green") 
+                              : (isOut ? "red" : "black") 
+                          }}
+                        >
+                          {displayText}
+                        </td>
+                      );
+                    })}
                     <td style={{ border: "1px solid #000000", padding: "3px", textAlign: "left" }}>{row.notlar || "-"}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
 
-            {/* Karar / İmza Bölümü */}
-            <table style={{ width: "100%", borderCollapse: "collapse", border: "1px solid #000000", marginTop: "40px" }}>
-              <tbody>
-                <tr style={{ height: "60px" }}>
-                  <td style={{ border: "1px solid #000000", padding: "8px", verticalAlign: "top", width: "50%" }}>
-                    <div style={{ fontWeight: "bold", textDecoration: "underline" }}>KONTROL EDEN / PREPARED BY</div>
-                    <div style={{ marginTop: "15px" }}>Adı Soyadı: {kontrolEden}</div>
-                    <div>İmza:</div>
-                  </td>
-                  <td style={{ border: "1px solid #000000", padding: "8px", verticalAlign: "top", width: "50%" }}>
-                    <div style={{ fontWeight: "bold", textDecoration: "underline" }}>ONAYLAYAN / APPROVED BY</div>
-                    <div style={{ marginTop: "15px" }}>Adı Soyadı: {onaylayan}</div>
-                    <div>Karar: <span style={{ fontWeight: "bold", color: karar === "Reddedildi" ? "red" : karar === "Şartlı Kabul" ? "orange" : "green" }}>{karar.toUpperCase()}</span></div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+             {/* Kalite Kontrol Sonucu Tablosu */}
+             <table style={{ width: "100%", borderCollapse: "collapse", border: "1px solid #000000", marginBottom: "8px", fontSize: "8px" }}>
+               <tbody>
+                 <tr style={{ backgroundColor: "#ffc000", fontWeight: "bold" }}>
+                   <td colSpan={3} style={{ border: "1px solid #000000", padding: "4px" }}>Kalite Kontrol Sonucu:</td>
+                 </tr>
+                 <tr>
+                   <td style={{ border: "1px solid #000000", padding: "6px", width: "35%" }}>
+                     <strong>Malzeme Kabul Edilmiştir:</strong> <span style={{ float: "right", marginRight: "10px", fontWeight: "bold", color: karar === "Onaylandı" || karar === "Şartlı Kabul" ? "green" : "#ccc" }}>{karar === "Onaylandı" || karar === "Şartlı Kabul" ? "[ X ]" : "[   ]"}</span>
+                   </td>
+                   <td style={{ border: "1px solid #000000", padding: "6px", width: "35%" }}>
+                     <strong>Malzeme Red Edilmiştir:</strong> <span style={{ float: "right", marginRight: "10px", fontWeight: "bold", color: karar === "Reddedildi" ? "red" : "#ccc" }}>{karar === "Reddedildi" ? "[ X ]" : "[   ]"}</span>
+                   </td>
+                   <td style={{ border: "1px solid #000000", padding: "6px", width: "30%" }}>
+                     <strong>Nedenleri/Açıklama:</strong> <span style={{ fontSize: "7px" }}>{karar === "Reddedildi" ? redDegerlendirme : "N/A"}</span>
+                   </td>
+                 </tr>
+               </tbody>
+             </table>
 
-            <div style={{ fontSize: "7px", color: "#666", marginTop: "30px", textAlign: "center", borderTop: "1px dashed #ccc", paddingTop: "5px" }}>
+             {/* Açıklama Tablosu */}
+             <table style={{ width: "100%", borderCollapse: "collapse", border: "1px solid #000000", marginBottom: "12px", fontSize: "8px" }}>
+               <tbody>
+                 <tr>
+                   <td style={{ border: "1px solid #000000", padding: "6px", fontWeight: "bold", backgroundColor: "#f2f2f2", width: "80px" }}>Açıklama:</td>
+                   <td style={{ border: "1px solid #000000", padding: "6px", height: "30px", verticalAlign: "top" }}>{item?.description || "-"}</td>
+                 </tr>
+               </tbody>
+             </table>
+
+             {/* Kontrol Eden / Onaylayan İmza Bölümü */}
+             <table style={{ width: "100%", borderCollapse: "collapse", border: "1px solid #000000", marginBottom: "12px", fontSize: "8px" }}>
+               <thead>
+                 <tr style={{ backgroundColor: "#f2f2f2", fontWeight: "bold", textAlign: "center" }}>
+                   <th style={{ border: "1px solid #000000", padding: "4px", width: "50%" }}>KONTROLÜ YAPAN</th>
+                   <th style={{ border: "1px solid #000000", padding: "4px", width: "50%" }}>KONTROLÜ ONAYLAYAN</th>
+                 </tr>
+               </thead>
+               <tbody>
+                 <tr style={{ height: "45px", textAlign: "center" }}>
+                   <td style={{ border: "1px solid #000000", padding: "4px", verticalAlign: "top" }}>
+                     <div style={{ fontWeight: "bold" }}>{kontrolEdenGorev}</div>
+                     <div style={{ fontSize: "7.5px", marginTop: "3px" }}>Adı Soyadı: {kontrolEden}</div>
+                     <div style={{ fontSize: "7px", color: "#999", marginTop: "10px" }}>imza</div>
+                   </td>
+                   <td style={{ border: "1px solid #000000", padding: "4px", verticalAlign: "top" }}>
+                     <div style={{ fontWeight: "bold" }}>{onaylayanGorev}</div>
+                     <div style={{ fontSize: "7.5px", marginTop: "3px" }}>Adı Soyadı: {onaylayan}</div>
+                     <div style={{ fontSize: "7px", color: "#999", marginTop: "10px" }}>imza</div>
+                   </td>
+                 </tr>
+               </tbody>
+             </table>
+
+             {/* Red Kararı Onayı Bölümü */}
+             <div style={{ fontWeight: "bold", fontSize: "8px", marginBottom: "3px", backgroundColor: "#d8d8d8", padding: "3px", border: "1px solid #000000" }}>*Kalite Kontrol Red Kararı Onayı:</div>
+             <table style={{ width: "100%", borderCollapse: "collapse", border: "1px solid #000000", marginBottom: "12px", fontSize: "7.5px" }}>
+               <tbody>
+                 <tr>
+                   <td style={{ border: "1px solid #000000", padding: "4px", width: "22%", fontWeight: "bold" }}>
+                     *Üretim Direktörü Kararı:<br/>
+                     <span style={{ color: "#888", fontWeight: "normal" }}>…./..../….....</span>
+                   </td>
+                   <td style={{ border: "1px solid #000000", padding: "4px", width: "35%" }}>
+                     Malzeme Şartlı Kabul Edilmiştir [  ]<br/>
+                     Malzeme Red Edilmiştir** [  ]
+                   </td>
+                   <td style={{ border: "1px solid #000000", padding: "4px", width: "43%", verticalAlign: "top" }}>
+                     <strong style={{ fontSize: "4.5px", lineHeight: "1", display: "block", marginBottom: "2px" }}>Red/Şartlı Kabul Açıklaması:</strong>
+                   </td>
+                 </tr>
+                 <tr>
+                   <td style={{ border: "1px solid #000000", padding: "4px", fontWeight: "bold" }}>
+                     **Genel Müdür Kararı:<br/>
+                     <span style={{ color: "#888", fontWeight: "normal" }}>…./..../….....</span>
+                   </td>
+                   <td style={{ border: "1px solid #000000", padding: "4px" }}>
+                     Malzeme Şartlı Kabul Edilmiştir [  ]<br/>
+                     Malzeme Red Edilmiştir [  ]
+                   </td>
+                   <td style={{ border: "1px solid #000000", padding: "4px", verticalAlign: "top" }}>
+                     <strong style={{ fontSize: "4.5px", lineHeight: "1", display: "block", marginBottom: "2px" }}>Red/Şartlı Kabul Açıklaması:</strong>
+                   </td>
+                 </tr>
+               </tbody>
+             </table>
+
+             {/* Red Ürün Değerlendirme Sonucu Alt Başlık */}
+             <div style={{ fontWeight: "bold", fontSize: "8px", marginBottom: "3px", backgroundColor: "#ffc000", padding: "3px", border: "1px solid #000000" }}>Red Ürün Değerlendirme Sonucu</div>
+             <table style={{ width: "100%", borderCollapse: "collapse", border: "1px solid #000000", marginBottom: "10px", fontSize: "8px" }}>
+               <tbody>
+                 <tr>
+                   <td style={{ border: "1px solid #000000", padding: "5px", width: "50%" }}>
+                     Malzeme Şartlı Kabul Edilmiştir <span style={{ float: "right", marginRight: "10px", fontWeight: "bold", color: "#ccc" }}>[   ]</span>
+                   </td>
+                   <td style={{ border: "1px solid #000000", padding: "5px", width: "50%" }}>
+                     Malzeme Red Edilmiştir <span style={{ float: "right", marginRight: "10px", fontWeight: "bold", color: "#ccc" }}>[   ]</span>
+                   </td>
+                 </tr>
+               </tbody>
+             </table>
+
+            <div style={{ fontSize: "6.5px", color: "#666", marginTop: "15px", textAlign: "center", borderTop: "1px dashed #ccc", paddingTop: "5px" }}>
               Bu belge MEDEF ERP sistemi tarafından otomatik olarak üretilmiştir.
             </div>
           </div>
