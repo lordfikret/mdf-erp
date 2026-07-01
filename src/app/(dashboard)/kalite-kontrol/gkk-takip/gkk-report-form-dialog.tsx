@@ -494,8 +494,26 @@ export const GkkReportFormDialog = ({
                 </tr>
                 <tr style={{ textAlign: "center" }}>
                   <td style={{ border: "1px solid #000000", padding: "4px" }}>{item?.supplier || "-"}</td>
-                  <td style={{ border: "1px solid #000000", padding: "4px" }}>{item?.shipmentDate || "-"}</td>
-                  <td style={{ border: "1px solid #000000", padding: "4px" }}>{kontrolTarihi}</td>
+                  <td style={{ border: "1px solid #000000", padding: "4px" }}>
+                    {item?.shipmentDate ? (() => {
+                      try {
+                        const d = new Date(item.shipmentDate);
+                        return isNaN(d.getTime()) ? item.shipmentDate : d.toLocaleDateString('tr-TR');
+                      } catch {
+                        return item.shipmentDate;
+                      }
+                    })() : "-"}
+                  </td>
+                  <td style={{ border: "1px solid #000000", padding: "4px" }}>
+                    {kontrolTarihi ? (() => {
+                      try {
+                        const d = new Date(kontrolTarihi);
+                        return isNaN(d.getTime()) ? kontrolTarihi : d.toLocaleDateString('tr-TR');
+                      } catch {
+                        return kontrolTarihi;
+                      }
+                    })() : "-"}
+                  </td>
                   <td style={{ border: "1px solid #000000", padding: "4px", fontWeight: "bold" }}>{drawingNo || "-"}</td>
                 </tr>
                 <tr style={{ backgroundColor: "#f2f2f2", fontWeight: "bold", textAlign: "center" }}>
