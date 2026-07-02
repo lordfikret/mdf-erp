@@ -4,3 +4,4 @@
 2. **Git Commit İşlemleri:** Kod üzerinde yapılan her anlamlı değişiklikten veya düzeltmeden sonra, ilgili dosyalar Git'e eklenmeli (`git add`) ve açıklayıcı bir commit mesajı ile commitlemelidir (`git commit`).
 3. **Kullanıcı İletişimi:** Kullanıcıya her zaman Türkçe dilinde cevap verilecektir.
 4. **Token Bilgilendirmesi:** Her yanıtın (mesajın) en sonunda, o turda tahmini olarak tüketilen toplam token miktarı küçük bir not halinde belirtilecektir (Örn: `TOKEN: 18.000`).
+5. **Gereksiz Derleme (Build) Yapmama:** Büyük ve derleme kontrolü gerektirmeyen (örneğin sadece metin, basit görsel düzenlemeler vb.) durumlarda `npm run build` komutunu çalıştırma; derleme doğrulaması gerektiren karmaşık kodsal değişikliklerde çalıştır.
