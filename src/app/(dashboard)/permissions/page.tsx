@@ -566,10 +566,10 @@ export default function PermissionsPage() {
                     </div>
                 </CardHeader>
                 <CardContent className="overflow-auto max-h-[calc(100vh-25rem)]">
-                    <Table className="border">
+                    <Table className="relative border">
                         <TableHeader className="sticky top-0 bg-background z-30">
                             <TableRow>
-                                <TableHead className="w-1/4 font-semibold sticky left-0 bg-background z-40">Yetki</TableHead>
+                                <TableHead className="w-1/4 font-semibold sticky left-0 top-0 bg-background z-40">Yetki</TableHead>
                                 {orderedRoles.map((role, index) => (
                                     <TableHead 
                                         key={role.id} 

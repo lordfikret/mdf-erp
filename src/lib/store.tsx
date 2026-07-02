@@ -1297,14 +1297,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       (snapshot) => {
       const loadedRoles = snapshot.docs.map(doc => {
         const data = doc.data();
+        const sortOrderNum = data.sortOrder !== undefined ? Number(data.sortOrder) : 999;
         return {
           id: doc.id,
-          sortOrder: data.sortOrder !== undefined ? data.sortOrder : 99,
+          sortOrder: isNaN(sortOrderNum) ? 999 : sortOrderNum,
           ...data
         } as Role;
       });
-      // Client-side sorting
-      loadedRoles.sort((a, b) => a.sortOrder - b.sortOrder);
+      // Safe client-side sorting with deterministic fallback
+      loadedRoles.sort((a, b) => {
+        const orderA = typeof a.sortOrder === 'number' ? a.sortOrder : 999;
+        const orderB = typeof b.sortOrder === 'number' ? b.sortOrder : 999;
+        if (orderA !== orderB) return orderA - orderB;
+        return a.id.localeCompare(b.id);
+      });
 
       setState(prev => ({ ...prev, roles: loadedRoles, dataLoaded: { ...prev.dataLoaded, roles: true }}));
     },
