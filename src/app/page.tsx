@@ -135,12 +135,13 @@ export default function LoginPage() {
       <div className="w-full max-w-sm">
         <div className="mb-6 flex justify-center">
             <Image 
-                src="https://images.crunchbase.com/image/upload/c_pad,h_256,w_256,f_auto,q_auto:eco,dpr_1/54a422821e1b446994fa413bb11a79ac" 
+                src="/MEDEF_LOGO.png" 
                 data-ai-hint="logo" 
                 alt="Medefence Logo" 
-                width={120} 
-                height={120} 
+                width={300} 
+                height={300} 
                 priority 
+                className="object-contain"
             />
         </div>
         <Card className="bg-black/40 backdrop-blur-md border-white/20 text-white">
