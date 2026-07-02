@@ -10,6 +10,9 @@ import * as XLSX from "xlsx"
 import { renderToStaticMarkup } from 'react-dom/server';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
+import { db } from "@/lib/firebase/config"
+import { collection, query, orderBy, onSnapshot, addDoc, deleteDoc, doc } from "firebase/firestore"
+import { ScrollArea } from "@/components/ui/scroll-area"
 
 
 import { Button } from "@/components/ui/button"
@@ -505,6 +508,69 @@ export default function SevkiyatPage() {
     } = useStore()
     const { toast } = useToast()
     
+    // Dynamic Product Management State
+    interface CupOrsProduct {
+      id: string;
+      name: string;
+    }
+    const [products, setProducts] = React.useState<CupOrsProduct[]>([]);
+    const [newProductName, setNewProductName] = React.useState("");
+    const [isManageProductsOpen, setIsManageProductsOpen] = React.useState(false);
+
+    React.useEffect(() => {
+        const q = query(collection(db, 'cupOrsProducts'), orderBy('name', 'asc'));
+        const unsubscribe = onSnapshot(q, async (snapshot) => {
+            if (snapshot.empty) {
+                const defaults = [
+                    "Cup (9mm)",
+                    "Cup (5.56mm)",
+                    "Cup (7.62mm)",
+                    "Cup (.223 Rem)",
+                    "Örs (9mm)",
+                    "Örs (5.56mm)",
+                    "Örs (7.62mm)"
+                ];
+                // Avoid parallel execution collision
+                const batchPromises = defaults.map(name => addDoc(collection(db, 'cupOrsProducts'), { name }));
+                await Promise.all(batchPromises);
+            } else {
+                const loaded = snapshot.docs.map(doc => ({ id: doc.id, name: doc.data().name } as CupOrsProduct));
+                setProducts(loaded);
+            }
+        }, (error) => {
+            console.error("Error fetching cupOrsProducts:", error);
+        });
+
+        return () => unsubscribe();
+    }, []);
+
+    const handleAddProduct = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!newProductName.trim()) return;
+        
+        if (products.some(p => p.name.toLowerCase() === newProductName.trim().toLowerCase())) {
+            toast({ title: "Hata", description: "Bu ürün zaten listede mevcut.", variant: "destructive" });
+            return;
+        }
+
+        try {
+            await addDoc(collection(db, 'cupOrsProducts'), { name: newProductName.trim() });
+            toast({ title: "Başarılı", description: "Yeni ürün başarıyla eklendi." });
+            setNewProductName("");
+        } catch (err: any) {
+            toast({ title: "Hata", description: "Ürün eklenemedi: " + err.message, variant: "destructive" });
+        }
+    };
+
+    const handleRemoveProduct = async (id: string) => {
+        try {
+            await deleteDoc(doc(db, 'cupOrsProducts', id));
+            toast({ title: "Başarılı", description: "Ürün başarıyla silindi." });
+        } catch (err: any) {
+            toast({ title: "Hata", description: "Ürün silinemedi: " + err.message, variant: "destructive" });
+        }
+    };
+    
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
     const [isTablePrintDialogOpen, setIsTablePrintDialogOpen] = React.useState(false);
     const [isProductLabelDialogOpen, setIsProductLabelDialogOpen] = React.useState(false);
@@ -939,13 +1005,24 @@ export default function SevkiyatPage() {
                             <CardContent className="space-y-4">
                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                                     <div className="space-y-2 lg:col-span-1">
-                                        <Label htmlFor="productName">Ürün Adı</Label>
+                                        <div className="flex justify-between items-center">
+                                            <Label htmlFor="productName">Ürün Adı</Label>
+                                            <Button 
+                                                type="button" 
+                                                variant="link" 
+                                                size="sm" 
+                                                className="h-auto p-0 text-xs flex items-center gap-1"
+                                                onClick={() => setIsManageProductsOpen(true)}
+                                            >
+                                                <Edit className="h-3 w-3" /> Ürünleri Yönet
+                                            </Button>
+                                        </div>
                                         <Select value={productName} onValueChange={setProductName}>
                                             <SelectTrigger id="productName">
                                                 <SelectValue placeholder="Ürün Seçin" />
                                             </SelectTrigger>
                                             <SelectContent>
-                                                {productOptions.map(opt => <SelectItem key={opt} value={opt}>{opt}</SelectItem>)}
+                                                {products.map(p => <SelectItem key={p.id} value={p.name}>{p.name}</SelectItem>)}
                                             </SelectContent>
                                         </Select>
                                     </div>
@@ -1362,6 +1439,7 @@ export default function SevkiyatPage() {
                 shipment={shipmentToEdit}
                 isOpen={isEditDialogOpen}
                 onOpenChange={setEditDialogOpen}
+                productOptions={products.map(p => p.name)}
                 onSave={async (id, updates) => {
                     await updateCupShipment(id, updates);
                     setEditDialogOpen(false);
@@ -1641,6 +1719,50 @@ export default function SevkiyatPage() {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            <Dialog open={isManageProductsOpen} onOpenChange={setIsManageProductsOpen}>
+                <DialogContent className="sm:max-w-md bg-white text-black dark:bg-zinc-900 dark:text-white">
+                    <DialogHeader>
+                        <DialogTitle>Ürün Seçeneklerini Yönet</DialogTitle>
+                        <DialogDescription>
+                            Sevkiyat formunda listelenecek ürün isimlerini ekleyebilir veya silebilirsiniz.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={handleAddProduct} className="flex gap-2 py-4">
+                        <Input 
+                            placeholder="Yeni ürün adı (örn: Cup (.223 Rem))" 
+                            value={newProductName}
+                            onChange={(e) => setNewProductName(e.target.value)}
+                            className="flex-grow"
+                        />
+                        <Button type="submit">Ekle</Button>
+                    </form>
+                    <ScrollArea className="max-h-[300px] border rounded-md p-2">
+                        {products.length === 0 ? (
+                            <p className="text-center text-sm text-muted-foreground py-4">Ürün bulunamadı.</p>
+                        ) : (
+                            <div className="divide-y">
+                                {products.map((p) => (
+                                    <div key={p.id} className="flex justify-between items-center py-2">
+                                        <span className="font-medium text-sm">{p.name}</span>
+                                        <Button 
+                                            variant="ghost" 
+                                            size="icon" 
+                                            className="text-destructive hover:bg-destructive/10 h-8 w-8"
+                                            onClick={() => handleRemoveProduct(p.id)}
+                                        >
+                                            <Trash2 className="h-4 w-4" />
+                                        </Button>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </ScrollArea>
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => setIsManageProductsOpen(false)}>Kapat</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </div>
     )
 }
@@ -1650,11 +1772,13 @@ function EditShipmentDialog({
     isOpen,
     onOpenChange,
     onSave,
+    productOptions,
 }: {
     shipment: CupShipment | null;
     isOpen: boolean;
     onOpenChange: (open: boolean) => void;
     onSave: (id: string, updates: Partial<CupShipment>) => Promise<void>;
+    productOptions: string[];
 }) {
     const [formData, setFormData] = React.useState<Partial<CupShipment>>({});
 
