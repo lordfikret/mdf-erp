@@ -250,7 +250,7 @@ type StoreActions = {
     selectedMachine: string;
     selectedWorkOrder: string;
   }) => Promise<void>;
-  fetchRecentProductionEntries: (filters: { category?: string; hat?: string; department?: string; machine?: string; limit?: number; days?: number; }) => Promise<void>;
+  fetchRecentProductionEntries: (filters?: { category?: string; hat?: string; department?: string; machine?: string; limit?: number; days?: number; }) => Promise<void>;
   fetchProductionEntriesForMachine: (machineName: string, days: number) => Promise<ProductionEntry[]>;
   recalculateAllWorkOrderTotals: () => Promise<void>;
   updateMachineLayout: (layouts: MachineLayout[]) => Promise<void>;
@@ -283,6 +283,7 @@ type StoreActions = {
   deleteUser: (uid: string) => Promise<{ success: boolean; error?: string }>;
   updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string }>;
   updateUserMachineAuth: (userId: string, assignedMachines: string[]) => Promise<void>;
+  updateUserCustomPermissions: (userId: string, customPermissions: Partial<Record<Permission, boolean>>) => Promise<void>;
   addRole: (roleName: string) => Promise<{ success: boolean, error?: string }>;
   deleteRole: (roleId: string) => Promise<{ success: boolean, error?: string }>;
   updateRolePermissions: (roleId: string, permissions: Role['permissions']) => Promise<void>;
@@ -490,6 +491,7 @@ const calculateEstimatedRemainingTime = (workOrder: WorkOrder, dailyWorkHours = 
 };
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const lastFiltersRef = React.useRef<{ category?: string; hat?: string; department?: string; machine?: string; limit?: number; days?: number }>({});
   const [state, setState] = React.useState<StoreState>({
     malfunctions: [],
     downtimes: [],
@@ -746,6 +748,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     
     if (currentUser.role === 'Admin') {
         return true;
+    }
+
+    // 1. Check for personal user custom permissions override first
+    if (currentUser.customPermissions && currentUser.customPermissions[permission] !== undefined) {
+        return currentUser.customPermissions[permission] === true;
     }
     
     if (roles.length === 0) {
@@ -1365,7 +1372,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const fetchMoldLogs = React.useCallback(async () => {
     if (state.dataLoaded.moldLogs) return;
-    const q = query(collection(db, 'moldLogs'), orderBy('createdAt', 'desc'));
+    const q = query(collection(db, 'moldLogs'), orderBy('createdAt', 'desc'), limit(200));
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
       const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as MoldLog));
@@ -1387,7 +1394,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const fetchCupLogs = React.useCallback(async () => {
     if (state.dataLoaded.cupLogs) return;
-    const q = query(collection(db, 'cupLogs'), orderBy('createdAt', 'desc'));
+    const q = query(collection(db, 'cupLogs'), orderBy('createdAt', 'desc'), limit(200));
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
       const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CupLog));
@@ -1409,7 +1416,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const fetchOrsLogs = React.useCallback(async () => {
     if (state.dataLoaded.orsLogs) return;
-    const q = query(collection(db, 'orsLogs'), orderBy('createdAt', 'desc'));
+    const q = query(collection(db, 'orsLogs'), orderBy('createdAt', 'desc'), limit(200));
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
       const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as OrsLog));
@@ -1431,7 +1438,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const fetchLeadcoreLogs = React.useCallback(async () => {
     if (state.dataLoaded.leadcoreLogs) return;
-    const q = query(collection(db, 'leadcoreLogs'), orderBy('createdAt', 'desc'));
+    const q = query(collection(db, 'leadcoreLogs'), orderBy('createdAt', 'desc'), limit(200));
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
       const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as LeadcoreLog));
@@ -1453,7 +1460,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const fetchFmjPresLogs = React.useCallback(async () => {
     if (state.dataLoaded.fmjPresLogs) return;
-    const q = query(collection(db, 'fmjPresLogs'), orderBy('createdAt', 'desc'));
+    const q = query(collection(db, 'fmjPresLogs'), orderBy('createdAt', 'desc'), limit(200));
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
       const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as FmjPresLog));
@@ -1475,7 +1482,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const fetchTirnakAcmaLogs = React.useCallback(async () => {
     if (state.dataLoaded.tirnakAcmaLogs) return;
-    const q = query(collection(db, 'tirnakAcmaLogs'), orderBy('createdAt', 'desc'));
+    const q = query(collection(db, 'tirnakAcmaLogs'), orderBy('createdAt', 'desc'), limit(200));
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
       const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as TirnakAcmaLog));
@@ -1541,7 +1548,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const fetchChemicalLogs = React.useCallback(async () => {
     if (state.dataLoaded.chemicalLogs) return;
-    const q = query(collection(db, 'chemicalLogs'), orderBy('timestamp', 'desc'));
+    const q = query(collection(db, 'chemicalLogs'), orderBy('timestamp', 'desc'), limit(200));
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
       const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ChemicalLog));
@@ -1638,7 +1645,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const fetchGeneratedLots = React.useCallback(async () => {
     if (state.dataLoaded.generatedLots) return;
-    const q = query(collection(db, 'generatedLots'), orderBy('createdAt', 'desc'));
+    const q = query(collection(db, 'generatedLots'), orderBy('createdAt', 'desc'), limit(200));
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
         const loadedLots = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as GeneratedLot));
@@ -1860,38 +1867,39 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
   }, []);
   
-  const fetchRecentProductionEntries = React.useCallback(async (filters: { category?: string; hat?: string; department?: string; machine?: string; limit?: number; days?: number }) => {
+  const fetchRecentProductionEntries = React.useCallback(async (filters?: { category?: string; hat?: string; department?: string; machine?: string; limit?: number; days?: number }) => {
       if (!state.currentUser) return;
       
-      const { category, hat, department, machine, limit: recordLimit = 100, days } = filters;
+      const activeFilters = filters !== undefined ? filters : lastFiltersRef.current;
+      lastFiltersRef.current = activeFilters;
       
-      let constraints: QueryConstraint[] = [];
-
-      if (machine && machine !== 'all') {
-          constraints.push(where('machine', '==', machine));
-      } else if (department && department !== 'all') {
-          constraints.push(where('department', '==', department));
-      } else if (hat && hat !== 'all') {
-          constraints.push(where('hat', '==', hat));
-      } else if (category && category !== 'all') {
-          constraints.push(where('category', '==', category));
-      }
+      const { category, hat, department, machine, limit: recordLimit = 15 } = activeFilters;
       
-      if (days) {
-          const startDate = new Date();
-          startDate.setDate(startDate.getDate() - days);
-          startDate.setHours(0, 0, 0, 0);
-          constraints.push(where('queryTimestamp', '>=', startDate.toISOString()));
-      }
-
-      constraints.push(orderBy('queryTimestamp', 'desc'));
-      constraints.push(limit(recordLimit));
-
-      const q = query(collection(db, 'productionEntries'), ...constraints);
+      // Query globally using only queryTimestamp orderBy to avoid requiring composite indexes
+      const q = query(
+          collection(db, 'productionEntries'),
+          orderBy('queryTimestamp', 'desc'),
+          limit(50)
+      );
       
       try {
           const querySnapshot = await getDocs(q);
-          const entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
+          let entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
+          
+          // Apply filters client-side
+          if (machine && machine !== 'all') {
+              entries = entries.filter(e => e.machine === machine);
+          } else if (department && department !== 'all') {
+              entries = entries.filter(e => e.department === department);
+          } else if (hat && hat !== 'all') {
+              entries = entries.filter(e => e.hat === hat);
+          } else if (category && category !== 'all') {
+              entries = entries.filter(e => e.category === category);
+          }
+          
+          // Limit to the requested size (e.g. 15)
+          entries = entries.slice(0, recordLimit);
+          
           setState(prev => ({ ...prev, productionEntries: entries }));
       } catch (error) {
           console.error("Error fetching recent production entries:", error);
@@ -1921,7 +1929,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const fetchGkkItems = React.useCallback(async () => {
     if (state.dataLoaded.gkkItems) return;
-    const q = query(collection(db, 'gkkItems'), orderBy('acceptanceDate', 'desc'));
+    const q = query(collection(db, 'gkkItems'), orderBy('acceptanceDate', 'desc'), limit(200));
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as GkkItem));
       setState(prev => ({ ...prev, gkkItems: loaded, dataLoaded: { ...prev.dataLoaded, gkkItems: true } }));
@@ -2286,7 +2294,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         });
         
         await _recalculateAndSaveWorkOrder(data.workOrderId, machines, departments, state.malfunctions, state.downtimes);
-        await fetchRecentProductionEntries({hat: hat.name});
+        await fetchRecentProductionEntries();
     } catch (e) {
         console.error("Transaction failed during add production entry: ", e);
         await fetchWorkOrders();
@@ -2296,7 +2304,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const updateProductionEntry = React.useCallback(async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {
     if (!hasPermission('manage_work_orders')) return;
     await updateItem('productionEntries', entryId, updatedData);
-    await fetchRecentProductionEntries({});
+    await fetchRecentProductionEntries();
   }, [hasPermission, fetchRecentProductionEntries]);
 
   const deleteProductionEntry = React.useCallback(async (entryId: string) => {
@@ -2309,7 +2317,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       
       if (!workOrderId) {
           await deleteItem('productionEntries', entryId);
-          await fetchRecentProductionEntries({});
+          await fetchRecentProductionEntries();
           return;
       }
 
@@ -2407,7 +2415,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 }
           });
           await _recalculateAndSaveWorkOrder(workOrderId, machines, departments, state.malfunctions, state.downtimes);
-          await fetchRecentProductionEntries({hat: department.hat});
+          await fetchRecentProductionEntries();
       } catch (e) {
           console.error("Transaction failed during delete entry: ", e);
           await fetchWorkOrders();
@@ -2649,6 +2657,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const updateUserMachineAuth = React.useCallback(async (userId: string, assignedMachines: string[]) => {
       if (!hasPermission('assign_machine_auth')) return;
       await updateItem('users', userId, { assignedMachines });
+  }, [hasPermission]);
+
+  const updateUserCustomPermissions = React.useCallback(async (userId: string, customPermissions: Partial<Record<Permission, boolean>>) => {
+      if (!hasPermission('manage_roles')) return; // or manage_users/edit_user
+      await updateItem('users', userId, { customPermissions });
+      setState(prev => ({
+          ...prev,
+          users: prev.users.map(u => u.id === userId ? { ...u, customPermissions } : u),
+          currentUser: prev.currentUser?.id === userId ? { ...prev.currentUser, customPermissions } : prev.currentUser
+      }));
   }, [hasPermission]);
   
   const addRole = React.useCallback(async (roleName: string) => {
@@ -3551,6 +3569,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     deleteUser,
     updatePassword,
     updateUserMachineAuth,
+    updateUserCustomPermissions,
     addRole,
     deleteRole,
     updateRolePermissions,
