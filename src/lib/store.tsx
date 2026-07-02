@@ -1152,12 +1152,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
-      const loadedShipments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CupShipment));
+      let loadedShipments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CupShipment));
+      
+      // Client-side filter: Only count pending items from the last 45 days
+      const fortyFiveDaysAgo = new Date();
+      fortyFiveDaysAgo.setDate(fortyFiveDaysAgo.getDate() - 45);
+      loadedShipments = loadedShipments.filter(item => {
+        const date = new Date(item.submissionTimestamp);
+        return !isNaN(date.getTime()) && date >= fortyFiveDaysAgo;
+      });
+
       const { qcCount, kkConditionalCount, kfCount, kfConditionalCount } = calculatePendingCupShipments(loadedShipments);
       setState(prev => ({
           ...prev,
-          // We don't overwrite cupShipments here if we are on the page which uses fetchAndSetCupShipments
-          // but for the layout badges it's fine.
           pendingQcApprovalCount: qcCount,
           pendingKkConditionalApprovalCount: kkConditionalCount,
           pendingKfApprovalCount: kfCount,
@@ -1225,7 +1232,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
           const unsub1 = onSnapshot(pendingQ, 
             (snapshot) => {
-              pendingItems = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CupShipment));
+              let loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CupShipment));
+              
+              // Client-side filter: Only include pending items from the last 45 days
+              const fortyFiveDaysAgo = new Date();
+              fortyFiveDaysAgo.setDate(fortyFiveDaysAgo.getDate() - 45);
+              pendingItems = loaded.filter(item => {
+                const date = new Date(item.submissionTimestamp);
+                return !isNaN(date.getTime()) && date >= fortyFiveDaysAgo;
+              });
+
               updateState();
             },
             (error) => {
