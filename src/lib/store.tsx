@@ -288,6 +288,7 @@ type StoreActions = {
   deleteRole: (roleId: string) => Promise<{ success: boolean, error?: string }>;
   updateRolePermissions: (roleId: string, permissions: Role['permissions']) => Promise<void>;
   updateRoleOrder: (roles: Role[]) => Promise<void>;
+  updateRoleColor: (roleId: string, color: string) => Promise<void>;
   addCategory: (newCategoryData: Omit<Category, 'id'>) => Promise<void>;
   updateCategory: (categoryId: string, updates: Partial<Category>) => Promise<void>;
   updateCategoryOrder: (categories: Category[]) => Promise<void>;
@@ -1294,7 +1295,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const q = query(collection(db, 'roles'));
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
-      const loadedRoles = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Role));
+      const loadedRoles = snapshot.docs.map(doc => {
+        const data = doc.data();
+        return {
+          id: doc.id,
+          sortOrder: data.sortOrder !== undefined ? data.sortOrder : 99,
+          ...data
+        } as Role;
+      });
+      // Client-side sorting
+      loadedRoles.sort((a, b) => a.sortOrder - b.sortOrder);
+
       setState(prev => ({ ...prev, roles: loadedRoles, dataLoaded: { ...prev.dataLoaded, roles: true }}));
     },
       (error) => {
@@ -2718,6 +2729,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
     await batch.commit();
   }, [hasPermission]);
+
+  const updateRoleColor = React.useCallback(async (roleId: string, color: string) => {
+    if (!hasPermission('manage_roles')) return;
+    const roleRef = doc(db, 'roles', roleId);
+    await updateDoc(roleRef, { color });
+  }, [hasPermission]);
   
   const addCategory = React.useCallback(async (data: Omit<Category, 'id'>) => {
     if (!hasPermission('manage_categories')) return;
@@ -3590,6 +3607,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     deleteRole,
     updateRolePermissions,
     updateRoleOrder,
+    updateRoleColor,
     addCategory,
     updateCategory,
     updateCategoryOrder,
@@ -3682,7 +3700,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fetchCapsuleInventoryLogs,
     updateCapsuleInventory,
     withdrawFromCapsuleInventory,
-  }), [state, login, loginWithId, logout, hasPermission, fetchMachines, fetchMachineLayouts, fetchFloorElements, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchAndSetMalfunctions, fetchAndSetDowntimes, fetchAndSetShipments, fetchAndSetCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, updateMachineLayout, addFloorElement, updateFloorElement, deleteFloorElement, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, updateRoleOrder, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, deleteMoldLog, addCupLog, updateCupLog, deleteCupLog, addOrsLog, updateOrsLog, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, addGkkItem, updateGkkItem, deleteGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType, getNextGkkLotSequence, fetchReferenceSamples, addReferenceSample, updateReferenceSample, deleteReferenceSample, fetchCapsuleInventory, fetchCapsuleInventoryLogs, updateCapsuleInventory, withdrawFromCapsuleInventory]);
+  }), [state, login, loginWithId, logout, hasPermission, fetchMachines, fetchMachineLayouts, fetchFloorElements, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchAndSetMalfunctions, fetchAndSetDowntimes, fetchAndSetShipments, fetchAndSetCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, updateMachineLayout, addFloorElement, updateFloorElement, deleteFloorElement, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, updateRoleOrder, updateRoleColor, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, deleteMoldLog, addCupLog, updateCupLog, deleteCupLog, addOrsLog, updateOrsLog, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, addGkkItem, updateGkkItem, deleteGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType, getNextGkkLotSequence, fetchReferenceSamples, addReferenceSample, updateReferenceSample, deleteReferenceSample, fetchCapsuleInventory, fetchCapsuleInventoryLogs, updateCapsuleInventory, withdrawFromCapsuleInventory]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }

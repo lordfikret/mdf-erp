@@ -4,6 +4,7 @@ export type Role = {
   id: string; // The role name, e.g., "Admin", "Operatör"
   permissions: Partial<Record<Permission, boolean>>;
   sortOrder: number;
+  color?: string;
 };
 
 export type User = {
@@ -61,6 +62,7 @@ export type MachineLayout = {
   zone?: string;
   width?: number;
   height?: number;
+  color?: string;
 };
 
 export type FloorElement = {

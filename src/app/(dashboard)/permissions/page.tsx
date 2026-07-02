@@ -70,11 +70,13 @@ export default function PermissionsPage() {
     deleteUser, 
     currentUser, 
     updateUserMachineAuth, 
+    updateUserCustomPermissions,
     machines,
     addRole,
     deleteRole,
     updateRolePermissions,
     updateRoleOrder,
+    updateRoleColor,
     hasPermission,
     dataLoaded,
     fetchUsers,
@@ -97,6 +99,11 @@ export default function PermissionsPage() {
   const canDeleteUser = hasPermission('delete_user');
   const canAssignMachines = hasPermission('assign_machine_auth');
   const canManageRoles = hasPermission('manage_roles');
+
+  // Custom Permissions Dialog State
+  const [isCustomPermissionsDialogOpen, setCustomPermissionsDialogOpen] = React.useState(false);
+  const [selectedUserForCustomPerms, setSelectedUserForCustomPerms] = React.useState<User | null>(null);
+  const [tempCustomPermissions, setTempCustomPermissions] = React.useState<Partial<Record<Permission, boolean>>>({});
 
   // Auth Dialog State
   const [isAuthDialogOpen, setAuthDialogOpen] = React.useState(false);
@@ -133,6 +140,10 @@ export default function PermissionsPage() {
   const [isDeleteRoleDialogOpen, setDeleteRoleDialogOpen] = React.useState(false);
   const [newRoleName, setNewRoleName] = React.useState("");
   const [roleToDelete, setRoleToDelete] = React.useState<Role | null>(null);
+
+  // Hover Highlight matrix states
+  const [hoveredRow, setHoveredRow] = React.useState<string | null>(null);
+  const [hoveredCol, setHoveredCol] = React.useState<string | null>(null);
 
 
   // Centralized state for all roles' permissions and order
@@ -213,6 +224,35 @@ export default function PermissionsPage() {
     setOrderedRoles(newList);
     setHasRoleOrderChanged(true);
   };
+
+   const handleOpenCustomPermissionsDialog = (user: User) => {
+     setSelectedUserForCustomPerms(user);
+     setTempCustomPermissions(user.customPermissions || {});
+     setCustomPermissionsDialogOpen(true);
+   };
+
+   const handleCustomPermissionChange = (permId: Permission, value: 'inherit' | 'allow' | 'deny') => {
+     setTempCustomPermissions(prev => {
+       const updated = { ...prev };
+       if (value === 'inherit') {
+         delete updated[permId];
+       } else {
+         updated[permId] = value === 'allow';
+       }
+       return updated;
+     });
+   };
+
+   const handleSaveCustomPermissions = async () => {
+     if (!selectedUserForCustomPerms || !selectedUserForCustomPerms.id) return;
+     await updateUserCustomPermissions(selectedUserForCustomPerms.id, tempCustomPermissions);
+     setCustomPermissionsDialogOpen(false);
+     setSelectedUserForCustomPerms(null);
+     toast({
+         title: "Başarılı",
+         description: "Kullanıcıya özel yetki istisnaları kaydedildi.",
+     });
+   };
 
   const handleOpenAuthDialog = (user: User) => {
     setSelectedUserForAuth(user);
@@ -389,11 +429,18 @@ export default function PermissionsPage() {
           </TabsList>
           <TabsContent value="users">
             <Card>
-              <CardHeader>
-                <CardTitle>Kullanıcı Listesi</CardTitle>
-                <CardDescription>
-                  Tüm sistem kullanıcıları ve rolleri.
-                </CardDescription>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-7">
+                <div>
+                  <CardTitle>Kullanıcı Listesi</CardTitle>
+                  <CardDescription>
+                    Tüm sistem kullanıcıları ve rolleri.
+                  </CardDescription>
+                </div>
+                {canAddUser && (
+                  <Button onClick={() => setNewUserDialogOpen(true)}>
+                    <PlusCircle className="mr-2 h-4 w-4" /> Yeni Kullanıcı Ekle
+                  </Button>
+                )}
               </CardHeader>
               <CardContent>
                   <Table>
@@ -428,19 +475,27 @@ export default function PermissionsPage() {
                                 </TableCell>
                               )}
                               <TableCell>
-                                <Badge className={cn({
-                                    "bg-yellow-500 text-black hover:bg-yellow-400 border-yellow-600": user.role === 'CEO',
-                                    "bg-purple-600 text-white hover:bg-purple-500 border-purple-700": user.role === 'ÜRETİM DİREKTÖRÜ',
-                                    "bg-green-800 text-white hover:bg-green-700 border-green-900": user.role === 'Admin',
-                                    "bg-blue-800 text-white hover:bg-blue-700 border-blue-900": user.role === 'Yönetici',
-                                    "bg-teal-600 text-white hover:bg-teal-500 border-teal-700": user.role === 'Mühendis',
-                                    "bg-gray-900 text-white hover:bg-gray-800 border-gray-950": user.role === 'Usta',
-                                    "bg-rose-800 text-white hover:bg-rose-700 border-rose-900": user.role === 'Kalite Kontrol Teknisyeni',
-                                    "bg-indigo-600 text-white hover:bg-indigo-500 border-indigo-700": user.role === 'Kimyasal Üretim Kalite',
-                                    "bg-gray-200 text-gray-800 border-gray-400 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-500": user.role === 'Operatör',
-                                })}>
-                                    {user.role}
-                                </Badge>
+                                {(() => {
+                                  const rColor = orderedRoles.find(r => r.id === user.role)?.color;
+                                  return (
+                                    <Badge 
+                                        style={rColor ? { backgroundColor: rColor, color: '#ffffff' } : undefined}
+                                        className={cn(!rColor && {
+                                            "bg-yellow-500 text-black hover:bg-yellow-400 border-yellow-600": user.role === 'CEO',
+                                            "bg-purple-600 text-white hover:bg-purple-500 border-purple-700": user.role === 'ÜRETİM DİREKTÖRÜ',
+                                            "bg-green-800 text-white hover:bg-green-700 border-green-900": user.role === 'Admin',
+                                            "bg-blue-800 text-white hover:bg-blue-700 border-blue-900": user.role === 'Yönetici',
+                                            "bg-teal-600 text-white hover:bg-teal-500 border-teal-700": user.role === 'Mühendis',
+                                            "bg-gray-900 text-white hover:bg-gray-800 border-gray-950": user.role === 'Usta',
+                                            "bg-rose-800 text-white hover:bg-rose-700 border-rose-900": user.role === 'Kalite Kontrol Teknisyeni',
+                                            "bg-indigo-600 text-white hover:bg-indigo-500 border-indigo-700": user.role === 'Kimyasal Üretim Kalite',
+                                            "bg-gray-200 text-gray-800 border-gray-400 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-500": user.role === 'Operatör',
+                                        })}
+                                    >
+                                        {user.role}
+                                    </Badge>
+                                  );
+                                })()}
                               </TableCell>
                                 <TableCell>
                                 <Badge
@@ -467,6 +522,11 @@ export default function PermissionsPage() {
                                                 Düzenle
                                             </DropdownMenuItem>
                                         )}
+                                        {canManageRoles && user.role !== 'Admin' && (
+                                            <DropdownMenuItem onSelect={() => handleOpenCustomPermissionsDialog(user)}>
+                                                Kişisel Yetkileri Düzenle
+                                            </DropdownMenuItem>
+                                        )}
                                         {canAssignMachines && user.role !== 'Admin' && (
                                             <DropdownMenuItem onSelect={() => handleOpenAuthDialog(user)}>
                                                 Makine Yetkisi Ver
@@ -490,9 +550,6 @@ export default function PermissionsPage() {
                       </TableBody>
                   </Table>
               </CardContent>
-              <CardFooter>
-                  {canAddUser && <Button onClick={() => setNewUserDialogOpen(true)}>Yeni Kullanıcı Ekle</Button>}
-              </CardFooter>
             </Card>
           </TabsContent>
           <TabsContent value="roles">
@@ -514,9 +571,30 @@ export default function PermissionsPage() {
                             <TableRow>
                                 <TableHead className="w-1/4 font-semibold sticky left-0 bg-background z-40">Yetki</TableHead>
                                 {orderedRoles.map((role, index) => (
-                                    <TableHead key={role.id} className="text-center font-semibold sticky top-0 bg-background">
+                                    <TableHead 
+                                        key={role.id} 
+                                        className={cn(
+                                            "text-center font-semibold sticky top-0 bg-background transition-colors",
+                                            hoveredCol === role.id && "bg-muted/80"
+                                        )}
+                                        onMouseEnter={() => setHoveredCol(role.id)}
+                                        onMouseLeave={() => setHoveredCol(null)}
+                                    >
                                         <div className="flex items-center justify-center gap-2">
                                             <span>{role.id}</span>
+                                            {canManageRoles && (
+                                                <input 
+                                                    type="color" 
+                                                    value={role.color || "#888888"} 
+                                                    onChange={async (e) => {
+                                                        const newColor = e.target.value;
+                                                        await updateRoleColor(role.id, newColor);
+                                                        toast({ title: "Başarılı", description: `"${role.id}" rol rengi güncellendi.` });
+                                                    }}
+                                                    className="w-5 h-5 border rounded cursor-pointer p-0 bg-transparent shrink-0"
+                                                    title="Rol Rengini Değiştir"
+                                                />
+                                            )}
                                             {canManageRoles && (
                                                 <div className="flex flex-col -mr-2 -my-2 opacity-50 hover:opacity-100 transition-opacity">
                                                     <Button variant="ghost" size="icon" className="h-5 w-5" onClick={() => handleMoveRole(index, 'up')} disabled={index === 0}><ArrowUp className="h-3 w-3"/></Button>
@@ -543,9 +621,33 @@ export default function PermissionsPage() {
                                     </TableRow>
                                     {group.permissions.map(permission => (
                                         <TableRow key={`${groupKey}-${permission.id}`}>
-                                            <TableCell className="pl-8 sticky left-0 bg-background z-20">{permission.label}</TableCell>
+                                            <TableCell 
+                                                className={cn(
+                                                    "pl-8 sticky left-0 bg-background z-20 transition-colors",
+                                                    hoveredRow === permission.id && "bg-muted/80"
+                                                )}
+                                                onMouseEnter={() => setHoveredRow(permission.id)}
+                                                onMouseLeave={() => setHoveredRow(null)}
+                                            >
+                                                {permission.label}
+                                            </TableCell>
                                             {orderedRoles.map(role => (
-                                                <TableCell key={`${groupKey}-${role.id}-${permission.id}`} className="text-center">
+                                                <TableCell 
+                                                    key={`${groupKey}-${role.id}-${permission.id}`} 
+                                                    className={cn(
+                                                        "text-center transition-colors",
+                                                        hoveredRow === permission.id && hoveredCol === role.id && "bg-primary/15",
+                                                        (hoveredRow === permission.id || hoveredCol === role.id) && !(hoveredRow === permission.id && hoveredCol === role.id) && "bg-primary/5"
+                                                    )}
+                                                    onMouseEnter={() => {
+                                                        setHoveredRow(permission.id);
+                                                        setHoveredCol(role.id);
+                                                    }}
+                                                    onMouseLeave={() => {
+                                                        setHoveredRow(null);
+                                                        setHoveredCol(null);
+                                                    }}
+                                                >
                                                     <Checkbox
                                                         checked={modifiedPermissions[role.id]?.[permission.id] || false}
                                                         onCheckedChange={(checked) => handlePermissionChange(role.id, permission.id, !!checked)}
@@ -572,6 +674,57 @@ export default function PermissionsPage() {
           </TabsContent>
         </Tabs>
       </div>
+
+       <Dialog open={isCustomPermissionsDialogOpen} onOpenChange={setCustomPermissionsDialogOpen}>
+          <DialogContent className="sm:max-w-4xl h-[85vh] flex flex-col">
+              <DialogHeader>
+                  <DialogTitle>Kişisel Yetki İstisnaları</DialogTitle>
+                  <DialogDescription>
+                      <span className="font-semibold">{selectedUserForCustomPerms?.name}</span> ({selectedUserForCustomPerms?.role}) adlı kullanıcıya özel yetki istisnaları tanımlayın.
+                      <br />
+                      <strong>Rol Yetkisi (Varsayılan):</strong> Kullanıcı, kendi rolünün yetkisini aynen kullanır.
+                      <br />
+                      <strong>İzin Ver:</strong> Rolü yetkisiz olsa bile bu kullanıcının bu işlemi yapmasına izin verilir.
+                      <br />
+                      <strong>Engelle:</strong> Rolü yetkili olsa bile bu kullanıcının bu işlemi yapması engellenir.
+                  </DialogDescription>
+              </DialogHeader>
+              <div className="flex-1 overflow-y-auto pr-2 my-2 border rounded-md p-4">
+                <div className="space-y-6">
+                  {Object.entries(permissionGroups).map(([groupKey, group]) => (
+                    <div key={groupKey} className="space-y-2">
+                      <h4 className="font-bold text-sm text-primary border-b pb-1">{group.label}</h4>
+                      <div className="grid gap-2">
+                        {group.permissions.map(permission => {
+                          const customValue = tempCustomPermissions[permission.id];
+                          const uiValue = customValue === undefined ? 'inherit' : (customValue ? 'allow' : 'deny');
+                          return (
+                            <div key={permission.id} className="flex items-center justify-between py-1 border-b border-dashed border-muted">
+                              <span className="text-sm font-medium">{permission.label}</span>
+                              <Select value={uiValue} onValueChange={(val) => handleCustomPermissionChange(permission.id, val as any)}>
+                                <SelectTrigger className="w-[180px] h-8 text-xs">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="inherit" className="text-xs">Rol Yetkisi</SelectItem>
+                                  <SelectItem value="allow" className="text-xs text-green-600 font-semibold">İzin Ver (Evet)</SelectItem>
+                                  <SelectItem value="deny" className="text-xs text-destructive font-semibold">Engelle (Hayır)</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <DialogFooter className="pt-4 border-t">
+                  <Button variant="outline" onClick={() => setCustomPermissionsDialogOpen(false)}>İptal</Button>
+                  <Button onClick={handleSaveCustomPermissions}>Değişiklikleri Kaydet</Button>
+              </DialogFooter>
+          </DialogContent>
+      </Dialog>
 
        <Dialog open={isAuthDialogOpen} onOpenChange={setAuthDialogOpen}>
           <DialogContent className="sm:max-w-md">
