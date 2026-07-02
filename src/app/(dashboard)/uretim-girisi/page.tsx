@@ -79,7 +79,7 @@ const MetricInput = ({ metric, value, onChange, availableLots, onLotSelect }: { 
     };
     const className = roleClasses[metric.role];
 
-    if (metric.type === 'capsule_lot') {
+    if (metric.type === 'capsule_lot' || metric.name.toLowerCase().includes('lot')) {
         const groupedLots = availableLots.reduce((acc, lot) => {
             const dateKey = format(new Date(lot.createdAt), 'd MMMM yyyy, EEEE', { locale: tr });
             if (!acc[dateKey]) {
@@ -218,6 +218,23 @@ export default function UretimGirisiPage() {
     const [isConfirmingSave, setIsConfirmingSave] = React.useState(false);
 
     const canManageEntries = hasPermission('manage_production_entries');
+     
+     // Sync filters with selected form states
+     React.useEffect(() => {
+         setFilterCategory(selectedCategory || "all");
+     }, [selectedCategory]);
+
+     React.useEffect(() => {
+         setFilterHat(selectedHat || "all");
+     }, [selectedHat]);
+
+     React.useEffect(() => {
+         setFilterDepartment(selectedDepartment || "all");
+     }, [selectedDepartment]);
+
+     React.useEffect(() => {
+         setFilterMachine(selectedMachine || "all");
+     }, [selectedMachine]);
     
     // Initial data fetch
     React.useEffect(() => {
@@ -231,18 +248,15 @@ export default function UretimGirisiPage() {
     
     // Fetch recent entries when filters change
     React.useEffect(() => {
-        const hasActiveSelection = selectedCategory || selectedHat || selectedDepartment || selectedMachine;
-
         fetchRecentProductionEntries({
-            category: hasActiveSelection ? selectedCategory || "all" : filterCategory,
-            hat: hasActiveSelection ? selectedHat || "all" : filterHat,
-            department: hasActiveSelection ? selectedDepartment || "all" : filterDepartment,
-            machine: hasActiveSelection ? selectedMachine || "all" : filterMachine,
-            days: 10
+            category: filterCategory,
+            hat: filterHat,
+            department: filterDepartment,
+            machine: filterMachine,
+            limit: 15
         });
     }, [
-        filterCategory, filterHat, filterDepartment, filterMachine, fetchRecentProductionEntries,
-        selectedCategory, selectedHat, selectedDepartment, selectedMachine
+        filterCategory, filterHat, filterDepartment, filterMachine, fetchRecentProductionEntries
     ]);
 
 
@@ -309,11 +323,13 @@ export default function UretimGirisiPage() {
                 new Date(lot.createdAt) >= threeDaysAgo
             );
 
-        if (selectedDepartment === "1. Hat Kapsül Montaj") {
+        const deptLower = (selectedDepartment || "").toLowerCase();
+
+        if (deptLower.includes("1. hat") || deptLower.includes("1.hat")) {
             filteredLots = filteredLots.filter(lot => parseLotNumberForHat(lot.lotNumber) === '1');
-        } else if (selectedDepartment === "2. Hat Kapsül Montaj") {
+        } else if (deptLower.includes("2. hat") || deptLower.includes("2.hat")) {
             filteredLots = filteredLots.filter(lot => parseLotNumberForHat(lot.lotNumber) === '2');
-        } else if (selectedDepartment === "3. Hat Kapsül Montaj") {
+        } else if (deptLower.includes("3. hat") || deptLower.includes("3.hat")) {
             filteredLots = filteredLots.filter(lot => parseLotNumberForHat(lot.lotNumber) === '3');
         }
 
@@ -730,19 +746,19 @@ export default function UretimGirisiPage() {
                       Sisteme yapılan son üretim girişleri. Filtreleyerek belirli bir makineyi görebilirsiniz.
                   </CardDescription>
                    <div className="grid grid-cols-2 md:grid-cols-4 gap-2 pt-2">
-                        <Select value={filterCategory} onValueChange={setFilterCategory} disabled={!!selectedCategory}>
+                        <Select value={filterCategory} onValueChange={setFilterCategory}>
                             <SelectTrigger><SelectValue placeholder="Kategori Seç" /></SelectTrigger>
                             <SelectContent><SelectItem value="all">Tüm Kategoriler</SelectItem>{categories.map(c => <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>)}</SelectContent>
                         </Select>
-                        <Select value={filterHat} onValueChange={setFilterHat} disabled={!!selectedHat}>
+                        <Select value={filterHat} onValueChange={setFilterHat}>
                              <SelectTrigger><SelectValue placeholder="Hat Seç" /></SelectTrigger>
                             <SelectContent><SelectItem value="all">Tüm Hatlar</SelectItem>{filterHatsOptions.map(h => <SelectItem key={h.id} value={h.name}>{h.name}</SelectItem>)}</SelectContent>
                         </Select>
-                         <Select value={filterDepartment} onValueChange={setFilterDepartment} disabled={!!selectedDepartment}>
+                         <Select value={filterDepartment} onValueChange={setFilterDepartment}>
                              <SelectTrigger><SelectValue placeholder="Bölüm Seç" /></SelectTrigger>
                             <SelectContent><SelectItem value="all">Tüm Bölümler</SelectItem>{filterDepartmentsOptions.map(d => <SelectItem key={d.id} value={d.name}>{d.name}</SelectItem>)}</SelectContent>
                         </Select>
-                         <Select value={filterMachine} onValueChange={setFilterMachine} disabled={!!selectedMachine}>
+                         <Select value={filterMachine} onValueChange={setFilterMachine}>
                             <SelectTrigger><SelectValue placeholder="Makine Seç" /></SelectTrigger>
                             <SelectContent><SelectItem value="all">Tüm Makineler</SelectItem>{filterMachinesOptions.map(m => <SelectItem key={m.id} value={m.name}>{m.name}</SelectItem>)}</SelectContent>
                         </Select>
