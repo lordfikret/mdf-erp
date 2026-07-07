@@ -14,6 +14,7 @@ import { db } from "@/lib/firebase/config";
 import { collection, doc, getDocs, setDoc, deleteDoc } from "firebase/firestore";
 import { Loader2, Plus, Edit, Trash2, Settings, PlusCircle, Check } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 
 // Varsayılan Kapsül Çakma ve Perçinleme Form Şablonu (Eğer Firestore'da hiç şablon yoksa otomatik yüklenecek)
 const DEFAULT_TEMPLATES = [
