@@ -31,6 +31,80 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
+// Helper to get Excel column letter (1 -> A, 2 -> B, ..., 27 -> AA)
+function getColLetter(colIndex: number): string {
+  let temp = colIndex;
+  let letter = "";
+  while (temp > 0) {
+    let modulo = (temp - 1) % 26;
+    letter = String.fromCharCode(65 + modulo) + letter;
+    temp = Math.floor((temp - modulo) / 26);
+  }
+  return letter;
+}
+
+interface CellInputProps {
+  initialValue: string;
+  onChange: (val: string) => void;
+  className?: string;
+}
+
+// Local input component to prevent laggy typing re-renders
+const CellInput: React.FC<CellInputProps> = ({
+  initialValue,
+  onChange,
+  className
+}) => {
+  const [val, setVal] = React.useState(initialValue);
+
+  React.useEffect(() => {
+    setVal(initialValue);
+  }, [initialValue]);
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    let v = e.target.value;
+    if (v.toLowerCase() === 'g' || v.toLowerCase() === 'y') v = '✔';
+    if (v.toLowerCase() === 'n' || v.toLowerCase() === 'x') v = 'X';
+    setVal(v);
+  };
+
+  const handleBlur = () => {
+    if (val !== initialValue) {
+      onChange(val);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      (e.target as HTMLInputElement).blur();
+    }
+  };
+
+  return (
+    <input
+      type="text"
+      value={val}
+      onChange={handleChange}
+      onBlur={handleBlur}
+      onKeyDown={handleKeyDown}
+      className={className}
+      placeholder=" "
+    />
+  );
+};
+
+const DAY_SHIFT_HOURS = [
+  "08:00", "08:30", "09:00", "09:30", "10:00", "10:30", "11:00", "11:30", 
+  "12:00", "12:30", "13:00", "13:30", "14:00", "14:30", "15:00", "15:30", 
+  "16:00", "16:30", "17:00", "17:30", "18:00", "18:30", "19:00", "19:30", "20:00"
+];
+
+const NIGHT_SHIFT_HOURS = [
+  "20:30", "21:00", "21:30", "22:00", "22:30", "23:00", "23:30", 
+  "00:00", "00:30", "01:00", "01:30", "02:00", "02:30", "03:00", "03:30", 
+  "04:00", "04:30", "05:00", "05:30", "06:00", "06:30", "07:00", "07:30"
+];
+
 export default function KaliteFormGirisiPage() {
   const { 
     currentUser, 
@@ -504,11 +578,33 @@ export default function KaliteFormGirisiPage() {
               <span className="text-sm font-medium text-slate-500">Excel şablon yapısı yükleniyor...</span>
             </div>
           ) : sheetData ? (
-            <div className="bg-white p-4 border rounded-lg shadow-md print:p-0 print:border-none print:shadow-none overflow-x-auto">
-              <table className="excel-grid-table min-w-max border-collapse select-none text-[11px] font-sans">
+            <div className="bg-slate-100 dark:bg-slate-900 p-1 border rounded-lg shadow-inner overflow-auto max-h-[75vh] border-slate-300 dark:border-slate-800">
+              <table className="excel-grid-table border-collapse select-none text-[11px] font-sans bg-white dark:bg-slate-950 shadow-sm" style={{ border: "2px solid #64748b" }}>
+                <colgroup>
+                  {/* Satır Numaraları Kolonu (Sadece ekranda görünür) */}
+                  <col style={{ width: 35 }} className="no-print" />
+                  {sheetData.colWidths?.map((width: number, idx: number) => (
+                    <col key={idx} style={{ width: `${width}px` }} />
+                  ))}
+                </colgroup>
+                <thead>
+                  {/* Sütun Harfleri Satırı (A, B, C...) - Sadece ekranda görünür */}
+                  <tr className="bg-slate-100 dark:bg-slate-800 border-b border-slate-300 no-print" style={{ height: "20px" }}>
+                    <th className="bg-slate-200 dark:bg-slate-700 border-r border-slate-300 text-center text-[10px] text-slate-500 font-bold font-mono"></th>
+                    {Array.from({ length: sheetData.colCount }).map((_, cIdx) => (
+                      <th key={cIdx} className="bg-slate-100 dark:bg-slate-800 border-r border-slate-300 text-center text-[10px] text-slate-500 font-semibold font-mono">
+                        {getColLetter(cIdx + 1)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
                 <tbody>
                   {sheetData.rows.map((row: any) => (
-                    <tr key={row.rowNumber}>
+                    <tr key={row.rowNumber} style={{ height: `${row.rowHeight}px` }} className="border-b border-slate-200 dark:border-slate-800">
+                      {/* Satır Numarası (Sadece ekranda görünür) */}
+                      <td className="bg-slate-100 dark:bg-slate-800 border-r border-slate-300 text-center text-[9px] text-slate-500 font-semibold font-mono no-print" style={{ verticalAlign: "middle" }}>
+                        {row.rowNumber}
+                      </td>
                       {row.cells.map((cell: any) => {
                         if (cell.isHidden) return null; // Birleştirme kapsamındaki görünmeyen hücreleri atlayalım
                         
@@ -527,13 +623,11 @@ export default function KaliteFormGirisiPage() {
                           verticalAlign: cell.style.valign === 'middle' ? 'middle' : cell.style.valign || 'top',
                           fontWeight: cell.style.bold ? 'bold' : 'normal',
                           fontStyle: cell.style.italic ? 'italic' : 'normal',
-                          backgroundColor: cell.style.bgColor || (isEditable ? '#f8fafc' : 'transparent'),
+                          backgroundColor: cell.style.bgColor || (isEditable ? '#ffffff' : 'transparent'),
                           color: cell.style.fontColor || 'inherit',
                           fontSize: cell.style.fontSize ? `${cell.style.fontSize * 0.9}px` : 'inherit',
-                          border: cell.style.border ? '1px solid #94a3b8' : 'none',
+                          border: cell.style.border ? '1px solid #cbd5e1' : '1px solid #f1f5f9',
                           padding: '3px 6px',
-                          minWidth: '40px',
-                          height: '24px'
                         };
 
                         // Tolerans limit kontrolü (Örn: FR-URT-FFD-02 Kapsül Derinliği H12:S36 aralığı limit: 0.05 - 0.20)
@@ -559,26 +653,18 @@ export default function KaliteFormGirisiPage() {
                             style={cellStyle}
                             className={cn(
                               "relative",
-                              isEditable && "hover:bg-indigo-50/30 transition-colors"
+                              isEditable && "border-slate-300 dark:border-slate-700"
                             )}
                           >
                             {isEditable ? (
                               <>
-                                <input
-                                  type="text"
-                                  value={dbVal || ""}
-                                  onChange={(e) => {
-                                    let v = e.target.value;
-                                    // Kolay Onay Butonu: Operatör 'g' veya 'y' basarsa otomatik ✔ yap
-                                    if (v.toLowerCase() === 'g' || v.toLowerCase() === 'y') v = '✔';
-                                    if (v.toLowerCase() === 'n' || v.toLowerCase() === 'x') v = 'X';
-                                    handleCellChange(cell.address, v);
-                                  }}
+                                <CellInput
+                                  initialValue={dbVal || ""}
+                                  onChange={(val) => handleCellChange(cell.address, val)}
                                   className={cn(
-                                    "excel-input absolute inset-0 w-full h-full border-0 bg-transparent text-center focus:bg-indigo-50/50 outline-none px-1 py-0.5 no-print",
+                                    "excel-input absolute inset-0 w-full h-full border-0 bg-transparent text-center focus:bg-indigo-50/50 focus:ring-1 focus:ring-indigo-400 outline-none px-1 py-0.5 no-print",
                                     isOutOfTolerance && "text-rose-600 font-bold"
                                   )}
-                                  placeholder=" "
                                 />
                                 <span className="only-print hidden text-center w-full block">{dbVal || ""}</span>
                               </>

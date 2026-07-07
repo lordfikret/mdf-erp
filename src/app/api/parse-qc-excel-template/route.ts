@@ -112,11 +112,24 @@ export async function GET(request: Request) {
     if (maxRow < 10) maxRow = 45;
     if (maxCol < 5) maxCol = 25;
 
+    // Sütun genişliklerini hesaplayalım
+    const colWidths: number[] = [];
+    for (let c = 1; c <= maxCol; c++) {
+      const col = worksheet.getColumn(c);
+      const widthInChars = col.width !== undefined ? Number(col.width) : 10;
+      const widthInPx = Math.round(widthInChars * 8.5); // 1 karakter ~ 8.5px
+      colWidths.push(widthInPx);
+    }
+
     const rowsData: any[] = [];
 
     for (let r = 1; r <= maxRow; r++) {
       const row = worksheet.getRow(r);
       const rowCells: any[] = [];
+
+      // Satır yüksekliğini hesaplayalım
+      const heightInPoints = row.height !== undefined ? Number(row.height) : 20;
+      const heightInPx = Math.round(heightInPoints * 1.33); // 1 pt ~ 1.33px
 
       for (let c = 1; c <= maxCol; c++) {
         const cell = row.getCell(c);
@@ -194,6 +207,7 @@ export async function GET(request: Request) {
 
       rowsData.push({
         rowNumber: r,
+        rowHeight: heightInPx,
         cells: rowCells
       });
     }
@@ -203,6 +217,7 @@ export async function GET(request: Request) {
       sheetNames: workbook.worksheets.map(w => w.name),
       rowCount: maxRow,
       colCount: maxCol,
+      colWidths,
       rows: rowsData
     });
 
