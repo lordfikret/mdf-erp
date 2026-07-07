@@ -17,6 +17,7 @@ import { tr } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { db } from "@/lib/firebase/config";
 import { collection, doc, getDoc, getDocs, setDoc, query, where, orderBy, deleteDoc } from "firebase/firestore";
+import { Badge } from "@/components/ui/badge";
 import { 
   Loader2, 
   CalendarIcon, 
@@ -242,7 +243,17 @@ export default function KaliteFormGirisiPage() {
   };
 
   const openFormForSubmission = (sub: any) => {
-    const template = formTemplates.find(t => t.id === sub.formType) || DEFAULT_TEMPLATES[0];
+    const template = formTemplates.find(t => t.id === sub.formType) || {
+      id: sub.formType,
+      documentNo: sub.formType,
+      documentName: sub.productName + " Kalite Kontrol Formu",
+      revisionNo: "-",
+      revisionDate: "-",
+      releaseDate: "",
+      techDrawNo: sub.techDrawNo || "",
+      productName: sub.productName,
+      parameters: []
+    };
     setActiveTemplate(template);
     setActiveForm(sub);
   };
@@ -326,6 +337,10 @@ export default function KaliteFormGirisiPage() {
     window.open(`/api/download-qc-excel?id=${activeForm.id}`, "_blank");
   };
 
+  const handlePrint = () => {
+    window.print();
+  };
+
   if (!dataLoaded.machines || !dataLoaded.workOrders || !currentUser) {
     return (
       <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
@@ -333,6 +348,8 @@ export default function KaliteFormGirisiPage() {
       </div>
     );
   }
+
+  const hoursList = activeForm?.shift === "Gündüz" ? DAY_SHIFT_HOURS : NIGHT_SHIFT_HOURS;
 
   return (
     <div className="space-y-6 pb-12">
@@ -694,7 +711,7 @@ export default function KaliteFormGirisiPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {hoursList.map((hour) => {
+                  {hoursList.map((hour: string) => {
                     const rowData = activeForm.readings[hour] || {};
                     return (
                       <tr key={hour} className="hover:bg-slate-50/50 print:hover:bg-transparent">
