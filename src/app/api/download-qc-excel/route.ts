@@ -25,10 +25,31 @@ export async function GET(request: Request) {
     
     // Resolve the path relative to the process root
     const workspaceRoot = process.cwd();
-    const templatePath = path.join(workspaceRoot, "Kalite Kontrol Formları", data.formType);
+    
+    const resolveTemplatePath = (wsRoot: string, filename: string): string | null => {
+      const dirPath = path.join(wsRoot, "Kalite Kontrol Formları");
+      if (!fs.existsSync(dirPath)) return null;
 
-    if (!fs.existsSync(templatePath)) {
-       console.error("Şablon dosyası bulunamadı:", templatePath);
+      const directPath = path.join(dirPath, filename);
+      if (fs.existsSync(directPath)) return directPath;
+
+      const files = fs.readdirSync(dirPath);
+      const matchedFile = files.find(f => f.startsWith(filename) && !f.startsWith('~$'));
+      if (matchedFile) return path.join(dirPath, matchedFile);
+
+      const normalizedSearch = filename.trim().toLowerCase();
+      const matchedFileNormalized = files.find(f => 
+        f.toLowerCase().startsWith(normalizedSearch) && !f.startsWith('~$')
+      );
+      if (matchedFileNormalized) return path.join(dirPath, matchedFileNormalized);
+
+      return null;
+    };
+
+    const templatePath = resolveTemplatePath(workspaceRoot, data.formType);
+
+    if (!templatePath) {
+       console.error("Şablon dosyası bulunamadı:", data.formType);
        return new NextResponse("Excel şablon dosyası bulunamadı", { status: 500 });
     }
 

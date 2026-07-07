@@ -21,6 +21,26 @@ function argbToHex(colorObj: any): string | undefined {
   return undefined;
 }
 
+function resolveTemplatePath(workspaceRoot: string, filename: string): string | null {
+  const dirPath = path.join(workspaceRoot, "Kalite Kontrol Formları");
+  if (!fs.existsSync(dirPath)) return null;
+
+  const directPath = path.join(dirPath, filename);
+  if (fs.existsSync(directPath)) return directPath;
+
+  const files = fs.readdirSync(dirPath);
+  const matchedFile = files.find(f => f.startsWith(filename) && !f.startsWith('~$'));
+  if (matchedFile) return path.join(dirPath, matchedFile);
+
+  const normalizedSearch = filename.trim().toLowerCase();
+  const matchedFileNormalized = files.find(f => 
+    f.toLowerCase().startsWith(normalizedSearch) && !f.startsWith('~$')
+  );
+  if (matchedFileNormalized) return path.join(dirPath, matchedFileNormalized);
+
+  return null;
+}
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const filename = searchParams.get('filename');
@@ -32,9 +52,9 @@ export async function GET(request: Request) {
 
   try {
     const workspaceRoot = process.cwd();
-    const filePath = path.join(workspaceRoot, "Kalite Kontrol Formları", filename);
+    const filePath = resolveTemplatePath(workspaceRoot, filename);
 
-    if (!fs.existsSync(filePath)) {
+    if (!filePath) {
       return new NextResponse("Excel dosyası bulunamadı", { status: 404 });
     }
 
