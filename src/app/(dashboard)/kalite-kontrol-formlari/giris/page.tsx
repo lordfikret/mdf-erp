@@ -16,35 +16,20 @@ import { format } from "date-fns";
 import { tr } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { db } from "@/lib/firebase/config";
-import { collection, doc, getDoc, getDocs, setDoc, query, where, orderBy, deleteDoc } from "firebase/firestore";
-import { Badge } from "@/components/ui/badge";
+import { collection, doc, getDoc, getDocs, setDoc, query, where, deleteDoc } from "firebase/firestore";
 import { 
   Loader2, 
   CalendarIcon, 
   FileSpreadsheet, 
   Printer, 
   Save, 
-  Check, 
-  X, 
-  ChevronRight, 
-  AlertCircle, 
   PlusCircle, 
   FileText,
   ArrowLeft,
-  Trash2
+  Trash2,
+  AlertCircle
 } from "lucide-react";
-
-const DAY_SHIFT_HOURS = [
-  "08:00", "08:30", "09:00", "09:30", "10:00", "10:30", "11:00", "11:30", 
-  "12:00", "12:30", "13:00", "13:30", "14:00", "14:30", "15:00", "15:30", 
-  "16:00", "16:30", "17:00", "17:30", "18:00", "18:30", "19:00", "19:30", "20:00"
-];
-
-const NIGHT_SHIFT_HOURS = [
-  "20:30", "21:00", "21:30", "22:00", "22:30", "23:00", "23:30", 
-  "00:00", "00:30", "01:00", "01:30", "02:00", "02:30", "03:00", "03:30", 
-  "04:00", "04:30", "05:00", "05:30", "06:00", "06:30", "07:00", "07:30"
-];
+import { Badge } from "@/components/ui/badge";
 
 export default function KaliteFormGirisiPage() {
   const { 
@@ -60,12 +45,13 @@ export default function KaliteFormGirisiPage() {
   // Liste ve Tarih Seçimi
   const [filterDate, setFilterDate] = React.useState<Date>(new Date());
   const [submissions, setSubmissions] = React.useState<any[]>([]);
-  const [formTemplates, setFormTemplates] = React.useState<any[]>([]);
+  const [excelTemplates, setExcelTemplates] = React.useState<string[]>([]);
   const [isListLoading, setIsListLoading] = React.useState<boolean>(true);
 
-  // Aktif Form Giriş Ekranı
+  // Aktif Form ve Excel Şablon Grid Verisi
   const [activeForm, setActiveForm] = React.useState<any | null>(null);
-  const [activeTemplate, setActiveTemplate] = React.useState<any | null>(null);
+  const [sheetData, setSheetData] = React.useState<any | null>(null);
+  const [isSheetLoading, setIsSheetLoading] = React.useState<boolean>(false);
   const [isSaving, setIsSaving] = React.useState<boolean>(false);
 
   // Yeni Form Diyaloğu State'leri
@@ -79,18 +65,26 @@ export default function KaliteFormGirisiPage() {
   const [newFormWorkOrderNo, setNewFormWorkOrderNo] = React.useState<string>("");
   const [newFormProduct, setNewFormProduct] = React.useState<string>("0,223 REM");
   const [newFormHeadStamp, setNewFormHeadStamp] = React.useState<string>("");
-  const [newFormTemplateId, setNewFormTemplateId] = React.useState<string>("");
+  const [newFormTemplateFilename, setNewFormTemplateFilename] = React.useState<string>("");
 
   React.useEffect(() => {
     fetchMachines();
     fetchWorkOrders();
-    loadFormTemplates();
+    loadExcelTemplates();
   }, [fetchMachines, fetchWorkOrders]);
 
-  // Tarih değiştikçe o günün formlarını çekelim
   React.useEffect(() => {
     loadSubmissions();
   }, [filterDate]);
+
+  // Aktif form veya vardiya değiştiğinde şablonu çözüp grid oluşturma
+  React.useEffect(() => {
+    if (activeForm) {
+      fetchExcelSheetStructure();
+    } else {
+      setSheetData(null);
+    }
+  }, [activeForm]);
 
   // Kullanıcının yetkili olduğu makineler
   const authorizedMachines = React.useMemo(() => {
@@ -119,20 +113,23 @@ export default function KaliteFormGirisiPage() {
         setNewFormHeadStamp("");
       }
 
-      // Şablonu eşleştir (Eğer makinenin adında Kapsül veya Çakma geçiyorsa otomatik FR-URT-FFD-02 seçelim)
-      if (selectedMachine?.name.toLowerCase().includes("çakma") || selectedMachine?.name.toLowerCase().includes("kapsül")) {
-        setNewFormTemplateId("FR-URT-FFD-02");
+      // Şablonu eşleştir (Dosya adında ilgili makine terimleri geçiyorsa otomatik seçelim)
+      const foundTemplate = excelTemplates.find(t => 
+        t.toLowerCase().includes("kapsül") || t.toLowerCase().includes("çakma")
+      );
+      if (foundTemplate) {
+        setNewFormTemplateFilename(foundTemplate);
       }
     }
-  }, [newFormMachineId, machines, workOrders]);
+  }, [newFormMachineId, machines, workOrders, excelTemplates]);
 
-  const loadFormTemplates = async () => {
+  const loadExcelTemplates = async () => {
     try {
-      const qSnap = await getDocs(collection(db, "qcFormDefinitions"));
-      const list = qSnap.docs.map(doc => doc.data());
-      setFormTemplates(list);
+      const res = await fetch('/api/list-qc-templates');
+      const data = await res.json();
+      setExcelTemplates(data.files || []);
     } catch (e) {
-      console.error("Şablonlar yüklenirken hata:", e);
+      console.error("Şablon listesi yüklenemedi:", e);
     }
   };
 
@@ -151,11 +148,33 @@ export default function KaliteFormGirisiPage() {
     }
   };
 
+  const fetchExcelSheetStructure = async () => {
+    if (!activeForm) return;
+    setIsSheetLoading(true);
+    // Vardiyaya göre sayfa indeksini seçelim: Gündüz -> 0, Gece -> 1
+    const sheetIndex = activeForm.shift === "Gece" ? 1 : 0;
+    try {
+      const res = await fetch(`/api/parse-qc-excel-template?filename=${encodeURIComponent(activeForm.formType)}&sheetIndex=${sheetIndex}`);
+      if (!res.ok) throw new Error("Şablon çözümlenemedi");
+      const data = await res.json();
+      setSheetData(data);
+    } catch (e: any) {
+      console.error("Hata:", e);
+      toast({
+        title: "Şablon Hatası",
+        description: "Excel şablon yapısı çözümlenemedi.",
+        variant: "destructive"
+      });
+    } finally {
+      setIsSheetLoading(false);
+    }
+  };
+
   const handleCreateNewForm = async () => {
-    if (!newFormMachineId || !newFormTemplateId) {
+    if (!newFormMachineId || !newFormTemplateFilename) {
       toast({
         title: "Hata",
-        description: "Lütfen Makine ve Form Şablonu seçiniz.",
+        description: "Lütfen Makine ve Excel Şablonu seçiniz.",
         variant: "destructive"
       });
       return;
@@ -166,46 +185,30 @@ export default function KaliteFormGirisiPage() {
     const id = `${docDateId}_${newFormMachineId}_${newFormShift}`;
 
     try {
-      // 1. Zaten bu kombinasyon var mı bakalım
       const docRef = doc(db, "qcFormSubmissions", id);
       const docSnap = await getDoc(docRef);
 
       if (docSnap.exists()) {
         toast({
           title: "Bilgi",
-          description: "Bu makine ve vardiyaya ait form zaten oluşturulmuş. Giriş ekranına yönlendiriliyorsunuz."
+          description: "Bu makine ve vardiyaya ait form zaten oluşturulmuş.",
         });
-        openFormForSubmission(docSnap.data());
+        setActiveForm(docSnap.data());
         setIsNewFormOpen(false);
         return;
       }
 
-      // 2. Yoksa yeni oluşturalım
-      const selectedTemplate = formTemplates.find(t => t.id === newFormTemplateId);
       const selectedMachine = machines.find(m => m.id === newFormMachineId);
 
-      const defaultReadings: Record<string, any> = {};
-      const hoursList = newFormShift === "Gündüz" ? DAY_SHIFT_HOURS : NIGHT_SHIFT_HOURS;
-
-      hoursList.forEach(hour => {
-        const defaultReadingValues: Record<string, any> = {
-          time: hour,
-          operator: currentUser?.name || ""
-        };
-
-        // Şablon parametrelerine göre varsayılan boş veri yapısı kuralım
-        selectedTemplate.parameters.forEach((p: any) => {
-          if (p.type === "number_array") {
-            defaultReadingValues[p.key] = Array(p.count || 1).fill("");
-          } else if (p.type === "boolean" || p.type === "go_nogo") {
-            defaultReadingValues[p.key] = false; // GO / NOGO veya checkbox
-          } else {
-            defaultReadingValues[p.key] = "";
-          }
-        });
-
-        defaultReadings[hour] = defaultReadingValues;
-      });
+      // Excel koordinatlarına göre başlangıç üst bilgilerini (Metadata) otomatik dolduralım
+      const defaultValues: Record<string, any> = {
+        // C5: İş Emri, C6: Makine, C7: Ürün, C8: Markalama, X7: Tarih
+        "C5": newFormWorkOrderNo.trim(),
+        "C6": selectedMachine?.name || "",
+        "C7": newFormProduct.trim(),
+        "C8": newFormHeadStamp.trim(),
+        "X7": dateStr
+      };
 
       const newSubmission = {
         id,
@@ -216,9 +219,8 @@ export default function KaliteFormGirisiPage() {
         workOrderNo: newFormWorkOrderNo.trim(),
         productName: newFormProduct.trim(),
         headStamp: newFormHeadStamp.trim(),
-        formType: newFormTemplateId,
-        techDrawNo: selectedTemplate?.techDrawNo || "—",
-        readings: defaultReadings,
+        formType: newFormTemplateFilename, // Şablonun tam dosya adı
+        values: defaultValues, // Tüm hücre girişleri burada saklanacak
         updatedAt: new Date().toISOString(),
         updatedBy: currentUser?.name || ""
       };
@@ -226,65 +228,33 @@ export default function KaliteFormGirisiPage() {
       await setDoc(docRef, newSubmission);
       toast({
         title: "Başarılı",
-        description: "Yeni kalite formu başarıyla başlatıldı."
+        description: "Excel form girişi başarıyla başlatıldı."
       });
       
-      openFormForSubmission(newSubmission);
+      setActiveForm(newSubmission);
       setIsNewFormOpen(false);
       loadSubmissions();
     } catch (e: any) {
-      console.error("Form oluşturulamadı:", e);
+      console.error("Form başlatılamadı:", e);
       toast({
         title: "Hata",
-        description: "Form oluşturulurken bir hata oluştu: " + e.message,
+        description: "Form başlatılamadı: " + e.message,
         variant: "destructive"
       });
     }
   };
 
-  const openFormForSubmission = (sub: any) => {
-    const template = formTemplates.find(t => t.id === sub.formType) || {
-      id: sub.formType,
-      documentNo: sub.formType,
-      documentName: sub.productName + " Kalite Kontrol Formu",
-      revisionNo: "-",
-      revisionDate: "-",
-      releaseDate: "",
-      techDrawNo: sub.techDrawNo || "",
-      productName: sub.productName,
-      parameters: []
-    };
-    setActiveTemplate(template);
-    setActiveForm(sub);
-  };
-
-  const handleValueChange = (hour: string, paramKey: string, value: any, extra?: any) => {
+  const handleCellChange = (address: string, value: string) => {
     if (!activeForm) return;
-
-    setActiveForm((prev: any) => {
-      const updatedReadings = { ...prev.readings };
-      const currentReading = { ...updatedReadings[hour] };
-
-      if (extra && extra.type === "number_array") {
-        const { index } = extra;
-        const arrayVal = [...(currentReading[paramKey] || [])];
-        arrayVal[index] = value;
-        currentReading[paramKey] = arrayVal;
-      } else if (extra && extra.type === "go_nogo") {
-        // GO / NOGO çift buton kontrolü
-        // Eşleşen alanda 'GO' veya 'NOGO' saklayabiliriz
-        currentReading[paramKey] = value; 
-      } else {
-        currentReading[paramKey] = value;
+    
+    // Değerleri anında saklayalım
+    setActiveForm((prev: any) => ({
+      ...prev,
+      values: {
+        ...prev.values,
+        [address]: value
       }
-
-      updatedReadings[hour] = currentReading;
-
-      return {
-        ...prev,
-        readings: updatedReadings
-      };
-    });
+    }));
   };
 
   const handleSaveForm = async () => {
@@ -301,14 +271,14 @@ export default function KaliteFormGirisiPage() {
       setActiveForm(updatedForm);
       toast({
         title: "Başarılı",
-        description: "Değişiklikler kaydedildi."
+        description: "Form verileri kaydedildi."
       });
       loadSubmissions();
     } catch (e: any) {
       console.error("Kaydetme hatası:", e);
       toast({
         title: "Hata",
-        description: "Kaydedilemedi: " + e.message,
+        description: "Form kaydedilemedi: " + e.message,
         variant: "destructive"
       });
     } finally {
@@ -349,11 +319,9 @@ export default function KaliteFormGirisiPage() {
     );
   }
 
-  const hoursList = activeForm?.shift === "Gündüz" ? DAY_SHIFT_HOURS : NIGHT_SHIFT_HOURS;
-
   return (
     <div className="space-y-6 pb-12">
-      {/* BASKI MEDYA STİLLERİ (PDF GÖRÜNÜMÜ İÇİN BİREBİR ŞABLON TASARIMI) */}
+      {/* TARAYICI BASKI MODU STİLLERİ */}
       <style jsx global>{`
         @media print {
           body {
@@ -373,64 +341,34 @@ export default function KaliteFormGirisiPage() {
           }
           .print-area {
             display: block !important;
-            width: 297mm !important; /* A4 Yatay genişliği */
-            min-height: 210mm !important;
+            width: 297mm !important;
             margin: 0 auto !important;
-            padding: 8mm !important;
+            padding: 10mm !important;
             box-sizing: border-box !important;
             background: white !important;
             color: black !important;
           }
-          /* Grid ve Borders */
-          .print-table {
-            width: 100% !important;
-            border-collapse: collapse !important;
+          .excel-grid-table {
             border: 2px solid black !important;
+            border-collapse: collapse !important;
+            width: 100% !important;
           }
-          .print-table th, .print-table td {
+          .excel-grid-table td {
             border: 1px solid black !important;
-            padding: 2px 4px !important;
+            color: black !important;
+            font-size: 8px !important;
+            padding: 2px !important;
+            height: auto !important;
+          }
+          .excel-input {
+            border: none !important;
             text-align: center !important;
+            background: transparent !important;
             font-size: 8px !important;
             color: black !important;
-            height: 18px !important;
           }
-          /* Antet Yapısı */
-          .print-header {
-            width: 100% !important;
-            border: 2px solid black !important;
-            border-collapse: collapse !important;
-            margin-bottom: 6px !important;
-          }
-          .print-header td {
-            border: 1px solid black !important;
-            padding: 4px !important;
-            font-size: 9px !important;
-            font-weight: bold !important;
-          }
-          .print-title {
-            text-align: center !important;
-            font-size: 11px !important;
-            line-height: 1.3 !important;
-          }
-          .print-metadata {
-            width: 100% !important;
-            border: 1px solid black !important;
-            border-collapse: collapse !important;
-            margin-bottom: 6px !important;
-          }
-          .print-metadata td {
-            border: 1px solid black !important;
-            padding: 3px 6px !important;
-            font-size: 9px !important;
-            font-weight: bold !important;
-          }
-          .print-input-text {
-            border: none !important;
-            width: 100% !important;
-            text-align: center !important;
-            font-size: 8px !important;
-            background: transparent !important;
+          .only-print-text {
+            display: inline !important;
           }
         }
         @page {
@@ -439,7 +377,7 @@ export default function KaliteFormGirisiPage() {
         }
       `}</style>
 
-      {/* 1. LİSTELEME EKRANI (LİSTE VE YENİ FORM BAŞLATMA) */}
+      {/* 1. SEÇİM VE LİSTE EKRANI */}
       {!activeForm ? (
         <div className="space-y-6">
           <Card className="border-slate-200 bg-white shadow-sm">
@@ -449,7 +387,7 @@ export default function KaliteFormGirisiPage() {
                   <FileText className="h-5 w-5" /> Kalite Kontrol Form Girişleri
                 </CardTitle>
                 <CardDescription>
-                  Seçtiğiniz tarihte doldurulan formları görebilir veya yeni bir makine için ölçüm formu başlatabilirsiniz.
+                  Seçtiğiniz tarihte doldurulan Excel formlarını yönetebilir veya yeni bir ölçüm formu başlatabilirsiniz.
                 </CardDescription>
               </div>
               <div className="flex items-center gap-2">
@@ -484,7 +422,7 @@ export default function KaliteFormGirisiPage() {
                       <TableHead>Makine Hattı</TableHead>
                       <TableHead>İş Emri No</TableHead>
                       <TableHead>Ürün Tanımı</TableHead>
-                      <TableHead>Form Şablonu</TableHead>
+                      <TableHead>Excel Şablonu</TableHead>
                       <TableHead>Son Güncelleme</TableHead>
                       <TableHead className="text-right">İşlem</TableHead>
                     </TableRow>
@@ -493,7 +431,7 @@ export default function KaliteFormGirisiPage() {
                     {submissions.map((sub) => (
                       <TableRow 
                         key={sub.id} 
-                        onClick={() => openFormForSubmission(sub)}
+                        onClick={() => setActiveForm(sub)}
                         className="cursor-pointer hover:bg-slate-50/70 transition-colors"
                       >
                         <TableCell className="font-semibold text-slate-800">{sub.date}</TableCell>
@@ -508,7 +446,7 @@ export default function KaliteFormGirisiPage() {
                         <TableCell className="font-bold text-indigo-600">{sub.machineName}</TableCell>
                         <TableCell className="font-mono text-xs">{sub.workOrderNo || "—"}</TableCell>
                         <TableCell className="font-semibold">{sub.productName}</TableCell>
-                        <TableCell className="font-mono text-xs text-slate-500">{sub.formType}</TableCell>
+                        <TableCell className="font-mono text-xs text-slate-500 max-w-[200px] truncate">{sub.formType}</TableCell>
                         <TableCell className="text-slate-400 text-xs">
                           {sub.updatedBy} ({format(new Date(sub.updatedAt), "HH:mm")})
                         </TableCell>
@@ -538,7 +476,7 @@ export default function KaliteFormGirisiPage() {
           </Card>
         </div>
       ) : (
-        // 2. KULLANICI AKTİF FORM VERİ GİRİŞİ VE BASKI ALANI
+        // 2. EXCEL GÖRÜNÜMLÜ VERİ GİRİŞ EKRANI
         <div className="space-y-6 print-area">
           {/* BASKIDA GÖZÜKMEYEN MENÜ BARI */}
           <div className="flex justify-between items-center no-print">
@@ -559,285 +497,108 @@ export default function KaliteFormGirisiPage() {
             </div>
           </div>
 
-          {/* MATBUU PDF / RAPOR TASARIMI (BASKIDA BİREBİR RESMİ DÜZENDE BASILIR) */}
-          <div className="bg-white text-black p-4 border-2 border-black rounded shadow-md print:border-none print:shadow-none print:p-0">
-            {/* ANTET TABLOSU (LOGO - BAŞLIK - RESMİ BİLGİLER) */}
-            <table className="print-header w-full border-collapse mb-4" style={{ border: "2px solid black" }}>
-              <tbody>
-                <tr>
-                  {/* LOGO SÜTUNU */}
-                  <td className="p-2 border border-black text-center" style={{ width: "20%", border: "1px solid black", verticalAlign: "middle" }}>
-                    <img 
-                      src="/MEDEF_LOGO.png" 
-                      alt="Logo" 
-                      className="mx-auto"
-                      style={{ height: "45px", objectFit: "contain" }} 
-                    />
-                  </td>
-                  
-                  {/* BAŞLIK SÜTUNU */}
-                  <td className="p-2 border border-black text-center" style={{ width: "55%", border: "1px solid black", verticalAlign: "middle" }}>
-                    <div className="font-bold text-center text-xs md:text-sm tracking-wide">
-                      <p>{activeTemplate?.productName} PRIMING AND RIVETING QUALITY CONTROL FORM</p>
-                      <p>{activeTemplate?.documentName}</p>
-                    </div>
-                  </td>
-                  
-                  {/* DOKÜMAN KONTROL BİLGİLERİ */}
-                  <td className="p-0 border border-black text-xs" style={{ width: "25%", border: "1px solid black" }}>
-                    <table className="w-full border-none">
-                      <tbody>
-                        <tr className="border-b border-black"><td className="p-1 border-r border-black font-semibold" style={{ width: "50%" }}>Dokuman No:</td><td className="p-1 font-mono font-bold">{activeTemplate?.documentNo}</td></tr>
-                        <tr className="border-b border-black"><td className="p-1 border-r border-black font-semibold">Revizyon No:</td><td className="p-1">{activeTemplate?.revisionNo}</td></tr>
-                        <tr className="border-b border-black"><td className="p-1 border-r border-black font-semibold">Revizyon Tarihi</td><td className="p-1">{activeTemplate?.revisionDate}</td></tr>
-                        <tr><td className="p-1 border-r border-black font-semibold">Yayım Tarihi:</td><td className="p-1">{activeTemplate?.releaseDate}</td></tr>
-                      </tbody>
-                    </table>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-
-            {/* METADATA GRID TABLOSU */}
-            <table className="print-metadata w-full border-collapse mb-4" style={{ border: "2px solid black" }}>
-              <tbody>
-                <tr>
-                  <td className="p-1.5 border border-black bg-slate-50 font-bold" style={{ width: "15%", border: "1px solid black" }}>İş Emri No / Work Order No</td>
-                  <td className="p-1.5 border border-black font-semibold" style={{ width: "35%", border: "1px solid black" }}>
-                    <input 
-                      type="text" 
-                      value={activeForm.workOrderNo || ""} 
-                      onChange={(e) => setActiveForm({...activeForm, workOrderNo: e.target.value})}
-                      className="print-input-text font-mono font-bold w-full bg-transparent outline-none focus:bg-slate-50 no-print"
-                    />
-                    <span className="only-print hidden">{activeForm.workOrderNo}</span>
-                  </td>
-                  <td className="p-1.5 border border-black bg-slate-50 font-bold" style={{ width: "15%", border: "1px solid black" }}>Teknik Resim No / Tech. Draw. No:</td>
-                  <td className="p-1.5 border border-black font-mono" style={{ width: "35%", border: "1px solid black" }}>{activeTemplate?.techDrawNo}</td>
-                </tr>
-                <tr>
-                  <td className="p-1.5 border border-black bg-slate-50 font-bold" style={{ border: "1px solid black" }}>Makine Hattı / Machine Line</td>
-                  <td className="p-1.5 border border-black font-semibold" style={{ border: "1px solid black" }}>{activeForm.machineName}</td>
-                  <td className="p-1.5 border border-black bg-slate-50 font-bold" style={{ border: "1px solid black" }}>Tarih / Date</td>
-                  <td className="p-1.5 border border-black font-mono font-bold" style={{ border: "1px solid black" }}>{activeForm.date}</td>
-                </tr>
-                <tr>
-                  <td className="p-1.5 border border-black bg-slate-50 font-bold" style={{ border: "1px solid black" }}>Ürün Tanımı / Product</td>
-                  <td className="p-1.5 border border-black font-semibold" style={{ border: "1px solid black" }}>
-                    <input 
-                      type="text" 
-                      value={activeForm.productName || ""} 
-                      onChange={(e) => setActiveForm({...activeForm, productName: e.target.value})}
-                      className="print-input-text w-full bg-transparent outline-none focus:bg-slate-50 no-print"
-                    />
-                    <span className="only-print hidden">{activeForm.productName}</span>
-                  </td>
-                  <td className="p-1.5 border border-black bg-slate-50 font-bold" style={{ border: "1px solid black" }}>Markalama / Head Stamp</td>
-                  <td className="p-1.5 border border-black font-semibold" style={{ border: "1px solid black" }}>
-                    <input 
-                      type="text" 
-                      value={activeForm.headStamp || ""} 
-                      onChange={(e) => setActiveForm({...activeForm, headStamp: e.target.value})}
-                      className="print-input-text w-full bg-transparent outline-none focus:bg-slate-50 no-print"
-                    />
-                    <span className="only-print hidden">{activeForm.headStamp}</span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-
-            {/* VERİ TABLOSU */}
-            <div className="overflow-x-auto max-w-full">
-              <table className="print-table w-full border-collapse" style={{ border: "2px solid black" }}>
-                <thead>
-                  <tr className="bg-slate-100 font-bold text-center">
-                    <th className="p-1 border border-black text-center" rowSpan={3} style={{ width: "6%" }}>Kontrol Saati</th>
-                    
-                    {/* DİNAMİK BAŞLIKLAR */}
-                    {activeTemplate?.parameters.map((p: any) => {
-                      if (p.type === "number_array") {
-                        return (
-                          <th key={p.key} className="p-1 border border-black text-center" colSpan={p.count || 1}>
-                            {p.name}
-                          </th>
-                        );
-                      } else if (p.type === "go_nogo") {
-                        return (
-                          <th key={p.key} className="p-1 border border-black text-center" colSpan={2}>
-                            {p.name}
-                          </th>
-                        );
-                      } else {
-                        return (
-                          <th key={p.key} className="p-1 border border-black text-center" rowSpan={3} style={{ width: p.key === "notes" ? "15%" : "8%" }}>
-                            {p.name}
-                          </th>
-                        );
-                      }
-                    })}
-                  </tr>
-                  
-                  {/* ALT BAŞLIKLAR (GO/NOGO VE NUMBER INDEXES) */}
-                  <tr className="bg-slate-50 text-[9px] text-center">
-                    {activeTemplate?.parameters.map((p: any) => {
-                      if (p.type === "number_array") {
-                        return Array.from({ length: p.count || 1 }).map((_, idx) => (
-                          <th key={`${p.key}_idx_${idx}`} className="p-0.5 border border-black font-semibold" style={{ width: "3%" }}>{idx + 1}</th>
-                        ));
-                      } else if (p.type === "go_nogo") {
-                        return (
-                          <>
-                            <th key={`${p.key}_go`} className="p-0.5 border border-black font-bold text-emerald-700 text-[10px]" style={{ width: "4%" }}>GO (✔)</th>
-                            <th key={`${p.key}_nogo`} className="p-0.5 border border-black font-bold text-rose-700 text-[10px]" style={{ width: "4%" }}>NO GO (X)</th>
-                          </>
-                        );
-                      }
-                      return null;
-                    })}
-                  </tr>
-
-                  {/* TOLERANS LİMİTLERİ (EĞER BİR number_array TİPİNDE LİMİT TANIMLIYSA) */}
-                  <tr className="bg-slate-50 text-[9px] text-center">
-                    {activeTemplate?.parameters.map((p: any) => {
-                      if (p.type === "number_array") {
-                        return (
-                          <th key={`${p.key}_tolerance`} className="p-0.5 border border-black font-bold text-indigo-700 bg-indigo-50/30" colSpan={p.count || 1}>
-                            Min {p.min || "—"} - Max {p.max || "—"}
-                          </th>
-                        );
-                      }
-                      return null;
-                    })}
-                  </tr>
-                </thead>
+          {/* DİNAMİK EXCEL GRID ALANI */}
+          {isSheetLoading ? (
+            <div className="flex flex-col items-center justify-center py-20 space-y-4">
+              <Loader2 className="h-10 w-10 animate-spin text-indigo-600" />
+              <span className="text-sm font-medium text-slate-500">Excel şablon yapısı yükleniyor...</span>
+            </div>
+          ) : sheetData ? (
+            <div className="bg-white p-4 border rounded-lg shadow-md print:p-0 print:border-none print:shadow-none overflow-x-auto">
+              <table className="excel-grid-table min-w-max border-collapse select-none text-[11px] font-sans">
                 <tbody>
-                  {hoursList.map((hour: string) => {
-                    const rowData = activeForm.readings[hour] || {};
-                    return (
-                      <tr key={hour} className="hover:bg-slate-50/50 print:hover:bg-transparent">
-                        <td className="p-1 border border-black text-center font-bold bg-slate-50/75 print:bg-transparent">{hour}</td>
+                  {sheetData.rows.map((row: any) => (
+                    <tr key={row.rowNumber}>
+                      {row.cells.map((cell: any) => {
+                        if (cell.isHidden) return null; // Birleştirme kapsamındaki görünmeyen hücreleri atlayalım
                         
-                        {activeTemplate?.parameters.map((p: any) => {
-                          const val = rowData[p.key];
+                        const hasVal = cell.displayValue && cell.displayValue.trim() !== "";
+                        
+                        // Excel hücresinin boş (placeholder) olup veri girişine uygun olduğunu tespit edelim
+                        const isEditable = !hasVal && !cell.formula && (cell.row >= 5 || cell.col >= 2);
+                        
+                        // Firestore'daki değeri alalım (yoksa şablondaki display değerini gösterelim)
+                        const dbVal = activeForm.values?.[cell.address];
+                        const showVal = dbVal !== undefined ? dbVal : cell.displayValue;
 
-                          if (p.type === "text") {
-                            return (
-                              <td key={p.key} className="p-0.5 border border-black">
-                                <input 
-                                  type="text" 
-                                  value={val || ""} 
-                                  onChange={(e) => handleValueChange(hour, p.key, e.target.value)}
-                                  className="print-input-text w-full text-center outline-none border-none bg-transparent"
-                                />
-                                <span className="only-print hidden">{val}</span>
-                              </td>
-                            );
+                        // Hücre Stilleri
+                        const cellStyle: React.CSSProperties = {
+                          textAlign: cell.style.align || 'left',
+                          verticalAlign: cell.style.valign === 'middle' ? 'middle' : cell.style.valign || 'top',
+                          fontWeight: cell.style.bold ? 'bold' : 'normal',
+                          fontStyle: cell.style.italic ? 'italic' : 'normal',
+                          backgroundColor: cell.style.bgColor || (isEditable ? '#f8fafc' : 'transparent'),
+                          color: cell.style.fontColor || 'inherit',
+                          fontSize: cell.style.fontSize ? `${cell.style.fontSize * 0.9}px` : 'inherit',
+                          border: cell.style.border ? '1px solid #94a3b8' : 'none',
+                          padding: '3px 6px',
+                          minWidth: '40px',
+                          height: '24px'
+                        };
+
+                        // Tolerans limit kontrolü (Örn: FR-URT-FFD-02 Kapsül Derinliği H12:S36 aralığı limit: 0.05 - 0.20)
+                        let isOutOfTolerance = false;
+                        if (isEditable && dbVal) {
+                          const num = parseFloat(dbVal.replace(',', '.'));
+                          // Eğer Kapsül Derinliği kolonu (H ile S arası) ve ölçüm satırları (12 ile 36 arası) ise
+                          if (!isNaN(num) && cell.row >= 12 && cell.row <= 36 && cell.col >= 8 && cell.col <= 19) {
+                            if (num < 0.05 || num > 0.20) {
+                              isOutOfTolerance = true;
+                              cellStyle.backgroundColor = '#fee2e2'; // Kırmızı arka plan
+                              cellStyle.color = '#dc2626';
+                              cellStyle.fontWeight = 'bold';
+                            }
                           }
+                        }
 
-                          if (p.type === "boolean") {
-                            return (
-                              <td key={p.key} className="p-0.5 border border-black text-center">
-                                <button
-                                  type="button"
-                                  onClick={() => handleValueChange(hour, p.key, !val)}
-                                  className={cn(
-                                    "h-6 w-6 rounded border flex items-center justify-center mx-auto transition-all no-print",
-                                    val ? "bg-emerald-100 border-emerald-400 text-emerald-700" : "border-slate-200"
-                                  )}
-                                >
-                                  {val && <Check className="h-3.5 w-3.5 stroke-[3]" />}
-                                </button>
-                                <span className="only-print hidden">{val ? "✔" : ""}</span>
-                              </td>
-                            );
-                          }
-
-                          if (p.type === "go_nogo") {
-                            const isGo = val === "GO" || val === true; // backward compatibility
-                            const isNoGo = val === "NOGO";
-                            return (
+                        return (
+                          <td
+                            key={cell.address}
+                            rowSpan={cell.rowSpan}
+                            colSpan={cell.colSpan}
+                            style={cellStyle}
+                            className={cn(
+                              "relative",
+                              isEditable && "hover:bg-indigo-50/30 transition-colors"
+                            )}
+                          >
+                            {isEditable ? (
                               <>
-                                <td key={`${p.key}_go`} className="p-0.5 border border-black text-center">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleValueChange(hour, p.key, isGo ? "" : "GO")}
-                                    className={cn(
-                                      "h-6 w-6 rounded border flex items-center justify-center mx-auto transition-all no-print",
-                                      isGo ? "bg-emerald-100 border-emerald-400 text-emerald-700" : "border-slate-200"
-                                    )}
-                                  >
-                                    {isGo && <Check className="h-3.5 w-3.5 stroke-[3]" />}
-                                  </button>
-                                  <span className="only-print hidden">{isGo ? "✔" : ""}</span>
-                                </td>
-                                <td key={`${p.key}_nogo`} className="p-0.5 border border-black text-center">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleValueChange(hour, p.key, isNoGo ? "" : "NOGO")}
-                                    className={cn(
-                                      "h-6 w-6 rounded border flex items-center justify-center mx-auto transition-all no-print",
-                                      isNoGo ? "bg-rose-100 border-rose-400 text-rose-700" : "border-slate-200"
-                                    )}
-                                  >
-                                    {isNoGo && <X className="h-3.5 w-3.5 stroke-[3]" />}
-                                  </button>
-                                  <span className="only-print hidden">{isNoGo && "✔"}</span>
-                                </td>
-                              </>
-                            );
-                          }
-
-                          if (p.type === "number_array") {
-                            const arr = Array.isArray(val) ? val : Array(p.count || 1).fill("");
-                            const minVal = p.min ? parseFloat(p.min) : -Infinity;
-                            const maxVal = p.max ? parseFloat(p.max) : Infinity;
-
-                            return Array.from({ length: p.count || 1 }).map((_, idx) => {
-                              const numStr = arr[idx];
-                              const numVal = parseFloat(String(numStr).replace(',', '.'));
-                              const isOutOfTolerance = !isNaN(numVal) && (numVal < minVal || numVal > maxVal);
-
-                              return (
-                                <td 
-                                  key={`${p.key}_cell_${idx}`} 
+                                <input
+                                  type="text"
+                                  value={dbVal || ""}
+                                  onChange={(e) => {
+                                    let v = e.target.value;
+                                    // Kolay Onay Butonu: Operatör 'g' veya 'y' basarsa otomatik ✔ yap
+                                    if (v.toLowerCase() === 'g' || v.toLowerCase() === 'y') v = '✔';
+                                    if (v.toLowerCase() === 'n' || v.toLowerCase() === 'x') v = 'X';
+                                    handleCellChange(cell.address, v);
+                                  }}
                                   className={cn(
-                                    "p-0 border border-black text-center",
-                                    isOutOfTolerance && "bg-rose-100 text-rose-600 print:bg-rose-100"
+                                    "excel-input absolute inset-0 w-full h-full border-0 bg-transparent text-center focus:bg-indigo-50/50 outline-none px-1 py-0.5 no-print",
+                                    isOutOfTolerance && "text-rose-600 font-bold"
                                   )}
-                                >
-                                  <input
-                                    type="text"
-                                    value={numStr || ""}
-                                    onChange={(e) => handleValueChange(hour, p.key, e.target.value, { type: "number_array", index: idx })}
-                                    className={cn(
-                                      "print-input-text w-full text-center h-7 outline-none border-none bg-transparent font-mono text-[9px]",
-                                      isOutOfTolerance && "font-bold"
-                                    )}
-                                    placeholder="-"
-                                  />
-                                  <span className="only-print hidden">{numStr}</span>
-                                </td>
-                              );
-                            });
-                          }
-                          return null;
-                        })}
-                      </tr>
-                    );
-                  })}
+                                  placeholder=" "
+                                />
+                                <span className="only-print hidden text-center w-full block">{dbVal || ""}</span>
+                              </>
+                            ) : (
+                              showVal
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
-          </div>
-
-          {/* ALT BİLGİLENDİRME (NO-PRINT) */}
-          <div className="flex justify-between items-center no-print border-t pt-4 text-slate-500 font-medium text-xs">
-            <span className="flex items-center gap-1 text-rose-500"><AlertCircle className="h-4 w-4" /> Ölçümler tolerans limitleri dışına çıktığında kırmızı boyanarak uyarır.</span>
-            <Button onClick={handleSaveForm} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold" disabled={isSaving}>
-              {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
-              Formu Kaydet
-            </Button>
-          </div>
+          ) : (
+            <div className="flex flex-col items-center justify-center py-20 border border-dashed rounded-lg bg-slate-50/30">
+              <AlertCircle className="h-10 w-10 text-slate-300 mb-2" />
+              <span className="text-sm font-semibold text-slate-500">Excel verisi yüklenemedi.</span>
+            </div>
+          )}
         </div>
       )}
 
@@ -849,7 +610,7 @@ export default function KaliteFormGirisiPage() {
               <PlusCircle className="h-5 w-5" /> Yeni Kalite Formu Başlat
             </DialogTitle>
             <DialogDescription>
-              Operatörlerin veri girişi yapabileceği yeni bir kalite kontrol tablosu oluşturun.
+              Veri girişi yapacağınız Excel şablonunu seçin ve formu oluşturun.
             </DialogDescription>
           </DialogHeader>
           
@@ -927,12 +688,12 @@ export default function KaliteFormGirisiPage() {
             </div>
 
             <div className="space-y-1.5 border-t pt-4">
-              <Label className="text-indigo-600 font-bold">Kullanılacak Form Şablonu (Sütun Yapısı)</Label>
-              <Select value={newFormTemplateId} onValueChange={setNewFormTemplateId}>
-                <SelectTrigger className="bg-white"><SelectValue placeholder="Şablon Seçin" /></SelectTrigger>
+              <Label className="text-indigo-600 font-bold">Kullanılacak Excel Şablonu</Label>
+              <Select value={newFormTemplateFilename} onValueChange={setNewFormTemplateFilename}>
+                <SelectTrigger className="bg-white"><SelectValue placeholder="Excel Şablonu Seçin" /></SelectTrigger>
                 <SelectContent>
-                  {formTemplates.map(t => (
-                    <SelectItem key={t.id} value={t.id}>{t.documentNo} - {t.documentName}</SelectItem>
+                  {excelTemplates.map(filename => (
+                    <SelectItem key={filename} value={filename}>{filename}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>

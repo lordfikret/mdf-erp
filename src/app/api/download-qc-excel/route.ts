@@ -25,7 +25,7 @@ export async function GET(request: Request) {
     
     // Resolve the path relative to the process root
     const workspaceRoot = process.cwd();
-    const templatePath = path.join(workspaceRoot, "Kalite Kontrol Formları", "FR-URT-FFD-02  0,223 REM Kapsül Çakma ve Perçinleme Kalite Kontrol Formu.xlsx");
+    const templatePath = path.join(workspaceRoot, "Kalite Kontrol Formları", data.formType);
 
     if (!fs.existsSync(templatePath)) {
        console.error("Şablon dosyası bulunamadı:", templatePath);
@@ -35,108 +35,46 @@ export async function GET(request: Request) {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.readFile(templatePath);
 
-    // Vardiyaya göre uygun sayfayı seçelim
-    const sheetName = data.shift === 'Gece' ? 'Kapsül Çakma 20.3-7.30' : 'Kapsül Çakma 8-20';
-    const worksheet = workbook.getWorksheet(sheetName);
+    // Vardiyaya göre uygun sayfayı seçelim (Gündüz -> Sayfa 0, Gece -> Sayfa 1 veya default Sayfa 0)
+    let sheetIndex = data.shift === 'Gece' ? 1 : 0;
+    if (sheetIndex >= workbook.worksheets.length) {
+      sheetIndex = 0; // Eğer tek sayfa varsa
+    }
+    const worksheet = workbook.worksheets[sheetIndex];
 
     if (!worksheet) {
-      return new NextResponse(`Çalışma sayfası bulunamadı: ${sheetName}`, { status: 500 });
+      return new NextResponse("Çalışma sayfası bulunamadı", { status: 500 });
     }
 
-    // Üst bilgileri (Metadata) yazalım
-    // C5: İş Emri No, C6: Makine Hattı, C7: Ürün tanımı, C8: Markalama, X7: Date
-    worksheet.getCell('C5').value = data.workOrderNo || '';
-    worksheet.getCell('C6').value = data.machineName || '';
-    worksheet.getCell('C7').value = data.productName || '';
-    worksheet.getCell('C8').value = data.headStamp || '';
-    worksheet.getCell('X7').value = data.date || '';
-
-    // Ölçümleri yazalım
-    const readings = data.readings || {};
-
-    // A kolonundaki saatleri tarayarak verileri yerleştirelim
-    for (let rowNum = 12; rowNum <= 50; rowNum++) {
-      const timeCell = worksheet.getCell(`A${rowNum}`);
-      if (!timeCell || timeCell.value === null || timeCell.value === undefined) continue;
-
-      let cellTimeStr = '';
-      if (typeof timeCell.value === 'object' && timeCell.value !== null) {
-         if (timeCell.value instanceof Date) {
-            cellTimeStr = timeCell.value.toTimeString().substring(0, 5);
-         }
-      } else {
-         cellTimeStr = String(timeCell.value).trim();
-      }
-
-      // Eğer hücre değeri gün kesri ise (sayısal, örn 0.3333333333333333)
-      if (typeof timeCell.value === 'number') {
-         const totalMinutes = Math.round(timeCell.value * 24 * 60);
-         const hrs = Math.floor(totalMinutes / 60) % 24;
-         const mins = totalMinutes % 60;
-         cellTimeStr = `${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}`;
-      }
-
-      if (!cellTimeStr) continue;
-
-      const normalizedCellTime = cellTimeStr.padStart(5, '0'); // örn "08:00"
+    // Firestore'da saklanan tüm hücre değerlerini Excel'e yazalım
+    const values = data.values || {};
+    Object.keys(values).forEach(cellRef => {
+      const val = values[cellRef];
+      let cellValue = val;
       
-      // Saat eşleşmesini bulalım
-      const matchedKey = Object.keys(readings).find(k => k.padStart(5, '0') === normalizedCellTime);
-
-      if (matchedKey) {
-        const reading = readings[matchedKey];
-        worksheet.getCell(`B${rowNum}`).value = reading.caseFollowNo || '';
-        worksheet.getCell(`C${rowNum}`).value = reading.operator || '';
-        
-        // Go/NoGo kontrolleri
-        if (reading.caseGaugeGo) worksheet.getCell(`D${rowNum}`).value = '✔';
-        else worksheet.getCell(`D${rowNum}`).value = '';
-
-        if (reading.caseGaugeNoGo) worksheet.getCell(`E${rowNum}`).value = '✔';
-        else worksheet.getCell(`E${rowNum}`).value = '';
-
-        if (reading.primerGaugeGo) worksheet.getCell(`F${rowNum}`).value = '✔';
-        else worksheet.getCell(`F${rowNum}`).value = '';
-
-        if (reading.primerGaugeNoGo) worksheet.getCell(`G${rowNum}`).value = '✔';
-        else worksheet.getCell(`G${rowNum}`).value = '';
-
-        // Kapsül Derinlikleri (12 adet)
-        if (Array.isArray(reading.depths)) {
-          for (let i = 0; i < 12; i++) {
-            const colLetter = String.fromCharCode(72 + i); // H is 72
-            const val = reading.depths[i];
-            
-            // Sayısal değer olarak yazalım
-            if (val !== undefined && val !== null && val !== '') {
-              // Virgülü noktaya çevirip float yapalım
-              const parsedVal = typeof val === 'string' ? parseFloat(val.replace(',', '.')) : Number(val);
-              worksheet.getCell(`${colLetter}${rowNum}`).value = isNaN(parsedVal) ? '' : parsedVal;
-            } else {
-              worksheet.getCell(`${colLetter}${rowNum}`).value = '';
-            }
-          }
+      // Eğer değer sayısal bir metin ise sayıya çevirerek yazalım (Excel formüllerinin çalışması için)
+      if (typeof val === 'string' && val.trim() !== '') {
+        // Eğer sayı formatındaysa (örn "0,12" veya "5")
+        const normalizedVal = val.replace(',', '.');
+        const num = Number(normalizedVal);
+        if (!isNaN(num)) {
+          cellValue = num;
         }
-
-        // Kamera ve Göz kontrolleri
-        if (reading.cameraControl) worksheet.getCell(`T${rowNum}`).value = '✔';
-        else worksheet.getCell(`T${rowNum}`).value = '';
-
-        if (reading.visualControl) worksheet.getCell(`U${rowNum}`).value = '✔';
-        else worksheet.getCell(`U${rowNum}`).value = '';
-
-        worksheet.getCell(`V${rowNum}`).value = reading.notes || '';
       }
-    }
+      
+      worksheet.getCell(cellRef).value = cellValue === undefined ? null : cellValue;
+    });
 
     // Workbook'u buffer olarak yazalım
     const buffer = await workbook.xlsx.writeBuffer();
 
+    // Dosya ismini temizleyelim
+    const sanitizedFilename = data.formType.replace(/\s+/g, '_');
     return new NextResponse(buffer, {
       status: 200,
       headers: {
         'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        'Content-Disposition': `attachment; filename="FR-URT-FFD-02_${data.date}_${data.shift}.xlsx"`,
+        'Content-Disposition': `attachment; filename="Dolu_${data.date}_${data.shift}_${sanitizedFilename}"`,
       },
     });
 
