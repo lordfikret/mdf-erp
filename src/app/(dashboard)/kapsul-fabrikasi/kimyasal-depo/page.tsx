@@ -43,7 +43,7 @@ import { Input } from "@/components/ui/input"
 import { Loader2, ArrowUpCircle, ArrowDownCircle, Warehouse, Beaker, Package, MoreHorizontal, Printer, Download, Trash2, Edit, Calendar as CalendarIcon } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts"
+import { AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts"
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart"
 import { subDays, format, startOfDay, isAfter, parseISO, endOfDay } from "date-fns"
 import { tr } from 'date-fns/locale'
@@ -86,7 +86,33 @@ const SummaryCard = ({ title, products, logs }: { title: string, products: Recor
     );
 };
 
+const CustomTooltip = ({ active, payload, label }: any) => {
+  if (active && payload && payload.length) {
+    return (
+      <div className="bg-white/95 backdrop-blur-sm p-2.5 border border-slate-200 rounded-lg shadow-md space-y-1 text-[11px] min-w-[170px] z-50">
+        <div className="font-bold text-slate-800 border-b pb-1 mb-1">{label} Kapanış</div>
+        <div className="space-y-1">
+          {payload.map((item: any) => (
+            <div key={item.name} className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-1.5 text-slate-600">
+                <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: item.color || item.stroke }} />
+                <span>{item.name}:</span>
+              </div>
+              <div className="font-bold text-slate-900 tabular-nums">
+                {Number(item.value).toLocaleString('tr-TR')}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  return null;
+};
+
 const WeeklyStockChart = ({ data }: { data: any[] }) => {
+  const [selectedWarehouse, setSelectedWarehouse] = React.useState<'all' | '53' | '54'>('all');
+
   if (!data || data.length === 0) {
     return (
       <div className="flex items-center justify-center h-full">
@@ -96,62 +122,153 @@ const WeeklyStockChart = ({ data }: { data: any[] }) => {
   }
 
   const chartConfig = {
-      'Kurşun Stifnat (Kova)': { label: "Kurşun Stifnat (Kova)", color: "url(#colorKursunStifnat)" },
-      'Tetrazen (Kova)': { label: "Tetrazen (Kova)", color: "url(#colorTetrazen)" },
-      '9mm Ecza (Şarj)': { label: "9mm Ecza (Şarj)", color: "url(#color9mm)" },
-      '5.56mm Ecza (Şarj)': { label: "5.56mm Ecza (Şarj)", color: "url(#color556mm)" },
-      '7.62mm Ecza (Şarj)': { label: "7.62mm Ecza (Şarj)", color: "url(#color762mm)" },
+      'Kurşun Stifnat (Kova)': { label: "Kurşun Stifnat (Kova)", color: "#f59e0b", gradientColor: "url(#colorKursunStifnat)" },
+      'Tetrazen (Kova)': { label: "Tetrazen (Kova)", color: "#9ca3af", gradientColor: "url(#colorTetrazen)" },
+      '9mm Ecza (Şarj)': { label: "9mm Ecza (Şarj)", color: "#10b981", gradientColor: "url(#color9mm)" },
+      '5.56mm Ecza (Şarj)': { label: "5.56mm Ecza (Şarj)", color: "#ef4444", gradientColor: "url(#color556mm)" },
+      '7.62mm Ecza (Şarj)': { label: "7.62mm Ecza (Şarj)", color: "#3b82f6", gradientColor: "url(#color762mm)" },
+  }
+
+  const activeProducts = React.useMemo(() => {
+    if (selectedWarehouse === '53') return WAREHOUSE_53_PRODUCTS;
+    if (selectedWarehouse === '54') return WAREHOUSE_54_PRODUCTS;
+    return ALL_PRODUCTS;
+  }, [selectedWarehouse]);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between border-b pb-2">
+        <div className="text-xs text-muted-foreground font-semibold">Görünüm Filtresi:</div>
+        <div className="flex gap-1 bg-slate-100 p-0.5 rounded-lg border text-[11px] font-medium">
+          <button 
+            onClick={() => setSelectedWarehouse('all')} 
+            className={cn("px-2.5 py-1 rounded-md transition-all duration-200", selectedWarehouse === 'all' ? "bg-white text-indigo-700 font-bold shadow-sm" : "text-slate-500 hover:text-slate-900")}
+          >
+            Tüm Depolar
+          </button>
+          <button 
+            onClick={() => setSelectedWarehouse('53')} 
+            className={cn("px-2.5 py-1 rounded-md transition-all duration-200", selectedWarehouse === '53' ? "bg-white text-indigo-700 font-bold shadow-sm" : "text-slate-500 hover:text-slate-900")}
+          >
+            53. Depo
+          </button>
+          <button 
+            onClick={() => setSelectedWarehouse('54')} 
+            className={cn("px-2.5 py-1 rounded-md transition-all duration-200", selectedWarehouse === '54' ? "bg-white text-indigo-700 font-bold shadow-sm" : "text-slate-500 hover:text-slate-900")}
+          >
+            54. Depo
+          </button>
+        </div>
+      </div>
+      
+      <ChartContainer config={chartConfig as any} className="min-h-[200px] max-h-[220px] w-full">
+          <ResponsiveContainer>
+              <AreaChart data={data} margin={{ top: 5, right: 5, left: -25, bottom: 0 }}>
+                   <defs>
+                      <linearGradient id="colorKursunStifnat" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.3}/>
+                          <stop offset="95%" stopColor="#f59e0b" stopOpacity={0.0}/>
+                      </linearGradient>
+                      <linearGradient id="colorTetrazen" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#9ca3af" stopOpacity={0.3}/>
+                          <stop offset="95%" stopColor="#9ca3af" stopOpacity={0.0}/>
+                      </linearGradient>
+                      <linearGradient id="color9mm" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#10b981" stopOpacity={0.3}/>
+                          <stop offset="95%" stopColor="#10b981" stopOpacity={0.0}/>
+                      </linearGradient>
+                       <linearGradient id="color556mm" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#ef4444" stopOpacity={0.3}/>
+                          <stop offset="95%" stopColor="#ef4444" stopOpacity={0.0}/>
+                      </linearGradient>
+                      <linearGradient id="color762mm" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3}/>
+                          <stop offset="95%" stopColor="#3b82f6" stopOpacity={0.0}/>
+                      </linearGradient>
+                  </defs>
+                  <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="#f1f5f9" />
+                  <XAxis
+                    dataKey="name"
+                    stroke="#94a3b8"
+                    fontSize={10}
+                    tickLine={false}
+                    axisLine={false}
+                  />
+                  <YAxis
+                    stroke="#94a3b8"
+                    fontSize={10}
+                    tickLine={false}
+                    axisLine={false}
+                    tickFormatter={(value) => value.toLocaleString('tr-TR')}
+                  />
+                  <Tooltip content={<CustomTooltip />} />
+                  <Legend iconSize={6} iconType="circle" wrapperStyle={{ fontSize: '10px', paddingTop: '8px' }} />
+                  {activeProducts.map((productName) => (
+                      <Area 
+                        key={productName} 
+                        type="monotone"
+                        dataKey={productName} 
+                        stroke={chartConfig[productName as keyof typeof chartConfig].color} 
+                        fill={chartConfig[productName as keyof typeof chartConfig].gradientColor} 
+                        strokeWidth={1.5}
+                      />
+                  ))}
+              </AreaChart>
+          </ResponsiveContainer>
+      </ChartContainer>
+    </div>
+  );
+};
+
+const StockDistributionChart = ({ inventorySummary }: { inventorySummary: any }) => {
+  const data = React.useMemo(() => {
+    const combined = { ...inventorySummary['53'], ...inventorySummary['54'] };
+    return Object.entries(combined)
+      .map(([name, value]) => ({ name, value: Number(value) }))
+      .filter(item => item.value > 0);
+  }, [inventorySummary]);
+
+  const COLORS = ['#f59e0b', '#9ca3af', '#10b981', '#ef4444', '#3b82f6'];
+
+  if (data.length === 0) {
+    return (
+      <div className="flex items-center justify-center h-[200px] text-xs text-muted-foreground">
+        Stokta aktif ürün bulunmamaktadır.
+      </div>
+    );
   }
 
   return (
-    <ChartContainer config={chartConfig} className="min-h-[300px] w-full">
-        <ResponsiveContainer>
-            <BarChart data={data}>
-                 <defs>
-                    <linearGradient id="colorKursunStifnat" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#fbbf24" stopOpacity={0.8}/>
-                        <stop offset="95%" stopColor="#f97316" stopOpacity={0.8}/>
-                    </linearGradient>
-                    <linearGradient id="colorTetrazen" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#d1d5db" stopOpacity={0.8}/>
-                        <stop offset="95%" stopColor="#9ca3af" stopOpacity={0.8}/>
-                    </linearGradient>
-                    <linearGradient id="color9mm" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#22c55e" stopOpacity={0.8}/>
-                        <stop offset="95%" stopColor="#16a34a" stopOpacity={0.8}/>
-                    </linearGradient>
-                     <linearGradient id="color556mm" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#ef4444" stopOpacity={0.8}/>
-                        <stop offset="95%" stopColor="#dc2626" stopOpacity={0.8}/>
-                    </linearGradient>
-                    <linearGradient id="color762mm" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.8}/>
-                        <stop offset="95%" stopColor="#2563eb" stopOpacity={0.8}/>
-                    </linearGradient>
-                </defs>
-                <CartesianGrid vertical={false} />
-                <XAxis
-                dataKey="name"
-                stroke="#888888"
-                fontSize={12}
-                tickLine={false}
-                axisLine={false}
-                />
-                <YAxis
-                stroke="#888888"
-                fontSize={12}
-                tickLine={false}
-                axisLine={false}
-                tickFormatter={(value) => value.toLocaleString('tr-TR')}
-                />
-                <Tooltip content={<ChartTooltipContent formatter={(value, name) => [`${(value as number).toLocaleString('tr-TR')}`, name]} />} />
-                <Legend />
-                {Object.keys(chartConfig).map((productName) => (
-                    <Bar key={productName} dataKey={productName} fill={chartConfig[productName as keyof typeof chartConfig].color} radius={[4, 4, 0, 0]} />
-                ))}
-            </BarChart>
-        </ResponsiveContainer>
-    </ChartContainer>
+    <div className="h-[200px] w-full flex flex-col justify-between">
+      <ResponsiveContainer width="100%" height={140}>
+        <PieChart>
+          <Pie
+            data={data}
+            cx="50%"
+            cy="50%"
+            innerRadius={35}
+            outerRadius={55}
+            paddingAngle={3}
+            dataKey="value"
+          >
+            {data.map((entry, index) => (
+              <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+            ))}
+          </Pie>
+          <Tooltip formatter={(value) => `${Number(value).toLocaleString('tr-TR')} adet`} />
+        </PieChart>
+      </ResponsiveContainer>
+      
+      <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[9px] text-slate-500 font-medium px-2 pb-1 border-t pt-2">
+        {data.map((item, index) => (
+          <div key={item.name} className="flex items-center gap-1 truncate">
+            <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: COLORS[index % COLORS.length] }} />
+            <span className="truncate">{item.name}:</span>
+            <span className="font-bold text-slate-700 ml-auto">{item.value.toLocaleString('tr-TR')}</span>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 };
 
@@ -323,33 +440,36 @@ export default function KimyasalDepoPage() {
     const today = new Date();
     const weeklyData: any[] = [];
     
-    // Start with today's live inventory
-    const currentInventory = { ...inventorySummary['53'], ...inventorySummary['54'] };
-    weeklyData.push({
-        name: 'Bugün',
-        ...currentInventory
-    });
-
-    // Calculate closing stock for the past 6 days
-    for (let i = 1; i <= 6; i++) {
+    // Calculate inventory status for the past 6 days and today by directly summing logs up to the end of each day
+    for (let i = 6; i >= 0; i--) {
         const day = subDays(today, i);
         const dayEnd = endOfDay(day);
-
-        const dailyStock = { ...currentInventory };
-
+        
+        const dailyStock = {
+          'Kurşun Stifnat (Kova)': 0,
+          'Tetrazen (Kova)': 0,
+          '9mm Ecza (Şarj)': 0,
+          '5.56mm Ecza (Şarj)': 0,
+          '7.62mm Ecza (Şarj)': 0,
+        };
+        
         chemicalLogs.forEach(log => {
-            const logDate = parseISO(log.timestamp);
-            if (isAfter(logDate, dayEnd)) {
-                if (log.type === 'giriş') {
-                    dailyStock[log.productName] -= log.quantity;
-                } else {
-                    dailyStock[log.productName] += log.quantity;
+            const { warehouseId, productName, quantity, type, timestamp } = log;
+            const logDate = parseISO(timestamp);
+            if (!isAfter(logDate, dayEnd)) {
+                // Ensure only logs that affect the correct warehouse & product are computed
+                if (inventorySummary[warehouseId] && inventorySummary[warehouseId][productName] !== undefined) {
+                    if (type === 'giriş') {
+                        dailyStock[productName as keyof typeof dailyStock] += quantity;
+                    } else {
+                        dailyStock[productName as keyof typeof dailyStock] -= quantity;
+                    }
                 }
             }
         });
         
-        weeklyData.unshift({
-            name: format(day, 'EEE', { locale: tr }),
+        weeklyData.push({
+            name: i === 0 ? 'Bugün' : format(day, 'EEE', { locale: tr }),
             ...dailyStock
         });
     }
@@ -464,10 +584,34 @@ export default function KimyasalDepoPage() {
   return (
     <>
       <div className="space-y-8">
-        <Card>
-          <CardHeader>
-            <CardTitle>Depo Durum Özeti</CardTitle>
-            <CardDescription>Depolardaki anlık kimyasal miktarları.</CardDescription>
+        {/* Charts section at the very top */}
+        <div className="grid gap-6 lg:grid-cols-3">
+          <Card className="lg:col-span-2 shadow-sm border-slate-200/80">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-bold text-slate-800">Haftalık Stok Trendi</CardTitle>
+              <CardDescription className="text-xs">Son 6 günün kapanış ve bugünün anlık stok seviyeleri.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <WeeklyStockChart data={weeklyChartData} />
+            </CardContent>
+          </Card>
+
+          <Card className="lg:col-span-1 shadow-sm border-slate-200/80">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-bold text-slate-800">Mevcut Stok Dağılımı</CardTitle>
+              <CardDescription className="text-xs">Depolardaki aktif ürünlerin genel dağılımı.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <StockDistributionChart inventorySummary={inventorySummary} />
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Depo Durum Özeti moved below charts */}
+        <Card className="shadow-sm border-slate-200/80">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-bold text-slate-800">Depo Durum Özeti</CardTitle>
+            <CardDescription className="text-xs">Depolardaki anlık kimyasal miktarları.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4 md:grid-cols-2">
             <SummaryCard title="53. Depo" products={inventorySummary['53']} logs={chemicalLogs} />
@@ -475,41 +619,42 @@ export default function KimyasalDepoPage() {
           </CardContent>
         </Card>
 
-        <div className="grid gap-8 md:grid-cols-2">
-            <Card>
-                <CardHeader>
-                    <CardTitle>53. Depo İşlemleri</CardTitle>
+        {/* Depo İşlemleri */}
+        <div className="grid gap-6 md:grid-cols-2">
+            <Card className="shadow-sm border-slate-200/80">
+                <CardHeader className="pb-3">
+                    <CardTitle className="text-sm font-bold text-slate-800">53. Depo İşlemleri</CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="space-y-3">
                     {WAREHOUSE_53_PRODUCTS.map(product => (
-                        <div key={product} className="flex justify-between items-center p-3 border rounded-md">
-                            <span className="font-medium">{product}</span>
+                        <div key={product} className="flex justify-between items-center p-2.5 border rounded-md shadow-sm bg-slate-50/50">
+                            <span className="font-semibold text-xs text-slate-700">{product}</span>
                             <div className="flex gap-2">
-                                <Button size="sm" onClick={() => handleOpenDialog('create', { warehouseId: '53', productName: product, type: 'giriş' })} disabled={!canAdd}>
-                                    <ArrowUpCircle className="mr-2 h-4 w-4" /> Ekle
+                                <Button size="sm" className="h-8 text-xs" onClick={() => handleOpenDialog('create', { warehouseId: '53', productName: product, type: 'giriş' })} disabled={!canAdd}>
+                                    <ArrowUpCircle className="mr-1 h-3.5 w-3.5" /> Ekle
                                 </Button>
-                                <Button size="sm" variant="destructive" onClick={() => handleOpenDialog('create', { warehouseId: '53', productName: product, type: 'çıkış' })} disabled={!canRemove}>
-                                    <ArrowDownCircle className="mr-2 h-4 w-4" /> Çıkar
+                                <Button size="sm" variant="destructive" className="h-8 text-xs" onClick={() => handleOpenDialog('create', { warehouseId: '53', productName: product, type: 'çıkış' })} disabled={!canRemove}>
+                                    <ArrowDownCircle className="mr-1 h-3.5 w-3.5" /> Çıkar
                                 </Button>
                             </div>
                         </div>
                     ))}
                 </CardContent>
             </Card>
-            <Card>
-                <CardHeader>
-                    <CardTitle>54. Depo İşlemleri</CardTitle>
+            <Card className="shadow-sm border-slate-200/80">
+                <CardHeader className="pb-3">
+                    <CardTitle className="text-sm font-bold text-slate-800">54. Depo İşlemleri</CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="space-y-3">
                     {WAREHOUSE_54_PRODUCTS.map(product => (
-                        <div key={product} className="flex justify-between items-center p-3 border rounded-md">
-                            <span className="font-medium">{product}</span>
+                        <div key={product} className="flex justify-between items-center p-2.5 border rounded-md shadow-sm bg-slate-50/50">
+                            <span className="font-semibold text-xs text-slate-700">{product}</span>
                             <div className="flex gap-2">
-                                 <Button size="sm" onClick={() => handleOpenDialog('create', { warehouseId: '54', productName: product, type: 'giriş' })} disabled={!canAdd}>
-                                    <ArrowUpCircle className="mr-2 h-4 w-4" /> Ekle
+                                 <Button size="sm" className="h-8 text-xs" onClick={() => handleOpenDialog('create', { warehouseId: '54', productName: product, type: 'giriş' })} disabled={!canAdd}>
+                                    <ArrowUpCircle className="mr-1 h-3.5 w-3.5" /> Ekle
                                 </Button>
-                                <Button size="sm" variant="destructive" onClick={() => handleOpenDialog('create', { warehouseId: '54', productName: product, type: 'çıkış' })} disabled={!canRemove}>
-                                    <ArrowDownCircle className="mr-2 h-4 w-4" /> Çıkar
+                                <Button size="sm" variant="destructive" className="h-8 text-xs" onClick={() => handleOpenDialog('create', { warehouseId: '54', productName: product, type: 'çıkış' })} disabled={!canRemove}>
+                                    <ArrowDownCircle className="mr-1 h-3.5 w-3.5" /> Çıkar
                                 </Button>
                             </div>
                         </div>
@@ -517,16 +662,6 @@ export default function KimyasalDepoPage() {
                 </CardContent>
             </Card>
         </div>
-
-        <Card>
-            <CardHeader>
-                <CardTitle>Haftalık Stok Durumu</CardTitle>
-                <CardDescription>Son 6 günün kapanış ve bugünün anlık stok seviyeleri.</CardDescription>
-            </CardHeader>
-            <CardContent>
-                <WeeklyStockChart data={weeklyChartData} />
-            </CardContent>
-        </Card>
         
         <Card>
             <CardHeader>

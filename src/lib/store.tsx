@@ -1041,6 +1041,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     if (recordLimit) {
         constraints.push(limit(recordLimit));
+    } else if (!dateRange) {
+        constraints.push(limit(300)); // Default limit to prevent loading all historical work orders
     }
 
     const q = query(collection(db, 'workOrders'), ...constraints);
@@ -1559,7 +1561,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const fetchQuarantineItems = React.useCallback(async () => {
     if (state.dataLoaded.quarantineItems) return;
-    const q = query(collection(db, 'quarantineItems'));
+    const q = query(collection(db, 'quarantineItems'), orderBy('entryDate', 'desc'), limit(300));
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
       const loadedItems = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as QuarantineItem));
@@ -1581,7 +1583,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const fetchChemicalLogs = React.useCallback(async () => {
     if (state.dataLoaded.chemicalLogs) return;
-    const q = query(collection(db, 'chemicalLogs'), orderBy('timestamp', 'desc'), limit(200));
+    const q = query(collection(db, 'chemicalLogs'), orderBy('timestamp', 'desc'), limit(1000));
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
       const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ChemicalLog));
@@ -2002,7 +2004,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const fetchReferenceSamples = React.useCallback(async () => {
     if (state.dataLoaded.referenceSamples) return;
-    const q = query(collection(db, 'referenceSamples'), orderBy('createdAt', 'desc'));
+    const q = query(collection(db, 'referenceSamples'), orderBy('createdAt', 'desc'), limit(300));
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ReferenceSample));
       setState(prev => ({

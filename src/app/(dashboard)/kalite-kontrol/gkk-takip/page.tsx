@@ -2,6 +2,7 @@
 "use client";
 
 import * as React from "react";
+import { DateRange } from "react-day-picker";
 import { useStore, type GkkItem } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import {
@@ -486,6 +487,13 @@ export default function GkkTakipPage() {
   const [itemToPrint, setItemToPrint] = React.useState<GkkItem | null>(null);
   const [isReportOpen, setReportOpen] = React.useState(false);
   const [reportItem, setReportItem] = React.useState<GkkItem | null>(null);
+  
+  // Filtreleme State'leri
+  const [searchTerm, setSearchTerm] = React.useState("");
+  const [date, setDate] = React.useState<DateRange | undefined>({
+    from: new Date(new Date().setDate(new Date().getDate() - 30)), // Son 30 gün varsayılan
+    to: new Date(),
+  });
 
   const canManage = hasPermission('manage_gkk_definitions');
 
@@ -541,6 +549,35 @@ export default function GkkTakipPage() {
       }
   };
 
+  // Filtreleme Mantığı
+  const filteredGkkItems = React.useMemo(() => {
+    let items = gkkItems;
+
+    if (date?.from) {
+      const fromDate = new Date(date.from);
+      fromDate.setHours(0, 0, 0, 0);
+      const toDate = date.to ? new Date(date.to) : new Date(date.from);
+      toDate.setHours(23, 59, 59, 999);
+      items = items.filter(item => {
+        const itemDate = new Date(item.acceptanceDate);
+        return itemDate >= fromDate && itemDate <= toDate;
+      });
+    }
+
+    if (searchTerm.trim()) {
+      const term = searchTerm.toLowerCase().trim();
+      items = items.filter(item => 
+        (item.product && item.product.toLowerCase().includes(term)) ||
+        (item.rawMaterialLot && item.rawMaterialLot.toLowerCase().includes(term)) ||
+        (item.supplier && item.supplier.toLowerCase().includes(term)) ||
+        (item.invoiceNumber && item.invoiceNumber.toLowerCase().includes(term)) ||
+        (item.description && item.description.toLowerCase().includes(term))
+      );
+    }
+
+    return items;
+  }, [gkkItems, date, searchTerm]);
+
   if (!dataLoaded.gkkItems || !dataLoaded.gkkSuppliers || !dataLoaded.gkkProducts || !dataLoaded.gkkTypes) {
     return (
       <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
@@ -568,6 +605,71 @@ export default function GkkTakipPage() {
           </div>
         </CardHeader>
         <CardContent>
+          {/* Filtre Barı */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+            <div className="flex flex-1 flex-col md:flex-row gap-4 items-stretch md:items-center">
+              <div className="relative max-w-sm flex-1">
+                <Input
+                  placeholder="Ürün, Lot veya Firma Ara..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="w-full"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button
+                      id="date"
+                      variant={"outline"}
+                      className={cn(
+                        "w-[260px] justify-start text-left font-normal",
+                        !date && "text-muted-foreground"
+                      )}
+                    >
+                      <CalendarIcon className="mr-2 h-4 w-4" />
+                      {date?.from ? (
+                        date.to ? (
+                          <>
+                            {format(date.from, "d MMM yyyy", { locale: tr })} -{" "}
+                            {format(date.to, "d MMM yyyy", { locale: tr })}
+                          </>
+                        ) : (
+                          format(date.from, "d MMM yyyy", { locale: tr })
+                        )
+                      ) : (
+                        <span>Tüm Tarihler</span>
+                      )}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0" align="start">
+                    <Calendar
+                      initialFocus
+                      mode="range"
+                      defaultMonth={date?.from}
+                      selected={date}
+                      onSelect={setDate}
+                      numberOfMonths={2}
+                      locale={tr}
+                    />
+                  </PopoverContent>
+                </Popover>
+                {date && (
+                  <Button
+                    variant="ghost"
+                    onClick={() => setDate(undefined)}
+                    className="h-9 px-2 text-muted-foreground hover:text-foreground text-xs"
+                  >
+                    Temizle
+                  </Button>
+                )}
+              </div>
+            </div>
+            <div className="text-xs text-muted-foreground font-medium self-end md:self-center">
+              Toplam: {filteredGkkItems.length} kayıt listeleniyor
+            </div>
+          </div>
+
           <Table>
             <TableHeader>
               <TableRow>
@@ -583,7 +685,7 @@ export default function GkkTakipPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {gkkItems.map((item) => (
+              {filteredGkkItems.map((item) => (
                 <TableRow key={item.id}>
                   <TableCell className="whitespace-nowrap">{format(new Date(item.acceptanceDate), "d MMMM yyyy", { locale: tr })}</TableCell>
                   <TableCell className="font-medium">{item.product}</TableCell>
@@ -631,7 +733,7 @@ export default function GkkTakipPage() {
                    )}
                 </TableRow>
               ))}
-              {gkkItems.length === 0 && (
+              {filteredGkkItems.length === 0 && (
                 <TableRow>
                     <TableCell colSpan={canManage ? 9 : 8} className="h-24 text-center">Henüz GKK kaydı bulunmuyor.</TableCell>
                 </TableRow>

@@ -181,8 +181,8 @@ const mainFactoryLinks: NavLink[] = [
     permission: 'view_detailed_reports',
   },
   {
-    name: "Üretim Raporu",
-    href: "/uretim-raporu",
+    name: "Üretim Adetleri",
+    href: "/uretim-adetleri",
     icon: FileSpreadsheet,
     permission: 'view_detailed_reports',
   },

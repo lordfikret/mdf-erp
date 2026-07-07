@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useStore, type GkkProduct, type GkkItem } from "@/lib/store";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
@@ -11,11 +12,13 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Plus, Trash2, Edit } from "lucide-react";
 
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
 interface DynamicCriteria {
   name: string;
-  nominal: string;
-  min: number;
-  max: number;
+  type?: "numeric" | "boolean";
+  min: string;
+  max: string;
   unit: string;
 }
 
@@ -34,24 +37,35 @@ const ProductTemplateDialog = ({
   const { updateGkkProduct } = useStore();
   const { toast } = useToast();
   const [criteriaList, setCriteriaList] = React.useState<DynamicCriteria[]>([]);
+  const [docNo, setDocNo] = React.useState("FR-GKK-FF-02");
+  const [relDate, setRelDate] = React.useState("04.03.2025");
+  const [revNo, setRevNo] = React.useState("00");
+  const [revDate, setRevDate] = React.useState("04.03.2025");
+  const [drawingNo, setDrawingNo] = React.useState("");
+  const [sketch, setSketch] = React.useState("");
 
   const defaultCriteria: DynamicCriteria[] = [
-    { name: "Boy", nominal: "19.15", min: 19.00, max: 19.30, unit: "mm" },
-    { name: "Dış Çap", nominal: "9.65", min: 9.60, max: 9.70, unit: "mm" },
-    { name: "Ağız Çapı", nominal: "9.65", min: 9.60, max: 9.70, unit: "mm" },
-    { name: "Ağırlık", nominal: "4.10", min: 4.00, max: 4.20, unit: "g" },
-    { name: "Et Kalınlığı", nominal: "0.35", min: 0.30, max: 0.40, unit: "mm" },
-    { name: "Sertlik", nominal: "120", min: 110, max: 130, unit: "HV" }
+    { name: "Boy", min: "19.00", max: "19.30", unit: "mm", type: "numeric" },
+    { name: "Dış Çap", min: "9.60", max: "9.70", unit: "mm", type: "numeric" },
+    { name: "Ağız Çapı", min: "9.60", max: "9.70", unit: "mm", type: "numeric" },
+    { name: "Ağırlık", min: "4.00", max: "4.20", unit: "g", type: "numeric" },
+    { name: "Et Kalınlığı", min: "0.30", max: "0.40", unit: "mm", type: "numeric" }
   ];
 
   React.useEffect(() => {
     if (isOpen && product) {
       setCriteriaList(product.template?.criteriaList || defaultCriteria);
+      setDocNo(product.template?.docNo || "FR-GKK-FF-02");
+      setRelDate(product.template?.relDate || "04.03.2025");
+      setRevNo(product.template?.revNo || "00");
+      setRevDate(product.template?.revDate || "04.03.2025");
+      setDrawingNo(product.template?.drawingNo || "");
+      setSketch(product.template?.sketch || "");
     }
   }, [isOpen, product]);
 
   const handleAddCriteria = () => {
-    setCriteriaList(prev => [...prev, { name: `Parametre ${prev.length + 1}`, nominal: "0.00", min: 0, max: 0, unit: "mm" }]);
+    setCriteriaList(prev => [...prev, { name: `Parametre ${prev.length + 1}`, min: "0.00", max: "0.00", unit: "mm", type: "numeric" }]);
   };
 
   const handleRemoveCriteria = (index: number) => {
@@ -61,11 +75,7 @@ const ProductTemplateDialog = ({
   const handleCriteriaChange = (index: number, field: keyof DynamicCriteria, value: any) => {
     setCriteriaList(prev => prev.map((c, i) => {
       if (i === index) {
-        let val = value;
-        if (field === 'min' || field === 'max') {
-          val = parseFloat(String(value).replace(",", ".")) || 0;
-        }
-        return { ...c, [field]: val };
+        return { ...c, [field]: value };
       }
       return c;
     }));
@@ -78,7 +88,15 @@ const ProductTemplateDialog = ({
       await updateGkkProduct(product.id, {
         code: product.code,
         name: product.name,
-        template: { criteriaList: cleanCriteria }
+        template: {
+          criteriaList: cleanCriteria,
+          docNo,
+          relDate,
+          revNo,
+          revDate,
+          drawingNo,
+          sketch
+        }
       });
       toast({ title: "Başarılı", description: `${product.name} için kalite rapor şablonu güncellendi.` });
       onSaveSuccess();
@@ -98,52 +116,154 @@ const ProductTemplateDialog = ({
           </DialogDescription>
         </DialogHeader>
 
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-4 bg-slate-50 border rounded-md text-xs">
+          <div>
+            <Label className="text-[11px] font-bold text-slate-700">Dök. No / Doc No</Label>
+            <Input 
+              value={docNo} 
+              onChange={(e) => setDocNo(e.target.value)} 
+              className="h-8 mt-1 text-xs" 
+              placeholder="örn: FR-GKK-FF-02"
+            />
+          </div>
+          <div>
+            <Label className="text-[11px] font-bold text-slate-700">Yayın Tar. / Rel Date</Label>
+            <Input 
+              value={relDate} 
+              onChange={(e) => setRelDate(e.target.value)} 
+              className="h-8 mt-1 text-xs" 
+              placeholder="örn: 04.03.2025"
+            />
+          </div>
+          <div>
+            <Label className="text-[11px] font-bold text-slate-700">Rev. No / Rev No</Label>
+            <Input 
+              value={revNo} 
+              onChange={(e) => setRevNo(e.target.value)} 
+              className="h-8 mt-1 text-xs" 
+              placeholder="örn: 00"
+            />
+          </div>
+          <div>
+            <Label className="text-[11px] font-bold text-slate-700">Rev. Tar. / Rev Date</Label>
+            <Input 
+              value={revDate} 
+              onChange={(e) => setRevDate(e.target.value)} 
+              className="h-8 mt-1 text-xs" 
+              placeholder="örn: 04.03.2025"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 bg-slate-50 border rounded-md text-xs mt-2">
+          <div>
+            <Label className="text-[11px] font-bold text-slate-700">Teknik Resim No / Drawing No</Label>
+            <Input 
+              value={drawingNo} 
+              onChange={(e) => setDrawingNo(e.target.value)} 
+              className="h-8 mt-1 text-xs bg-white" 
+              placeholder="örn: 100501-M08-001-R02"
+            />
+          </div>
+          <div>
+            <Label className="text-[11px] font-bold text-slate-700">Teknik Resim Görseli / Drawing Sketch</Label>
+            <div className="flex items-center gap-2 mt-1">
+              <Input 
+                type="file" 
+                accept="image/*"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) {
+                    const reader = new FileReader();
+                    reader.onloadend = () => {
+                      setSketch(reader.result as string);
+                    };
+                    reader.readAsDataURL(file);
+                  }
+                }} 
+                className="h-8 text-xs bg-white flex-1" 
+              />
+              {sketch && (
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={() => setSketch("")} 
+                  className="h-8 text-rose-500 border-rose-200 hover:bg-rose-50"
+                >
+                  Temizle
+                </Button>
+              )}
+            </div>
+            {sketch && (
+              <div className="mt-2 border p-1 rounded max-w-[150px] bg-white">
+                <img src={sketch} alt="Önizleme" className="max-h-20 object-contain mx-auto" />
+              </div>
+            )}
+          </div>
+        </div>
+
         <div className="space-y-4 py-2">
           <div className="flex justify-between items-center border-b pb-2">
             <span className="font-bold text-xs text-slate-700">Ölçüm Parametreleri ve Tolerans Limitleri</span>
-            <Button size="xs" onClick={handleAddCriteria} className="bg-indigo-600 hover:bg-indigo-700 text-white h-7 text-xs">
+            <Button size="sm" onClick={handleAddCriteria} className="bg-indigo-600 hover:bg-indigo-700 text-white h-7 text-xs">
               + Yeni Ölçüm Parametresi Ekle
             </Button>
           </div>
 
           <div className="grid grid-cols-1 gap-2 max-h-96 overflow-y-auto border p-2 rounded">
             {criteriaList.map((c, idx) => (
-              <div key={idx} className="flex gap-2 items-center bg-slate-50 p-2 rounded border text-xs">
+              <div key={idx} className="flex gap-2 items-center bg-slate-50 p-2 rounded border text-xs justify-between">
                 <Input 
                   placeholder="Ölçü Adı (örn: Boy)" 
                   value={c.name} 
                   onChange={(e) => handleCriteriaChange(idx, "name", e.target.value)} 
                   className="h-8 text-xs font-semibold w-1/4"
                 />
+                
+                <div className="flex items-center gap-1">
+                  <span className="text-[10px] text-muted-foreground">Tip:</span>
+                  <Select 
+                    value={c.type || "numeric"} 
+                    onValueChange={(val: any) => handleCriteriaChange(idx, "type", val)}
+                  >
+                    <SelectTrigger className="h-8 w-24 text-xs bg-white">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="numeric">Sayısal</SelectItem>
+                      <SelectItem value="boolean">Tik/Onay</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
                 <div className="flex gap-1 items-center flex-grow">
-                  <span className="text-[10px] text-muted-foreground">Nom:</span>
-                  <Input 
-                    placeholder="19.15" 
-                    value={c.nominal} 
-                    onChange={(e) => handleCriteriaChange(idx, "nominal", e.target.value)} 
-                    className="h-8 text-xs text-center w-16"
-                  />
-                  <span className="text-[10px] text-muted-foreground">Min:</span>
-                  <Input 
-                    placeholder="19.00" 
-                    value={c.min} 
-                    onChange={(e) => handleCriteriaChange(idx, "min", e.target.value)} 
-                    className="h-8 text-xs text-center w-16"
-                  />
-                  <span className="text-[10px] text-muted-foreground">Max:</span>
-                  <Input 
-                    placeholder="19.30" 
-                    value={c.max} 
-                    onChange={(e) => handleCriteriaChange(idx, "max", e.target.value)} 
-                    className="h-8 text-xs text-center w-16"
-                  />
-                  <span className="text-[10px] text-muted-foreground">Birim:</span>
-                  <Input 
-                    placeholder="mm" 
-                    value={c.unit} 
-                    onChange={(e) => handleCriteriaChange(idx, "unit", e.target.value)} 
-                    className="h-8 text-xs text-center w-12"
-                  />
+                  {(c.type || "numeric") === "numeric" ? (
+                    <>
+                      <span className="text-[10px] text-muted-foreground">Min:</span>
+                      <Input 
+                        placeholder="19.00" 
+                        value={c.min} 
+                        onChange={(e) => handleCriteriaChange(idx, "min", e.target.value)} 
+                        className="h-8 text-xs text-center w-16"
+                      />
+                      <span className="text-[10px] text-muted-foreground">Max:</span>
+                      <Input 
+                        placeholder="19.30" 
+                        value={c.max} 
+                        onChange={(e) => handleCriteriaChange(idx, "max", e.target.value)} 
+                        className="h-8 text-xs text-center w-16"
+                      />
+                      <span className="text-[10px] text-muted-foreground">Birim:</span>
+                      <Input 
+                        placeholder="mm" 
+                        value={c.unit} 
+                        onChange={(e) => handleCriteriaChange(idx, "unit", e.target.value)} 
+                        className="h-8 text-xs text-center w-12"
+                      />
+                    </>
+                  ) : (
+                    <span className="text-[10px] text-emerald-600 font-semibold ml-2">Tik/Onay (√ / X) Tipi Parametre</span>
+                  )}
                 </div>
                 <Button size="icon" variant="ghost" onClick={() => handleRemoveCriteria(idx)} className="h-8 w-8 text-rose-500 hover:text-rose-700">
                   <Trash2 className="h-4 w-4" />
@@ -224,7 +344,7 @@ export default function GkkRaporlariPage() {
                       )}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Button size="xs" onClick={() => handleOpenTemplate(product)} className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs h-7">
+                      <Button size="sm" onClick={() => handleOpenTemplate(product)} className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs h-7">
                         <Edit className="h-3 w-3 mr-1" /> Şablonu Düzenle
                       </Button>
                     </TableCell>
