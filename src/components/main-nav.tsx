@@ -109,6 +109,12 @@ const mainFactoryLinks: NavLink[] = [
     permission: 'enter_direct_production',
   },
   {
+    name: "Kalite Kontrol Formları",
+    href: "/kalite-kontrol-formlari",
+    icon: ClipboardCheck,
+    permission: 'view_quality_control',
+  },
+  {
     name: "Kalıp/Zımba Takip",
     href: "/kalip-zimba-takip",
     icon: CheckSquare,
