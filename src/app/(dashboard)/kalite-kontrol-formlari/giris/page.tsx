@@ -30,6 +30,7 @@ import {
   AlertCircle
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { FrUrtFfd02 } from "@/components/qc-forms/fr-urt-ffd-02";
 
 // Helper to get Excel column letter (1 -> A, 2 -> B, ..., 27 -> AA)
 function getColLetter(colIndex: number): string {
@@ -49,7 +50,7 @@ interface CellInputProps {
   className?: string;
 }
 
-// Local input component to prevent laggy typing re-renders
+// Local input component to prevent page-wide laggy renders
 const CellInput: React.FC<CellInputProps> = ({
   initialValue,
   onChange,
@@ -92,18 +93,6 @@ const CellInput: React.FC<CellInputProps> = ({
     />
   );
 };
-
-const DAY_SHIFT_HOURS = [
-  "08:00", "08:30", "09:00", "09:30", "10:00", "10:30", "11:00", "11:30", 
-  "12:00", "12:30", "13:00", "13:30", "14:00", "14:30", "15:00", "15:30", 
-  "16:00", "16:30", "17:00", "17:30", "18:00", "18:30", "19:00", "19:30", "20:00"
-];
-
-const NIGHT_SHIFT_HOURS = [
-  "20:30", "21:00", "21:30", "22:00", "22:30", "23:00", "23:30", 
-  "00:00", "00:30", "01:00", "01:30", "02:00", "02:30", "03:00", "03:30", 
-  "04:00", "04:30", "05:00", "05:30", "06:00", "06:30", "07:00", "07:30"
-];
 
 export default function KaliteFormGirisiPage() {
   const { 
@@ -295,6 +284,7 @@ export default function KaliteFormGirisiPage() {
         headStamp: newFormHeadStamp.trim(),
         formType: newFormTemplateFilename, // Şablonun tam dosya adı
         values: defaultValues, // Tüm hücre girişleri burada saklanacak
+        readings: {}, // Custom şablon girişleri için
         updatedAt: new Date().toISOString(),
         updatedBy: currentUser?.name || ""
       };
@@ -329,6 +319,82 @@ export default function KaliteFormGirisiPage() {
         [address]: value
       }
     }));
+  };
+
+  // Piksel Mükemmel formlar için özel veri değişim yöneticisi
+  const handleTemplateValueChange = (hour: string, paramKey: string, value: any) => {
+    if (!activeForm) return;
+
+    setActiveForm((prev: any) => {
+      const updatedReadings = { ...prev.readings };
+      const currentReading = { ...updatedReadings[hour] || {} };
+
+      if (paramKey === "depths") {
+        const { index, val } = value;
+        const newDepths = [...(currentReading.depths || Array(12).fill(""))];
+        newDepths[index] = val;
+        currentReading.depths = newDepths;
+      } else {
+        currentReading[paramKey] = value;
+      }
+
+      updatedReadings[hour] = currentReading;
+
+      // Excel çıktısının da çalışması için arka planda hücre koordinat haritasını da güncelleyelim
+      const updatedValues = { ...prev.values };
+      
+      if (sheetData && sheetData.rows) {
+        const rowObj = sheetData.rows.find((r: any) => {
+          const timeCell = r.cells[0]; // A kolonu saat
+          const cellTimeStr = String(timeCell.displayValue || timeCell.value || '').trim();
+          return cellTimeStr.padStart(5, '0') === hour.padStart(5, '0');
+        });
+
+        if (rowObj) {
+          const rowNum = rowObj.rowNumber;
+          if (paramKey === "caseFollowNo") updatedValues[`B${rowNum}`] = value;
+          if (paramKey === "operator") updatedValues[`C${rowNum}`] = value;
+          
+          if (paramKey === "caseGaugeGo") {
+            updatedValues[`D${rowNum}`] = value ? "✔" : "";
+            if (value) updatedValues[`E${rowNum}`] = "";
+          }
+          if (paramKey === "caseGaugeNoGo") {
+            updatedValues[`E${rowNum}`] = value ? "✔" : "";
+            if (value) updatedValues[`D${rowNum}`] = "";
+          }
+          if (paramKey === "primerGaugeGo") {
+            updatedValues[`F${rowNum}`] = value ? "✔" : "";
+            if (value) updatedValues[`G${rowNum}`] = "";
+          }
+          if (paramKey === "primerGaugeNoGo") {
+            updatedValues[`G${rowNum}`] = value ? "✔" : "";
+            if (value) updatedValues[`F${rowNum}`] = "";
+          }
+          
+          if (paramKey === "depths") {
+            const { index, val } = value;
+            const colLetter = String.fromCharCode(72 + index); // H is 72
+            updatedValues[`${colLetter}${rowNum}`] = val;
+          }
+          
+          if (paramKey === "cameraControl") updatedValues[`T${rowNum}`] = value ? "✔" : "";
+          if (paramKey === "visualControl") updatedValues[`U${rowNum}`] = value ? "✔" : "";
+          if (paramKey === "notes") updatedValues[`V${rowNum}`] = value;
+        }
+      }
+
+      // Metadata değişimleri
+      if (hour === "C5") updatedValues["C5"] = value;
+      if (hour === "C7") updatedValues["C7"] = value;
+      if (hour === "C8") updatedValues["C8"] = value;
+
+      return {
+        ...prev,
+        readings: updatedReadings,
+        values: updatedValues
+      };
+    });
   };
 
   const handleSaveForm = async () => {
@@ -392,6 +458,9 @@ export default function KaliteFormGirisiPage() {
       </div>
     );
   }
+
+  // Özel Tasarıma Sahip Form Eşleşmesi (FR-URT-FFD-02)
+  const isCustomFrUrtFfd02 = activeForm?.formType?.toLowerCase()?.includes("fr-urt-ffd-02") || activeForm?.formType === "FR-URT-FFD-02";
 
   return (
     <div className="space-y-6 pb-12">
@@ -550,7 +619,7 @@ export default function KaliteFormGirisiPage() {
           </Card>
         </div>
       ) : (
-        // 2. EXCEL GÖRÜNÜMLÜ VERİ GİRİŞ EKRANI
+        // 2. FORM VERİ GİRİŞ EKRANI
         <div className="space-y-6 print-area">
           {/* BASKIDA GÖZÜKMEYEN MENÜ BARI */}
           <div className="flex justify-between items-center no-print">
@@ -571,24 +640,26 @@ export default function KaliteFormGirisiPage() {
             </div>
           </div>
 
-          {/* DİNAMİK EXCEL GRID ALANI */}
+          {/* DİNAMİK RENDER MOTORU */}
           {isSheetLoading ? (
             <div className="flex flex-col items-center justify-center py-20 space-y-4">
               <Loader2 className="h-10 w-10 animate-spin text-indigo-600" />
-              <span className="text-sm font-medium text-slate-500">Excel şablon yapısı yükleniyor...</span>
+              <span className="text-sm font-medium text-slate-500">Form yükleniyor...</span>
             </div>
+          ) : isCustomFrUrtFfd02 ? (
+            // A. PİKSEL-MÜKEMMEL EL TASARIMI (FR-URT-FFD-02)
+            <FrUrtFfd02 activeForm={activeForm} onChange={handleTemplateValueChange} />
           ) : sheetData ? (
+            // B. JENERİK EXCEL GRID MOTORU (Diğer tüm şablonlar için)
             <div className="bg-slate-100 dark:bg-slate-900 p-1 border rounded-lg shadow-inner overflow-auto max-h-[75vh] border-slate-300 dark:border-slate-800">
               <table className="excel-grid-table border-collapse select-none text-[11px] font-sans bg-white dark:bg-slate-950 shadow-sm" style={{ border: "2px solid #64748b" }}>
                 <colgroup>
-                  {/* Satır Numaraları Kolonu (Sadece ekranda görünür) */}
                   <col style={{ width: 35 }} className="no-print" />
                   {sheetData.colWidths?.map((width: number, idx: number) => (
                     <col key={idx} style={{ width: `${width}px` }} />
                   ))}
                 </colgroup>
                 <thead>
-                  {/* Sütun Harfleri Satırı (A, B, C...) - Sadece ekranda görünür */}
                   <tr className="bg-slate-100 dark:bg-slate-800 border-b border-slate-300 no-print" style={{ height: "20px" }}>
                     <th className="bg-slate-200 dark:bg-slate-700 border-r border-slate-300 text-center text-[10px] text-slate-500 font-bold font-mono"></th>
                     {Array.from({ length: sheetData.colCount }).map((_, cIdx) => (
@@ -601,23 +672,18 @@ export default function KaliteFormGirisiPage() {
                 <tbody>
                   {sheetData.rows.map((row: any) => (
                     <tr key={row.rowNumber} style={{ height: `${row.rowHeight}px` }} className="border-b border-slate-200 dark:border-slate-800">
-                      {/* Satır Numarası (Sadece ekranda görünür) */}
                       <td className="bg-slate-100 dark:bg-slate-800 border-r border-slate-300 text-center text-[9px] text-slate-500 font-semibold font-mono no-print" style={{ verticalAlign: "middle" }}>
                         {row.rowNumber}
                       </td>
                       {row.cells.map((cell: any) => {
-                        if (cell.isHidden) return null; // Birleştirme kapsamındaki görünmeyen hücreleri atlayalım
+                        if (cell.isHidden) return null;
                         
                         const hasVal = cell.displayValue && cell.displayValue.trim() !== "";
-                        
-                        // Excel hücresinin boş (placeholder) olup veri girişine uygun olduğunu tespit edelim
                         const isEditable = !hasVal && !cell.formula && (cell.row >= 5 || cell.col >= 2);
                         
-                        // Firestore'daki değeri alalım (yoksa şablondaki display değerini gösterelim)
                         const dbVal = activeForm.values?.[cell.address];
                         const showVal = dbVal !== undefined ? dbVal : cell.displayValue;
 
-                        // Hücre Stilleri
                         const cellStyle: React.CSSProperties = {
                           textAlign: cell.style.align || 'left',
                           verticalAlign: cell.style.valign === 'middle' ? 'middle' : cell.style.valign || 'top',
@@ -629,21 +695,6 @@ export default function KaliteFormGirisiPage() {
                           border: cell.style.border ? '1px solid #cbd5e1' : '1px solid #f1f5f9',
                           padding: '3px 6px',
                         };
-
-                        // Tolerans limit kontrolü (Örn: FR-URT-FFD-02 Kapsül Derinliği H12:S36 aralığı limit: 0.05 - 0.20)
-                        let isOutOfTolerance = false;
-                        if (isEditable && dbVal) {
-                          const num = parseFloat(dbVal.replace(',', '.'));
-                          // Eğer Kapsül Derinliği kolonu (H ile S arası) ve ölçüm satırları (12 ile 36 arası) ise
-                          if (!isNaN(num) && cell.row >= 12 && cell.row <= 36 && cell.col >= 8 && cell.col <= 19) {
-                            if (num < 0.05 || num > 0.20) {
-                              isOutOfTolerance = true;
-                              cellStyle.backgroundColor = '#fee2e2'; // Kırmızı arka plan
-                              cellStyle.color = '#dc2626';
-                              cellStyle.fontWeight = 'bold';
-                            }
-                          }
-                        }
 
                         return (
                           <td
@@ -661,10 +712,7 @@ export default function KaliteFormGirisiPage() {
                                 <CellInput
                                   initialValue={dbVal || ""}
                                   onChange={(val) => handleCellChange(cell.address, val)}
-                                  className={cn(
-                                    "excel-input absolute inset-0 w-full h-full border-0 bg-transparent text-center focus:bg-indigo-50/50 focus:ring-1 focus:ring-indigo-400 outline-none px-1 py-0.5 no-print",
-                                    isOutOfTolerance && "text-rose-600 font-bold"
-                                  )}
+                                  className="excel-input absolute inset-0 w-full h-full border-0 bg-transparent text-center focus:bg-indigo-50/50 focus:ring-1 focus:ring-indigo-400 outline-none px-1 py-0.5 no-print"
                                 />
                                 <span className="only-print hidden text-center w-full block">{dbVal || ""}</span>
                               </>
