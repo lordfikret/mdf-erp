@@ -116,6 +116,7 @@ const mainFactoryLinks: NavLink[] = [
     subItems: [
         { name: "Form Girişi", href: "/kalite-kontrol-formlari/giris", icon: Dot },
         { name: "Form Tanımlamaları", href: "/kalite-kontrol-formlari/tanimlama", icon: Dot },
+        { name: "Google E-Tablo", href: "/kalite-kontrol-formlari/e-tablo", icon: Dot },
     ]
   },
   {
