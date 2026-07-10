@@ -336,6 +336,11 @@ export default function KaliteFormGirisiPage() {
         currentReading.depths = newDepths;
       } else {
         currentReading[paramKey] = value;
+        // Mutually exclusive checkbox reset for UI readings
+        if (paramKey === "caseGaugeGo" && value) currentReading.caseGaugeNoGo = false;
+        if (paramKey === "caseGaugeNoGo" && value) currentReading.caseGaugeGo = false;
+        if (paramKey === "primerGaugeGo" && value) currentReading.primerGaugeNoGo = false;
+        if (paramKey === "primerGaugeNoGo" && value) currentReading.primerGaugeGo = false;
       }
 
       updatedReadings[hour] = currentReading;
@@ -343,54 +348,75 @@ export default function KaliteFormGirisiPage() {
       // Excel çıktısının da çalışması için arka planda hücre koordinat haritasını da güncelleyelim
       const updatedValues = { ...prev.values };
       
-      if (sheetData && sheetData.rows) {
-        const rowObj = sheetData.rows.find((r: any) => {
-          const timeCell = r.cells[0]; // A kolonu saat
-          const cellTimeStr = String(timeCell.displayValue || timeCell.value || '').trim();
-          return cellTimeStr.padStart(5, '0') === hour.padStart(5, '0');
-        });
+      const dayHours = [
+        "08:00", "08:30", "09:00", "09:30", "10:00", "10:30", "11:00", "11:30", 
+        "12:00", "12:30", "13:00", "13:30", "14:00", "14:30", "15:00", "15:30", 
+        "16:00", "16:30", "17:00", "17:30", "18:00", "18:30", "19:00", "19:30", "20:00"
+      ];
+      const nightHours = [
+        "20:30", "21:00", "21:30", "22:00", "22:30", "23:00", "23:30", 
+        "00:00", "00:30", "01:00", "01:30", "02:00", "02:30", "03:00", "03:30", 
+        "04:00", "04:30", "05:00", "05:30", "06:00", "06:30", "07:00", "07:30"
+      ];
+      const hoursList = prev.shift === "Gece" ? nightHours : dayHours;
+      const hourIndex = hoursList.indexOf(hour);
 
-        if (rowObj) {
-          const rowNum = rowObj.rowNumber;
-          if (paramKey === "caseFollowNo") updatedValues[`B${rowNum}`] = value;
-          if (paramKey === "operator") updatedValues[`C${rowNum}`] = value;
-          
-          if (paramKey === "caseGaugeGo") {
-            updatedValues[`D${rowNum}`] = value ? "✔" : "";
-            if (value) updatedValues[`E${rowNum}`] = "";
-          }
-          if (paramKey === "caseGaugeNoGo") {
-            updatedValues[`E${rowNum}`] = value ? "✔" : "";
-            if (value) updatedValues[`D${rowNum}`] = "";
-          }
-          if (paramKey === "primerGaugeGo") {
-            updatedValues[`F${rowNum}`] = value ? "✔" : "";
-            if (value) updatedValues[`G${rowNum}`] = "";
-          }
-          if (paramKey === "primerGaugeNoGo") {
-            updatedValues[`G${rowNum}`] = value ? "✔" : "";
-            if (value) updatedValues[`F${rowNum}`] = "";
-          }
-          
-          if (paramKey === "depths") {
-            const { index, val } = value;
-            const colLetter = String.fromCharCode(72 + index); // H is 72
-            updatedValues[`${colLetter}${rowNum}`] = val;
-          }
-          
-          if (paramKey === "cameraControl") updatedValues[`T${rowNum}`] = value ? "✔" : "";
-          if (paramKey === "visualControl") updatedValues[`U${rowNum}`] = value ? "✔" : "";
-          if (paramKey === "notes") updatedValues[`V${rowNum}`] = value;
+      if (hourIndex !== -1) {
+        const rowNum = hourIndex + 12; // Hem gündüz hem gece vardiyası şablonda 12. satırdan başlar
+        if (paramKey === "caseFollowNo") updatedValues[`B${rowNum}`] = value;
+        if (paramKey === "operator") updatedValues[`C${rowNum}`] = value;
+        
+        if (paramKey === "caseGaugeGo") {
+          updatedValues[`D${rowNum}`] = value ? "✔" : "";
+          if (value) updatedValues[`E${rowNum}`] = "";
         }
+        if (paramKey === "caseGaugeNoGo") {
+          updatedValues[`E${rowNum}`] = value ? "✔" : "";
+          if (value) updatedValues[`D${rowNum}`] = "";
+        }
+        if (paramKey === "primerGaugeGo") {
+          updatedValues[`F${rowNum}`] = value ? "✔" : "";
+          if (value) updatedValues[`G${rowNum}`] = "";
+        }
+        if (paramKey === "primerGaugeNoGo") {
+          updatedValues[`G${rowNum}`] = value ? "✔" : "";
+          if (value) updatedValues[`F${rowNum}`] = "";
+        }
+        
+        if (paramKey === "depths") {
+          const { index, val } = value;
+          const colLetter = String.fromCharCode(72 + index); // H harfi 72. ASCII kodudur
+          updatedValues[`${colLetter}${rowNum}`] = val;
+        }
+        
+        if (paramKey === "cameraControl") updatedValues[`T${rowNum}`] = value ? "✔" : "";
+        if (paramKey === "visualControl") updatedValues[`U${rowNum}`] = value ? "✔" : "";
+        if (paramKey === "notes") updatedValues[`V${rowNum}`] = value;
       }
 
-      // Metadata değişimleri
-      if (hour === "C5") updatedValues["C5"] = value;
-      if (hour === "C7") updatedValues["C7"] = value;
-      if (hour === "C8") updatedValues["C8"] = value;
+      // Metadata değişimleri ve kök alan senkronizasyonu
+      let workOrderNo = prev.workOrderNo;
+      let productName = prev.productName;
+      let headStamp = prev.headStamp;
+
+      if (hour === "C5") {
+        updatedValues["C5"] = value;
+        workOrderNo = value;
+      }
+      if (hour === "C7") {
+        updatedValues["C7"] = value;
+        productName = value;
+      }
+      if (hour === "C8") {
+        updatedValues["C8"] = value;
+        headStamp = value;
+      }
 
       return {
         ...prev,
+        workOrderNo,
+        productName,
+        headStamp,
         readings: updatedReadings,
         values: updatedValues
       };
@@ -442,9 +468,36 @@ export default function KaliteFormGirisiPage() {
     }
   };
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     if (!activeForm) return;
-    window.open(`/api/download-qc-excel?id=${activeForm.id}`, "_blank");
+    setIsSaving(true);
+    try {
+      // İndirmeden önce son verileri otomatik veritabanına kaydet
+      const docRef = doc(db, "qcFormSubmissions", activeForm.id);
+      const updatedForm = {
+        ...activeForm,
+        updatedAt: new Date().toISOString(),
+        updatedBy: currentUser?.name || ""
+      };
+      await setDoc(docRef, updatedForm);
+      setActiveForm(updatedForm);
+
+      // İndirme API'sine yönlendir
+      window.open(`/api/download-qc-excel?id=${activeForm.id}`, "_blank");
+      toast({
+        title: "Başarılı",
+        description: "Form kaydedildi ve Excel indiriliyor."
+      });
+    } catch (e: any) {
+      console.error("Excel indirme hatası:", e);
+      toast({
+        title: "Hata",
+        description: "Kaydetme ve indirme başarısız oldu.",
+        variant: "destructive"
+      });
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handlePrint = () => {
