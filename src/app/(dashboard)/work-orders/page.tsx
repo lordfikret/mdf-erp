@@ -1327,8 +1327,12 @@ function ProductionEntriesDetailDialog({
   workOrderCustomId,
   departmentName
 }: ProductionEntriesDetailDialogProps) {
+  const { hasPermission, deleteProductionEntry } = useStore();
+  const { toast } = useToast();
   const [entries, setEntries] = React.useState<any[]>([]);
   const [loading, setLoading] = React.useState(false);
+  
+  const canDelete = hasPermission('manage_work_orders');
 
   React.useEffect(() => {
     if (!isOpen || !workOrderId || !departmentName) return;
@@ -1365,6 +1369,25 @@ function ProductionEntriesDetailDialog({
     fetchEntries();
   }, [isOpen, workOrderId, departmentName]);
 
+  const handleDelete = async (entryId: string) => {
+    if (window.confirm("Bu üretim girişini silmek istediğinize emin misiniz? Bu işlem iş emri toplamlarını da güncelleyecektir.")) {
+      try {
+        await deleteProductionEntry(entryId);
+        setEntries(prev => prev.filter(e => e.id !== entryId));
+        toast({
+          title: "Başarılı",
+          description: "Üretim girişi başarıyla silindi ve iş emri toplamları güncellendi.",
+        });
+      } catch (err) {
+        toast({
+          title: "Hata",
+          description: "Silme işlemi sırasında bir hata oluştu.",
+          variant: "destructive",
+        });
+      }
+    }
+  };
+
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-xl max-h-[80vh] flex flex-col">
@@ -1393,36 +1416,52 @@ function ProductionEntriesDetailDialog({
               Bu bölüme henüz bir üretim girişi yapılmamış.
             </div>
           ) : (
-            entries.map((entry) => (
-              <div key={entry.id} className="p-2.5 bg-background border rounded-md shadow-sm space-y-1.5 text-[11px]">
-                <div className="flex justify-between items-center border-b pb-1 border-slate-100 dark:border-slate-800">
-                  <span className="font-semibold text-slate-700 dark:text-slate-300">{entry.machine}</span>
-                  <span className="text-muted-foreground font-mono">{entry.timestamp}</span>
+            entries.map((entry) => {
+              const operatorName = entry.operator || entry.metrics?.['Operatör'] || entry.metrics?.['Operatör Adı'] || "Bilinmiyor";
+              return (
+                <div key={entry.id} className="p-2.5 bg-background border rounded-md shadow-sm space-y-1.5 text-[11px]">
+                  <div className="flex justify-between items-center border-b pb-1 border-slate-100 dark:border-slate-800">
+                    <span className="font-semibold text-slate-700 dark:text-slate-300">{entry.machine}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-muted-foreground font-mono">{entry.timestamp}</span>
+                      {canDelete && (
+                        <Button 
+                          variant="ghost" 
+                          size="icon" 
+                          className="h-5 w-5 text-muted-foreground hover:text-red-600 transition-colors"
+                          onClick={() => handleDelete(entry.id)}
+                          title="Üretim Girişini Sil"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex justify-between items-center text-[10px]">
+                    <span className="text-slate-500">Operatör: <strong className="text-slate-700 dark:text-slate-300">{operatorName}</strong></span>
+                  </div>
+                  <div className="flex flex-wrap gap-1 pt-1">
+                    {Object.entries(entry.metrics || {}).map(([key, val]) => {
+                      if (val === 0 || val === "" || val === undefined || val === null) return null;
+                      const isAlertVal = key.toLowerCase().includes('hurda') || key.toLowerCase().includes('scrap');
+                      return (
+                        <span
+                          key={key}
+                          className={cn(
+                            "inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium border",
+                            isAlertVal 
+                              ? "bg-red-50 text-red-700 border-red-100 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/30" 
+                              : "bg-slate-100 text-slate-800 border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700"
+                          )}
+                        >
+                          {key}: <strong className="ml-0.5 font-bold">{typeof val === 'object' ? JSON.stringify(val) : (typeof val === 'number' ? val.toLocaleString() : String(val))}</strong>
+                        </span>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="flex justify-between items-center text-[10px]">
-                  <span className="text-slate-500">Operatör: <strong className="text-slate-700 dark:text-slate-300">{entry.operator || "Bilinmiyor"}</strong></span>
-                </div>
-                <div className="flex flex-wrap gap-1 pt-1">
-                  {Object.entries(entry.metrics || {}).map(([key, val]) => {
-                    if (val === 0 || val === "" || val === undefined || val === null) return null;
-                    const isAlertVal = key.toLowerCase().includes('hurda') || key.toLowerCase().includes('scrap');
-                    return (
-                      <span
-                        key={key}
-                        className={cn(
-                          "inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium border",
-                          isAlertVal 
-                            ? "bg-red-50 text-red-700 border-red-100 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/30" 
-                            : "bg-slate-100 text-slate-800 border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700"
-                        )}
-                      >
-                        {key}: <strong className="ml-0.5 font-bold">{typeof val === 'object' ? JSON.stringify(val) : (typeof val === 'number' ? val.toLocaleString() : String(val))}</strong>
-                      </span>
-                    );
-                  })}
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
 
