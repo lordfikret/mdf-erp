@@ -60,8 +60,9 @@ export default function GoogleETabloPage() {
   const [isLoading, setIsLoading] = React.useState<boolean>(true);
   const [isExplorerLoading, setIsExplorerLoading] = React.useState<boolean>(false);
 
-  // Son Doldurulan Dosyalar & Aktif İş Emri Kısayolları
+  // Son Doldurulan Dosyalar & Klasörler
   const [recentFiles, setRecentFiles] = React.useState<any[]>([]);
+  const [recentFolders, setRecentFolders] = React.useState<any[]>([]);
   const [allRootFolders, setAllRootFolders] = React.useState<any[]>([]); // Kök klasörlerin tümü (iş emri haritalaması için)
 
   // Aktif Düzenlenen Dosya
@@ -79,6 +80,7 @@ export default function GoogleETabloPage() {
   React.useEffect(() => {
     loadConfiguration();
     loadRecentFiles();
+    loadRecentFolders();
   }, []);
 
   // Modal her açıldığında şablon listesini Google Drive'dan canlı olarak tekrar çek
@@ -112,7 +114,7 @@ export default function GoogleETabloPage() {
     try {
       const stored = localStorage.getItem("medef_recent_qc_files");
       if (stored) {
-        setRecentFiles(JSON.parse(stored).slice(0, 3));
+        setRecentFiles(JSON.parse(stored).slice(0, 5));
       }
     } catch (e) {
       console.error("Son açılan dosyalar okunamadı:", e);
@@ -130,11 +132,38 @@ export default function GoogleETabloPage() {
         webViewLink: file.webViewLink,
         parentId: currentFolderId
       });
-      current = current.slice(0, 3); // Son 3 dosya ile sınırla
+      current = current.slice(0, 5); // Son 5 dosya ile sınırla
       setRecentFiles(current);
       localStorage.setItem("medef_recent_qc_files", JSON.stringify(current));
     } catch (e) {
       console.error("Son açılan dosya kaydedilemedi:", e);
+    }
+  };
+
+  // Son Açılan Klasörleri Yükle
+  const loadRecentFolders = () => {
+    try {
+      const stored = localStorage.getItem("medef_recent_qc_folders");
+      if (stored) {
+        setRecentFolders(JSON.parse(stored).slice(0, 5));
+      }
+    } catch (e) {
+      console.error("Son açılan klasörler okunamadı:", e);
+    }
+  };
+
+  // Yeni Açılan Klasörü Geçmişe Kaydet
+  const saveRecentFolder = (id: string, name: string) => {
+    if (!id || id === rootFolderId) return; // Kök klasörü kaydetme
+    try {
+      let current = [...recentFolders];
+      current = current.filter(f => f.id !== id); // Varsa eskisini kaldır
+      current.unshift({ id, name });
+      current = current.slice(0, 5); // Son 5 klasör ile sınırla
+      setRecentFolders(current);
+      localStorage.setItem("medef_recent_qc_folders", JSON.stringify(current));
+    } catch (e) {
+      console.error("Son açılan klasör kaydedilemedi:", e);
     }
   };
 
@@ -282,6 +311,7 @@ export default function GoogleETabloPage() {
     setFolderHistory(prev => [...prev, { id: currentFolderId, name: folderHistory.length === 0 ? "Ana Sayfa" : folderHistory[folderHistory.length - 1].name }]);
     setCurrentFolderId(folderId);
     loadFolderContents(folderId);
+    saveRecentFolder(folderId, folderName);
   };
 
   // Breadcrumb Dosya Yolunda Geri Gitme
@@ -297,6 +327,7 @@ export default function GoogleETabloPage() {
       setCurrentFolderId(target.id);
       setFolderHistory(prev => prev.slice(0, historyIndex));
       loadFolderContents(target.id);
+      saveRecentFolder(target.id, target.name);
     }
   };
 
@@ -426,6 +457,7 @@ export default function GoogleETabloPage() {
     setFolderHistory([{ id: rootFolderId, name: "Ana Sayfa" }]);
     setCurrentFolderId(folderId);
     loadFolderContents(folderId);
+    saveRecentFolder(folderId, folderName);
   };
 
   if (!hasPermission('view_quality_control')) {
@@ -583,38 +615,64 @@ export default function GoogleETabloPage() {
           {/* DİNAMİK CANLI HIZLI KISAYOLLAR PANELİ (Sadece editör açık değilken görünür) */}
           {!activeFile && (
             <Card className="border-slate-200 bg-white shadow-sm dark:bg-slate-900 no-print">
-              <CardHeader className="pb-2 flex flex-row items-center gap-2 space-y-0">
-                <Clock className="h-4 w-4 text-emerald-500 stroke-[2.5]" />
-                <div>
-                  <CardTitle className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                    Son Çalışılan Formlar (En Son 3 Dosya)
-                  </CardTitle>
-                  <CardDescription className="text-[10px]">
-                    En son üzerinde çalışılan 3 form dosyası. Doğrudan tıklayarak kaldığınız yerden devam edin.
-                  </CardDescription>
+              <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-6 p-4">
+                
+                {/* 1. SON ÇALIŞILAN KLASÖRLER (En Son 5) */}
+                <div className="space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200">
+                    <Folder className="h-4 w-4 text-amber-500 fill-current" />
+                    Son Açılan Klasörler (En Son 5)
+                  </div>
+                  <div className="space-y-1">
+                    {recentFolders.slice(0, 5).map((folder) => (
+                      <div 
+                        key={folder.id}
+                        onClick={() => handleQuickJumpToFolder(folder.id, folder.name)}
+                        className="flex items-center justify-between p-1.5 px-2.5 rounded-md border border-slate-100 bg-slate-50/50 hover:bg-amber-50/20 hover:border-amber-200 cursor-pointer transition-colors text-[11px] font-bold text-slate-700 dark:text-slate-200"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Folder className="h-3.5 w-3.5 text-amber-400 fill-current shrink-0" />
+                          <span className="truncate">{folder.name}</span>
+                        </div>
+                        <ArrowUpRight className="h-3 w-3 text-slate-400 shrink-0" />
+                      </div>
+                    ))}
+                    {recentFolders.length === 0 && (
+                      <div className="text-center text-slate-400 py-3 text-[11px] italic font-medium">
+                        Henüz geçmiş klasör kaydı bulunmuyor.
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </CardHeader>
-              <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-3 py-3">
-                {recentFiles.slice(0, 3).map((file) => (
-                  <div 
-                    key={file.id}
-                    onClick={() => setActiveFile(file)}
-                    className="flex items-center justify-between p-2.5 rounded-lg border bg-slate-50/50 hover:bg-emerald-50/30 cursor-pointer transition-colors text-xs font-bold"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <FileSpreadsheet className="h-4 w-4 text-emerald-500 shrink-0" />
-                      <span className="font-bold text-slate-800 dark:text-slate-200 truncate pr-2">
-                        {file.name}
-                      </span>
-                    </div>
-                    <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+
+                {/* 2. SON ÇALIŞILAN FORMLAR (En Son 5) */}
+                <div className="space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200">
+                    <Clock className="h-4 w-4 text-emerald-500" />
+                    Son Çalışılan Formlar (En Son 5)
                   </div>
-                ))}
-                {recentFiles.length === 0 && (
-                  <div className="col-span-3 text-center text-slate-400 py-3 text-xs italic font-medium">
-                    Henüz geçmiş dosya kaydı bulunmuyor.
+                  <div className="space-y-1">
+                    {recentFiles.slice(0, 5).map((file) => (
+                      <div 
+                        key={file.id}
+                        onClick={() => setActiveFile(file)}
+                        className="flex items-center justify-between p-1.5 px-2.5 rounded-md border border-slate-100 bg-slate-50/50 hover:bg-emerald-50/20 hover:border-emerald-200 cursor-pointer transition-colors text-[11px] font-bold text-slate-700 dark:text-slate-200"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+                          <span className="truncate">{file.name}</span>
+                        </div>
+                        <ArrowUpRight className="h-3 w-3 text-slate-400 shrink-0" />
+                      </div>
+                    ))}
+                    {recentFiles.length === 0 && (
+                      <div className="text-center text-slate-400 py-3 text-[11px] italic font-medium">
+                        Henüz geçmiş dosya kaydı bulunmuyor.
+                      </div>
+                    )}
                   </div>
-                )}
+                </div>
+
               </CardContent>
             </Card>
           )}
