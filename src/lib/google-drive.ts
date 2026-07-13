@@ -28,6 +28,8 @@ export async function listDriveFolders(parentId: string) {
       q: `'${parentId}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
       fields: 'files(id, name, createdTime)',
       orderBy: 'name',
+      supportsAllDrives: true,
+      includeItemsFromAllDrives: true,
     });
     return response.data.files || [];
   } catch (error: any) {
@@ -46,6 +48,8 @@ export async function listDriveSpreadsheets(parentId: string) {
       q: `'${parentId}' in parents and (mimeType = 'application/vnd.google-apps.spreadsheet' or mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' or mimeType = 'application/vnd.ms-excel') and trashed = false`,
       fields: 'files(id, name, createdTime, webViewLink)',
       orderBy: 'createdTime desc',
+      supportsAllDrives: true,
+      includeItemsFromAllDrives: true,
     });
     return response.data.files || [];
   } catch (error: any) {
@@ -67,6 +71,7 @@ export async function copyTemplateSpreadsheet(
     // 1. Dosyayı kopyala
     const copyResponse = await drive.files.copy({
       fileId: templateId,
+      supportsAllDrives: true,
       requestBody: {
         name: newFileName,
         parents: [destinationFolderId],
@@ -81,6 +86,7 @@ export async function copyTemplateSpreadsheet(
     if (newFileId) {
       await drive.permissions.create({
         fileId: newFileId,
+        supportsAllDrives: true,
         requestBody: {
           role: 'writer',
           type: 'anyone',
@@ -106,6 +112,7 @@ export async function createDriveFolder(name: string, parentId: string) {
   const drive = getDriveClient();
   try {
     const response = await drive.files.create({
+      supportsAllDrives: true,
       requestBody: {
         name: name,
         mimeType: 'application/vnd.google-apps.folder',
