@@ -279,7 +279,7 @@ export default function GoogleETabloPage() {
   // Klasöre Çift Tıklama / Girme İşlemi
   const handleNavigateToFolder = (folderId: string, folderName: string) => {
     setActiveFile(null); // Açık dosyayı kapat
-    setFolderHistory(prev => [...prev, { id: currentFolderId, name: folderHistory.length === 0 ? "Kök Klasör" : folderHistory[folderHistory.length - 1].name }]);
+    setFolderHistory(prev => [...prev, { id: currentFolderId, name: folderHistory.length === 0 ? "Ana Sayfa" : folderHistory[folderHistory.length - 1].name }]);
     setCurrentFolderId(folderId);
     loadFolderContents(folderId);
   };
@@ -423,7 +423,7 @@ export default function GoogleETabloPage() {
   // Hızlı Kısayoldan Klasöre Atlama
   const handleQuickJumpToFolder = (folderId: string, folderName: string) => {
     setActiveFile(null);
-    setFolderHistory([{ id: rootFolderId, name: "Kök Klasör" }]);
+    setFolderHistory([{ id: rootFolderId, name: "Ana Sayfa" }]);
     setCurrentFolderId(folderId);
     loadFolderContents(folderId);
   };
@@ -517,7 +517,7 @@ export default function GoogleETabloPage() {
                 className="hover:text-emerald-600 cursor-pointer transition-colors"
                 onClick={() => handleNavigateBack(-1)}
               >
-                GKK Depolama (GDrive)
+                Ana Sayfa
               </span>
               {folderHistory.map((folder, idx) => (
                 <React.Fragment key={folder.id}>
@@ -710,7 +710,7 @@ export default function GoogleETabloPage() {
             <Card className="border-slate-200 bg-white shadow-sm dark:bg-slate-900">
               <CardHeader className="pb-2 border-b">
                 <CardTitle className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                  Dizin İçeriği ({folderHistory.length === 0 ? "Kök Klasör" : folderHistory[folderHistory.length - 1].name})
+                  Dizin İçeriği ({folderHistory.length === 0 ? "Ana Sayfa" : folderHistory[folderHistory.length - 1].name})
                 </CardTitle>
                 <CardDescription>
                   Google Drive'daki gerçek dosya hiyerarşisi aşağıda listelenmiştir. Çift tıklayarak klasörlere girebilir, dosyalara tıklayarak düzenleyebilirsiniz.
