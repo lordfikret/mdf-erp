@@ -4,6 +4,8 @@
 
 import * as React from "react"
 import { useStore, type WorkOrder, type Machine, type Department, type Hat, type Malfunction, type Downtime } from "@/lib/store"
+import { collection, query, where, getDocs } from "firebase/firestore"
+import { db } from "@/lib/firebase/config"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -396,6 +398,16 @@ export default function WorkOrdersPage() {
     const [date, setDate] = React.useState<DateRange | undefined>(undefined);
     const [selectedHat, setSelectedHat] = React.useState<string>("all");
     const [isFetching, setIsFetching] = React.useState(false);
+    const [detailDialogState, setDetailDialogState] = React.useState<{
+        isOpen: boolean;
+        workOrderId: string;
+        workOrderCustomId?: string;
+        departmentName: string;
+    }>({
+        isOpen: false,
+        workOrderId: "",
+        departmentName: "",
+    });
 
     React.useEffect(() => {
         setIsFetching(true);
@@ -1031,6 +1043,25 @@ export default function WorkOrdersPage() {
                                                                     {netProductionDisplay.toLocaleString()}
                                                                 </span>
                                                             </div>
+                                                            <div className="mt-2.5 pt-2 border-t border-dashed flex justify-end">
+                                                                <Button 
+                                                                    variant="ghost" 
+                                                                    size="sm" 
+                                                                    className="h-6 px-2 text-[10px] text-primary hover:text-primary/80 font-medium"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        setDetailDialogState({
+                                                                            isOpen: true,
+                                                                            workOrderId: order.id,
+                                                                            workOrderCustomId: order.id_custom,
+                                                                            departmentName: dept.name
+                                                                        });
+                                                                    }}
+                                                                >
+                                                                    <Search className="h-3 w-3 mr-1" />
+                                                                    Detayları Gör
+                                                                </Button>
+                                                            </div>
                                                         </div>
 
                                                         {hasExtraSalvage && (
@@ -1269,8 +1300,140 @@ export default function WorkOrdersPage() {
         {orderToPrint && <PrintableWorkOrder order={orderToPrint} departments={departments} />}
       </PrintDialog>
 
+      <ProductionEntriesDetailDialog 
+        isOpen={detailDialogState.isOpen}
+        onOpenChange={(open) => setDetailDialogState(prev => ({ ...prev, isOpen: open }))}
+        workOrderId={detailDialogState.workOrderId}
+        workOrderCustomId={detailDialogState.workOrderCustomId}
+        departmentName={detailDialogState.departmentName}
+      />
+
     </TooltipProvider>
   )
+}
+
+interface ProductionEntriesDetailDialogProps {
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
+  workOrderId: string;
+  workOrderCustomId?: string;
+  departmentName: string;
+}
+
+function ProductionEntriesDetailDialog({
+  isOpen,
+  onOpenChange,
+  workOrderId,
+  workOrderCustomId,
+  departmentName
+}: ProductionEntriesDetailDialogProps) {
+  const [entries, setEntries] = React.useState<any[]>([]);
+  const [loading, setLoading] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!isOpen || !workOrderId || !departmentName) return;
+    
+    async function fetchEntries() {
+      setLoading(true);
+      try {
+        const q = query(
+          collection(db, "productionEntries"),
+          where("workOrderId", "==", workOrderId),
+          where("department", "==", departmentName)
+        );
+        const snapshot = await getDocs(q);
+        const loaded = snapshot.docs.map(doc => ({
+          id: doc.id,
+          ...doc.data()
+        }));
+
+        // Client-side sort by timestamp descending
+        loaded.sort((a: any, b: any) => {
+          const dateA = a.queryTimestamp ? new Date(a.queryTimestamp).getTime() : (parseTurkishDate(a.timestamp)?.getTime() || 0);
+          const dateB = b.queryTimestamp ? new Date(b.queryTimestamp).getTime() : (parseTurkishDate(b.timestamp)?.getTime() || 0);
+          return dateB - dateA;
+        });
+
+        setEntries(loaded);
+      } catch (err) {
+        console.error("Error fetching details:", err);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    fetchEntries();
+  }, [isOpen, workOrderId, departmentName]);
+
+  return (
+    <Dialog open={isOpen} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-xl max-h-[80vh] flex flex-col">
+        <DialogHeader>
+          <DialogTitle className="text-base font-bold flex items-center justify-between">
+            <span>Üretim Giriş Detayları</span>
+            {workOrderCustomId && (
+              <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded font-mono">
+                {workOrderCustomId}
+              </span>
+            )}
+          </DialogTitle>
+          <DialogDescription className="text-xs">
+            <strong>{departmentName}</strong> bölümüne girilen üretim kayıtlarının detaylı listesi (En son eklenenler önce).
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="flex-1 overflow-y-auto min-h-[200px] border rounded-md bg-slate-50/50 dark:bg-slate-900/10 p-3 space-y-2.5">
+          {loading ? (
+            <div className="flex flex-col items-center justify-center h-48 gap-2">
+              <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              <span className="text-xs text-muted-foreground">Veriler çekiliyor...</span>
+            </div>
+          ) : entries.length === 0 ? (
+            <div className="flex items-center justify-center h-48 text-xs text-muted-foreground">
+              Bu bölüme henüz bir üretim girişi yapılmamış.
+            </div>
+          ) : (
+            entries.map((entry) => (
+              <div key={entry.id} className="p-2.5 bg-background border rounded-md shadow-sm space-y-1.5 text-[11px]">
+                <div className="flex justify-between items-center border-b pb-1 border-slate-100 dark:border-slate-800">
+                  <span className="font-semibold text-slate-700 dark:text-slate-300">{entry.machine}</span>
+                  <span className="text-muted-foreground font-mono">{entry.timestamp}</span>
+                </div>
+                <div className="flex justify-between items-center text-[10px]">
+                  <span className="text-slate-500">Operatör: <strong className="text-slate-700 dark:text-slate-300">{entry.operator || "Bilinmiyor"}</strong></span>
+                </div>
+                <div className="flex flex-wrap gap-1 pt-1">
+                  {Object.entries(entry.metrics || {}).map(([key, val]) => {
+                    if (val === 0 || val === "" || val === undefined || val === null) return null;
+                    const isAlertVal = key.toLowerCase().includes('hurda') || key.toLowerCase().includes('scrap');
+                    return (
+                      <span
+                        key={key}
+                        className={cn(
+                          "inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium border",
+                          isAlertVal 
+                            ? "bg-red-50 text-red-700 border-red-100 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/30" 
+                            : "bg-slate-100 text-slate-800 border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700"
+                        )}
+                      >
+                        {key}: <strong className="ml-0.5 font-bold">{typeof val === 'object' ? JSON.stringify(val) : (typeof val === 'number' ? val.toLocaleString() : String(val))}</strong>
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <DialogFooter className="pt-2">
+          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)} className="text-xs">
+            Kapat
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 type WorkOrderDialogContentProps = {
