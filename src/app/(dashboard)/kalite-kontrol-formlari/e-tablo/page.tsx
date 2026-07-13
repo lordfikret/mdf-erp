@@ -77,6 +77,11 @@ export default function GoogleETabloPage() {
   const [newFormName, setNewFormName] = React.useState<string>("");
   const [isCreating, setIsCreating] = React.useState<boolean>(false);
 
+  // Şablon Kategori (Alt Klasör) State'leri
+  const [templateFolders, setTemplateFolders] = React.useState<any[]>([]);
+  const [selectedTemplateFolderId, setSelectedTemplateFolderId] = React.useState<string>("");
+  const [isTemplateFoldersLoading, setIsTemplateFoldersLoading] = React.useState<boolean>(false);
+
   React.useEffect(() => {
     loadConfiguration();
     loadRecentFiles();
@@ -86,7 +91,7 @@ export default function GoogleETabloPage() {
   // Modal her açıldığında şablon listesini Google Drive'dan canlı olarak tekrar çek
   React.useEffect(() => {
     if (isNewFormOpen && rootFolderId) {
-      loadTemplates(rootFolderId);
+      loadTemplateCategories(rootFolderId);
     }
   }, [isNewFormOpen, rootFolderId]);
 
@@ -195,7 +200,7 @@ export default function GoogleETabloPage() {
       if (rId) {
         setIsConfigured(true);
         loadFolderContents(rId);
-        loadTemplates(rId);
+        loadTemplateCategories(rId);
       } else {
         setIsConfigured(false);
       }
@@ -206,14 +211,18 @@ export default function GoogleETabloPage() {
     }
   };
 
-  // Google Drive Şablonlarını Yükle
-  const loadTemplates = async (rId: string) => {
+  // Google Drive Şablon Kategorilerini (Klasörlerini) Yükle
+  const loadTemplateCategories = async (rId: string) => {
+    setIsTemplateFoldersLoading(true);
+    setTemplateFolders([]);
+    setTemplates([]);
+    setSelectedTemplateFolderId("");
+    setSelectedTemplateId("");
     try {
       const foldersRes = await fetch(`/api/gdrive/list-folders?parentId=${rId}`);
       const foldersData = await foldersRes.json();
       if (!foldersRes.ok) return;
 
-      // Klasör adı kontrolünü Türkçe ve İngilizce karakter esnekliğine göre yapalım
       const templatesFolder = foldersData.folders?.find(
         (f: any) => f.name.toLowerCase().includes("şablon") || 
                     f.name.toLowerCase().includes("sablon") || 
@@ -221,21 +230,48 @@ export default function GoogleETabloPage() {
       );
 
       if (templatesFolder) {
-        const templatesRes = await fetch(`/api/gdrive/list-files?parentId=${templatesFolder.id}`);
-        const templatesData = await templatesRes.json();
-        if (templatesRes.ok) {
-          setTemplates(templatesData.files || []);
-        }
-      } else {
-        const filesRes = await fetch(`/api/gdrive/list-files?parentId=${rId}`);
-        const filesData = await filesRes.json();
-        if (filesRes.ok) {
-          setTemplates(filesData.files || []);
+        // Şablonlar ana klasörünün içindeki alt klasörleri listele
+        const subFoldersRes = await fetch(`/api/gdrive/list-folders?parentId=${templatesFolder.id}`);
+        const subFoldersData = await subFoldersRes.json();
+        if (subFoldersRes.ok && subFoldersData.folders && subFoldersData.folders.length > 0) {
+          setTemplateFolders(subFoldersData.folders);
+          // İlk klasörü varsayılan seç ve onun şablonlarını yükle
+          const firstFolderId = subFoldersData.folders[0].id;
+          setSelectedTemplateFolderId(firstFolderId);
+          loadTemplatesOfFolder(firstFolderId);
+        } else {
+          // Alt klasör yoksa, direkt ana şablon klasöründeki dosyaları listele (fallback)
+          setSelectedTemplateFolderId(templatesFolder.id);
+          loadTemplatesOfFolder(templatesFolder.id);
         }
       }
     } catch (error) {
-      console.error("Şablonlar yüklenemedi:", error);
+      console.error("Şablon klasörleri yüklenemedi:", error);
+    } finally {
+      setIsTemplateFoldersLoading(false);
     }
+  };
+
+  // Belirli bir klasör ID'sindeki şablon dosyalarını listele
+  const loadTemplatesOfFolder = async (folderId: string) => {
+    if (!folderId) return;
+    try {
+      const filesRes = await fetch(`/api/gdrive/list-files?parentId=${folderId}`);
+      const filesData = await filesRes.json();
+      if (filesRes.ok) {
+        setTemplates(filesData.files || []);
+      }
+    } catch (error) {
+      console.error("Şablon dosyaları yüklenemedi:", error);
+    }
+  };
+
+  // Şablon klasörü dropdown'u değiştiğinde tetiklenir
+  const handleTemplateFolderChange = (folderId: string) => {
+    setSelectedTemplateFolderId(folderId);
+    setTemplates([]);
+    setSelectedTemplateId("");
+    loadTemplatesOfFolder(folderId);
   };
 
   // Google Drive Klasör İçeriğini Yükle
@@ -291,7 +327,7 @@ export default function GoogleETabloPage() {
         setCurrentFolderId(rootFolderId);
         setFolderHistory([]);
         loadFolderContents(rootFolderId);
-        loadTemplates(rootFolderId);
+        loadTemplateCategories(rootFolderId);
       }
     } catch (e: any) {
       console.error(e);
@@ -874,7 +910,24 @@ export default function GoogleETabloPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label>Şablon Seçin</Label>
+                  <Label>Şablon Kategorisi (Klasör)</Label>
+                  <Select value={selectedTemplateFolderId} onValueChange={handleTemplateFolderChange}>
+                    <SelectTrigger className="bg-white"><SelectValue placeholder="Kategori Seçin" /></SelectTrigger>
+                    <SelectContent>
+                      {templateFolders.map(folder => (
+                        <SelectItem key={folder.id} value={folder.id}>{folder.name}</SelectItem>
+                      ))}
+                      {templateFolders.length === 0 && (
+                        <SelectItem value="none" disabled>
+                          {isTemplateFoldersLoading ? "Yükleniyor..." : "Alt klasör bulunamadı"}
+                        </SelectItem>
+                      )}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label>Şablon Dosyası</Label>
                   <Select value={selectedTemplateId} onValueChange={setSelectedTemplateId}>
                     <SelectTrigger className="bg-white"><SelectValue placeholder="Şablon Dosyası Seçin" /></SelectTrigger>
                     <SelectContent>
@@ -882,7 +935,7 @@ export default function GoogleETabloPage() {
                         <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
                       ))}
                       {templates.length === 0 && (
-                        <SelectItem value="none" disabled>Lütfen önce _Şablonlar klasörüne şablon ekleyin</SelectItem>
+                        <SelectItem value="none" disabled>Bu kategoride şablon dosyası bulunamadı</SelectItem>
                       )}
                     </SelectContent>
                   </Select>
