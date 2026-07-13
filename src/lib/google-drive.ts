@@ -43,7 +43,7 @@ export async function listDriveSpreadsheets(parentId: string) {
   const drive = getDriveClient();
   try {
     const response = await drive.files.list({
-      q: `'${parentId}' in parents and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false`,
+      q: `'${parentId}' in parents and (mimeType = 'application/vnd.google-apps.spreadsheet' or mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' or mimeType = 'application/vnd.ms-excel') and trashed = false`,
       fields: 'files(id, name, createdTime, webViewLink)',
       orderBy: 'createdTime desc',
     });
