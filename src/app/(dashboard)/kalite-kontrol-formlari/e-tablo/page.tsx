@@ -21,7 +21,10 @@ import {
   ArrowLeft,
   Settings,
   FolderPlus,
-  RefreshCw
+  RefreshCw,
+  Clock,
+  Zap,
+  ArrowUpRight
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -31,12 +34,19 @@ import { useStore } from "@/lib/store";
 
 export default function GoogleETabloPage() {
   const { toast } = useToast();
-  const { currentUser, hasPermission } = useStore();
+  
+  // Yetki ve Veri Altyapısı
+  const { 
+    currentUser, 
+    hasPermission, 
+    workOrders, 
+    fetchWorkOrders, 
+    machines, 
+    fetchMachines 
+  } = useStore();
 
-  const canManage = hasPermission('manage_gkk_definitions') || 
-                    currentUser?.role === 'Admin' || 
-                    currentUser?.role === 'Yönetici' || 
-                    currentUser?.role === 'Mühendis';
+  const canManageSettings = hasPermission('manage_qc_storage') || currentUser?.role === 'Admin';
+  const canCreateForms = hasPermission('create_qc_storage_forms') || currentUser?.role === 'Admin';
   
   // Google Drive Bağlantı Ayarları
   const [rootFolderId, setRootFolderId] = React.useState<string>("");
@@ -54,6 +64,10 @@ export default function GoogleETabloPage() {
   const [isLoading, setIsLoading] = React.useState<boolean>(true);
   const [isExplorerLoading, setIsExplorerLoading] = React.useState<boolean>(false);
 
+  // Son Doldurulan Dosyalar & Aktif İş Emri Kısayolları
+  const [recentFiles, setRecentFiles] = React.useState<any[]>([]);
+  const [allRootFolders, setAllRootFolders] = React.useState<any[]>([]); // Kök klasörlerin tümü (iş emri haritalaması için)
+
   // Aktif Düzenlenen Dosya
   const [activeFile, setActiveFile] = React.useState<any | null>(null);
 
@@ -68,6 +82,9 @@ export default function GoogleETabloPage() {
 
   React.useEffect(() => {
     loadConfiguration();
+    fetchWorkOrders();
+    fetchMachines();
+    loadRecentFiles();
   }, []);
 
   // Modal her açıldığında şablon listesini Google Drive'dan canlı olarak tekrar çek
@@ -96,6 +113,37 @@ export default function GoogleETabloPage() {
     }
   }, [selectedTemplateId, templates]);
 
+  // Son Açılan Dosyaları Yükle
+  const loadRecentFiles = () => {
+    try {
+      const stored = localStorage.getItem("medef_recent_qc_files");
+      if (stored) {
+        setRecentFiles(JSON.parse(stored));
+      }
+    } catch (e) {
+      console.error("Son açılan dosyalar okunamadı:", e);
+    }
+  };
+
+  // Yeni Açılan Dosyayı Geçmişe Kaydet
+  const saveRecentFile = (file: any) => {
+    try {
+      let current = [...recentFiles];
+      current = current.filter(f => f.id !== file.id); // Varsa eskisini kaldır
+      current.unshift({
+        id: file.id,
+        name: file.name,
+        webViewLink: file.webViewLink,
+        parentId: currentFolderId
+      });
+      current = current.slice(0, 5); // Son 5 dosya ile sınırla
+      setRecentFiles(current);
+      localStorage.setItem("medef_recent_qc_files", JSON.stringify(current));
+    } catch (e) {
+      console.error("Son açılan dosya kaydedilemedi:", e);
+    }
+  };
+
   // Konfigürasyonu yükle
   const loadConfiguration = async () => {
     setIsLoading(true);
@@ -110,36 +158,23 @@ export default function GoogleETabloPage() {
         setCurrentFolderId(rId);
       }
 
-      // 2. Servis Hesabı e-posta adresini öğrenmek için yerel JSON'ı oku (Sunucuda veya yerel okuyucu ile)
-      // Bu güvenlik sınırları nedeniyle client tarafında doğrudan okunamaz, bu yüzden basitçe API yazalım
-      // ya da sunucu tarafında bunu çevre değişkeninden okuruz. Biz mock/bilgi veya placeholder yerine
-      // yerel projedeki json dosyasından çekeceğiz.
-      const res = await fetch("/api/gdrive/list-folders"); // Boş parent ile sorgularsak kök klasör durumunu döner
-      const data = await res.json();
-      
-      // Eğer credential bulunamadıysa
-      if (data.error && data.error.includes("google-service-account.json")) {
-        setServiceAccountEmail("google-service-account.json dosyası kök dizine eklenmeli!");
-        setIsConfigured(false);
-      } else {
-        // Servis hesabı e-postasını alalım
-        try {
-          const credRes = await fetch("/api/gdrive/service-account-info");
-          if (credRes.ok) {
-            const credData = await credRes.json();
-            setServiceAccountEmail(credData.client_email || "Bilinmiyor");
-          }
-        } catch (e) {
-          setServiceAccountEmail("Servis hesabı okunamadı");
+      // 2. Servis hesabı e-postasını alalım
+      try {
+        const credRes = await fetch("/api/gdrive/service-account-info");
+        if (credRes.ok) {
+          const credData = await credRes.json();
+          setServiceAccountEmail(credData.client_email || "Bilinmiyor");
         }
+      } catch (e) {
+        setServiceAccountEmail("Servis hesabı okunamadı");
+      }
 
-        if (rId) {
-          setIsConfigured(true);
-          loadFolderContents(rId);
-          loadTemplates(rId);
-        } else {
-          setIsConfigured(false);
-        }
+      if (rId) {
+        setIsConfigured(true);
+        loadFolderContents(rId);
+        loadTemplates(rId);
+      } else {
+        setIsConfigured(false);
       }
     } catch (e) {
       console.error("Yükleme hatası:", e);
@@ -169,7 +204,6 @@ export default function GoogleETabloPage() {
           setTemplates(templatesData.files || []);
         }
       } else {
-        // Eğer _şablonlar klasörü bulunamadıysa, kök dizindeki dosyaları şablon olarak kabul et
         const filesRes = await fetch(`/api/gdrive/list-files?parentId=${rId}`);
         const filesData = await filesRes.json();
         if (filesRes.ok) {
@@ -193,6 +227,11 @@ export default function GoogleETabloPage() {
         throw new Error(foldersData.error || "Klasör listesi alınamadı");
       }
       setFolders(foldersData.folders || []);
+      
+      // Kök klasördeyseniz, iş emri kısayolları için tüm klasörleri önbelleğe kaydet
+      if (folderId === rootFolderId) {
+        setAllRootFolders(foldersData.folders || []);
+      }
 
       // 2. Dosyaları listele
       const filesRes = await fetch(`/api/gdrive/list-files?parentId=${folderId}`);
@@ -293,6 +332,41 @@ export default function GoogleETabloPage() {
     }
   };
 
+  // Aktif İş Emri İçin Otomatik Google Drive Klasörü Oluşturma
+  const handleCreateWorkOrderFolder = async (idCustom: string, product: string, machine: string) => {
+    setIsCreating(true);
+    const folderName = `İş Emri ${idCustom} - ${product} (${machine})`;
+    try {
+      const res = await fetch("/api/gdrive/create-folder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: folderName, parentId: rootFolderId })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        toast({ 
+          title: "Başarılı", 
+          description: `İş Emri klasörü otomatik oluşturuldu.` 
+        });
+        
+        // Kök klasör listesini yenile
+        await loadFolderContents(rootFolderId);
+        
+        // Kullanıcıyı doğrudan bu klasörün içine sok
+        setFolderHistory([{ id: rootFolderId, name: "Kök Klasör" }]);
+        setCurrentFolderId(data.folder.id);
+        loadFolderContents(data.folder.id);
+      } else {
+        throw new Error(data.error || "Klasör oluşturulamadı");
+      }
+    } catch (e: any) {
+      console.error(e);
+      toast({ title: "Hata", description: e.message, variant: "destructive" });
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
   // Yeni Form (E-Tablo Kopyası) Oluşturma
   const handleCreateForm = async () => {
     if (!selectedTemplateId || !newFormName.trim()) {
@@ -316,8 +390,10 @@ export default function GoogleETabloPage() {
         setIsNewFormOpen(false);
         setNewFormName("");
         loadFolderContents(currentFolderId);
-        // Yeni oluşturulan dosyayı hemen iframe içinde açalım!
+        
+        // Aç ve geçmişe ekle
         setActiveFile(data.file);
+        saveRecentFile(data.file);
       } else {
         throw new Error(data.error || "Şablon kopyalanamadı.");
       }
@@ -336,6 +412,25 @@ export default function GoogleETabloPage() {
       return `https://docs.google.com/spreadsheets/d/${matches[1]}/edit?rm=minimal`;
     }
     return url;
+  };
+
+  // Aktif iş emirleri listesi
+  const activeWorkOrders = React.useMemo(() => {
+    return workOrders.filter(wo => wo.status === "Devam Ediyor");
+  }, [workOrders]);
+
+  // Belirtilen iş emri kimliğiyle eşleşen bir kök klasörün olup olmadığını kontrol eder
+  const getWorkOrderFolder = (idCustom: string) => {
+    if (!idCustom) return null;
+    return allRootFolders.find(f => f.name.includes(idCustom)) || null;
+  };
+
+  // Hızlı Kısayoldan Klasöre Atlama
+  const handleQuickJumpToFolder = (folderId: string, folderName: string) => {
+    setActiveFile(null);
+    setFolderHistory([{ id: rootFolderId, name: "Kök Klasör" }]);
+    setCurrentFolderId(folderId);
+    loadFolderContents(folderId);
   };
 
   if (!hasPermission('view_quality_control')) {
@@ -359,7 +454,7 @@ export default function GoogleETabloPage() {
       
       {/* 1. KURULUM EKRANI (Eğer Kök Klasör Ayarlanmadıysa) */}
       {!isConfigured ? (
-        canManage ? (
+        canManageSettings ? (
           <Card className="border-slate-200 bg-white shadow-md max-w-xl mx-auto mt-10">
             <CardHeader className="text-center pb-2">
               <div className="p-3 bg-emerald-50 text-emerald-600 rounded-full w-12 h-12 flex items-center justify-center mx-auto mb-2">
@@ -461,34 +556,145 @@ export default function GoogleETabloPage() {
               >
                 <RefreshCw className={cn("h-4 w-4 text-slate-500", isExplorerLoading && "animate-spin")} />
               </Button>
-              {canManage && (
-                <>
-                  <Button 
-                    onClick={() => setIsSettingsOpen(true)} 
-                    variant="outline" 
-                    className="text-xs border-slate-200"
-                  >
-                    <Settings className="h-3.5 w-3.5 mr-1.5 text-slate-500" /> Ayarlar
-                  </Button>
-                  <Button 
-                    onClick={() => setIsNewFolderOpen(true)}
-                    variant="outline"
-                    className="text-xs border-slate-200"
-                  >
-                    <FolderPlus className="h-3.5 w-3.5 mr-1.5 text-emerald-600" /> Yeni Klasör
-                  </Button>
-                  <Button 
-                    onClick={() => setIsNewFormOpen(true)} 
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs"
-                  >
-                    <PlusCircle className="h-3.5 w-3.5 mr-1.5" /> Yeni Form (Google Sheet)
-                  </Button>
-                </>
+              {canManageSettings && (
+                <Button 
+                  onClick={() => setIsSettingsOpen(true)} 
+                  variant="outline" 
+                  className="text-xs border-slate-200"
+                >
+                  <Settings className="h-3.5 w-3.5 mr-1.5 text-slate-500" /> Ayarlar
+                </Button>
+              )}
+              {canManageSettings && (
+                <Button 
+                  onClick={() => setIsNewFolderOpen(true)}
+                  variant="outline"
+                  className="text-xs border-slate-200"
+                >
+                  <FolderPlus className="h-3.5 w-3.5 mr-1.5 text-emerald-600" /> Yeni Klasör
+                </Button>
+              )}
+              {canCreateForms && (
+                <Button 
+                  onClick={() => setIsNewFormOpen(true)} 
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs"
+                >
+                  <PlusCircle className="h-3.5 w-3.5 mr-1.5" /> Yeni Form (Google Sheet)
+                </Button>
               )}
             </div>
           </div>
 
-          {/* B. HÜCRE/KLASÖR DİZİN GÖRÜNÜMÜ VEYA EMBED EDİTÖR */}
+          {/* DİNAMİK CANLI HIZLI KISAYOLLAR PANELİ (Sadece editör açık değilken görünür) */}
+          {!activeFile && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 no-print">
+              
+              {/* C. AKTİF İŞ EMİRLERİ VE OTOMATİK KLASÖR OLUŞTURMA */}
+              <Card className="border-slate-200 bg-white shadow-sm dark:bg-slate-900">
+                <CardHeader className="pb-2 flex flex-row items-center gap-2 space-y-0">
+                  <Zap className="h-4 w-4 text-amber-500 stroke-[2.5]" />
+                  <div>
+                    <CardTitle className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                      Aktif İş Emirleri & Drive Klasörleri
+                    </CardTitle>
+                    <CardDescription className="text-[10px]">
+                      Sistemde devam eden iş emirlerine ait Drive klasörlerine buradan 1-tıkla erişebilir veya olmayanları otomatik açabilirsiniz.
+                    </CardDescription>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-2 max-h-[220px] overflow-y-auto">
+                  {activeWorkOrders.map((wo) => {
+                    const folder = getWorkOrderFolder(wo.id_custom || "");
+                    
+                    return (
+                      <div 
+                        key={wo.id}
+                        className="flex items-center justify-between p-2 rounded-lg border bg-slate-50/50 dark:bg-slate-800/20 text-xs"
+                      >
+                        <div className="space-y-0.5">
+                          <span className="font-bold text-slate-800 dark:text-slate-200">
+                            İş Emri {wo.id_custom}
+                          </span>
+                          <span className="text-[10px] text-slate-400 block truncate max-w-[180px]">
+                            {wo.urun} ({wo.hat || "Makine Belirsiz"})
+                          </span>
+                        </div>
+
+                        {folder ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleQuickJumpToFolder(folder.id, folder.name)}
+                            className="h-8 text-[11px] border-emerald-200 text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700 font-bold"
+                          >
+                            <Folder className="h-3.5 w-3.5 mr-1" /> Klasöre Git
+                          </Button>
+                        ) : (
+                          canManageSettings ? (
+                            <Button
+                              size="sm"
+                              onClick={() => handleCreateWorkOrderFolder(wo.id_custom || "", wo.urun || "Bilinmiyor", wo.hat || "Bilinmiyor")}
+                              className="h-8 text-[11px] bg-indigo-50 text-indigo-600 hover:bg-indigo-100 hover:text-indigo-700 font-bold"
+                              disabled={isCreating}
+                            >
+                              <PlusCircle className="h-3.5 w-3.5 mr-1" /> Klasör Oluştur
+                            </Button>
+                          ) : (
+                            <span className="text-[10px] text-slate-400 italic">Klasör Açılmamış</span>
+                          )
+                        )}
+                      </div>
+                    );
+                  })}
+                  {activeWorkOrders.length === 0 && (
+                    <div className="text-center text-slate-400 py-6 text-xs italic">
+                      Şu anda aktif devam eden iş emri bulunmuyor.
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* D. SON AÇILAN / DÜZENLENEN FORMLAR KISAYOLU */}
+              <Card className="border-slate-200 bg-white shadow-sm dark:bg-slate-900">
+                <CardHeader className="pb-2 flex flex-row items-center gap-2 space-y-0">
+                  <Clock className="h-4 w-4 text-emerald-500 stroke-[2.5]" />
+                  <div>
+                    <CardTitle className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                      Son Çalışılan Formlar
+                    </CardTitle>
+                    <CardDescription className="text-[10px]">
+                      Operatörün en son üzerinde çalıştığı 5 form dosyası. Doğrudan tıklayarak kaldığınız yerden yazmaya devam edin.
+                    </CardDescription>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-2 max-h-[220px] overflow-y-auto">
+                  {recentFiles.map((file) => (
+                    <div 
+                      key={file.id}
+                      onClick={() => setActiveFile(file)}
+                      className="flex items-center justify-between p-2 rounded-lg border bg-slate-50/50 hover:bg-emerald-50/30 cursor-pointer transition-colors text-xs"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <FileSpreadsheet className="h-4 w-4 text-emerald-500 shrink-0" />
+                        <span className="font-bold text-slate-800 dark:text-slate-200 truncate pr-2">
+                          {file.name}
+                        </span>
+                      </div>
+                      <ArrowUpRight className="h-3.5 w-3.5 text-slate-400" />
+                    </div>
+                  ))}
+                  {recentFiles.length === 0 && (
+                    <div className="text-center text-slate-400 py-6 text-xs italic">
+                      Henüz geçmiş dosya kaydı bulunmuyor.
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+            </div>
+          )}
+
+          {/* E. HÜCRE/KLASÖR DİZİN GÖRÜNÜMÜ VEYA EMBED EDİTÖR */}
           {activeFile ? (
             // DOSYA EDİTÖRÜ AÇIKSA
             <div className="space-y-4">
@@ -511,15 +717,22 @@ export default function GoogleETabloPage() {
                 </Button>
               </div>
 
-              {/* DÜZENLENEBİLİR GOOGLE SHEETS IFRAME */}
-              <Card className="border-slate-200 shadow-md overflow-hidden">
+              {/* DÜZENLENEBİLİR GOOGLE SHEETS IFRAME (Geliştirilmiş Ölçeklendirme ve Sığdırma) */}
+              <Card className="border-slate-200 shadow-md overflow-hidden bg-slate-900">
                 <CardContent className="p-0">
-                  <iframe 
-                    src={getEmbedUrl(activeFile.webViewLink)}
-                    className="w-full border-none"
-                    style={{ height: "calc(100vh - 280px)", minHeight: "600px" }}
-                    allowFullScreen
-                  />
+                  <div className="w-full overflow-hidden" style={{ height: "calc(100vh - 200px)", minHeight: "650px" }}>
+                    <iframe 
+                      src={getEmbedUrl(activeFile.webViewLink)}
+                      className="border-none origin-top-left"
+                      style={{ 
+                        width: "117.6%", // 100 / 0.85 (zoomed out viewport width)
+                        height: "117.6%", // 100 / 0.85
+                        transform: "scale(0.85)", // Zoom out by 15% to fit more cells
+                        minHeight: "765px"
+                      }}
+                      allowFullScreen
+                    />
+                  </div>
                 </CardContent>
               </Card>
             </div>
@@ -529,7 +742,7 @@ export default function GoogleETabloPage() {
             <Card className="border-slate-200 bg-white shadow-sm dark:bg-slate-900">
               <CardHeader className="pb-2 border-b">
                 <CardTitle className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                  Dizin İçeriği
+                  Dizin İçeriği ({folderHistory.length === 0 ? "Kök Klasör" : folderHistory[folderHistory.length - 1].name})
                 </CardTitle>
                 <CardDescription>
                   Google Drive'daki gerçek dosya hiyerarşisi aşağıda listelenmiştir. Çift tıklayarak klasörlere girebilir, dosyalara tıklayarak düzenleyebilirsiniz.
@@ -549,7 +762,7 @@ export default function GoogleETabloPage() {
                       <div 
                         key={folder.id}
                         onDoubleClick={() => handleNavigateToFolder(folder.id, folder.name)}
-                        onClick={() => handleNavigateToFolder(folder.id, folder.name)} // Tek tıklamada da navigasyonu kolaylaştırır
+                        onClick={() => handleNavigateToFolder(folder.id, folder.name)}
                         className="flex items-center gap-3 p-3.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 cursor-pointer transition-colors"
                       >
                         <div className="p-2 bg-amber-50 text-amber-500 rounded dark:bg-amber-950/20 dark:text-amber-400">
@@ -566,12 +779,15 @@ export default function GoogleETabloPage() {
                     {/* DOSYALAR (FILES) */}
                     {files.map((file) => {
                       // Şablon klasörünü normal dosyalarda gizleyelim (sadece şablon oluşturma kutusunda çıkması için)
-                      if (file.name.toLowerCase() === "_şablonlar" || file.name.toLowerCase() === "templates") return null;
+                      if (file.name.toLowerCase().includes("şablon") || file.name.toLowerCase().includes("sablon") || file.name.toLowerCase().includes("template")) return null;
 
                       return (
                         <div 
                           key={file.id}
-                          onClick={() => setActiveFile(file)}
+                          onClick={() => {
+                            setActiveFile(file);
+                            saveRecentFile(file);
+                          }}
                           className="flex items-center gap-3 p-3.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 cursor-pointer transition-colors"
                         >
                           <div className="p-2 bg-emerald-50 text-emerald-600 rounded dark:bg-emerald-950/20 dark:text-emerald-400">
@@ -589,11 +805,11 @@ export default function GoogleETabloPage() {
                     })}
 
                     {/* BOŞ KLASÖR DURUMU */}
-                    {folders.length === 0 && files.filter(f => f.name.toLowerCase() !== "_şablonlar").length === 0 && (
+                    {folders.length === 0 && files.filter(f => !f.name.toLowerCase().includes("şablon") && !f.name.toLowerCase().includes("sablon") && !f.name.toLowerCase().includes("template")).length === 0 && (
                       <div className="py-20 text-center text-slate-400">
                         <Folder className="h-10 w-10 mx-auto text-slate-200 mb-2" />
                         <p className="font-semibold text-xs">Bu Klasör Boş</p>
-                        <p className="text-[10px]">Sağ üstten yeni bir klasör veya Google Sheet formu oluşturabilirsiniz.</p>
+                        <p className="text-[10px]">Gezginde henüz başka klasör veya form dosyası bulunmuyor.</p>
                       </div>
                     )}
                   </div>
@@ -602,7 +818,7 @@ export default function GoogleETabloPage() {
             </Card>
           )}
 
-          {/* C. AYARLAR DIALOG KUTUSU */}
+          {/* F. AYARLAR DIALOG KUTUSU */}
           <Dialog open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>
             <DialogContent className="max-w-md">
               <DialogHeader>
@@ -636,7 +852,7 @@ export default function GoogleETabloPage() {
             </DialogContent>
           </Dialog>
 
-          {/* D. YENİ KLASÖR OLUŞTURMA DIALOG KUTUSU */}
+          {/* G. YENİ KLASÖR OLUŞTURMA DIALOG KUTUSU */}
           <Dialog open={isNewFolderOpen} onOpenChange={setIsNewFolderOpen}>
             <DialogContent className="max-w-xs">
               <DialogHeader>
@@ -664,7 +880,7 @@ export default function GoogleETabloPage() {
             </DialogContent>
           </Dialog>
 
-          {/* E. YENİ FORM OLUŞTURMA DIALOG KUTUSU */}
+          {/* H. YENİ FORM OLUŞTURMA DIALOG KUTUSU */}
           <Dialog open={isNewFormOpen} onOpenChange={setIsNewFormOpen}>
             <DialogContent className="max-w-md">
               <DialogHeader>
