@@ -553,123 +553,149 @@ export default function PermissionsPage() {
             </Card>
           </TabsContent>
           <TabsContent value="roles">
-            <Card>
-                <CardHeader>
+            <Card className="border-slate-200 shadow-sm">
+                <CardHeader className="pb-3 border-b">
                     <div className="flex justify-between items-center">
                         <div>
-                            <CardTitle>Rol Yetki Matrisi</CardTitle>
-                            <CardDescription>
+                            <CardTitle className="text-base font-bold">Rol Yetki Matrisi</CardTitle>
+                            <CardDescription className="text-xs">
                                 Her rol için uygulama içi yetkileri toplu olarak düzenleyin.
                             </CardDescription>
                         </div>
-                        {canManageRoles && <Button onClick={() => setNewRoleDialogOpen(true)}><PlusCircle className="mr-2 h-4 w-4"/> Yeni Rol Ekle</Button>}
+                        <div className="flex items-center gap-2">
+                          {canManageRoles && hasChanges && (
+                            <Button onClick={handleSaveAllRoles} size="sm" disabled={isSaving} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs">
+                                {isSaving ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Save className="mr-1.5 h-3.5 w-3.5" />}
+                                Değişiklikleri Kaydet
+                            </Button>
+                          )}
+                          {canManageRoles && <Button variant="outline" size="sm" className="text-xs" onClick={() => setNewRoleDialogOpen(true)}><PlusCircle className="mr-1.5 h-3.5 w-3.5"/> Yeni Rol</Button>}
+                        </div>
                     </div>
                 </CardHeader>
-                <CardContent className="overflow-auto max-h-[calc(100vh-25rem)]">
-                    <Table className="relative border">
-                        <TableHeader className="sticky top-0 bg-background z-30">
-                            <TableRow>
-                                <TableHead className="w-1/4 font-semibold sticky left-0 top-0 bg-background z-40">Yetki</TableHead>
-                                {orderedRoles.map((role, index) => (
-                                    <TableHead 
-                                        key={role.id} 
-                                        className={cn(
-                                            "text-center font-semibold sticky top-0 bg-background transition-colors",
-                                            hoveredCol === role.id && "bg-muted/80"
-                                        )}
-                                        onMouseEnter={() => setHoveredCol(role.id)}
-                                        onMouseLeave={() => setHoveredCol(null)}
-                                    >
-                                        <div className="flex items-center justify-center gap-2">
-                                            <span>{role.id}</span>
-                                            {canManageRoles && (
-                                                <input 
-                                                    type="color" 
-                                                    value={role.color || "#888888"} 
-                                                    onChange={async (e) => {
-                                                        const newColor = e.target.value;
-                                                        await updateRoleColor(role.id, newColor);
-                                                        toast({ title: "Başarılı", description: `"${role.id}" rol rengi güncellendi.` });
-                                                    }}
-                                                    className="w-5 h-5 border rounded cursor-pointer p-0 bg-transparent shrink-0"
-                                                    title="Rol Rengini Değiştir"
-                                                />
-                                            )}
-                                            {canManageRoles && (
-                                                <div className="flex flex-col -mr-2 -my-2 opacity-50 hover:opacity-100 transition-opacity">
-                                                    <Button variant="ghost" size="icon" className="h-5 w-5" onClick={() => handleMoveRole(index, 'up')} disabled={index === 0}><ArrowUp className="h-3 w-3"/></Button>
-                                                    <Button variant="ghost" size="icon" className="h-5 w-5" onClick={() => handleMoveRole(index, 'down')} disabled={index === orderedRoles.length - 1}><ArrowDown className="h-3 w-3"/></Button>
-                                                </div>
-                                             )}
-                                             {canManageRoles && !['Admin', 'Operatör', 'Yönetici', 'CEO', 'ÜRETİM DİREKTÖRÜ'].includes(role.id) && (
-                                                <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-destructive" onClick={() => handleDeleteRoleClick(role)}>
-                                                    <Trash2 className="h-4 w-4" />
-                                                </Button>
-                                             )}
-                                        </div>
-                                    </TableHead>
+                <CardContent className="p-0">
+                  <div className="overflow-auto" style={{ maxHeight: 'calc(100vh - 16rem)' }}>
+                    <table className="w-full border-collapse text-[11px]">
+                      <thead className="sticky top-0 z-30">
+                        <tr className="bg-slate-50 dark:bg-slate-900 border-b-2 border-slate-300 dark:border-slate-600">
+                          <th className="sticky left-0 z-40 bg-slate-50 dark:bg-slate-900 text-left py-2 px-3 font-bold text-slate-600 dark:text-slate-300 min-w-[200px] border-r border-slate-200 dark:border-slate-700">
+                            Yetki
+                          </th>
+                          {orderedRoles.map((role, index) => (
+                            <th 
+                              key={role.id}
+                              className={cn(
+                                "py-2 px-1.5 font-bold text-center min-w-[80px] max-w-[100px] transition-colors border-r border-slate-100 dark:border-slate-800 last:border-r-0",
+                                hoveredCol === role.id && "bg-slate-100 dark:bg-slate-800"
+                              )}
+                              onMouseEnter={() => setHoveredCol(role.id)}
+                              onMouseLeave={() => setHoveredCol(null)}
+                            >
+                              <div className="flex flex-col items-center gap-0.5">
+                                <div className="flex items-center gap-1">
+                                  {role.color && (
+                                    <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: role.color }} />
+                                  )}
+                                  <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200 leading-tight truncate max-w-[70px]">{role.id}</span>
+                                </div>
+                                {canManageRoles && (
+                                  <div className="flex items-center gap-0.5 opacity-40 hover:opacity-100 transition-opacity">
+                                    <input 
+                                      type="color" 
+                                      value={role.color || "#888888"} 
+                                      onChange={async (e) => {
+                                        const newColor = e.target.value;
+                                        await updateRoleColor(role.id, newColor);
+                                        toast({ title: "Başarılı", description: `"${role.id}" rol rengi güncellendi.` });
+                                      }}
+                                      className="w-3 h-3 border-0 rounded cursor-pointer p-0 bg-transparent shrink-0"
+                                      title="Renk"
+                                    />
+                                    <Button variant="ghost" size="icon" className="h-4 w-4 p-0" onClick={() => handleMoveRole(index, 'up')} disabled={index === 0}><ArrowUp className="h-2.5 w-2.5"/></Button>
+                                    <Button variant="ghost" size="icon" className="h-4 w-4 p-0" onClick={() => handleMoveRole(index, 'down')} disabled={index === orderedRoles.length - 1}><ArrowDown className="h-2.5 w-2.5"/></Button>
+                                    {!['Admin', 'Operatör', 'Yönetici', 'CEO', 'ÜRETİM DİREKTÖRÜ'].includes(role.id) && (
+                                      <Button variant="ghost" size="icon" className="h-4 w-4 p-0 text-muted-foreground hover:text-destructive" onClick={() => handleDeleteRoleClick(role)}><Trash2 className="h-2.5 w-2.5" /></Button>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Object.entries(permissionGroups).map(([groupKey, group]) => (
+                          <React.Fragment key={groupKey}>
+                            <tr className="bg-slate-100/70 dark:bg-slate-800/50">
+                              <td 
+                                colSpan={orderedRoles.length + 1} 
+                                className="sticky left-0 z-20 bg-slate-100/70 dark:bg-slate-800/50 py-1.5 px-3 font-bold text-[11px] text-primary tracking-wide border-t border-slate-200 dark:border-slate-700"
+                              >
+                                {group.label}
+                              </td>
+                            </tr>
+                            {group.permissions.map(permission => (
+                              <tr 
+                                key={`${groupKey}-${permission.id}`} 
+                                className={cn(
+                                  "border-b border-slate-50 dark:border-slate-800/30 hover:bg-slate-50/50 dark:hover:bg-slate-800/20 transition-colors",
+                                  hoveredRow === permission.id && "bg-slate-50 dark:bg-slate-800/30"
+                                )}
+                              >
+                                <td 
+                                  className={cn(
+                                    "sticky left-0 z-20 bg-white dark:bg-slate-950 py-1 px-3 pl-6 font-medium text-slate-600 dark:text-slate-400 border-r border-slate-100 dark:border-slate-800 transition-colors whitespace-nowrap",
+                                    hoveredRow === permission.id && "bg-slate-50 dark:bg-slate-800/30 text-slate-800 dark:text-slate-200"
+                                  )}
+                                  onMouseEnter={() => setHoveredRow(permission.id)}
+                                  onMouseLeave={() => setHoveredRow(null)}
+                                >
+                                  {permission.label}
+                                </td>
+                                {orderedRoles.map(role => (
+                                  <td 
+                                    key={`${groupKey}-${role.id}-${permission.id}`} 
+                                    className={cn(
+                                      "text-center py-1 px-1.5 transition-colors border-r border-slate-50 dark:border-slate-800/20 last:border-r-0",
+                                      hoveredRow === permission.id && hoveredCol === role.id && "bg-primary/10",
+                                      (hoveredRow === permission.id || hoveredCol === role.id) && !(hoveredRow === permission.id && hoveredCol === role.id) && "bg-primary/[0.03]"
+                                    )}
+                                    onMouseEnter={() => {
+                                      setHoveredRow(permission.id);
+                                      setHoveredCol(role.id);
+                                    }}
+                                    onMouseLeave={() => {
+                                      setHoveredRow(null);
+                                      setHoveredCol(null);
+                                    }}
+                                  >
+                                    <Checkbox
+                                      checked={modifiedPermissions[role.id]?.[permission.id] || false}
+                                      onCheckedChange={(checked) => handlePermissionChange(role.id, permission.id, !!checked)}
+                                      disabled={!canManageRoles || role.id === 'Admin'}
+                                      className="h-3.5 w-3.5"
+                                    />
+                                  </td>
                                 ))}
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                           {Object.entries(permissionGroups).map(([groupKey, group]) => (
-                                <React.Fragment key={groupKey}>
-                                    <TableRow className="bg-muted/50 hover:bg-muted/50">
-                                        <TableCell colSpan={orderedRoles.length + 1} className="font-semibold text-primary sticky left-0 bg-muted/50 z-20">
-                                            {group.label}
-                                        </TableCell>
-                                    </TableRow>
-                                    {group.permissions.map(permission => (
-                                        <TableRow key={`${groupKey}-${permission.id}`}>
-                                            <TableCell 
-                                                className={cn(
-                                                    "pl-8 sticky left-0 bg-background z-20 transition-colors",
-                                                    hoveredRow === permission.id && "bg-muted/80"
-                                                )}
-                                                onMouseEnter={() => setHoveredRow(permission.id)}
-                                                onMouseLeave={() => setHoveredRow(null)}
-                                            >
-                                                {permission.label}
-                                            </TableCell>
-                                            {orderedRoles.map(role => (
-                                                <TableCell 
-                                                    key={`${groupKey}-${role.id}-${permission.id}`} 
-                                                    className={cn(
-                                                        "text-center transition-colors",
-                                                        hoveredRow === permission.id && hoveredCol === role.id && "bg-primary/15",
-                                                        (hoveredRow === permission.id || hoveredCol === role.id) && !(hoveredRow === permission.id && hoveredCol === role.id) && "bg-primary/5"
-                                                    )}
-                                                    onMouseEnter={() => {
-                                                        setHoveredRow(permission.id);
-                                                        setHoveredCol(role.id);
-                                                    }}
-                                                    onMouseLeave={() => {
-                                                        setHoveredRow(null);
-                                                        setHoveredCol(null);
-                                                    }}
-                                                >
-                                                    <Checkbox
-                                                        checked={modifiedPermissions[role.id]?.[permission.id] || false}
-                                                        onCheckedChange={(checked) => handlePermissionChange(role.id, permission.id, !!checked)}
-                                                        disabled={!canManageRoles || role.id === 'Admin'}
-                                                    />
-                                                </TableCell>
-                                            ))}
-                                        </TableRow>
-                                    ))}
-                                </React.Fragment>
+                              </tr>
                             ))}
-                        </TableBody>
-                    </Table>
+                          </React.Fragment>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </CardContent>
-                 <CardFooter>
-                    {canManageRoles && (
-                        <Button onClick={handleSaveAllRoles} disabled={!hasChanges || isSaving}>
-                            {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                            Tüm Değişiklikleri Kaydet
-                        </Button>
-                    )}
-                </CardFooter>
+                {canManageRoles && hasChanges && (
+                  <CardFooter className="border-t bg-amber-50/50 dark:bg-amber-950/10 py-2 px-4 sticky bottom-0">
+                    <div className="flex items-center justify-between w-full">
+                      <span className="text-xs text-amber-700 dark:text-amber-400 font-medium">Kaydedilmemiş değişiklikler var.</span>
+                      <Button onClick={handleSaveAllRoles} size="sm" disabled={isSaving} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs">
+                          {isSaving ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Save className="mr-1.5 h-3.5 w-3.5" />}
+                          Tüm Değişiklikleri Kaydet
+                      </Button>
+                    </div>
+                  </CardFooter>
+                )}
             </Card>
           </TabsContent>
         </Tabs>
