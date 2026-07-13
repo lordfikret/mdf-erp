@@ -158,6 +158,11 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'review_shipments', label: 'Sevkiyatları İncele' },
             { id: 'view_quarantine', label: 'Karantina Sayfasını Görüntüle'},
             { id: 'manage_quarantine', label: 'Karantinayı Yönet (Ekle/Çıkar)'},
+        ]
+    },
+    qcForms: {
+        label: "Kalite Kontrol Formları (GKK)",
+        permissions: [
             { id: 'view_quality_control', label: 'Kalite Kontrol Sayfalarını Görüntüle' },
             { id: 'manage_gkk_definitions', label: 'GKK Tanımlamalarını Yönet' },
             { id: 'manage_qc_storage', label: 'GKK Depolama Yönetimi (Ayarlar & Klasörler)' },
