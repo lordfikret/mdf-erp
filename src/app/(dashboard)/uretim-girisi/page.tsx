@@ -428,8 +428,29 @@ export default function UretimGirisiPage() {
             });
             return;
         }
-        
+
+        const entryDate = parseTurkishDate(entryDateString);
+        if (!entryDate || isNaN(entryDate.getTime())) {
+            toast({
+                title: "Hata",
+                description: "Geçersiz giriş tarihi formatı. Lütfen GG.AA.YYYY formatında girin.",
+                variant: "destructive",
+            });
+            return;
+        }
+
         const workOrder = workOrders.find(wo => wo.id === selectedWorkOrder);
+        if (workOrder && workOrder.uretimBaslamaTarihi) {
+            const workOrderStartDate = parseTurkishDate(workOrder.uretimBaslamaTarihi);
+            if (workOrderStartDate && entryDate < workOrderStartDate) {
+                toast({
+                    title: "Hata",
+                    description: `Giriş tarihi, iş emri başlama tarihinden (${workOrder.uretimBaslamaTarihi}) önce olamaz!`,
+                    variant: "destructive",
+                });
+                return;
+            }
+        }
 
         setEntryToConfirm({
             machine: selectedMachine,

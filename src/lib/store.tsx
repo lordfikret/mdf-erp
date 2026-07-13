@@ -2243,15 +2243,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             const newEntryRef = doc(collection(db, 'productionEntries'));
             transaction.set(newEntryRef, newEntryData);
             
-            const workOrderUpdates: Partial<WorkOrder> = {
-                producedByDepartment: { ...currentWorkOrder.producedByDepartment },
-                scrapByDepartment: { ...currentWorkOrder.scrapByDepartment },
-                salvagedByDepartment: { ...currentWorkOrder.salvagedByDepartment },
-                tertiarySalvagedByDepartment: { ...currentWorkOrder.tertiarySalvagedByDepartment },
-                produced: currentWorkOrder.produced || 0,
-                scrap: currentWorkOrder.scrap || 0,
-            };
-
             let totalProductionFromEntry = 0;
             const toplamMetric = machine.metricDefinitions.find(def => def.role === 'Toplam');
             if (toplamMetric) {
@@ -2262,28 +2253,43 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     .reduce((sum, def) => sum + (Number(data.metrics[def.name]) || 0), 0);
             }
 
-            workOrderUpdates.producedByDepartment![department.name] = (workOrderUpdates.producedByDepartment![department.name] || 0) + totalProductionFromEntry;
-            workOrderUpdates.produced! += totalProductionFromEntry;
-            
-            const totalScrapFromEntry = machine.metricDefinitions
-                .filter(def => ['scrap', 'secondary_scrap'].includes(def.role))
-                .reduce((sum, def) => sum + (Number(data.metrics[def.name]) || 0), 0);
-            if (totalScrapFromEntry > 0) {
-                workOrderUpdates.scrapByDepartment![department.name] = (workOrderUpdates.scrapByDepartment![department.name] || 0) + totalScrapFromEntry;
-                workOrderUpdates.scrap! += totalScrapFromEntry;
-            }
+            const entryDate = parseTurkishDate(newEntryData.timestamp) || new Date();
+            const orderStartDate = currentWorkOrder.uretimBaslamaTarihi ? parseTurkishDate(currentWorkOrder.uretimBaslamaTarihi) : null;
+            const isEntryOnOrAfterStart = !orderStartDate || entryDate >= orderStartDate;
 
-            const totalSalvageFromEntry = Number(data.metrics[machine.metricDefinitions.find(def => def.role === 'salvage')?.name || '']) || 0;
-            if (totalSalvageFromEntry > 0) {
-                workOrderUpdates.salvagedByDepartment![department.name] = (workOrderUpdates.salvagedByDepartment![department.name] || 0) + totalSalvageFromEntry;
-            }
+            if (isEntryOnOrAfterStart) {
+                const workOrderUpdates: Partial<WorkOrder> = {
+                    producedByDepartment: { ...currentWorkOrder.producedByDepartment },
+                    scrapByDepartment: { ...currentWorkOrder.scrapByDepartment },
+                    salvagedByDepartment: { ...currentWorkOrder.salvagedByDepartment },
+                    tertiarySalvagedByDepartment: { ...currentWorkOrder.tertiarySalvagedByDepartment },
+                    produced: currentWorkOrder.produced || 0,
+                    scrap: currentWorkOrder.scrap || 0,
+                };
 
-            const totalTertiarySalvageFromEntry = Number(data.metrics[machine.metricDefinitions.find(def => def.role === 'tertiary_salvage')?.name || '']) || 0;
-            if (totalTertiarySalvageFromEntry > 0) {
-                workOrderUpdates.tertiarySalvagedByDepartment![department.name] = (workOrderUpdates.tertiarySalvagedByDepartment![department.name] || 0) + totalTertiarySalvageFromEntry;
-            }
+                workOrderUpdates.producedByDepartment![department.name] = (workOrderUpdates.producedByDepartment![department.name] || 0) + totalProductionFromEntry;
+                workOrderUpdates.produced! += totalProductionFromEntry;
+                
+                const totalScrapFromEntry = machine.metricDefinitions
+                    .filter(def => ['scrap', 'secondary_scrap'].includes(def.role))
+                    .reduce((sum, def) => sum + (Number(data.metrics[def.name]) || 0), 0);
+                if (totalScrapFromEntry > 0) {
+                    workOrderUpdates.scrapByDepartment![department.name] = (workOrderUpdates.scrapByDepartment![department.name] || 0) + totalScrapFromEntry;
+                    workOrderUpdates.scrap! += totalScrapFromEntry;
+                }
 
-            transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
+                const totalSalvageFromEntry = Number(data.metrics[machine.metricDefinitions.find(def => def.role === 'salvage')?.name || '']) || 0;
+                if (totalSalvageFromEntry > 0) {
+                    workOrderUpdates.salvagedByDepartment![department.name] = (workOrderUpdates.salvagedByDepartment![department.name] || 0) + totalSalvageFromEntry;
+                }
+
+                const totalTertiarySalvageFromEntry = Number(data.metrics[machine.metricDefinitions.find(def => def.role === 'tertiary_salvage')?.name || '']) || 0;
+                if (totalTertiarySalvageFromEntry > 0) {
+                    workOrderUpdates.tertiarySalvagedByDepartment![department.name] = (workOrderUpdates.tertiarySalvagedByDepartment![department.name] || 0) + totalTertiarySalvageFromEntry;
+                }
+
+                transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
+            }
 
             // AUTOMATIC CAPSULE INVENTORY UPDATE
             if (machine.name.includes('Paketleme')) {
@@ -2373,18 +2379,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
                 transaction.delete(doc(db, 'productionEntries', entryId));
                 
-                const workOrderUpdates: Partial<WorkOrder> = {
-                    producedByDepartment: { ...currentWorkOrder.producedByDepartment },
-                    scrapByDepartment: { ...currentWorkOrder.scrapByDepartment },
-                    salvagedByDepartment: { ...currentWorkOrder.salvagedByDepartment },
-                    tertiarySalvagedByDepartment: { ...currentWorkOrder.tertiarySalvagedByDepartment },
-                    produced: currentWorkOrder.produced || 0,
-                    scrap: currentWorkOrder.scrap || 0,
-                };
-    
                 let totalProductionFromEntry = 0;
                 const toplamMetric = machine.metricDefinitions.find(def => def.role === 'Toplam');
-    
                 if (toplamMetric) {
                     totalProductionFromEntry = Number(entryToDelete.metrics[toplamMetric.name]) || 0;
                 } else {
@@ -2392,30 +2388,45 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                         .filter(def => ['primary', 'secondary'].includes(def.role))
                         .reduce((sum, def) => sum + (Number(entryToDelete.metrics[def.name]) || 0), 0);
                 }
-                if (totalProductionFromEntry > 0) {
-                    workOrderUpdates.producedByDepartment![department.name] = (workOrderUpdates.producedByDepartment![department.name] || 0) - totalProductionFromEntry;
-                    workOrderUpdates.produced! -= totalProductionFromEntry;
+
+                const entryDate = parseTurkishDate(entryToDelete.timestamp) || (entryToDelete.queryTimestamp ? new Date(entryToDelete.queryTimestamp) : new Date());
+                const orderStartDate = currentWorkOrder.uretimBaslamaTarihi ? parseTurkishDate(currentWorkOrder.uretimBaslamaTarihi) : null;
+                const wasCounted = !orderStartDate || entryDate >= orderStartDate;
+
+                if (wasCounted) {
+                    const workOrderUpdates: Partial<WorkOrder> = {
+                        producedByDepartment: { ...currentWorkOrder.producedByDepartment },
+                        scrapByDepartment: { ...currentWorkOrder.scrapByDepartment },
+                        salvagedByDepartment: { ...currentWorkOrder.salvagedByDepartment },
+                        tertiarySalvagedByDepartment: { ...currentWorkOrder.tertiarySalvagedByDepartment },
+                        produced: currentWorkOrder.produced || 0,
+                        scrap: currentWorkOrder.scrap || 0,
+                    };
+                    if (totalProductionFromEntry > 0) {
+                        workOrderUpdates.producedByDepartment![department.name] = (workOrderUpdates.producedByDepartment![department.name] || 0) - totalProductionFromEntry;
+                        workOrderUpdates.produced! -= totalProductionFromEntry;
+                    }
+        
+                    const totalScrapFromEntry = machine.metricDefinitions
+                        .filter(def => ['scrap', 'secondary_scrap'].includes(def.role))
+                        .reduce((sum, def) => sum + (Number(entryToDelete.metrics[def.name]) || 0), 0);
+                    if (totalScrapFromEntry > 0) {
+                        workOrderUpdates.scrapByDepartment![department.name] = (workOrderUpdates.scrapByDepartment![department.name] || 0) - totalScrapFromEntry;
+                        workOrderUpdates.scrap! -= totalScrapFromEntry;
+                    }
+        
+                    const totalSalvageFromEntry = Number(entryToDelete.metrics[machine.metricDefinitions.find(def => def.role === 'salvage')?.name || '']) || 0;
+                    if (totalSalvageFromEntry > 0) {
+                        workOrderUpdates.salvagedByDepartment![department.name] = (workOrderUpdates.salvagedByDepartment![department.name] || 0) - totalSalvageFromEntry;
+                    }
+        
+                    const totalTertiarySalvageFromEntry = Number(entryToDelete.metrics[machine.metricDefinitions.find(def => def.role === 'tertiary_salvage')?.name || '']) || 0;
+                    if (totalTertiarySalvageFromEntry > 0) {
+                        workOrderUpdates.tertiarySalvagedByDepartment![department.name] = (workOrderUpdates.tertiarySalvagedByDepartment![department.name] || 0) - totalTertiarySalvageFromEntry;
+                    }
+                    
+                    transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
                 }
-    
-                const totalScrapFromEntry = machine.metricDefinitions
-                    .filter(def => ['scrap', 'secondary_scrap'].includes(def.role))
-                    .reduce((sum, def) => sum + (Number(entryToDelete.metrics[def.name]) || 0), 0);
-                if (totalScrapFromEntry > 0) {
-                    workOrderUpdates.scrapByDepartment![department.name] = (workOrderUpdates.scrapByDepartment![department.name] || 0) - totalScrapFromEntry;
-                    workOrderUpdates.scrap! -= totalScrapFromEntry;
-                }
-    
-                const totalSalvageFromEntry = Number(entryToDelete.metrics[machine.metricDefinitions.find(def => def.role === 'salvage')?.name || '']) || 0;
-                if (totalSalvageFromEntry > 0) {
-                    workOrderUpdates.salvagedByDepartment![department.name] = (workOrderUpdates.salvagedByDepartment![department.name] || 0) - totalSalvageFromEntry;
-                }
-    
-                const totalTertiarySalvageFromEntry = Number(entryToDelete.metrics[machine.metricDefinitions.find(def => def.role === 'tertiary_salvage')?.name || '']) || 0;
-                if (totalTertiarySalvageFromEntry > 0) {
-                    workOrderUpdates.tertiarySalvagedByDepartment![department.name] = (workOrderUpdates.tertiarySalvagedByDepartment![department.name] || 0) - totalTertiarySalvageFromEntry;
-                }
-                
-                transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
 
                 // REVERSE CAPSULE INVENTORY UPDATE
                 if (machine.name.includes('Paketleme')) {
@@ -2486,7 +2497,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             tertiarySalvagedByDepartment: {},
         };
 
+        const orderStartDate = order.uretimBaslamaTarihi ? parseTurkishDate(order.uretimBaslamaTarihi) : null;
+
         for (const entry of orderEntries) {
+            // İş emri başlama tarihinden önce girilen hatalı kayıtları atla
+            if (orderStartDate) {
+                const entryDate = entry.timestamp ? parseTurkishDate(entry.timestamp) : (entry.queryTimestamp ? new Date(entry.queryTimestamp) : null);
+                if (entryDate && entryDate < orderStartDate) {
+                    continue;
+                }
+            }
+
             const machine = allMachines.find(m => m.name === entry.machine);
             if (!machine) continue;
 
