@@ -27,9 +27,16 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { useStore } from "@/lib/store";
 
 export default function GoogleETabloPage() {
   const { toast } = useToast();
+  const { currentUser, hasPermission } = useStore();
+
+  const canManage = hasPermission('manage_gkk_definitions') || 
+                    currentUser?.role === 'Admin' || 
+                    currentUser?.role === 'Yönetici' || 
+                    currentUser?.role === 'Mühendis';
   
   // Google Drive Bağlantı Ayarları
   const [rootFolderId, setRootFolderId] = React.useState<string>("");
@@ -331,6 +338,14 @@ export default function GoogleETabloPage() {
     return url;
   };
 
+  if (!hasPermission('view_quality_control')) {
+    return (
+      <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center text-slate-500 font-semibold">
+        Bu sayfayı görüntülemek için yetkiniz bulunmamaktadır.
+      </div>
+    );
+  }
+
   if (isLoading) {
     return (
       <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
@@ -344,52 +359,62 @@ export default function GoogleETabloPage() {
       
       {/* 1. KURULUM EKRANI (Eğer Kök Klasör Ayarlanmadıysa) */}
       {!isConfigured ? (
-        <Card className="border-slate-200 bg-white shadow-md max-w-xl mx-auto mt-10">
-          <CardHeader className="text-center pb-2">
-            <div className="p-3 bg-emerald-50 text-emerald-600 rounded-full w-12 h-12 flex items-center justify-center mx-auto mb-2">
-              <FileSpreadsheet className="h-6 w-6" />
-            </div>
-            <CardTitle className="text-lg font-bold">Google Drive Kalite Kontrol Depolama Kurulumu</CardTitle>
-            <CardDescription>
-              Kalite kontrol verilerinizi doğrudan Google Drive klasörlerinizde depolamak için aşağıdaki kurulumu tamamlayın.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4 text-xs">
-            
-            <Alert className="bg-blue-50/50 border-blue-200 text-blue-900">
-              <AlertCircle className="h-4 w-4 text-blue-600" />
-              <AlertTitle className="font-bold text-xs">Servis Hesabı Paylaşım İzni</AlertTitle>
-              <AlertDescription className="text-[11px] leading-relaxed mt-1">
-                Lütfen Google Drive'ınızda kalite kontrol formları için bir ana klasör oluşturun ve bu klasörü aşağıdaki e-posta adresine **Düzenleyici (Editor)** olarak paylaştırın:
-                <div className="mt-2 p-1.5 bg-white border border-blue-100 rounded font-mono font-bold text-blue-700 text-center select-all cursor-pointer">
-                  {serviceAccountEmail}
-                </div>
-              </AlertDescription>
-            </Alert>
+        canManage ? (
+          <Card className="border-slate-200 bg-white shadow-md max-w-xl mx-auto mt-10">
+            <CardHeader className="text-center pb-2">
+              <div className="p-3 bg-emerald-50 text-emerald-600 rounded-full w-12 h-12 flex items-center justify-center mx-auto mb-2">
+                <FileSpreadsheet className="h-6 w-6" />
+              </div>
+              <CardTitle className="text-lg font-bold">Google Drive Kalite Kontrol Depolama Kurulumu</CardTitle>
+              <CardDescription>
+                Kalite kontrol verilerinizi doğrudan Google Drive klasörlerinizde depolamak için aşağıdaki kurulumu tamamlayın.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4 text-xs">
+              
+              <Alert className="bg-blue-50/50 border-blue-200 text-blue-900">
+                <AlertCircle className="h-4 w-4 text-blue-600" />
+                <AlertTitle className="font-bold text-xs">Servis Hesabı Paylaşım İzni</AlertTitle>
+                <AlertDescription className="text-[11px] leading-relaxed mt-1">
+                  Lütfen Google Drive'ınızda kalite kontrol formları için bir ana klasör oluşturun ve bu klasörü aşağıdaki e-posta adresine **Düzenleyici (Editor)** olarak paylaştırın:
+                  <div className="mt-2 p-1.5 bg-white border border-blue-100 rounded font-mono font-bold text-blue-700 text-center select-all cursor-pointer">
+                    {serviceAccountEmail}
+                  </div>
+                </AlertDescription>
+              </Alert>
 
-            <div className="space-y-1.5 pt-2">
-              <Label className="font-semibold text-slate-700">Google Drive Kök Klasör ID</Label>
-              <Input 
-                value={rootFolderId} 
-                onChange={(e) => setRootFolderId(e.target.value)} 
-                placeholder="Örn: 1A2b3C4d5E6f7G8h9I0j..." 
-                className="bg-white"
-              />
-              <span className="text-[10px] text-slate-400">
-                Oluşturduğunuz klasörün linkindeki `/folders/` kısmından sonra gelen uzun harf/sayı dizisidir.
-              </span>
-            </div>
+              <div className="space-y-1.5 pt-2">
+                <Label className="font-semibold text-slate-700">Google Drive Kök Klasör ID</Label>
+                <Input 
+                  value={rootFolderId} 
+                  onChange={(e) => setRootFolderId(e.target.value)} 
+                  placeholder="Örn: 1A2b3C4d5E6f7G8h9I0j..." 
+                  className="bg-white"
+                />
+                <span className="text-[10px] text-slate-400">
+                  Oluşturduğunuz klasörün linkindeki `/folders/` kısmından sonra gelen uzun harf/sayı dizisidir.
+                </span>
+              </div>
 
-            <Button 
-              onClick={handleSaveSettings} 
-              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
-              disabled={isSaving || !rootFolderId}
-            >
-              {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
-              Bağlantıyı Kur ve Gezgini Başlat
-            </Button>
-          </CardContent>
-        </Card>
+              <Button 
+                onClick={handleSaveSettings} 
+                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                disabled={isSaving || !rootFolderId}
+              >
+                {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
+                Bağlantıyı Kur ve Gezgini Başlat
+              </Button>
+            </CardContent>
+          </Card>
+        ) : (
+          <Card className="border-slate-200 bg-white shadow-md max-w-md mx-auto mt-10 p-6 text-center">
+            <AlertCircle className="h-10 w-10 text-amber-500 mx-auto mb-2" />
+            <h3 className="font-bold text-sm text-slate-800">Sistem Bağlantısı Hazır Değil</h3>
+            <p className="text-xs text-slate-500 mt-1">
+              Google Drive kalite kontrol depolama bağlantısı henüz kurulmamış. Lütfen sistem yöneticinizle iletişime geçin.
+            </p>
+          </Card>
+        )
       ) : (
         
         // 2. AKTİF DOSYA GEZGİNİ ARAYÜZÜ
@@ -436,26 +461,30 @@ export default function GoogleETabloPage() {
               >
                 <RefreshCw className={cn("h-4 w-4 text-slate-500", isExplorerLoading && "animate-spin")} />
               </Button>
-              <Button 
-                onClick={() => setIsSettingsOpen(true)} 
-                variant="outline" 
-                className="text-xs border-slate-200"
-              >
-                <Settings className="h-3.5 w-3.5 mr-1.5 text-slate-500" /> Ayarlar
-              </Button>
-              <Button 
-                onClick={() => setIsNewFolderOpen(true)}
-                variant="outline"
-                className="text-xs border-slate-200"
-              >
-                <FolderPlus className="h-3.5 w-3.5 mr-1.5 text-emerald-600" /> Yeni Klasör
-              </Button>
-              <Button 
-                onClick={() => setIsNewFormOpen(true)} 
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs"
-              >
-                <PlusCircle className="h-3.5 w-3.5 mr-1.5" /> Yeni Form (Google Sheet)
-              </Button>
+              {canManage && (
+                <>
+                  <Button 
+                    onClick={() => setIsSettingsOpen(true)} 
+                    variant="outline" 
+                    className="text-xs border-slate-200"
+                  >
+                    <Settings className="h-3.5 w-3.5 mr-1.5 text-slate-500" /> Ayarlar
+                  </Button>
+                  <Button 
+                    onClick={() => setIsNewFolderOpen(true)}
+                    variant="outline"
+                    className="text-xs border-slate-200"
+                  >
+                    <FolderPlus className="h-3.5 w-3.5 mr-1.5 text-emerald-600" /> Yeni Klasör
+                  </Button>
+                  <Button 
+                    onClick={() => setIsNewFormOpen(true)} 
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs"
+                  >
+                    <PlusCircle className="h-3.5 w-3.5 mr-1.5" /> Yeni Form (Google Sheet)
+                  </Button>
+                </>
+              )}
             </div>
           </div>
 
