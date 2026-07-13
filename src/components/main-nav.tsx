@@ -109,15 +109,10 @@ const mainFactoryLinks: NavLink[] = [
     permission: 'enter_direct_production',
   },
   {
-    name: "Kalite Kontrol Formları",
-    href: "/kalite-kontrol-formlari",
+    name: "Formlar",
+    href: "/kalite-kontrol-formlari/e-tablo",
     icon: ClipboardCheck,
     permission: 'view_quality_control',
-    subItems: [
-        { name: "Form Girişi", href: "/kalite-kontrol-formlari/giris", icon: Dot },
-        { name: "Form Tanımlamaları", href: "/kalite-kontrol-formlari/tanimlama", icon: Dot },
-        { name: "Google E-Tablo", href: "/kalite-kontrol-formlari/e-tablo", icon: Dot },
-    ]
   },
   {
     name: "Kalıp/Zımba Takip",

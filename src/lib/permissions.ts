@@ -46,6 +46,8 @@ export type Permission =
   // Quality Control
   | 'view_quality_control'
   | 'manage_gkk_definitions' // New permission to manage suppliers, products, types
+  | 'manage_qc_storage'
+  | 'create_qc_storage_forms'
   // Maintenance
   | 'view_maintenance'
   | 'manage_malfunctions'
@@ -158,6 +160,8 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'manage_quarantine', label: 'Karantinayı Yönet (Ekle/Çıkar)'},
             { id: 'view_quality_control', label: 'Kalite Kontrol Sayfalarını Görüntüle' },
             { id: 'manage_gkk_definitions', label: 'GKK Tanımlamalarını Yönet' },
+            { id: 'manage_qc_storage', label: 'GKK Depolama Yönetimi (Ayarlar & Klasörler)' },
+            { id: 'create_qc_storage_forms', label: 'GKK Depolama Yeni Form Oluştur' },
         ]
     },
     maintenance: {

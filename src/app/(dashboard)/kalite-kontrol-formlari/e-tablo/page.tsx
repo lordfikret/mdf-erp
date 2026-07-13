@@ -38,11 +38,7 @@ export default function GoogleETabloPage() {
   // Yetki ve Veri Altyapısı
   const { 
     currentUser, 
-    hasPermission, 
-    workOrders, 
-    fetchWorkOrders, 
-    machines, 
-    fetchMachines 
+    hasPermission
   } = useStore();
 
   const canManageSettings = hasPermission('manage_qc_storage') || currentUser?.role === 'Admin';
@@ -82,8 +78,6 @@ export default function GoogleETabloPage() {
 
   React.useEffect(() => {
     loadConfiguration();
-    fetchWorkOrders();
-    fetchMachines();
     loadRecentFiles();
   }, []);
 
@@ -332,38 +326,48 @@ export default function GoogleETabloPage() {
     }
   };
 
-  // Aktif İş Emri İçin Otomatik Google Drive Klasörü Oluşturma
-  const handleCreateWorkOrderFolder = async (idCustom: string, product: string, machine: string) => {
-    setIsCreating(true);
-    const folderName = `İş Emri ${idCustom} - ${product} (${machine})`;
-    try {
-      const res = await fetch("/api/gdrive/create-folder", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: folderName, parentId: rootFolderId })
-      });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        toast({ 
-          title: "Başarılı", 
-          description: `İş Emri klasörü otomatik oluşturuldu.` 
+  // Hızlı Kısayoldan Kalibre Klasörüne Atlama veya Oluşturma
+  const handleCaliberClick = async (caliberName: string) => {
+    const folder = allRootFolders.find(
+      (f: any) => f.name.toLowerCase().includes(caliberName.toLowerCase())
+    );
+
+    if (folder) {
+      handleQuickJumpToFolder(folder.id, folder.name);
+    } else {
+      if (!canManageSettings) {
+        toast({
+          title: "Klasör Bulunamadı",
+          description: `Kök dizinde "${caliberName}" adında bir klasör bulunamadı. Lütfen bir yöneticiden bu klasörü oluşturmasını isteyin.`,
+          variant: "destructive"
         });
-        
-        // Kök klasör listesini yenile
-        await loadFolderContents(rootFolderId);
-        
-        // Kullanıcıyı doğrudan bu klasörün içine sok
-        setFolderHistory([{ id: rootFolderId, name: "Kök Klasör" }]);
-        setCurrentFolderId(data.folder.id);
-        loadFolderContents(data.folder.id);
-      } else {
-        throw new Error(data.error || "Klasör oluşturulamadı");
+        return;
       }
-    } catch (e: any) {
-      console.error(e);
-      toast({ title: "Hata", description: e.message, variant: "destructive" });
-    } finally {
-      setIsCreating(false);
+
+      setIsCreating(true);
+      try {
+        const res = await fetch("/api/gdrive/create-folder", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: caliberName, parentId: rootFolderId })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          toast({ 
+            title: "Başarılı", 
+            description: `"${caliberName}" kalibre klasörü Google Drive'da otomatik oluşturuldu.` 
+          });
+          
+          await loadFolderContents(rootFolderId);
+          handleQuickJumpToFolder(data.folder.id, data.folder.name);
+        } else {
+          throw new Error(data.error || "Klasör oluşturulamadı");
+        }
+      } catch (e: any) {
+        toast({ title: "Hata", description: e.message, variant: "destructive" });
+      } finally {
+        setIsCreating(false);
+      }
     }
   };
 
@@ -414,16 +418,7 @@ export default function GoogleETabloPage() {
     return url;
   };
 
-  // Aktif iş emirleri listesi
-  const activeWorkOrders = React.useMemo(() => {
-    return workOrders.filter(wo => wo.status === "Devam Ediyor");
-  }, [workOrders]);
 
-  // Belirtilen iş emri kimliğiyle eşleşen bir kök klasörün olup olmadığını kontrol eder
-  const getWorkOrderFolder = (idCustom: string) => {
-    if (!idCustom) return null;
-    return allRootFolders.find(f => f.name.includes(idCustom)) || null;
-  };
 
   // Hızlı Kısayoldan Klasöre Atlama
   const handleQuickJumpToFolder = (folderId: string, folderName: string) => {
@@ -589,68 +584,41 @@ export default function GoogleETabloPage() {
           {!activeFile && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 no-print">
               
-              {/* C. AKTİF İŞ EMİRLERİ VE OTOMATİK KLASÖR OLUŞTURMA */}
+              {/* C. KALİBRE KISAYOLLARI */}
               <Card className="border-slate-200 bg-white shadow-sm dark:bg-slate-900">
                 <CardHeader className="pb-2 flex flex-row items-center gap-2 space-y-0">
                   <Zap className="h-4 w-4 text-amber-500 stroke-[2.5]" />
                   <div>
                     <CardTitle className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                      Aktif İş Emirleri & Drive Klasörleri
+                      Kalibre Kısayolları
                     </CardTitle>
                     <CardDescription className="text-[10px]">
-                      Sistemde devam eden iş emirlerine ait Drive klasörlerine buradan 1-tıkla erişebilir veya olmayanları otomatik açabilirsiniz.
+                      Drive kök dizinindeki kalibre klasörlerine hızlıca geçiş yapın. Klasör yoksa otomatik oluşturabilirsiniz.
                     </CardDescription>
                   </div>
                 </CardHeader>
-                <CardContent className="space-y-2 max-h-[220px] overflow-y-auto">
-                  {activeWorkOrders.map((wo) => {
-                    const folder = getWorkOrderFolder(wo.id_custom || "");
-                    
+                <CardContent className="flex flex-wrap gap-3 py-4">
+                  {["9mm", "5.56", "12 GA"].map((caliber) => {
+                    const exists = allRootFolders.some(
+                      (f: any) => f.name.toLowerCase().includes(caliber.toLowerCase())
+                    );
                     return (
-                      <div 
-                        key={wo.id}
-                        className="flex items-center justify-between p-2 rounded-lg border bg-slate-50/50 dark:bg-slate-800/20 text-xs"
-                      >
-                        <div className="space-y-0.5">
-                          <span className="font-bold text-slate-800 dark:text-slate-200">
-                            İş Emri {wo.id_custom}
-                          </span>
-                          <span className="text-[10px] text-slate-400 block truncate max-w-[180px]">
-                            {wo.urun} ({wo.hat || "Makine Belirsiz"})
-                          </span>
-                        </div>
-
-                        {folder ? (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleQuickJumpToFolder(folder.id, folder.name)}
-                            className="h-8 text-[11px] border-emerald-200 text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700 font-bold"
-                          >
-                            <Folder className="h-3.5 w-3.5 mr-1" /> Klasöre Git
-                          </Button>
-                        ) : (
-                          canManageSettings ? (
-                            <Button
-                              size="sm"
-                              onClick={() => handleCreateWorkOrderFolder(wo.id_custom || "", wo.urun || "Bilinmiyor", wo.hat || "Bilinmiyor")}
-                              className="h-8 text-[11px] bg-indigo-50 text-indigo-600 hover:bg-indigo-100 hover:text-indigo-700 font-bold"
-                              disabled={isCreating}
-                            >
-                              <PlusCircle className="h-3.5 w-3.5 mr-1" /> Klasör Oluştur
-                            </Button>
-                          ) : (
-                            <span className="text-[10px] text-slate-400 italic">Klasör Açılmamış</span>
-                          )
+                      <Button
+                        key={caliber}
+                        onClick={() => handleCaliberClick(caliber)}
+                        className={cn(
+                          "h-10 px-4 text-xs font-bold transition-all shadow-sm",
+                          exists 
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100/70"
+                            : "bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100/70"
                         )}
-                      </div>
+                        disabled={isCreating}
+                      >
+                        {exists ? <Folder className="h-4 w-4 mr-2 fill-current text-emerald-500" /> : <PlusCircle className="h-4 w-4 mr-2 text-indigo-500" />}
+                        {caliber} {exists ? "Git" : "Oluştur"}
+                      </Button>
                     );
                   })}
-                  {activeWorkOrders.length === 0 && (
-                    <div className="text-center text-slate-400 py-6 text-xs italic">
-                      Şu anda aktif devam eden iş emri bulunmuyor.
-                    </div>
-                  )}
                 </CardContent>
               </Card>
 
