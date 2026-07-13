@@ -103,6 +103,7 @@ export default function GoogleETabloPage() {
         if (rId) {
           setIsConfigured(true);
           loadFolderContents(rId);
+          loadTemplates(rId);
         } else {
           setIsConfigured(false);
         }
@@ -111,6 +112,36 @@ export default function GoogleETabloPage() {
       console.error("Yükleme hatası:", e);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  // Google Drive Şablonlarını Yükle
+  const loadTemplates = async (rId: string) => {
+    try {
+      const foldersRes = await fetch(`/api/gdrive/list-folders?parentId=${rId}`);
+      const foldersData = await foldersRes.json();
+      if (!foldersRes.ok) return;
+
+      const templatesFolder = foldersData.folders?.find(
+        (f: any) => f.name.toLowerCase() === "_şablonlar" || f.name.toLowerCase() === "templates"
+      );
+
+      if (templatesFolder) {
+        const templatesRes = await fetch(`/api/gdrive/list-files?parentId=${templatesFolder.id}`);
+        const templatesData = await templatesRes.json();
+        if (templatesRes.ok) {
+          setTemplates(templatesData.files || []);
+        }
+      } else {
+        // Eğer _şablonlar klasörü bulunamadıysa, kök dizindeki dosyaları şablon olarak kabul et
+        const filesRes = await fetch(`/api/gdrive/list-files?parentId=${rId}`);
+        const filesData = await filesRes.json();
+        if (filesRes.ok) {
+          setTemplates(filesData.files || []);
+        }
+      }
+    } catch (error) {
+      console.error("Şablonlar yüklenemedi:", error);
     }
   };
 
@@ -134,22 +165,6 @@ export default function GoogleETabloPage() {
         throw new Error(filesData.error || "Dosya listesi alınamadı");
       }
       setFiles(filesData.files || []);
-
-      // 3. Şablonlar Klasörünü tespit et ve içindeki şablonları çek (Eğer kök klasördeysek)
-      const templatesFolder = foldersData.folders?.find(
-        (f: any) => f.name.toLowerCase() === "_şablonlar" || f.name.toLowerCase() === "templates"
-      );
-
-      if (templatesFolder) {
-        const templatesRes = await fetch(`/api/gdrive/list-files?parentId=${templatesFolder.id}`);
-        const templatesData = await templatesRes.json();
-        if (templatesRes.ok) {
-          setTemplates(templatesData.files || []);
-        }
-      } else if (folderId === rootFolderId) {
-        // Eğer kök klasördeysek ve _şablonlar yoksa, kökteki dosyaları şablon olarak görebiliriz
-        setTemplates(filesData.files || []);
-      }
     } catch (e: any) {
       console.error("Klasör içeriği yüklenemedi:", e);
       toast({
@@ -178,6 +193,7 @@ export default function GoogleETabloPage() {
         setCurrentFolderId(rootFolderId);
         setFolderHistory([]);
         loadFolderContents(rootFolderId);
+        loadTemplates(rootFolderId);
       }
     } catch (e: any) {
       console.error(e);
