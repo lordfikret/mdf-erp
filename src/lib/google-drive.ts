@@ -126,3 +126,23 @@ export async function createDriveFolder(name: string, parentId: string) {
     throw error;
   }
 }
+
+/**
+ * Google Drive'da belirli bir arama terimine göre dosyaları arar
+ */
+export async function searchDriveFiles(searchTerm: string) {
+  const drive = getDriveClient();
+  try {
+    const response = await drive.files.list({
+      q: `(mimeType = 'application/vnd.google-apps.spreadsheet' or mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' or mimeType = 'application/vnd.ms-excel') and name contains '${searchTerm.replace(/'/g, "\\'")}' and trashed = false`,
+      fields: 'files(id, name, createdTime, webViewLink)',
+      orderBy: 'createdTime desc',
+      supportsAllDrives: true,
+      includeItemsFromAllDrives: true,
+    });
+    return response.data.files || [];
+  } catch (error: any) {
+    console.error('Google Drive Arama Hatası:', error);
+    throw error;
+  }
+}
