@@ -53,6 +53,7 @@ export default function GoogleETabloPage() {
 
   // Klasör Gezgini State'leri
   const [currentFolderId, setCurrentFolderId] = React.useState<string>("");
+  const [currentFolderName, setCurrentFolderName] = React.useState<string>("Ana Sayfa");
   const [folderHistory, setFolderHistory] = React.useState<Array<{ id: string; name: string }>>([]);
   const [folders, setFolders] = React.useState<any[]>([]);
   const [files, setFiles] = React.useState<any[]>([]);
@@ -199,6 +200,7 @@ export default function GoogleETabloPage() {
 
       if (rId) {
         setIsConfigured(true);
+        setCurrentFolderName("Ana Sayfa");
         loadFolderContents(rId);
         loadTemplateCategories(rId);
       } else {
@@ -325,6 +327,7 @@ export default function GoogleETabloPage() {
       setIsConfigured(!!rootFolderId);
       if (rootFolderId) {
         setCurrentFolderId(rootFolderId);
+        setCurrentFolderName("Ana Sayfa");
         setFolderHistory([]);
         loadFolderContents(rootFolderId);
         loadTemplateCategories(rootFolderId);
@@ -344,8 +347,13 @@ export default function GoogleETabloPage() {
   // Klasöre Çift Tıklama / Girme İşlemi
   const handleNavigateToFolder = (folderId: string, folderName: string) => {
     setActiveFile(null); // Açık dosyayı kapat
-    setFolderHistory(prev => [...prev, { id: currentFolderId, name: folderHistory.length === 0 ? "Ana Sayfa" : folderHistory[folderHistory.length - 1].name }]);
+    if (currentFolderId && currentFolderId !== rootFolderId) {
+      setFolderHistory(prev => [...prev, { id: currentFolderId, name: currentFolderName }]);
+    } else if (currentFolderId === rootFolderId) {
+      setFolderHistory([]);
+    }
     setCurrentFolderId(folderId);
+    setCurrentFolderName(folderName);
     loadFolderContents(folderId);
     saveRecentFolder(folderId, folderName);
   };
@@ -356,11 +364,13 @@ export default function GoogleETabloPage() {
     if (historyIndex === -1) {
       // Kök klasöre git
       setCurrentFolderId(rootFolderId);
+      setCurrentFolderName("Ana Sayfa");
       setFolderHistory([]);
       loadFolderContents(rootFolderId);
     } else {
       const target = folderHistory[historyIndex];
       setCurrentFolderId(target.id);
+      setCurrentFolderName(target.name);
       setFolderHistory(prev => prev.slice(0, historyIndex));
       loadFolderContents(target.id);
       saveRecentFolder(target.id, target.name);
@@ -490,8 +500,9 @@ export default function GoogleETabloPage() {
   // Hızlı Kısayoldan Klasöre Atlama
   const handleQuickJumpToFolder = (folderId: string, folderName: string) => {
     setActiveFile(null);
-    setFolderHistory([{ id: rootFolderId, name: "Ana Sayfa" }]);
+    setFolderHistory([]);
     setCurrentFolderId(folderId);
+    setCurrentFolderName(folderName);
     loadFolderContents(folderId);
     saveRecentFolder(folderId, folderName);
   };
@@ -602,7 +613,7 @@ export default function GoogleETabloPage() {
                 <>
                   <ChevronRight className="h-4 w-4 text-slate-400" />
                   <span className="text-emerald-600 font-bold truncate max-w-[180px]">
-                    Aktif Klasör
+                    {currentFolderName}
                   </span>
                 </>
               )}
@@ -760,7 +771,7 @@ export default function GoogleETabloPage() {
             <Card className="border-slate-200 bg-white shadow-sm dark:bg-slate-900">
               <CardHeader className="pb-2 border-b">
                 <CardTitle className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                  Dizin İçeriği ({folderHistory.length === 0 ? "Ana Sayfa" : folderHistory[folderHistory.length - 1].name})
+                  Dizin İçeriği ({currentFolderName})
                 </CardTitle>
               </CardHeader>
               <CardContent className="p-0">
