@@ -63,6 +63,32 @@ export default function GoogleETabloPage() {
     loadConfiguration();
   }, []);
 
+  // Modal her açıldığında şablon listesini Google Drive'dan canlı olarak tekrar çek
+  React.useEffect(() => {
+    if (isNewFormOpen && rootFolderId) {
+      loadTemplates(rootFolderId);
+    }
+  }, [isNewFormOpen, rootFolderId]);
+
+  // Şablon seçildiğinde dosya adını otomatik olarak tarihli doldur
+  React.useEffect(() => {
+    if (selectedTemplateId && templates.length > 0) {
+      const selectedTemplate = templates.find(t => t.id === selectedTemplateId);
+      if (selectedTemplate) {
+        const templateName = selectedTemplate.name.replace(/\.[^/.]+$/, ""); // Uzantıyı kaldır (.xlsx veya .xls)
+        const today = new Date();
+        const dd = String(today.getDate()).padStart(2, '0');
+        const mm = String(today.getMonth() + 1).padStart(2, '0');
+        const yyyy = today.getFullYear();
+        const dateStr = `${dd}.${mm}.${yyyy}`;
+        
+        setNewFormName(`${dateStr} - ${templateName}`);
+      }
+    } else {
+      setNewFormName("");
+    }
+  }, [selectedTemplateId, templates]);
+
   // Konfigürasyonu yükle
   const loadConfiguration = async () => {
     setIsLoading(true);
@@ -122,8 +148,11 @@ export default function GoogleETabloPage() {
       const foldersData = await foldersRes.json();
       if (!foldersRes.ok) return;
 
+      // Klasör adı kontrolünü Türkçe ve İngilizce karakter esnekliğine göre yapalım
       const templatesFolder = foldersData.folders?.find(
-        (f: any) => f.name.toLowerCase() === "_şablonlar" || f.name.toLowerCase() === "templates"
+        (f: any) => f.name.toLowerCase().includes("şablon") || 
+                    f.name.toLowerCase().includes("sablon") || 
+                    f.name.toLowerCase().includes("template")
       );
 
       if (templatesFolder) {
