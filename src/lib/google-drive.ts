@@ -1,0 +1,121 @@
+import { google } from 'googleapis';
+import path from 'path';
+import fs from 'fs';
+
+// Google Service Account anahtar dosyasının yolu
+const keyPath = path.join(process.cwd(), 'google-service-account.json');
+
+function getDriveClient() {
+  if (!fs.existsSync(keyPath)) {
+    throw new Error('google-service-account.json dosyası bulunamadı. Lütfen Google Cloud Service Account anahtarınızı projenin kök dizinine ekleyin.');
+  }
+
+  const auth = new google.auth.GoogleAuth({
+    keyFile: keyPath,
+    scopes: ['https://www.googleapis.com/auth/drive', 'https://www.googleapis.com/auth/spreadsheets'],
+  });
+
+  return google.drive({ version: 'v3', auth });
+}
+
+/**
+ * Belirtilen üst klasörün (parent) altındaki klasörleri listeler
+ */
+export async function listDriveFolders(parentId: string) {
+  const drive = getDriveClient();
+  try {
+    const response = await drive.files.list({
+      q: `'${parentId}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
+      fields: 'files(id, name, createdTime)',
+      orderBy: 'name',
+    });
+    return response.data.files || [];
+  } catch (error: any) {
+    console.error('Google Drive Klasör Listeleme Hatası:', error);
+    throw error;
+  }
+}
+
+/**
+ * Belirtilen üst klasörün altındaki e-tablo (Google Sheets) dosyalarını listeler
+ */
+export async function listDriveSpreadsheets(parentId: string) {
+  const drive = getDriveClient();
+  try {
+    const response = await drive.files.list({
+      q: `'${parentId}' in parents and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false`,
+      fields: 'files(id, name, createdTime, webViewLink)',
+      orderBy: 'createdTime desc',
+    });
+    return response.data.files || [];
+  } catch (error: any) {
+    console.error('Google Drive Dosya Listeleme Hatası:', error);
+    throw error;
+  }
+}
+
+/**
+ * Şablon e-tablosunu kopyalar ve hedef klasörün içine koyar
+ */
+export async function copyTemplateSpreadsheet(
+  templateId: string,
+  newFileName: string,
+  destinationFolderId: string
+) {
+  const drive = getDriveClient();
+  try {
+    // 1. Dosyayı kopyala
+    const copyResponse = await drive.files.copy({
+      fileId: templateId,
+      requestBody: {
+        name: newFileName,
+        parents: [destinationFolderId],
+      },
+      fields: 'id, name, webViewLink',
+    });
+
+    const newFileId = copyResponse.data.id;
+    
+    // 2. Paylaşım izinlerini ayarla (iframe içinde açılabilmesi ve düzenlenebilmesi için)
+    // "Anyone with link can edit" (Bağlantıya sahip herkes düzenleyebilir)
+    if (newFileId) {
+      await drive.permissions.create({
+        fileId: newFileId,
+        requestBody: {
+          role: 'writer',
+          type: 'anyone',
+        },
+      });
+    }
+
+    return {
+      fileId: newFileId,
+      name: copyResponse.data.name,
+      webViewLink: copyResponse.data.webViewLink,
+    };
+  } catch (error: any) {
+    console.error('Google Drive Şablon Kopyalama Hatası:', error);
+    throw error;
+  }
+}
+
+/**
+ * Yeni bir klasör oluşturur
+ */
+export async function createDriveFolder(name: string, parentId: string) {
+  const drive = getDriveClient();
+  try {
+    const response = await drive.files.create({
+      requestBody: {
+        name: name,
+        mimeType: 'application/vnd.google-apps.folder',
+        parents: [parentId],
+      },
+      fields: 'id, name',
+    });
+    return response.data;
+  } catch (error: any) {
+    console.error('Google Drive Klasör Oluşturma Hatası:', error);
+    throw error;
+  }
+}

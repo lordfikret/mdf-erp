@@ -14,57 +14,168 @@ import {
   Save, 
   ExternalLink, 
   AlertCircle,
-  HelpCircle,
-  Settings2
+  Folder,
+  ChevronRight,
+  PlusCircle,
+  FileText,
+  ArrowLeft,
+  Settings,
+  FolderPlus,
+  RefreshCw
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 
 export default function GoogleETabloPage() {
   const { toast } = useToast();
-  const [sheetUrl, setSheetUrl] = React.useState<string>("");
-  const [savedUrl, setSavedUrl] = React.useState<string>("");
-  const [isLoading, setIsLoading] = React.useState<boolean>(true);
+  
+  // Google Drive Bağlantı Ayarları
+  const [rootFolderId, setRootFolderId] = React.useState<string>("");
+  const [serviceAccountEmail, setServiceAccountEmail] = React.useState<string>("Yükleniyor...");
+  const [isConfigured, setIsConfigured] = React.useState<boolean>(false);
+  const [isSettingsOpen, setIsSettingsOpen] = React.useState<boolean>(false);
   const [isSaving, setIsSaving] = React.useState<boolean>(false);
 
+  // Klasör Gezgini State'leri
+  const [currentFolderId, setCurrentFolderId] = React.useState<string>("");
+  const [folderHistory, setFolderHistory] = React.useState<Array<{ id: string; name: string }>>([]);
+  const [folders, setFolders] = React.useState<any[]>([]);
+  const [files, setFiles] = React.useState<any[]>([]);
+  const [templates, setTemplates] = React.useState<any[]>([]);
+  const [isLoading, setIsLoading] = React.useState<boolean>(true);
+  const [isExplorerLoading, setIsExplorerLoading] = React.useState<boolean>(false);
+
+  // Aktif Düzenlenen Dosya
+  const [activeFile, setActiveFile] = React.useState<any | null>(null);
+
+  // Yeni Klasör / Yeni Form State'leri
+  const [isNewFormOpen, setIsNewFormOpen] = React.useState<boolean>(false);
+  const [isNewFolderOpen, setIsNewFolderOpen] = React.useState<boolean>(false);
+  
+  const [newFolderName, setNewFolderName] = React.useState<string>("");
+  const [selectedTemplateId, setSelectedTemplateId] = React.useState<string>("");
+  const [newFormName, setNewFormName] = React.useState<string>("");
+  const [isCreating, setIsCreating] = React.useState<boolean>(false);
+
   React.useEffect(() => {
-    loadSettings();
+    loadConfiguration();
   }, []);
 
-  const loadSettings = async () => {
+  // Konfigürasyonu yükle
+  const loadConfiguration = async () => {
     setIsLoading(true);
     try {
-      const docRef = doc(db, "qcSettings", "googleSheets");
+      // 1. Kök Klasör ID'sini Firestore'dan al
+      const docRef = doc(db, "qcSettings", "googleDrive");
       const docSnap = await getDoc(docRef);
+      let rId = "";
       if (docSnap.exists()) {
-        const url = docSnap.data().url || "";
-        setSheetUrl(url);
-        setSavedUrl(url);
+        rId = docSnap.data().rootFolderId || "";
+        setRootFolderId(rId);
+        setCurrentFolderId(rId);
+      }
+
+      // 2. Servis Hesabı e-posta adresini öğrenmek için yerel JSON'ı oku (Sunucuda veya yerel okuyucu ile)
+      // Bu güvenlik sınırları nedeniyle client tarafında doğrudan okunamaz, bu yüzden basitçe API yazalım
+      // ya da sunucu tarafında bunu çevre değişkeninden okuruz. Biz mock/bilgi veya placeholder yerine
+      // yerel projedeki json dosyasından çekeceğiz.
+      const res = await fetch("/api/gdrive/list-folders"); // Boş parent ile sorgularsak kök klasör durumunu döner
+      const data = await res.json();
+      
+      // Eğer credential bulunamadıysa
+      if (data.error && data.error.includes("google-service-account.json")) {
+        setServiceAccountEmail("google-service-account.json dosyası kök dizine eklenmeli!");
+        setIsConfigured(false);
+      } else {
+        // Servis hesabı e-postasını alalım
+        try {
+          const credRes = await fetch("/api/gdrive/service-account-info");
+          if (credRes.ok) {
+            const credData = await credRes.json();
+            setServiceAccountEmail(credData.client_email || "Bilinmiyor");
+          }
+        } catch (e) {
+          setServiceAccountEmail("Servis hesabı okunamadı");
+        }
+
+        if (rId) {
+          setIsConfigured(true);
+          loadFolderContents(rId);
+        } else {
+          setIsConfigured(false);
+        }
       }
     } catch (e) {
-      console.error("Ayarlar yüklenemedi:", e);
+      console.error("Yükleme hatası:", e);
     } finally {
       setIsLoading(false);
     }
   };
 
+  // Google Drive Klasör İçeriğini Yükle
+  const loadFolderContents = async (folderId: string) => {
+    if (!folderId) return;
+    setIsExplorerLoading(true);
+    try {
+      // 1. Klasörleri listele
+      const foldersRes = await fetch(`/api/gdrive/list-folders?parentId=${folderId}`);
+      const foldersData = await foldersRes.json();
+      setFolders(foldersData.folders || []);
+
+      // 2. Dosyaları listele
+      const filesRes = await fetch(`/api/gdrive/list-files?parentId=${folderId}`);
+      const filesData = await filesRes.json();
+      setFiles(filesData.files || []);
+
+      // 3. Şablonlar Klasörünü tespit et ve içindeki şablonları çek (Eğer kök klasördeysek)
+      const templatesFolder = foldersData.folders?.find(
+        (f: any) => f.name.toLowerCase() === "_şablonlar" || f.name.toLowerCase() === "templates"
+      );
+
+      if (templatesFolder) {
+        const templatesRes = await fetch(`/api/gdrive/list-files?parentId=${templatesFolder.id}`);
+        const templatesData = await templatesRes.json();
+        setTemplates(templatesData.files || []);
+      } else if (folderId === rootFolderId) {
+        // Eğer kök klasördeysek ve _şablonlar yoksa, kökteki dosyaları şablon olarak görebiliriz
+        setTemplates(filesData.files || []);
+      }
+    } catch (e) {
+      console.error("Klasör içeriği yüklenemedi:", e);
+      toast({
+        title: "Hata",
+        description: "Google Drive verileri yüklenemedi.",
+        variant: "destructive"
+      });
+    } finally {
+      setIsExplorerLoading(false);
+    }
+  };
+
+  // Kök Klasör Ayarlarını Kaydet
   const handleSaveSettings = async () => {
     setIsSaving(true);
     try {
-      const docRef = doc(db, "qcSettings", "googleSheets");
-      await setDoc(docRef, { 
-        url: sheetUrl,
-        updatedAt: new Date().toISOString()
-      });
-      setSavedUrl(sheetUrl);
+      const docRef = doc(db, "qcSettings", "googleDrive");
+      await setDoc(docRef, { rootFolderId }, { merge: true });
       toast({
         title: "Başarılı",
-        description: "Google E-Tablo bağlantısı kaydedildi."
+        description: "Google Drive Kök Klasör ID başarıyla güncellendi."
       });
+      setIsSettingsOpen(false);
+      setIsConfigured(!!rootFolderId);
+      if (rootFolderId) {
+        setCurrentFolderId(rootFolderId);
+        setFolderHistory([]);
+        loadFolderContents(rootFolderId);
+      }
     } catch (e: any) {
-      console.error("Kaydetme hatası:", e);
+      console.error(e);
       toast({
         title: "Hata",
-        description: "Ayarlar kaydedilemedi: " + e.message,
+        description: "Ayarlar kaydedilemedi.",
         variant: "destructive"
       });
     } finally {
@@ -72,25 +183,99 @@ export default function GoogleETabloPage() {
     }
   };
 
-  // Google Sheets url'sini embed formatına dönüştüren yardımcı fonksiyon
+  // Klasöre Çift Tıklama / Girme İşlemi
+  const handleNavigateToFolder = (folderId: string, folderName: string) => {
+    setActiveFile(null); // Açık dosyayı kapat
+    setFolderHistory(prev => [...prev, { id: currentFolderId, name: folderHistory.length === 0 ? "Kök Klasör" : folderHistory[folderHistory.length - 1].name }]);
+    setCurrentFolderId(folderId);
+    loadFolderContents(folderId);
+  };
+
+  // Breadcrumb Dosya Yolunda Geri Gitme
+  const handleNavigateBack = (historyIndex: number) => {
+    setActiveFile(null);
+    if (historyIndex === -1) {
+      // Kök klasöre git
+      setCurrentFolderId(rootFolderId);
+      setFolderHistory([]);
+      loadFolderContents(rootFolderId);
+    } else {
+      const target = folderHistory[historyIndex];
+      setCurrentFolderId(target.id);
+      setFolderHistory(prev => prev.slice(0, historyIndex));
+      loadFolderContents(target.id);
+    }
+  };
+
+  // Yeni Klasör Oluşturma
+  const handleCreateFolder = async () => {
+    if (!newFolderName.trim()) return;
+    setIsCreating(true);
+    try {
+      const res = await fetch("/api/gdrive/create-folder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: newFolderName.trim(), parentId: currentFolderId })
+      });
+      if (res.ok) {
+        toast({ title: "Başarılı", description: "Klasör başarıyla oluşturuldu." });
+        setNewFolderName("");
+        setIsNewFolderOpen(false);
+        loadFolderContents(currentFolderId);
+      } else {
+        throw new Error("Klasör oluşturulamadı");
+      }
+    } catch (e: any) {
+      toast({ title: "Hata", description: e.message, variant: "destructive" });
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
+  // Yeni Form (E-Tablo Kopyası) Oluşturma
+  const handleCreateForm = async () => {
+    if (!selectedTemplateId || !newFormName.trim()) {
+      toast({ title: "Hata", description: "Lütfen şablon seçin ve dosya adı girin.", variant: "destructive" });
+      return;
+    }
+    setIsCreating(true);
+    try {
+      const res = await fetch("/api/gdrive/create-file", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ 
+          templateId: selectedTemplateId, 
+          newFileName: newFormName.trim(), 
+          destinationFolderId: currentFolderId 
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        toast({ title: "Başarılı", description: "Kalite kontrol formu Google Drive'da oluşturuldu." });
+        setIsNewFormOpen(false);
+        setNewFormName("");
+        loadFolderContents(currentFolderId);
+        // Yeni oluşturulan dosyayı hemen iframe içinde açalım!
+        setActiveFile(data.file);
+      } else {
+        throw new Error(data.error || "Şablon kopyalanamadı.");
+      }
+    } catch (e: any) {
+      toast({ title: "Hata", description: e.message, variant: "destructive" });
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
+  // Google Sheets URL'sini embed modunda minimalize eden yardımcı
   const getEmbedUrl = (url: string) => {
     if (!url) return "";
-    try {
-      // Örn: https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKv1a6eqw1Fp5b/edit#gid=0
-      // veya: https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKv1a6eqw1Fp5b/edit?usp=sharing
-      const matches = url.match(/\/d\/([a-zA-Z0-9-_]+)/);
-      if (matches && matches[1]) {
-        const spreadsheetId = matches[1];
-        // embed/edit modu için link oluşturma (RM veya grid parametreleri eklenebilir)
-        return `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit?rm=minimal`;
-      }
-    } catch (e) {
-      console.error("URL parse hatası:", e);
+    const matches = url.match(/\/d\/([a-zA-Z0-9-_]+)/);
+    if (matches && matches[1]) {
+      return `https://docs.google.com/spreadsheets/d/${matches[1]}/edit?rm=minimal`;
     }
     return url;
   };
-
-  const embedUrl = React.useMemo(() => getEmbedUrl(savedUrl), [savedUrl]);
 
   if (isLoading) {
     return (
@@ -102,93 +287,351 @@ export default function GoogleETabloPage() {
 
   return (
     <div className="space-y-6 pb-12">
-      {/* BAŞLIK KARTALARI VE AYAR PANELİ */}
-      <Card className="border-slate-200 bg-white shadow-sm">
-        <CardHeader className="pb-4">
-          <CardTitle className="text-xl font-bold flex items-center gap-2 text-emerald-600">
-            <FileSpreadsheet className="h-5 w-5" /> Entegre Google E-Tablo Modülü
-          </CardTitle>
-          <CardDescription>
-            Kalite kontrol formlarınızı Google E-Tablolar'da yönetin ve doğrudan web sitesi içinden veri girişi yapın.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          
-          {/* LİNK GİRİŞ ALANI */}
-          <div className="flex flex-col md:flex-row gap-3 items-end">
-            <div className="flex-1 space-y-1.5">
-              <Label htmlFor="sheet-url" className="text-xs font-semibold text-slate-700">Google Sheets Paylaşım Bağlantısı (URL)</Label>
+      
+      {/* 1. KURULUM EKRANI (Eğer Kök Klasör Ayarlanmadıysa) */}
+      {!isConfigured ? (
+        <Card className="border-slate-200 bg-white shadow-md max-w-xl mx-auto mt-10">
+          <CardHeader className="text-center pb-2">
+            <div className="p-3 bg-emerald-50 text-emerald-600 rounded-full w-12 h-12 flex items-center justify-center mx-auto mb-2">
+              <FileSpreadsheet className="h-6 w-6" />
+            </div>
+            <CardTitle className="text-lg font-bold">Google Drive Kalite Kontrol Depolama Kurulumu</CardTitle>
+            <CardDescription>
+              Kalite kontrol verilerinizi doğrudan Google Drive klasörlerinizde depolamak için aşağıdaki kurulumu tamamlayın.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4 text-xs">
+            
+            <Alert className="bg-blue-50/50 border-blue-200 text-blue-900">
+              <AlertCircle className="h-4 w-4 text-blue-600" />
+              <AlertTitle className="font-bold text-xs">Servis Hesabı Paylaşım İzni</AlertTitle>
+              <AlertDescription className="text-[11px] leading-relaxed mt-1">
+                Lütfen Google Drive'ınızda kalite kontrol formları için bir ana klasör oluşturun ve bu klasörü aşağıdaki e-posta adresine **Düzenleyici (Editor)** olarak paylaştırın:
+                <div className="mt-2 p-1.5 bg-white border border-blue-100 rounded font-mono font-bold text-blue-700 text-center select-all cursor-pointer">
+                  {serviceAccountEmail}
+                </div>
+              </AlertDescription>
+            </Alert>
+
+            <div className="space-y-1.5 pt-2">
+              <Label className="font-semibold text-slate-700">Google Drive Kök Klasör ID</Label>
               <Input 
-                id="sheet-url"
-                value={sheetUrl} 
-                onChange={(e) => setSheetUrl(e.target.value)} 
-                placeholder="https://docs.google.com/spreadsheets/d/.../edit?usp=sharing"
-                className="bg-white text-xs"
+                value={rootFolderId} 
+                onChange={(e) => setRootFolderId(e.target.value)} 
+                placeholder="Örn: 1A2b3C4d5E6f7G8h9I0j..." 
+                className="bg-white"
               />
+              <span className="text-[10px] text-slate-400">
+                Oluşturduğunuz klasörün linkindeki `/folders/` kısmından sonra gelen uzun harf/sayı dizisidir.
+              </span>
             </div>
-            <div className="flex gap-2">
-              <Button 
-                onClick={handleSaveSettings} 
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs"
-                disabled={isSaving}
-              >
-                {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" /> : <Save className="h-3.5 w-3.5 mr-1.5" />}
-                Bağlantıyı Güncelle
-              </Button>
-              {savedUrl && (
-                <Button 
-                  variant="outline" 
-                  onClick={() => window.open(savedUrl, "_blank")}
-                  className="border-slate-200 text-xs"
-                >
-                  <ExternalLink className="h-3.5 w-3.5 mr-1.5" />
-                  Dışarıda Aç
-                </Button>
-              )}
-            </div>
-          </div>
 
-          {/* TALİMAT ALERTI */}
-          <Alert className="bg-amber-50/50 border-amber-200 text-amber-900">
-            <AlertCircle className="h-4 w-4 text-amber-600" />
-            <AlertTitle className="font-semibold text-xs text-amber-800">Önemli Kurulum Talimatı</AlertTitle>
-            <AlertDescription className="text-[11px] leading-relaxed mt-1">
-              Google E-Tablo'nun web sitesi içinden **düzenlenebilir (edit) olması için**:
-              <ol className="list-decimal pl-4 mt-1 space-y-0.5">
-                <li>Google E-Tablonuzu açın ve sağ üstteki **Paylaş (Share)** butonuna tıklayın.</li>
-                <li>Genel erişim ayarlarını **&quot;Bağlantıya sahip olan herkes - Düzenleyen (Anyone with link - Editor)&quot;** olarak değiştirin.</li>
-                <li>Yukarıdaki tarayıcı adresini kopyalayarak buraya yapıştırın ve bağlantıyı güncelleyin.</li>
-              </ol>
-            </AlertDescription>
-          </Alert>
-
-        </CardContent>
-      </Card>
-
-      {/* EMBED GÖSTERİM ALANI */}
-      {embedUrl ? (
-        <Card className="border-slate-200 shadow-sm overflow-hidden">
-          <CardContent className="p-0">
-            <iframe 
-              src={embedUrl}
-              className="w-full border-none"
-              style={{ height: "calc(100vh - 360px)", minHeight: "550px" }}
-              allowFullScreen
-            />
+            <Button 
+              onClick={handleSaveSettings} 
+              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+              disabled={isSaving || !rootFolderId}
+            >
+              {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
+              Bağlantıyı Kur ve Gezgini Başlat
+            </Button>
           </CardContent>
         </Card>
       ) : (
-        <Card className="border-slate-200 border-dashed border-2 bg-slate-50/50">
-          <CardContent className="flex flex-col items-center justify-center py-20 text-center space-y-3">
-            <FileSpreadsheet className="h-12 w-12 text-slate-300" />
-            <div className="space-y-1">
-              <p className="font-semibold text-slate-600 text-sm">Google E-Tablo Bağlantısı Bulunmuyor</p>
-              <p className="text-slate-400 text-xs max-w-sm">
-                Arayüzü kullanabilmek için lütfen yukarıdaki alana düzenleme yetkisi verilmiş bir Google E-Tablo linki ekleyin.
-              </p>
+        
+        // 2. AKTİF DOSYA GEZGİNİ ARAYÜZÜ
+        <div className="space-y-6">
+          
+          {/* A. GEZGİN ÜST KONTROL BARI */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-4 border rounded-lg shadow-sm dark:bg-slate-900 no-print">
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300">
+              <span 
+                className="hover:text-emerald-600 cursor-pointer transition-colors"
+                onClick={() => handleNavigateBack(-1)}
+              >
+                GKK Depolama (GDrive)
+              </span>
+              {folderHistory.map((folder, idx) => (
+                <React.Fragment key={folder.id}>
+                  <ChevronRight className="h-4 w-4 text-slate-400" />
+                  <span 
+                    className="hover:text-emerald-600 cursor-pointer transition-colors max-w-[120px] truncate"
+                    onClick={() => handleNavigateBack(idx)}
+                  >
+                    {folder.name}
+                  </span>
+                </React.Fragment>
+              ))}
+              {currentFolderId !== rootFolderId && (
+                <>
+                  <ChevronRight className="h-4 w-4 text-slate-400" />
+                  <span className="text-emerald-600 font-bold truncate max-w-[180px]">
+                    Aktif Klasör
+                  </span>
+                </>
+              )}
             </div>
-          </CardContent>
-        </Card>
+
+            {/* İŞLEM BUTONLARI */}
+            <div className="flex gap-2">
+              <Button 
+                variant="outline" 
+                size="icon"
+                onClick={() => loadFolderContents(currentFolderId)}
+                className="h-8 w-8 border-slate-200"
+                disabled={isExplorerLoading}
+              >
+                <RefreshCw className={cn("h-4 w-4 text-slate-500", isExplorerLoading && "animate-spin")} />
+              </Button>
+              <Button 
+                onClick={() => setIsSettingsOpen(true)} 
+                variant="outline" 
+                className="text-xs border-slate-200"
+              >
+                <Settings className="h-3.5 w-3.5 mr-1.5 text-slate-500" /> Ayarlar
+              </Button>
+              <Button 
+                onClick={() => setIsNewFolderOpen(true)}
+                variant="outline"
+                className="text-xs border-slate-200"
+              >
+                <FolderPlus className="h-3.5 w-3.5 mr-1.5 text-emerald-600" /> Yeni Klasör
+              </Button>
+              <Button 
+                onClick={() => setIsNewFormOpen(true)} 
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs"
+              >
+                <PlusCircle className="h-3.5 w-3.5 mr-1.5" /> Yeni Form (Google Sheet)
+              </Button>
+            </div>
+          </div>
+
+          {/* B. HÜCRE/KLASÖR DİZİN GÖRÜNÜMÜ VEYA EMBED EDİTÖR */}
+          {activeFile ? (
+            // DOSYA EDİTÖRÜ AÇIKSA
+            <div className="space-y-4">
+              <div className="flex justify-between items-center bg-white p-3 border rounded-lg shadow-sm dark:bg-slate-900 no-print">
+                <div className="flex items-center gap-2">
+                  <Button onClick={() => setActiveFile(null)} variant="outline" size="sm" className="border-slate-200">
+                    <ArrowLeft className="mr-1.5 h-4 w-4" /> Kapat / Gezgine Dön
+                  </Button>
+                  <span className="font-bold text-xs text-slate-700 dark:text-slate-200 ml-2">
+                    Düzenlenen Dosya: <span className="text-emerald-600">{activeFile.name}</span>
+                  </span>
+                </div>
+                <Button 
+                  onClick={() => window.open(activeFile.webViewLink, "_blank")} 
+                  variant="outline" 
+                  size="sm" 
+                  className="border-slate-200 text-emerald-600 hover:bg-emerald-50"
+                >
+                  <ExternalLink className="mr-1.5 h-4 w-4" /> Drive'da Tam Ekran Aç
+                </Button>
+              </div>
+
+              {/* DÜZENLENEBİLİR GOOGLE SHEETS IFRAME */}
+              <Card className="border-slate-200 shadow-md overflow-hidden">
+                <CardContent className="p-0">
+                  <iframe 
+                    src={getEmbedUrl(activeFile.webViewLink)}
+                    className="w-full border-none"
+                    style={{ height: "calc(100vh - 280px)", minHeight: "600px" }}
+                    allowFullScreen
+                  />
+                </CardContent>
+              </Card>
+            </div>
+          ) : (
+            
+            // KLASÖR GEZGİNİ LİSTESİ
+            <Card className="border-slate-200 bg-white shadow-sm dark:bg-slate-900">
+              <CardHeader className="pb-2 border-b">
+                <CardTitle className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                  Dizin İçeriği
+                </CardTitle>
+                <CardDescription>
+                  Google Drive'daki gerçek dosya hiyerarşisi aşağıda listelenmiştir. Çift tıklayarak klasörlere girebilir, dosyalara tıklayarak düzenleyebilirsiniz.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="p-0">
+                {isExplorerLoading ? (
+                  <div className="flex flex-col items-center justify-center py-24 space-y-3">
+                    <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+                    <span className="text-xs text-slate-400 font-medium">Google Drive verileri taranıyor...</span>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                    
+                    {/* KLASÖRLER (FOLDERS) */}
+                    {folders.map((folder) => (
+                      <div 
+                        key={folder.id}
+                        onDoubleClick={() => handleNavigateToFolder(folder.id, folder.name)}
+                        onClick={() => handleNavigateToFolder(folder.id, folder.name)} // Tek tıklamada da navigasyonu kolaylaştırır
+                        className="flex items-center gap-3 p-3.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 cursor-pointer transition-colors"
+                      >
+                        <div className="p-2 bg-amber-50 text-amber-500 rounded dark:bg-amber-950/20 dark:text-amber-400">
+                          <Folder className="h-5 w-5 fill-current" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="font-bold text-xs text-slate-800 dark:text-slate-200 truncate">{folder.name}</p>
+                          <p className="text-[10px] text-slate-400">Klasör • Google Drive</p>
+                        </div>
+                        <ChevronRight className="h-4 w-4 text-slate-300" />
+                      </div>
+                    ))}
+
+                    {/* DOSYALAR (FILES) */}
+                    {files.map((file) => {
+                      // Şablon klasörünü normal dosyalarda gizleyelim (sadece şablon oluşturma kutusunda çıkması için)
+                      if (file.name.toLowerCase() === "_şablonlar" || file.name.toLowerCase() === "templates") return null;
+
+                      return (
+                        <div 
+                          key={file.id}
+                          onClick={() => setActiveFile(file)}
+                          className="flex items-center gap-3 p-3.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 cursor-pointer transition-colors"
+                        >
+                          <div className="p-2 bg-emerald-50 text-emerald-600 rounded dark:bg-emerald-950/20 dark:text-emerald-400">
+                            <FileSpreadsheet className="h-5 w-5" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="font-bold text-xs text-slate-800 dark:text-slate-200 truncate">{file.name}</p>
+                            <p className="text-[10px] text-slate-400">Google E-Tablo • Düzenlemek için tıklayın</p>
+                          </div>
+                          <Button size="sm" variant="ghost" className="text-[10px] h-7 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50">
+                            Aç
+                          </Button>
+                        </div>
+                      );
+                    })}
+
+                    {/* BOŞ KLASÖR DURUMU */}
+                    {folders.length === 0 && files.filter(f => f.name.toLowerCase() !== "_şablonlar").length === 0 && (
+                      <div className="py-20 text-center text-slate-400">
+                        <Folder className="h-10 w-10 mx-auto text-slate-200 mb-2" />
+                        <p className="font-semibold text-xs">Bu Klasör Boş</p>
+                        <p className="text-[10px]">Sağ üstten yeni bir klasör veya Google Sheet formu oluşturabilirsiniz.</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+          {/* C. AYARLAR DIALOG KUTUSU */}
+          <Dialog open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle className="text-sm font-bold flex items-center gap-2 border-b pb-2 text-slate-800">
+                  <Settings className="h-4 w-4 text-slate-500" /> Google Drive Bağlantı Ayarları
+                </DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4 py-3 text-xs font-semibold text-slate-700">
+                <div className="p-3 bg-slate-50 border rounded text-[11px] text-slate-500 font-medium">
+                  Google Drive klasörünüzü şu servis hesabı mail adresiyle **Düzenleyici (Editor)** olarak paylaştığınızdan emin olun:
+                  <div className="mt-2 p-1 bg-white border font-mono font-bold text-slate-800 select-all cursor-pointer text-center">
+                    {serviceAccountEmail}
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Google Drive Kök Klasör ID</Label>
+                  <Input 
+                    value={rootFolderId} 
+                    onChange={(e) => setRootFolderId(e.target.value)} 
+                    placeholder="Kök klasör ID" 
+                    className="bg-white"
+                  />
+                </div>
+              </div>
+              <DialogFooter className="border-t pt-3">
+                <Button variant="outline" size="sm" onClick={() => setIsSettingsOpen(false)}>İptal</Button>
+                <Button onClick={handleSaveSettings} size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold" disabled={isSaving}>
+                  Kaydet
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+
+          {/* D. YENİ KLASÖR OLUŞTURMA DIALOG KUTUSU */}
+          <Dialog open={isNewFolderOpen} onOpenChange={setIsNewFolderOpen}>
+            <DialogContent className="max-w-xs">
+              <DialogHeader>
+                <DialogTitle className="text-sm font-bold flex items-center gap-2 border-b pb-2 text-emerald-600">
+                  <FolderPlus className="h-4 w-4" /> Yeni Klasör Oluştur
+                </DialogTitle>
+              </DialogHeader>
+              <div className="space-y-3 py-2 text-xs font-semibold text-slate-700">
+                <div className="space-y-1.5">
+                  <Label>Klasör Adı</Label>
+                  <Input 
+                    value={newFolderName} 
+                    onChange={(e) => setNewFolderName(e.target.value)} 
+                    placeholder="Örn: 0,223 REM Kapsül Çakma" 
+                    className="bg-white"
+                  />
+                </div>
+              </div>
+              <DialogFooter className="border-t pt-3">
+                <Button variant="outline" size="sm" onClick={() => setIsNewFolderOpen(false)}>İptal</Button>
+                <Button onClick={handleCreateFolder} size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold" disabled={isCreating || !newFolderName.trim()}>
+                  {isCreating ? "Oluşturuluyor..." : "Oluştur"}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+
+          {/* E. YENİ FORM OLUŞTURMA DIALOG KUTUSU */}
+          <Dialog open={isNewFormOpen} onOpenChange={setIsNewFormOpen}>
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle className="text-sm font-bold flex items-center gap-2 border-b pb-2 text-emerald-600">
+                  <PlusCircle className="h-4 w-4" /> Yeni Form (Google Sheet) Oluştur
+                </DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4 py-2 text-xs font-semibold text-slate-700">
+                
+                <div className="p-2.5 bg-emerald-50 border border-emerald-100 rounded text-[11px] text-emerald-800 font-medium">
+                  Gezginde `_Şablonlar` adında bir klasör oluşturup içerisine şablon Excel/Google Sheet dosyalarını koyarsanız, o şablonlar otomatik olarak aşağıdaki listede belirecektir.
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label>Şablon Seçin</Label>
+                  <Select value={selectedTemplateId} onValueChange={setSelectedTemplateId}>
+                    <SelectTrigger className="bg-white"><SelectValue placeholder="Şablon Dosyası Seçin" /></SelectTrigger>
+                    <SelectContent>
+                      {templates.map(t => (
+                        <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
+                      ))}
+                      {templates.length === 0 && (
+                        <SelectItem value="none" disabled>Lütfen önce _Şablonlar klasörüne şablon ekleyin</SelectItem>
+                      )}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label>Oluşturulacak Dosya Adı</Label>
+                  <Input 
+                    value={newFormName} 
+                    onChange={(e) => setNewFormName(e.target.value)} 
+                    placeholder="Örn: 2026-07-13 - Gündüz Vardiyası" 
+                    className="bg-white"
+                  />
+                  <span className="text-[10px] text-slate-400 block font-normal leading-tight">
+                    Şablon Google Drive'da kopyalanacak ve bu isimle kaydedilerek aktif klasörün altına yerleştirilecektir.
+                  </span>
+                </div>
+              </div>
+              <DialogFooter className="border-t pt-3">
+                <Button variant="outline" size="sm" onClick={() => setIsNewFormOpen(false)}>İptal</Button>
+                <Button onClick={handleCreateForm} size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold" disabled={isCreating || !selectedTemplateId || !newFormName.trim()}>
+                  {isCreating ? "Dosya Kopyalanıyor..." : "Formu Oluştur ve Aç"}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </div>
       )}
     </div>
   );
