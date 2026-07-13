@@ -122,11 +122,17 @@ export default function GoogleETabloPage() {
       // 1. Klasörleri listele
       const foldersRes = await fetch(`/api/gdrive/list-folders?parentId=${folderId}`);
       const foldersData = await foldersRes.json();
+      if (!foldersRes.ok) {
+        throw new Error(foldersData.error || "Klasör listesi alınamadı");
+      }
       setFolders(foldersData.folders || []);
 
       // 2. Dosyaları listele
       const filesRes = await fetch(`/api/gdrive/list-files?parentId=${folderId}`);
       const filesData = await filesRes.json();
+      if (!filesRes.ok) {
+        throw new Error(filesData.error || "Dosya listesi alınamadı");
+      }
       setFiles(filesData.files || []);
 
       // 3. Şablonlar Klasörünü tespit et ve içindeki şablonları çek (Eğer kök klasördeysek)
@@ -137,16 +143,18 @@ export default function GoogleETabloPage() {
       if (templatesFolder) {
         const templatesRes = await fetch(`/api/gdrive/list-files?parentId=${templatesFolder.id}`);
         const templatesData = await templatesRes.json();
-        setTemplates(templatesData.files || []);
+        if (templatesRes.ok) {
+          setTemplates(templatesData.files || []);
+        }
       } else if (folderId === rootFolderId) {
         // Eğer kök klasördeysek ve _şablonlar yoksa, kökteki dosyaları şablon olarak görebiliriz
         setTemplates(filesData.files || []);
       }
-    } catch (e) {
+    } catch (e: any) {
       console.error("Klasör içeriği yüklenemedi:", e);
       toast({
         title: "Hata",
-        description: "Google Drive verileri yüklenemedi.",
+        description: e.message || "Google Drive verileri yüklenemedi.",
         variant: "destructive"
       });
     } finally {
@@ -217,13 +225,14 @@ export default function GoogleETabloPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: newFolderName.trim(), parentId: currentFolderId })
       });
+      const data = await res.json();
       if (res.ok) {
         toast({ title: "Başarılı", description: "Klasör başarıyla oluşturuldu." });
         setNewFolderName("");
         setIsNewFolderOpen(false);
         loadFolderContents(currentFolderId);
       } else {
-        throw new Error("Klasör oluşturulamadı");
+        throw new Error(data.error || "Klasör oluşturulamadı");
       }
     } catch (e: any) {
       toast({ title: "Hata", description: e.message, variant: "destructive" });
