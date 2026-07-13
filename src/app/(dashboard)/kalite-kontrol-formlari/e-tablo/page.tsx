@@ -742,287 +742,290 @@ export default function GoogleETabloPage() {
 
           </div>
 
-          {/* B. ÇİFT SÜTUNLU GEZGİN ALANI */}
-          <div className="flex gap-6 items-start">
-            
-            {/* SOL SÜTUN: Klasör Ağacı (Sidebar) */}
-            {isSidebarOpen && (
-              <Card className="w-[300px] shrink-0 border-slate-200 bg-white shadow-sm dark:bg-slate-900 max-h-[calc(100vh-180px)] overflow-y-auto no-print p-3 space-y-3 sticky top-4">
-                <div className="flex items-center justify-between pb-2 border-b">
-                  <span className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                    <Folder className="h-4 w-4 fill-current text-amber-500" />
-                    Klasör Şeması (Ağaç)
+          {/* B. DİZİN GEZGİNİ VEYA EMBED EDİTÖRÜ */}
+          {activeFile ? (
+            // DOSYA EDİTÖRÜ AÇIKSA - HER ZAMAN YATAYDA %100 TAM GENİŞLİK
+            <div className="space-y-4">
+              <div className="flex justify-between items-center bg-white p-3 border rounded-lg shadow-sm dark:bg-slate-900 no-print font-semibold text-xs">
+                <div className="flex items-center gap-2">
+                  <Button onClick={() => setActiveFile(null)} variant="outline" size="sm" className="border-slate-200">
+                    <ArrowLeft className="mr-1.5 h-4 w-4" /> Kapat / Gezgine Dön
+                  </Button>
+                  <span className="font-bold text-xs text-slate-700 dark:text-slate-200 ml-2">
+                    Düzenlenen Dosya: <span className="text-emerald-600">{activeFile.name}</span>
                   </span>
                 </div>
-                <div className="space-y-1">
-                  {/* Kök Klasör Ağaç Düğümü */}
-                  {renderTreeNode(rootFolderId, "Ana Sayfa")}
-                </div>
+                <Button 
+                  onClick={() => window.open(activeFile.webViewLink, "_blank")} 
+                  variant="outline" 
+                  size="sm" 
+                  className="border-slate-200 text-emerald-600 hover:bg-emerald-50"
+                >
+                  <ExternalLink className="mr-1.5 h-4 w-4" /> Drive'da Tam Ekran Aç
+                </Button>
+              </div>
+
+              {/* DÜZENLENEBİLİR GOOGLE SHEETS IFRAME (Geliştirilmiş Ölçeklendirme ve Sığdırma) */}
+              <Card className="border-slate-200 shadow-md overflow-hidden bg-slate-900">
+                <CardContent className="p-0">
+                  <div className="w-full overflow-hidden" style={{ height: "calc(100vh - 200px)", minHeight: "650px" }}>
+                    <iframe 
+                      src={getEmbedUrl(activeFile.webViewLink)}
+                      className="border-none origin-top-left"
+                      style={{ 
+                        width: "117.6%", // 100 / 0.85 (zoomed out viewport width)
+                        height: "117.6%", // 100 / 0.85
+                        transform: "scale(0.85)", // Zoom out by 15% to fit more cells
+                        minHeight: "765px"
+                      }}
+                      allowFullScreen
+                    />
+                  </div>
+                </CardContent>
               </Card>
-            )}
-
-            {/* SAĞ SÜTUN: Klasör Dizin Görünümü veya Dosya Editörü */}
-            <div className="flex-1 min-w-0 space-y-6">
-
-              {/* ARAMA MODU AÇIKSA (Arama sonuçlarını listele) */}
-              {searchQuery.trim() !== "" && !activeFile ? (
-                <Card className="border-slate-200 bg-white shadow-sm dark:bg-slate-900">
-                  <CardHeader className="pb-2 border-b">
-                    <CardTitle className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                      <Search className="h-4 w-4 text-emerald-600" />
-                      Arama Sonuçları ({searchResults.length})
-                    </CardTitle>
-                    <CardDescription>
-                      "{searchQuery}" araması ile eşleşen kalite kontrol formları aşağıda listelenmiştir.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="p-0">
-                    {isSearching ? (
-                      <div className="flex flex-col items-center justify-center py-20 space-y-3">
-                        <Loader2 className="h-6 w-6 animate-spin text-emerald-600" />
-                        <span className="text-xs text-slate-400 font-medium">Arama yapılıyor...</span>
-                      </div>
-                    ) : (
-                      <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {searchResults.map((file) => (
-                          <div 
-                            key={file.id}
-                            onClick={() => {
-                              setActiveFile(file);
-                              saveRecentFile(file);
-                            }}
-                            className="flex items-center gap-3 p-3.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 cursor-pointer transition-colors"
-                          >
-                            <div className="p-2 bg-emerald-50 text-emerald-600 rounded dark:bg-emerald-950/20 dark:text-emerald-400">
-                              <FileSpreadsheet className="h-5 w-5" />
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="font-bold text-xs text-slate-800 dark:text-slate-200 truncate">{file.name}</p>
-                              <p className="text-[10px] text-slate-400">Google E-Tablo • Düzenlemek için tıklayın</p>
-                            </div>
-                            <Button size="sm" variant="ghost" className="text-[10px] h-7 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50">
-                              Aç
-                            </Button>
-                          </div>
-                        ))}
-                        {searchResults.length === 0 && (
-                          <div className="py-16 text-center text-slate-400">
-                            <AlertCircle className="h-8 w-8 mx-auto text-slate-200 mb-2" />
-                            <p className="font-semibold text-xs">Sonuç Bulunamadı</p>
-                            <p className="text-[10px]">Arama kriterlerinize uyan bir form bulunamadı.</p>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </CardContent>
+            </div>
+          ) : (
+            // GEZGİN MODU - ÇİFT SÜTUNLU GEZGİN ALANI
+            <div className="flex gap-6 items-start">
+              
+              {/* SOL SÜTUN: Klasör Ağacı (Sidebar) */}
+              {isSidebarOpen && (
+                <Card className="w-[300px] shrink-0 border-slate-200 bg-white shadow-sm dark:bg-slate-900 max-h-[calc(100vh-180px)] overflow-y-auto no-print p-3 space-y-3 sticky top-4">
+                  <div className="flex items-center justify-between pb-2 border-b">
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                      <Folder className="h-4 w-4 fill-current text-amber-500" />
+                      Klasör Şeması (Ağaç)
+                    </span>
+                  </div>
+                  <div className="space-y-1">
+                    {/* Kök Klasör Ağaç Düğümü */}
+                    {renderTreeNode(rootFolderId, "Ana Sayfa")}
+                  </div>
                 </Card>
-              ) : activeFile ? (
-                // DOSYA EDİTÖRÜ AÇIKSA
-                <div className="space-y-4">
-                  <div className="flex justify-between items-center bg-white p-3 border rounded-lg shadow-sm dark:bg-slate-900 no-print">
-                    <div className="flex items-center gap-2">
-                      <Button onClick={() => setActiveFile(null)} variant="outline" size="sm" className="border-slate-200">
-                        <ArrowLeft className="mr-1.5 h-4 w-4" /> Kapat / Gezgine Dön
-                      </Button>
-                      <span className="font-bold text-xs text-slate-700 dark:text-slate-200 ml-2">
-                        Düzenlenen Dosya: <span className="text-emerald-600">{activeFile.name}</span>
-                      </span>
-                    </div>
-                    <Button 
-                      onClick={() => window.open(activeFile.webViewLink, "_blank")} 
-                      variant="outline" 
-                      size="sm" 
-                      className="border-slate-200 text-emerald-600 hover:bg-emerald-50"
-                    >
-                      <ExternalLink className="mr-1.5 h-4 w-4" /> Drive'da Tam Ekran Aç
-                    </Button>
-                  </div>
+              )}
 
-                  {/* DÜZENLENEBİLİR GOOGLE SHEETS IFRAME (Geliştirilmiş Ölçeklendirme ve Sığdırma) */}
-                  <Card className="border-slate-200 shadow-md overflow-hidden bg-slate-900">
-                    <CardContent className="p-0">
-                      <div className="w-full overflow-hidden" style={{ height: "calc(100vh - 200px)", minHeight: "650px" }}>
-                        <iframe 
-                          src={getEmbedUrl(activeFile.webViewLink)}
-                          className="border-none origin-top-left"
-                          style={{ 
-                            width: "117.6%", // 100 / 0.85 (zoomed out viewport width)
-                            height: "117.6%", // 100 / 0.85
-                            transform: "scale(0.85)", // Zoom out by 15% to fit more cells
-                            minHeight: "765px"
-                          }}
-                          allowFullScreen
-                        />
-                      </div>
-                    </CardContent>
-                  </Card>
-                </div>
-              ) : (
-                // STANDART GEZGİN VE LİSTE MODU
-                <div className="space-y-6">
-                  
-                  {/* DİNAMİK CANLI HIZLI KISAYOLLAR PANELİ */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 no-print">
-                    
-                    {/* C. KALİBRE KISAYOLLARI */}
-                    <Card className="border-slate-200 bg-white shadow-sm dark:bg-slate-900">
-                      <CardHeader className="pb-2 flex flex-row items-center gap-2 space-y-0">
-                        <Zap className="h-4 w-4 text-amber-500 stroke-[2.5]" />
-                        <div>
-                          <CardTitle className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                            Kalibre Kısayolları
-                          </CardTitle>
-                          <CardDescription className="text-[10px]">
-                            Drive kök dizinindeki kalibre klasörlerine hızlıca geçiş yapın. Klasör yoksa otomatik oluşturabilirsiniz.
-                          </CardDescription>
-                        </div>
-                      </CardHeader>
-                      <CardContent className="flex flex-wrap gap-3 py-4">
-                        {["9mm", "5.56", "12 GA"].map((caliber) => {
-                          const exists = allRootFolders.some(
-                            (f: any) => f.name.toLowerCase().includes(caliber.toLowerCase())
-                          );
-                          return (
-                            <Button
-                              key={caliber}
-                              onClick={() => handleCaliberClick(caliber)}
-                              className={cn(
-                                "h-10 px-4 text-xs font-bold transition-all shadow-sm",
-                                exists 
-                                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100/70"
-                                  : "bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100/70"
-                              )}
-                              disabled={isCreating}
-                            >
-                              {exists ? <Folder className="h-4 w-4 mr-2 fill-current text-emerald-500" /> : <PlusCircle className="h-4 w-4 mr-2 text-indigo-500" />}
-                              {caliber} {exists ? "Git" : "Oluştur"}
-                            </Button>
-                          );
-                        })}
-                      </CardContent>
-                    </Card>
+              {/* SAĞ SÜTUN: Klasör Dizin Görünümü veya Arama Sonuçları */}
+              <div className="flex-1 min-w-0 space-y-6">
 
-                    {/* D. SON AÇILAN / DÜZENLENEN FORMLAR KISAYOLU */}
-                    <Card className="border-slate-200 bg-white shadow-sm dark:bg-slate-900">
-                      <CardHeader className="pb-2 flex flex-row items-center gap-2 space-y-0">
-                        <Clock className="h-4 w-4 text-emerald-500 stroke-[2.5]" />
-                        <div>
-                          <CardTitle className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                            Son Çalışılan Formlar
-                          </CardTitle>
-                          <CardDescription className="text-[10px]">
-                            Operatörün en son üzerinde çalıştığı 5 form dosyası. Doğrudan tıklayarak düzenleyin.
-                          </CardDescription>
-                        </div>
-                      </CardHeader>
-                      <CardContent className="space-y-2 max-h-[140px] overflow-y-auto">
-                        {recentFiles.map((file) => (
-                          <div 
-                            key={file.id}
-                            onClick={() => setActiveFile(file)}
-                            className="flex items-center justify-between p-2 rounded-lg border bg-slate-50/50 hover:bg-emerald-50/30 cursor-pointer transition-colors text-xs"
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <FileSpreadsheet className="h-4 w-4 text-emerald-500 shrink-0" />
-                              <span className="font-bold text-slate-800 dark:text-slate-200 truncate pr-2">
-                                {file.name}
-                              </span>
-                            </div>
-                            <ArrowUpRight className="h-3.5 w-3.5 text-slate-400" />
-                          </div>
-                        ))}
-                        {recentFiles.length === 0 && (
-                          <div className="text-center text-slate-400 py-6 text-xs italic">
-                            Henüz geçmiş dosya kaydı bulunmuyor.
-                          </div>
-                        )}
-                      </CardContent>
-                    </Card>
-
-                  </div>
-
-                  {/* KLASÖR GEZGİNİ LİSTESİ */}
+                {/* ARAMA MODU AÇIKSA (Arama sonuçlarını listele) */}
+                {searchQuery.trim() !== "" ? (
                   <Card className="border-slate-200 bg-white shadow-sm dark:bg-slate-900">
                     <CardHeader className="pb-2 border-b">
-                      <CardTitle className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                        Dizin İçeriği ({folderHistory.length === 0 ? "Ana Sayfa" : folderHistory[folderHistory.length - 1].name})
+                      <CardTitle className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                        <Search className="h-4 w-4 text-emerald-600" />
+                        Arama Sonuçları ({searchResults.length})
                       </CardTitle>
                       <CardDescription>
-                        Google Drive'daki dosya hiyerarşisi. Klasörlere tıklayarak girebilir, dosyalara tıklayarak düzenleyebilirsiniz.
+                        "{searchQuery}" araması ile eşleşen kalite kontrol formları aşağıda listelenmiştir.
                       </CardDescription>
                     </CardHeader>
                     <CardContent className="p-0">
-                      {isExplorerLoading ? (
-                        <div className="flex flex-col items-center justify-center py-24 space-y-3">
-                          <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
-                          <span className="text-xs text-slate-400 font-medium">Google Drive verileri taranıyor...</span>
+                      {isSearching ? (
+                        <div className="flex flex-col items-center justify-center py-20 space-y-3">
+                          <Loader2 className="h-6 w-6 animate-spin text-emerald-600" />
+                          <span className="text-xs text-slate-400 font-medium">Arama yapılıyor...</span>
                         </div>
                       ) : (
                         <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                          
-                          {/* KLASÖRLER (FOLDERS) */}
-                          {folders.map((folder) => (
+                          {searchResults.map((file) => (
                             <div 
-                              key={folder.id}
-                              onDoubleClick={() => handleNavigateToFolder(folder.id, folder.name)}
-                              onClick={() => handleNavigateToFolder(folder.id, folder.name)}
+                              key={file.id}
+                              onClick={() => {
+                                setActiveFile(file);
+                                saveRecentFile(file);
+                              }}
                               className="flex items-center gap-3 p-3.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 cursor-pointer transition-colors"
                             >
-                              <div className="p-2 bg-amber-50 text-amber-500 rounded dark:bg-amber-950/20 dark:text-amber-400">
-                                <Folder className="h-5 w-5 fill-current" />
+                              <div className="p-2 bg-emerald-50 text-emerald-600 rounded dark:bg-emerald-950/20 dark:text-emerald-400">
+                                <FileSpreadsheet className="h-5 w-5" />
                               </div>
                               <div className="flex-1 min-w-0">
-                                <p className="font-bold text-xs text-slate-800 dark:text-slate-200 truncate">{folder.name}</p>
-                                <p className="text-[10px] text-slate-400">Klasör • Google Drive</p>
+                                <p className="font-bold text-xs text-slate-800 dark:text-slate-200 truncate">{file.name}</p>
+                                <p className="text-[10px] text-slate-400">Google E-Tablo • Düzenlemek için tıklayın</p>
                               </div>
-                              <ChevronRight className="h-4 w-4 text-slate-300" />
+                              <Button size="sm" variant="ghost" className="text-[10px] h-7 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50">
+                                Aç
+                              </Button>
                             </div>
                           ))}
-
-                          {/* DOSYALAR (FILES) */}
-                          {files.map((file) => {
-                            if (file.name.toLowerCase().includes("şablon") || file.name.toLowerCase().includes("sablon") || file.name.toLowerCase().includes("template")) return null;
-
-                            return (
-                              <div 
-                                key={file.id}
-                                onClick={() => {
-                                  setActiveFile(file);
-                                  saveRecentFile(file);
-                                }}
-                                className="flex items-center gap-3 p-3.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 cursor-pointer transition-colors"
-                              >
-                                <div className="p-2 bg-emerald-50 text-emerald-600 rounded dark:bg-emerald-950/20 dark:text-emerald-400">
-                                  <FileSpreadsheet className="h-5 w-5" />
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <p className="font-bold text-xs text-slate-800 dark:text-slate-200 truncate">{file.name}</p>
-                                  <p className="text-[10px] text-slate-400">Google E-Tablo • Düzenlemek için tıklayın</p>
-                                </div>
-                                <Button size="sm" variant="ghost" className="text-[10px] h-7 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50">
-                                  Aç
-                                </Button>
-                              </div>
-                            );
-                          })}
-
-                          {/* BOŞ KLASÖR DURUMU */}
-                          {folders.length === 0 && files.filter(f => !f.name.toLowerCase().includes("şablon") && !f.name.toLowerCase().includes("sablon") && !f.name.toLowerCase().includes("template")).length === 0 && (
-                            <div className="py-20 text-center text-slate-400">
-                              <Folder className="h-10 w-10 mx-auto text-slate-200 mb-2" />
-                              <p className="font-semibold text-xs">Bu Klasör Boş</p>
-                              <p className="text-[10px]">Gezginde henüz başka klasör veya form dosyası bulunmuyor.</p>
+                          {searchResults.length === 0 && (
+                            <div className="py-16 text-center text-slate-400">
+                              <AlertCircle className="h-8 w-8 mx-auto text-slate-200 mb-2" />
+                              <p className="font-semibold text-xs">Sonuç Bulunamadı</p>
+                              <p className="text-[10px]">Arama kriterlerinize uyan bir form bulunamadı.</p>
                             </div>
                           )}
                         </div>
                       )}
                     </CardContent>
                   </Card>
-                </div>
-              )}
+                ) : (
+                  // STANDART GEZGİN VE LİSTE MODU
+                  <div className="space-y-6">
+                    
+                    {/* DİNAMİK CANLI HIZLI KISAYOLLAR PANELİ */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 no-print">
+                      
+                      {/* C. KALİBRE KISAYOLLARI */}
+                      <Card className="border-slate-200 bg-white shadow-sm dark:bg-slate-900">
+                        <CardHeader className="pb-2 flex flex-row items-center gap-2 space-y-0">
+                          <Zap className="h-4 w-4 text-amber-500 stroke-[2.5]" />
+                          <div>
+                            <CardTitle className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                              Kalibre Kısayolları
+                            </CardTitle>
+                            <CardDescription className="text-[10px]">
+                              Drive kök dizinindeki kalibre klasörlerine hızlıca geçiş yapın. Klasör yoksa otomatik oluşturabilirsiniz.
+                            </CardDescription>
+                          </div>
+                        </CardHeader>
+                        <CardContent className="flex flex-wrap gap-3 py-4">
+                          {["9mm", "5.56", "12 GA"].map((caliber) => {
+                            const exists = allRootFolders.some(
+                              (f: any) => f.name.toLowerCase().includes(caliber.toLowerCase())
+                            );
+                            return (
+                              <Button
+                                key={caliber}
+                                onClick={() => handleCaliberClick(caliber)}
+                                className={cn(
+                                  "h-10 px-4 text-xs font-bold transition-all shadow-sm",
+                                  exists 
+                                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100/70"
+                                    : "bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100/70"
+                                )}
+                                disabled={isCreating}
+                              >
+                                {exists ? <Folder className="h-4 w-4 mr-2 fill-current text-emerald-500" /> : <PlusCircle className="h-4 w-4 mr-2 text-indigo-500" />}
+                                {caliber} {exists ? "Git" : "Oluştur"}
+                              </Button>
+                            );
+                          })}
+                        </CardContent>
+                      </Card>
 
+                      {/* D. SON AÇILAN / DÜZENLENEN FORMLAR KISAYOLU */}
+                      <Card className="border-slate-200 bg-white shadow-sm dark:bg-slate-900">
+                        <CardHeader className="pb-2 flex flex-row items-center gap-2 space-y-0">
+                          <Clock className="h-4 w-4 text-emerald-500 stroke-[2.5]" />
+                          <div>
+                            <CardTitle className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                              Son Çalışılan Formlar
+                            </CardTitle>
+                            <CardDescription className="text-[10px]">
+                              Operatörün en son üzerinde çalıştığı 5 form dosyası. Doğrudan tıklayarak düzenleyin.
+                            </CardDescription>
+                          </div>
+                        </CardHeader>
+                        <CardContent className="space-y-2 max-h-[140px] overflow-y-auto">
+                          {recentFiles.map((file) => (
+                            <div 
+                              key={file.id}
+                              onClick={() => setActiveFile(file)}
+                              className="flex items-center justify-between p-2 rounded-lg border bg-slate-50/50 hover:bg-emerald-50/30 cursor-pointer transition-colors text-xs"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <FileSpreadsheet className="h-4 w-4 text-emerald-500 shrink-0" />
+                                <span className="font-bold text-slate-800 dark:text-slate-200 truncate pr-2">
+                                  {file.name}
+                                </span>
+                              </div>
+                              <ArrowUpRight className="h-3.5 w-3.5 text-slate-400" />
+                            </div>
+                          ))}
+                          {recentFiles.length === 0 && (
+                            <div className="text-center text-slate-400 py-6 text-xs italic">
+                              Henüz geçmiş dosya kaydı bulunmuyor.
+                            </div>
+                          )}
+                        </CardContent>
+                      </Card>
+
+                    </div>
+
+                    {/* KLASÖR GEZGİNİ LİSTESİ */}
+                    <Card className="border-slate-200 bg-white shadow-sm dark:bg-slate-900">
+                      <CardHeader className="pb-2 border-b">
+                        <CardTitle className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                          Dizin İçeriği ({folderHistory.length === 0 ? "Ana Sayfa" : folderHistory[folderHistory.length - 1].name})
+                        </CardTitle>
+                        <CardDescription>
+                          Google Drive'daki dosya hiyerarşisi. Klasörlere tıklayarak girebilir, dosyalara tıklayarak düzenleyebilirsiniz.
+                        </CardDescription>
+                      </CardHeader>
+                      <CardContent className="p-0">
+                        {isExplorerLoading ? (
+                          <div className="flex flex-col items-center justify-center py-24 space-y-3">
+                            <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+                            <span className="text-xs text-slate-400 font-medium">Google Drive verileri taranıyor...</span>
+                          </div>
+                        ) : (
+                          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                            
+                            {/* KLASÖRLER (FOLDERS) */}
+                            {folders.map((folder) => (
+                              <div 
+                                key={folder.id}
+                                onDoubleClick={() => handleNavigateToFolder(folder.id, folder.name)}
+                                onClick={() => handleNavigateToFolder(folder.id, folder.name)}
+                                className="flex items-center gap-3 p-3.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 cursor-pointer transition-colors"
+                              >
+                                <div className="p-2 bg-amber-50 text-amber-500 rounded dark:bg-amber-950/20 dark:text-amber-400">
+                                  <Folder className="h-5 w-5 fill-current" />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <p className="font-bold text-xs text-slate-800 dark:text-slate-200 truncate">{folder.name}</p>
+                                  <p className="text-[10px] text-slate-400">Klasör • Google Drive</p>
+                                </div>
+                                <ChevronRight className="h-4 w-4 text-slate-300" />
+                              </div>
+                            ))}
+
+                            {/* DOSYALAR (FILES) */}
+                            {files.map((file) => {
+                              if (file.name.toLowerCase().includes("şablon") || file.name.toLowerCase().includes("sablon") || file.name.toLowerCase().includes("template")) return null;
+
+                              return (
+                                <div 
+                                  key={file.id}
+                                  onClick={() => {
+                                    setActiveFile(file);
+                                    saveRecentFile(file);
+                                  }}
+                                  className="flex items-center gap-3 p-3.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 cursor-pointer transition-colors"
+                                >
+                                  <div className="p-2 bg-emerald-50 text-emerald-600 rounded dark:bg-emerald-950/20 dark:text-emerald-400">
+                                    <FileSpreadsheet className="h-5 w-5" />
+                                  </div>
+                                  <div className="flex-1 min-w-0">
+                                    <p className="font-bold text-xs text-slate-800 dark:text-slate-200 truncate">{file.name}</p>
+                                    <p className="text-[10px] text-slate-400">Google E-Tablo • Düzenlemek için tıklayın</p>
+                                  </div>
+                                  <Button size="sm" variant="ghost" className="text-[10px] h-7 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50">
+                                    Aç
+                                  </Button>
+                                </div>
+                              );
+                            })}
+
+                            {/* BOŞ KLASÖR DURUMU */}
+                            {folders.length === 0 && files.filter(f => !f.name.toLowerCase().includes("şablon") && !f.name.toLowerCase().includes("sablon") && !f.name.toLowerCase().includes("template")).length === 0 && (
+                              <div className="py-20 text-center text-slate-400">
+                                <Folder className="h-10 w-10 mx-auto text-slate-200 mb-2" />
+                                <p className="font-semibold text-xs">Bu Klasör Boş</p>
+                                <p className="text-[10px]">Gezginde henüz başka klasör veya form dosyası bulunmuyor.</p>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </CardContent>
+                    </Card>
+                  </div>
+                )}
+
+              </div>
             </div>
-          </div>
+          )}
 
           {/* F. AYARLAR DIALOG KUTUSU */}
           <Dialog open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>
