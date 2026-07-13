@@ -708,10 +708,10 @@ export default function GoogleETabloPage() {
                       src={getEmbedUrl(activeFile.webViewLink)}
                       className="border-none origin-top-left"
                       style={{ 
-                        width: "117.6%", // 100 / 0.85 (zoomed out viewport width)
-                        height: "117.6%", // 100 / 0.85
-                        transform: "scale(0.85)", // Zoom out by 15% to fit more cells
-                        minHeight: "765px"
+                        width: "133.33%", // 100 / 0.75 (zoomed out viewport width)
+                        height: "133.33%", // 100 / 0.75
+                        transform: "scale(0.75)", // Zoom out by 25% to fit more cells
+                        minHeight: "867px"
                       }}
                       allowFullScreen
                     />
@@ -721,15 +721,11 @@ export default function GoogleETabloPage() {
             </div>
           ) : (
             
-            // KLASÖR GEZGİNİ LİSTESİ
             <Card className="border-slate-200 bg-white shadow-sm dark:bg-slate-900">
               <CardHeader className="pb-2 border-b">
                 <CardTitle className="text-xs font-bold text-slate-800 dark:text-slate-100">
                   Dizin İçeriği ({folderHistory.length === 0 ? "Ana Sayfa" : folderHistory[folderHistory.length - 1].name})
                 </CardTitle>
-                <CardDescription>
-                  Google Drive'daki gerçek dosya hiyerarşisi aşağıda listelenmiştir. Çift tıklayarak klasörlere girebilir, dosyalara tıklayarak düzenleyebilirsiniz.
-                </CardDescription>
               </CardHeader>
               <CardContent className="p-0">
                 {isExplorerLoading ? (
