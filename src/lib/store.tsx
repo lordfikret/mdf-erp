@@ -2731,11 +2731,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const updateRoleOrder = React.useCallback(async (roles: Role[]) => {
     if (!hasPermission('manage_roles')) return;
     const batch = writeBatch(db);
-    roles.forEach((role, index) => {
+    const updatedRoles = roles.map((role, index) => {
       const roleRef = doc(db, 'roles', role.id);
       batch.update(roleRef, { sortOrder: index });
+      return { ...role, sortOrder: index };
     });
     await batch.commit();
+    // Immediately update local state so the new order persists without waiting for onSnapshot
+    setState(prev => ({ ...prev, roles: updatedRoles }));
   }, [hasPermission]);
 
   const updateRoleColor = React.useCallback(async (roleId: string, color: string) => {
