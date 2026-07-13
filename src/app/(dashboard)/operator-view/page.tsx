@@ -23,7 +23,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
-import { AlertTriangle, Wrench, ClipboardPlus, HardHat, CheckCircle, List, Settings2 } from "lucide-react"
+import { AlertTriangle, Wrench, ClipboardPlus, HardHat, CheckCircle, List, Settings2, FileSpreadsheet } from "lucide-react"
 import { Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
@@ -325,6 +325,18 @@ export default function OperatorViewPage() {
                               <p className="text-primary/80 mt-1">Üretim adetlerini sisteme gir.</p>
                           </div>
                           <ClipboardPlus className="h-12 w-12 text-primary" />
+                      </CardContent>
+                  </Link>
+              </Card>
+
+              <Card className="bg-emerald-500/10 border-emerald-500/30 hover:bg-emerald-500/20 transition-colors">
+                   <Link href="/kalite-kontrol-formlari/e-tablo">
+                      <CardContent className="p-6 flex items-center justify-between">
+                          <div>
+                              <h2 className="text-2xl font-bold text-emerald-600 dark:text-emerald-500">Kalite Kontrol Formları</h2>
+                              <p className="text-emerald-600/80 dark:text-emerald-500/80 mt-1">E-Tablo ve kalite kontrol formlarına eriş.</p>
+                          </div>
+                          <FileSpreadsheet className="h-12 w-12 text-emerald-600 dark:text-emerald-500" />
                       </CardContent>
                   </Link>
               </Card>
