@@ -16,22 +16,31 @@ import { format } from "date-fns";
 import { tr } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { db } from "@/lib/firebase/config";
-import { collection, doc, getDoc, getDocs, setDoc, query, where, deleteDoc } from "firebase/firestore";
-import { 
-  Loader2, 
-  CalendarIcon, 
-  FileSpreadsheet, 
-  Printer, 
-  Save, 
-  PlusCircle, 
+import { collection, doc, getDoc, getDocs, setDoc, deleteDoc, updateDoc } from "firebase/firestore";
+import {
+  Loader2,
+  CalendarIcon,
+  FileSpreadsheet,
+  Printer,
+  Save,
+  PlusCircle,
   FileText,
   ArrowLeft,
   Trash2,
   AlertCircle,
   Folder,
+  FolderPlus,
+  FolderOpen,
   ChevronRight,
+  ChevronDown,
   Search,
-  History
+  History,
+  MoreVertical,
+  Edit3,
+  MoveRight,
+  X,
+  CheckCircle2,
+  Clock
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { FrUrtFfd02 } from "@/components/qc-forms/fr-urt-ffd-02";
@@ -100,47 +109,44 @@ const CellInput: React.FC<CellInputProps> = ({
 };
 
 export default function KaliteFormGirisiPage() {
-  const { 
-    currentUser, 
-    machines, 
-    workOrders, 
-    fetchMachines, 
-    fetchWorkOrders, 
-    dataLoaded 
+  const {
+    currentUser,
+    machines,
+    workOrders,
+    fetchMachines,
+    fetchWorkOrders,
+    dataLoaded
   } = useStore();
   const { toast } = useToast();
 
-  // Klasörleme Arayüzü State'leri
-  const [currentFolder, setCurrentFolder] = React.useState<string | null>(null);
-  const [excelTemplates, setExcelTemplates] = React.useState<string[]>([]);
-  const [submissions, setSubmissions] = React.useState<any[]>([]);
-  const [allSubmissions, setAllSubmissions] = React.useState<any[]>([]); // Klasör sayacı için tüm kayıtlar
-  const [isListLoading, setIsListLoading] = React.useState<boolean>(true);
-  const [searchQuery, setSearchQuery] = React.useState<string>("");
-
-  // Aktif Form ve Excel Şablon Grid Verisi
-  const [activeForm, setActiveForm] = React.useState<any | null>(null);
+  // --- STATE ---
   const [formDefinitions, setFormDefinitions] = React.useState<any[]>([]);
-  const [folders, setFolders] = React.useState<any[]>([]);
+  const [definitionFolders, setDefinitionFolders] = React.useState<any[]>([]);
+  const [allSubmissions, setAllSubmissions] = React.useState<any[]>([]);
+
+  // Arşiv Klasör Sistemi
+  const [archiveFolders, setArchiveFolders] = React.useState<any[]>([]);
+  const [selectedArchiveFolder, setSelectedArchiveFolder] = React.useState<string | null>(null);
+  const [isCreateFolderOpen, setIsCreateFolderOpen] = React.useState(false);
+  const [newFolderName, setNewFolderName] = React.useState("");
+  const [editingFolderId, setEditingFolderId] = React.useState<string | null>(null);
+  const [editingFolderName, setEditingFolderName] = React.useState("");
+  const [folderContextMenu, setFolderContextMenu] = React.useState<string | null>(null);
+
+  // Form taşıma
+  const [moveFormId, setMoveFormId] = React.useState<string | null>(null);
+  const [moveDialogOpen, setMoveDialogOpen] = React.useState(false);
+  const [moveTargetFolder, setMoveTargetFolder] = React.useState("");
+
+  // Form düzenleme
+  const [activeForm, setActiveForm] = React.useState<any | null>(null);
   const [sheetData, setSheetData] = React.useState<any | null>(null);
-  const [isSheetLoading, setIsSheetLoading] = React.useState<boolean>(false);
-  const [isSaving, setIsSaving] = React.useState<boolean>(false);
+  const [isSheetLoading, setIsSheetLoading] = React.useState(false);
+  const [isSaving, setIsSaving] = React.useState(false);
 
-  // Archive filters & tabs
-  const [selectedTemplateForNewForm, setSelectedTemplateForNewForm] = React.useState<any | null>(null);
-  const [activeTab, setActiveTab] = React.useState<"aktif" | "gecmis">("aktif");
-  const [dateFilterDays, setDateFilterDays] = React.useState<number>(7);
-  const [workOrderSearch, setWorkOrderSearch] = React.useState<string>("");
-  const [isBatchPrintActive, setIsBatchPrintActive] = React.useState<boolean>(false);
-
-  const activeDefinition = React.useMemo(() => {
-    if (!activeForm) return null;
-    const formType = activeForm.formType;
-    return formDefinitions.find(d => d.id === formType || d.documentNo === formType || formType?.includes(d.id));
-  }, [activeForm, formDefinitions]);
-
-  // Yeni Form Diyaloğu State'leri
-  const [isNewFormOpen, setIsNewFormOpen] = React.useState<boolean>(false);
+  // Yeni form oluşturma
+  const [selectedTemplate, setSelectedTemplate] = React.useState<any | null>(null);
+  const [isNewFormOpen, setIsNewFormOpen] = React.useState(false);
   const [newFormDate, setNewFormDate] = React.useState<Date>(new Date());
   const [newFormShift, setNewFormShift] = React.useState<"Gündüz" | "Akşam" | "Gece">(() => {
     const hour = new Date().getHours();
@@ -148,49 +154,75 @@ export default function KaliteFormGirisiPage() {
     if (hour >= 16 && hour < 24) return "Akşam";
     return "Gece";
   });
-  const [newFormMachineId, setNewFormMachineId] = React.useState<string>("");
-  const [newFormWorkOrderNo, setNewFormWorkOrderNo] = React.useState<string>("");
-  const [newFormProduct, setNewFormProduct] = React.useState<string>("0,223 REM");
-  const [newFormHeadStamp, setNewFormHeadStamp] = React.useState<string>("");
+  const [newFormMachineId, setNewFormMachineId] = React.useState("");
+  const [newFormWorkOrderNo, setNewFormWorkOrderNo] = React.useState("");
+  const [newFormProduct, setNewFormProduct] = React.useState("0,223 REM");
+  const [newFormHeadStamp, setNewFormHeadStamp] = React.useState("");
 
+  // Arama ve filtreler
+  const [searchQuery, setSearchQuery] = React.useState("");
+  const [activeTab, setActiveTab] = React.useState<"aktif" | "gecmis">("aktif");
+
+  // Batch print
+  const [isBatchPrintActive, setIsBatchPrintActive] = React.useState(false);
+
+  // --- DERIVED ---
+  const activeDefinition = React.useMemo(() => {
+    if (!activeForm) return null;
+    const formType = activeForm.formType;
+    return formDefinitions.find(d => d.id === formType || d.documentNo === formType || formType?.includes(d.id));
+  }, [activeForm, formDefinitions]);
+
+  const authorizedMachines = React.useMemo(() => {
+    if (!currentUser) return [];
+    if (currentUser.role === 'Admin' || currentUser.role === 'Yönetici') return machines;
+    return machines.filter(m => currentUser.assignedMachines?.includes(m.id));
+  }, [currentUser, machines]);
+
+  // Arşiv klasörüne göre filtrelenen formlar
+  const filteredSubmissions = React.useMemo(() => {
+    let subs = allSubmissions;
+
+    // Arşiv klasörü seçilmişse ona göre filtrele
+    if (selectedArchiveFolder) {
+      if (selectedArchiveFolder === "__unassigned__") {
+        subs = subs.filter(s => !s.archiveFolderId);
+      } else {
+        subs = subs.filter(s => s.archiveFolderId === selectedArchiveFolder);
+      }
+    }
+
+    // Arama filtresi
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      subs = subs.filter(s =>
+        s.workOrderNo?.toLowerCase()?.includes(q) ||
+        s.machineName?.toLowerCase()?.includes(q) ||
+        s.productName?.toLowerCase()?.includes(q) ||
+        s.date?.toLowerCase()?.includes(q)
+      );
+    }
+
+    // Aktif/Geçmiş sekme filtresi
+    subs = subs.filter(s => {
+      const closed = isFormClosed(s);
+      if (activeTab === "aktif") return !closed;
+      return closed;
+    });
+
+    // Son güncellenen en üstte
+    subs.sort((a: any, b: any) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+
+    return subs;
+  }, [allSubmissions, selectedArchiveFolder, searchQuery, activeTab]);
+
+  // --- EFFECTS ---
   React.useEffect(() => {
     fetchMachines();
     fetchWorkOrders();
-    loadExcelTemplates();
-    loadAllSubmissions();
-    
-    // Fetch digital definitions & folders
-    const fetchDefinitionsAndFolders = async () => {
-      try {
-        const [defSnap, folderSnap] = await Promise.all([
-          getDocs(collection(db, "qcFormDefinitions")),
-          getDocs(collection(db, "qcFormFolders"))
-        ]);
-        
-        const defList = defSnap.docs.map(doc => doc.data());
-        setFormDefinitions(defList);
-
-        let folderList: any[] = folderSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-        // Add a default "genel" folder if not exists
-        if (!folderList.some(f => f.id === "genel")) {
-          folderList.push({ id: "genel", name: "Genel Şablonlar" });
-        }
-        setFolders(folderList);
-      } catch (err) {
-        console.error("Definitions/folders load error:", err);
-      }
-    };
-    fetchDefinitionsAndFolders();
+    loadAllData();
   }, [fetchMachines, fetchWorkOrders]);
 
-  // Klasör değiştiğinde altındaki kayıtları filtrele veya yükle
-  React.useEffect(() => {
-    if (currentFolder) {
-      loadSubmissionsForFolder(currentFolder);
-    }
-  }, [currentFolder]);
-
-  // Aktif form veya vardiya değiştiğinde şablonu çözüp grid oluşturma
   React.useEffect(() => {
     if (activeForm) {
       fetchExcelSheetStructure();
@@ -199,21 +231,11 @@ export default function KaliteFormGirisiPage() {
     }
   }, [activeForm]);
 
-  // Kullanıcının yetkili olduğu makineler
-  const authorizedMachines = React.useMemo(() => {
-    if (!currentUser) return [];
-    if (currentUser.role === 'Admin' || currentUser.role === 'Yönetici') {
-      return machines;
-    }
-    return machines.filter(m => currentUser.assignedMachines?.includes(m.id));
-  }, [currentUser, machines]);
-
-  // Seçilen makineye göre otomatik iş emri bulma
   React.useEffect(() => {
     if (newFormMachineId) {
       const selectedMachine = machines.find(m => m.id === newFormMachineId);
-      const activeWO = workOrders.find(wo => 
-        wo.status === "Devam Ediyor" && 
+      const activeWO = workOrders.find(wo =>
+        wo.status === "Devam Ediyor" &&
         selectedMachine && (wo.hat === selectedMachine.name || wo.hat === selectedMachine.department)
       );
       if (activeWO) {
@@ -228,42 +250,31 @@ export default function KaliteFormGirisiPage() {
     }
   }, [newFormMachineId, machines, workOrders]);
 
-  const loadExcelTemplates = async () => {
+  // --- DATA LOADING ---
+  const loadAllData = async () => {
     try {
-      const res = await fetch('/api/list-qc-templates');
-      const data = await res.json();
-      setExcelTemplates(data.files || []);
-    } catch (e) {
-      console.error("Şablon listesi yüklenemedi:", e);
-    }
-  };
+      const [defSnap, folderSnap, subSnap, archFolderSnap] = await Promise.all([
+        getDocs(collection(db, "qcFormDefinitions")),
+        getDocs(collection(db, "qcFormFolders")),
+        getDocs(collection(db, "qcFormSubmissions")),
+        getDocs(collection(db, "qcArchiveFolders"))
+      ]);
 
-  // Tüm kayıtları önbelleğe yükle (klasör içindeki dosya sayılarını göstermek için)
-  const loadAllSubmissions = async () => {
-    try {
-      const q = query(collection(db, "qcFormSubmissions"));
-      const qSnap = await getDocs(q);
-      const list = qSnap.docs.map(doc => doc.data());
-      setAllSubmissions(list);
-    } catch (e) {
-      console.error("Özet sayaç verileri çekilemedi:", e);
-    }
-  };
+      setFormDefinitions(defSnap.docs.map(d => d.data()));
 
-  // Seçilen klasör (Excel Şablon Tipi) altındaki tüm kayıtları getir
-  const loadSubmissionsForFolder = async (folderName: string) => {
-    setIsListLoading(true);
-    try {
-      const q = query(collection(db, "qcFormSubmissions"), where("formType", "==", folderName));
-      const qSnap = await getDocs(q);
-      const list = qSnap.docs.map(doc => doc.data());
-      // En son güncellenen en üstte olacak şekilde sıralayalım
-      list.sort((a: any, b: any) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
-      setSubmissions(list);
-    } catch (error) {
-      console.error("Klasör kayıtları yüklenirken hata:", error);
-    } finally {
-      setIsListLoading(false);
+      let fList: any[] = folderSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+      if (!fList.some(f => f.id === "genel")) {
+        fList.push({ id: "genel", name: "Genel Şablonlar" });
+      }
+      setDefinitionFolders(fList);
+
+      const subList = subSnap.docs.map(d => d.data());
+      subList.sort((a: any, b: any) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+      setAllSubmissions(subList);
+
+      setArchiveFolders(archFolderSnap.docs.map(d => ({ id: d.id, ...d.data() })));
+    } catch (err) {
+      console.error("Veri yükleme hatası:", err);
     }
   };
 
@@ -274,43 +285,121 @@ export default function KaliteFormGirisiPage() {
     try {
       const res = await fetch(`/api/parse-qc-excel-template?filename=${encodeURIComponent(activeForm.formType)}&sheetIndex=${sheetIndex}`);
       if (!res.ok) throw new Error("Şablon çözümlenemedi");
-      const data = await res.json();
-      setSheetData(data);
+      setSheetData(await res.json());
     } catch (e: any) {
       console.error("Hata:", e);
-      toast({
-        title: "Şablon Hatası",
-        description: "Excel şablon yapısı çözümlenemedi.",
-        variant: "destructive"
-      });
     } finally {
       setIsSheetLoading(false);
     }
   };
 
-  const handleCreateNewForm = async () => {
-    if (!newFormMachineId || !currentFolder) {
-      toast({
-        title: "Hata",
-        description: "Lütfen Makine seçiniz.",
-        variant: "destructive"
+  // --- FORM HELPERS ---
+  const isFormClosed = (sub: any) => {
+    if (sub.status === "Kapalı") return true;
+    try {
+      const parts = sub.date.split(".");
+      if (parts.length === 3) {
+        const day = parseInt(parts[0], 10);
+        const month = parseInt(parts[1], 10) - 1;
+        const year = parseInt(parts[2], 10);
+        let endTime = new Date(year, month, day);
+        if (sub.shift === "Gündüz") endTime.setHours(16, 0, 0);
+        else if (sub.shift === "Akşam") { endTime.setDate(endTime.getDate() + 1); endTime.setHours(0, 0, 0); }
+        else if (sub.shift === "Gece") endTime.setHours(8, 0, 0);
+        if (new Date() > endTime) return true;
+      }
+    } catch (err) { console.error(err); }
+    return false;
+  };
+
+  // --- ARŞİV KLASÖR İŞLEMLERİ ---
+  const handleCreateArchiveFolder = async () => {
+    if (!newFolderName.trim()) return;
+    try {
+      const id = `af_${Date.now()}`;
+      await setDoc(doc(db, "qcArchiveFolders", id), {
+        id,
+        name: newFolderName.trim(),
+        createdAt: new Date().toISOString(),
+        createdBy: currentUser?.name || ""
       });
+      toast({ title: "Başarılı", description: `"${newFolderName.trim()}" klasörü oluşturuldu.` });
+      setNewFolderName("");
+      setIsCreateFolderOpen(false);
+      loadAllData();
+    } catch (err: any) {
+      toast({ title: "Hata", description: err.message, variant: "destructive" });
+    }
+  };
+
+  const handleRenameArchiveFolder = async (id: string) => {
+    if (!editingFolderName.trim()) return;
+    try {
+      await updateDoc(doc(db, "qcArchiveFolders", id), { name: editingFolderName.trim() });
+      toast({ title: "Başarılı", description: "Klasör adı güncellendi." });
+      setEditingFolderId(null);
+      setEditingFolderName("");
+      loadAllData();
+    } catch (err: any) {
+      toast({ title: "Hata", description: err.message, variant: "destructive" });
+    }
+  };
+
+  const handleDeleteArchiveFolder = async (id: string) => {
+    if (!window.confirm("Bu klasörü silmek istediğinize emin misiniz? İçindeki formlar klasörsüze taşınacaktır.")) return;
+    try {
+      // İçindeki formların archiveFolderId'sini kaldır
+      const formsInFolder = allSubmissions.filter(s => s.archiveFolderId === id);
+      for (const f of formsInFolder) {
+        await updateDoc(doc(db, "qcFormSubmissions", f.id), { archiveFolderId: "" });
+      }
+      await deleteDoc(doc(db, "qcArchiveFolders", id));
+      toast({ title: "Başarılı", description: "Klasör silindi." });
+      if (selectedArchiveFolder === id) setSelectedArchiveFolder(null);
+      loadAllData();
+    } catch (err: any) {
+      toast({ title: "Hata", description: err.message, variant: "destructive" });
+    }
+  };
+
+  const handleMoveFormToFolder = async (targetId?: string) => {
+    if (!moveFormId) return;
+    const folderId = targetId !== undefined ? targetId : moveTargetFolder;
+    try {
+      await updateDoc(doc(db, "qcFormSubmissions", moveFormId), {
+        archiveFolderId: folderId || ""
+      });
+      toast({ title: "Başarılı", description: "Form taşındı." });
+      setMoveDialogOpen(false);
+      setMoveFormId(null);
+      setMoveTargetFolder("");
+      loadAllData();
+    } catch (err: any) {
+      toast({ title: "Hata", description: err.message, variant: "destructive" });
+    }
+  };
+
+  // --- FORM CRUD ---
+  const handleCreateNewForm = async () => {
+    if (!newFormMachineId) {
+      toast({ title: "Hata", description: "Lütfen Makine seçiniz.", variant: "destructive" });
+      return;
+    }
+    if (!selectedTemplate) {
+      toast({ title: "Hata", description: "Lütfen bir şablon seçiniz.", variant: "destructive" });
       return;
     }
 
     const dateStr = format(newFormDate, "dd.MM.yyyy");
     const docDateId = format(newFormDate, "yyyy-MM-dd");
-    const id = `${docDateId}_${newFormMachineId}_${newFormShift}`;
+    const id = `${docDateId}_${newFormMachineId}_${newFormShift}_${selectedTemplate.id?.substring(0, 8) || "gen"}`;
 
     try {
       const docRef = doc(db, "qcFormSubmissions", id);
       const docSnap = await getDoc(docRef);
 
       if (docSnap.exists()) {
-        toast({
-          title: "Bilgi",
-          description: "Bu makine ve vardiyaya ait form zaten oluşturulmuş.",
-        });
+        toast({ title: "Bilgi", description: "Bu makine ve vardiyaya ait form zaten oluşturulmuş." });
         setActiveForm(docSnap.data());
         setIsNewFormOpen(false);
         return;
@@ -318,7 +407,6 @@ export default function KaliteFormGirisiPage() {
 
       const selectedMachine = machines.find(m => m.id === newFormMachineId);
 
-      // Başlangıç üst bilgilerini (Metadata) doldurma
       const defaultValues: Record<string, any> = {
         "C5": newFormWorkOrderNo.trim(),
         "C6": selectedMachine?.name || "",
@@ -336,8 +424,10 @@ export default function KaliteFormGirisiPage() {
         workOrderNo: newFormWorkOrderNo.trim(),
         productName: newFormProduct.trim(),
         headStamp: newFormHeadStamp.trim(),
-        formType: selectedTemplateForNewForm ? selectedTemplateForNewForm.id : (currentFolder || ""),
+        formType: selectedTemplate.id,
+        templateName: selectedTemplate.documentName || "",
         status: "Açık",
+        archiveFolderId: selectedArchiveFolder === "__unassigned__" ? "" : (selectedArchiveFolder || ""),
         values: defaultValues,
         readings: {},
         updatedAt: new Date().toISOString(),
@@ -345,25 +435,12 @@ export default function KaliteFormGirisiPage() {
       };
 
       await setDoc(docRef, newSubmission);
-      toast({
-        title: "Başarılı",
-        description: "Kalite kontrol formu başarıyla başlatıldı."
-      });
-      
+      toast({ title: "Başarılı", description: "Kalite kontrol formu başarıyla başlatıldı." });
       setActiveForm(newSubmission);
       setIsNewFormOpen(false);
-      
-      if (currentFolder) {
-        loadSubmissionsForFolder(currentFolder);
-        loadAllSubmissions();
-      }
+      loadAllData();
     } catch (e: any) {
-      console.error("Form başlatılamadı:", e);
-      toast({
-        title: "Hata",
-        description: "Form başlatılamadı: " + e.message,
-        variant: "destructive"
-      });
+      toast({ title: "Hata", description: "Form başlatılamadı: " + e.message, variant: "destructive" });
     }
   };
 
@@ -371,16 +448,12 @@ export default function KaliteFormGirisiPage() {
     if (!activeForm) return;
     setActiveForm((prev: any) => ({
       ...prev,
-      values: {
-        ...prev.values,
-        [address]: value
-      }
+      values: { ...prev.values, [address]: value }
     }));
   };
 
   const handleTemplateValueChange = (hour: string, paramKey: string, value: any) => {
     if (!activeForm) return;
-
     setActiveForm((prev: any) => {
       const updatedReadings = { ...prev.readings };
       const currentReading = { ...updatedReadings[hour] || {} };
@@ -388,10 +461,7 @@ export default function KaliteFormGirisiPage() {
       if (activeDefinition) {
         currentReading[paramKey] = value;
         updatedReadings[hour] = currentReading;
-        return {
-          ...prev,
-          readings: updatedReadings
-        };
+        return { ...prev, readings: updatedReadings };
       }
 
       if (paramKey === "depths") {
@@ -410,15 +480,14 @@ export default function KaliteFormGirisiPage() {
       updatedReadings[hour] = currentReading;
 
       const updatedValues = { ...prev.values };
-      
       const dayHours = [
-        "08:00", "08:30", "09:00", "09:30", "10:00", "10:30", "11:00", "11:30", 
-        "12:00", "12:30", "13:00", "13:30", "14:00", "14:30", "15:00", "15:30", 
+        "08:00", "08:30", "09:00", "09:30", "10:00", "10:30", "11:00", "11:30",
+        "12:00", "12:30", "13:00", "13:30", "14:00", "14:30", "15:00", "15:30",
         "16:00", "16:30", "17:00", "17:30", "18:00", "18:30", "19:00", "19:30", "20:00"
       ];
       const nightHours = [
-        "20:30", "21:00", "21:30", "22:00", "22:30", "23:00", "23:30", 
-        "00:00", "00:30", "01:00", "01:30", "02:00", "02:30", "03:00", "03:30", 
+        "20:30", "21:00", "21:30", "22:00", "22:30", "23:00", "23:30",
+        "00:00", "00:30", "01:00", "01:30", "02:00", "02:30", "03:00", "03:30",
         "04:00", "04:30", "05:00", "05:30", "06:00", "06:30", "07:00", "07:30"
       ];
       const hoursList = prev.shift === "Gece" ? nightHours : dayHours;
@@ -428,30 +497,11 @@ export default function KaliteFormGirisiPage() {
         const rowNum = hourIndex + 12;
         if (paramKey === "caseFollowNo") updatedValues[`B${rowNum}`] = value;
         if (paramKey === "operator") updatedValues[`C${rowNum}`] = value;
-        
-        if (paramKey === "caseGaugeGo") {
-          updatedValues[`D${rowNum}`] = value ? "✔" : "";
-          if (value) updatedValues[`E${rowNum}`] = "";
-        }
-        if (paramKey === "caseGaugeNoGo") {
-          updatedValues[`E${rowNum}`] = value ? "✔" : "";
-          if (value) updatedValues[`D${rowNum}`] = "";
-        }
-        if (paramKey === "primerGaugeGo") {
-          updatedValues[`F${rowNum}`] = value ? "✔" : "";
-          if (value) updatedValues[`G${rowNum}`] = "";
-        }
-        if (paramKey === "primerGaugeNoGo") {
-          updatedValues[`G${rowNum}`] = value ? "✔" : "";
-          if (value) updatedValues[`F${rowNum}`] = "";
-        }
-        
-        if (paramKey === "depths") {
-          const { index, val } = value;
-          const colLetter = String.fromCharCode(72 + index);
-          updatedValues[`${colLetter}${rowNum}`] = val;
-        }
-        
+        if (paramKey === "caseGaugeGo") { updatedValues[`D${rowNum}`] = value ? "✔" : ""; if (value) updatedValues[`E${rowNum}`] = ""; }
+        if (paramKey === "caseGaugeNoGo") { updatedValues[`E${rowNum}`] = value ? "✔" : ""; if (value) updatedValues[`D${rowNum}`] = ""; }
+        if (paramKey === "primerGaugeGo") { updatedValues[`F${rowNum}`] = value ? "✔" : ""; if (value) updatedValues[`G${rowNum}`] = ""; }
+        if (paramKey === "primerGaugeNoGo") { updatedValues[`G${rowNum}`] = value ? "✔" : ""; if (value) updatedValues[`F${rowNum}`] = ""; }
+        if (paramKey === "depths") { const { index, val } = value; updatedValues[`${String.fromCharCode(72 + index)}${rowNum}`] = val; }
         if (paramKey === "cameraControl") updatedValues[`T${rowNum}`] = value ? "✔" : "";
         if (paramKey === "visualControl") updatedValues[`U${rowNum}`] = value ? "✔" : "";
         if (paramKey === "notes") updatedValues[`V${rowNum}`] = value;
@@ -460,28 +510,11 @@ export default function KaliteFormGirisiPage() {
       let workOrderNo = prev.workOrderNo;
       let productName = prev.productName;
       let headStamp = prev.headStamp;
+      if (hour === "C5") { updatedValues["C5"] = value; workOrderNo = value; }
+      if (hour === "C7") { updatedValues["C7"] = value; productName = value; }
+      if (hour === "C8") { updatedValues["C8"] = value; headStamp = value; }
 
-      if (hour === "C5") {
-        updatedValues["C5"] = value;
-        workOrderNo = value;
-      }
-      if (hour === "C7") {
-        updatedValues["C7"] = value;
-        productName = value;
-      }
-      if (hour === "C8") {
-        updatedValues["C8"] = value;
-        headStamp = value;
-      }
-
-      return {
-        ...prev,
-        workOrderNo,
-        productName,
-        headStamp,
-        readings: updatedReadings,
-        values: updatedValues
-      };
+      return { ...prev, workOrderNo, productName, headStamp, readings: updatedReadings, values: updatedValues };
     });
   };
 
@@ -490,99 +523,39 @@ export default function KaliteFormGirisiPage() {
     setIsSaving(true);
     try {
       const docRef = doc(db, "qcFormSubmissions", activeForm.id);
-      const updatedForm = {
-        ...activeForm,
-        updatedAt: new Date().toISOString(),
-        updatedBy: currentUser?.name || ""
-      };
+      const updatedForm = { ...activeForm, updatedAt: new Date().toISOString(), updatedBy: currentUser?.name || "" };
       await setDoc(docRef, updatedForm);
       setActiveForm(updatedForm);
-      toast({
-        title: "Başarılı",
-        description: "Form verileri kaydedildi."
-      });
-      if (currentFolder) {
-        loadSubmissionsForFolder(currentFolder);
-        loadAllSubmissions();
-      }
+      toast({ title: "Başarılı", description: "Form verileri kaydedildi." });
+      loadAllData();
     } catch (e: any) {
-      console.error("Kaydetme hatası:", e);
-      toast({
-        title: "Hata",
-        description: "Form kaydedilemedi: " + e.message,
-        variant: "destructive"
-      });
+      toast({ title: "Hata", description: "Form kaydedilemedi: " + e.message, variant: "destructive" });
     } finally {
       setIsSaving(false);
     }
   };
 
-  const isFormClosed = (sub: any) => {
-    if (sub.status === "Kapalı") return true;
-    try {
-      const parts = sub.date.split(".");
-      if (parts.length === 3) {
-        const day = parseInt(parts[0], 10);
-        const month = parseInt(parts[1], 10) - 1;
-        const year = parseInt(parts[2], 10);
-        
-        let endTime = new Date(year, month, day);
-        if (sub.shift === "Gündüz") {
-          endTime.setHours(16, 0, 0);
-        } else if (sub.shift === "Akşam") {
-          endTime.setDate(endTime.getDate() + 1);
-          endTime.setHours(0, 0, 0);
-        } else if (sub.shift === "Gece") {
-          endTime.setHours(8, 0, 0);
-        }
-        
-        if (new Date() > endTime) {
-          return true; // Auto-closed
-        }
-      }
-    } catch (err) {
-      console.error(err);
-    }
-    return false;
-  };
-
   const handleCloseForm = async (id: string, event: React.MouseEvent) => {
     event.stopPropagation();
-    if (!window.confirm("Bu kalite kontrol formunu kapatmak (arşivlemek) istediğinize emin misiniz? Kapatılan formlar 'Geçmiş Formlar' sekmesine taşınır.")) return;
+    if (!window.confirm("Bu formu kapatmak istediğinize emin misiniz?")) return;
     try {
-      const docRef = doc(db, "qcFormSubmissions", id);
-      await setDoc(docRef, { status: "Kapalı" }, { merge: true });
-      toast({
-        title: "Başarılı",
-        description: "Form başarıyla kapatıldı ve arşive kaldırıldı."
-      });
-      loadAllSubmissions();
+      await updateDoc(doc(db, "qcFormSubmissions", id), { status: "Kapalı" });
+      toast({ title: "Başarılı", description: "Form kapatıldı." });
+      loadAllData();
     } catch (err: any) {
-      console.error("Form kapatma hatası:", err);
-      toast({
-        title: "Hata",
-        description: "Form kapatılamadı: " + err.message,
-        variant: "destructive"
-      });
+      toast({ title: "Hata", description: err.message, variant: "destructive" });
     }
   };
 
   const handleDeleteSubmission = async (id: string, event: React.MouseEvent) => {
     event.stopPropagation();
-    if (confirm("Bu form kaydını tamamen silmek istediğinize emin misiniz? Arşiv verileri kalıcı olarak kaybolacaktır.")) {
-      try {
-        await deleteDoc(doc(db, "qcFormSubmissions", id));
-        toast({
-          title: "Başarılı",
-          description: "Form kaydı silindi."
-        });
-        if (currentFolder) {
-          loadSubmissionsForFolder(currentFolder);
-          loadAllSubmissions();
-        }
-      } catch (e) {
-        console.error("Silme hatası:", e);
-      }
+    if (!confirm("Bu form kaydını tamamen silmek istediğinize emin misiniz?")) return;
+    try {
+      await deleteDoc(doc(db, "qcFormSubmissions", id));
+      toast({ title: "Başarılı", description: "Form kaydı silindi." });
+      loadAllData();
+    } catch (e) {
+      console.error("Silme hatası:", e);
     }
   };
 
@@ -591,47 +564,19 @@ export default function KaliteFormGirisiPage() {
     setIsSaving(true);
     try {
       const docRef = doc(db, "qcFormSubmissions", activeForm.id);
-      const updatedForm = {
-        ...activeForm,
-        updatedAt: new Date().toISOString(),
-        updatedBy: currentUser?.name || ""
-      };
+      const updatedForm = { ...activeForm, updatedAt: new Date().toISOString(), updatedBy: currentUser?.name || "" };
       await setDoc(docRef, updatedForm);
       setActiveForm(updatedForm);
-
       window.open(`/api/download-qc-excel?id=${activeForm.id}`, "_blank");
-      toast({
-        title: "Başarılı",
-        description: "Form kaydedildi ve Excel indiriliyor."
-      });
+      toast({ title: "Başarılı", description: "Excel indiriliyor." });
     } catch (e: any) {
-      console.error("Excel indirme hatası:", e);
-      toast({
-        title: "Hata",
-        description: "Kaydetme ve indirme başarısız oldu.",
-        variant: "destructive"
-      });
+      toast({ title: "Hata", description: "İndirme başarısız.", variant: "destructive" });
     } finally {
       setIsSaving(false);
     }
   };
 
-  const handlePrint = () => {
-    window.print();
-  };
-
-  // Klasör kartlarının arama filtresi
-  const filteredTemplates = React.useMemo(() => {
-    return excelTemplates.filter(filename => 
-      filename.toLowerCase().includes(searchQuery.toLowerCase())
-    );
-  }, [excelTemplates, searchQuery]);
-
-  // Klasör başına kaç adet doldurulmuş form olduğunu sayan helper
-  const getSubmissionCount = (templateName: string) => {
-    return allSubmissions.filter(sub => sub.formType === templateName).length;
-  };
-
+  // --- RENDER GUARD ---
   if (!dataLoaded.machines || !dataLoaded.workOrders || !currentUser) {
     return (
       <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
@@ -640,452 +585,52 @@ export default function KaliteFormGirisiPage() {
     );
   }
 
-  // Özel Tasarıma Sahip Form Eşleşmesi (FR-URT-FFD-02)
   const isCustomFrUrtFfd02 = activeForm?.formType?.toLowerCase()?.includes("fr-urt-ffd-02") || activeForm?.formType === "FR-URT-FFD-02";
 
+  // Klasörlerdeki form sayıları
+  const getFolderCount = (folderId: string) => {
+    if (folderId === "__unassigned__") return allSubmissions.filter(s => !s.archiveFolderId).length;
+    return allSubmissions.filter(s => s.archiveFolderId === folderId).length;
+  };
+
   return (
-    <div className="space-y-6 pb-12">
-      {/* TARAYICI BASKI MODU STİLLERİ */}
+    <div className="space-y-0 pb-12">
+      {/* BASKI STİLLERİ */}
       <style jsx global>{`
         @media print {
-          body {
-            background-color: white !important;
-            color: black !important;
-            padding: 0 !important;
-            margin: 0 !important;
-          }
-          header, nav, aside, .no-print, button, select, input:not([type="text"]), .popover, footer {
-            display: none !important;
-          }
-          .main-content {
-            margin: 0 !important;
-            padding: 0 !important;
-            width: 100% !important;
-            max-width: 100% !important;
-          }
-          .print-area {
-            display: block !important;
-            width: 297mm !important;
-            margin: 0 auto !important;
-            padding: 10mm !important;
-            box-sizing: border-box !important;
-            background: white !important;
-            color: black !important;
-          }
-          .excel-grid-table {
-            border: 2px solid black !important;
-            border-collapse: collapse !important;
-            width: 100% !important;
-          }
-          .excel-grid-table td {
-            border: 1px solid black !important;
-            color: black !important;
-            font-size: 8px !important;
-            padding: 2px !important;
-            height: auto !important;
-          }
-          .excel-input {
-            border: none !important;
-            text-align: center !important;
-            background: transparent !important;
-            font-size: 8px !important;
-            color: black !important;
-          }
+          body { background-color: white !important; color: black !important; padding: 0 !important; margin: 0 !important; }
+          header, nav, aside, .no-print, button, select, input:not([type="text"]), .popover, footer { display: none !important; }
+          .main-content { margin: 0 !important; padding: 0 !important; width: 100% !important; max-width: 100% !important; }
+          .print-area { display: block !important; width: 297mm !important; margin: 0 auto !important; padding: 10mm !important; box-sizing: border-box !important; background: white !important; color: black !important; }
+          .excel-grid-table { border: 2px solid black !important; border-collapse: collapse !important; width: 100% !important; }
+          .excel-grid-table td { border: 1px solid black !important; color: black !important; font-size: 8px !important; padding: 2px !important; height: auto !important; }
+          .excel-input { border: none !important; text-align: center !important; background: transparent !important; font-size: 8px !important; color: black !important; }
         }
-        @page {
-          size: landscape;
-          margin: 0;
-        }
+        @page { size: landscape; margin: 0; }
       `}</style>
 
-      {/* VERİ GİRİŞİ ETKİN DEĞİLKEN DOSYA YÖNETİCİSİ GÖSTERİMİ */}
-      {!activeForm && (
-        <div className="space-y-6">
-          
-          {/* A. BREADCRUMBS VE ARAMA ÇUBUĞU */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-4 border rounded-lg shadow-sm dark:bg-slate-900">
-            <div className="flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300">
-              <span 
-                className="hover:text-indigo-600 cursor-pointer transition-colors"
-                onClick={() => setCurrentFolder(null)}
-              >
-                Kalite Kontrol Form Arşivi
-              </span>
-              {currentFolder && (
-                <>
-                  <ChevronRight className="h-4 w-4 text-slate-400" />
-                  <span className="text-indigo-600 truncate max-w-[250px]">
-                    {folders.find(f => f.id === currentFolder)?.name || currentFolder}
-                  </span>
-                </>
-              )}
-            </div>
-
-            {/* Arama Kutusu (Sadece klasör listesindeyken görünür) */}
-            {!currentFolder && (
-              <div className="relative w-full sm:w-[250px]">
-                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
-                <Input 
-                  type="text" 
-                  placeholder="Klasörlerde ara..." 
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-9 text-xs bg-white dark:bg-slate-950"
-                />
-              </div>
-            )}
-
-            {/* Klasörün içindeyken "Geri Dön" Butonu */}
-            {currentFolder && (
-              <Button 
-                onClick={() => setCurrentFolder(null)} 
-                variant="outline" 
-                size="sm"
-                className="text-xs border-slate-200"
-              >
-                <ArrowLeft className="h-3.5 w-3.5 mr-1.5" /> Klasör Listesi
-              </Button>
-            )}
-          </div>
-
-          {/* B. LEVEL 1: DİNAMİK KLASÖRLER LİSTESİ */}
-          {!currentFolder ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-              {folders
-                .filter(f => f.name.toLowerCase().includes(searchQuery.toLowerCase()))
-                .map((f) => {
-                  // Bu klasörün altındaki şablonları bul
-                  const templatesInFolder = formDefinitions.filter(t => (t.folderId || "genel") === f.id);
-                  // Bu şablonlarla kaydedilmiş kayıtları say
-                  const count = allSubmissions.filter(sub => templatesInFolder.some(t => t.id === sub.formType)).length;
-
-                  return (
-                    <Card 
-                      key={f.id}
-                      onClick={() => setCurrentFolder(f.id)}
-                      className="group border border-slate-200 hover:border-indigo-400 hover:shadow-md cursor-pointer transition-all bg-white dark:bg-slate-900 overflow-hidden"
-                    >
-                      <CardContent className="p-4 flex items-start gap-3">
-                        <div className="p-3 bg-amber-50 text-amber-500 rounded-lg group-hover:bg-amber-100 transition-colors dark:bg-amber-950/40 dark:text-amber-400">
-                          <Folder className="h-6 w-6 stroke-[2] fill-amber-100 dark:fill-amber-950/20" />
-                        </div>
-                        <div className="space-y-1 overflow-hidden flex-1">
-                          <p className="font-bold text-xs text-slate-800 dark:text-slate-200 truncate mt-1" title={f.name}>
-                            {f.name}
-                          </p>
-                          <p className="text-[10px] text-slate-400 flex items-center gap-1 font-semibold">
-                            <History className="h-3 w-3" /> {count} adet arşivlenmiş kayıt
-                          </p>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  );
-                })}
-            </div>
-          ) : (
-            // C. LEVEL 2: KLASÖR İÇİNDEKİ ŞABLONLAR VE FORMLAR LİSTESİ
-            <div className="space-y-6">
-              {/* C1. BU KLASÖRE AİT DİJİTAL ŞABLONLAR (YENİ FORM BAŞLATMA ALANI) */}
-              <div className="bg-white p-4 border rounded-lg shadow-sm dark:bg-slate-900 space-y-3">
-                <span className="font-bold text-xs text-slate-800 dark:text-slate-200 block border-b pb-1.5">
-                  📝 Bu Klasördeki Şablonlar (Yeni Form Girişi Başlat)
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-                  {formDefinitions
-                    .filter(t => (t.folderId || "genel") === currentFolder)
-                    .map((t) => (
-                      <div 
-                        key={t.id} 
-                        className="p-2.5 border rounded-lg bg-slate-50/50 hover:bg-indigo-50/20 hover:border-indigo-200 transition-all flex flex-col justify-between"
-                      >
-                        <div className="space-y-1">
-                          <Badge variant="outline" className="font-mono text-[8px] font-bold text-indigo-600 border-indigo-200 bg-indigo-50/30 px-1 py-0 h-4">
-                            {t.documentNo}
-                          </Badge>
-                          {/* Adının hepsi tam okunsun, line-clamp veya truncate olmasın */}
-                          <div className="font-bold text-xs text-slate-800 dark:text-slate-200 leading-tight">
-                            {t.documentName}
-                          </div>
-                          <div className="text-[9px] text-slate-400">Ürün: {t.productName}</div>
-                        </div>
-                        <Button 
-                          onClick={() => {
-                            setSelectedTemplateForNewForm(t);
-                            setNewFormProduct(t.productName || "");
-                            setNewFormHeadStamp(t.techDrawNo || "");
-                            setNewFormWorkOrderNo("");
-                            setIsNewFormOpen(true);
-                          }}
-                          size="sm"
-                          className="mt-3 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-[10px] h-6.5 w-full py-0.5"
-                        >
-                          <PlusCircle className="h-3 w-3 mr-1" /> Form Başlat
-                        </Button>
-                      </div>
-                    ))}
-                  {formDefinitions.filter(t => (t.folderId || "genel") === currentFolder).length === 0 && (
-                    <span className="text-[10px] text-muted-foreground italic col-span-full">Bu klasöre tanımlanmış şablon bulunmuyor.</span>
-                  )}
-                </div>
-              </div>
-
-              {/* C2. ARŞİVLENMİŞ DOLDURULMUŞ FORMLAR LİSTESİ (SEKMELİ & FİLTRELİ) */}
-              <Card className="border-slate-200 bg-white shadow-sm dark:bg-slate-900">
-                <CardHeader className="pb-3 border-b flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-slate-50/50">
-                  <div className="space-y-0.5">
-                    <CardTitle className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                      <History className="h-4 w-4 text-indigo-500" />
-                      Arşiv Kayıtları (Kalite Kontrol Form Girişleri)
-                    </CardTitle>
-                    <CardDescription className="text-[10px]">
-                      Bu klasördeki şablonlar kullanılarak kaydedilmiş formların listesidir.
-                    </CardDescription>
-                  </div>
-
-                  {/* FİLTRE VE İNDİRME AKSİYONLARI */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    {/* İş Emri Arama Kutusu */}
-                    <div className="relative">
-                      <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
-                      <Input
-                        type="text"
-                        placeholder="İş Emri No Ara..."
-                        value={workOrderSearch}
-                        onChange={(e) => setWorkOrderSearch(e.target.value)}
-                        className="pl-8 h-7 text-[10px] w-32 bg-white"
-                      />
-                    </div>
-
-                    {/* Tarih Aralığı Filtresi (Son 1 hafta varsayılan) */}
-                    <Select value={String(dateFilterDays)} onValueChange={(val) => setDateFilterDays(Number(val))}>
-                      <SelectTrigger className="h-7 text-[10px] bg-white w-32">
-                        <SelectValue placeholder="Tarih Sınırı" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="7" className="text-[10px]">🗓️ Son 7 Gün (1 Hafta)</SelectItem>
-                        <SelectItem value="15" className="text-[10px]">🗓️ Son 15 Gün</SelectItem>
-                        <SelectItem value="30" className="text-[10px]">🗓️ Son 30 Gün</SelectItem>
-                        <SelectItem value="999" className="text-[10px]">🌐 Tüm Zamanlar</SelectItem>
-                      </SelectContent>
-                    </Select>
-
-                    {/* Toplu PDF İndirme / Yazdırma Butonu */}
-                    <Button
-                      onClick={() => {
-                        setIsBatchPrintActive(true);
-                        setTimeout(() => {
-                          window.print();
-                          setIsBatchPrintActive(false);
-                        }, 500);
-                      }}
-                      variant="outline"
-                      size="sm"
-                      className="h-7 text-[10px] border-indigo-200 text-indigo-600 hover:bg-indigo-50 font-semibold"
-                    >
-                      <Printer className="h-3.5 w-3.5 mr-1" /> Toplu PDF Yazdır
-                    </Button>
-                  </div>
-                </CardHeader>
-
-                {/* AKTİF / GEÇMİŞ FORMLAR SEKMELERİ */}
-                <div className="border-b px-4 py-2 bg-slate-50/20 flex gap-2">
-                  <button
-                    onClick={() => setActiveTab("aktif")}
-                    className={cn(
-                      "px-3 py-1.5 text-xs font-bold rounded-md transition-all",
-                      activeTab === "aktif" 
-                        ? "bg-indigo-600 text-white shadow-sm" 
-                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                    )}
-                  >
-                    Aktif Formlar (Açık)
-                  </button>
-                  <button
-                    onClick={() => setActiveTab("gecmis")}
-                    className={cn(
-                      "px-3 py-1.5 text-xs font-bold rounded-md transition-all",
-                      activeTab === "gecmis" 
-                        ? "bg-indigo-600 text-white shadow-sm" 
-                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                    )}
-                  >
-                    Geçmiş Formlar (Arşivlenmiş / Kapalı)
-                  </button>
-                </div>
-
-                <CardContent className="pt-2">
-                  <Table>
-                    <TableHeader className="bg-slate-50 dark:bg-slate-800">
-                      <TableRow>
-                        <TableHead>Tarih</TableHead>
-                        <TableHead>Vardiya</TableHead>
-                        <TableHead>Makine Hattı</TableHead>
-                        <TableHead>İş Emri No</TableHead>
-                        <TableHead>Ürün Tanımı</TableHead>
-                        <TableHead>Dolduran Operatör</TableHead>
-                        <TableHead>Durum</TableHead>
-                        <TableHead className="text-right">İşlem</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {allSubmissions
-                        .filter(sub => {
-                          // 1. Klasör şablon eşleşmesi
-                          const templatesInFolder = formDefinitions.filter(t => (t.folderId || "genel") === currentFolder);
-                          if (!templatesInFolder.some(t => t.id === sub.formType)) return false;
-
-                          // 2. İş Emri Arama Filtresi
-                          if (workOrderSearch && !sub.workOrderNo?.toLowerCase()?.includes(workOrderSearch.toLowerCase())) {
-                            return false;
-                          }
-
-                          // 3. Tarih Filtresi (Son N gün)
-                          if (dateFilterDays !== 999) {
-                            try {
-                              const parts = sub.date.split(".");
-                              if (parts.length === 3) {
-                                const subDate = new Date(parseInt(parts[2], 10), parseInt(parts[1], 10) - 1, parseInt(parts[0], 10));
-                                const limitDate = new Date();
-                                limitDate.setDate(limitDate.getDate() - dateFilterDays);
-                                if (subDate < limitDate) return false;
-                              }
-                            } catch (e) {
-                              return false;
-                            }
-                          }
-
-                          // 4. Aktif / Geçmiş Sekme Filtresi
-                          const closed = isFormClosed(sub);
-                          if (activeTab === "aktif") return !closed;
-                          if (activeTab === "gecmis") return closed;
-
-                          return true;
-                        })
-                        .map((sub) => {
-                          const closed = isFormClosed(sub);
-                          return (
-                            <TableRow 
-                              key={sub.id} 
-                              onClick={() => setActiveForm(sub)}
-                              className="cursor-pointer hover:bg-slate-50/70 transition-colors"
-                            >
-                              <TableCell className="font-bold text-slate-800 dark:text-slate-200">{sub.date}</TableCell>
-                              <TableCell>
-                                <Badge variant="secondary" className={cn(
-                                  sub.shift === "Gündüz" ? "bg-amber-50 text-amber-700 border-amber-200" : 
-                                  sub.shift === "Akşam" ? "bg-indigo-50 text-indigo-700 border-indigo-200" : 
-                                  "bg-blue-50 text-blue-700 border-blue-200",
-                                  "border text-[10px]"
-                                )}>
-                                  {sub.shift}
-                                </Badge>
-                              </TableCell>
-                              <TableCell className="font-bold text-indigo-600 dark:text-indigo-400">{sub.machineName}</TableCell>
-                              <TableCell className="font-mono text-xs">{sub.workOrderNo || "—"}</TableCell>
-                              <TableCell className="font-semibold">{sub.productName}</TableCell>
-                              <TableCell className="text-slate-500 font-medium text-xs">
-                                {sub.updatedBy} ({format(new Date(sub.updatedAt), "HH:mm")})
-                              </TableCell>
-                              <TableCell>
-                                <Badge className={cn(
-                                  closed 
-                                    ? "bg-slate-100 text-slate-600 border-slate-200" 
-                                    : "bg-emerald-50 text-emerald-700 border-emerald-200 animate-pulse",
-                                  "border text-[9px] font-semibold"
-                                )}>
-                                  {closed ? "Kapalı (Arşiv)" : "Açık (Aktif)"}
-                                </Badge>
-                              </TableCell>
-                              <TableCell className="text-right">
-                                <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
-                                  {/* Manuel Kapat Butonu (Sadece aktif formlarda çıkar) */}
-                                  {!closed && (
-                                    <Button
-                                      size="sm"
-                                      variant="outline"
-                                      onClick={(e) => handleCloseForm(sub.id, e)}
-                                      className="h-7 text-[10px] text-amber-600 border-amber-200 hover:bg-amber-50 font-semibold px-2"
-                                      title="Formu Kapat (Arşive Kaldır)"
-                                    >
-                                      Kapat
-                                    </Button>
-                                  )}
-                                  
-                                  <Button 
-                                    size="icon" 
-                                    variant="ghost" 
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setActiveForm(sub);
-                                      setTimeout(() => window.print(), 500);
-                                    }}
-                                    className="h-7 w-7 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50"
-                                    title="PDF Olarak İndir/Yazdır"
-                                  >
-                                    <Printer className="h-3.5 w-3.5" />
-                                  </Button>
-
-                                  <Button 
-                                    size="icon" 
-                                    variant="ghost" 
-                                    onClick={(e) => handleDeleteSubmission(sub.id, e)}
-                                    className="h-7 w-7 text-rose-500 hover:text-rose-700 hover:bg-rose-50"
-                                    title="Sil"
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </Button>
-                                </div>
-                              </TableCell>
-                            </TableRow>
-                          );
-                        })}
-                      {allSubmissions.filter(sub => {
-                        const templatesInFolder = formDefinitions.filter(t => (t.folderId || "genel") === currentFolder);
-                        if (!templatesInFolder.some(t => t.id === sub.formType)) return false;
-                        if (workOrderSearch && !sub.workOrderNo?.toLowerCase()?.includes(workOrderSearch.toLowerCase())) return false;
-                        
-                        const closed = isFormClosed(sub);
-                        if (activeTab === "aktif") return !closed;
-                        if (activeTab === "gecmis") return closed;
-                        return true;
-                      }).length === 0 && (
-                        <TableRow>
-                          <TableCell colSpan={8} className="py-12 text-center text-slate-400 text-[11px]">
-                            Seçilen filtrelere uygun kalite kontrol form kaydı bulunamadı.
-                          </TableCell>
-                        </TableRow>
-                      )}
-                    </TableBody>
-                  </Table>
-                </CardContent>
-              </Card>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* VERİ GİRİŞİ ETKİNKEN FORM EDIT PANELI */}
-      {activeForm && (
-        <div className="space-y-6 print-area">
-          <div className="flex justify-between items-center no-print">
-            <Button onClick={() => setActiveForm(null)} variant="outline" className="border-slate-200 text-xs font-semibold">
-              <ArrowLeft className="mr-2 h-4 w-4" /> Arşive Geri Dön
+      {/* ================================================================ */}
+      {/* FORM EDİTÖR GÖRÜNÜMÜ (Bir form seçildiğinde) */}
+      {/* ================================================================ */}
+      {activeForm ? (
+        <div className="space-y-4 print-area">
+          <div className="flex justify-between items-center no-print bg-white border rounded-lg p-3 shadow-sm">
+            <Button onClick={() => setActiveForm(null)} variant="outline" size="sm" className="text-xs font-semibold">
+              <ArrowLeft className="mr-1.5 h-3.5 w-3.5" /> Arşive Dön
             </Button>
             <div className="flex gap-2">
-              <Button onClick={handleSaveForm} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs" disabled={isSaving}>
-                {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
-                Kaydet
+              <Button onClick={handleSaveForm} size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs" disabled={isSaving}>
+                {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" /> : <Save className="h-3.5 w-3.5 mr-1.5" />} Kaydet
               </Button>
-              <Button onClick={handleExportExcel} variant="outline" className="border-indigo-200 text-indigo-600 hover:bg-indigo-50 text-xs font-semibold">
-                <FileSpreadsheet className="h-4 w-4 mr-2" /> Excel İndir
+              <Button onClick={handleExportExcel} variant="outline" size="sm" className="border-indigo-200 text-indigo-600 text-xs font-semibold">
+                <FileSpreadsheet className="h-3.5 w-3.5 mr-1.5" /> Excel
               </Button>
-              <Button onClick={handlePrint} variant="outline" className="border-slate-200 text-xs font-semibold">
-                <Printer className="h-4 w-4 mr-2" /> Yazdır
+              <Button onClick={() => window.print()} variant="outline" size="sm" className="text-xs font-semibold">
+                <Printer className="h-3.5 w-3.5 mr-1.5" /> Yazdır
               </Button>
             </div>
           </div>
 
-          {/* DİNAMİK FORM RENDER ALANI */}
           {isSheetLoading ? (
             <div className="flex flex-col items-center justify-center py-20 space-y-4">
               <Loader2 className="h-10 w-10 animate-spin text-indigo-600" />
@@ -1096,9 +641,8 @@ export default function KaliteFormGirisiPage() {
           ) : isCustomFrUrtFfd02 ? (
             <FrUrtFfd02 activeForm={activeForm} onChange={handleTemplateValueChange} />
           ) : sheetData ? (
-            // fallback Jenerik Excel Grid Arayüzü
-            <div className="bg-slate-100 dark:bg-slate-900 p-1 border rounded-lg shadow-inner overflow-auto max-h-[75vh] border-slate-300 dark:border-slate-800">
-              <table className="excel-grid-table border-collapse select-none text-[11px] font-sans bg-white dark:bg-slate-950 shadow-sm" style={{ border: "2px solid #64748b" }}>
+            <div className="bg-slate-100 dark:bg-slate-900 p-1 border rounded-lg shadow-inner overflow-auto max-h-[75vh] border-slate-300">
+              <table className="excel-grid-table border-collapse select-none text-[11px] font-sans bg-white shadow-sm" style={{ border: "2px solid #64748b" }}>
                 <colgroup>
                   <col style={{ width: 35 }} className="no-print" />
                   {sheetData.colWidths?.map((width: number, idx: number) => (
@@ -1106,10 +650,10 @@ export default function KaliteFormGirisiPage() {
                   ))}
                 </colgroup>
                 <thead>
-                  <tr className="bg-slate-100 dark:bg-slate-800 border-b border-slate-300 no-print" style={{ height: "20px" }}>
-                    <th className="bg-slate-200 dark:bg-slate-700 border-r border-slate-300 text-center text-[10px] text-slate-500 font-bold font-mono"></th>
+                  <tr className="bg-slate-100 border-b border-slate-300 no-print" style={{ height: "20px" }}>
+                    <th className="bg-slate-200 border-r border-slate-300 text-center text-[10px] text-slate-500 font-bold font-mono"></th>
                     {Array.from({ length: sheetData.colCount }).map((_, cIdx) => (
-                      <th key={cIdx} className="bg-slate-100 dark:bg-slate-800 border-r border-slate-300 text-center text-[10px] text-slate-500 font-semibold font-mono">
+                      <th key={cIdx} className="bg-slate-100 border-r border-slate-300 text-center text-[10px] text-slate-500 font-semibold font-mono">
                         {getColLetter(cIdx + 1)}
                       </th>
                     ))}
@@ -1117,19 +661,16 @@ export default function KaliteFormGirisiPage() {
                 </thead>
                 <tbody>
                   {sheetData.rows.map((row: any) => (
-                    <tr key={row.rowNumber} style={{ height: `${row.rowHeight}px` }} className="border-b border-slate-200 dark:border-slate-800">
-                      <td className="bg-slate-100 dark:bg-slate-800 border-r border-slate-300 text-center text-[9px] text-slate-500 font-semibold font-mono no-print" style={{ verticalAlign: "middle" }}>
+                    <tr key={row.rowNumber} style={{ height: `${row.rowHeight}px` }} className="border-b border-slate-200">
+                      <td className="bg-slate-100 border-r border-slate-300 text-center text-[9px] text-slate-500 font-semibold font-mono no-print" style={{ verticalAlign: "middle" }}>
                         {row.rowNumber}
                       </td>
                       {row.cells.map((cell: any) => {
                         if (cell.isHidden) return null;
-                        
                         const hasVal = cell.displayValue && cell.displayValue.trim() !== "";
                         const isEditable = !hasVal && !cell.formula && (cell.row >= 5 || cell.col >= 2);
-                        
                         const dbVal = activeForm.values?.[cell.address];
                         const showVal = dbVal !== undefined ? dbVal : cell.displayValue;
-
                         const cellStyle: React.CSSProperties = {
                           textAlign: cell.style.align || 'left',
                           verticalAlign: cell.style.valign === 'middle' ? 'middle' : cell.style.valign || 'top',
@@ -1141,30 +682,14 @@ export default function KaliteFormGirisiPage() {
                           border: cell.style.border ? '1px solid #cbd5e1' : '1px solid #f1f5f9',
                           padding: '3px 6px',
                         };
-
                         return (
-                          <td
-                            key={cell.address}
-                            rowSpan={cell.rowSpan}
-                            colSpan={cell.colSpan}
-                            style={cellStyle}
-                            className={cn(
-                              "relative",
-                              isEditable && "border-slate-300 dark:border-slate-700"
-                            )}
-                          >
+                          <td key={cell.address} rowSpan={cell.rowSpan} colSpan={cell.colSpan} style={cellStyle} className={cn("relative", isEditable && "border-slate-300")}>
                             {isEditable ? (
                               <>
-                                <CellInput
-                                  initialValue={dbVal || ""}
-                                  onChange={(val) => handleCellChange(cell.address, val)}
-                                  className="excel-input absolute inset-0 w-full h-full border-0 bg-transparent text-center focus:bg-indigo-50/50 focus:ring-1 focus:ring-indigo-400 outline-none px-1 py-0.5 no-print"
-                                />
+                                <CellInput initialValue={dbVal || ""} onChange={(val) => handleCellChange(cell.address, val)} className="excel-input absolute inset-0 w-full h-full border-0 bg-transparent text-center focus:bg-indigo-50/50 focus:ring-1 focus:ring-indigo-400 outline-none px-1 py-0.5 no-print" />
                                 <span className="only-print hidden text-center w-full block">{dbVal || ""}</span>
                               </>
-                            ) : (
-                              showVal
-                            )}
+                            ) : showVal}
                           </td>
                         );
                       })}
@@ -1180,28 +705,352 @@ export default function KaliteFormGirisiPage() {
             </div>
           )}
         </div>
+      ) : (
+        /* ================================================================ */
+        /* ANA SAYFA: ŞABLONLAR + ARŞİV KLASÖR SİSTEMİ                     */
+        /* ================================================================ */
+        <div className="flex flex-col lg:flex-row gap-4 min-h-[calc(100vh-180px)]">
+
+          {/* ---- SOL PANEL: ŞABLONLAR ---- */}
+          <div className="w-full lg:w-72 xl:w-80 flex-shrink-0 space-y-3">
+            {/* Şablonlar Başlığı */}
+            <div className="bg-white border rounded-lg shadow-sm p-3 dark:bg-slate-900">
+              <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5 mb-3 border-b pb-2">
+                <FileText className="h-3.5 w-3.5 text-indigo-500" /> Form Şablonları
+              </h3>
+              <div className="space-y-1 max-h-[calc(100vh-320px)] overflow-y-auto pr-1">
+                {definitionFolders.map(folder => {
+                  const templates = formDefinitions.filter(t => (t.folderId || "genel") === folder.id);
+                  if (templates.length === 0) return null;
+                  return (
+                    <div key={folder.id} className="mb-2">
+                      <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider px-1">{folder.name}</span>
+                      <div className="mt-1 space-y-0.5">
+                        {templates.map(t => (
+                          <button
+                            key={t.id}
+                            onClick={() => {
+                              setSelectedTemplate(t);
+                              setNewFormProduct(t.productName || "");
+                              setNewFormHeadStamp(t.techDrawNo || "");
+                              setNewFormWorkOrderNo("");
+                              setIsNewFormOpen(true);
+                            }}
+                            className="w-full text-left px-2 py-1.5 rounded-md hover:bg-indigo-50 dark:hover:bg-indigo-950/30 transition-colors group border border-transparent hover:border-indigo-200 flex items-center gap-2"
+                          >
+                            <div className="flex-1 min-w-0">
+                              <div className="text-[10px] font-bold text-slate-700 dark:text-slate-300 leading-tight truncate">
+                                {t.documentName}
+                              </div>
+                              <div className="text-[8px] text-slate-400 font-mono">{t.documentNo}</div>
+                            </div>
+                            <PlusCircle className="h-3 w-3 text-indigo-400 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* ---- SAĞ PANEL: ARŞİV KLASÖR SİSTEMİ + FORM LİSTESİ ---- */}
+          <div className="flex-1 space-y-3 min-w-0">
+
+            {/* Üst Bar: Arama + Yeni Klasör + Filtreler */}
+            <div className="bg-white border rounded-lg shadow-sm p-3 dark:bg-slate-900">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <div className="flex items-center gap-2 flex-1">
+                  <h2 className="text-sm font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap flex items-center gap-1.5">
+                    <FolderOpen className="h-4 w-4 text-amber-500" /> Form Arşivi
+                  </h2>
+                  <div className="relative flex-1 max-w-xs">
+                    <Search className="absolute left-2 top-1.5 h-3.5 w-3.5 text-slate-400" />
+                    <Input
+                      placeholder="İş emri, makine, ürün ara..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="pl-7 h-7 text-[10px] bg-slate-50"
+                    />
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    onClick={() => setIsCreateFolderOpen(true)}
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-[10px] font-semibold border-amber-200 text-amber-700 hover:bg-amber-50"
+                  >
+                    <FolderPlus className="h-3 w-3 mr-1" /> Yeni Klasör
+                  </Button>
+                  <Button
+                    onClick={() => {
+                      setIsBatchPrintActive(true);
+                      setTimeout(() => { window.print(); setIsBatchPrintActive(false); }, 500);
+                    }}
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-[10px] font-semibold border-indigo-200 text-indigo-600 hover:bg-indigo-50"
+                  >
+                    <Printer className="h-3 w-3 mr-1" /> Toplu Yazdır
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            {/* Klasör Navigasyonu */}
+            <div className="bg-white border rounded-lg shadow-sm dark:bg-slate-900">
+              <div className="flex items-center gap-1.5 p-2 overflow-x-auto border-b">
+                {/* Tümü */}
+                <button
+                  onClick={() => setSelectedArchiveFolder(null)}
+                  className={cn(
+                    "px-2.5 py-1 text-[10px] font-bold rounded-md whitespace-nowrap transition-all flex items-center gap-1",
+                    !selectedArchiveFolder
+                      ? "bg-indigo-600 text-white shadow-sm"
+                      : "text-slate-600 hover:bg-slate-100"
+                  )}
+                >
+                  <Folder className="h-3 w-3" /> Tümü ({allSubmissions.length})
+                </button>
+
+                {/* Klasörsüz */}
+                <button
+                  onClick={() => setSelectedArchiveFolder("__unassigned__")}
+                  className={cn(
+                    "px-2.5 py-1 text-[10px] font-bold rounded-md whitespace-nowrap transition-all flex items-center gap-1",
+                    selectedArchiveFolder === "__unassigned__"
+                      ? "bg-slate-700 text-white shadow-sm"
+                      : "text-slate-500 hover:bg-slate-100"
+                  )}
+                >
+                  <FileText className="h-3 w-3" /> Klasörsüz ({getFolderCount("__unassigned__")})
+                </button>
+
+                {/* Kullanıcının oluşturduğu klasörler */}
+                {archiveFolders.map(af => (
+                  <div key={af.id} className="relative flex items-center group">
+                    {editingFolderId === af.id ? (
+                      <div className="flex items-center gap-1">
+                        <Input
+                          value={editingFolderName}
+                          onChange={(e) => setEditingFolderName(e.target.value)}
+                          className="h-6 text-[10px] w-28"
+                          autoFocus
+                          onKeyDown={(e) => { if (e.key === 'Enter') handleRenameArchiveFolder(af.id); if (e.key === 'Escape') setEditingFolderId(null); }}
+                        />
+                        <Button size="sm" className="h-5 w-5 p-0" onClick={() => handleRenameArchiveFolder(af.id)}><CheckCircle2 className="h-3 w-3" /></Button>
+                        <Button size="sm" variant="ghost" className="h-5 w-5 p-0" onClick={() => setEditingFolderId(null)}><X className="h-3 w-3" /></Button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => setSelectedArchiveFolder(af.id)}
+                        className={cn(
+                          "px-2.5 py-1 text-[10px] font-bold rounded-md whitespace-nowrap transition-all flex items-center gap-1",
+                          selectedArchiveFolder === af.id
+                            ? "bg-amber-500 text-white shadow-sm"
+                            : "text-amber-700 hover:bg-amber-50 border border-transparent hover:border-amber-200"
+                        )}
+                      >
+                        <Folder className="h-3 w-3" />
+                        {af.name} ({getFolderCount(af.id)})
+                      </button>
+                    )}
+                    {/* Sağ tık menüsü yerine hover menü */}
+                    {editingFolderId !== af.id && (
+                      <div className="hidden group-hover:flex items-center ml-0.5 gap-0.5">
+                        <button
+                          onClick={(e) => { e.stopPropagation(); setEditingFolderId(af.id); setEditingFolderName(af.name); }}
+                          className="p-0.5 rounded hover:bg-slate-200 text-slate-400 hover:text-slate-700"
+                          title="Yeniden Adlandır"
+                        >
+                          <Edit3 className="h-2.5 w-2.5" />
+                        </button>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); handleDeleteArchiveFolder(af.id); }}
+                          className="p-0.5 rounded hover:bg-rose-100 text-slate-400 hover:text-rose-600"
+                          title="Sil"
+                        >
+                          <Trash2 className="h-2.5 w-2.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {/* Aktif / Geçmiş Sekmeleri */}
+              <div className="flex items-center gap-1.5 px-3 py-1.5 border-b bg-slate-50/50">
+                <button
+                  onClick={() => setActiveTab("aktif")}
+                  className={cn(
+                    "px-2.5 py-1 text-[10px] font-bold rounded transition-all flex items-center gap-1",
+                    activeTab === "aktif" ? "bg-emerald-600 text-white" : "text-slate-500 hover:bg-slate-200"
+                  )}
+                >
+                  <Clock className="h-3 w-3" /> Aktif Formlar
+                </button>
+                <button
+                  onClick={() => setActiveTab("gecmis")}
+                  className={cn(
+                    "px-2.5 py-1 text-[10px] font-bold rounded transition-all flex items-center gap-1",
+                    activeTab === "gecmis" ? "bg-slate-700 text-white" : "text-slate-500 hover:bg-slate-200"
+                  )}
+                >
+                  <History className="h-3 w-3" /> Geçmiş Formlar
+                </button>
+              </div>
+
+              {/* Form Tablosu */}
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-slate-50/80 dark:bg-slate-800">
+                      <TableHead className="text-[10px] font-bold">Tarih</TableHead>
+                      <TableHead className="text-[10px] font-bold">Vardiya</TableHead>
+                      <TableHead className="text-[10px] font-bold">Makine</TableHead>
+                      <TableHead className="text-[10px] font-bold">İş Emri</TableHead>
+                      <TableHead className="text-[10px] font-bold">Ürün</TableHead>
+                      <TableHead className="text-[10px] font-bold">Şablon</TableHead>
+                      <TableHead className="text-[10px] font-bold">Klasör</TableHead>
+                      <TableHead className="text-[10px] font-bold">Operatör</TableHead>
+                      <TableHead className="text-[10px] font-bold text-right">İşlem</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredSubmissions.map(sub => {
+                      const closed = isFormClosed(sub);
+                      const folderName = archiveFolders.find(f => f.id === sub.archiveFolderId)?.name;
+                      return (
+                        <TableRow
+                          key={sub.id}
+                          onClick={() => setActiveForm(sub)}
+                          className="cursor-pointer hover:bg-indigo-50/40 transition-colors text-[11px]"
+                        >
+                          <TableCell className="font-bold text-slate-800">{sub.date}</TableCell>
+                          <TableCell>
+                            <Badge variant="secondary" className={cn(
+                              sub.shift === "Gündüz" ? "bg-amber-50 text-amber-700 border-amber-200" :
+                              sub.shift === "Akşam" ? "bg-indigo-50 text-indigo-700 border-indigo-200" :
+                              "bg-blue-50 text-blue-700 border-blue-200",
+                              "border text-[9px]"
+                            )}>
+                              {sub.shift}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="font-bold text-indigo-600">{sub.machineName}</TableCell>
+                          <TableCell className="font-mono text-[10px]">{sub.workOrderNo || "—"}</TableCell>
+                          <TableCell className="font-semibold max-w-[120px] truncate">{sub.productName}</TableCell>
+                          <TableCell className="text-[9px] text-slate-500 max-w-[100px] truncate">{sub.templateName || "—"}</TableCell>
+                          <TableCell>
+                            {folderName ? (
+                              <Badge variant="outline" className="text-[8px] border-amber-200 text-amber-700 bg-amber-50/50 font-semibold">
+                                <Folder className="h-2 w-2 mr-0.5" />{folderName}
+                              </Badge>
+                            ) : (
+                              <span className="text-[9px] text-slate-300">—</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-[10px] text-slate-500">{sub.updatedBy}</TableCell>
+                          <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                            <div className="flex justify-end gap-1">
+                              {/* Taşı */}
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => { setMoveFormId(sub.id); setMoveTargetFolder(sub.archiveFolderId || ""); setMoveDialogOpen(true); }}
+                                className="h-6 w-6 p-0 text-amber-500 hover:text-amber-700 hover:bg-amber-50"
+                                title="Klasöre Taşı"
+                              >
+                                <MoveRight className="h-3 w-3" />
+                              </Button>
+                              {/* Kapat (sadece aktif) */}
+                              {!closed && (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={(e) => handleCloseForm(sub.id, e)}
+                                  className="h-6 w-6 p-0 text-orange-500 hover:text-orange-700 hover:bg-orange-50"
+                                  title="Formu Kapat"
+                                >
+                                  <CheckCircle2 className="h-3 w-3" />
+                                </Button>
+                              )}
+                              {/* Yazdır */}
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => { setActiveForm(sub); setTimeout(() => window.print(), 500); }}
+                                className="h-6 w-6 p-0 text-indigo-500 hover:text-indigo-700 hover:bg-indigo-50"
+                                title="Yazdır"
+                              >
+                                <Printer className="h-3 w-3" />
+                              </Button>
+                              {/* Sil */}
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={(e) => handleDeleteSubmission(sub.id, e)}
+                                className="h-6 w-6 p-0 text-rose-400 hover:text-rose-600 hover:bg-rose-50"
+                                title="Sil"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                    {filteredSubmissions.length === 0 && (
+                      <TableRow>
+                        <TableCell colSpan={9} className="py-16 text-center">
+                          <div className="flex flex-col items-center gap-2 text-slate-400">
+                            <FileText className="h-8 w-8" />
+                            <span className="text-xs font-semibold">Seçilen filtrelere uygun form bulunamadı.</span>
+                            <span className="text-[10px]">Yeni form oluşturmak için sol paneldeki şablonlardan birini seçin.</span>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
+      {/* ================================================================ */}
       {/* YENİ FORM OLUŞTURMA DİALOG MODAL */}
+      {/* ================================================================ */}
       <Dialog open={isNewFormOpen} onOpenChange={setIsNewFormOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold flex items-center gap-2 border-b pb-2 text-indigo-600">
-              <PlusCircle className="h-5 w-5" /> Yeni Rapor Formu Başlat
+              <PlusCircle className="h-5 w-5" /> Yeni Kalite Kontrol Formu
             </DialogTitle>
             <DialogDescription>
-              Aşağıdaki detayları doldurarak yeni ölçüm kayıt dosyasını oluşturun.
+              Aşağıdaki detayları doldurarak yeni form oluşturun.
             </DialogDescription>
           </DialogHeader>
-          
-          <div className="grid gap-4 py-4 text-xs font-semibold text-slate-700">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label>Tarih</Label>
+
+          <div className="grid gap-4 py-3 text-xs font-semibold text-slate-700">
+            {/* Şablon bilgisi */}
+            {selectedTemplate && (
+              <div className="p-2 border rounded-md bg-indigo-50/50 border-indigo-200">
+                <div className="text-[10px] text-indigo-500 font-mono">{selectedTemplate.documentNo}</div>
+                <div className="text-xs font-bold text-indigo-800">{selectedTemplate.documentName}</div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-[10px]">Tarih</Label>
                 <Popover>
                   <PopoverTrigger asChild>
-                    <Button variant="outline" className="w-full justify-start text-left font-normal bg-white">
-                      <CalendarIcon className="mr-2 h-4 w-4" />
+                    <Button variant="outline" className="w-full justify-start text-left font-normal bg-white h-8 text-xs">
+                      <CalendarIcon className="mr-1.5 h-3.5 w-3.5" />
                       {format(newFormDate, "d MMMM yyyy", { locale: tr })}
                     </Button>
                   </PopoverTrigger>
@@ -1211,23 +1060,23 @@ export default function KaliteFormGirisiPage() {
                 </Popover>
               </div>
 
-              <div className="space-y-1.5">
-                <Label>Vardiya</Label>
+              <div className="space-y-1">
+                <Label className="text-[10px]">Vardiya</Label>
                 <Select value={newFormShift} onValueChange={(val: any) => setNewFormShift(val)}>
-                  <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="bg-white h-8 text-xs"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Gündüz">Gündüz (08:00 - 16:00)</SelectItem>
-                    <SelectItem value="Akşam">Akşam (16:00 - 24:00)</SelectItem>
-                    <SelectItem value="Gece">Gece (24:00 - 08:00)</SelectItem>
+                    <SelectItem value="Gündüz">Gündüz (08-16)</SelectItem>
+                    <SelectItem value="Akşam">Akşam (16-24)</SelectItem>
+                    <SelectItem value="Gece">Gece (24-08)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <Label>Makine Hattı</Label>
+            <div className="space-y-1">
+              <Label className="text-[10px]">Makine Hattı</Label>
               <Select value={newFormMachineId} onValueChange={setNewFormMachineId}>
-                <SelectTrigger className="bg-white"><SelectValue placeholder="Makine Seçin" /></SelectTrigger>
+                <SelectTrigger className="bg-white h-8 text-xs"><SelectValue placeholder="Makine Seçin" /></SelectTrigger>
                 <SelectContent>
                   {authorizedMachines.map(m => (
                     <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>
@@ -1239,89 +1088,114 @@ export default function KaliteFormGirisiPage() {
               </Select>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label>İş Emri No (Work Order No)</Label>
-                <Input 
-                  value={newFormWorkOrderNo} 
-                  onChange={(e) => setNewFormWorkOrderNo(e.target.value)} 
-                  placeholder="örn: 1052" 
-                />
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-[10px]">İş Emri No</Label>
+                <Input value={newFormWorkOrderNo} onChange={(e) => setNewFormWorkOrderNo(e.target.value)} placeholder="örn: 1052" className="h-8 text-xs" />
               </div>
-
-              <div className="space-y-1.5">
-                <Label>Ürün Tanımı (Product)</Label>
-                <Input 
-                  value={newFormProduct} 
-                  onChange={(e) => setNewFormProduct(e.target.value)} 
-                  placeholder="örn: 0,223 REM" 
-                />
+              <div className="space-y-1">
+                <Label className="text-[10px]">Ürün Tanımı</Label>
+                <Input value={newFormProduct} onChange={(e) => setNewFormProduct(e.target.value)} placeholder="örn: 0,223 REM" className="h-8 text-xs" />
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <Label>Markalama (Head Stamp)</Label>
-              <Input 
-                value={newFormHeadStamp} 
-                onChange={(e) => setNewFormHeadStamp(e.target.value)} 
-                placeholder="örn: MD 0,223 REM" 
-              />
-            </div>
-
-            <div className="space-y-1.5 border-t pt-4">
-              <Label className="text-slate-400">Seçilen Kalite Şablonu</Label>
-              <div className="p-2 border rounded bg-slate-50 text-[11px] font-mono text-slate-700 select-none font-bold">
-                {selectedTemplateForNewForm 
-                  ? `[${selectedTemplateForNewForm.documentNo}] - ${selectedTemplateForNewForm.documentName}` 
-                  : "Varsayılan Klasör Şablonu"}
-              </div>
+            <div className="space-y-1">
+              <Label className="text-[10px]">Markalama (Head Stamp)</Label>
+              <Input value={newFormHeadStamp} onChange={(e) => setNewFormHeadStamp(e.target.value)} placeholder="örn: MD 0,223 REM" className="h-8 text-xs" />
             </div>
           </div>
 
-          <DialogFooter className="border-t pt-4">
-            <Button variant="outline" onClick={() => setIsNewFormOpen(false)}>İptal</Button>
-            <Button onClick={handleCreateNewForm} className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">Dosyayı Oluştur</Button>
+          <DialogFooter className="border-t pt-3">
+            <Button variant="outline" size="sm" onClick={() => setIsNewFormOpen(false)}>İptal</Button>
+            <Button size="sm" onClick={handleCreateNewForm} className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">Formu Oluştur</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* TOPLU YAZDIRMA (BATCH PRINT) GÖRÜNÜMÜ - SADECE BASKIDA GÖZÜKÜR */}
+      {/* ================================================================ */}
+      {/* YENİ ARŞİV KLASÖRÜ OLUŞTURMA DİALOG */}
+      {/* ================================================================ */}
+      <Dialog open={isCreateFolderOpen} onOpenChange={setIsCreateFolderOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2 text-amber-700">
+              <FolderPlus className="h-5 w-5" /> Yeni Arşiv Klasörü
+            </DialogTitle>
+            <DialogDescription>
+              İş emri numarası veya istediğiniz bir isimle klasör oluşturun. Formları bu klasöre taşıyabilirsiniz.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-3">
+            <Label className="text-xs font-semibold">Klasör Adı</Label>
+            <Input
+              value={newFolderName}
+              onChange={(e) => setNewFolderName(e.target.value)}
+              placeholder="örn: İE-1052 / 0,223 REM Haziran"
+              className="text-xs"
+              onKeyDown={(e) => { if (e.key === 'Enter') handleCreateArchiveFolder(); }}
+              autoFocus
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setIsCreateFolderOpen(false)}>İptal</Button>
+            <Button size="sm" onClick={handleCreateArchiveFolder} className="bg-amber-600 hover:bg-amber-700 text-white font-semibold">Klasör Oluştur</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ================================================================ */}
+      {/* FORM TAŞIMA DİALOG */}
+      {/* ================================================================ */}
+      <Dialog open={moveDialogOpen} onOpenChange={setMoveDialogOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2 text-amber-700">
+              <MoveRight className="h-5 w-5" /> Formu Taşı
+            </DialogTitle>
+            <DialogDescription>
+              Bu formu hangi klasöre taşımak istiyorsunuz?
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-3">
+            <Label className="text-xs font-semibold">Hedef Klasör</Label>
+            <Select value={moveTargetFolder} onValueChange={setMoveTargetFolder}>
+              <SelectTrigger className="text-xs"><SelectValue placeholder="Klasör Seçin" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__remove__" className="text-xs">📂 Klasörsüz (Çıkar)</SelectItem>
+                {archiveFolders.map(af => (
+                  <SelectItem key={af.id} value={af.id} className="text-xs">📁 {af.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setMoveDialogOpen(false)}>İptal</Button>
+            <Button
+              size="sm"
+              onClick={() => {
+                const actualTarget = moveTargetFolder === "__remove__" ? "" : moveTargetFolder;
+                handleMoveFormToFolder(actualTarget);
+              }}
+              className="bg-amber-600 hover:bg-amber-700 text-white font-semibold"
+            >
+              Taşı
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* TOPLU YAZDIRMA */}
       {isBatchPrintActive && (
         <div className="fixed inset-0 bg-white z-[9999] overflow-y-auto print:block hidden">
-          {allSubmissions
-            .filter(sub => {
-              const templatesInFolder = formDefinitions.filter(t => (t.folderId || "genel") === currentFolder);
-              if (!templatesInFolder.some(t => t.id === sub.formType)) return false;
-              if (workOrderSearch && !sub.workOrderNo?.toLowerCase()?.includes(workOrderSearch.toLowerCase())) return false;
-              if (dateFilterDays !== 999) {
-                try {
-                  const parts = sub.date.split(".");
-                  if (parts.length === 3) {
-                    const subDate = new Date(parseInt(parts[2], 10), parseInt(parts[1], 10) - 1, parseInt(parts[0], 10));
-                    const limitDate = new Date();
-                    limitDate.setDate(limitDate.getDate() - dateFilterDays);
-                    if (subDate < limitDate) return false;
-                  }
-                } catch (e) { return false; }
-              }
-              const closed = isFormClosed(sub);
-              if (activeTab === "aktif") return !closed;
-              if (activeTab === "gecmis") return closed;
-              return true;
-            })
-            .map((sub, idx, arr) => {
-              const def = formDefinitions.find(d => d.id === sub.formType);
-              if (!def) return null;
-              return (
-                <div key={sub.id} style={{ pageBreakAfter: idx === arr.length - 1 ? "auto" : "always" }} className="mb-8 print:mb-0">
-                  <GenericQcForm 
-                    activeForm={sub} 
-                    definition={def} 
-                    onChange={() => {}} // No-op
-                  />
-                </div>
-              );
-            })}
+          {filteredSubmissions.map((sub, idx, arr) => {
+            const def = formDefinitions.find(d => d.id === sub.formType);
+            if (!def) return null;
+            return (
+              <div key={sub.id} style={{ pageBreakAfter: idx === arr.length - 1 ? "auto" : "always" }} className="mb-8 print:mb-0">
+                <GenericQcForm activeForm={sub} definition={def} onChange={() => {}} />
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
