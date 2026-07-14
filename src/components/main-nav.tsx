@@ -113,6 +113,11 @@ const mainFactoryLinks: NavLink[] = [
     href: "/kalite-kontrol-formlari/e-tablo",
     icon: ClipboardCheck,
     permission: 'view_quality_control',
+    subItems: [
+        { name: "E-Tablo Formlar", href: "/kalite-kontrol-formlari/e-tablo", icon: Dot },
+        { name: "Dijital Form Girişi", href: "/kalite-kontrol-formlari/giris", icon: Dot },
+        { name: "Dijital Form Tanımlama", href: "/kalite-kontrol-formlari/tanimlama", icon: Dot },
+    ]
   },
   {
     name: "Kalıp/Zımba Takip",
