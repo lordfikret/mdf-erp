@@ -126,9 +126,11 @@ export default function KaliteFormGirisiPage() {
   // Yeni Form Diyaloğu State'leri
   const [isNewFormOpen, setIsNewFormOpen] = React.useState<boolean>(false);
   const [newFormDate, setNewFormDate] = React.useState<Date>(new Date());
-  const [newFormShift, setNewFormShift] = React.useState<"Gündüz" | "Gece">(() => {
+  const [newFormShift, setNewFormShift] = React.useState<"Gündüz" | "Akşam" | "Gece">(() => {
     const hour = new Date().getHours();
-    return (hour >= 8 && hour < 20) ? "Gündüz" : "Gece";
+    if (hour >= 8 && hour < 16) return "Gündüz";
+    if (hour >= 16 && hour < 24) return "Akşam";
+    return "Gece";
   });
   const [newFormMachineId, setNewFormMachineId] = React.useState<string>("");
   const [newFormWorkOrderNo, setNewFormWorkOrderNo] = React.useState<string>("");
@@ -923,8 +925,9 @@ export default function KaliteFormGirisiPage() {
                 <Select value={newFormShift} onValueChange={(val: any) => setNewFormShift(val)}>
                   <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Gündüz">Gündüz (08:00 - 20:00)</SelectItem>
-                    <SelectItem value="Gece">Gece (20:30 - 07:30)</SelectItem>
+                    <SelectItem value="Gündüz">Gündüz (08:00 - 16:00)</SelectItem>
+                    <SelectItem value="Akşam">Akşam (16:00 - 24:00)</SelectItem>
+                    <SelectItem value="Gece">Gece (24:00 - 08:00)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
