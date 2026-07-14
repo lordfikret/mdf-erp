@@ -121,6 +121,7 @@ export default function KaliteFormGirisiPage() {
   // Aktif Form ve Excel Şablon Grid Verisi
   const [activeForm, setActiveForm] = React.useState<any | null>(null);
   const [formDefinitions, setFormDefinitions] = React.useState<any[]>([]);
+  const [folders, setFolders] = React.useState<any[]>([]);
   const [sheetData, setSheetData] = React.useState<any | null>(null);
   const [isSheetLoading, setIsSheetLoading] = React.useState<boolean>(false);
   const [isSaving, setIsSaving] = React.useState<boolean>(false);
@@ -151,17 +152,28 @@ export default function KaliteFormGirisiPage() {
     loadExcelTemplates();
     loadAllSubmissions();
     
-    // Fetch digital definitions
-    const fetchDefinitions = async () => {
+    // Fetch digital definitions & folders
+    const fetchDefinitionsAndFolders = async () => {
       try {
-        const snap = await getDocs(collection(db, "qcFormDefinitions"));
-        const list = snap.docs.map(doc => doc.data());
-        setFormDefinitions(list);
+        const [defSnap, folderSnap] = await Promise.all([
+          getDocs(collection(db, "qcFormDefinitions")),
+          getDocs(collection(db, "qcFormFolders"))
+        ]);
+        
+        const defList = defSnap.docs.map(doc => doc.data());
+        setFormDefinitions(defList);
+
+        let folderList: any[] = folderSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        // Add a default "genel" folder if not exists
+        if (!folderList.some(f => f.id === "genel")) {
+          folderList.push({ id: "genel", name: "Genel Şablonlar" });
+        }
+        setFolders(folderList);
       } catch (err) {
-        console.error("Definitions load error:", err);
+        console.error("Definitions/folders load error:", err);
       }
     };
-    fetchDefinitions();
+    fetchDefinitionsAndFolders();
   }, [fetchMachines, fetchWorkOrders]);
 
   // Klasör değiştiğinde altındaki kayıtları filtrele veya yükle
@@ -644,7 +656,9 @@ export default function KaliteFormGirisiPage() {
               {currentFolder && (
                 <>
                   <ChevronRight className="h-4 w-4 text-slate-400" />
-                  <span className="text-indigo-600 truncate max-w-[250px]">{currentFolder.split("  ")[0]}</span>
+                  <span className="text-indigo-600 truncate max-w-[250px]">
+                    {folders.find(f => f.id === currentFolder)?.name || currentFolder}
+                  </span>
                 </>
               )}
             </div>
@@ -663,85 +677,112 @@ export default function KaliteFormGirisiPage() {
               </div>
             )}
 
-            {/* Klasörün içindeyken "Yeni Form Başlat" Butonu */}
+            {/* Klasörün içindeyken "Geri Dön" Butonu */}
             {currentFolder && (
-              <div className="flex gap-2">
-                <Button 
-                  onClick={() => setCurrentFolder(null)} 
-                  variant="outline" 
-                  className="text-xs border-slate-200"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5 mr-1.5" /> Geri Dön
-                </Button>
-                <Button 
-                  onClick={() => setIsNewFormOpen(true)} 
-                  className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs"
-                >
-                  <PlusCircle className="h-3.5 w-3.5 mr-1.5" /> Yeni Form Başlat
-                </Button>
-              </div>
+              <Button 
+                onClick={() => setCurrentFolder(null)} 
+                variant="outline" 
+                size="sm"
+                className="text-xs border-slate-200"
+              >
+                <ArrowLeft className="h-3.5 w-3.5 mr-1.5" /> Klasör Listesi
+              </Button>
             )}
           </div>
 
-          {/* B. LEVEL 1: KLASÖRLER LİSTESİ */}
+          {/* B. LEVEL 1: DİNAMİK KLASÖRLER LİSTESİ */}
           {!currentFolder ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-              {filteredTemplates.map((filename) => {
-                const docCode = filename.split("  ")[0] || "FORM";
-                const docTitle = filename.split("  ")[1]?.replace(".xlsx", "")?.replace(".xls", "") || filename;
-                const count = getSubmissionCount(filename);
+              {folders
+                .filter(f => f.name.toLowerCase().includes(searchQuery.toLowerCase()))
+                .map((f) => {
+                  // Bu klasörün altındaki şablonları bul
+                  const templatesInFolder = formDefinitions.filter(t => (t.folderId || "genel") === f.id);
+                  // Bu şablonlarla kaydedilmiş kayıtları say
+                  const count = allSubmissions.filter(sub => templatesInFolder.some(t => t.id === sub.formType)).length;
 
-                return (
-                  <Card 
-                    key={filename}
-                    onClick={() => setCurrentFolder(filename)}
-                    className="group border border-slate-200 hover:border-indigo-400 hover:shadow-md cursor-pointer transition-all bg-white dark:bg-slate-900 overflow-hidden"
-                  >
-                    <CardContent className="p-4 flex items-start gap-3">
-                      <div className="p-3 bg-indigo-50 text-indigo-600 rounded-lg group-hover:bg-indigo-100 transition-colors dark:bg-indigo-950/40 dark:text-indigo-400">
-                        <Folder className="h-6 w-6 stroke-[2]" />
-                      </div>
-                      <div className="space-y-1 overflow-hidden flex-1">
-                        <Badge variant="outline" className="font-mono text-[9px] bg-slate-50 text-slate-600 group-hover:bg-indigo-50 group-hover:text-indigo-700 transition-colors">
-                          {docCode}
-                        </Badge>
-                        <p className="font-bold text-xs text-slate-800 dark:text-slate-200 truncate" title={docTitle}>
-                          {docTitle}
-                        </p>
-                        <p className="text-[10px] text-slate-400 flex items-center gap-1 font-semibold">
-                          <History className="h-3 w-3" /> {count} adet kayıtlı form
-                        </p>
-                      </div>
-                    </CardContent>
-                  </Card>
-                );
-              })}
-              {filteredTemplates.length === 0 && (
-                <div className="col-span-full py-20 text-center border-2 border-dashed rounded-lg bg-slate-50/20 text-slate-400">
-                  <Folder className="h-10 w-10 mx-auto text-slate-300 mb-2" />
-                  <p className="font-semibold text-sm">Klasör Bulunamadı</p>
-                  <p className="text-xs">Şablon dizininde kayıtlı Excel dosyası yok veya arama kriteriyle eşleşmiyor.</p>
-                </div>
-              )}
+                  return (
+                    <Card 
+                      key={f.id}
+                      onClick={() => setCurrentFolder(f.id)}
+                      className="group border border-slate-200 hover:border-indigo-400 hover:shadow-md cursor-pointer transition-all bg-white dark:bg-slate-900 overflow-hidden"
+                    >
+                      <CardContent className="p-4 flex items-start gap-3">
+                        <div className="p-3 bg-amber-50 text-amber-500 rounded-lg group-hover:bg-amber-100 transition-colors dark:bg-amber-950/40 dark:text-amber-400">
+                          <Folder className="h-6 w-6 stroke-[2] fill-amber-100 dark:fill-amber-950/20" />
+                        </div>
+                        <div className="space-y-1 overflow-hidden flex-1">
+                          <p className="font-bold text-xs text-slate-800 dark:text-slate-200 truncate mt-1" title={f.name}>
+                            {f.name}
+                          </p>
+                          <p className="text-[10px] text-slate-400 flex items-center gap-1 font-semibold">
+                            <History className="h-3 w-3" /> {count} adet arşivlenmiş kayıt
+                          </p>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
             </div>
           ) : (
-            // C. LEVEL 2: KLASÖR İÇİNDEKİ FORMLAR LİSTESİ
-            <Card className="border-slate-200 bg-white shadow-sm dark:bg-slate-900">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                  <Folder className="h-4 w-4 text-indigo-500" />
-                  {currentFolder.replace(".xlsx", "").replace(".xls", "")} Arşivi
-                </CardTitle>
-                <CardDescription>
-                  Bu şablon kullanılarak kaydedilmiş tüm geçmiş vardiya kayıtları aşağıda listelenmiştir.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {isListLoading ? (
-                  <div className="flex h-32 w-full items-center justify-center">
-                    <Loader2 className="h-6 w-6 animate-spin text-indigo-600" />
-                  </div>
-                ) : (
+            // C. LEVEL 2: KLASÖR İÇİNDEKİ ŞABLONLAR VE FORMLAR LİSTESİ
+            <div className="space-y-6">
+              {/* C1. BU KLASÖRE AİT DİJİTAL ŞABLONLAR (YENİ FORM BAŞLATMA ALANI) */}
+              <div className="bg-white p-4 border rounded-lg shadow-sm dark:bg-slate-900 space-y-3">
+                <span className="font-bold text-xs text-slate-800 dark:text-slate-200 block border-b pb-1.5">
+                  📝 Bu Klasördeki Şablonlar (Yeni Form Girişi Başlat)
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                  {formDefinitions
+                    .filter(t => (t.folderId || "genel") === currentFolder)
+                    .map((t) => (
+                      <div 
+                        key={t.id} 
+                        className="p-3 border rounded-lg bg-slate-50/50 hover:bg-indigo-50/20 hover:border-indigo-200 transition-all flex flex-col justify-between"
+                      >
+                        <div className="space-y-1">
+                          <Badge variant="outline" className="font-mono text-[8px] font-bold text-indigo-600 border-indigo-200 bg-indigo-50/30">
+                            {t.documentNo}
+                          </Badge>
+                          <div className="font-bold text-xs text-slate-800 dark:text-slate-200 line-clamp-1">
+                            {t.documentName}
+                          </div>
+                          <div className="text-[9px] text-slate-400">Ürün: {t.productName}</div>
+                        </div>
+                        <Button 
+                          onClick={() => {
+                            // Şablonu seçip form diyaloğunu aç
+                            setNewFormProduct(t.productName || "");
+                            setNewFormHeadStamp(t.techDrawNo || "");
+                            // Form tipi olarak template id kaydedilsin
+                            setNewFormWorkOrderNo("");
+                            setIsNewFormOpen(true);
+                          }}
+                          size="sm"
+                          className="mt-3 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-[10px] h-7 w-full"
+                        >
+                          <PlusCircle className="h-3 w-3 mr-1" /> Form Başlat
+                        </Button>
+                      </div>
+                    ))}
+                  {formDefinitions.filter(t => (t.folderId || "genel") === currentFolder).length === 0 && (
+                    <span className="text-[10px] text-muted-foreground italic col-span-full">Bu klasöre tanımlanmış şablon bulunmuyor.</span>
+                  )}
+                </div>
+              </div>
+
+              {/* C2. ARŞİVLENMİŞ DOLDURULMUŞ FORMLAR LİSTESİ */}
+              <Card className="border-slate-200 bg-white shadow-sm dark:bg-slate-900">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                    <History className="h-4 w-4 text-indigo-500" />
+                    Arşiv Kayıtları (Geçmiş Formlar)
+                  </CardTitle>
+                  <CardDescription>
+                    Bu klasördeki şablonlar kullanılarak kaydedilmiş tüm geçmiş vardiya kayıtları aşağıda listelenmiştir.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
                   <Table>
                     <TableHeader className="bg-slate-50 dark:bg-slate-800">
                       <TableRow>
@@ -755,51 +796,61 @@ export default function KaliteFormGirisiPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {submissions.map((sub) => (
-                        <TableRow 
-                          key={sub.id} 
-                          onClick={() => setActiveForm(sub)}
-                          className="cursor-pointer hover:bg-slate-50/70 transition-colors"
-                        >
-                          <TableCell className="font-bold text-slate-800 dark:text-slate-200">{sub.date}</TableCell>
-                          <TableCell>
-                            <Badge variant="secondary" className={cn(
-                              sub.shift === "Gündüz" ? "bg-amber-50 text-amber-700 border-amber-200" : "bg-blue-50 text-blue-700 border-blue-200",
-                              "border"
-                            )}>
-                              {sub.shift}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="font-bold text-indigo-600 dark:text-indigo-400">{sub.machineName}</TableCell>
-                          <TableCell className="font-mono text-xs">{sub.workOrderNo || "—"}</TableCell>
-                          <TableCell className="font-semibold">{sub.productName}</TableCell>
-                          <TableCell className="text-slate-500 font-medium text-xs">
-                            {sub.updatedBy} ({format(new Date(sub.updatedAt), "HH:mm")})
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <Button 
-                              size="icon" 
-                              variant="ghost" 
-                              onClick={(e) => handleDeleteSubmission(sub.id, e)}
-                              className="h-8 w-8 text-rose-500 hover:text-rose-700 hover:bg-rose-50"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                      {submissions.length === 0 && (
+                      {allSubmissions
+                        .filter(sub => {
+                          const templatesInFolder = formDefinitions.filter(t => (t.folderId || "genel") === currentFolder);
+                          return templatesInFolder.some(t => t.id === sub.formType);
+                        })
+                        .map((sub) => (
+                          <TableRow 
+                            key={sub.id} 
+                            onClick={() => setActiveForm(sub)}
+                            className="cursor-pointer hover:bg-slate-50/70 transition-colors"
+                          >
+                            <TableCell className="font-bold text-slate-800 dark:text-slate-200">{sub.date}</TableCell>
+                            <TableCell>
+                              <Badge variant="secondary" className={cn(
+                                sub.shift === "Gündüz" ? "bg-amber-50 text-amber-700 border-amber-200" : 
+                                sub.shift === "Akşam" ? "bg-indigo-50 text-indigo-700 border-indigo-200" : 
+                                "bg-blue-50 text-blue-700 border-blue-200",
+                                "border text-[10px]"
+                              )}>
+                                {sub.shift}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="font-bold text-indigo-600 dark:text-indigo-400">{sub.machineName}</TableCell>
+                            <TableCell className="font-mono text-xs">{sub.workOrderNo || "—"}</TableCell>
+                            <TableCell className="font-semibold">{sub.productName}</TableCell>
+                            <TableCell className="text-slate-500 font-medium text-xs">
+                              {sub.updatedBy} ({format(new Date(sub.updatedAt), "HH:mm")})
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <Button 
+                                size="icon" 
+                                variant="ghost" 
+                                onClick={(e) => handleDeleteSubmission(sub.id, e)}
+                                className="h-8 w-8 text-rose-500 hover:text-rose-700 hover:bg-rose-50"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      {allSubmissions.filter(sub => {
+                        const templatesInFolder = formDefinitions.filter(t => (t.folderId || "genel") === currentFolder);
+                        return templatesInFolder.some(t => t.id === sub.formType);
+                      }).length === 0 && (
                         <TableRow>
-                          <TableCell colSpan={7} className="h-24 text-center text-muted-foreground italic bg-slate-50/20">
-                            Bu klasörde henüz doldurulmuş kalite kontrol formu kaydı bulunmuyor.
+                          <TableCell colSpan={7} className="py-12 text-center text-slate-400">
+                            Henüz bu klasöre ait kaydedilmiş form kaydı bulunmuyor.
                           </TableCell>
                         </TableRow>
                       )}
                     </TableBody>
                   </Table>
-                )}
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
+            </div>
           )}
         </div>
       )}

@@ -628,75 +628,81 @@ export default function FormTanimlamaPage() {
         />
       </div>
 
-      {/* ŞABLON KARTLARI IZGARASI */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      {/* ŞABLON KARTLARI IZGARASI - DAHA UFACIK VE KOMPAKT */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
         {filteredTemplates.map((t) => (
-          <Card key={t.id} className="border-slate-200 bg-white hover:shadow-md transition-shadow flex flex-col justify-between">
-            <CardHeader className="pb-3 border-b bg-slate-50/50">
-              <div className="flex justify-between items-start">
-                <Badge variant="outline" className="font-mono text-[9px] font-bold text-indigo-600 border-indigo-200 bg-indigo-50/30">
+          <Card key={t.id} className="border-slate-200 bg-white hover:shadow-md transition-shadow flex flex-col justify-between text-xs">
+            <CardHeader className="p-3 border-b bg-slate-50/50 space-y-1">
+              <div className="flex justify-between items-center">
+                <Badge variant="outline" className="font-mono text-[8px] font-bold text-indigo-600 border-indigo-200 bg-indigo-50/20 px-1 py-0 h-4">
                   {t.documentNo}
                 </Badge>
-                <div className="flex items-center gap-2">
-                  <Select 
-                    value={t.folderId || "genel"} 
-                    onValueChange={(val) => handleMoveTemplate(t, val)}
-                  >
-                    <SelectTrigger className="h-5 text-[9px] px-1 bg-white border-slate-200 w-28">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {folders.map(f => (
-                        <SelectItem key={f.id} value={f.id} className="text-[10px]">
-                          📁 {f.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                <span className="text-[9px] text-slate-500 font-mono">
+                  Rev: {t.revisionNo}
+                </span>
               </div>
-              <CardTitle className="text-sm font-bold text-slate-800 line-clamp-2 mt-2 leading-tight min-h-[36px]">
+              <CardTitle className="text-xs font-bold text-slate-800 line-clamp-1 mt-1 leading-tight min-h-[16px]" title={t.documentName}>
                 {t.documentName}
               </CardTitle>
-              <CardDescription className="text-[10px] flex justify-between pt-1">
+              <div className="flex justify-between text-[9px] text-slate-400 font-mono">
                 <span>Yayım: {t.releaseDate || "—"}</span>
-                <span>T.Resim: {t.techDrawNo || "—"}</span>
-              </CardDescription>
+                <span>Resim: {t.techDrawNo || "—"}</span>
+              </div>
             </CardHeader>
-            <CardContent className="pt-4 flex-1 flex flex-col justify-between text-xs space-y-4">
-              <div className="space-y-2">
+            <CardContent className="p-3 flex-1 flex flex-col justify-between space-y-2 text-[10px]">
+              <div className="space-y-1.5">
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Ürün Tanımı:</span>
-                  <span className="font-medium text-slate-800">{t.productName}</span>
+                  <span className="text-slate-400">Ürün:</span>
+                  <span className="font-medium text-slate-700 truncate max-w-[100px]">{t.productName}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Parametre Sayısı:</span>
-                  <span className="font-bold text-indigo-600">{t.parameters?.length || 0} Kolon</span>
+                  <span className="text-slate-400">Kolonlar:</span>
+                  <span className="font-bold text-indigo-600">{t.parameters?.length || 0} Alan</span>
                 </div>
-                <div className="space-y-1">
-                  <span className="text-muted-foreground text-[10px]">İlişkili Makineler:</span>
-                  <div className="flex flex-wrap gap-1">
+                <div className="space-y-0.5">
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-400 text-[9px]">Klasör:</span>
+                    <Select 
+                      value={t.folderId || "genel"} 
+                      onValueChange={(val) => handleMoveTemplate(t, val)}
+                    >
+                      <SelectTrigger className="h-4.5 text-[8px] px-1 bg-white border-slate-200 w-24 py-0">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {folders.map(f => (
+                          <SelectItem key={f.id} value={f.id} className="text-[9px]">
+                            📁 {f.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="space-y-0.5">
+                  <span className="text-slate-400 text-[9px]">Makineler:</span>
+                  <div className="flex flex-wrap gap-0.5 max-h-[35px] overflow-y-auto pt-0.5">
                     {t.machineIds && t.machineIds.map((mid: string) => {
                       const mName = machines.find(m => m.id === mid)?.name || mid;
                       return (
-                        <Badge key={mid} variant="secondary" className="bg-slate-100 text-slate-700 text-[9px] font-medium py-0 px-1.5 border">
+                        <Badge key={mid} variant="secondary" className="bg-slate-100 text-slate-600 text-[8px] font-normal py-0 px-1 border-0">
                           {mName}
                         </Badge>
                       );
                     })}
                     {(!t.machineIds || t.machineIds.length === 0) && (
-                      <span className="text-muted-foreground italic text-[10px]">Tüm makineler doldurabilir</span>
+                      <span className="text-slate-400 italic text-[8px]">Tümü yetkili</span>
                     )}
                   </div>
                 </div>
               </div>
 
-              <div className="flex justify-end gap-1.5 pt-3 border-t">
-                <Button size="sm" variant="ghost" onClick={() => handleOpenDialog(t)} className="text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 text-xs px-2 h-8">
-                  <Edit className="h-3.5 w-3.5 mr-1" /> Düzenle & Önizle
+              <div className="flex justify-end gap-1 pt-2 border-t border-slate-100">
+                <Button size="sm" variant="ghost" onClick={() => handleOpenDialog(t)} className="text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 text-[9px] px-1.5 h-6">
+                  <Edit className="h-3 w-3 mr-0.5" /> Düzenle
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => handleDelete(t.id)} className="text-rose-600 hover:text-rose-800 hover:bg-rose-50 text-xs px-2 h-8">
-                  <Trash2 className="h-3.5 w-3.5 mr-1" /> Sil
+                <Button size="sm" variant="ghost" onClick={() => handleDelete(t.id)} className="text-rose-600 hover:text-rose-800 hover:bg-rose-50 text-[9px] px-1.5 h-6">
+                  <Trash2 className="h-3 w-3 mr-0.5" /> Sil
                 </Button>
               </div>
             </CardContent>
