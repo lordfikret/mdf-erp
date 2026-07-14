@@ -126,6 +126,13 @@ export default function KaliteFormGirisiPage() {
   const [isSheetLoading, setIsSheetLoading] = React.useState<boolean>(false);
   const [isSaving, setIsSaving] = React.useState<boolean>(false);
 
+  // Archive filters & tabs
+  const [selectedTemplateForNewForm, setSelectedTemplateForNewForm] = React.useState<any | null>(null);
+  const [activeTab, setActiveTab] = React.useState<"aktif" | "gecmis">("aktif");
+  const [dateFilterDays, setDateFilterDays] = React.useState<number>(7);
+  const [workOrderSearch, setWorkOrderSearch] = React.useState<string>("");
+  const [isBatchPrintActive, setIsBatchPrintActive] = React.useState<boolean>(false);
+
   const activeDefinition = React.useMemo(() => {
     if (!activeForm) return null;
     const formType = activeForm.formType;
@@ -329,7 +336,8 @@ export default function KaliteFormGirisiPage() {
         workOrderNo: newFormWorkOrderNo.trim(),
         productName: newFormProduct.trim(),
         headStamp: newFormHeadStamp.trim(),
-        formType: currentFolder, // Aktif klasörün şablonu otomatik atanır
+        formType: selectedTemplateForNewForm ? selectedTemplateForNewForm.id : (currentFolder || ""),
+        status: "Açık",
         values: defaultValues,
         readings: {},
         updatedAt: new Date().toISOString(),
@@ -506,6 +514,56 @@ export default function KaliteFormGirisiPage() {
       });
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const isFormClosed = (sub: any) => {
+    if (sub.status === "Kapalı") return true;
+    try {
+      const parts = sub.date.split(".");
+      if (parts.length === 3) {
+        const day = parseInt(parts[0], 10);
+        const month = parseInt(parts[1], 10) - 1;
+        const year = parseInt(parts[2], 10);
+        
+        let endTime = new Date(year, month, day);
+        if (sub.shift === "Gündüz") {
+          endTime.setHours(16, 0, 0);
+        } else if (sub.shift === "Akşam") {
+          endTime.setDate(endTime.getDate() + 1);
+          endTime.setHours(0, 0, 0);
+        } else if (sub.shift === "Gece") {
+          endTime.setHours(8, 0, 0);
+        }
+        
+        if (new Date() > endTime) {
+          return true; // Auto-closed
+        }
+      }
+    } catch (err) {
+      console.error(err);
+    }
+    return false;
+  };
+
+  const handleCloseForm = async (id: string, event: React.MouseEvent) => {
+    event.stopPropagation();
+    if (!window.confirm("Bu kalite kontrol formunu kapatmak (arşivlemek) istediğinize emin misiniz? Kapatılan formlar 'Geçmiş Formlar' sekmesine taşınır.")) return;
+    try {
+      const docRef = doc(db, "qcFormSubmissions", id);
+      await setDoc(docRef, { status: "Kapalı" }, { merge: true });
+      toast({
+        title: "Başarılı",
+        description: "Form başarıyla kapatıldı ve arşive kaldırıldı."
+      });
+      loadAllSubmissions();
+    } catch (err: any) {
+      console.error("Form kapatma hatası:", err);
+      toast({
+        title: "Hata",
+        description: "Form kapatılamadı: " + err.message,
+        variant: "destructive"
+      });
     }
   };
 
@@ -738,28 +796,28 @@ export default function KaliteFormGirisiPage() {
                     .map((t) => (
                       <div 
                         key={t.id} 
-                        className="p-3 border rounded-lg bg-slate-50/50 hover:bg-indigo-50/20 hover:border-indigo-200 transition-all flex flex-col justify-between"
+                        className="p-2.5 border rounded-lg bg-slate-50/50 hover:bg-indigo-50/20 hover:border-indigo-200 transition-all flex flex-col justify-between"
                       >
                         <div className="space-y-1">
-                          <Badge variant="outline" className="font-mono text-[8px] font-bold text-indigo-600 border-indigo-200 bg-indigo-50/30">
+                          <Badge variant="outline" className="font-mono text-[8px] font-bold text-indigo-600 border-indigo-200 bg-indigo-50/30 px-1 py-0 h-4">
                             {t.documentNo}
                           </Badge>
-                          <div className="font-bold text-xs text-slate-800 dark:text-slate-200 line-clamp-1">
+                          {/* Adının hepsi tam okunsun, line-clamp veya truncate olmasın */}
+                          <div className="font-bold text-xs text-slate-800 dark:text-slate-200 leading-tight">
                             {t.documentName}
                           </div>
                           <div className="text-[9px] text-slate-400">Ürün: {t.productName}</div>
                         </div>
                         <Button 
                           onClick={() => {
-                            // Şablonu seçip form diyaloğunu aç
+                            setSelectedTemplateForNewForm(t);
                             setNewFormProduct(t.productName || "");
                             setNewFormHeadStamp(t.techDrawNo || "");
-                            // Form tipi olarak template id kaydedilsin
                             setNewFormWorkOrderNo("");
                             setIsNewFormOpen(true);
                           }}
                           size="sm"
-                          className="mt-3 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-[10px] h-7 w-full"
+                          className="mt-3 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-[10px] h-6.5 w-full py-0.5"
                         >
                           <PlusCircle className="h-3 w-3 mr-1" /> Form Başlat
                         </Button>
@@ -771,18 +829,91 @@ export default function KaliteFormGirisiPage() {
                 </div>
               </div>
 
-              {/* C2. ARŞİVLENMİŞ DOLDURULMUŞ FORMLAR LİSTESİ */}
+              {/* C2. ARŞİVLENMİŞ DOLDURULMUŞ FORMLAR LİSTESİ (SEKMELİ & FİLTRELİ) */}
               <Card className="border-slate-200 bg-white shadow-sm dark:bg-slate-900">
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                    <History className="h-4 w-4 text-indigo-500" />
-                    Arşiv Kayıtları (Geçmiş Formlar)
-                  </CardTitle>
-                  <CardDescription>
-                    Bu klasördeki şablonlar kullanılarak kaydedilmiş tüm geçmiş vardiya kayıtları aşağıda listelenmiştir.
-                  </CardDescription>
+                <CardHeader className="pb-3 border-b flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-slate-50/50">
+                  <div className="space-y-0.5">
+                    <CardTitle className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                      <History className="h-4 w-4 text-indigo-500" />
+                      Arşiv Kayıtları (Kalite Kontrol Form Girişleri)
+                    </CardTitle>
+                    <CardDescription className="text-[10px]">
+                      Bu klasördeki şablonlar kullanılarak kaydedilmiş formların listesidir.
+                    </CardDescription>
+                  </div>
+
+                  {/* FİLTRE VE İNDİRME AKSİYONLARI */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {/* İş Emri Arama Kutusu */}
+                    <div className="relative">
+                      <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+                      <Input
+                        type="text"
+                        placeholder="İş Emri No Ara..."
+                        value={workOrderSearch}
+                        onChange={(e) => setWorkOrderSearch(e.target.value)}
+                        className="pl-8 h-7 text-[10px] w-32 bg-white"
+                      />
+                    </div>
+
+                    {/* Tarih Aralığı Filtresi (Son 1 hafta varsayılan) */}
+                    <Select value={String(dateFilterDays)} onValueChange={(val) => setDateFilterDays(Number(val))}>
+                      <SelectTrigger className="h-7 text-[10px] bg-white w-32">
+                        <SelectValue placeholder="Tarih Sınırı" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="7" className="text-[10px]">🗓️ Son 7 Gün (1 Hafta)</SelectItem>
+                        <SelectItem value="15" className="text-[10px]">🗓️ Son 15 Gün</SelectItem>
+                        <SelectItem value="30" className="text-[10px]">🗓️ Son 30 Gün</SelectItem>
+                        <SelectItem value="999" className="text-[10px]">🌐 Tüm Zamanlar</SelectItem>
+                      </SelectContent>
+                    </Select>
+
+                    {/* Toplu PDF İndirme / Yazdırma Butonu */}
+                    <Button
+                      onClick={() => {
+                        setIsBatchPrintActive(true);
+                        setTimeout(() => {
+                          window.print();
+                          setIsBatchPrintActive(false);
+                        }, 500);
+                      }}
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-[10px] border-indigo-200 text-indigo-600 hover:bg-indigo-50 font-semibold"
+                    >
+                      <Printer className="h-3.5 w-3.5 mr-1" /> Toplu PDF Yazdır
+                    </Button>
+                  </div>
                 </CardHeader>
-                <CardContent>
+
+                {/* AKTİF / GEÇMİŞ FORMLAR SEKMELERİ */}
+                <div className="border-b px-4 py-2 bg-slate-50/20 flex gap-2">
+                  <button
+                    onClick={() => setActiveTab("aktif")}
+                    className={cn(
+                      "px-3 py-1.5 text-xs font-bold rounded-md transition-all",
+                      activeTab === "aktif" 
+                        ? "bg-indigo-600 text-white shadow-sm" 
+                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                    )}
+                  >
+                    Aktif Formlar (Açık)
+                  </button>
+                  <button
+                    onClick={() => setActiveTab("gecmis")}
+                    className={cn(
+                      "px-3 py-1.5 text-xs font-bold rounded-md transition-all",
+                      activeTab === "gecmis" 
+                        ? "bg-indigo-600 text-white shadow-sm" 
+                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                    )}
+                  >
+                    Geçmiş Formlar (Arşivlenmiş / Kapalı)
+                  </button>
+                </div>
+
+                <CardContent className="pt-2">
                   <Table>
                     <TableHeader className="bg-slate-50 dark:bg-slate-800">
                       <TableRow>
@@ -792,57 +923,135 @@ export default function KaliteFormGirisiPage() {
                         <TableHead>İş Emri No</TableHead>
                         <TableHead>Ürün Tanımı</TableHead>
                         <TableHead>Dolduran Operatör</TableHead>
+                        <TableHead>Durum</TableHead>
                         <TableHead className="text-right">İşlem</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {allSubmissions
                         .filter(sub => {
+                          // 1. Klasör şablon eşleşmesi
                           const templatesInFolder = formDefinitions.filter(t => (t.folderId || "genel") === currentFolder);
-                          return templatesInFolder.some(t => t.id === sub.formType);
+                          if (!templatesInFolder.some(t => t.id === sub.formType)) return false;
+
+                          // 2. İş Emri Arama Filtresi
+                          if (workOrderSearch && !sub.workOrderNo?.toLowerCase()?.includes(workOrderSearch.toLowerCase())) {
+                            return false;
+                          }
+
+                          // 3. Tarih Filtresi (Son N gün)
+                          if (dateFilterDays !== 999) {
+                            try {
+                              const parts = sub.date.split(".");
+                              if (parts.length === 3) {
+                                const subDate = new Date(parseInt(parts[2], 10), parseInt(parts[1], 10) - 1, parseInt(parts[0], 10));
+                                const limitDate = new Date();
+                                limitDate.setDate(limitDate.getDate() - dateFilterDays);
+                                if (subDate < limitDate) return false;
+                              }
+                            } catch (e) {
+                              return false;
+                            }
+                          }
+
+                          // 4. Aktif / Geçmiş Sekme Filtresi
+                          const closed = isFormClosed(sub);
+                          if (activeTab === "aktif") return !closed;
+                          if (activeTab === "gecmis") return closed;
+
+                          return true;
                         })
-                        .map((sub) => (
-                          <TableRow 
-                            key={sub.id} 
-                            onClick={() => setActiveForm(sub)}
-                            className="cursor-pointer hover:bg-slate-50/70 transition-colors"
-                          >
-                            <TableCell className="font-bold text-slate-800 dark:text-slate-200">{sub.date}</TableCell>
-                            <TableCell>
-                              <Badge variant="secondary" className={cn(
-                                sub.shift === "Gündüz" ? "bg-amber-50 text-amber-700 border-amber-200" : 
-                                sub.shift === "Akşam" ? "bg-indigo-50 text-indigo-700 border-indigo-200" : 
-                                "bg-blue-50 text-blue-700 border-blue-200",
-                                "border text-[10px]"
-                              )}>
-                                {sub.shift}
-                              </Badge>
-                            </TableCell>
-                            <TableCell className="font-bold text-indigo-600 dark:text-indigo-400">{sub.machineName}</TableCell>
-                            <TableCell className="font-mono text-xs">{sub.workOrderNo || "—"}</TableCell>
-                            <TableCell className="font-semibold">{sub.productName}</TableCell>
-                            <TableCell className="text-slate-500 font-medium text-xs">
-                              {sub.updatedBy} ({format(new Date(sub.updatedAt), "HH:mm")})
-                            </TableCell>
-                            <TableCell className="text-right">
-                              <Button 
-                                size="icon" 
-                                variant="ghost" 
-                                onClick={(e) => handleDeleteSubmission(sub.id, e)}
-                                className="h-8 w-8 text-rose-500 hover:text-rose-700 hover:bg-rose-50"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
-                            </TableCell>
-                          </TableRow>
-                        ))}
+                        .map((sub) => {
+                          const closed = isFormClosed(sub);
+                          return (
+                            <TableRow 
+                              key={sub.id} 
+                              onClick={() => setActiveForm(sub)}
+                              className="cursor-pointer hover:bg-slate-50/70 transition-colors"
+                            >
+                              <TableCell className="font-bold text-slate-800 dark:text-slate-200">{sub.date}</TableCell>
+                              <TableCell>
+                                <Badge variant="secondary" className={cn(
+                                  sub.shift === "Gündüz" ? "bg-amber-50 text-amber-700 border-amber-200" : 
+                                  sub.shift === "Akşam" ? "bg-indigo-50 text-indigo-700 border-indigo-200" : 
+                                  "bg-blue-50 text-blue-700 border-blue-200",
+                                  "border text-[10px]"
+                                )}>
+                                  {sub.shift}
+                                </Badge>
+                              </TableCell>
+                              <TableCell className="font-bold text-indigo-600 dark:text-indigo-400">{sub.machineName}</TableCell>
+                              <TableCell className="font-mono text-xs">{sub.workOrderNo || "—"}</TableCell>
+                              <TableCell className="font-semibold">{sub.productName}</TableCell>
+                              <TableCell className="text-slate-500 font-medium text-xs">
+                                {sub.updatedBy} ({format(new Date(sub.updatedAt), "HH:mm")})
+                              </TableCell>
+                              <TableCell>
+                                <Badge className={cn(
+                                  closed 
+                                    ? "bg-slate-100 text-slate-600 border-slate-200" 
+                                    : "bg-emerald-50 text-emerald-700 border-emerald-200 animate-pulse",
+                                  "border text-[9px] font-semibold"
+                                )}>
+                                  {closed ? "Kapalı (Arşiv)" : "Açık (Aktif)"}
+                                </Badge>
+                              </TableCell>
+                              <TableCell className="text-right">
+                                <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+                                  {/* Manuel Kapat Butonu (Sadece aktif formlarda çıkar) */}
+                                  {!closed && (
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={(e) => handleCloseForm(sub.id, e)}
+                                      className="h-7 text-[10px] text-amber-600 border-amber-200 hover:bg-amber-50 font-semibold px-2"
+                                      title="Formu Kapat (Arşive Kaldır)"
+                                    >
+                                      Kapat
+                                    </Button>
+                                  )}
+                                  
+                                  <Button 
+                                    size="icon" 
+                                    variant="ghost" 
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setActiveForm(sub);
+                                      setTimeout(() => window.print(), 500);
+                                    }}
+                                    className="h-7 w-7 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50"
+                                    title="PDF Olarak İndir/Yazdır"
+                                  >
+                                    <Printer className="h-3.5 w-3.5" />
+                                  </Button>
+
+                                  <Button 
+                                    size="icon" 
+                                    variant="ghost" 
+                                    onClick={(e) => handleDeleteSubmission(sub.id, e)}
+                                    className="h-7 w-7 text-rose-500 hover:text-rose-700 hover:bg-rose-50"
+                                    title="Sil"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </Button>
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
                       {allSubmissions.filter(sub => {
                         const templatesInFolder = formDefinitions.filter(t => (t.folderId || "genel") === currentFolder);
-                        return templatesInFolder.some(t => t.id === sub.formType);
+                        if (!templatesInFolder.some(t => t.id === sub.formType)) return false;
+                        if (workOrderSearch && !sub.workOrderNo?.toLowerCase()?.includes(workOrderSearch.toLowerCase())) return false;
+                        
+                        const closed = isFormClosed(sub);
+                        if (activeTab === "aktif") return !closed;
+                        if (activeTab === "gecmis") return closed;
+                        return true;
                       }).length === 0 && (
                         <TableRow>
-                          <TableCell colSpan={7} className="py-12 text-center text-slate-400">
-                            Henüz bu klasöre ait kaydedilmiş form kaydı bulunmuyor.
+                          <TableCell colSpan={8} className="py-12 text-center text-slate-400 text-[11px]">
+                            Seçilen filtrelere uygun kalite kontrol form kaydı bulunamadı.
                           </TableCell>
                         </TableRow>
                       )}
@@ -1060,9 +1269,11 @@ export default function KaliteFormGirisiPage() {
             </div>
 
             <div className="space-y-1.5 border-t pt-4">
-              <Label className="text-slate-400">Oluşturulacak Dosya Şablonu (Kilitli)</Label>
-              <div className="p-2 border rounded bg-slate-50 text-[11px] font-mono text-slate-600 select-none">
-                {currentFolder}
+              <Label className="text-slate-400">Seçilen Kalite Şablonu</Label>
+              <div className="p-2 border rounded bg-slate-50 text-[11px] font-mono text-slate-700 select-none font-bold">
+                {selectedTemplateForNewForm 
+                  ? `[${selectedTemplateForNewForm.documentNo}] - ${selectedTemplateForNewForm.documentName}` 
+                  : "Varsayılan Klasör Şablonu"}
               </div>
             </div>
           </div>
@@ -1073,6 +1284,46 @@ export default function KaliteFormGirisiPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* TOPLU YAZDIRMA (BATCH PRINT) GÖRÜNÜMÜ - SADECE BASKIDA GÖZÜKÜR */}
+      {isBatchPrintActive && (
+        <div className="fixed inset-0 bg-white z-[9999] overflow-y-auto print:block hidden">
+          {allSubmissions
+            .filter(sub => {
+              const templatesInFolder = formDefinitions.filter(t => (t.folderId || "genel") === currentFolder);
+              if (!templatesInFolder.some(t => t.id === sub.formType)) return false;
+              if (workOrderSearch && !sub.workOrderNo?.toLowerCase()?.includes(workOrderSearch.toLowerCase())) return false;
+              if (dateFilterDays !== 999) {
+                try {
+                  const parts = sub.date.split(".");
+                  if (parts.length === 3) {
+                    const subDate = new Date(parseInt(parts[2], 10), parseInt(parts[1], 10) - 1, parseInt(parts[0], 10));
+                    const limitDate = new Date();
+                    limitDate.setDate(limitDate.getDate() - dateFilterDays);
+                    if (subDate < limitDate) return false;
+                  }
+                } catch (e) { return false; }
+              }
+              const closed = isFormClosed(sub);
+              if (activeTab === "aktif") return !closed;
+              if (activeTab === "gecmis") return closed;
+              return true;
+            })
+            .map((sub, idx, arr) => {
+              const def = formDefinitions.find(d => d.id === sub.formType);
+              if (!def) return null;
+              return (
+                <div key={sub.id} style={{ pageBreakAfter: idx === arr.length - 1 ? "auto" : "always" }} className="mb-8 print:mb-0">
+                  <GenericQcForm 
+                    activeForm={sub} 
+                    definition={def} 
+                    onChange={() => {}} // No-op
+                  />
+                </div>
+              );
+            })}
+        </div>
+      )}
     </div>
   );
 }
