@@ -917,61 +917,70 @@ export default function FormTanimlamaPage() {
               </div>
             </div>
 
-            {/* SAĞ BÖLME: ÖNİZLEME (PREVIEW PANEL) */}
-            <div className="flex-1 bg-slate-50/50 p-5 overflow-y-auto flex flex-col">
-              <span className="font-bold text-slate-800 text-xs border-b pb-1 mb-4 flex items-center gap-1.5">
-                <Eye className="h-4 w-4 text-indigo-600 animate-pulse" /> Canlı Form Giriş Önizlemesi
-              </span>
+            {/* SAĞ BÖLME: YATAY CANLI ÖNİZLEME (LANDSCAPE PREVIEW PANEL) */}
+            <div className="w-[60%] bg-slate-100 p-5 overflow-y-auto flex flex-col items-center">
+              <div className="w-full max-w-[100%] sticky top-0 bg-slate-100 z-10 pb-2 mb-2 flex justify-between items-center border-b border-slate-200">
+                <span className="font-bold text-slate-800 text-xs flex items-center gap-1.5">
+                  <Eye className="h-4 w-4 text-indigo-600" /> Yatay Canlı Şablon Önizlemesi (A4 Yatay Biçim)
+                </span>
+                <Badge className="bg-indigo-600 text-[10px] text-white">Yatay Düzen</Badge>
+              </div>
 
-              {/* ANTET YAPISI */}
-              <div className="bg-white border rounded shadow-sm p-4 text-[10px] space-y-3 font-sans">
-                <div className="grid grid-cols-4 border text-center font-bold">
-                  <div className="p-2 border-r flex items-center justify-center col-span-1">
-                    <span className="text-xs text-indigo-600 font-bold">MEDEF</span>
+              {/* A4 YATAY KAĞIT GÖRÜNÜMÜ */}
+              <div className="w-full bg-white border border-slate-300 shadow-md p-6 text-[10px] space-y-4 font-sans rounded-sm min-h-[450px]">
+                {/* GERÇEKÇİ LOGOLU ANTET TABLOSU */}
+                <div className="grid grid-cols-4 border border-slate-400 text-center font-bold bg-white">
+                  <div className="p-2 border-r border-slate-400 flex items-center justify-center col-span-1 h-14 bg-white">
+                    <img src="/MEDEF_LOGO.png" alt="MEDEF Logo" className="h-10 object-contain" />
                   </div>
-                  <div className="p-2 border-r flex flex-col justify-center col-span-2 text-xs">
-                    <span>{documentName || "FORM BAŞLIĞI"}</span>
-                    {productName && <span className="text-[10px] font-normal text-muted-foreground">Ürün: {productName}</span>}
+                  <div className="p-2 border-r border-slate-400 flex flex-col justify-center col-span-2 text-xs text-slate-800">
+                    <span className="font-bold tracking-wide">{documentName || "FORM BAŞLIĞI"}</span>
+                    {productName && <span className="text-[10px] font-normal text-slate-500 mt-1">Ürün: {productName}</span>}
                   </div>
-                  <div className="p-1 text-left text-[9px] flex flex-col justify-center space-y-0.5 col-span-1 font-mono">
-                    <div className="border-b pb-0.5">Dok. No: {documentNo || "—"}</div>
-                    <div className="border-b pb-0.5">Rev: {revisionNo}</div>
-                    <div>Yayım: {releaseDate || "—"}</div>
+                  <div className="p-2 text-left text-[8px] flex flex-col justify-center space-y-0.5 col-span-1 font-mono text-slate-700 bg-slate-50/50">
+                    <div className="border-b border-slate-200 pb-0.5"><span className="font-bold text-slate-500">Dok. No:</span> {documentNo || "—"}</div>
+                    <div className="border-b border-slate-200 pb-0.5"><span className="font-bold text-slate-500">Rev:</span> {revisionNo}</div>
+                    <div><span className="font-bold text-slate-500">Yayım:</span> {releaseDate || "—"}</div>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-3 bg-slate-50 p-2.5 rounded border border-dashed text-[10px]">
+                {/* FORM ÜST BİLGİLERİ */}
+                <div className="grid grid-cols-4 gap-2 bg-slate-50 p-2.5 rounded border border-slate-200 text-[9px] text-slate-600">
                   <div>
-                    <span className="text-muted-foreground">Kontrol Tarihi / Saat:</span>
-                    <div className="font-mono mt-0.5 font-bold">14.07.2026 19:00:00</div>
+                    <span className="text-slate-400 block font-semibold">Tarih / Saat:</span>
+                    <div className="font-mono mt-0.5 font-bold text-slate-700">14.07.2026 19:00:00</div>
                   </div>
                   <div>
-                    <span className="text-muted-foreground">Örnek Makine:</span>
-                    <div className="font-medium mt-0.5 text-slate-800">
+                    <span className="text-slate-400 block font-semibold">Hat / Makine:</span>
+                    <div className="font-bold mt-0.5 text-slate-700">
                       {selectedMachineIds.length > 0 
                         ? machines.find(m => m.id === selectedMachineIds[0])?.name 
-                        : "Dolum Makinesi - 1"}
+                        : "Seçili Makine Yok"}
                     </div>
                   </div>
                   <div>
-                    <span className="text-muted-foreground">Kontrolcü (Operatör):</span>
-                    <div className="font-medium mt-0.5 text-slate-800">Ali Yılmaz (Önizleme)</div>
+                    <span className="text-slate-400 block font-semibold">Operatör:</span>
+                    <div className="font-bold mt-0.5 text-slate-700">Ali Yılmaz (Önizleme)</div>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block font-semibold">Teknik Resim No:</span>
+                    <div className="font-mono mt-0.5 font-bold text-slate-700">{techDrawNo || "—"}</div>
                   </div>
                 </div>
 
-                {/* SÜTUN GİRİŞLERİ ÖNİZLEMESİ */}
-                <div className="space-y-4 pt-2">
+                {/* SÜTUN GİRİŞLERİ - YATAY DÜZEN (HORIZONTAL METRIC GRID) */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
                   {parameters.map((p) => {
                     if (p.type === "number_array") {
                       const count = p.count || 5;
                       const dummyArray = Array.from({ length: count });
                       return (
-                        <div key={p.key} className="space-y-1.5 p-2 bg-slate-50 rounded border">
-                          <div className="flex justify-between items-center">
-                            <span className="font-bold text-slate-700">{p.name}</span>
+                        <div key={p.key} className="space-y-1.5 p-2 bg-white rounded border border-slate-200 shadow-sm col-span-2">
+                          <div className="flex justify-between items-center border-b pb-1 mb-1">
+                            <span className="font-bold text-slate-800 text-[11px]">{p.name}</span>
                             {p.min && p.max && (
-                              <span className="text-[8px] text-indigo-600 bg-indigo-50 border border-indigo-100 px-1 rounded font-mono">
-                                Limit: {p.min} - {p.max}
+                              <span className="text-[8px] text-indigo-600 bg-indigo-50 border border-indigo-100 px-1.5 py-0.5 rounded font-mono font-semibold">
+                                Sınırlar: {p.min} - {p.max} mm
                               </span>
                             )}
                           </div>
@@ -981,26 +990,21 @@ export default function FormTanimlamaPage() {
                               const isOutOfRange = p.min && p.max && val !== "" && (parseFloat(val) < parseFloat(p.min) || parseFloat(val) > parseFloat(p.max));
                               return (
                                 <div key={i} className="flex flex-col items-center">
-                                  <span className="text-[8px] text-muted-foreground mb-0.5">#{i+1}</span>
+                                  <span className="text-[7px] text-slate-400 mb-0.5 font-mono">Örnek {i+1}</span>
                                   <input 
                                     type="number" 
                                     placeholder="0.00"
                                     value={val}
                                     onChange={(e) => setPreviewValues(prev => ({ ...prev, [`${p.key}_${i}`]: e.target.value }))}
                                     className={cn(
-                                      "h-7 w-12 border rounded text-center text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500",
-                                      isOutOfRange ? "bg-red-50 border-red-300 text-red-700" : "bg-white"
+                                      "h-7 w-11 border rounded text-center text-[10px] font-mono focus:outline-none focus:ring-1 focus:ring-indigo-500",
+                                      isOutOfRange ? "bg-red-50 border-red-300 text-red-700 font-bold" : "bg-white border-slate-200"
                                     )}
                                   />
                                 </div>
                               );
                             })}
                           </div>
-                          {p.min && p.max && (
-                            <div className="text-[8px] text-muted-foreground italic flex items-center gap-1 mt-1">
-                              <Info className="h-3 w-3 text-indigo-500" /> Limit dışı girilen değerler kırmızı yanacaktır.
-                            </div>
-                          )}
                         </div>
                       );
                     }
@@ -1008,14 +1012,14 @@ export default function FormTanimlamaPage() {
                     if (p.type === "go_nogo") {
                       const val = previewValues[p.key];
                       return (
-                        <div key={p.key} className="flex justify-between items-center p-2 bg-slate-50 rounded border">
-                          <span className="font-bold text-slate-700">{p.name}</span>
-                          <div className="flex gap-1.5">
+                        <div key={p.key} className="flex justify-between items-center p-2 bg-white rounded border border-slate-200 shadow-sm">
+                          <span className="font-bold text-slate-800 text-[10px]">{p.name}</span>
+                          <div className="flex gap-1">
                             <button
                               type="button"
                               onClick={() => setPreviewValues(prev => ({ ...prev, [p.key]: "GO" }))}
                               className={cn(
-                                "px-3 py-1 text-[10px] font-bold rounded border transition-colors",
+                                "px-2.5 py-1 text-[9px] font-bold rounded border transition-colors",
                                 val === "GO" 
                                   ? "bg-green-600 border-green-600 text-white" 
                                   : "bg-white border-slate-200 text-green-600 hover:bg-green-50"
@@ -1027,7 +1031,7 @@ export default function FormTanimlamaPage() {
                               type="button"
                               onClick={() => setPreviewValues(prev => ({ ...prev, [p.key]: "NOGO" }))}
                               className={cn(
-                                "px-3 py-1 text-[10px] font-bold rounded border transition-colors",
+                                "px-2.5 py-1 text-[9px] font-bold rounded border transition-colors",
                                 val === "NOGO" 
                                   ? "bg-red-600 border-red-600 text-white" 
                                   : "bg-white border-slate-200 text-red-600 hover:bg-red-50"
@@ -1043,13 +1047,13 @@ export default function FormTanimlamaPage() {
                     if (p.type === "boolean") {
                       const val = !!previewValues[p.key];
                       return (
-                        <div key={p.key} className="flex justify-between items-center p-2 bg-slate-50 rounded border">
-                          <span className="font-bold text-slate-700">{p.name}</span>
+                        <div key={p.key} className="flex justify-between items-center p-2 bg-white rounded border border-slate-200 shadow-sm">
+                          <span className="font-bold text-slate-800 text-[10px]">{p.name}</span>
                           <input 
                             type="checkbox"
                             checked={val}
                             onChange={(e) => setPreviewValues(prev => ({ ...prev, [p.key]: e.target.checked }))}
-                            className="h-4 w-4 rounded text-indigo-600 focus:ring-indigo-500"
+                            className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                           />
                         </div>
                       );
@@ -1057,14 +1061,14 @@ export default function FormTanimlamaPage() {
 
                     // default is text
                     return (
-                      <div key={p.key} className="space-y-1 p-2 bg-slate-50 rounded border">
-                        <Label className="font-bold text-slate-700 block">{p.name}</Label>
+                      <div key={p.key} className="space-y-1 p-2 bg-white rounded border border-slate-200 shadow-sm col-span-2">
+                        <Label className="font-bold text-slate-800 text-[10px] block">{p.name}</Label>
                         <input 
                           type="text" 
-                          placeholder="Veri girişi yapın..."
+                          placeholder="Örnek metin girin..."
                           value={previewValues[p.key] || ""}
                           onChange={(e) => setPreviewValues(prev => ({ ...prev, [p.key]: e.target.value }))}
-                          className="h-8 w-full border rounded px-2.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                          className="h-7 w-full border border-slate-200 rounded px-2 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
                         />
                       </div>
                     );
