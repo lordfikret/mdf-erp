@@ -4,7 +4,6 @@ import * as React from "react";
 import { useStore } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -12,11 +11,19 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { db } from "@/lib/firebase/config";
 import { collection, doc, getDocs, setDoc, deleteDoc, writeBatch } from "firebase/firestore";
-import { Loader2, Plus, Edit, Trash2, Settings, PlusCircle, Check, Search, RefreshCw, FileText } from "lucide-react";
+import { Loader2, Plus, Edit, Trash2, Settings, PlusCircle, Check, Search, RefreshCw, FileText, Folder, FolderPlus, Eye, Layout, Info } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
-// Şablon listesi (Kullanıcının ilettiği Excel dosyalarına göre dolduruldu)
+// Varsayılan klasör listesi
+const DEFAULT_FOLDERS = [
+  { id: "genel", name: "Genel" },
+  { id: "kapsul-cakma", name: "Kapsül Çakma" },
+  { id: "fisek-uretim", name: "Fişek Üretim" },
+  { id: "paketleme-ve-dolum", name: "Paketleme ve Dolum" }
+];
+
+// Şablon listesi
 const DEFAULT_TEMPLATES = [
   {
     id: "FR-URT-FFD-02",
@@ -27,6 +34,7 @@ const DEFAULT_TEMPLATES = [
     releaseDate: "26.03.2025",
     techDrawNo: "100115-M09-002-R00",
     productName: "0,223 REM",
+    folderId: "kapsul-cakma",
     machineIds: [],
     parameters: [
       { key: "caseFollowNo", name: "Kapsüllü Kovan Takip No", type: "text" },
@@ -47,6 +55,7 @@ const DEFAULT_TEMPLATES = [
     releaseDate: "26.03.2025",
     techDrawNo: "100115-M09-002-R00",
     productName: "0,223 REM",
+    folderId: "fisek-uretim",
     machineIds: [],
     parameters: [
       { key: "bulletFollowNo", name: "Fişek Takip No", type: "text" },
@@ -67,6 +76,7 @@ const DEFAULT_TEMPLATES = [
     releaseDate: "26.03.2025",
     techDrawNo: "100115-M09-002-R00",
     productName: "0,223 REM",
+    folderId: "fisek-uretim",
     machineIds: [],
     parameters: [
       { key: "opticalFollowNo", name: "Optik Takip No", type: "text" },
@@ -94,6 +104,7 @@ const DEFAULT_TEMPLATES = [
     releaseDate: "26.03.2025",
     techDrawNo: "100115-M09-002-R00",
     productName: "0,223 REM",
+    folderId: "paketleme-ve-dolum",
     machineIds: [],
     parameters: [
       { key: "scaleNo", name: "Terazi / Tartım No", type: "text" },
@@ -114,6 +125,7 @@ const DEFAULT_TEMPLATES = [
     releaseDate: "26.03.2025",
     techDrawNo: "100115-M09-002-R00",
     productName: "0,223 REM",
+    folderId: "paketleme-ve-dolum",
     machineIds: [],
     parameters: [
       { key: "packagingFollowNo", name: "Paketleme Takip No", type: "text" },
@@ -133,6 +145,7 @@ const DEFAULT_TEMPLATES = [
     releaseDate: "26.03.2025",
     techDrawNo: "100115-M09-002-R00",
     productName: "0,223 REM",
+    folderId: "paketleme-ve-dolum",
     machineIds: [],
     parameters: [
       { key: "workOrderNo", name: "İş Emri Numarası", type: "text" },
@@ -152,6 +165,7 @@ const DEFAULT_TEMPLATES = [
     releaseDate: "26.03.2025",
     techDrawNo: "100115-M09-002-R00",
     productName: "0,223 REM",
+    folderId: "kapsul-cakma",
     machineIds: [],
     parameters: [
       { key: "workOrderNo", name: "İş Emri Numarası", type: "text" },
@@ -171,6 +185,7 @@ const DEFAULT_TEMPLATES = [
     releaseDate: "26.03.2025",
     techDrawNo: "100115-M09-002-R00",
     productName: "0,223 REM",
+    folderId: "paketleme-ve-dolum",
     machineIds: [],
     parameters: [
       { key: "workOrderNo", name: "İş Emri Numarası", type: "text" },
@@ -190,6 +205,7 @@ const DEFAULT_TEMPLATES = [
     releaseDate: "26.03.2025",
     techDrawNo: "100115-M09-002-R00",
     productName: "0,223 REM",
+    folderId: "kapsul-cakma",
     machineIds: [],
     parameters: [
       { key: "workOrderNo", name: "İş Emri Numarası", type: "text" },
@@ -207,11 +223,15 @@ export default function FormTanimlamaPage() {
   const { toast } = useToast();
   
   const [templates, setTemplates] = React.useState<any[]>([]);
+  const [folders, setFolders] = React.useState<any[]>([]);
+  const [activeFolderId, setActiveFolderId] = React.useState<string>("all");
   const [isLoading, setIsLoading] = React.useState<boolean>(true);
   const [searchQuery, setSearchQuery] = React.useState<string>("");
   
   // Dialog/Modal State
   const [isOpen, setIsOpen] = React.useState<boolean>(false);
+  const [isFolderDialogOpen, setIsFolderDialogOpen] = React.useState<boolean>(false);
+  const [newFolderName, setNewFolderName] = React.useState<string>("");
   const [editingTemplate, setEditingTemplate] = React.useState<any | null>(null);
 
   // Form Fields State
@@ -223,40 +243,115 @@ export default function FormTanimlamaPage() {
   const [techDrawNo, setTechDrawNo] = React.useState("");
   const [productName, setProductName] = React.useState("0,223 REM");
   const [selectedMachineIds, setSelectedMachineIds] = React.useState<string[]>([]);
+  const [selectedFolderId, setSelectedFolderId] = React.useState<string>("genel");
   const [parameters, setParameters] = React.useState<any[]>([]);
+
+  // Preview Form State (Simulated variables)
+  const [previewValues, setPreviewValues] = React.useState<Record<string, any>>({});
 
   React.useEffect(() => {
     fetchMachines();
-    loadTemplates();
+    loadTemplatesAndFolders();
   }, [fetchMachines]);
 
-  const loadTemplates = async () => {
+  const loadTemplatesAndFolders = async () => {
     setIsLoading(true);
     try {
+      // 1. Klasörleri Çek
+      const foldersSnapshot = await getDocs(collection(db, "qcFormFolders"));
+      let folderList = foldersSnapshot.docs.map(doc => doc.data());
+      if (foldersSnapshot.empty) {
+        for (const f of DEFAULT_FOLDERS) {
+          await setDoc(doc(db, "qcFormFolders", f.id), f);
+        }
+        folderList = DEFAULT_FOLDERS;
+      }
+      folderList.sort((a: any, b: any) => a.name.localeCompare(b.name));
+      setFolders(folderList);
+
+      // 2. Şablonları Çek
       const qSnapshot = await getDocs(collection(db, "qcFormDefinitions"));
       if (qSnapshot.empty) {
-        // Eğer veritabanı tamamen boşsa varsayılan şablonları ekleyelim
         await handleRestoreDefaults(true);
       } else {
         const list = qSnapshot.docs.map(doc => doc.data());
-        // Doküman numarasına göre sıralı gösterelim
         list.sort((a: any, b: any) => a.documentNo.localeCompare(b.documentNo));
         setTemplates(list);
         setIsLoading(false);
       }
     } catch (error) {
-      console.error("Şablonlar yüklenirken hata:", error);
+      console.error("Şablon veya klasörler yüklenirken hata:", error);
       toast({
         title: "Hata",
-        description: "Form tanımlamaları yüklenirken bir hata oluştu.",
+        description: "Veriler yüklenirken hata oluştu.",
         variant: "destructive"
       });
       setIsLoading(false);
     }
   };
 
+  const handleCreateFolder = async () => {
+    if (!newFolderName.trim()) return;
+    const folderId = newFolderName.trim().toLowerCase().replace(/\s+/g, "-");
+    const newFolder = { id: folderId, name: newFolderName.trim() };
+    
+    try {
+      await setDoc(doc(db, "qcFormFolders", folderId), newFolder);
+      toast({
+        title: "Başarılı",
+        description: `"${newFolderName}" klasörü oluşturuldu.`
+      });
+      setNewFolderName("");
+      setIsFolderDialogOpen(false);
+      loadTemplatesAndFolders();
+    } catch (e) {
+      console.error(e);
+      toast({
+        title: "Hata",
+        description: "Klasör eklenirken bir hata oluştu.",
+        variant: "destructive"
+      });
+    }
+  };
+
+  const handleDeleteFolder = async (folderId: string, folderName: string) => {
+    if (folderId === "genel") {
+      toast({ title: "Hata", description: "Genel klasörü silinemez.", variant: "destructive" });
+      return;
+    }
+    if (!confirm(`"${folderName}" klasörünü silmek istediğinize emin misiniz? Bu klasörün içindeki formlar 'Genel' klasörüne taşınacaktır.`)) {
+      return;
+    }
+
+    try {
+      // Klasördeki formları Genel klasörüne taşıyalım
+      const batch = writeBatch(db);
+      const affectedTemplates = templates.filter(t => t.folderId === folderId);
+      affectedTemplates.forEach(t => {
+        const docRef = doc(db, "qcFormDefinitions", t.id);
+        batch.update(docRef, { folderId: "genel" });
+      });
+      
+      // Klasör dokümanını silelim
+      batch.delete(doc(db, "qcFormFolders", folderId));
+      await batch.commit();
+
+      toast({
+        title: "Klasör Silindi",
+        description: `Klasör silindi ve içerisindeki ${affectedTemplates.length} şablon Genel klasörüne taşındı.`
+      });
+      
+      if (activeFolderId === folderId) {
+        setActiveFolderId("all");
+      }
+      loadTemplatesAndFolders();
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
   const handleRestoreDefaults = async (silent = false) => {
-    if (!silent && !confirm("Tüm form tanımlama şablonlarını fabrika ayarlarına sıfırlamak istiyor musunuz? Mevcut düzenlemeleriniz kaybolacaktır.")) {
+    if (!silent && !confirm("Tüm şablonları sıfırlamak istiyor musunuz? Mevcut düzenlemeleriniz silinecektir.")) {
       return;
     }
     
@@ -264,16 +359,24 @@ export default function FormTanimlamaPage() {
     try {
       const batch = writeBatch(db);
       
-      // Önce mevcutları silelim (silent değilse veya sıfırlama istenmişse)
+      // Temizle
       const qSnapshot = await getDocs(collection(db, "qcFormDefinitions"));
       qSnapshot.docs.forEach(doc => {
         batch.delete(doc.ref);
       });
       
-      // Varsayılanları yazalım
+      // Klasörleri sıfırla
+      const foldersSnapshot = await getDocs(collection(db, "qcFormFolders"));
+      foldersSnapshot.docs.forEach(doc => {
+        batch.delete(doc.ref);
+      });
+
+      DEFAULT_FOLDERS.forEach(f => {
+        batch.set(doc(db, "qcFormFolders", f.id), f);
+      });
+
       DEFAULT_TEMPLATES.forEach(t => {
-        const docRef = doc(db, "qcFormDefinitions", t.id);
-        batch.set(docRef, t);
+        batch.set(doc(db, "qcFormDefinitions", t.id), t);
       });
       
       await batch.commit();
@@ -281,18 +384,14 @@ export default function FormTanimlamaPage() {
       if (!silent) {
         toast({
           title: "Başarılı",
-          description: "Tüm form tanımlama şablonları başarıyla yüklendi."
+          description: "Fabrika şablonları ve klasörleri yüklendi."
         });
       }
       
+      setFolders(DEFAULT_FOLDERS);
       setTemplates(DEFAULT_TEMPLATES);
     } catch (e) {
-      console.error("Varsayılan şablon yükleme hatası:", e);
-      toast({
-        title: "Hata",
-        description: "Varsayılan şablonlar yüklenirken hata oluştu.",
-        variant: "destructive"
-      });
+      console.error(e);
     } finally {
       setIsLoading(false);
     }
@@ -308,6 +407,7 @@ export default function FormTanimlamaPage() {
       setReleaseDate(template.releaseDate || "");
       setTechDrawNo(template.techDrawNo || "");
       setProductName(template.productName || "0,223 REM");
+      setSelectedFolderId(template.folderId || "genel");
       setSelectedMachineIds(template.machineIds || []);
       setParameters(template.parameters || []);
     } else {
@@ -319,11 +419,13 @@ export default function FormTanimlamaPage() {
       setReleaseDate("");
       setTechDrawNo("");
       setProductName("0,223 REM");
+      setSelectedFolderId(activeFolderId !== "all" ? activeFolderId : "genel");
       setSelectedMachineIds([]);
       setParameters([
         { key: "notes", name: "Ek Açıklamalar", type: "text" }
       ]);
     }
+    setPreviewValues({});
     setIsOpen(true);
   };
 
@@ -356,6 +458,20 @@ export default function FormTanimlamaPage() {
     }));
   };
 
+  const handleMoveTemplate = async (template: any, targetFolderId: string) => {
+    try {
+      const updated = { ...template, folderId: targetFolderId };
+      await setDoc(doc(db, "qcFormDefinitions", template.id), updated);
+      toast({
+        title: "Taşındı",
+        description: `Form "${folders.find(f => f.id === targetFolderId)?.name || 'Genel'}" klasörüne taşındı.`
+      });
+      loadTemplatesAndFolders();
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
   const handleSave = async () => {
     if (!documentNo.trim() || !documentName.trim()) {
       toast({
@@ -378,6 +494,7 @@ export default function FormTanimlamaPage() {
       releaseDate: releaseDate.trim(),
       techDrawNo: techDrawNo.trim(),
       productName: productName.trim(),
+      folderId: selectedFolderId,
       machineIds: selectedMachineIds,
       parameters: cleanParameters
     };
@@ -385,17 +502,16 @@ export default function FormTanimlamaPage() {
     try {
       await setDoc(doc(db, "qcFormDefinitions", templateId), newTemplate);
       
-      // Eğer eski ID değiştiyse ve eski kayıt varsa onu silelim
       if (editingTemplate && editingTemplate.id !== templateId) {
         await deleteDoc(doc(db, "qcFormDefinitions", editingTemplate.id));
       }
 
       toast({
         title: "Başarılı",
-        description: "Şablon başarıyla kaydedildi."
+        description: "Şablon kaydedildi."
       });
       setIsOpen(false);
-      loadTemplates();
+      loadTemplatesAndFolders();
     } catch (error) {
       console.error("Kaydetme hatası:", error);
       toast({
@@ -407,31 +523,28 @@ export default function FormTanimlamaPage() {
   };
 
   const handleDelete = async (templateId: string) => {
-    if (confirm("Bu form şablonunu silmek istediğinize emin misiniz? Bu işlem geri alınamaz.")) {
+    if (confirm("Bu form şablonunu silmek istediğinize emin misiniz?")) {
       try {
         await deleteDoc(doc(db, "qcFormDefinitions", templateId));
         toast({
           title: "Başarılı",
-          description: "Şablon başarıyla silindi."
+          description: "Şablon silindi."
         });
-        loadTemplates();
+        loadTemplatesAndFolders();
       } catch (error) {
-        console.error("Silme hatası:", error);
-        toast({
-          title: "Hata",
-          description: "Şablon silinirken hata oluştu.",
-          variant: "destructive"
-        });
+        console.error(error);
       }
     }
   };
 
-  // Arama filtresi
-  const filteredTemplates = templates.filter(t => 
-    t.documentNo.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    t.documentName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (t.productName && t.productName.toLowerCase().includes(searchQuery.toLowerCase()))
-  );
+  // Arama ve Klasör filtresi
+  const filteredTemplates = templates.filter(t => {
+    const matchesSearch = t.documentNo.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                          t.documentName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                          (t.productName && t.productName.toLowerCase().includes(searchQuery.toLowerCase()));
+    const matchesFolder = activeFolderId === "all" || t.folderId === activeFolderId;
+    return matchesSearch && matchesFolder;
+  });
 
   if (!dataLoaded.machines || isLoading) {
     return (
@@ -443,46 +556,103 @@ export default function FormTanimlamaPage() {
 
   return (
     <div className="space-y-6">
+      {/* BAŞLIK VE HIZLI EYLEMLER */}
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
             <Settings className="h-6 w-6 text-indigo-600" /> Kalite Kontrol Şablon Tanımlamaları
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Operatörlerin dijital form giriş ekranlarında doldurdukları form tasarımlarını buradan yapılandırın.
+            Form yapılarını, ölçüm kolonlarını, klasörleri yönetin ve canlı önizleme ile tasarlayın.
           </p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={() => handleRestoreDefaults(false)} className="text-slate-600 hover:text-slate-900 text-xs">
-            <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> Varsayılanları Yükle
+            <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> Varsayılanları Sıfırla
           </Button>
-          <Button onClick={() => handleOpenDialog()} size="sm" className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs">
+          <Button onClick={() => setIsFolderDialogOpen(true)} variant="outline" size="sm" className="text-xs">
+            <FolderPlus className="mr-1.5 h-3.5 w-3.5 text-emerald-600" /> Klasör Oluştur
+          </Button>
+          <Button onClick={() => handleOpenDialog()} size="sm" className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">
             <Plus className="mr-1.5 h-3.5 w-3.5" /> Yeni Form Tanımla
           </Button>
         </div>
       </div>
 
+      {/* KLASÖRLER (SEKMELER/SIDEBAR) */}
+      <div className="flex flex-wrap gap-2 items-center bg-slate-50 p-2.5 rounded-lg border">
+        <Button
+          variant={activeFolderId === "all" ? "default" : "ghost"}
+          size="sm"
+          onClick={() => setActiveFolderId("all")}
+          className="text-xs h-8"
+        >
+          <Layout className="h-3.5 w-3.5 mr-1" /> Tüm Şablonlar ({templates.length})
+        </Button>
+        
+        {folders.map(f => {
+          const count = templates.filter(t => t.folderId === f.id).length;
+          return (
+            <div key={f.id} className="flex items-center gap-1 group">
+              <Button
+                variant={activeFolderId === f.id ? "default" : "ghost"}
+                size="sm"
+                onClick={() => setActiveFolderId(f.id)}
+                className="text-xs h-8"
+              >
+                <Folder className="h-3.5 w-3.5 mr-1 text-amber-500" /> {f.name} ({count})
+              </Button>
+              {f.id !== "genel" && (
+                <button 
+                  onClick={() => handleDeleteFolder(f.id, f.name)}
+                  className="opacity-0 group-hover:opacity-100 hover:text-red-600 text-slate-400 p-1 transition-opacity"
+                  title="Klasörü Sil"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* ARAMA BARI */}
       <div className="flex items-center space-x-2 bg-white p-3 rounded-lg border shadow-sm max-w-md">
         <Search className="h-4 w-4 text-muted-foreground" />
         <Input 
           type="text" 
-          placeholder="Doküman No veya Form Adı ile ara..."
+          placeholder="Doküman No, form adı veya ürün arayın..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           className="border-0 focus-visible:ring-0 h-8 p-0 text-xs"
         />
       </div>
 
+      {/* ŞABLON KARTLARI IZGARASI */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {filteredTemplates.map((t) => (
           <Card key={t.id} className="border-slate-200 bg-white hover:shadow-md transition-shadow flex flex-col justify-between">
             <CardHeader className="pb-3 border-b bg-slate-50/50">
               <div className="flex justify-between items-start">
-                <Badge variant="outline" className="font-mono text-[10px] font-bold text-indigo-600 border-indigo-200 bg-indigo-50/30">
+                <Badge variant="outline" className="font-mono text-[9px] font-bold text-indigo-600 border-indigo-200 bg-indigo-50/30">
                   {t.documentNo}
                 </Badge>
-                <div className="text-[10px] text-slate-500 font-mono">
-                  Rev: {t.revisionNo}
+                <div className="flex items-center gap-2">
+                  <Select 
+                    value={t.folderId || "genel"} 
+                    onValueChange={(val) => handleMoveTemplate(t, val)}
+                  >
+                    <SelectTrigger className="h-5 text-[9px] px-1 bg-white border-slate-200 w-28">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {folders.map(f => (
+                        <SelectItem key={f.id} value={f.id} className="text-[10px]">
+                          📁 {f.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
               <CardTitle className="text-sm font-bold text-slate-800 line-clamp-2 mt-2 leading-tight min-h-[36px]">
@@ -500,8 +670,8 @@ export default function FormTanimlamaPage() {
                   <span className="font-medium text-slate-800">{t.productName}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Ölçüm Sütunları:</span>
-                  <span className="font-bold text-indigo-600">{t.parameters?.length || 0} Parametre</span>
+                  <span className="text-muted-foreground">Parametre Sayısı:</span>
+                  <span className="font-bold text-indigo-600">{t.parameters?.length || 0} Kolon</span>
                 </div>
                 <div className="space-y-1">
                   <span className="text-muted-foreground text-[10px]">İlişkili Makineler:</span>
@@ -523,7 +693,7 @@ export default function FormTanimlamaPage() {
 
               <div className="flex justify-end gap-1.5 pt-3 border-t">
                 <Button size="sm" variant="ghost" onClick={() => handleOpenDialog(t)} className="text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 text-xs px-2 h-8">
-                  <Edit className="h-3.5 w-3.5 mr-1" /> Düzenle
+                  <Edit className="h-3.5 w-3.5 mr-1" /> Düzenle & Önizle
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => handleDelete(t.id)} className="text-rose-600 hover:text-rose-800 hover:bg-rose-50 text-xs px-2 h-8">
                   <Trash2 className="h-3.5 w-3.5 mr-1" /> Sil
@@ -535,175 +705,381 @@ export default function FormTanimlamaPage() {
 
         {filteredTemplates.length === 0 && (
           <div className="col-span-full bg-white p-8 text-center text-muted-foreground italic border rounded-lg">
-            Arama kriterine uygun form şablonu bulunamadı.
+            Bu klasörde henüz form tanımlanmamış veya arama sonucuna uygun kayıt yok.
           </div>
         )}
       </div>
 
-      {/* DETAY MODAL DİALOG */}
-      <Dialog open={isOpen} onOpenChange={setIsOpen}>
-        <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
+      {/* KLASÖR OLUŞTURMA DİALOG */}
+      <Dialog open={isFolderDialogOpen} onOpenChange={setIsFolderDialogOpen}>
+        <DialogContent className="sm:max-w-[400px]">
           <DialogHeader>
-            <DialogTitle className="text-lg font-bold text-slate-800 flex items-center gap-2 border-b pb-2">
-              <FileText className="h-5 w-5 text-indigo-600" />
-              {editingTemplate ? `${editingTemplate.documentNo} Şablonunu Düzenle` : "Yeni Şablon Form Tanımla"}
+            <DialogTitle className="text-base font-bold text-slate-800 flex items-center gap-1.5">
+              <FolderPlus className="h-5 w-5 text-emerald-600" />
+              Yeni Klasör Oluştur
             </DialogTitle>
             <DialogDescription className="text-xs">
-              Formun antet bilgilerini ve veri girişi yapılacak olan ölçüm alanlarını (sütunlarını) yapılandırın.
+              Kalite kontrol formlarını gruplandırmak için bir klasör adı girin.
             </DialogDescription>
           </DialogHeader>
-
-          <div className="space-y-6 py-4">
-            {/* ANTET BİLGİLERİ */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 p-4 bg-slate-50 border rounded-md text-xs">
-              <div className="space-y-1">
-                <Label className="text-[10px] font-bold">Doküman Numarası</Label>
-                <Input value={documentNo} onChange={(e) => setDocumentNo(e.target.value)} placeholder="örn: FR-URT-FFD-02" className="h-8 text-xs font-mono" />
-              </div>
-              <div className="space-y-1 col-span-1 md:col-span-2">
-                <Label className="text-[10px] font-bold">Form Başlığı / Doküman Adı</Label>
-                <Input value={documentName} onChange={(e) => setDocumentName(e.target.value)} placeholder="örn: 0,223 REM FİŞEK KALİTE KONTROL FORMU" className="h-8 text-xs" />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-[10px] font-bold">Revizyon No</Label>
-                <Input value={revisionNo} onChange={(e) => setRevisionNo(e.target.value)} className="h-8 text-xs" />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-[10px] font-bold">Revizyon Tarihi</Label>
-                <Input value={revisionDate} onChange={(e) => setRevisionDate(e.target.value)} className="h-8 text-xs" />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-[10px] font-bold">Yayım Tarihi</Label>
-                <Input value={releaseDate} onChange={(e) => setReleaseDate(e.target.value)} placeholder="örn: 26.03.2025" className="h-8 text-xs" />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-[10px] font-bold">Teknik Resim No</Label>
-                <Input value={techDrawNo} onChange={(e) => setTechDrawNo(e.target.value)} placeholder="örn: 100115-M09-002-R00" className="h-8 text-xs" />
-              </div>
-              <div className="space-y-1 col-span-1 md:col-span-2">
-                <Label className="text-[10px] font-bold">Ürün Tanımı (Product)</Label>
-                <Input value={productName} onChange={(e) => setProductName(e.target.value)} placeholder="örn: 0,223 REM" className="h-8 text-xs" />
-              </div>
+          <div className="space-y-3 py-3 text-xs">
+            <div className="space-y-1">
+              <Label>Klasör Adı</Label>
+              <Input 
+                value={newFolderName}
+                onChange={(e) => setNewFolderName(e.target.value)}
+                placeholder="Örn: Fişek Optik Kontrol"
+                className="h-8 text-xs"
+              />
             </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setIsFolderDialogOpen(false)} className="text-xs">İptal</Button>
+            <Button onClick={handleCreateFolder} size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Oluştur</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-            {/* MAKİNE YETKİLENDİRME */}
-            <div className="space-y-2">
-              <Label className="font-bold text-slate-700 text-xs">Bu Formu Doldurmaya Yetkili Makineler</Label>
-              <div className="flex flex-wrap gap-1.5 p-3 border rounded-md bg-slate-50/50 max-h-[120px] overflow-y-auto">
-                {machines.map(m => {
-                  const isSelected = selectedMachineIds.includes(m.id);
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => handleToggleMachine(m.id)}
-                      className={cn(
-                        "text-[10px] px-2 py-1 rounded-full border transition-all flex items-center gap-1",
-                        isSelected 
-                          ? "bg-indigo-50 border-indigo-300 text-indigo-700 font-bold" 
-                          : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
-                      )}
-                    >
-                      {isSelected && <Check className="h-2.5 w-2.5" />}
-                      {m.name}
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="text-[9px] text-muted-foreground">Herhangi bir makine seçmezseniz, form tüm makinelerde doldurulabilir olacaktır.</p>
+      {/* DÜZENLEME VE ÖNİZLEME DİALOG MODAL (ÇİFT BÖLMELİ - SPLIT VIEW) */}
+      <Dialog open={isOpen} onOpenChange={setIsOpen}>
+        <DialogContent className="max-w-[95vw] w-[1300px] max-h-[90vh] flex flex-col p-0 overflow-hidden">
+          <DialogHeader className="p-4 border-b bg-slate-50/50 flex flex-row items-center justify-between">
+            <div>
+              <DialogTitle className="text-base font-bold text-slate-800 flex items-center gap-2">
+                <FileText className="h-5 w-5 text-indigo-600" />
+                {editingTemplate ? `${editingTemplate.documentNo} Şablonunu Düzenle & Önizle` : "Yeni Şablon Form Tanımla"}
+              </DialogTitle>
+              <DialogDescription className="text-[10px]">
+                Sol bölmeden form yapısını yapılandırın; sağ bölmeden canlı form giriş önizlemesini anlık inceleyin.
+              </DialogDescription>
             </div>
+          </DialogHeader>
 
-            {/* PARAMETRELER (ÖLÇÜM ALANLARI) */}
-            <div className="space-y-4">
-              <div className="flex justify-between items-center border-b pb-2">
-                <span className="font-bold text-slate-700 text-xs">Ölçüm Sütunları ve Form Parametreleri</span>
-                <Button size="sm" onClick={handleAddParameter} className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs h-7 px-2">
-                  <PlusCircle className="mr-1 h-3.5 w-3.5" /> Sütun Ekle
-                </Button>
+          <div className="flex-1 flex overflow-hidden min-h-[500px]">
+            {/* SOL BÖLME: EDİTÖR */}
+            <div className="flex-1 p-5 overflow-y-auto border-r space-y-5 max-w-[50%]">
+              <span className="font-bold text-slate-800 text-xs block border-b pb-1">1. Şablon Bilgileri</span>
+              
+              {/* ANTET YAPILANDIRMASI */}
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="space-y-1">
+                  <Label className="text-[10px] font-bold">Doküman Numarası</Label>
+                  <Input value={documentNo} onChange={(e) => setDocumentNo(e.target.value)} placeholder="örn: FR-URT-FFD-02" className="h-8 text-xs font-mono" />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[10px] font-bold">Bulunduğu Klasör</Label>
+                  <Select value={selectedFolderId} onValueChange={setSelectedFolderId}>
+                    <SelectTrigger className="h-8 text-xs bg-white">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {folders.map(f => (
+                        <SelectItem key={f.id} value={f.id} className="text-xs">📁 {f.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1 col-span-2">
+                  <Label className="text-[10px] font-bold">Form Başlığı / Doküman Adı</Label>
+                  <Input value={documentName} onChange={(e) => setDocumentName(e.target.value)} placeholder="örn: 0,223 REM FİŞEK KALİTE KONTROL FORMU" className="h-8 text-xs" />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[10px] font-bold">Revizyon No</Label>
+                  <Input value={revisionNo} onChange={(e) => setRevisionNo(e.target.value)} className="h-8 text-xs" />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[10px] font-bold">Revizyon Tarihi</Label>
+                  <Input value={revisionDate} onChange={(e) => setRevisionDate(e.target.value)} className="h-8 text-xs" />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[10px] font-bold">Yayım Tarihi</Label>
+                  <Input value={releaseDate} onChange={(e) => setReleaseDate(e.target.value)} placeholder="örn: 26.03.2025" className="h-8 text-xs" />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[10px] font-bold">Teknik Resim No</Label>
+                  <Input value={techDrawNo} onChange={(e) => setTechDrawNo(e.target.value)} placeholder="örn: 100115-M09-002-R00" className="h-8 text-xs" />
+                </div>
+                <div className="space-y-1 col-span-2">
+                  <Label className="text-[10px] font-bold">Ürün Tanımı (Product)</Label>
+                  <Input value={productName} onChange={(e) => setProductName(e.target.value)} placeholder="örn: 0,223 REM" className="h-8 text-xs" />
+                </div>
               </div>
 
-              <div className="space-y-2 border p-2 rounded-md bg-slate-100 max-h-[300px] overflow-y-auto">
-                {parameters.map((p, idx) => (
-                  <div key={p.key} className="flex gap-2 items-center bg-white p-2 rounded border text-xs justify-between">
-                    <div className="flex-1 max-w-[160px]">
-                      <Input
-                        placeholder="Değişken Adı (örn: ceketCap)"
-                        value={p.key}
-                        onChange={(e) => handleParameterChange(idx, "key", e.target.value)}
-                        className="h-7 text-[10px] font-mono"
-                        disabled={p.key === "notes"}
-                      />
-                    </div>
-                    <div className="flex-1">
-                      <Input
-                        placeholder="Görünen Sütun Adı (örn: Çekirdek Çapı)"
-                        value={p.name}
-                        onChange={(e) => handleParameterChange(idx, "name", e.target.value)}
-                        className="h-7 text-[10px] font-bold"
-                      />
-                    </div>
-
-                    <div className="w-[130px]">
-                      <Select 
-                        value={p.type} 
-                        onValueChange={(val: any) => handleParameterChange(idx, "type", val)}
-                        disabled={p.key === "notes"}
+              {/* MAKİNE SEÇİMİ */}
+              <div className="space-y-2">
+                <Label className="font-bold text-slate-700 text-xs">Doldurmaya Yetkili Makineler</Label>
+                <div className="flex flex-wrap gap-1 p-2 border rounded bg-slate-50 max-h-[100px] overflow-y-auto">
+                  {machines.map(m => {
+                    const isSelected = selectedMachineIds.includes(m.id);
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => handleToggleMachine(m.id)}
+                        className={cn(
+                          "text-[9px] px-2 py-0.5 rounded-full border transition-all flex items-center gap-1",
+                          isSelected 
+                            ? "bg-indigo-50 border-indigo-300 text-indigo-700 font-bold" 
+                            : "bg-white border-slate-200 text-slate-500 hover:bg-slate-50"
+                        )}
                       >
-                        <SelectTrigger className="h-7 text-[10px] bg-white">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="text" className="text-[10px]">Metin Girişi (Text)</SelectItem>
-                          <SelectItem value="boolean" className="text-[10px]">Onay Kutusu (Go ✔)</SelectItem>
-                          <SelectItem value="go_nogo" className="text-[10px]">Çift Buton (GO/NOGO)</SelectItem>
-                          <SelectItem value="number_array" className="text-[10px]">Ölçüm Serisi (N adet sayı)</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
+                        {m.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-                    {/* DİNAMİK PARAMETRE AYARLARI */}
-                    {p.type === "number_array" && (
-                      <div className="flex items-center gap-1 w-[180px] border-l pl-2">
-                        <span className="text-[9px] text-muted-foreground">Adet:</span>
+              {/* SÜTUN DÜZENLEYİCİ */}
+              <div className="space-y-3">
+                <div className="flex justify-between items-center border-b pb-1">
+                  <span className="font-bold text-slate-800 text-xs">2. Form Giriş Alanları</span>
+                  <Button size="sm" onClick={handleAddParameter} className="bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] h-6 px-2">
+                    <PlusCircle className="mr-1 h-3 w-3" /> Sütun Ekle
+                  </Button>
+                </div>
+
+                <div className="space-y-2 border p-2 rounded bg-slate-50 max-h-[280px] overflow-y-auto">
+                  {parameters.map((p, idx) => (
+                    <div key={p.key} className="flex gap-2 items-center bg-white p-2 rounded border text-xs justify-between">
+                      <div className="flex-1 max-w-[120px]">
                         <Input
-                          type="number"
-                          value={p.count || 1}
-                          onChange={(e) => handleParameterChange(idx, "count", parseInt(e.target.value) || 1)}
-                          className="h-7 w-10 text-center text-[10px]"
-                        />
-                        <span className="text-[9px] text-muted-foreground">Min:</span>
-                        <Input
-                          placeholder="Min"
-                          value={p.min || ""}
-                          onChange={(e) => handleParameterChange(idx, "min", e.target.value)}
-                          className="h-7 w-12 text-center text-[10px]"
-                        />
-                        <span className="text-[9px] text-muted-foreground">Max:</span>
-                        <Input
-                          placeholder="Max"
-                          value={p.max || ""}
-                          onChange={(e) => handleParameterChange(idx, "max", e.target.value)}
-                          className="h-7 w-12 text-center text-[10px]"
+                          placeholder="Değişken"
+                          value={p.key}
+                          onChange={(e) => handleParameterChange(idx, "key", e.target.value)}
+                          className="h-7 text-[10px] font-mono"
+                          disabled={p.key === "notes"}
                         />
                       </div>
-                    )}
+                      <div className="flex-1">
+                        <Input
+                          placeholder="Görünen Sütun Adı"
+                          value={p.name}
+                          onChange={(e) => handleParameterChange(idx, "name", e.target.value)}
+                          className="h-7 text-[10px] font-bold"
+                        />
+                      </div>
 
-                    {p.key !== "notes" ? (
-                      <Button size="icon" variant="ghost" onClick={() => handleRemoveParameter(idx)} className="h-7 w-7 text-rose-500 hover:text-rose-700 hover:bg-rose-50">
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    ) : (
-                      <div className="w-7 h-7" />
-                    )}
+                      <div className="w-[110px]">
+                        <Select 
+                          value={p.type} 
+                          onValueChange={(val: any) => handleParameterChange(idx, "type", val)}
+                          disabled={p.key === "notes"}
+                        >
+                          <SelectTrigger className="h-7 text-[9px] bg-white">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent className="text-xs">
+                            <SelectItem value="text">Metin Girişi</SelectItem>
+                            <SelectItem value="boolean">Onay (✔)</SelectItem>
+                            <SelectItem value="go_nogo">GO / NOGO</SelectItem>
+                            <SelectItem value="number_array">Ölçüm Serisi</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      {p.type === "number_array" && (
+                        <div className="flex items-center gap-1 w-[150px] border-l pl-1">
+                          <span className="text-[8px] text-muted-foreground">N:</span>
+                          <Input
+                            type="number"
+                            value={p.count || 1}
+                            onChange={(e) => handleParameterChange(idx, "count", parseInt(e.target.value) || 1)}
+                            className="h-7 w-8 text-center text-[10px] p-0"
+                          />
+                          <span className="text-[8px] text-muted-foreground">Min:</span>
+                          <Input
+                            placeholder="Min"
+                            value={p.min || ""}
+                            onChange={(e) => handleParameterChange(idx, "min", e.target.value)}
+                            className="h-7 w-10 text-center text-[9px] p-0"
+                          />
+                          <span className="text-[8px] text-muted-foreground">Max:</span>
+                          <Input
+                            placeholder="Max"
+                            value={p.max || ""}
+                            onChange={(e) => handleParameterChange(idx, "max", e.target.value)}
+                            className="h-7 w-10 text-center text-[9px] p-0"
+                          />
+                        </div>
+                      )}
+
+                      {p.key !== "notes" ? (
+                        <Button size="icon" variant="ghost" onClick={() => handleRemoveParameter(idx)} className="h-7 w-7 text-rose-500 hover:text-rose-700 hover:bg-rose-50">
+                          <Trash2 className="h-3 w-3" />
+                        </Button>
+                      ) : (
+                        <div className="w-7 h-7" />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* SAĞ BÖLME: ÖNİZLEME (PREVIEW PANEL) */}
+            <div className="flex-1 bg-slate-50/50 p-5 overflow-y-auto flex flex-col">
+              <span className="font-bold text-slate-800 text-xs border-b pb-1 mb-4 flex items-center gap-1.5">
+                <Eye className="h-4 w-4 text-indigo-600 animate-pulse" /> Canlı Form Giriş Önizlemesi
+              </span>
+
+              {/* ANTET YAPISI */}
+              <div className="bg-white border rounded shadow-sm p-4 text-[10px] space-y-3 font-sans">
+                <div className="grid grid-cols-4 border text-center font-bold">
+                  <div className="p-2 border-r flex items-center justify-center col-span-1">
+                    <span className="text-xs text-indigo-600 font-bold">MEDEF</span>
                   </div>
-                ))}
+                  <div className="p-2 border-r flex flex-col justify-center col-span-2 text-xs">
+                    <span>{documentName || "FORM BAŞLIĞI"}</span>
+                    {productName && <span className="text-[10px] font-normal text-muted-foreground">Ürün: {productName}</span>}
+                  </div>
+                  <div className="p-1 text-left text-[9px] flex flex-col justify-center space-y-0.5 col-span-1 font-mono">
+                    <div className="border-b pb-0.5">Dok. No: {documentNo || "—"}</div>
+                    <div className="border-b pb-0.5">Rev: {revisionNo}</div>
+                    <div>Yayım: {releaseDate || "—"}</div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-3 bg-slate-50 p-2.5 rounded border border-dashed text-[10px]">
+                  <div>
+                    <span className="text-muted-foreground">Kontrol Tarihi / Saat:</span>
+                    <div className="font-mono mt-0.5 font-bold">14.07.2026 19:00:00</div>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">Örnek Makine:</span>
+                    <div className="font-medium mt-0.5 text-slate-800">
+                      {selectedMachineIds.length > 0 
+                        ? machines.find(m => m.id === selectedMachineIds[0])?.name 
+                        : "Dolum Makinesi - 1"}
+                    </div>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">Kontrolcü (Operatör):</span>
+                    <div className="font-medium mt-0.5 text-slate-800">Ali Yılmaz (Önizleme)</div>
+                  </div>
+                </div>
+
+                {/* SÜTUN GİRİŞLERİ ÖNİZLEMESİ */}
+                <div className="space-y-4 pt-2">
+                  {parameters.map((p) => {
+                    if (p.type === "number_array") {
+                      const count = p.count || 5;
+                      const dummyArray = Array.from({ length: count });
+                      return (
+                        <div key={p.key} className="space-y-1.5 p-2 bg-slate-50 rounded border">
+                          <div className="flex justify-between items-center">
+                            <span className="font-bold text-slate-700">{p.name}</span>
+                            {p.min && p.max && (
+                              <span className="text-[8px] text-indigo-600 bg-indigo-50 border border-indigo-100 px-1 rounded font-mono">
+                                Limit: {p.min} - {p.max}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap gap-1">
+                            {dummyArray.map((_, i) => {
+                              const val = previewValues[`${p.key}_${i}`] || "";
+                              const isOutOfRange = p.min && p.max && val !== "" && (parseFloat(val) < parseFloat(p.min) || parseFloat(val) > parseFloat(p.max));
+                              return (
+                                <div key={i} className="flex flex-col items-center">
+                                  <span className="text-[8px] text-muted-foreground mb-0.5">#{i+1}</span>
+                                  <input 
+                                    type="number" 
+                                    placeholder="0.00"
+                                    value={val}
+                                    onChange={(e) => setPreviewValues(prev => ({ ...prev, [`${p.key}_${i}`]: e.target.value }))}
+                                    className={cn(
+                                      "h-7 w-12 border rounded text-center text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500",
+                                      isOutOfRange ? "bg-red-50 border-red-300 text-red-700" : "bg-white"
+                                    )}
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
+                          {p.min && p.max && (
+                            <div className="text-[8px] text-muted-foreground italic flex items-center gap-1 mt-1">
+                              <Info className="h-3 w-3 text-indigo-500" /> Limit dışı girilen değerler kırmızı yanacaktır.
+                            </div>
+                          )}
+                        </div>
+                      );
+                    }
+
+                    if (p.type === "go_nogo") {
+                      const val = previewValues[p.key];
+                      return (
+                        <div key={p.key} className="flex justify-between items-center p-2 bg-slate-50 rounded border">
+                          <span className="font-bold text-slate-700">{p.name}</span>
+                          <div className="flex gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewValues(prev => ({ ...prev, [p.key]: "GO" }))}
+                              className={cn(
+                                "px-3 py-1 text-[10px] font-bold rounded border transition-colors",
+                                val === "GO" 
+                                  ? "bg-green-600 border-green-600 text-white" 
+                                  : "bg-white border-slate-200 text-green-600 hover:bg-green-50"
+                              )}
+                            >
+                              GO (✔)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPreviewValues(prev => ({ ...prev, [p.key]: "NOGO" }))}
+                              className={cn(
+                                "px-3 py-1 text-[10px] font-bold rounded border transition-colors",
+                                val === "NOGO" 
+                                  ? "bg-red-600 border-red-600 text-white" 
+                                  : "bg-white border-slate-200 text-red-600 hover:bg-red-50"
+                              )}
+                            >
+                              NO GO (X)
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    if (p.type === "boolean") {
+                      const val = !!previewValues[p.key];
+                      return (
+                        <div key={p.key} className="flex justify-between items-center p-2 bg-slate-50 rounded border">
+                          <span className="font-bold text-slate-700">{p.name}</span>
+                          <input 
+                            type="checkbox"
+                            checked={val}
+                            onChange={(e) => setPreviewValues(prev => ({ ...prev, [p.key]: e.target.checked }))}
+                            className="h-4 w-4 rounded text-indigo-600 focus:ring-indigo-500"
+                          />
+                        </div>
+                      );
+                    }
+
+                    // default is text
+                    return (
+                      <div key={p.key} className="space-y-1 p-2 bg-slate-50 rounded border">
+                        <Label className="font-bold text-slate-700 block">{p.name}</Label>
+                        <input 
+                          type="text" 
+                          placeholder="Veri girişi yapın..."
+                          value={previewValues[p.key] || ""}
+                          onChange={(e) => setPreviewValues(prev => ({ ...prev, [p.key]: e.target.value }))}
+                          className="h-8 w-full border rounded px-2.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </div>
 
-          <DialogFooter className="border-t pt-4">
-            <Button variant="outline" size="sm" onClick={() => setIsOpen(false)} className="text-xs">İptal</Button>
-            <Button onClick={handleSave} size="sm" className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs">Şablonu Kaydet</Button>
+          <DialogFooter className="border-t p-4 flex justify-between items-center bg-slate-50/50">
+            <span className="text-[10px] text-muted-foreground italic">Kaydetmeden önce canlı önizlemeden kontrollerinizi doğrulayın.</span>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={() => setIsOpen(false)} className="text-xs">İptal</Button>
+              <Button onClick={handleSave} size="sm" className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs">Şablonu Kaydet</Button>
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>
