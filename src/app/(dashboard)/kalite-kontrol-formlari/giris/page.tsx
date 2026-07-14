@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { FrUrtFfd02 } from "@/components/qc-forms/fr-urt-ffd-02";
+import { GenericQcForm } from "@/components/qc-forms/generic-qc-form";
 
 // Helper to get Excel column letter (1 -> A, 2 -> B, ..., 27 -> AA)
 function getColLetter(colIndex: number): string {
@@ -119,9 +120,16 @@ export default function KaliteFormGirisiPage() {
 
   // Aktif Form ve Excel Şablon Grid Verisi
   const [activeForm, setActiveForm] = React.useState<any | null>(null);
+  const [formDefinitions, setFormDefinitions] = React.useState<any[]>([]);
   const [sheetData, setSheetData] = React.useState<any | null>(null);
   const [isSheetLoading, setIsSheetLoading] = React.useState<boolean>(false);
   const [isSaving, setIsSaving] = React.useState<boolean>(false);
+
+  const activeDefinition = React.useMemo(() => {
+    if (!activeForm) return null;
+    const formType = activeForm.formType;
+    return formDefinitions.find(d => d.id === formType || d.documentNo === formType || formType?.includes(d.id));
+  }, [activeForm, formDefinitions]);
 
   // Yeni Form Diyaloğu State'leri
   const [isNewFormOpen, setIsNewFormOpen] = React.useState<boolean>(false);
@@ -142,6 +150,18 @@ export default function KaliteFormGirisiPage() {
     fetchWorkOrders();
     loadExcelTemplates();
     loadAllSubmissions();
+    
+    // Fetch digital definitions
+    const fetchDefinitions = async () => {
+      try {
+        const snap = await getDocs(collection(db, "qcFormDefinitions"));
+        const list = snap.docs.map(doc => doc.data());
+        setFormDefinitions(list);
+      } catch (err) {
+        console.error("Definitions load error:", err);
+      }
+    };
+    fetchDefinitions();
   }, [fetchMachines, fetchWorkOrders]);
 
   // Klasör değiştiğinde altındaki kayıtları filtrele veya yükle
@@ -344,6 +364,15 @@ export default function KaliteFormGirisiPage() {
     setActiveForm((prev: any) => {
       const updatedReadings = { ...prev.readings };
       const currentReading = { ...updatedReadings[hour] || {} };
+
+      if (activeDefinition) {
+        currentReading[paramKey] = value;
+        updatedReadings[hour] = currentReading;
+        return {
+          ...prev,
+          readings: updatedReadings
+        };
+      }
 
       if (paramKey === "depths") {
         const { index, val } = value;
@@ -802,6 +831,8 @@ export default function KaliteFormGirisiPage() {
               <Loader2 className="h-10 w-10 animate-spin text-indigo-600" />
               <span className="text-sm font-medium text-slate-500">Form yükleniyor...</span>
             </div>
+          ) : activeDefinition ? (
+            <GenericQcForm activeForm={activeForm} definition={activeDefinition} onChange={handleTemplateValueChange} />
           ) : isCustomFrUrtFfd02 ? (
             <FrUrtFfd02 activeForm={activeForm} onChange={handleTemplateValueChange} />
           ) : sheetData ? (
