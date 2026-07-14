@@ -198,8 +198,8 @@ export const GenericQcForm: React.FC<GenericQcFormProps> = ({ activeForm, defini
                     // 2. GO/NOGO SEÇİMİ
                     if (p.type === "go_nogo") {
                       return (
-                        <td key={p.key} className="border border-black p-0.5 h-7 w-[120px] bg-white dark:bg-slate-950">
-                          <div className="flex gap-1 justify-center items-center h-full">
+                        <td key={p.key} className="border border-black p-0.5 h-7 w-[120px] bg-white dark:bg-slate-950 text-center">
+                          <div className="flex gap-1 justify-center items-center h-full print:hidden">
                             <button
                               type="button"
                               onClick={() => onChange(hour, p.key, val === "GO" ? "" : "GO")}
@@ -219,12 +219,15 @@ export const GenericQcForm: React.FC<GenericQcFormProps> = ({ activeForm, defini
                                 "h-5 px-2 text-[9px] font-bold rounded border transition-colors",
                                 val === "NOGO" 
                                   ? "bg-red-600 border-red-600 text-white" 
-                                  : "bg-white border-slate-200 text-red-600 dark:bg-slate-900 dark:border-slate-800 hover:bg-red-50"
+                                  : "bg-white border-slate-200 text-red-600 dark:bg-slate-900 dark:border-slate-800 hover:bg-rose-50"
                               )}
                             >
                               NOGO (X)
                             </button>
                           </div>
+                          <span className="hidden print:inline font-bold text-xs">
+                            {val === "GO" ? "✔" : val === "NOGO" ? "X" : "—"}
+                          </span>
                         </td>
                       );
                     }
@@ -233,12 +236,17 @@ export const GenericQcForm: React.FC<GenericQcFormProps> = ({ activeForm, defini
                     if (p.type === "boolean") {
                       return (
                         <td key={p.key} className="border border-black p-1 h-7 text-center bg-white dark:bg-slate-950">
-                          <input
-                            type="checkbox"
-                            checked={!!val}
-                            onChange={(e) => onChange(hour, p.key, e.target.checked)}
-                            className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                          />
+                          <div className="print:hidden">
+                            <input
+                              type="checkbox"
+                              checked={!!val}
+                              onChange={(e) => onChange(hour, p.key, e.target.checked)}
+                              className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                            />
+                          </div>
+                          <span className="hidden print:inline font-bold text-xs">
+                            {val ? "✔" : "—"}
+                          </span>
                         </td>
                       );
                     }
