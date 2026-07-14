@@ -108,6 +108,24 @@ const CellInput: React.FC<CellInputProps> = ({
   );
 };
 
+const isFormClosed = (sub: any) => {
+  if (sub.status === "Kapalı") return true;
+  try {
+    const parts = sub.date.split(".");
+    if (parts.length === 3) {
+      const day = parseInt(parts[0], 10);
+      const month = parseInt(parts[1], 10) - 1;
+      const year = parseInt(parts[2], 10);
+      let endTime = new Date(year, month, day);
+      if (sub.shift === "Gündüz") endTime.setHours(16, 0, 0);
+      else if (sub.shift === "Akşam") { endTime.setDate(endTime.getDate() + 1); endTime.setHours(0, 0, 0); }
+      else if (sub.shift === "Gece") endTime.setHours(8, 0, 0);
+      if (new Date() > endTime) return true;
+    }
+  } catch (err) { console.error(err); }
+  return false;
+};
+
 export default function KaliteFormGirisiPage() {
   const {
     currentUser,
@@ -291,25 +309,6 @@ export default function KaliteFormGirisiPage() {
     } finally {
       setIsSheetLoading(false);
     }
-  };
-
-  // --- FORM HELPERS ---
-  const isFormClosed = (sub: any) => {
-    if (sub.status === "Kapalı") return true;
-    try {
-      const parts = sub.date.split(".");
-      if (parts.length === 3) {
-        const day = parseInt(parts[0], 10);
-        const month = parseInt(parts[1], 10) - 1;
-        const year = parseInt(parts[2], 10);
-        let endTime = new Date(year, month, day);
-        if (sub.shift === "Gündüz") endTime.setHours(16, 0, 0);
-        else if (sub.shift === "Akşam") { endTime.setDate(endTime.getDate() + 1); endTime.setHours(0, 0, 0); }
-        else if (sub.shift === "Gece") endTime.setHours(8, 0, 0);
-        if (new Date() > endTime) return true;
-      }
-    } catch (err) { console.error(err); }
-    return false;
   };
 
   // --- ARŞİV KLASÖR İŞLEMLERİ ---
