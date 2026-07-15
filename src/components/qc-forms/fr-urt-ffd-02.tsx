@@ -112,7 +112,7 @@ const CellInput: React.FC<CellInputProps> = ({
 
 /* ─────────────────────────────────────────────
    Otomatik Doldurmalı Alan (Textarea — Metni Kaydır ve Düzenle)
-   Tekrar tıklandığında otomatik atanan değerle eşleşiyorsa geri alma yapar.
+   Tek tıklama ile doldurur. Tekrar tıklandığında otomatik atanan değerle eşleşiyorsa geri alma yapar.
    ───────────────────────────────────────────── */
 interface AutoFillTextAreaProps {
   value: string;
@@ -136,15 +136,13 @@ const AutoFillTextArea: React.FC<AutoFillTextAreaProps> = ({
     setLocalVal(value);
   }, [value]);
 
-  const handleFocus = () => {
-    if (!localVal) {
-      setLocalVal(autoFillValue);
-    }
-  };
-
   const handleClick = () => {
-    // Otomatik atanan değerin aynısı varsa ve tekrar tıklanırsa işlemi GERİ AL (temizle)
-    if (localVal === autoFillValue) {
+    if (!localVal) {
+      // Boşsa otomatik doldur
+      setLocalVal(autoFillValue);
+      onChange(autoFillValue);
+    } else if (localVal === autoFillValue) {
+      // Zaten otomatik doldurulmuş değer duruyorsa tıklandığında GERİ AL (sil)
       setLocalVal("");
       onChange("");
     }
@@ -171,7 +169,6 @@ const AutoFillTextArea: React.FC<AutoFillTextAreaProps> = ({
     <textarea
       ref={textareaRef}
       value={localVal}
-      onFocus={handleFocus}
       onClick={handleClick}
       onChange={handleChange}
       onBlur={handleBlur}
@@ -378,7 +375,6 @@ export const FrUrtFfd02: React.FC<FrUrtFfd02Props> = ({ activeForm, onChange, cu
         <div className="overflow-x-auto max-w-full rounded-xl border border-slate-200/80 dark:border-slate-700/60 print:rounded-none print:border-slate-400 print:overflow-visible">
           <table className="w-full border-collapse text-[10px] font-sans print:w-full">
             <thead>
-              {/* Satır 1: Ana Başlıklar */}
               <tr className="bg-gradient-to-b from-slate-600 to-slate-700 dark:from-slate-700 dark:to-slate-800 text-white text-center text-[9px] print:bg-slate-700 print:text-white">
                 <th className="px-1 py-3 font-semibold tracking-wider uppercase border-r border-slate-500/40" rowSpan={3} style={{ width: "5%" }}>
                   <div className="flex items-center justify-center gap-0.5">
@@ -426,7 +422,6 @@ export const FrUrtFfd02: React.FC<FrUrtFfd02Props> = ({ activeForm, onChange, cu
                 </th>
               </tr>
 
-              {/* Satır 2: GO/NOGO + Ölçüm İndeksleri */}
               <tr className="bg-slate-500/90 dark:bg-slate-600 text-white/90 text-[8px] text-center font-medium print:bg-slate-600 print:text-white">
                 <th className="py-1.5 border-r border-slate-400/30 text-emerald-300 tracking-wider font-semibold" style={{ width: "4%" }}>GO</th>
                 <th className="py-1.5 border-r border-slate-400/30 text-red-300 tracking-wider font-semibold" style={{ width: "4%" }}>NG</th>
@@ -439,7 +434,6 @@ export const FrUrtFfd02: React.FC<FrUrtFfd02Props> = ({ activeForm, onChange, cu
                 ))}
               </tr>
 
-              {/* Satır 3: Toleranslar */}
               <tr className="bg-slate-400/80 dark:bg-slate-500 text-[8px] text-center text-white print:bg-slate-500 print:text-white">
                 <th className="border-r border-slate-300/30" colSpan={4}></th>
                 <th className="py-1 font-medium font-mono text-white/90 tracking-wider border-r border-slate-300/30" colSpan={12}>

@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { db } from "@/lib/firebase/config";
 import { collection, doc, getDocs, setDoc, deleteDoc, writeBatch } from "firebase/firestore";
-import { Loader2, Plus, Edit, Trash2, Settings, PlusCircle, Check, Search, RefreshCw, FileText, Folder, FolderPlus, Eye, Layout, Info } from "lucide-react";
+import { Loader2, Plus, Edit, Trash2, Settings, PlusCircle, Check, Search, RefreshCw, FileText, Folder, FolderPlus, Eye, Layout, Info, ChevronDown } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
@@ -412,8 +412,6 @@ export default function FormTanimlamaPage() {
       setSelectedFolderId(template.folderId || "genel");
       setSelectedMachineIds(template.machineIds || []);
       setParameters(template.parameters || []);
-      setHasOperator(template.hasOperator !== false);
-      setHasControlDate(template.hasControlDate !== false);
     } else {
       setEditingTemplate(null);
       setDocumentNo("");
@@ -428,8 +426,6 @@ export default function FormTanimlamaPage() {
       setParameters([
         { key: "notes", name: "Ek Açıklamalar", type: "text" }
       ]);
-      setHasOperator(true);
-      setHasControlDate(true);
     }
     setPreviewValues({});
     setIsOpen(true);
@@ -453,6 +449,28 @@ export default function FormTanimlamaPage() {
 
   const handleRemoveParameter = (index: number) => {
     setParameters(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const handleMoveParameterUp = (index: number) => {
+    if (index === 0) return;
+    setParameters(prev => {
+      const list = [...prev];
+      const temp = list[index];
+      list[index] = list[index - 1];
+      list[index - 1] = temp;
+      return list;
+    });
+  };
+
+  const handleMoveParameterDown = (index: number) => {
+    if (index === parameters.length - 1) return;
+    setParameters(prev => {
+      const list = [...prev];
+      const temp = list[index];
+      list[index] = list[index + 1];
+      list[index + 1] = temp;
+      return list;
+    });
   };
 
   const handleParameterChange = (index: number, field: string, value: any) => {
@@ -502,8 +520,6 @@ export default function FormTanimlamaPage() {
       productName: productName.trim(),
       folderId: selectedFolderId,
       machineIds: selectedMachineIds,
-      hasOperator,
-      hasControlDate,
       parameters: cleanParameters
     };
 
@@ -819,27 +835,6 @@ export default function FormTanimlamaPage() {
                 </div>
               </div>
 
-              {/* DİNAMİK KOLON AYARLARI */}
-              <div className="flex gap-4 p-2.5 border rounded bg-slate-50 text-[11px] font-medium text-slate-700">
-                <label className="flex items-center gap-1.5 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={hasOperator}
-                    onChange={(e) => setHasOperator(e.target.checked)}
-                    className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                  />
-                  <span>Operatör Kolonu Gelsin</span>
-                </label>
-                <label className="flex items-center gap-1.5 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={hasControlDate}
-                    onChange={(e) => setHasControlDate(e.target.checked)}
-                    className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                  />
-                  <span>Kontrol Tarihi Kolonu Gelsin</span>
-                </label>
-              </div>
 
               {/* MAKİNE SEÇİMİ */}
               <div className="space-y-2">
@@ -878,6 +873,28 @@ export default function FormTanimlamaPage() {
                 <div className="space-y-2 border p-2 rounded bg-slate-50 max-h-[280px] overflow-y-auto">
                   {parameters.map((p, idx) => (
                     <div key={p.key} className="flex gap-2 items-center bg-white p-2 rounded border text-xs justify-between">
+                      {/* Sıralama Butonları */}
+                      <div className="flex flex-col gap-0.5 border-r pr-1.5 no-print">
+                        <button
+                          type="button"
+                          onClick={() => handleMoveParameterUp(idx)}
+                          disabled={idx === 0}
+                          className="h-3 w-4 p-0 text-slate-400 hover:text-indigo-600 disabled:opacity-20 flex items-center justify-center transition-colors"
+                          title="Yukarı Kaydır"
+                        >
+                          <ChevronDown className="h-3 w-3 rotate-180" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleMoveParameterDown(idx)}
+                          disabled={idx === parameters.length - 1}
+                          className="h-3 w-4 p-0 text-slate-400 hover:text-indigo-600 disabled:opacity-20 flex items-center justify-center transition-colors"
+                          title="Aşağı Kaydır"
+                        >
+                          <ChevronDown className="h-3 w-3" />
+                        </button>
+                      </div>
+
                       <div className="flex-1 max-w-[120px]">
                         <Input
                           placeholder="Değişken"
