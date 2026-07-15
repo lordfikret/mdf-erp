@@ -245,6 +245,8 @@ export default function FormTanimlamaPage() {
   const [selectedMachineIds, setSelectedMachineIds] = React.useState<string[]>([]);
   const [selectedFolderId, setSelectedFolderId] = React.useState<string>("genel");
   const [parameters, setParameters] = React.useState<any[]>([]);
+  const [hasOperator, setHasOperator] = React.useState<boolean>(true);
+  const [hasControlDate, setHasControlDate] = React.useState<boolean>(true);
 
   // Preview Form State (Simulated variables)
   const [previewValues, setPreviewValues] = React.useState<Record<string, any>>({});
@@ -410,6 +412,8 @@ export default function FormTanimlamaPage() {
       setSelectedFolderId(template.folderId || "genel");
       setSelectedMachineIds(template.machineIds || []);
       setParameters(template.parameters || []);
+      setHasOperator(template.hasOperator !== false);
+      setHasControlDate(template.hasControlDate !== false);
     } else {
       setEditingTemplate(null);
       setDocumentNo("");
@@ -424,6 +428,8 @@ export default function FormTanimlamaPage() {
       setParameters([
         { key: "notes", name: "Ek Açıklamalar", type: "text" }
       ]);
+      setHasOperator(true);
+      setHasControlDate(true);
     }
     setPreviewValues({});
     setIsOpen(true);
@@ -496,6 +502,8 @@ export default function FormTanimlamaPage() {
       productName: productName.trim(),
       folderId: selectedFolderId,
       machineIds: selectedMachineIds,
+      hasOperator,
+      hasControlDate,
       parameters: cleanParameters
     };
 
@@ -809,6 +817,28 @@ export default function FormTanimlamaPage() {
                   <Label className="text-[10px] font-bold">Ürün Tanımı (Product)</Label>
                   <Input value={productName} onChange={(e) => setProductName(e.target.value)} placeholder="örn: 0,223 REM" className="h-8 text-xs" />
                 </div>
+              </div>
+
+              {/* DİNAMİK KOLON AYARLARI */}
+              <div className="flex gap-4 p-2.5 border rounded bg-slate-50 text-[11px] font-medium text-slate-700">
+                <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={hasOperator}
+                    onChange={(e) => setHasOperator(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span>Operatör Kolonu Gelsin</span>
+                </label>
+                <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={hasControlDate}
+                    onChange={(e) => setHasControlDate(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span>Kontrol Tarihi Kolonu Gelsin</span>
+                </label>
               </div>
 
               {/* MAKİNE SEÇİMİ */}
