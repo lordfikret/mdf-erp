@@ -680,7 +680,7 @@ export default function SevkiyatPage() {
     const canRevertBase = hasPermission('revert_cup_shipment_status');
     const canOverride = hasPermission('override_cup_shipment_status');
     const canDelete = hasPermission('delete_cup_shipment');
-    const canEdit = hasPermission('manage_users'); // Only Admin/Yonetici can edit
+    const canEdit = hasPermission('edit_cup_shipment');
 
     const handleStripThicknessButtonClick = (value: number) => {
         setStripThickness(String(value).replace('.', ','));

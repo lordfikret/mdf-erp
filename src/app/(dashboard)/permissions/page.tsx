@@ -392,8 +392,10 @@ export default function PermissionsPage() {
   }
   
   const sortedUsers = [...users].sort((a, b) => {
-    const roleA = orderedRoles.findIndex(r => r.id === a.role) ?? 99;
-    const roleB = orderedRoles.findIndex(r => r.id === b.role) ?? 99;
+    const idxA = orderedRoles.findIndex(r => r.id === a.role);
+    const idxB = orderedRoles.findIndex(r => r.id === b.role);
+    const roleA = idxA === -1 ? 999 : idxA;
+    const roleB = idxB === -1 ? 999 : idxB;
     if (roleA !== roleB) {
       return roleA - roleB;
     }
