@@ -240,10 +240,14 @@ export async function setupInitialDataIfNeeded() {
 
     const roleNames = ['Admin', 'CEO', 'ÜRETİM DİREKTÖRÜ', 'Yönetici', 'Mühendis', 'Usta', 'Operatör', 'Kalite Kontrol Teknisyeni', 'Kimyasal Üretim Kalite'];
 
-    roleNames.forEach((roleName, index) => {
+    for (let i = 0; i < roleNames.length; i++) {
+        const roleName = roleNames[i];
         const docRef = doc(db, 'roles', roleName);
-        batch.set(docRef, defaultRoles[index], { merge: true });
-    });
+        const docSnap = await getDoc(docRef);
+        if (!docSnap.exists()) {
+            batch.set(docRef, defaultRoles[i]);
+        }
+    }
 
     const partMappings: Omit<PartMapping, 'id'>[] = [
       // Örs
