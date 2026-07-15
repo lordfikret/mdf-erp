@@ -92,6 +92,7 @@
     display: none !important;
     visibility: hidden !important;
   }
+  .visually-hidden {
     position: static !important;
     width: auto !important;
     height: auto !important;
