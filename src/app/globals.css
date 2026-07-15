@@ -90,6 +90,7 @@
     margin: 0 !important;
     padding: 0 !important;
     background: white !important;
+    box-shadow: none !important;
   }
 
   .noprint, .no-print, .no-print * {
@@ -103,7 +104,7 @@
 
   @page {
     size: A4 landscape;
-    margin: 5mm 6mm 5mm 6mm;
+    margin: 4mm 5mm 4mm 5mm; /* Çok dar kenar boşluğu ile taşmayı önle */
   }
 
   html, body {
@@ -122,12 +123,17 @@
     transform: none !important;
   }
 
-  /* Ekrandaki min-width değerini ezerek tablonun A4 genişliğine tam oturmasını sağla */
+  /* Tablonun A4 genişliğine tam oturmasını sağla */
   .print-area table {
     width: 100% !important;
     min-width: 0 !important;
     table-layout: fixed !important;
     border-collapse: collapse !important;
+  }
+
+  /* Antet tablosu baskı sıkıştırması */
+  .print-area img {
+    max-height: 26px !important; /* Logoyu küçült */
   }
 
   /* Baskıda başlık renklerini ve hücre borderlarını netleştir */
@@ -137,45 +143,68 @@
     color: white !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
-    border: 1px solid #1e293b !important;
-    font-size: 7.5px !important;
-    padding: 3px 2px !important;
+    border: 1px solid #0f172a !important;
+    font-size: 7px !important; /* Yazı boyutunu küçült */
+    padding: 2px 1px !important; /* Padding'i daralt */
+    line-height: 1.1 !important;
   }
 
   /* Ara başlık (GO/NG) renkleri */
   thead tr:nth-child(2) th {
     background-color: #64748b !important; /* Slate-500 */
     color: white !important;
-    border: 1px solid #334155 !important;
+    border: 1px solid #1e293b !important;
+    padding: 2px 1px !important;
   }
 
   /* Limit satırı */
   thead tr:nth-child(3) th {
     background-color: #94a3b8 !important; /* Slate-400 */
     color: white !important;
-    border: 1px solid #475569 !important;
+    border: 1px solid #334155 !important;
+    padding: 1px 1px !important;
+  }
+
+  /* Tablo Satırları (Sıkıştırılmış) */
+  tbody tr {
+    height: 18px !important; /* Dikey sığma için satır yüksekliğini iyice düşür */
   }
 
   tbody td {
-    border: 1.5px solid #cbd5e1 !important; /* Slate-300 */
-    font-size: 8px !important;
-    padding: 1px 1px !important;
-    height: 20px !important; /* Satır yüksekliğini küçült ki dikeyde tek sayfaya sığsın */
+    border: 1px solid #94a3b8 !important; /* Çizgileri belirginleştir */
+    font-size: 7.2px !important;
+    padding: 0 !important;
+    height: 18px !important;
+    vertical-align: middle !important;
+    overflow: hidden !important;
   }
 
-  /* Input alanlarının baskıda düzgün çıkması */
+  /* Input alanlarının baskıda tamamen görünür olması, kesilmemesi */
   input[type="text"],
   textarea {
     border: none !important;
     background: transparent !important;
-    font-size: 8px !important;
-    padding: 0 !important;
+    font-size: 7.2px !important;
+    padding: 1px 2px !important;
     height: 100% !important;
     width: 100% !important;
     text-align: center !important;
     resize: none !important;
     box-shadow: none !important;
     outline: none !important;
+    overflow: hidden !important;
+    white-space: normal !important;
+    word-break: break-all !important; /* Kelimeleri bölerek sığdır */
+    line-height: 1.15 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  /* Metni kaydıran textarea alanlarının baskıda alt satıra geçmesi */
+  textarea {
+    white-space: pre-wrap !important;
+    word-wrap: break-word !important;
   }
 
   /* AutoFill alanlarının yeşil rengi veya mavi rengini baskıda koru */
@@ -193,8 +222,8 @@
     print-color-adjust: exact !important;
   }
 
-  /* Sayfa sonu kesmelerini önleme */
-  tr {
+  /* Sayfa sonu kesmelerini kesinlikle önle */
+  tr, td {
     page-break-inside: avoid !important;
     page-break-after: auto !important;
   }
