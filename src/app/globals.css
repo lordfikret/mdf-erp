@@ -73,7 +73,22 @@
 }
 
 @media print {
-  :root, body, html, [data-sidebar="wrapper"] {
+  /* Next.js layout ve shadcn container'larındaki tüm flex/grid/pozisyon kısıtlamalarını kaldır */
+  html, body, #__next, [data-sidebar="wrapper"], main, section, article, aside, div {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    transform: none !important;
+    left: 0 !important;
+    right: 0 !important;
+    top: 0 !important;
+    box-shadow: none !important;
+  }
+
+  :root {
     --sidebar-width: 0px !important;
     --sidebar-width-icon: 0px !important;
     --sidebar-width-mobile: 0px !important;
@@ -81,7 +96,9 @@
 
   [data-sidebar="sidebar"],
   aside[data-sidebar="sidebar"],
-  header {
+  header,
+  .noprint,
+  .no-print {
     display: none !important;
     visibility: hidden !important;
     width: 0 !important;
@@ -99,6 +116,7 @@
   }
 
   .print-area {
+    display: block !important;
     position: absolute !important;
     left: 0 !important;
     top: 0 !important;
@@ -108,15 +126,6 @@
     padding: 0 !important;
     background: white !important;
     box-shadow: none !important;
-  }
-
-  .noprint, .no-print, .no-print * {
-    display: none !important;
-    visibility: hidden !important;
-    height: 0 !important;
-    width: 0 !important;
-    margin: 0 !important;
-    padding: 0 !important;
   }
 
   @page {
@@ -133,14 +142,7 @@
     padding: 0 !important;
   }
 
-  /* Menü açıkken sidebarın sol tarafta bıraktığı boşluğu sıfırla */
-  div, main, section, article, aside {
-    padding-left: 0 !important;
-    margin-left: 0 !important;
-    transform: none !important;
-  }
-
-  /* Tablonun A4 genişliğine tam oturmasını sağla */
+  /* Tablonun A4 yatay genişliğine tam oturmasını sağla */
   .print-area table {
     width: 100% !important;
     min-width: 0 !important;
