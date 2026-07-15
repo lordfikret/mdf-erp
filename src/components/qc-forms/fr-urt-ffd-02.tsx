@@ -2,7 +2,52 @@
 
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { Check, X, Clock } from "lucide-react";
+import { Check, X, Clock, User } from "lucide-react";
+
+/* ─────────────────────────────────────────────
+   Yarım saatlik vardiya periyotları
+   ───────────────────────────────────────────── */
+function generateHalfHourlySlots(shift: string): string[] {
+  if (shift === "Akşam") {
+    const slots: string[] = [];
+    for (let h = 16; h <= 23; h++) {
+      slots.push(`${String(h).padStart(2, "0")}:00`);
+      slots.push(`${String(h).padStart(2, "0")}:30`);
+    }
+    slots.push("00:00");
+    return slots;
+  }
+  if (shift === "Gece") {
+    const slots: string[] = [];
+    for (let h = 0; h <= 7; h++) {
+      slots.push(`${String(h).padStart(2, "0")}:00`);
+      slots.push(`${String(h).padStart(2, "0")}:30`);
+    }
+    slots.push("08:00");
+    return slots;
+  }
+  // Sabah (default)
+  const slots: string[] = [];
+  for (let h = 8; h <= 15; h++) {
+    slots.push(`${String(h).padStart(2, "0")}:00`);
+    slots.push(`${String(h).padStart(2, "0")}:30`);
+  }
+  slots.push("16:00");
+  return slots;
+}
+
+/* ─────────────────────────────────────────────
+   Şu anki tarih/saat string (DD.MM.YYYY HH:mm)
+   ───────────────────────────────────────────── */
+function nowStamp(): string {
+  const d = new Date();
+  const day = String(d.getDate()).padStart(2, "0");
+  const mon = String(d.getMonth() + 1).padStart(2, "0");
+  const year = d.getFullYear();
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${day}.${mon}.${year} ${hh}:${mm}`;
+}
 
 /* ─────────────────────────────────────────────
    Performanslı Hücre Input Bileşeni
@@ -66,6 +111,67 @@ const CellInput: React.FC<CellInputProps> = ({
 };
 
 /* ─────────────────────────────────────────────
+   Otomatik Doldurmalı Alan (Tıkla → Değer)
+   ───────────────────────────────────────────── */
+interface AutoFillInputProps {
+  value: string;
+  onChange: (val: string) => void;
+  autoFillValue: string;
+  className?: string;
+  placeholder?: string;
+}
+
+const AutoFillInput: React.FC<AutoFillInputProps> = ({ value, onChange, autoFillValue, className, placeholder }) => {
+  const [localVal, setLocalVal] = React.useState(value);
+
+  React.useEffect(() => {
+    setLocalVal(value);
+  }, [value]);
+
+  const handleClick = () => {
+    if (!localVal) {
+      setLocalVal(autoFillValue);
+      onChange(autoFillValue);
+    }
+  };
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setLocalVal(e.target.value);
+  };
+
+  const handleBlur = () => {
+    if (localVal !== value) {
+      onChange(localVal);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      (e.target as HTMLInputElement).blur();
+    }
+  };
+
+  return (
+    <input
+      type="text"
+      value={localVal}
+      onClick={handleClick}
+      onChange={handleChange}
+      onBlur={handleBlur}
+      onKeyDown={handleKeyDown}
+      className={cn(
+        "w-full h-full text-center border-0 bg-transparent text-[10px] outline-none",
+        "focus:bg-blue-50/50 focus:ring-2 focus:ring-blue-400/30 focus:rounded",
+        "py-1 px-1 transition-all duration-200 cursor-pointer",
+        "print:placeholder-transparent print:focus:bg-transparent print:focus:ring-0",
+        className
+      )}
+      placeholder={placeholder || "Tıkla"}
+    />
+  );
+};
+
+/* ─────────────────────────────────────────────
    Toggle Check — Apple Style
    ───────────────────────────────────────────── */
 interface ToggleCheckProps {
@@ -123,15 +229,11 @@ const ToggleCheck: React.FC<ToggleCheckProps> = ({ checked, onChange, variant = 
 interface FrUrtFfd02Props {
   activeForm: any;
   onChange: (hour: string, paramKey: string, value: any, extra?: any) => void;
+  currentUserName?: string;
 }
 
-export const FrUrtFfd02: React.FC<FrUrtFfd02Props> = ({ activeForm, onChange }) => {
-  const hoursList =
-    activeForm.shift === "Akşam"
-      ? ["16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00", "00:00"]
-      : activeForm.shift === "Gece"
-        ? ["00:00", "01:00", "02:00", "03:00", "04:00", "05:00", "06:00", "07:00", "08:00"]
-        : ["08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00"];
+export const FrUrtFfd02: React.FC<FrUrtFfd02Props> = ({ activeForm, onChange, currentUserName }) => {
+  const hoursList = React.useMemo(() => generateHalfHourlySlots(activeForm.shift), [activeForm.shift]);
 
   return (
     <div className={cn(
@@ -143,31 +245,16 @@ export const FrUrtFfd02: React.FC<FrUrtFfd02Props> = ({ activeForm, onChange }) 
       "print:rounded-none print:shadow-none print:border-none print:bg-white print:p-0"
     )}>
 
-      {/* ═══════════════════════════════════════════════
-          1. ÜST ANTET TABLOSU
-          ═══════════════════════════════════════════════ */}
+      {/* ═══════ 1. ÜST ANTET TABLOSU ═══════ */}
       <div className="px-6 pt-6 pb-4 print:px-0 print:pt-0 print:pb-0">
         <div className="overflow-hidden rounded-xl border border-slate-200/80 dark:border-slate-700/60 print:rounded-none print:border-slate-400" >
           <table className="w-full border-collapse text-xs font-sans">
             <tbody>
               <tr>
-                {/* LOGO */}
-                <td
-                  className="text-center bg-white dark:bg-slate-900/60 border-r border-slate-200/80 dark:border-slate-700/60 print:border-slate-400"
-                  style={{ width: "18%", padding: "12px 10px", verticalAlign: "middle" }}
-                >
-                  <img
-                    src="/MEDEF_LOGO.png"
-                    alt="MEDEF Logo"
-                    className="mx-auto max-h-[44px] object-contain"
-                  />
+                <td className="text-center bg-white dark:bg-slate-900/60 border-r border-slate-200/80 dark:border-slate-700/60 print:border-slate-400" style={{ width: "18%", padding: "12px 10px", verticalAlign: "middle" }}>
+                  <img src="/MEDEF_LOGO.png" alt="MEDEF Logo" className="mx-auto max-h-[44px] object-contain" />
                 </td>
-
-                {/* BAŞLIK */}
-                <td
-                  className="text-center bg-gradient-to-br from-slate-50/80 to-white dark:from-slate-900/40 dark:to-slate-950 border-r border-slate-200/80 dark:border-slate-700/60 print:bg-white print:border-slate-400"
-                  style={{ width: "52%", padding: "12px 16px", verticalAlign: "middle" }}
-                >
+                <td className="text-center bg-gradient-to-br from-slate-50/80 to-white dark:from-slate-900/40 dark:to-slate-950 border-r border-slate-200/80 dark:border-slate-700/60 print:bg-white print:border-slate-400" style={{ width: "52%", padding: "12px 16px", verticalAlign: "middle" }}>
                   <div className="leading-snug" style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" }}>
                     <p className="text-[11px] font-bold tracking-wider uppercase text-slate-800 dark:text-slate-100">
                       0,223 REM PRIMING AND RIVETING QUALITY CONTROL FORM
@@ -177,12 +264,7 @@ export const FrUrtFfd02: React.FC<FrUrtFfd02Props> = ({ activeForm, onChange }) 
                     </p>
                   </div>
                 </td>
-
-                {/* DOKÜMAN KONTROL BİLGİLERİ */}
-                <td
-                  className="text-[9px] font-sans bg-slate-50/40 dark:bg-slate-900/30 print:bg-white"
-                  style={{ width: "30%", padding: 0, verticalAlign: "top" }}
-                >
+                <td className="text-[9px] font-sans bg-slate-50/40 dark:bg-slate-900/30 print:bg-white" style={{ width: "30%", padding: 0, verticalAlign: "top" }}>
                   <table className="w-full border-collapse">
                     <tbody>
                       {[
@@ -192,12 +274,8 @@ export const FrUrtFfd02: React.FC<FrUrtFfd02Props> = ({ activeForm, onChange }) 
                         { label: "Yayım Tarihi", value: "26.03.2025" },
                       ].map((item, i) => (
                         <tr key={i} className={i < 3 ? "border-b border-slate-200/60 dark:border-slate-700/40" : ""}>
-                          <td className="px-2.5 py-[6px] border-r border-slate-200/60 dark:border-slate-700/40 font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap" style={{ width: "50%" }}>
-                            {item.label}
-                          </td>
-                          <td className={cn("px-2.5 py-[6px] font-mono text-slate-700 dark:text-slate-300", item.bold && "font-bold text-slate-900 dark:text-slate-100")}>
-                            {item.value}
-                          </td>
+                          <td className="px-2.5 py-[6px] border-r border-slate-200/60 dark:border-slate-700/40 font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap" style={{ width: "50%" }}>{item.label}</td>
+                          <td className={cn("px-2.5 py-[6px] font-mono text-slate-700 dark:text-slate-300", item.bold && "font-bold text-slate-900 dark:text-slate-100")}>{item.value}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -209,9 +287,7 @@ export const FrUrtFfd02: React.FC<FrUrtFfd02Props> = ({ activeForm, onChange }) 
         </div>
       </div>
 
-      {/* ═══════════════════════════════════════════════
-          2. METADATA DETAY TABLOSU
-          ═══════════════════════════════════════════════ */}
+      {/* ═══════ 2. METADATA DETAY TABLOSU ═══════ */}
       <div className="px-6 pb-4 print:px-0 print:pb-0">
         <div className="overflow-hidden rounded-xl border border-slate-200/80 dark:border-slate-700/60 print:rounded-none print:border-slate-400">
           <table className="w-full border-collapse text-[10px] font-sans">
@@ -278,14 +354,11 @@ export const FrUrtFfd02: React.FC<FrUrtFfd02Props> = ({ activeForm, onChange }) 
         </div>
       </div>
 
-      {/* ═══════════════════════════════════════════════
-          3. ÖLÇÜM TABLOSU
-          ═══════════════════════════════════════════════ */}
+      {/* ═══════ 3. ÖLÇÜM TABLOSU ═══════ */}
       <div className="px-6 pb-6 print:px-0 print:pb-0">
         <div className="overflow-x-auto max-w-full rounded-xl border border-slate-200/80 dark:border-slate-700/60 print:rounded-none print:border-slate-400 print:overflow-visible">
           <table className="w-full border-collapse text-[10px] font-sans print:w-full">
             <thead>
-              {/* Satır 1: Ana Başlıklar */}
               <tr className="bg-gradient-to-b from-slate-600 to-slate-700 dark:from-slate-700 dark:to-slate-800 text-white text-center text-[9px] print:bg-slate-700 print:text-white">
                 <th className="px-1 py-3 font-semibold tracking-wider uppercase border-r border-slate-500/40" rowSpan={3} style={{ width: "5%" }}>
                   <div className="flex items-center justify-center gap-0.5">
@@ -293,13 +366,19 @@ export const FrUrtFfd02: React.FC<FrUrtFfd02Props> = ({ activeForm, onChange }) 
                     <span className="text-[8px]">Saat</span>
                   </div>
                 </th>
+                <th className="px-2 py-3 font-semibold tracking-wide uppercase border-r border-slate-500/40" style={{ width: "100px" }} rowSpan={3}>
+                  <div className="flex items-center justify-center gap-1">
+                    <User className="h-3 w-3 opacity-60 print:hidden" />
+                    <span>Operatör</span>
+                  </div>
+                </th>
+                <th className="px-2 py-3 font-semibold tracking-wide uppercase border-r border-slate-500/40" style={{ width: "90px" }} rowSpan={3}>
+                  Kontrol Tarihi
+                </th>
                 <th className="px-1 py-3 font-semibold tracking-wide uppercase leading-tight border-r border-slate-500/40" rowSpan={3} style={{ width: "11%" }}>
                   <span className="text-[8px]">Primed Case No</span>
                   <br />
                   <span className="text-[7px] opacity-70 font-normal">Kapsüllü Kovan Takip No</span>
-                </th>
-                <th className="px-1 py-3 font-semibold tracking-wide uppercase border-r border-slate-500/40" rowSpan={3} style={{ width: "8%" }}>
-                  <span className="text-[8px]">Operatör</span>
                 </th>
                 <th className="px-1 py-2 font-semibold tracking-wide uppercase leading-tight border-r border-slate-500/40" colSpan={2} style={{ width: "8%" }}>
                   <span className="text-[8px]">Case Gauge</span>
@@ -327,7 +406,6 @@ export const FrUrtFfd02: React.FC<FrUrtFfd02Props> = ({ activeForm, onChange }) 
                 </th>
               </tr>
 
-              {/* Satır 2: GO/NOGO + Ölçüm İndeksleri */}
               <tr className="bg-slate-500/90 dark:bg-slate-600 text-white/90 text-[8px] text-center font-medium print:bg-slate-600 print:text-white">
                 <th className="py-1.5 border-r border-slate-400/30 text-emerald-300 tracking-wider font-semibold" style={{ width: "4%" }}>GO</th>
                 <th className="py-1.5 border-r border-slate-400/30 text-red-300 tracking-wider font-semibold" style={{ width: "4%" }}>NG</th>
@@ -340,7 +418,6 @@ export const FrUrtFfd02: React.FC<FrUrtFfd02Props> = ({ activeForm, onChange }) 
                 ))}
               </tr>
 
-              {/* Satır 3: Toleranslar */}
               <tr className="bg-slate-400/80 dark:bg-slate-500 text-[8px] text-center text-white print:bg-slate-500 print:text-white">
                 <th className="border-r border-slate-300/30" colSpan={4}></th>
                 <th className="py-1 font-medium font-mono text-white/90 tracking-wider border-r border-slate-300/30" colSpan={12}>
@@ -365,31 +442,45 @@ export const FrUrtFfd02: React.FC<FrUrtFfd02Props> = ({ activeForm, onChange }) 
                     key={hour}
                     className={cn(
                       "text-center transition-colors duration-150",
-                      "hover:bg-blue-50/40 dark:hover:bg-blue-950/10",
-                      "print:hover:bg-transparent",
-                      isEvenRow
-                        ? "bg-white dark:bg-slate-950"
-                        : "bg-slate-50/50 dark:bg-slate-900/15",
+                      "hover:bg-blue-50/40 dark:hover:bg-blue-950/10 print:hover:bg-transparent",
+                      isEvenRow ? "bg-white dark:bg-slate-950" : "bg-slate-50/50 dark:bg-slate-900/15",
                       !isLastRow && "border-b border-slate-100 dark:border-slate-800/50"
                     )}
                     style={{ height: "32px" }}
                   >
                     {/* SAAT */}
                     <td className={cn(
-                      "font-bold font-mono text-[11px] text-slate-600 dark:text-slate-400 bg-slate-50/70 dark:bg-slate-800/30 border-r border-slate-100 dark:border-slate-800/50 print:bg-slate-50",
+                      "font-bold font-mono text-[10px] text-slate-600 dark:text-slate-400 bg-slate-50/70 dark:bg-slate-800/30 border-r border-slate-100 dark:border-slate-800/50 print:bg-slate-50",
                       isLastRow && "rounded-bl-xl print:rounded-none"
                     )} style={{ verticalAlign: "middle" }}>
                       {hour}
                     </td>
 
+                    {/* OPERATÖR — Tıkla → isim gelsin */}
+                    <td className="border-r border-slate-100/80 dark:border-slate-800/30 p-0">
+                      <AutoFillInput
+                        value={rowData._operator || ""}
+                        onChange={(val) => onChange(hour, "_operator", val)}
+                        autoFillValue={currentUserName || ""}
+                        className="font-sans font-semibold text-slate-700 dark:text-slate-300"
+                        placeholder="👤 Tıkla"
+                      />
+                    </td>
+
+                    {/* KONTROL TARİHİ — Tıkla → tarih/saat gelsin */}
+                    <td className="border-r border-slate-100/80 dark:border-slate-800/30 p-0">
+                      <AutoFillInput
+                        value={rowData._controlDate || ""}
+                        onChange={(val) => onChange(hour, "_controlDate", val)}
+                        autoFillValue={nowStamp()}
+                        className="font-mono text-[9px] text-blue-600 dark:text-blue-400"
+                        placeholder="📅 Tıkla"
+                      />
+                    </td>
+
                     {/* KOVAN TAKİP NO */}
                     <td className="p-0 border-r border-slate-100/80 dark:border-slate-800/30">
                       <CellInput value={getVal("caseFollowNo")} onChange={(val) => onChange(hour, "caseFollowNo", val)} />
-                    </td>
-
-                    {/* OPERATÖR */}
-                    <td className="p-0 border-r border-slate-100/80 dark:border-slate-800/30">
-                      <CellInput value={getVal("operator")} onChange={(val) => onChange(hour, "operator", val)} />
                     </td>
 
                     {/* KOVAN MASTARI GO */}
@@ -440,17 +531,17 @@ export const FrUrtFfd02: React.FC<FrUrtFfd02Props> = ({ activeForm, onChange }) 
                       <ToggleCheck checked={!!rowData.visualControl} onChange={() => onChange(hour, "visualControl", !rowData.visualControl)} />
                     </td>
 
-                    {/* EK AÇIKLAMALAR */}
+                    {/* EK AÇIKLAMALAR — Tıkla → yeşil tarih/saat */}
                     <td className={cn(
-                      "p-0",
+                      "p-0 border-l border-slate-100/80 dark:border-slate-800/30",
                       isLastRow && "rounded-br-xl print:rounded-none"
                     )}>
-                      <input
-                        type="text"
-                        value={getVal("notes")}
-                        onChange={(e) => onChange(hour, "notes", e.target.value)}
-                        className="w-full h-full border-none bg-transparent outline-none px-2.5 text-[10px] text-left font-sans focus:bg-blue-50/40 transition-colors rounded"
-                        placeholder="..."
+                      <AutoFillInput
+                        value={rowData._notes || ""}
+                        onChange={(val) => onChange(hour, "_notes", val)}
+                        autoFillValue={`${nowStamp()} - ${currentUserName || "KK"}`}
+                        className="font-sans text-[9px] text-emerald-600 dark:text-emerald-400 font-medium text-left px-2"
+                        placeholder="📝 Tıkla"
                       />
                     </td>
                   </tr>

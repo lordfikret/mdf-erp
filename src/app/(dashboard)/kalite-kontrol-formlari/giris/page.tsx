@@ -16,7 +16,7 @@ import { format } from "date-fns";
 import { tr } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { db } from "@/lib/firebase/config";
-import { collection, doc, getDoc, getDocs, setDoc, deleteDoc, updateDoc } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, setDoc, deleteDoc, updateDoc, query, where, limit, orderBy } from "firebase/firestore";
 import {
   Loader2,
   CalendarIcon,
@@ -140,7 +140,9 @@ export default function KaliteFormGirisiPage() {
   // --- STATE ---
   const [formDefinitions, setFormDefinitions] = React.useState<any[]>([]);
   const [definitionFolders, setDefinitionFolders] = React.useState<any[]>([]);
-  const [allSubmissions, setAllSubmissions] = React.useState<any[]>([]);
+  const [submissions, setSubmissions] = React.useState<any[]>([]);
+  const [isSubmissionsLoading, setIsSubmissionsLoading] = React.useState(false);
+  const [folderSearchQuery, setFolderSearchQuery] = React.useState("");
 
   // Arşiv Klasör Sistemi
   const [archiveFolders, setArchiveFolders] = React.useState<any[]>([]);
@@ -199,7 +201,7 @@ export default function KaliteFormGirisiPage() {
 
   // Arşiv klasörüne göre filtrelenen formlar
   const filteredSubmissions = React.useMemo(() => {
-    let subs = allSubmissions;
+    let subs = submissions;
 
     // Arşiv klasörü seçilmişse ona göre filtrele
     if (selectedArchiveFolder) {
@@ -232,7 +234,7 @@ export default function KaliteFormGirisiPage() {
     subs.sort((a: any, b: any) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
 
     return subs;
-  }, [allSubmissions, selectedArchiveFolder, searchQuery, activeTab]);
+  }, [submissions, selectedArchiveFolder, searchQuery, activeTab]);
 
   // --- EFFECTS ---
   React.useEffect(() => {
@@ -240,6 +242,10 @@ export default function KaliteFormGirisiPage() {
     fetchWorkOrders();
     loadAllData();
   }, [fetchMachines, fetchWorkOrders]);
+
+  React.useEffect(() => {
+    loadSubmissions(selectedArchiveFolder);
+  }, [selectedArchiveFolder]);
 
   React.useEffect(() => {
     if (activeForm) {
@@ -271,10 +277,9 @@ export default function KaliteFormGirisiPage() {
   // --- DATA LOADING ---
   const loadAllData = async () => {
     try {
-      const [defSnap, folderSnap, subSnap, archFolderSnap] = await Promise.all([
+      const [defSnap, folderSnap, archFolderSnap] = await Promise.all([
         getDocs(collection(db, "qcFormDefinitions")),
         getDocs(collection(db, "qcFormFolders")),
-        getDocs(collection(db, "qcFormSubmissions")),
         getDocs(collection(db, "qcArchiveFolders"))
       ]);
 
@@ -286,13 +291,46 @@ export default function KaliteFormGirisiPage() {
       }
       setDefinitionFolders(fList);
 
-      const subList = subSnap.docs.map(d => d.data());
-      subList.sort((a: any, b: any) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
-      setAllSubmissions(subList);
-
       setArchiveFolders(archFolderSnap.docs.map(d => ({ id: d.id, ...d.data() })));
+      // Listenin de güncellenmesini tetikle
+      loadSubmissions(selectedArchiveFolder);
     } catch (err) {
       console.error("Veri yükleme hatası:", err);
+    }
+  };
+
+  const loadSubmissions = async (folderId: string | null) => {
+    setIsSubmissionsLoading(true);
+    try {
+      let q;
+      if (folderId === "__unassigned__") {
+        q = query(
+          collection(db, "qcFormSubmissions"),
+          where("archiveFolderId", "==", ""),
+          orderBy("updatedAt", "desc"),
+          limit(100)
+        );
+      } else if (folderId) {
+        q = query(
+          collection(db, "qcFormSubmissions"),
+          where("archiveFolderId", "==", folderId),
+          orderBy("updatedAt", "desc")
+        );
+      } else {
+        q = query(
+          collection(db, "qcFormSubmissions"),
+          orderBy("updatedAt", "desc"),
+          limit(100)
+        );
+      }
+
+      const qSnap = await getDocs(q);
+      const subList = qSnap.docs.map(d => d.data());
+      setSubmissions(subList);
+    } catch (err) {
+      console.error("Form yükleme hatası:", err);
+    } finally {
+      setIsSubmissionsLoading(false);
     }
   };
 
@@ -348,9 +386,11 @@ export default function KaliteFormGirisiPage() {
     if (!window.confirm("Bu klasörü silmek istediğinize emin misiniz? İçindeki formlar klasörsüze taşınacaktır.")) return;
     try {
       // İçindeki formların archiveFolderId'sini kaldır
-      const formsInFolder = allSubmissions.filter(s => s.archiveFolderId === id);
-      for (const f of formsInFolder) {
-        await updateDoc(doc(db, "qcFormSubmissions", f.id), { archiveFolderId: "" });
+      const formsInFolderSnap = await getDocs(
+        query(collection(db, "qcFormSubmissions"), where("archiveFolderId", "==", id))
+      );
+      for (const d of formsInFolderSnap.docs) {
+        await updateDoc(doc(db, "qcFormSubmissions", d.id), { archiveFolderId: "" });
       }
       await deleteDoc(doc(db, "qcArchiveFolders", id));
       toast({ title: "Başarılı", description: "Klasör silindi." });
@@ -588,8 +628,8 @@ export default function KaliteFormGirisiPage() {
 
   // Klasörlerdeki form sayıları
   const getFolderCount = (folderId: string) => {
-    if (folderId === "__unassigned__") return allSubmissions.filter(s => !s.archiveFolderId).length;
-    return allSubmissions.filter(s => s.archiveFolderId === folderId).length;
+    if (folderId === "__unassigned__") return submissions.filter((s: any) => !s.archiveFolderId).length;
+    return submissions.filter((s: any) => s.archiveFolderId === folderId).length;
   };
 
   return (
@@ -636,9 +676,9 @@ export default function KaliteFormGirisiPage() {
               <span className="text-sm font-medium text-slate-500">Form yükleniyor...</span>
             </div>
           ) : activeDefinition ? (
-            <GenericQcForm activeForm={activeForm} definition={activeDefinition} onChange={handleTemplateValueChange} />
+            <GenericQcForm activeForm={activeForm} definition={activeDefinition} onChange={handleTemplateValueChange} currentUserName={currentUser?.name || ""} />
           ) : isCustomFrUrtFfd02 ? (
-            <FrUrtFfd02 activeForm={activeForm} onChange={handleTemplateValueChange} />
+            <FrUrtFfd02 activeForm={activeForm} onChange={handleTemplateValueChange} currentUserName={currentUser?.name || ""} />
           ) : sheetData ? (
             <div className="bg-slate-100 dark:bg-slate-900 p-1 border rounded-lg shadow-inner overflow-auto max-h-[75vh] border-slate-300">
               <table className="excel-grid-table border-collapse select-none text-[11px] font-sans bg-white shadow-sm" style={{ border: "2px solid #64748b" }}>
@@ -710,21 +750,21 @@ export default function KaliteFormGirisiPage() {
         /* ================================================================ */
         <div className="flex flex-col lg:flex-row gap-4 min-h-[calc(100vh-180px)]">
 
-          {/* ---- SOL PANEL: ŞABLONLAR ---- */}
+          {/* ---- SOL PANEL: ŞABLONLAR VE KLASÖRLER ---- */}
           <div className="w-full lg:w-72 xl:w-80 flex-shrink-0 space-y-3">
-            {/* Şablonlar Başlığı */}
+            {/* 1. Form Şablonları Bölümü */}
             <div className="bg-white border rounded-lg shadow-sm p-3 dark:bg-slate-900">
-              <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5 mb-3 border-b pb-2">
+              <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5 mb-2 border-b pb-2">
                 <FileText className="h-3.5 w-3.5 text-indigo-500" /> Form Şablonları
               </h3>
-              <div className="space-y-1 max-h-[calc(100vh-320px)] overflow-y-auto pr-1">
+              <div className="space-y-1 max-h-[25vh] overflow-y-auto pr-1">
                 {definitionFolders.map(folder => {
                   const templates = formDefinitions.filter(t => (t.folderId || "genel") === folder.id);
                   if (templates.length === 0) return null;
                   return (
                     <div key={folder.id} className="mb-2">
-                      <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider px-1">{folder.name}</span>
-                      <div className="mt-1 space-y-0.5">
+                      <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wider px-1">{folder.name}</span>
+                      <div className="mt-0.5 space-y-0.5">
                         {templates.map(t => (
                           <button
                             key={t.id}
@@ -735,7 +775,7 @@ export default function KaliteFormGirisiPage() {
                               setNewFormWorkOrderNo("");
                               setIsNewFormOpen(true);
                             }}
-                            className="w-full text-left px-2 py-1.5 rounded-md hover:bg-indigo-50 dark:hover:bg-indigo-950/30 transition-colors group border border-transparent hover:border-indigo-200 flex items-center gap-2"
+                            className="w-full text-left px-2 py-1 rounded hover:bg-indigo-50 dark:hover:bg-indigo-950/30 transition-colors group border border-transparent hover:border-indigo-200 flex items-center gap-2"
                           >
                             <div className="flex-1 min-w-0">
                               <div className="text-[10px] font-bold text-slate-700 dark:text-slate-300 leading-tight truncate">
@@ -750,6 +790,132 @@ export default function KaliteFormGirisiPage() {
                     </div>
                   );
                 })}
+              </div>
+            </div>
+
+            {/* 2. Arşiv Klasörleri Bölümü */}
+            <div className="bg-white border rounded-lg shadow-sm p-3 dark:bg-slate-900 flex flex-col">
+              <div className="flex items-center justify-between border-b pb-2 mb-2">
+                <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                  <FolderOpen className="h-3.5 w-3.5 text-amber-500" /> Arşiv Klasörleri
+                </h3>
+                <Button
+                  onClick={() => setIsCreateFolderOpen(true)}
+                  variant="ghost"
+                  size="icon"
+                  className="h-6 w-6 text-amber-600 hover:text-amber-700 hover:bg-amber-50"
+                  title="Yeni Klasör Oluştur"
+                >
+                  <FolderPlus className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+
+              {/* Klasör Arama Girişi */}
+              <div className="relative mb-2">
+                <Search className="absolute left-2 top-1.5 h-3 w-3 text-slate-400" />
+                <Input
+                  placeholder="Klasörlerde ara..."
+                  value={folderSearchQuery}
+                  onChange={(e) => setFolderSearchQuery(e.target.value)}
+                  className="pl-7 h-6 text-[9px] bg-slate-50"
+                />
+              </div>
+
+              {/* Dikey Klasör Listesi */}
+              <div className="space-y-0.5 max-h-[40vh] overflow-y-auto pr-1">
+                {/* Tümü Seçeneği */}
+                <button
+                  onClick={() => setSelectedArchiveFolder(null)}
+                  className={cn(
+                    "w-full text-left px-2 py-1.5 rounded text-[10px] font-bold flex items-center gap-1.5 transition-all",
+                    !selectedArchiveFolder
+                      ? "bg-indigo-600 text-white shadow-sm"
+                      : "text-slate-600 hover:bg-slate-100 dark:text-slate-300"
+                  )}
+                >
+                  <Folder className="h-3.5 w-3.5" /> Tümü
+                </button>
+
+                {/* Klasörsüz Seçeneği */}
+                <button
+                  onClick={() => setSelectedArchiveFolder("__unassigned__")}
+                  className={cn(
+                    "w-full text-left px-2 py-1.5 rounded text-[10px] font-bold flex items-center gap-1.5 transition-all",
+                    selectedArchiveFolder === "__unassigned__"
+                      ? "bg-slate-700 text-white shadow-sm"
+                      : "text-slate-500 hover:bg-slate-100"
+                  )}
+                >
+                  <FileText className="h-3.5 w-3.5" /> Klasörsüz Formlar
+                </button>
+
+                {/* Kullanıcı Klasörleri */}
+                {archiveFolders
+                  .filter(af => af.name.toLowerCase().includes(folderSearchQuery.toLowerCase()))
+                  .map(af => (
+                    <div key={af.id} className="relative flex items-center group w-full">
+                      {editingFolderId === af.id ? (
+                        <div className="flex items-center gap-1 w-full px-1">
+                          <Input
+                            value={editingFolderName}
+                            onChange={(e) => setEditingFolderName(e.target.value)}
+                            className="h-6 text-[10px] flex-1 bg-white"
+                            autoFocus
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') handleRenameArchiveFolder(af.id);
+                              if (e.key === 'Escape') setEditingFolderId(null);
+                            }}
+                          />
+                          <Button size="sm" className="h-5 w-5 p-0" onClick={() => handleRenameArchiveFolder(af.id)}>
+                            <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                          </Button>
+                          <Button size="sm" variant="ghost" className="h-5 w-5 p-0" onClick={() => setEditingFolderId(null)}>
+                            <X className="h-3 w-3 text-rose-500" />
+                          </Button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => setSelectedArchiveFolder(af.id)}
+                          className={cn(
+                            "w-full text-left px-2 py-1.5 rounded text-[10px] font-bold flex items-center gap-1.5 transition-all truncate pr-10",
+                            selectedArchiveFolder === af.id
+                              ? "bg-amber-500 text-white shadow-sm"
+                              : "text-amber-700 hover:bg-amber-50 border border-transparent hover:border-amber-200"
+                          )}
+                          title={af.name}
+                        >
+                          <Folder className="h-3.5 w-3.5 flex-shrink-0" />
+                          <span className="truncate flex-1">{af.name}</span>
+                        </button>
+                      )}
+                      
+                      {editingFolderId !== af.id && (
+                        <div className="absolute right-1 hidden group-hover:flex items-center gap-0.5">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditingFolderId(af.id);
+                              setEditingFolderName(af.name);
+                            }}
+                            className="p-1 rounded hover:bg-slate-200/50 text-slate-400 hover:text-slate-700"
+                            title="Yeniden Adlandır"
+                          >
+                            <Edit3 className="h-2.5 w-2.5" />
+                          </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeleteArchiveFolder(af.id);
+                            }}
+                            className="p-1 rounded hover:bg-rose-100 text-slate-400 hover:text-rose-600"
+                            title="Sil"
+                          >
+                            <Trash2 className="h-2.5 w-2.5" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
               </div>
             </div>
           </div>
@@ -797,88 +963,20 @@ export default function KaliteFormGirisiPage() {
                 </div>
               </div>
             </div>
+            {/* Seçili Klasör Bilgisi */}
+            <div className="bg-white border rounded-lg shadow-sm dark:bg-slate-900 p-3 flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                Seçili Klasör: <span className="text-indigo-600 dark:text-indigo-400 font-extrabold">{selectedArchiveFolder ? (selectedArchiveFolder === "__unassigned__" ? "Klasörsüz Formlar" : archiveFolders.find(f => f.id === selectedArchiveFolder)?.name || "Yükleniyor...") : "Tüm Formlar"}</span>
+              </span>
+              {isSubmissionsLoading && (
+                <div className="flex items-center gap-1.5 text-[10px] text-slate-500">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-500" /> Formlar yükleniyor...
+                </div>
+              )}
+            </div>
 
-            {/* Klasör Navigasyonu */}
+            {/* Form Listesi ve Sekmeler */}
             <div className="bg-white border rounded-lg shadow-sm dark:bg-slate-900">
-              <div className="flex items-center gap-1.5 p-2 overflow-x-auto border-b">
-                {/* Tümü */}
-                <button
-                  onClick={() => setSelectedArchiveFolder(null)}
-                  className={cn(
-                    "px-2.5 py-1 text-[10px] font-bold rounded-md whitespace-nowrap transition-all flex items-center gap-1",
-                    !selectedArchiveFolder
-                      ? "bg-indigo-600 text-white shadow-sm"
-                      : "text-slate-600 hover:bg-slate-100"
-                  )}
-                >
-                  <Folder className="h-3 w-3" /> Tümü ({allSubmissions.length})
-                </button>
-
-                {/* Klasörsüz */}
-                <button
-                  onClick={() => setSelectedArchiveFolder("__unassigned__")}
-                  className={cn(
-                    "px-2.5 py-1 text-[10px] font-bold rounded-md whitespace-nowrap transition-all flex items-center gap-1",
-                    selectedArchiveFolder === "__unassigned__"
-                      ? "bg-slate-700 text-white shadow-sm"
-                      : "text-slate-500 hover:bg-slate-100"
-                  )}
-                >
-                  <FileText className="h-3 w-3" /> Klasörsüz ({getFolderCount("__unassigned__")})
-                </button>
-
-                {/* Kullanıcının oluşturduğu klasörler */}
-                {archiveFolders.map(af => (
-                  <div key={af.id} className="relative flex items-center group">
-                    {editingFolderId === af.id ? (
-                      <div className="flex items-center gap-1">
-                        <Input
-                          value={editingFolderName}
-                          onChange={(e) => setEditingFolderName(e.target.value)}
-                          className="h-6 text-[10px] w-28"
-                          autoFocus
-                          onKeyDown={(e) => { if (e.key === 'Enter') handleRenameArchiveFolder(af.id); if (e.key === 'Escape') setEditingFolderId(null); }}
-                        />
-                        <Button size="sm" className="h-5 w-5 p-0" onClick={() => handleRenameArchiveFolder(af.id)}><CheckCircle2 className="h-3 w-3" /></Button>
-                        <Button size="sm" variant="ghost" className="h-5 w-5 p-0" onClick={() => setEditingFolderId(null)}><X className="h-3 w-3" /></Button>
-                      </div>
-                    ) : (
-                      <button
-                        onClick={() => setSelectedArchiveFolder(af.id)}
-                        className={cn(
-                          "px-2.5 py-1 text-[10px] font-bold rounded-md whitespace-nowrap transition-all flex items-center gap-1",
-                          selectedArchiveFolder === af.id
-                            ? "bg-amber-500 text-white shadow-sm"
-                            : "text-amber-700 hover:bg-amber-50 border border-transparent hover:border-amber-200"
-                        )}
-                      >
-                        <Folder className="h-3 w-3" />
-                        {af.name} ({getFolderCount(af.id)})
-                      </button>
-                    )}
-                    {/* Sağ tık menüsü yerine hover menü */}
-                    {editingFolderId !== af.id && (
-                      <div className="hidden group-hover:flex items-center ml-0.5 gap-0.5">
-                        <button
-                          onClick={(e) => { e.stopPropagation(); setEditingFolderId(af.id); setEditingFolderName(af.name); }}
-                          className="p-0.5 rounded hover:bg-slate-200 text-slate-400 hover:text-slate-700"
-                          title="Yeniden Adlandır"
-                        >
-                          <Edit3 className="h-2.5 w-2.5" />
-                        </button>
-                        <button
-                          onClick={(e) => { e.stopPropagation(); handleDeleteArchiveFolder(af.id); }}
-                          className="p-0.5 rounded hover:bg-rose-100 text-slate-400 hover:text-rose-600"
-                          title="Sil"
-                        >
-                          <Trash2 className="h-2.5 w-2.5" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-
               {/* Aktif / Geçmiş Sekmeleri */}
               <div className="flex items-center gap-1.5 px-3 py-1.5 border-b bg-slate-50/50">
                 <button
