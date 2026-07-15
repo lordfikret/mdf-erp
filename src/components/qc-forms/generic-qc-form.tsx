@@ -76,10 +76,24 @@ export const GenericQcForm: React.FC<GenericQcFormProps> = ({ activeForm, defini
 
   const parameters = definition.parameters || [];
 
+  const minTableWidth = React.useMemo(() => {
+    let width = 80;
+    parameters.forEach((p: any) => {
+      if (p.type === "number_array") {
+        width += (p.count || 1) * 45;
+      } else if (p.type === "go_nogo") {
+        width += 140;
+      } else {
+        width += 130;
+      }
+    });
+    return Math.max(width, 1000);
+  }, [parameters]);
+
   return (
     <div className="bg-white text-black p-4 border border-slate-300 rounded shadow-md dark:bg-slate-950 dark:text-slate-100 dark:border-slate-800 print:border-none print:shadow-none print:p-0 overflow-x-auto w-full">
       {/* 1. ÜST ANTET TABLOSU */}
-      <table className="w-full border-collapse mb-4 text-xs font-sans min-w-[800px]" style={{ border: "2px solid black" }}>
+      <table className="w-full border-collapse mb-4 text-xs font-sans" style={{ border: "2px solid black", minWidth: "800px" }}>
         <tbody>
           <tr>
             {/* LOGO */}
@@ -126,7 +140,7 @@ export const GenericQcForm: React.FC<GenericQcFormProps> = ({ activeForm, defini
 
       {/* 3. VERİ GİRİŞ TABLOSU */}
       <div className="w-full overflow-x-auto">
-        <table className="w-full border-collapse text-[10px] font-sans min-w-[1000px]" style={{ border: "2px solid black" }}>
+        <table className="w-full border-collapse text-[10px] font-sans" style={{ border: "2px solid black", minWidth: `${minTableWidth}px` }}>
           <thead>
             {/* Ana Başlık Satırı */}
             <tr className="bg-slate-100 dark:bg-slate-800 text-center font-bold border-b border-black">
@@ -198,35 +212,35 @@ export const GenericQcForm: React.FC<GenericQcFormProps> = ({ activeForm, defini
                     // 2. GO/NOGO SEÇİMİ
                     if (p.type === "go_nogo") {
                       return (
-                        <td key={p.key} className="border border-black p-0.5 h-7 w-[120px] bg-white dark:bg-slate-950 text-center">
-                          <div className="flex gap-1 justify-center items-center h-full print:hidden">
+                        <td key={p.key} className="border border-black p-1 h-8 w-[120px] bg-slate-50/30 dark:bg-slate-900/10 text-center">
+                          <div className="flex rounded bg-slate-200/80 p-0.5 w-full h-6 print:hidden dark:bg-slate-800">
                             <button
                               type="button"
                               onClick={() => onChange(hour, p.key, val === "GO" ? "" : "GO")}
                               className={cn(
-                                "h-5 px-2 text-[9px] font-bold rounded border transition-colors",
+                                "flex-1 flex items-center justify-center rounded text-[9px] font-extrabold transition-all",
                                 val === "GO" 
-                                  ? "bg-green-600 border-green-600 text-white" 
-                                  : "bg-white border-slate-200 text-green-600 dark:bg-slate-900 dark:border-slate-800 hover:bg-green-50"
+                                  ? "bg-emerald-600 text-white shadow-sm" 
+                                  : "text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/20"
                               )}
                             >
-                              GO (✔)
+                              GO
                             </button>
                             <button
                               type="button"
                               onClick={() => onChange(hour, p.key, val === "NOGO" ? "" : "NOGO")}
                               className={cn(
-                                "h-5 px-2 text-[9px] font-bold rounded border transition-colors",
+                                "flex-1 flex items-center justify-center rounded text-[9px] font-extrabold transition-all",
                                 val === "NOGO" 
-                                  ? "bg-red-600 border-red-600 text-white" 
-                                  : "bg-white border-slate-200 text-red-600 dark:bg-slate-900 dark:border-slate-800 hover:bg-rose-50"
+                                  ? "bg-rose-600 text-white shadow-sm" 
+                                  : "text-rose-700 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/20"
                               )}
                             >
-                              NOGO (X)
+                              NO GO
                             </button>
                           </div>
-                          <span className="hidden print:inline font-bold text-xs">
-                            {val === "GO" ? "✔" : val === "NOGO" ? "X" : "—"}
+                          <span className="hidden print:inline font-extrabold text-[11px]">
+                            {val === "GO" ? "✔ GO" : val === "NOGO" ? "✖ NO GO" : "—"}
                           </span>
                         </td>
                       );
