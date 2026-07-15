@@ -108,11 +108,13 @@
     padding: 0 !important;
   }
 
-  body * {
+  /* Next.js ana sarmalayıcısının altındaki elemanları gizle, popup pencereler muaf kalsın */
+  [data-sidebar="wrapper"] * {
     visibility: hidden;
   }
 
-  .print-area, .print-area * {
+  /* Yazdırılacak alanları ve altındaki her şeyi tekrar görünür kıl */
+  .print-area, .print-area *, [id*="print-area"], [id*="print-area"] *, .printable-label, .printable-label *, .printable-table, .printable-table * {
     visibility: visible;
   }
 
