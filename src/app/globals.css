@@ -73,6 +73,23 @@
 }
 
 @media print {
+  :root, body, html, [data-sidebar="wrapper"] {
+    --sidebar-width: 0px !important;
+    --sidebar-width-icon: 0px !important;
+    --sidebar-width-mobile: 0px !important;
+  }
+
+  [data-sidebar="sidebar"],
+  aside[data-sidebar="sidebar"],
+  header {
+    display: none !important;
+    visibility: hidden !important;
+    width: 0 !important;
+    height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
   body * {
     visibility: hidden;
   }
