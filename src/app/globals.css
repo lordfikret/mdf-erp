@@ -111,6 +111,15 @@
     height: auto !important;
     background: white !important;
     overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* Menü açıkken sidebarın sol tarafta bıraktığı boşluğu sıfırla */
+  div, main, section, article, aside {
+    padding-left: 0 !important;
+    margin-left: 0 !important;
+    transform: none !important;
   }
 
   /* Ekrandaki min-width değerini ezerek tablonun A4 genişliğine tam oturmasını sağla */
