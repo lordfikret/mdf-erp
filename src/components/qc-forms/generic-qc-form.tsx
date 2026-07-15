@@ -2,8 +2,11 @@
 
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { Info, Check, X } from "lucide-react";
+import { Check, X, Clock } from "lucide-react";
 
+/* ─────────────────────────────────────────────
+   Performanslı Hücre Input Bileşeni
+   ───────────────────────────────────────────── */
 interface CellInputProps {
   value: string;
   onChange: (val: string) => void;
@@ -50,15 +53,99 @@ const CellInput: React.FC<CellInputProps> = ({
       onBlur={handleBlur}
       onKeyDown={handleKeyDown}
       className={cn(
-        "w-full h-full text-center border-0 bg-transparent text-[11px] outline-none font-mono focus:bg-indigo-50/60 focus:ring-1 focus:ring-indigo-400 py-0.5 px-1 print:placeholder-transparent",
-        isOutOfTolerance && "bg-rose-100 text-rose-600 font-bold dark:bg-rose-950/40",
+        "w-full h-full text-center border-0 bg-transparent text-[11px] outline-none font-mono",
+        "focus:bg-blue-50/70 focus:ring-1 focus:ring-blue-400/60 focus:rounded-sm",
+        "py-1 px-1.5 transition-colors duration-150",
+        "print:placeholder-transparent print:focus:bg-transparent print:focus:ring-0",
+        isOutOfTolerance && "bg-red-50 text-red-600 font-bold dark:bg-red-950/40 dark:text-red-400",
         className
       )}
-      placeholder="-"
+      placeholder="—"
     />
   );
 };
 
+/* ─────────────────────────────────────────────
+   Go / NoGo Segmented Control Bileşeni
+   ───────────────────────────────────────────── */
+interface GoNoGoControlProps {
+  value: string;
+  onChange: (val: string) => void;
+}
+
+const GoNoGoControl: React.FC<GoNoGoControlProps> = ({ value, onChange }) => {
+  return (
+    <>
+      {/* Ekran Görünümü */}
+      <div className="flex items-center gap-0.5 rounded-md bg-slate-100 p-[3px] w-full print:hidden dark:bg-slate-800/80">
+        <button
+          type="button"
+          onClick={() => onChange(value === "GO" ? "" : "GO")}
+          className={cn(
+            "flex-1 flex items-center justify-center gap-0.5 rounded py-1 text-[9px] font-bold tracking-wide transition-all duration-200",
+            value === "GO"
+              ? "bg-emerald-500 text-white shadow-sm shadow-emerald-200 dark:shadow-emerald-900/30"
+              : "text-slate-500 hover:text-emerald-600 hover:bg-emerald-50/60 dark:text-slate-400 dark:hover:bg-emerald-950/20"
+          )}
+        >
+          {value === "GO" && <Check className="h-3 w-3 stroke-[2.5]" />}
+          GO
+        </button>
+        <button
+          type="button"
+          onClick={() => onChange(value === "NOGO" ? "" : "NOGO")}
+          className={cn(
+            "flex-1 flex items-center justify-center gap-0.5 rounded py-1 text-[9px] font-bold tracking-wide transition-all duration-200",
+            value === "NOGO"
+              ? "bg-red-500 text-white shadow-sm shadow-red-200 dark:shadow-red-900/30"
+              : "text-slate-500 hover:text-red-600 hover:bg-red-50/60 dark:text-slate-400 dark:hover:bg-red-950/20"
+          )}
+        >
+          {value === "NOGO" && <X className="h-3 w-3 stroke-[2.5]" />}
+          NG
+        </button>
+      </div>
+      {/* Baskı Görünümü */}
+      <span className="hidden print:inline font-bold text-[10px]">
+        {value === "GO" ? "✔ GO" : value === "NOGO" ? "✖ NG" : "—"}
+      </span>
+    </>
+  );
+};
+
+/* ─────────────────────────────────────────────
+   Checkbox Kontrol Bileşeni
+   ───────────────────────────────────────────── */
+interface CheckControlProps {
+  checked: boolean;
+  onChange: (val: boolean) => void;
+}
+
+const CheckControl: React.FC<CheckControlProps> = ({ checked, onChange }) => {
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => onChange(!checked)}
+        className={cn(
+          "h-5 w-5 rounded-[4px] border-[1.5px] flex items-center justify-center mx-auto transition-all duration-200 print:hidden",
+          checked
+            ? "bg-emerald-500 border-emerald-500 text-white shadow-sm shadow-emerald-200 dark:shadow-emerald-900/20"
+            : "border-slate-300 hover:border-emerald-400 hover:bg-emerald-50/40 dark:border-slate-600 dark:hover:border-emerald-500"
+        )}
+      >
+        {checked && <Check className="h-3 w-3 stroke-[3]" />}
+      </button>
+      <span className="hidden print:inline font-bold text-xs">
+        {checked ? "✔" : "—"}
+      </span>
+    </>
+  );
+};
+
+/* ─────────────────────────────────────────────
+   Ana Form Bileşeni
+   ───────────────────────────────────────────── */
 interface GenericQcFormProps {
   activeForm: any;
   definition: any;
@@ -66,13 +153,12 @@ interface GenericQcFormProps {
 }
 
 export const GenericQcForm: React.FC<GenericQcFormProps> = ({ activeForm, definition, onChange }) => {
-  // Vardiya saatleri
-  const hoursList = 
+  const hoursList =
     activeForm.shift === "Akşam"
-      ? [ "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00", "00:00" ]
+      ? ["16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00", "00:00"]
       : activeForm.shift === "Gece"
-        ? [ "00:00", "01:00", "02:00", "03:00", "04:00", "05:00", "06:00", "07:00", "08:00" ]
-        : [ "08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00" ];
+        ? ["00:00", "01:00", "02:00", "03:00", "04:00", "05:00", "06:00", "07:00", "08:00"]
+        : ["08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00"];
 
   const parameters = definition.parameters || [];
 
@@ -80,9 +166,9 @@ export const GenericQcForm: React.FC<GenericQcFormProps> = ({ activeForm, defini
     let width = 80;
     parameters.forEach((p: any) => {
       if (p.type === "number_array") {
-        width += (p.count || 1) * 45;
+        width += (p.count || 1) * 48;
       } else if (p.type === "go_nogo") {
-        width += 140;
+        width += 150;
       } else {
         width += 130;
       }
@@ -91,195 +177,266 @@ export const GenericQcForm: React.FC<GenericQcFormProps> = ({ activeForm, defini
   }, [parameters]);
 
   return (
-    <div className="bg-white text-black p-4 border border-slate-300 rounded shadow-md dark:bg-slate-950 dark:text-slate-100 dark:border-slate-800 print:border-none print:shadow-none print:p-0 overflow-x-auto w-full">
-      {/* 1. ÜST ANTET TABLOSU */}
-      <table className="w-full border-collapse mb-4 text-xs font-sans" style={{ border: "2px solid black", minWidth: "800px" }}>
-        <tbody>
-          <tr>
-            {/* LOGO */}
-            <td className="p-2 border border-black text-center" style={{ width: "20%", border: "1px solid black", verticalAlign: "middle" }}>
-              <img 
-                src="/MEDEF_LOGO.png" 
-                alt="Logo" 
-                className="mx-auto max-h-[42px] object-contain" 
-              />
-            </td>
-            
-            {/* BAŞLIK */}
-            <td className="p-2 border border-black text-center col-span-2" style={{ width: "55%", border: "1px solid black", verticalAlign: "middle" }}>
-              <h2 className="text-sm font-bold tracking-wide uppercase">{definition.documentName}</h2>
-              <div className="text-[10px] text-muted-foreground mt-1">Ürün: {definition.productName || "0,223 REM"}</div>
-            </td>
+    <div className="bg-white text-black border border-slate-200 rounded-lg shadow-lg dark:bg-slate-950 dark:text-slate-100 dark:border-slate-800 print:border-none print:shadow-none print:rounded-none overflow-x-auto w-full">
 
-            {/* DOKÜMAN DETAYI */}
-            <td className="p-1 border border-black text-left text-[9px] font-mono" style={{ width: "25%", border: "1px solid black" }}>
-              <div className="border-b border-black pb-0.5">Doküman No: <span className="font-bold">{definition.documentNo}</span></div>
-              <div className="border-b border-black py-0.5">Revizyon Tarihi: <span>{definition.revisionDate || "-"}</span></div>
-              <div className="border-b border-black py-0.5">Revizyon No: <span>{definition.revisionNo || "00"}</span></div>
-              <div className="pt-0.5">Yayım Tarihi: <span>{definition.releaseDate || "-"}</span></div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-
-      {/* 2. FORM ÜST BİLGİLERİ */}
-      <table className="w-full border-collapse mb-4 text-[10px] font-sans min-w-[800px]" style={{ border: "1px solid black" }}>
-        <tbody>
-          <tr className="bg-slate-50 dark:bg-slate-900/20">
-            <td className="p-1.5 border border-black font-semibold" style={{ width: "12%" }}>İş Emri No:</td>
-            <td className="p-1.5 border border-black font-mono">{activeForm.workOrderNo || "—"}</td>
-            <td className="p-1.5 border border-black font-semibold" style={{ width: "12%" }}>Tarih:</td>
-            <td className="p-1.5 border border-black font-mono">{activeForm.date}</td>
-            <td className="p-1.5 border border-black font-semibold" style={{ width: "12%" }}>Vardiya:</td>
-            <td className="p-1.5 border border-black">{activeForm.shift}</td>
-            <td className="p-1.5 border border-black font-semibold" style={{ width: "12%" }}>Makine:</td>
-            <td className="p-1.5 border border-black font-semibold">{activeForm.machineName || "—"}</td>
-          </tr>
-        </tbody>
-      </table>
-
-      {/* 3. VERİ GİRİŞ TABLOSU */}
-      <div className="w-full overflow-x-auto">
-        <table className="w-full border-collapse text-[10px] font-sans" style={{ border: "2px solid black", minWidth: `${minTableWidth}px` }}>
-          <thead>
-            {/* Ana Başlık Satırı */}
-            <tr className="bg-slate-100 dark:bg-slate-800 text-center font-bold border-b border-black">
-              <th className="p-2 border border-black" style={{ width: "60px" }} rowSpan={2}>KONTROL SAATİ</th>
-              {parameters.map((p: any) => {
-                const count = p.type === "number_array" ? (p.count || 1) : 1;
-                return (
-                  <th key={p.key} className="p-2 border border-black" colSpan={count} rowSpan={p.type === "number_array" ? 1 : 2}>
-                    {p.name}
-                    {p.type === "number_array" && p.min && p.max && (
-                      <div className="text-[8px] text-indigo-600 dark:text-indigo-400 font-mono mt-0.5">
-                        Limit: {p.min} - {p.max}
-                      </div>
-                    )}
-                  </th>
-                );
-              })}
-            </tr>
-            {/* Alt Başlık Satırı (Sadece ölçüm serileri için 1, 2, 3... yazar) */}
-            <tr className="bg-slate-50 dark:bg-slate-900/50 text-center font-bold border-b border-black">
-              {parameters.map((p: any) => {
-                if (p.type !== "number_array") return null;
-                const count = p.count || 1;
-                return Array.from({ length: count }).map((_, i) => (
-                  <th key={`${p.key}_sub_${i}`} className="p-1 border border-black text-[9px] font-mono w-[35px]">
-                    {i + 1}
-                  </th>
-                ));
-              })}
-            </tr>
-          </thead>
+      {/* ═══════════════════════════════════════════════
+          1. ÜST ANTET — Profesyonel Başlık Bandı
+          ═══════════════════════════════════════════════ */}
+      <div className="px-5 pt-5 pb-3 print:px-0 print:pt-0 print:pb-0">
+        <table className="w-full border-collapse text-xs font-sans" style={{ border: "2px solid #1e293b", minWidth: "800px" }}>
           <tbody>
-            {hoursList.map((hour) => {
-              const reading = activeForm.readings?.[hour] || {};
-              return (
-                <tr key={hour} className="hover:bg-slate-50/50 dark:hover:bg-slate-900/10 text-center border-b border-slate-300">
-                  {/* SAAT */}
-                  <td className="p-1.5 border border-black font-bold font-mono bg-slate-50 dark:bg-slate-900/30">
-                    {hour}
-                  </td>
-                  
-                  {/* PARAMETRELER */}
-                  {parameters.map((p: any) => {
-                    const val = reading[p.key];
+            <tr>
+              {/* Logo */}
+              <td
+                className="border border-slate-800 text-center bg-white dark:bg-slate-900 print:bg-white"
+                style={{ width: "18%", padding: "10px 8px", verticalAlign: "middle" }}
+              >
+                <img
+                  src="/MEDEF_LOGO.png"
+                  alt="MEDEF Logo"
+                  className="mx-auto max-h-[44px] object-contain"
+                />
+              </td>
 
-                    // 1. ÖLÇÜM SERİSİ
-                    if (p.type === "number_array") {
-                      const count = p.count || 1;
-                      const valArray = val || Array(count).fill("");
-                      return Array.from({ length: count }).map((_, i) => {
-                        const cellVal = valArray[i] || "";
-                        const isOutOfRange = p.min && p.max && cellVal !== "" && (parseFloat(cellVal) < parseFloat(p.min) || parseFloat(cellVal) > parseFloat(p.max));
+              {/* Başlık */}
+              <td
+                className="border border-slate-800 text-center bg-gradient-to-b from-slate-50 to-white dark:from-slate-900 dark:to-slate-950 print:bg-white"
+                style={{ width: "52%", padding: "10px 12px", verticalAlign: "middle" }}
+              >
+                <h2 className="text-[13px] font-extrabold tracking-wider uppercase text-slate-800 dark:text-slate-100 leading-snug">
+                  {definition.documentName}
+                </h2>
+                {definition.productName && (
+                  <p className="text-[9px] text-slate-500 dark:text-slate-400 font-medium mt-1 tracking-wide uppercase">
+                    Ürün: {definition.productName}
+                  </p>
+                )}
+              </td>
+
+              {/* Doküman Detayı */}
+              <td
+                className="border border-slate-800 text-[9px] font-sans bg-slate-50/50 dark:bg-slate-900/50 print:bg-white"
+                style={{ width: "30%", padding: 0, verticalAlign: "top" }}
+              >
+                <table className="w-full border-collapse">
+                  <tbody>
+                    {[
+                      { label: "Doküman No", value: definition.documentNo, bold: true },
+                      { label: "Revizyon No", value: definition.revisionNo || "00" },
+                      { label: "Revizyon Tarihi", value: definition.revisionDate || "—" },
+                      { label: "Yayım Tarihi", value: definition.releaseDate || "—" },
+                    ].map((item, i) => (
+                      <tr key={i} className={i < 3 ? "border-b border-slate-300 dark:border-slate-700" : ""}>
+                        <td className="px-2 py-[5px] border-r border-slate-300 dark:border-slate-700 font-semibold text-slate-600 dark:text-slate-400 whitespace-nowrap" style={{ width: "48%" }}>
+                          {item.label}:
+                        </td>
+                        <td className={cn("px-2 py-[5px] font-mono", item.bold && "font-bold text-slate-900 dark:text-slate-100")}>
+                          {item.value}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      {/* ═══════════════════════════════════════════════
+          2. FORM BİLGİ ÇERÇEVESİ
+          ═══════════════════════════════════════════════ */}
+      <div className="px-5 pb-3 print:px-0 print:pb-0">
+        <table className="w-full border-collapse text-[10px] font-sans" style={{ border: "1.5px solid #334155", minWidth: "800px" }}>
+          <tbody>
+            <tr>
+              {[
+                { label: "İş Emri No", value: activeForm.workOrderNo || "—", mono: true },
+                { label: "Tarih", value: activeForm.date, mono: true },
+                { label: "Vardiya", value: activeForm.shift },
+                { label: "Makine", value: activeForm.machineName || "—" },
+              ].map((item, i) => (
+                <React.Fragment key={i}>
+                  <td className="px-2.5 py-2 border border-slate-300 dark:border-slate-700 font-bold text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/40 whitespace-nowrap print:bg-slate-50" style={{ width: "10%" }}>
+                    {item.label}
+                  </td>
+                  <td className={cn("px-2.5 py-2 border border-slate-300 dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-200", item.mono && "font-mono")}>
+                    {item.value}
+                  </td>
+                </React.Fragment>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      {/* ═══════════════════════════════════════════════
+          3. VERİ GİRİŞ TABLOSU
+          ═══════════════════════════════════════════════ */}
+      <div className="px-5 pb-5 print:px-0 print:pb-0">
+        <div className="w-full overflow-x-auto rounded-b-lg print:overflow-visible">
+          <table
+            className="w-full border-collapse text-[10px] font-sans"
+            style={{ border: "2px solid #1e293b", minWidth: `${minTableWidth}px` }}
+          >
+            <thead>
+              {/* Ana Başlık Satırı */}
+              <tr className="bg-gradient-to-b from-slate-700 to-slate-800 dark:from-slate-800 dark:to-slate-900 text-white text-center text-[9px] print:bg-slate-800 print:text-white">
+                <th
+                  className="px-2 py-2.5 border border-slate-600 font-bold tracking-wider uppercase"
+                  style={{ width: "70px" }}
+                  rowSpan={2}
+                >
+                  <div className="flex items-center justify-center gap-1">
+                    <Clock className="h-3 w-3 opacity-70 print:hidden" />
+                    <span>SAAT</span>
+                  </div>
+                </th>
+                {parameters.map((p: any) => {
+                  const count = p.type === "number_array" ? (p.count || 1) : 1;
+                  return (
+                    <th
+                      key={p.key}
+                      className="px-2 py-2.5 border border-slate-600 font-bold tracking-wide uppercase leading-tight"
+                      colSpan={count}
+                      rowSpan={p.type === "number_array" ? 1 : 2}
+                    >
+                      {p.name}
+                      {p.type === "number_array" && p.min && p.max && (
+                        <div className="text-[7px] font-mono mt-1 text-emerald-300 dark:text-emerald-400 font-semibold tracking-normal normal-case">
+                          Limit: {p.min} – {p.max}
+                        </div>
+                      )}
+                    </th>
+                  );
+                })}
+              </tr>
+
+              {/* Alt Başlık — Ölçüm İndeksleri */}
+              <tr className="bg-slate-600 dark:bg-slate-700 text-white text-center text-[8px] font-bold print:bg-slate-700 print:text-white">
+                {parameters.map((p: any) => {
+                  if (p.type !== "number_array") return null;
+                  const count = p.count || 1;
+                  return Array.from({ length: count }).map((_, i) => (
+                    <th
+                      key={`${p.key}_sub_${i}`}
+                      className="py-1.5 border border-slate-500 font-mono tracking-wider"
+                      style={{ width: "40px" }}
+                    >
+                      {i + 1}
+                    </th>
+                  ));
+                })}
+              </tr>
+            </thead>
+
+            <tbody>
+              {hoursList.map((hour, rowIdx) => {
+                const reading = activeForm.readings?.[hour] || {};
+                const isEvenRow = rowIdx % 2 === 0;
+
+                return (
+                  <tr
+                    key={hour}
+                    className={cn(
+                      "text-center transition-colors duration-100",
+                      "hover:bg-blue-50/50 dark:hover:bg-blue-950/10",
+                      "print:hover:bg-transparent",
+                      isEvenRow
+                        ? "bg-white dark:bg-slate-950"
+                        : "bg-slate-50/60 dark:bg-slate-900/20"
+                    )}
+                    style={{ height: "32px" }}
+                  >
+                    {/* SAAT */}
+                    <td className="px-2 py-1.5 border border-slate-300 dark:border-slate-700 font-bold font-mono text-[11px] text-slate-700 dark:text-slate-300 bg-slate-100/80 dark:bg-slate-800/50 print:bg-slate-100">
+                      {hour}
+                    </td>
+
+                    {/* PARAMETRELER */}
+                    {parameters.map((p: any) => {
+                      const val = reading[p.key];
+
+                      // 1. ÖLÇÜM SERİSİ
+                      if (p.type === "number_array") {
+                        const count = p.count || 1;
+                        const valArray = val || Array(count).fill("");
+                        return Array.from({ length: count }).map((_, i) => {
+                          const cellVal = valArray[i] || "";
+                          const isOutOfRange = p.min && p.max && cellVal !== "" &&
+                            (parseFloat(cellVal) < parseFloat(p.min) || parseFloat(cellVal) > parseFloat(p.max));
+                          return (
+                            <td
+                              key={`${p.key}_cell_${i}`}
+                              className="border border-slate-300 dark:border-slate-700 p-0"
+                              style={{ width: "40px", height: "32px" }}
+                            >
+                              <CellInput
+                                value={cellVal}
+                                onChange={(newVal) => {
+                                  const newArray = [...valArray];
+                                  newArray[i] = newVal;
+                                  onChange(hour, p.key, newArray);
+                                }}
+                                isOutOfTolerance={isOutOfRange}
+                              />
+                            </td>
+                          );
+                        });
+                      }
+
+                      // 2. GO/NOGO SEÇİMİ
+                      if (p.type === "go_nogo") {
                         return (
-                          <td key={`${p.key}_cell_${i}`} className="border border-black p-0 w-[35px] h-7 bg-white dark:bg-slate-950">
-                            <CellInput
-                              value={cellVal}
-                              onChange={(newVal) => {
-                                const newArray = [...valArray];
-                                newArray[i] = newVal;
-                                onChange(hour, p.key, newArray);
-                              }}
-                              isOutOfTolerance={isOutOfRange}
+                          <td
+                            key={p.key}
+                            className="border border-slate-300 dark:border-slate-700 px-1.5 py-1"
+                            style={{ minWidth: "120px", height: "32px" }}
+                          >
+                            <GoNoGoControl
+                              value={val || ""}
+                              onChange={(newVal) => onChange(hour, p.key, newVal)}
                             />
                           </td>
                         );
-                      });
-                    }
+                      }
 
-                    // 2. GO/NOGO SEÇİMİ
-                    if (p.type === "go_nogo") {
-                      return (
-                        <td key={p.key} className="border border-black p-1 h-8 w-[120px] bg-slate-50/30 dark:bg-slate-900/10 text-center">
-                          <div className="flex rounded bg-slate-200/80 p-0.5 w-full h-6 print:hidden dark:bg-slate-800">
-                            <button
-                              type="button"
-                              onClick={() => onChange(hour, p.key, val === "GO" ? "" : "GO")}
-                              className={cn(
-                                "flex-1 flex items-center justify-center rounded text-[9px] font-extrabold transition-all",
-                                val === "GO" 
-                                  ? "bg-emerald-600 text-white shadow-sm" 
-                                  : "text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/20"
-                              )}
-                            >
-                              GO
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onChange(hour, p.key, val === "NOGO" ? "" : "NOGO")}
-                              className={cn(
-                                "flex-1 flex items-center justify-center rounded text-[9px] font-extrabold transition-all",
-                                val === "NOGO" 
-                                  ? "bg-rose-600 text-white shadow-sm" 
-                                  : "text-rose-700 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/20"
-                              )}
-                            >
-                              NO GO
-                            </button>
-                          </div>
-                          <span className="hidden print:inline font-extrabold text-[11px]">
-                            {val === "GO" ? "✔ GO" : val === "NOGO" ? "✖ NO GO" : "—"}
-                          </span>
-                        </td>
-                      );
-                    }
-
-                    // 3. ONAY KUTUSU (BOOLEAN)
-                    if (p.type === "boolean") {
-                      return (
-                        <td key={p.key} className="border border-black p-1 h-7 text-center bg-white dark:bg-slate-950">
-                          <div className="print:hidden">
-                            <input
-                              type="checkbox"
+                      // 3. ONAY KUTUSU (BOOLEAN)
+                      if (p.type === "boolean") {
+                        return (
+                          <td
+                            key={p.key}
+                            className="border border-slate-300 dark:border-slate-700 p-1 text-center"
+                            style={{ height: "32px" }}
+                          >
+                            <CheckControl
                               checked={!!val}
-                              onChange={(e) => onChange(hour, p.key, e.target.checked)}
-                              className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                              onChange={(newVal) => onChange(hour, p.key, newVal)}
                             />
-                          </div>
-                          <span className="hidden print:inline font-bold text-xs">
-                            {val ? "✔" : "—"}
-                          </span>
+                          </td>
+                        );
+                      }
+
+                      // 4. METİN GİRİŞİ
+                      return (
+                        <td
+                          key={p.key}
+                          className="border border-slate-300 dark:border-slate-700 p-0"
+                          style={{ minWidth: "120px", height: "32px" }}
+                        >
+                          <CellInput
+                            value={val || ""}
+                            onChange={(newVal) => onChange(hour, p.key, newVal)}
+                          />
                         </td>
                       );
-                    }
-
-                    // 4. METİN GİRİŞİ (TEXT)
-                    return (
-                      <td key={p.key} className="border border-black p-0 h-7 bg-white dark:bg-slate-950 min-w-[120px]">
-                        <CellInput
-                          value={val || ""}
-                          onChange={(newVal) => onChange(hour, p.key, newVal)}
-                        />
-                      </td>
-                    );
-                  })}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );
