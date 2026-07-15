@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -410,8 +411,9 @@ const ParameterRow: React.FC<ParameterRowProps> = ({
 };
 
 export default function FormTanimlamaPage() {
-  const { machines, fetchMachines, dataLoaded } = useStore();
+  const { machines, fetchMachines, dataLoaded, hasPermission } = useStore();
   const { toast } = useToast();
+  const router = useRouter();
   
   const [templates, setTemplates] = React.useState<any[]>([]);
   const [folders, setFolders] = React.useState<any[]>([]);
@@ -441,6 +443,17 @@ export default function FormTanimlamaPage() {
 
   // Preview Form State (Simulated variables)
   const [previewValues, setPreviewValues] = React.useState<Record<string, any>>({});
+
+  React.useEffect(() => {
+    if (dataLoaded && !hasPermission('qc_define_template')) {
+      toast({
+        title: "Yetkisiz Erişim",
+        description: "Form tanımlama yetkiniz bulunmamaktadır.",
+        variant: "destructive"
+      });
+      router.replace("/kalite-kontrol-formlari/giris");
+    }
+  }, [dataLoaded, hasPermission, router, toast]);
 
   React.useEffect(() => {
     fetchMachines();

@@ -47,7 +47,7 @@ type NavLink = {
   icon: React.ElementType;
   permission: Permission;
   badge?: 'announcements' | 'cupShipmentCounts' | 'taskCounts';
-  subItems?: Omit<NavLink, 'subItems' | 'badge' | 'permission'>[];
+  subItems?: (Omit<NavLink, 'subItems' | 'badge' | 'permission'> & { permission?: Permission })[];
 };
 
 const mainFactoryLinks: NavLink[] = [
@@ -114,9 +114,9 @@ const mainFactoryLinks: NavLink[] = [
     icon: ClipboardCheck,
     permission: 'view_quality_control',
     subItems: [
-        { name: "E-Tablo Formlar", href: "/kalite-kontrol-formlari/e-tablo", icon: Dot },
-        { name: "Dijital Form Girişi", href: "/kalite-kontrol-formlari/giris", icon: Dot },
-        { name: "Dijital Form Tanımlama", href: "/kalite-kontrol-formlari/tanimlama", icon: Dot },
+        { name: "E-Tablo Formlar", href: "/kalite-kontrol-formlari/e-tablo", icon: Dot, permission: 'view_quality_control' },
+        { name: "Dijital Form Girişi", href: "/kalite-kontrol-formlari/giris", icon: Dot, permission: 'create_qc_storage_forms' },
+        { name: "Dijital Form Tanımlama", href: "/kalite-kontrol-formlari/tanimlama", icon: Dot, permission: 'qc_define_template' },
     ]
   },
   {
@@ -311,6 +311,9 @@ const NavContent = ({ links }: { links: NavLink[] }) => {
                                 <CollapsibleContent className="pl-6 pt-1">
                                     <SidebarMenu>
                                         {link.subItems.map(subItem => {
+                                            if (subItem.permission && !hasPermission(subItem.permission)) {
+                                                return null;
+                                            }
                                             const SubIcon = subItem.icon;
                                             return (
                                                 <SidebarMenuItem key={subItem.name}>

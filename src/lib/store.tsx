@@ -3029,7 +3029,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [state.currentUser, state.cupShipments, hasPermission]);
   
   const updateCupShipment = React.useCallback(async (shipmentId: string, updates: Partial<CupShipment>) => {
-    if (!hasPermission('manage_users')) return;
+    if (!hasPermission('edit_cup_shipment')) return;
     await updateItem('cupShipments', shipmentId, updates);
   }, [hasPermission]);
 

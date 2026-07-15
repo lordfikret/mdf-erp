@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -133,9 +134,22 @@ export default function KaliteFormGirisiPage() {
     workOrders,
     fetchMachines,
     fetchWorkOrders,
-    dataLoaded
+    dataLoaded,
+    hasPermission
   } = useStore();
   const { toast } = useToast();
+  const router = useRouter();
+
+  React.useEffect(() => {
+    if (dataLoaded && !hasPermission('view_quality_control')) {
+      toast({
+        title: "Yetkisiz Erişim",
+        description: "Kalite Kontrol Formları sayfasını görüntüleme yetkiniz bulunmamaktadır.",
+        variant: "destructive"
+      });
+      router.replace("/dashboard");
+    }
+  }, [dataLoaded, hasPermission, router, toast]);
 
   // --- STATE ---
   const [formDefinitions, setFormDefinitions] = React.useState<any[]>([]);
@@ -351,6 +365,14 @@ export default function KaliteFormGirisiPage() {
 
   // --- ARŞİV KLASÖR İŞLEMLERİ ---
   const handleCreateArchiveFolder = async () => {
+    if (!hasPermission('qc_create_folder')) {
+      toast({
+        title: "Yetkisiz İşlem",
+        description: "Klasör oluşturma yetkiniz bulunmamaktadır.",
+        variant: "destructive"
+      });
+      return;
+    }
     if (!newFolderName.trim()) return;
     try {
       const id = `af_${Date.now()}`;
@@ -370,6 +392,14 @@ export default function KaliteFormGirisiPage() {
   };
 
   const handleRenameArchiveFolder = async (id: string) => {
+    if (!hasPermission('qc_create_folder')) {
+      toast({
+        title: "Yetkisiz İşlem",
+        description: "Klasör düzenleme yetkiniz bulunmamaktadır.",
+        variant: "destructive"
+      });
+      return;
+    }
     if (!editingFolderName.trim()) return;
     try {
       await updateDoc(doc(db, "qcArchiveFolders", id), { name: editingFolderName.trim() });
@@ -383,6 +413,14 @@ export default function KaliteFormGirisiPage() {
   };
 
   const handleDeleteArchiveFolder = async (id: string) => {
+    if (!hasPermission('qc_delete_folder')) {
+      toast({
+        title: "Yetkisiz İşlem",
+        description: "Klasör silme yetkiniz bulunmamaktadır.",
+        variant: "destructive"
+      });
+      return;
+    }
     if (!window.confirm("Bu klasörü silmek istediğinize emin misiniz? İçindeki formlar klasörsüze taşınacaktır.")) return;
     try {
       // İçindeki formların archiveFolderId'sini kaldır
@@ -769,6 +807,14 @@ export default function KaliteFormGirisiPage() {
                           <button
                             key={t.id}
                             onClick={() => {
+                              if (!hasPermission('create_qc_storage_forms')) {
+                                toast({
+                                  title: "Yetkisiz İşlem",
+                                  description: "Yeni form doldurma başlatma yetkiniz bulunmamaktadır.",
+                                  variant: "destructive"
+                                });
+                                return;
+                              }
                               setSelectedTemplate(t);
                               setNewFormProduct(t.productName || "");
                               setNewFormHeadStamp(t.techDrawNo || "");
@@ -800,7 +846,17 @@ export default function KaliteFormGirisiPage() {
                   <FolderOpen className="h-3.5 w-3.5 text-amber-500" /> Arşiv Klasörleri
                 </h3>
                 <Button
-                  onClick={() => setIsCreateFolderOpen(true)}
+                  onClick={() => {
+                    if (!hasPermission('qc_create_folder')) {
+                      toast({
+                        title: "Yetkisiz İşlem",
+                        description: "Yeni klasör oluşturma yetkiniz bulunmamaktadır.",
+                        variant: "destructive"
+                      });
+                      return;
+                    }
+                    setIsCreateFolderOpen(true);
+                  }}
                   variant="ghost"
                   size="icon"
                   className="h-6 w-6 text-amber-600 hover:text-amber-700 hover:bg-amber-50"
@@ -942,7 +998,17 @@ export default function KaliteFormGirisiPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <Button
-                    onClick={() => setIsCreateFolderOpen(true)}
+                    onClick={() => {
+                      if (!hasPermission('qc_create_folder')) {
+                        toast({
+                          title: "Yetkisiz İşlem",
+                          description: "Yeni klasör oluşturma yetkiniz bulunmamaktadır.",
+                          variant: "destructive"
+                        });
+                        return;
+                      }
+                      setIsCreateFolderOpen(true);
+                    }}
                     variant="outline"
                     size="sm"
                     className="h-7 text-[10px] font-semibold border-amber-200 text-amber-700 hover:bg-amber-50"

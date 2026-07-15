@@ -32,6 +32,7 @@ export type Permission =
   | 'view_shipments' // Generic shipment view permission
   | 'view_unlimited_shipment_history' // Permission to bypass date limit in Cup/Ors page
   | 'create_cup_shipment'
+  | 'edit_cup_shipment'
   | 'review_cup_shipment_qc'
   | 'review_cup_shipment_kf'
   | 'review_cup_shipment_conditional'
@@ -48,6 +49,11 @@ export type Permission =
   | 'manage_gkk_definitions' // New permission to manage suppliers, products, types
   | 'manage_qc_storage'
   | 'create_qc_storage_forms'
+  | 'qc_close_form'
+  | 'qc_create_folder'
+  | 'qc_delete_folder'
+  | 'qc_delete_form'
+  | 'qc_define_template'
   // Maintenance
   | 'view_maintenance'
   | 'manage_malfunctions'
@@ -148,6 +154,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'view_shipments', label: 'Sevkiyatları Görüntüle' },
             { id: 'view_unlimited_shipment_history', label: 'Cup/Örs Sınırsız Sevkiyat Tarihi Seçme Yetkisi' },
             { id: 'create_cup_shipment', label: 'Cup/Örs Sevkiyatı Oluştur' },
+            { id: 'edit_cup_shipment', label: 'Cup/Örs Sevkiyatı Düzenle' },
             { id: 'review_cup_shipment_qc', label: 'Cup/Örs KK Onayı Ver' },
             { id: 'review_cup_shipment_kf', label: 'Cup/Örs KF Onayı Ver' },
             { id: 'review_cup_shipment_conditional', label: 'Cup/Örs Şartlı Onay Ver' },
@@ -166,7 +173,12 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         permissions: [
             { id: 'view_quality_control', label: 'Kalite Kontrol Formları Sayfasını Görüntüle' },
             { id: 'manage_qc_storage', label: 'Form Depolama Yönetimi (Ayarlar & Klasörler)' },
-            { id: 'create_qc_storage_forms', label: 'Yeni Form (E-Tablo) Oluştur' },
+            { id: 'create_qc_storage_forms', label: 'Yeni Form (E-Tablo) Doldurma Başlat' },
+            { id: 'qc_close_form', label: 'Form Kapatma Yetkisi (Kilitli/Biten Yapma)' },
+            { id: 'qc_create_folder', label: 'Yeni Klasör Oluşturma Yetkisi' },
+            { id: 'qc_delete_folder', label: 'Klasör Silme Yetkisi' },
+            { id: 'qc_delete_form', label: 'Form/Kayıt Silme Yetkisi' },
+            { id: 'qc_define_template', label: 'Yeni Form Şablonu Tanımlama Yetkisi' },
         ]
     },
     maintenance: {
