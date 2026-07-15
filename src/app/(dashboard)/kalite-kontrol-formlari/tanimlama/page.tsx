@@ -218,6 +218,197 @@ const DEFAULT_TEMPLATES = [
   }
 ];
 
+/* ─────────────────────────────────────────────
+   Performanslı Parametre Düzenleme Satırı (Local State)
+   ───────────────────────────────────────────── */
+interface ParameterRowProps {
+  p: any;
+  idx: number;
+  parametersCount: number;
+  onMoveUp: () => void;
+  onMoveDown: () => void;
+  onChange: (field: string, val: any) => void;
+  onRemove: () => void;
+}
+
+const ParameterRow: React.FC<ParameterRowProps> = ({
+  p,
+  idx,
+  parametersCount,
+  onMoveUp,
+  onMoveDown,
+  onChange,
+  onRemove
+}) => {
+  const [localKey, setLocalKey] = React.useState(p.key);
+  const [localName, setLocalName] = React.useState(p.name);
+  const [localMin, setLocalMin] = React.useState(p.min || "");
+  const [localMax, setLocalMax] = React.useState(p.max || "");
+  const [localCount, setLocalCount] = React.useState(p.count || 1);
+
+  React.useEffect(() => {
+    setLocalKey(p.key);
+  }, [p.key]);
+
+  React.useEffect(() => {
+    setLocalName(p.name);
+  }, [p.name]);
+
+  React.useEffect(() => {
+    setLocalMin(p.min || "");
+  }, [p.min]);
+
+  React.useEffect(() => {
+    setLocalMax(p.max || "");
+  }, [p.max]);
+
+  React.useEffect(() => {
+    setLocalCount(p.count || 1);
+  }, [p.count]);
+
+  const handleBlurKey = () => {
+    if (localKey !== p.key) {
+      onChange("key", localKey);
+    }
+  };
+
+  const handleBlurName = () => {
+    if (localName !== p.name) {
+      onChange("name", localName);
+    }
+  };
+
+  const handleBlurMin = () => {
+    if (localMin !== p.min) {
+      onChange("min", localMin);
+    }
+  };
+
+  const handleBlurMax = () => {
+    if (localMax !== p.max) {
+      onChange("max", localMax);
+    }
+  };
+
+  const handleBlurCount = () => {
+    if (localCount !== p.count) {
+      onChange("count", localCount);
+    }
+  };
+
+  return (
+    <div className="flex gap-2 items-center bg-white p-2 rounded border text-xs justify-between">
+      {/* Sıralama Butonları */}
+      <div className="flex flex-col gap-0.5 border-r pr-1.5 no-print">
+        <button
+          type="button"
+          onClick={onMoveUp}
+          disabled={idx === 0}
+          className="h-3 w-4 p-0 text-slate-400 hover:text-indigo-600 disabled:opacity-20 flex items-center justify-center transition-colors"
+          title="Yukarı Kaydır"
+        >
+          <ChevronDown className="h-3 w-3 rotate-180" />
+        </button>
+        <button
+          type="button"
+          onClick={onMoveDown}
+          disabled={idx === parametersCount - 1}
+          className="h-3 w-4 p-0 text-slate-400 hover:text-indigo-600 disabled:opacity-20 flex items-center justify-center transition-colors"
+          title="Aşağı Kaydır"
+        >
+          <ChevronDown className="h-3 w-3" />
+        </button>
+      </div>
+
+      {/* Değişken (Key) */}
+      <div className="flex-1 max-w-[120px]">
+        <Input
+          placeholder="Değişken"
+          value={localKey}
+          onChange={(e) => setLocalKey(e.target.value)}
+          onBlur={handleBlurKey}
+          onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+          className="h-7 text-[10px] font-mono"
+          disabled={p.key === "notes"}
+        />
+      </div>
+
+      {/* Görünen Sütun Adı (Name) */}
+      <div className="flex-1">
+        <Input
+          placeholder="Görünen Sütun Adı"
+          value={localName}
+          onChange={(e) => setLocalName(e.target.value)}
+          onBlur={handleBlurName}
+          onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+          className="h-7 text-[10px] font-bold"
+        />
+      </div>
+
+      {/* Tip Seçimi (Type) */}
+      <div className="w-[110px]">
+        <Select 
+          value={p.type} 
+          onValueChange={(val: any) => onChange("type", val)}
+          disabled={p.key === "notes"}
+        >
+          <SelectTrigger className="h-7 text-[9px] bg-white">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent className="text-xs">
+            <SelectItem value="text">Metin Girişi</SelectItem>
+            <SelectItem value="boolean">Onay (✔)</SelectItem>
+            <SelectItem value="go_nogo">GO / NOGO</SelectItem>
+            <SelectItem value="number_array">Ölçüm Serisi</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* Ölçüm Serisi Detayları */}
+      {p.type === "number_array" && (
+        <div className="flex items-center gap-1 w-[150px] border-l pl-1">
+          <span className="text-[8px] text-muted-foreground">N:</span>
+          <Input
+            type="number"
+            value={localCount}
+            onChange={(e) => setLocalCount(parseInt(e.target.value) || 1)}
+            onBlur={handleBlurCount}
+            onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+            className="h-7 w-8 text-center text-[10px] p-0"
+          />
+          <span className="text-[8px] text-muted-foreground">Min:</span>
+          <Input
+            placeholder="Min"
+            value={localMin}
+            onChange={(e) => setLocalMin(e.target.value)}
+            onBlur={handleBlurMin}
+            onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+            className="h-7 w-10 text-center text-[9px] p-0"
+          />
+          <span className="text-[8px] text-muted-foreground">Max:</span>
+          <Input
+            placeholder="Max"
+            value={localMax}
+            onChange={(e) => setLocalMax(e.target.value)}
+            onBlur={handleBlurMax}
+            onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+            className="h-7 w-10 text-center text-[9px] p-0"
+          />
+        </div>
+      )}
+
+      {/* Sil Butonu */}
+      {p.key !== "notes" ? (
+        <Button size="icon" variant="ghost" onClick={onRemove} className="h-7 w-7 text-rose-500 hover:text-rose-700 hover:bg-rose-50">
+          <Trash2 className="h-3 w-3" />
+        </Button>
+      ) : (
+        <div className="w-7 h-7" />
+      )}
+    </div>
+  );
+};
+
 export default function FormTanimlamaPage() {
   const { machines, fetchMachines, dataLoaded } = useStore();
   const { toast } = useToast();
@@ -872,99 +1063,16 @@ export default function FormTanimlamaPage() {
 
                 <div className="space-y-2 border p-2 rounded bg-slate-50 max-h-[280px] overflow-y-auto">
                   {parameters.map((p, idx) => (
-                    <div key={p.key} className="flex gap-2 items-center bg-white p-2 rounded border text-xs justify-between">
-                      {/* Sıralama Butonları */}
-                      <div className="flex flex-col gap-0.5 border-r pr-1.5 no-print">
-                        <button
-                          type="button"
-                          onClick={() => handleMoveParameterUp(idx)}
-                          disabled={idx === 0}
-                          className="h-3 w-4 p-0 text-slate-400 hover:text-indigo-600 disabled:opacity-20 flex items-center justify-center transition-colors"
-                          title="Yukarı Kaydır"
-                        >
-                          <ChevronDown className="h-3 w-3 rotate-180" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleMoveParameterDown(idx)}
-                          disabled={idx === parameters.length - 1}
-                          className="h-3 w-4 p-0 text-slate-400 hover:text-indigo-600 disabled:opacity-20 flex items-center justify-center transition-colors"
-                          title="Aşağı Kaydır"
-                        >
-                          <ChevronDown className="h-3 w-3" />
-                        </button>
-                      </div>
-
-                      <div className="flex-1 max-w-[120px]">
-                        <Input
-                          placeholder="Değişken"
-                          value={p.key}
-                          onChange={(e) => handleParameterChange(idx, "key", e.target.value)}
-                          className="h-7 text-[10px] font-mono"
-                          disabled={p.key === "notes"}
-                        />
-                      </div>
-                      <div className="flex-1">
-                        <Input
-                          placeholder="Görünen Sütun Adı"
-                          value={p.name}
-                          onChange={(e) => handleParameterChange(idx, "name", e.target.value)}
-                          className="h-7 text-[10px] font-bold"
-                        />
-                      </div>
-
-                      <div className="w-[110px]">
-                        <Select 
-                          value={p.type} 
-                          onValueChange={(val: any) => handleParameterChange(idx, "type", val)}
-                          disabled={p.key === "notes"}
-                        >
-                          <SelectTrigger className="h-7 text-[9px] bg-white">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent className="text-xs">
-                            <SelectItem value="text">Metin Girişi</SelectItem>
-                            <SelectItem value="boolean">Onay (✔)</SelectItem>
-                            <SelectItem value="go_nogo">GO / NOGO</SelectItem>
-                            <SelectItem value="number_array">Ölçüm Serisi</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-
-                      {p.type === "number_array" && (
-                        <div className="flex items-center gap-1 w-[150px] border-l pl-1">
-                          <span className="text-[8px] text-muted-foreground">N:</span>
-                          <Input
-                            type="number"
-                            value={p.count || 1}
-                            onChange={(e) => handleParameterChange(idx, "count", parseInt(e.target.value) || 1)}
-                            className="h-7 w-8 text-center text-[10px] p-0"
-                          />
-                          <span className="text-[8px] text-muted-foreground">Min:</span>
-                          <Input
-                            placeholder="Min"
-                            value={p.min || ""}
-                            onChange={(e) => handleParameterChange(idx, "min", e.target.value)}
-                            className="h-7 w-10 text-center text-[9px] p-0"
-                          />
-                          <span className="text-[8px] text-muted-foreground">Max:</span>
-                          <Input
-                            placeholder="Max"
-                            value={p.max || ""}
-                            onChange={(e) => handleParameterChange(idx, "max", e.target.value)}
-                            className="h-7 w-10 text-center text-[9px] p-0"
-                          />
-                        </div>
-                      )}
-
-                      {p.key !== "notes" ? (
-                        <Button size="icon" variant="ghost" onClick={() => handleRemoveParameter(idx)} className="h-7 w-7 text-rose-500 hover:text-rose-700 hover:bg-rose-50">
-                          <Trash2 className="h-3 w-3" />
-                        </Button>
-                      ) : (
-                        <div className="w-7 h-7" />
-                      )}
-                    </div>
+                    <ParameterRow
+                      key={p.key}
+                      p={p}
+                      idx={idx}
+                      parametersCount={parameters.length}
+                      onMoveUp={() => handleMoveParameterUp(idx)}
+                      onMoveDown={() => handleMoveParameterDown(idx)}
+                      onChange={(field, val) => handleParameterChange(idx, field, val)}
+                      onRemove={() => handleRemoveParameter(idx)}
+                    />
                   ))}
                 </div>
               </div>
