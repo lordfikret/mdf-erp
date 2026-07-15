@@ -248,12 +248,12 @@ export default function KaliteFormGirisiPage() {
   }, [selectedArchiveFolder]);
 
   React.useEffect(() => {
-    if (activeForm) {
+    if (activeForm?.id) {
       fetchExcelSheetStructure();
-    } else {
+    } else if (!activeForm) {
       setSheetData(null);
     }
-  }, [activeForm]);
+  }, [activeForm?.id, activeForm?.shift]);
 
   React.useEffect(() => {
     if (newFormMachineId) {
@@ -676,9 +676,9 @@ export default function KaliteFormGirisiPage() {
               <span className="text-sm font-medium text-slate-500">Form yükleniyor...</span>
             </div>
           ) : activeDefinition ? (
-            <GenericQcForm activeForm={activeForm} definition={activeDefinition} onChange={handleTemplateValueChange} currentUserName={currentUser?.name || ""} />
+            <GenericQcForm key={activeForm.id} activeForm={activeForm} definition={activeDefinition} onChange={handleTemplateValueChange} currentUserName={currentUser?.name || ""} />
           ) : isCustomFrUrtFfd02 ? (
-            <FrUrtFfd02 activeForm={activeForm} onChange={handleTemplateValueChange} currentUserName={currentUser?.name || ""} />
+            <FrUrtFfd02 key={activeForm.id} activeForm={activeForm} onChange={handleTemplateValueChange} currentUserName={currentUser?.name || ""} />
           ) : sheetData ? (
             <div className="bg-slate-100 dark:bg-slate-900 p-1 border rounded-lg shadow-inner overflow-auto max-h-[75vh] border-slate-300">
               <table className="excel-grid-table border-collapse select-none text-[11px] font-sans bg-white shadow-sm" style={{ border: "2px solid #64748b" }}>
