@@ -73,15 +73,25 @@
 }
 
 @media print {
-  body {
-    background: white !important;
+  body * {
+    visibility: hidden;
   }
 
-  .noprint {
+  .print-area, .print-area * {
+    visibility: visible;
+  }
+
+  .print-area {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+  }
+
+  .noprint, .no-print, .no-print * {
     display: none !important;
+    visibility: hidden !important;
   }
-
-  .visually-hidden {
     position: static !important;
     width: auto !important;
     height: auto !important;
