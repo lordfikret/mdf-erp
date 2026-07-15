@@ -86,70 +86,107 @@
     left: 0 !important;
     top: 0 !important;
     width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: white !important;
   }
 
   .noprint, .no-print, .no-print * {
     display: none !important;
     visibility: hidden !important;
-  }
-  .visually-hidden {
-    position: static !important;
-    width: auto !important;
-    height: auto !important;
-    padding: 0 !important;
+    height: 0 !important;
+    width: 0 !important;
     margin: 0 !important;
-    overflow: visible !important;
-    clip: auto !important;
-    white-space: normal !important;
-  }
-
-  .printable-table, .printable-form-container {
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
-
-  /* QC Form tablo başlıklarının baskıda koyu arka planlarını koru */
-  thead th,
-  thead td {
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
+    padding: 0 !important;
   }
 
   @page {
-    size: A4 portrait;
-    margin: 1cm;
-  }
-  
-  .printable-landscape {
-      @page {
-        size: A4 landscape;
-        margin: 0.5cm;
-      }
+    size: A4 landscape;
+    margin: 5mm 6mm 5mm 6mm;
   }
 
-  .printable-table th,
-  .printable-table td {
-      padding: 2px 4px !important;
-      font-size: 8px !important;
-      border: 1px solid #ccc !important;
-      -webkit-print-color-adjust: exact !important;
-      print-color-adjust: exact !important;
+  html, body {
+    width: 100% !important;
+    height: auto !important;
+    background: white !important;
+    overflow: visible !important;
   }
 
-  .printable-form-container {
-    font-size: 10px;
-  }
-  .printable-form-container h1 {
-    font-size: 20px;
-  }
-   .printable-form-container .text-sm {
-    font-size: 9px;
+  /* Ekrandaki min-width değerini ezerek tablonun A4 genişliğine tam oturmasını sağla */
+  .print-area table {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: fixed !important;
+    border-collapse: collapse !important;
   }
 
-  .printable-label {
-     @page {
-      size: 100mm 70mm;
-      margin: 0;
-    }
+  /* Baskıda başlık renklerini ve hücre borderlarını netleştir */
+  thead th,
+  thead td {
+    background-color: #475569 !important; /* Slate-600 */
+    color: white !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    border: 1px solid #1e293b !important;
+    font-size: 7.5px !important;
+    padding: 3px 2px !important;
+  }
+
+  /* Ara başlık (GO/NG) renkleri */
+  thead tr:nth-child(2) th {
+    background-color: #64748b !important; /* Slate-500 */
+    color: white !important;
+    border: 1px solid #334155 !important;
+  }
+
+  /* Limit satırı */
+  thead tr:nth-child(3) th {
+    background-color: #94a3b8 !important; /* Slate-400 */
+    color: white !important;
+    border: 1px solid #475569 !important;
+  }
+
+  tbody td {
+    border: 1.5px solid #cbd5e1 !important; /* Slate-300 */
+    font-size: 8px !important;
+    padding: 1px 1px !important;
+    height: 20px !important; /* Satır yüksekliğini küçült ki dikeyde tek sayfaya sığsın */
+  }
+
+  /* Input alanlarının baskıda düzgün çıkması */
+  input[type="text"],
+  textarea {
+    border: none !important;
+    background: transparent !important;
+    font-size: 8px !important;
+    padding: 0 !important;
+    height: 100% !important;
+    width: 100% !important;
+    text-align: center !important;
+    resize: none !important;
+    box-shadow: none !important;
+    outline: none !important;
+  }
+
+  /* AutoFill alanlarının yeşil rengi veya mavi rengini baskıda koru */
+  .text-emerald-600,
+  textarea.text-emerald-600 {
+    color: #059669 !important; /* Emerald-600 */
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .text-blue-600,
+  textarea.text-blue-600 {
+    color: #2563eb !important; /* Blue-600 */
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Sayfa sonu kesmelerini önleme */
+  tr {
+    page-break-inside: avoid !important;
+    page-break-after: auto !important;
   }
 }
