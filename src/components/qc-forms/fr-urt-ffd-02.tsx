@@ -111,9 +111,10 @@ const CellInput: React.FC<CellInputProps> = ({
 };
 
 /* ─────────────────────────────────────────────
-   Otomatik Doldurmalı Alan (Tıkla → Değer)
+   Otomatik Doldurmalı Alan (Textarea — Metni Kaydır ve Düzenle)
+   Lag olmaması için local state kullanır ve sadece onBlur'da kaydeder.
    ───────────────────────────────────────────── */
-interface AutoFillInputProps {
+interface AutoFillTextAreaProps {
   value: string;
   onChange: (val: string) => void;
   autoFillValue: string;
@@ -121,21 +122,27 @@ interface AutoFillInputProps {
   placeholder?: string;
 }
 
-const AutoFillInput: React.FC<AutoFillInputProps> = ({ value, onChange, autoFillValue, className, placeholder }) => {
+const AutoFillTextArea: React.FC<AutoFillTextAreaProps> = ({
+  value,
+  onChange,
+  autoFillValue,
+  className,
+  placeholder
+}) => {
   const [localVal, setLocalVal] = React.useState(value);
+  const textareaRef = React.useRef<HTMLTextAreaElement>(null);
 
   React.useEffect(() => {
     setLocalVal(value);
   }, [value]);
 
-  const handleClick = () => {
+  const handleFocus = () => {
     if (!localVal) {
       setLocalVal(autoFillValue);
-      onChange(autoFillValue);
     }
   };
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setLocalVal(e.target.value);
   };
 
@@ -145,28 +152,31 @@ const AutoFillInput: React.FC<AutoFillInputProps> = ({ value, onChange, autoFill
     }
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
-      (e.target as HTMLInputElement).blur();
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      textareaRef.current?.blur();
     }
   };
 
   return (
-    <input
-      type="text"
+    <textarea
+      ref={textareaRef}
       value={localVal}
-      onClick={handleClick}
+      onFocus={handleFocus}
       onChange={handleChange}
       onBlur={handleBlur}
       onKeyDown={handleKeyDown}
       className={cn(
-        "w-full h-full text-center border-0 bg-transparent text-[10px] outline-none",
+        "w-full h-full text-center border-0 bg-transparent text-[10px] outline-none resize-none font-sans",
         "focus:bg-blue-50/50 focus:ring-2 focus:ring-blue-400/30 focus:rounded",
-        "py-1 px-1 transition-all duration-200 cursor-pointer",
-        "print:placeholder-transparent print:focus:bg-transparent print:focus:ring-0",
+        "py-1.5 px-2 transition-all duration-200 cursor-pointer overflow-hidden",
+        "print:placeholder-transparent print:focus:bg-transparent print:focus:ring-0 whitespace-normal break-words",
         className
       )}
-      placeholder={placeholder || "Tıkla"}
+      rows={1}
+      placeholder={placeholder || ""}
+      style={{ minHeight: "28px", verticalAlign: "middle" }}
     />
   );
 };
@@ -456,25 +466,25 @@ export const FrUrtFfd02: React.FC<FrUrtFfd02Props> = ({ activeForm, onChange, cu
                       {hour}
                     </td>
 
-                    {/* OPERATÖR — Tıkla → isim gelsin */}
+                    {/* OPERATÖR */}
                     <td className="border-r border-slate-100/80 dark:border-slate-800/30 p-0">
-                      <AutoFillInput
+                      <AutoFillTextArea
                         value={rowData._operator || ""}
                         onChange={(val) => onChange(hour, "_operator", val)}
                         autoFillValue={currentUserName || ""}
                         className="font-sans font-semibold text-slate-700 dark:text-slate-300"
-                        placeholder="👤 Tıkla"
+                        placeholder=""
                       />
                     </td>
 
-                    {/* KONTROL TARİHİ — Tıkla → tarih/saat gelsin */}
+                    {/* KONTROL TARİHİ */}
                     <td className="border-r border-slate-100/80 dark:border-slate-800/30 p-0">
-                      <AutoFillInput
+                      <AutoFillTextArea
                         value={rowData._controlDate || ""}
                         onChange={(val) => onChange(hour, "_controlDate", val)}
                         autoFillValue={nowStamp()}
                         className="font-mono text-[9px] text-blue-600 dark:text-blue-400"
-                        placeholder="📅 Tıkla"
+                        placeholder=""
                       />
                     </td>
 
@@ -533,15 +543,15 @@ export const FrUrtFfd02: React.FC<FrUrtFfd02Props> = ({ activeForm, onChange, cu
 
                     {/* EK AÇIKLAMALAR — Tıkla → yeşil tarih/saat */}
                     <td className={cn(
-                      "p-0 border-l border-slate-100/80 dark:border-slate-800/30",
+                      "p-0",
                       isLastRow && "rounded-br-xl print:rounded-none"
                     )}>
-                      <AutoFillInput
-                        value={rowData._notes || ""}
-                        onChange={(val) => onChange(hour, "_notes", val)}
+                      <AutoFillTextArea
+                        value={rowData.notes || ""}
+                        onChange={(val) => onChange(hour, "notes", val)}
                         autoFillValue={`${nowStamp()} - ${currentUserName || "KK"}`}
                         className="font-sans text-[9px] text-emerald-600 dark:text-emerald-400 font-medium text-left px-2"
-                        placeholder="📝 Tıkla"
+                        placeholder=""
                       />
                     </td>
                   </tr>

@@ -111,9 +111,10 @@ const CellInput: React.FC<CellInputProps> = ({
 };
 
 /* ─────────────────────────────────────────────
-   Otomatik Doldurmalı Alan (Tıkla → Değer)
+   Otomatik Doldurmalı Alan (Textarea — Metni Kaydır ve Düzenle)
+   Lag olmaması için local state kullanır ve sadece onBlur'da kaydeder.
    ───────────────────────────────────────────── */
-interface AutoFillInputProps {
+interface AutoFillTextAreaProps {
   value: string;
   onChange: (val: string) => void;
   autoFillValue: string;
@@ -121,21 +122,27 @@ interface AutoFillInputProps {
   placeholder?: string;
 }
 
-const AutoFillInput: React.FC<AutoFillInputProps> = ({ value, onChange, autoFillValue, className, placeholder }) => {
+const AutoFillTextArea: React.FC<AutoFillTextAreaProps> = ({
+  value,
+  onChange,
+  autoFillValue,
+  className,
+  placeholder
+}) => {
   const [localVal, setLocalVal] = React.useState(value);
+  const textareaRef = React.useRef<HTMLTextAreaElement>(null);
 
   React.useEffect(() => {
     setLocalVal(value);
   }, [value]);
 
-  const handleClick = () => {
+  const handleFocus = () => {
     if (!localVal) {
       setLocalVal(autoFillValue);
-      onChange(autoFillValue);
     }
   };
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setLocalVal(e.target.value);
   };
 
@@ -145,28 +152,31 @@ const AutoFillInput: React.FC<AutoFillInputProps> = ({ value, onChange, autoFill
     }
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
-      (e.target as HTMLInputElement).blur();
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      textareaRef.current?.blur();
     }
   };
 
   return (
-    <input
-      type="text"
+    <textarea
+      ref={textareaRef}
       value={localVal}
-      onClick={handleClick}
+      onFocus={handleFocus}
       onChange={handleChange}
       onBlur={handleBlur}
       onKeyDown={handleKeyDown}
       className={cn(
-        "w-full h-full text-center border-0 bg-transparent text-[10px] outline-none",
+        "w-full h-full text-center border-0 bg-transparent text-[10px] outline-none resize-none font-sans",
         "focus:bg-blue-50/50 focus:ring-2 focus:ring-blue-400/30 focus:rounded",
-        "py-1 px-1 transition-all duration-200 cursor-pointer",
-        "print:placeholder-transparent print:focus:bg-transparent print:focus:ring-0",
+        "py-1.5 px-2 transition-all duration-200 cursor-pointer overflow-hidden",
+        "print:placeholder-transparent print:focus:bg-transparent print:focus:ring-0 whitespace-normal break-words",
         className
       )}
-      placeholder={placeholder || "Tıkla"}
+      rows={1}
+      placeholder={placeholder || ""}
+      style={{ minHeight: "28px", verticalAlign: "middle" }}
     />
   );
 };
@@ -262,8 +272,21 @@ export const GenericQcForm: React.FC<GenericQcFormProps> = ({ activeForm, defini
 
   const parameters = definition.parameters || [];
 
+  const notesParamKey = React.useMemo(() => {
+    const found = parameters.find((p: any) =>
+      p.key === "notes" ||
+      p.key === "notlar" ||
+      p.key === "aciklama" ||
+      p.key === "ek_aciklama" ||
+      p.key === "additionalInfo"
+    );
+    return found ? found.key : null;
+  }, [parameters]);
+
+  const hasNotesParam = !!notesParamKey;
+
   const minTableWidth = React.useMemo(() => {
-    let width = 70 + 110 + 100; // Saat + Operatör + Kontrol Saati
+    let width = 70 + 100 + 90; // Saat + Operatör + Kontrol Tarihi
     parameters.forEach((p: any) => {
       if (p.type === "number_array") {
         width += (p.count || 1) * 48;
@@ -273,8 +296,11 @@ export const GenericQcForm: React.FC<GenericQcFormProps> = ({ activeForm, defini
         width += 130;
       }
     });
+    if (!hasNotesParam) {
+      width += 140; // Ek Açıklamalar kolonu için
+    }
     return Math.max(width, 1100);
-  }, [parameters]);
+  }, [parameters, hasNotesParam]);
 
   return (
     <div className={cn(
@@ -381,10 +407,12 @@ export const GenericQcForm: React.FC<GenericQcFormProps> = ({ activeForm, defini
                     </th>
                   );
                 })}
-                {/* Ek Açıklamalar başlığı */}
-                <th className="px-2 py-3 font-semibold tracking-wide uppercase border-l border-slate-500/40" style={{ width: "140px" }} rowSpan={2}>
-                  Ek Açıklamalar
-                </th>
+                {/* Sadece parametreler arasında notlar/açıklama yoksa en sona ekleyelim */}
+                {!hasNotesParam && (
+                  <th className="px-2 py-3 font-semibold tracking-wide uppercase border-l border-slate-500/40" style={{ width: "140px" }} rowSpan={2}>
+                    Ek Açıklamalar
+                  </th>
+                )}
               </tr>
               <tr className="bg-slate-500/90 dark:bg-slate-600 text-white/80 text-center text-[8px] font-medium print:bg-slate-600 print:text-white">
                 {parameters.map((p: any) => {
@@ -412,35 +440,35 @@ export const GenericQcForm: React.FC<GenericQcFormProps> = ({ activeForm, defini
                       isEvenRow ? "bg-white dark:bg-slate-950" : "bg-slate-50/50 dark:bg-slate-900/15",
                       !isLastRow && "border-b border-slate-100 dark:border-slate-800/50"
                     )}
-                    style={{ height: "30px" }}
+                    style={{ height: "34px" }}
                   >
                     {/* SAAT */}
                     <td className={cn(
-                      "px-1.5 py-1 font-bold font-mono text-[10px] text-slate-600 dark:text-slate-400 bg-slate-50/70 dark:bg-slate-800/30 border-r border-slate-100 dark:border-slate-800/50 print:bg-slate-50",
+                      "px-1.5 py-2 font-bold font-mono text-[10px] text-slate-600 dark:text-slate-400 bg-slate-50/70 dark:bg-slate-800/30 border-r border-slate-100 dark:border-slate-800/50 print:bg-slate-50",
                       isLastRow && "rounded-bl-xl print:rounded-none"
                     )}>
                       {hour}
                     </td>
 
-                    {/* OPERATÖR — Tıkla → isim gelsin */}
+                    {/* OPERATÖR */}
                     <td className="border-r border-slate-100/80 dark:border-slate-800/30 p-0">
-                      <AutoFillInput
+                      <AutoFillTextArea
                         value={reading._operator || ""}
                         onChange={(val) => onChange(hour, "_operator", val)}
                         autoFillValue={currentUserName || ""}
                         className="font-sans font-semibold text-slate-700 dark:text-slate-300"
-                        placeholder="👤 Tıkla"
+                        placeholder=""
                       />
                     </td>
 
-                    {/* KONTROL TARİHİ — Tıkla → tarih/saat gelsin */}
+                    {/* KONTROL TARİHİ */}
                     <td className="border-r border-slate-100/80 dark:border-slate-800/30 p-0">
-                      <AutoFillInput
+                      <AutoFillTextArea
                         value={reading._controlDate || ""}
                         onChange={(val) => onChange(hour, "_controlDate", val)}
                         autoFillValue={nowStamp()}
                         className="font-mono text-[9px] text-blue-600 dark:text-blue-400"
-                        placeholder="📅 Tıkla"
+                        placeholder=""
                       />
                     </td>
 
@@ -448,7 +476,24 @@ export const GenericQcForm: React.FC<GenericQcFormProps> = ({ activeForm, defini
                     {parameters.map((p: any, pIdx: number) => {
                       const val = reading[p.key];
                       const isLastParam = pIdx === parameters.length - 1;
+                      const isNotesParam = p.key === notesParamKey;
 
+                      // 0. AÇIKLAMA PARAMETRESİ (Hızlı Doldurmalı Yeşil Hücre)
+                      if (isNotesParam) {
+                        return (
+                          <td key={p.key} className={cn("p-0 border-r border-slate-100/80 dark:border-slate-800/30", isLastParam && !hasNotesParam && "border-r-0")} style={{ minWidth: "120px", height: "34px" }}>
+                            <AutoFillTextArea
+                              value={val || ""}
+                              onChange={(newVal) => onChange(hour, p.key, newVal)}
+                              autoFillValue={`${nowStamp()} - ${currentUserName || "KK"}`}
+                              className="font-sans text-[9px] text-emerald-600 dark:text-emerald-400 font-medium text-left px-2"
+                              placeholder=""
+                            />
+                          </td>
+                        );
+                      }
+
+                      // 1. ÖLÇÜM SERİSİ
                       if (p.type === "number_array") {
                         const count = p.count || 1;
                         const valArray = val || Array(count).fill("");
@@ -456,49 +501,54 @@ export const GenericQcForm: React.FC<GenericQcFormProps> = ({ activeForm, defini
                           const cellVal = valArray[i] || "";
                           const isOutOfRange = p.min && p.max && cellVal !== "" && (parseFloat(cellVal) < parseFloat(p.min) || parseFloat(cellVal) > parseFloat(p.max));
                           return (
-                            <td key={`${p.key}_cell_${i}`} className="p-0 border-r border-slate-100/80 dark:border-slate-800/30" style={{ width: "40px", height: "30px" }}>
+                            <td key={`${p.key}_cell_${i}`} className="p-0 border-r border-slate-100/80 dark:border-slate-800/30" style={{ width: "40px", height: "34px" }}>
                               <CellInput value={cellVal} onChange={(newVal) => { const newArray = [...valArray]; newArray[i] = newVal; onChange(hour, p.key, newArray); }} isOutOfTolerance={isOutOfRange} />
                             </td>
                           );
                         });
                       }
 
+                      // 2. GO/NOGO SEÇİMİ
                       if (p.type === "go_nogo") {
                         return (
-                          <td key={p.key} className={cn("px-1.5 py-1 border-r border-slate-100/80 dark:border-slate-800/30", isLastParam && "border-r-0")} style={{ minWidth: "120px", height: "30px" }}>
+                          <td key={p.key} className={cn("px-1.5 py-1 border-r border-slate-100/80 dark:border-slate-800/30", isLastParam && !hasNotesParam && "border-r-0")} style={{ minWidth: "120px", height: "34px" }}>
                             <GoNoGoControl value={val || ""} onChange={(newVal) => onChange(hour, p.key, newVal)} />
                           </td>
                         );
                       }
 
+                      // 3. ONAY KUTUSU (BOOLEAN)
                       if (p.type === "boolean") {
                         return (
-                          <td key={p.key} className={cn("p-1 text-center border-r border-slate-100/80 dark:border-slate-800/30", isLastParam && "border-r-0")} style={{ height: "30px" }}>
+                          <td key={p.key} className={cn("p-1 text-center border-r border-slate-100/80 dark:border-slate-800/30", isLastParam && !hasNotesParam && "border-r-0")} style={{ height: "34px" }}>
                             <CheckControl checked={!!val} onChange={(newVal) => onChange(hour, p.key, newVal)} />
                           </td>
                         );
                       }
 
+                      // 4. NORMAL METİN
                       return (
-                        <td key={p.key} className={cn("p-0 border-r border-slate-100/80 dark:border-slate-800/30", isLastParam && "border-r-0")} style={{ minWidth: "120px", height: "30px" }}>
+                        <td key={p.key} className={cn("p-0 border-r border-slate-100/80 dark:border-slate-800/30", isLastParam && !hasNotesParam && "border-r-0")} style={{ minWidth: "120px", height: "34px" }}>
                           <CellInput value={val || ""} onChange={(newVal) => onChange(hour, p.key, newVal)} />
                         </td>
                       );
                     })}
 
-                    {/* EK AÇIKLAMALAR — Tıkla → yeşil tarih/saat */}
-                    <td className={cn(
-                      "p-0 border-l border-slate-100/80 dark:border-slate-800/30",
-                      isLastRow && "rounded-br-xl print:rounded-none"
-                    )}>
-                      <AutoFillInput
-                        value={reading._notes || ""}
-                        onChange={(val) => onChange(hour, "_notes", val)}
-                        autoFillValue={`${nowStamp()} - ${currentUserName || "KK"}`}
-                        className="font-sans text-[9px] text-emerald-600 dark:text-emerald-400 font-medium text-left px-2"
-                        placeholder="📝 Tıkla"
-                      />
-                    </td>
+                    {/* Sadece parametreler arasında açıklama alanı yoksa sona elle ekleyelim */}
+                    {!hasNotesParam && (
+                      <td className={cn(
+                        "p-0 border-l border-slate-100/80 dark:border-slate-800/30",
+                        isLastRow && "rounded-br-xl print:rounded-none"
+                      )}>
+                        <AutoFillTextArea
+                          value={reading._notes || ""}
+                          onChange={(val) => onChange(hour, "_notes", val)}
+                          autoFillValue={`${nowStamp()} - ${currentUserName || "KK"}`}
+                          className="font-sans text-[9px] text-emerald-600 dark:text-emerald-400 font-medium text-left px-2"
+                          placeholder=""
+                        />
+                      </td>
+                    )}
                   </tr>
                 );
               })}
