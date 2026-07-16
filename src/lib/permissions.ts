@@ -54,6 +54,12 @@ export type Permission =
   | 'qc_delete_folder'
   | 'qc_delete_form'
   | 'qc_define_template'
+  // Dynamic Quality Control Records
+  | 'view_qc_records'
+  | 'add_qc_record'
+  | 'edit_qc_record'
+  | 'delete_qc_record'
+  | 'use_qc_autofill'
   // Maintenance
   | 'view_maintenance'
   | 'manage_malfunctions'
@@ -179,6 +185,16 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'qc_delete_folder', label: 'Klasör Silme Yetkisi' },
             { id: 'qc_delete_form', label: 'Form/Kayıt Silme Yetkisi' },
             { id: 'qc_define_template', label: 'Yeni Form Şablonu Tanımlama Yetkisi' },
+        ]
+    },
+    qualityControl: {
+        label: "Kalite Kontrol Formları (Dinamik)",
+        permissions: [
+            { id: 'view_qc_records', label: 'Kalite Kontrol Verileri Sayfasını Görüntüle' },
+            { id: 'add_qc_record', label: 'Yeni Ölçüm Verisi Girişi Yap' },
+            { id: 'edit_qc_record', label: 'Geçmiş Ölçüm Verilerini Düzenle' },
+            { id: 'delete_qc_record', label: 'Ölçüm Kayıtlarını Sil' },
+            { id: 'use_qc_autofill', label: 'Limitler Dahilinde Otomatik Doldurma Yetkisi' },
         ]
     },
     maintenance: {

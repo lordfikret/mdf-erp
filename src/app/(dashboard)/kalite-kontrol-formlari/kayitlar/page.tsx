@@ -1,0 +1,422 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import { useStore } from "@/lib/store";
+import { useToast } from "@/hooks/use-toast";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { 
+  Loader2, 
+  Printer, 
+  Trash2, 
+  Calendar as CalendarIcon, 
+  AlertTriangle, 
+  CheckCircle2, 
+  FileSpreadsheet, 
+  ArrowLeft 
+} from "lucide-react";
+import { collection, query, where, getDocs, deleteDoc, doc } from "firebase/firestore";
+import { db } from "@/lib/firebase/config";
+
+export default function QualityControlRecords() {
+  const { currentUser, hasPermission, dataLoaded } = useStore();
+  const { toast } = useToast();
+  const router = useRouter();
+
+  // --- SECURE ROUTE CHECK ---
+  React.useEffect(() => {
+    if (dataLoaded.users && !hasPermission('view_qc_records')) {
+      toast({
+        title: "Yetkisiz Erişim",
+        description: "Kalite Kontrol Verileri sayfasını görüntüleme yetkiniz bulunmamaktadır.",
+        variant: "destructive"
+      });
+      router.replace("/dashboard");
+    }
+  }, [dataLoaded, hasPermission, router, toast]);
+
+  // --- STATE ---
+  const [sheets, setSheets] = React.useState<string[]>([]);
+  const [selectedSheet, setSelectedSheet] = React.useState<string>("");
+  const [selectedDate, setSelectedDate] = React.useState<string>(new Date().toISOString().split('T')[0]);
+  const [selectedShift, setSelectedShift] = React.useState<string>("Vardiya 1");
+  
+  const [controlHours, setControlHours] = React.useState<string[]>([]);
+  const [parameters, setParameters] = React.useState<any[]>([]);
+  const [recordData, setRecordData] = React.useState<any>(null);
+  const [recordDocId, setRecordDocId] = React.useState<string>("");
+
+  const [isLoading, setIsLoading] = React.useState<boolean>(false);
+  const [isDeleting, setIsDeleting] = React.useState<boolean>(false);
+
+  // --- LOAD SHEETS ---
+  React.useEffect(() => {
+    async function loadSheets() {
+      setIsLoading(true);
+      try {
+        const res = await fetch('/api/quality-control/parse-template');
+        const data = await res.json();
+        if (data.sheets) {
+          setSheets(data.sheets);
+          if (data.sheets.length > 0) {
+            setSelectedSheet(data.sheets[0]);
+          }
+        }
+      } catch (err: any) {
+        toast({
+          title: "Hata",
+          description: "Şablon sayfaları yüklenirken hata oluştu: " + err.message,
+          variant: "destructive"
+        });
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    loadSheets();
+  }, [toast]);
+
+  // --- LOAD SHEET DATA ---
+  const loadRecords = async () => {
+    if (!selectedSheet) return;
+    setIsLoading(true);
+    try {
+      // 1. Şablon yapısını (saatler ve parametreler) API'den çek
+      const templateRes = await fetch(`/api/quality-control/parse-template?sheet=${encodeURIComponent(selectedSheet)}`);
+      const templateData = await templateRes.json();
+      setControlHours(templateData.controlHours || []);
+      setParameters(templateData.parameters || []);
+
+      // 2. Girilen verileri Firestore'dan çek
+      const q = query(
+        collection(db, "qualityControlRecords"),
+        where("sheetName", "==", selectedSheet),
+        where("date", "==", selectedDate),
+        where("shift", "==", selectedShift)
+      );
+      const querySnapshot = await getDocs(q);
+
+      if (!querySnapshot.empty) {
+        const docSnap = querySnapshot.docs[0];
+        setRecordData(docSnap.data());
+        setRecordDocId(docSnap.id);
+      } else {
+        setRecordData(null);
+        setRecordDocId("");
+      }
+    } catch (err: any) {
+      toast({
+        title: "Hata",
+        description: "Kayıtlar yüklenirken hata oluştu: " + err.message,
+        variant: "destructive"
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  React.useEffect(() => {
+    loadRecords();
+  }, [selectedSheet, selectedDate, selectedShift]);
+
+  // --- DELETE RECORD ---
+  const handleDelete = async () => {
+    if (!hasPermission('delete_qc_record')) {
+      toast({
+        title: "Yetkisiz İşlem",
+        description: "Kalite Kontrol kayıtlarını silme yetkiniz bulunmamaktadır.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    if (!window.confirm("Bu vardiyaya ait tüm kalite kontrol ölçüm kayıtlarını silmek istediğinize emin misiniz?")) {
+      return;
+    }
+
+    setIsDeleting(true);
+    try {
+      await deleteDoc(doc(db, "qualityControlRecords", recordDocId));
+      toast({
+        title: "Başarılı",
+        description: "Ölçüm kayıtları tamamen silindi.",
+      });
+      setRecordData(null);
+      setRecordDocId("");
+    } catch (err: any) {
+      toast({
+        title: "Hata",
+        description: "Kayıt silinirken hata oluştu: " + err.message,
+        variant: "destructive"
+      });
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  // --- PRINT FORM ---
+  const handlePrint = () => {
+    window.print();
+  };
+
+  // --- TOLERANCE HELPER ---
+  const parseToleranceRange = (tolerance: string) => {
+    if (!tolerance) return null;
+    const rangeRegex = /([0-9.,]+)\s*-\s*([0-9.,]+)/;
+    const match = tolerance.match(rangeRegex);
+    if (match) {
+      const min = parseFloat(match[1].replace(',', '.'));
+      const max = parseFloat(match[2].replace(',', '.'));
+      return { min, max };
+    }
+    return null;
+  };
+
+  const isWithinTolerance = (valStr: string, tolerance: string) => {
+    if (!valStr || !tolerance) return true;
+    const val = parseFloat(valStr.replace(',', '.'));
+    if (isNaN(val)) return true;
+
+    const range = parseToleranceRange(tolerance);
+    if (range) {
+      return val >= range.min && val <= range.max;
+    }
+    return true;
+  };
+
+  // --- RENDER ---
+  return (
+    <div className="space-y-6 p-1 printable-landscape">
+      {/* Üst Başlık (Yazdırırken Gizlenir) */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 noprint">
+        <div>
+          <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-slate-50">
+            Kalite Form Rapor ve Kayıtları
+          </h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Vardiya bazlı kalite ölçüm geçmişini inceleyin, PDF olarak yazdırın veya silin.
+          </p>
+        </div>
+      </div>
+
+      {/* Rapor Filtreleme Kartı (Yazdırırken Gizlenir) */}
+      <Card className="shadow-md border-slate-100 dark:border-slate-800 noprint">
+        <CardHeader className="py-4 bg-slate-50/50 dark:bg-slate-900/30 border-b">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <CalendarIcon className="h-4 w-4 text-primary" />
+            Vardiya Filtresi
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold text-slate-600 dark:text-slate-400">Proses / Departman</Label>
+            <Select value={selectedSheet} onValueChange={setSelectedSheet} disabled={isLoading}>
+              <SelectTrigger>
+                <SelectValue placeholder="Proses seçin..." />
+              </SelectTrigger>
+              <SelectContent>
+                {sheets.map(name => (
+                  <SelectItem key={name} value={name}>{name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold text-slate-600 dark:text-slate-400">Tarih</Label>
+            <Input 
+              type="date" 
+              value={selectedDate} 
+              onChange={(e) => setSelectedDate(e.target.value)} 
+              disabled={isLoading}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold text-slate-600 dark:text-slate-400">Vardiya</Label>
+            <Select value={selectedShift} onValueChange={setSelectedShift} disabled={isLoading}>
+              <SelectTrigger>
+                <SelectValue placeholder="Vardiya seçin..." />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Vardiya 1">Vardiya 1 (08:00 - 16:00)</SelectItem>
+                <SelectItem value="Vardiya 2">Vardiya 2 (16:00 - 00:00)</SelectItem>
+                <SelectItem value="Vardiya 3">Vardiya 3 (00:00 - 08:00)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Kontrol Butonları (Yazdırırken Gizlenir) */}
+      {recordData && (
+        <div className="flex justify-end gap-3 noprint">
+          {hasPermission('delete_qc_record') && (
+            <Button 
+              variant="destructive" 
+              size="sm" 
+              onClick={handleDelete}
+              disabled={isDeleting}
+              className="font-bold text-xs"
+            >
+              <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+              Tüm Vardiya Kaydını Sil
+            </Button>
+          )}
+          <Button 
+            variant="default" 
+            size="sm" 
+            onClick={handlePrint}
+            className="font-bold text-xs bg-slate-700 hover:bg-slate-800 text-white"
+          >
+            <Printer className="mr-1.5 h-3.5 w-3.5" />
+            Yazdır (PDF Kaydet)
+          </Button>
+        </div>
+      )}
+
+      {/* Form Alanı (Baskı Şablonu) */}
+      {isLoading ? (
+        <div className="flex h-80 w-full items-center justify-center noprint">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        </div>
+      ) : !recordData ? (
+        <Card className="shadow-sm border-dashed border-2 text-center p-12 noprint">
+          <div className="max-w-md mx-auto space-y-3">
+            <FileSpreadsheet className="h-12 w-12 text-slate-400 mx-auto" />
+            <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">Kayıt Bulunmamaktadır</h3>
+            <p className="text-xs text-slate-500">
+              Seçilen tarih, vardiya ve departmana ait herhangi bir kalite kontrol ölçüm verisi girilmemiştir.
+            </p>
+          </div>
+        </Card>
+      ) : (
+        <div className="print-area bg-white text-black p-6 border rounded-lg shadow-md font-sans text-xs">
+          
+          {/* Antet / Başlık Alanı */}
+          <div className="border border-slate-900 grid grid-cols-4 text-center items-center mb-6">
+            <div className="p-4 border-r border-slate-900 flex justify-center items-center h-20">
+              <img src="/MEDEF_LOGO.png" alt="Logo" className="max-h-12 object-contain" />
+            </div>
+            <div className="col-span-2 border-r border-slate-900 p-2 h-20 flex flex-col justify-center">
+              <h2 className="font-extrabold text-sm uppercase tracking-wide">MEDEF SAVUNMA SANAYİ A.Ş.</h2>
+              <h3 className="font-bold text-xs uppercase text-slate-700 mt-1">{selectedSheet} KALİTE KONTROL FORMU</h3>
+            </div>
+            <div className="p-2 text-left text-[9px] h-20 flex flex-col justify-between font-mono">
+              <div><strong>Form No:</strong> FR-URT-QC-01</div>
+              <div><strong>Tarih:</strong> {selectedDate}</div>
+              <div><strong>Vardiya:</strong> {selectedShift}</div>
+              <div><strong>Yetkili:</strong> {recordData.updatedBy || recordData.createdBy}</div>
+            </div>
+          </div>
+
+          {/* Tablo Alanı */}
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse border border-slate-900">
+              <thead>
+                {/* 1. Başlık Satırı */}
+                <tr className="bg-slate-100 text-[10px] font-bold text-slate-800 border-b border-slate-900">
+                  <th className="py-2 px-3 border-r border-slate-900 w-[20%]" rowSpan={3}>Kontrol Noktası (Parametre)</th>
+                  <th className="py-2 px-1 text-center border-r border-slate-900 w-[7%]" rowSpan={3}>Makine No</th>
+                  <th className="py-2 px-1 text-center border-r border-slate-900 w-[8%]" rowSpan={3}>Tolerans</th>
+                  <th className="py-2 px-2 border-r border-slate-900 w-[12%]" rowSpan={3}>Ekipman</th>
+                  <th className="py-1 text-center border-b border-slate-900" colSpan={controlHours.length * 2}>KONTROL SAATLERİ</th>
+                </tr>
+                {/* 2. Saat Satırı */}
+                <tr className="bg-slate-50 text-[9px] font-bold text-slate-700 border-b border-slate-900">
+                  {controlHours.map(hour => (
+                    <th key={hour} className="py-1 text-center border-r border-slate-900 last:border-r-0" colSpan={2}>
+                      {hour}
+                    </th>
+                  ))}
+                </tr>
+                {/* 3. Min / Max Satırı */}
+                <tr className="bg-slate-50/50 text-[8px] font-bold text-slate-600 border-b border-slate-900">
+                  {controlHours.map(hour => (
+                    <React.Fragment key={hour}>
+                      <th className="py-1 text-center border-r border-slate-900 font-extrabold bg-slate-100/50">MİN</th>
+                      <th className="py-1 text-center border-r border-slate-900 last:border-r-0 font-extrabold bg-slate-100/50">MAX</th>
+                    </React.Fragment>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {parameters.map((p, idx) => {
+                  return (
+                    <tr 
+                      key={p.id} 
+                      className={`border-b border-slate-900 hover:bg-slate-50 text-[10px] ${
+                        idx % 2 === 1 ? "bg-slate-50/30" : ""
+                      }`}
+                    >
+                      <td className="py-1.5 px-3 border-r border-slate-900 font-semibold whitespace-pre-line">
+                        {p.paramName}
+                      </td>
+                      <td className="py-1.5 px-1 text-center border-r border-slate-900 font-bold">
+                        {p.machineNo} {p.hatNo ? `(H ${p.hatNo})` : ''}
+                      </td>
+                      <td className="py-1.5 px-1 text-center border-r border-slate-900 font-mono font-bold text-blue-700">
+                        {p.tolerance}
+                      </td>
+                      <td className="py-1.5 px-2 border-r border-slate-900 text-slate-700">
+                        {p.equipment}
+                      </td>
+
+                      {/* Her Saat için Min ve Max Değerler */}
+                      {controlHours.map(hour => {
+                        const valMin = recordData.measurements?.[hour]?.[p.id]?.min || "";
+                        const valMax = recordData.measurements?.[hour]?.[p.id]?.max || "";
+
+                        const minOk = isWithinTolerance(valMin, p.tolerance);
+                        const maxOk = isWithinTolerance(valMax, p.tolerance);
+
+                        return (
+                          <React.Fragment key={hour}>
+                            <td className={`py-1.5 px-1 text-center border-r border-slate-900 font-bold ${
+                              valMin && !minOk 
+                                ? "bg-red-100 text-red-700 border-red-300" 
+                                : valMin 
+                                  ? "bg-emerald-50 text-emerald-700" 
+                                  : ""
+                            }`}>
+                              {valMin}
+                            </td>
+                            <td className={`py-1.5 px-1 text-center border-r border-slate-900 last:border-r-0 font-bold ${
+                              valMax && !maxOk 
+                                ? "bg-red-100 text-red-700 border-red-300" 
+                                : valMax 
+                                  ? "bg-emerald-50 text-emerald-700" 
+                                  : ""
+                            }`}>
+                              {valMax}
+                            </td>
+                          </React.Fragment>
+                        );
+                      })}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* İmza / Onay Bölümü */}
+          <div className="mt-8 grid grid-cols-2 text-center text-[10px] font-bold">
+            <div>
+              <p className="border-b border-slate-900 pb-12 w-48 mx-auto">Kontrol Eden Kalite Teknisyeni</p>
+              <p className="mt-2 font-mono text-[9px] text-slate-500">Ad Soyad / İmza</p>
+            </div>
+            <div>
+              <p className="border-b border-slate-900 pb-12 w-48 mx-auto">Kalite Kontrol Yöneticisi</p>
+              <p className="mt-2 font-mono text-[9px] text-slate-500">Ad Soyad / Onay</p>
+            </div>
+          </div>
+
+        </div>
+      )}
+    </div>
+  );
+}
