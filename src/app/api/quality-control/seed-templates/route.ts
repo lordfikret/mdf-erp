@@ -7,7 +7,53 @@ import { db } from '@/lib/firebase/config';
 
 const EXCEL_FILE_PATH = path.join(process.cwd(), 'Quality Control Form.xlsx');
 
-export async function GET(request: Request) {
+function getCellStr(cell: any): string {
+  let v = cell.value;
+  if (v && typeof v === 'object' && (v as any).richText) {
+    v = (v as any).richText.map((rt: any) => rt.text).join('');
+  }
+  return String(v || '').replace(/\r?\n|\r/g, ' ').trim();
+}
+
+function shouldSkipRow(name: string): boolean {
+  const lower = name.toLowerCase();
+  return (
+    lower.includes('visual control') ||
+    lower.includes('görsel kontrol') ||
+    lower.includes('kontrol eden') ||
+    lower.includes('kontrol noktaları') ||
+    lower.includes('açıklama') ||
+    lower.includes('değerlendirme') ||
+    lower.includes('not-') ||
+    lower.includes('sr.n.') ||
+    lower === ''
+  );
+}
+
+function isGrainHeader(row: any, worksheetName: string): string | null {
+  // Tüm hücrelerin metnini birleştir
+  const texts: string[] = [];
+  row.eachCell((cell: any) => {
+    const v = getCellStr(cell);
+    if (v) texts.push(v);
+  });
+  const fullText = texts.join(' ');
+
+  // Grain / Dimensional başlığı mı kontrol et
+  if (fullText.toLowerCase().includes('grain') && fullText.toLowerCase().includes('dimensional')) {
+    // "124 GRAIN Dimensional Controls..." → "124 GRAIN"
+    const match = fullText.match(/(\d+[\s\w-]*GRAIN)/i);
+    if (match) return match[1].trim();
+  }
+  return null;
+}
+
+function isSectionHeaderRow(row: any): boolean {
+  const c1 = getCellStr(row.getCell(1)).toLowerCase();
+  return c1 === 'kontrol noktaları';
+}
+
+export async function GET() {
   try {
     if (!fs.existsSync(EXCEL_FILE_PATH)) {
       return NextResponse.json({ error: 'Quality Control Form.xlsx bulunamadı.' }, { status: 404 });
@@ -16,61 +62,63 @@ export async function GET(request: Request) {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.readFile(EXCEL_FILE_PATH);
 
-    // Kalite kontrol sayfaları
     const targetSheets = [
-      'FMJ PRES', 'Lead Core', 'KOVAN PRES', 'TIRNAK AÇMA', 'KAPSÜL ÇAKMA', 
-      'OTO DOLUM', 'MEK DOLUM', '5.56mm KÇ', '5.56mm DOLUM', 
-      'ÖRS 9 mm', 'CUP 9 mm', 'ÖRS 5,56 mm', 'CUP 5,56 mm', 
+      'FMJ PRES', 'Lead Core', 'KOVAN PRES', 'TIRNAK AÇMA', 'KAPSÜL ÇAKMA',
+      'OTO DOLUM', 'MEK DOLUM', '5.56mm KÇ', '5.56mm DOLUM',
+      'ÖRS 9 mm', 'CUP 9 mm', 'ÖRS 5,56 mm', 'CUP 5,56 mm',
       'CUP 7,62 mm', 'ÖRS 7,62 mm', 'Paketleme'
     ];
 
-    const templatesToInsert: any[] = [];
+    const allTemplates: any[] = [];
 
     for (const sheetName of targetSheets) {
-      const worksheet = workbook.getWorksheet(sheetName);
-      if (!worksheet) continue;
+      const ws = workbook.getWorksheet(sheetName);
+      if (!ws) continue;
 
-      // 1. Dinamik olarak başlık sütun indekslerini bulalım
-      const headerRow = worksheet.getRow(7);
-      let hatColumnExists = false;
-      let tolerancesColIndex = 4;
-      let equipmentColIndex = 5;
-      let hourColIndex = 6;
+      // 1. Başlık satır yapısını bul
+      let hasHatCol = false;
+      let tolColIdx = 4;
+      let eqColIdx = 5;
+      let hourStartCol = 6;
 
-      headerRow.eachCell((cell, colNumber) => {
-        const val = String(cell.value || '').toLowerCase();
-        if (val.includes('hat')) {
-          hatColumnExists = true;
+      // Başlık satırlarını tespit et (Kontrol Noktaları yazanı bul)
+      let firstHeaderRow = -1;
+      for (let r = 1; r <= 10; r++) {
+        const c1 = getCellStr(ws.getRow(r).getCell(1)).toLowerCase();
+        if (c1.includes('kontrol noktaları') || c1.includes('kontrol nokta')) {
+          firstHeaderRow = r;
+          break;
         }
-        if (val.includes('tolerans')) {
-          tolerancesColIndex = colNumber;
-        }
-        if (val.includes('ekipman')) {
-          equipmentColIndex = colNumber;
-        }
-        if (val.includes('saat')) {
-          if (colNumber < hourColIndex) hourColIndex = colNumber;
-        }
+      }
+
+      if (firstHeaderRow === -1) {
+        // Bazı sayfalarda (Paketleme gibi) farklı yapı olabilir
+        firstHeaderRow = 6; // varsayılan
+      }
+
+      // Hat kolonu var mı?
+      const hRow = ws.getRow(firstHeaderRow);
+      hRow.eachCell((cell: any, colNumber: number) => {
+        const val = getCellStr(cell).toLowerCase();
+        if (val === 'hat') hasHatCol = true;
+        if (val.includes('tolerans')) tolColIdx = colNumber;
+        if (val.includes('ekipman') || val.includes('ölçüm ekipman')) eqColIdx = colNumber;
+        if (val.includes('saat') && colNumber < hourStartCol) hourStartCol = colNumber;
       });
 
-      // 2. Kontrol saatlerini topla
-      const hourRow = worksheet.getRow(8);
+      // 2. Kontrol saatlerini bul (ilk başlık satırının bir altından)
+      const hourRow = ws.getRow(firstHeaderRow + 1);
       const controlHours: string[] = [];
       const seenHours = new Set<string>();
       
-      hourRow.eachCell((cell, colNumber) => {
-        if (colNumber >= hourColIndex) {
+      hourRow.eachCell((cell: any, colNumber: number) => {
+        if (colNumber >= hourStartCol) {
           let val = cell.value;
-          if (val) {
-            let timeStr = '';
-            if (val instanceof Date) {
-              const hours = String(val.getUTCHours()).padStart(2, '0');
-              const minutes = String(val.getUTCMinutes()).padStart(2, '0');
-              timeStr = `${hours}:${minutes}`;
-            } else {
-              timeStr = String(val).trim();
-            }
-            if (timeStr && !seenHours.has(timeStr)) {
+          if (val instanceof Date) {
+            const h = String(val.getUTCHours()).padStart(2, '0');
+            const m = String(val.getUTCMinutes()).padStart(2, '0');
+            const timeStr = `${h}:${m}`;
+            if (!seenHours.has(timeStr)) {
               seenHours.add(timeStr);
               controlHours.push(timeStr);
             }
@@ -78,138 +126,141 @@ export async function GET(request: Request) {
         }
       });
 
-      // Eğer saat bulunamadıysa varsayılan saatleri ekle
       if (controlHours.length === 0) {
-        controlHours.push("09:30", "11:30", "14:00", "15:30", "17:30");
+        controlHours.push('09:30', '11:30', '14:00', '15:30');
       }
 
-      // 3. Satır satır tarayarak şablon bloklarını ayıralım
-      let currentTemplateName = `${sheetName} Formu`;
-      let currentParameters: any[] = [];
+      // 3. Satır satır tarayarak bölümleri ve parametreleri bul
+      let currentGrain = sheetName;
+      let currentParams: any[] = [];
+      let paramOrder = 0;
 
-      for (let rowNumber = 6; rowNumber <= worksheet.rowCount; rowNumber++) {
-        const row = worksheet.getRow(rowNumber);
-        
-        // Hücre değerlerini birleştir
-        const cellsValues: string[] = [];
-        row.eachCell({ includeEmpty: true }, (c) => {
-          let v = c.value;
-          if (v && typeof v === 'object' && (v as any).richText) {
-            v = (v as any).richText.map((rt: any) => rt.text).join('');
-          }
-          if (v) cellsValues.push(String(v).trim());
-        });
+      // Grain başlığı ilk header satırından ÖNCE olabilir (örn: satır 6'da "124 GRAIN...")
+      // Bu yüzden taramayı header'dan 2 satır önce başlatıyoruz
+      const scanStartRow = Math.max(1, firstHeaderRow - 2);
 
-        const rowText = cellsValues.join(' | ');
+      for (let r = scanStartRow; r <= ws.rowCount; r++) {
+        const row = ws.getRow(r);
+        const c1Raw = getCellStr(row.getCell(1));
+        const c2Raw = getCellStr(row.getCell(2));
 
-        // Eğer bu satır yeni bir Grain/Ürün başlığı ise, önceki şablonu kaydet ve yenisini başlat
-        const isNewSection = rowText.toLowerCase().includes('grain') || 
-                            rowText.toLowerCase().includes('kalibre') || 
-                            rowText.toLowerCase().includes('dimension');
-                            
-        if (isNewSection && rowNumber >= 6) {
-          // Önceki birikmiş parametreler varsa şablonu ekle
-          if (currentParameters.length > 0) {
-            templatesToInsert.push({
-              name: currentTemplateName,
+        // Grain başlığı kontrolü
+        const grainHeader = isGrainHeader(row, sheetName);
+        if (grainHeader) {
+          // Önceki bloğu kaydet
+          if (currentParams.length > 0) {
+            allTemplates.push({
+              name: `${sheetName} - ${currentGrain}`,
               process: sheetName,
-              controlHours,
-              parameters: [...currentParameters]
+              controlHours: [...controlHours],
+              parameters: [...currentParams]
             });
-            currentParameters = [];
+            currentParams = [];
+            paramOrder = 0;
           }
-
-          // Yeni başlığı temizle
-          const rawHeader = cellsValues[0] || cellsValues[4] || cellsValues[5] || "";
-          // "124 GRAIN Dimensional Controls..." -> "124 GRAIN"
-          const cleanHeader = rawHeader.split('Dimensional')[0].trim() || rawHeader;
-          currentTemplateName = `${sheetName} - ${cleanHeader}`;
+          currentGrain = grainHeader;
           continue;
         }
 
-        // Eğer başlık satırları ise atla
-        if (rowNumber < 10) continue;
-
-        const paramName = String(row.getCell(1).value || '').trim();
-        if (!paramName) continue;
-
-        // Filtre kuralı: Visual/Görsel ve Açıklama/Yapay Zeka satırlarını atla
-        const lowerParam = paramName.toLowerCase();
-        if (
-          lowerParam.includes('visual') ||
-          lowerParam.includes('görsel') ||
-          lowerParam.includes('kontrol eden') ||
-          lowerParam.includes('kontrol noktaları') ||
-          lowerParam.includes('açıklama') ||
-          lowerParam.includes('değerlendirme')
-        ) {
+        // Bölüm başlığı satırı (Kontrol Noktaları) ise yeni bölüm olabilir
+        if (isSectionHeaderRow(row)) {
+          // Kontrol Noktaları satırının yanındaki hücrelerde grain adı olabilir
+          const allCells: string[] = [];
+          row.eachCell((cell: any) => allCells.push(getCellStr(cell)));
+          const fullRow = allCells.join(' ');
+          const grainMatch = fullRow.match(/(\d+[\s\w-]*GRAIN)/i);
+          if (grainMatch) {
+            if (currentParams.length > 0) {
+              allTemplates.push({
+                name: `${sheetName} - ${currentGrain}`,
+                process: sheetName,
+                controlHours: [...controlHours],
+                parameters: [...currentParams]
+              });
+              currentParams = [];
+              paramOrder = 0;
+            }
+            currentGrain = grainMatch[1].trim();
+          }
           continue;
         }
 
-        // Parametre sütunlarını al
-        const machineNo = String(row.getCell(2).value || '').trim();
+        // Boş parametre adı → atla
+        if (!c1Raw) continue;
+
+        // Filtrelenmesi gereken satır mı?
+        if (shouldSkipRow(c1Raw)) continue;
+
+        // Parametre ekle
+        const machineNo = c2Raw || '1';
         let hatNo = '';
         let tolerance = '';
         let equipment = '';
 
-        if (hatColumnExists) {
-          hatNo = String(row.getCell(3).value || '').trim();
-          tolerance = String(row.getCell(tolerancesColIndex).value || '').trim();
-          equipment = String(row.getCell(equipmentColIndex).value || '').trim();
+        if (hasHatCol) {
+          hatNo = getCellStr(row.getCell(3));
+          tolerance = getCellStr(row.getCell(tolColIdx));
+          equipment = getCellStr(row.getCell(eqColIdx));
         } else {
-          tolerance = String(row.getCell(tolerancesColIndex).value || '').trim();
-          equipment = String(row.getCell(equipmentColIndex).value || '').trim();
+          tolerance = getCellStr(row.getCell(tolColIdx));
+          equipment = getCellStr(row.getCell(eqColIdx));
         }
 
-        // Toleranstaki gereksiz alt satırları temizle
-        tolerance = tolerance.replace(/\r?\n|\r/g, " ").trim();
-
-        currentParameters.push({
-          id: `param_${rowNumber}_${Math.random().toString(36).substr(2, 5)}`,
-          name: paramName.replace(/\r?\n|\r/g, " ").trim(),
-          machineNo: machineNo || "1",
-          hatNo: hatNo || "",
-          tolerance: tolerance,
-          equipment: equipment || "Kumpas"
+        paramOrder++;
+        currentParams.push({
+          id: `p_${paramOrder}`,
+          name: c1Raw,
+          machineNo,
+          hatNo: hatNo || '',
+          tolerance,
+          equipment: equipment || ''
         });
       }
 
-      // Döngü bittiğinde son şablonu da ekle
-      if (currentParameters.length > 0) {
-        templatesToInsert.push({
-          name: currentTemplateName,
+      // Son bloğu kaydet
+      if (currentParams.length > 0) {
+        allTemplates.push({
+          name: `${sheetName} - ${currentGrain}`,
           process: sheetName,
-          controlHours,
-          parameters: currentParameters
+          controlHours: [...controlHours],
+          parameters: [...currentParams]
         });
       }
     }
 
-    // --- FIRESTORE'A YAZMA İŞLEMİ ---
-    // Önce eski şablonları silelim (temiz bir seed olması için)
-    const oldTemplatesSnap = await getDocs(query(collection(db, "qualityControlTemplates")));
-    for (const oldDoc of oldTemplatesSnap.docs) {
-      await deleteDoc(doc(db, "qualityControlTemplates", oldDoc.id));
+    // Şablon isimlerini temizle ve 2'den az parametreli olanları filtrele
+    const cleanTemplates = allTemplates
+      .filter(t => t.parameters.length >= 2)
+      .map(t => {
+        if (t.name === `${t.process} - ${t.process}`) {
+          t.name = t.process;
+        }
+        return t;
+      });
+
+    // Firestore'a yaz
+    const oldSnap = await getDocs(query(collection(db, 'qualityControlTemplates')));
+    for (const d of oldSnap.docs) {
+      await deleteDoc(doc(db, 'qualityControlTemplates', d.id));
     }
 
-    // Yeni şablonları ekleyelim
     const insertedNames: string[] = [];
-    for (const tpl of templatesToInsert) {
-      await addDoc(collection(db, "qualityControlTemplates"), {
+    for (const tpl of cleanTemplates) {
+      await addDoc(collection(db, 'qualityControlTemplates'), {
         ...tpl,
         createdAt: new Date().toISOString()
       });
-      insertedNames.push(tpl.name);
+      insertedNames.push(`${tpl.name} (${tpl.parameters.length} parametre)`);
     }
 
     return NextResponse.json({
       success: true,
-      message: `${insertedNames.length} adet kalite kontrol şablonu başarıyla Firestore'a kaydedildi.`,
+      count: allTemplates.length,
       templates: insertedNames
     });
 
   } catch (error: any) {
-    console.error("Seed API Hatası:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error('Seed API Hatası:', error);
+    return NextResponse.json({ error: error.message, stack: error.stack }, { status: 500 });
   }
 }
