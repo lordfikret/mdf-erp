@@ -74,179 +74,209 @@
 }
 
 @media print {
-  /* Next.js layout ve shadcn container'larındaki tüm flex/grid/pozisyon kısıtlamalarını kaldır */
-  html, body, #__next, [data-sidebar="wrapper"], main, section, article, aside, div {
-    display: block !important;
-    position: static !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    transform: none !important;
-    left: 0 !important;
-    right: 0 !important;
-    top: 0 !important;
-    box-shadow: none !important;
-  }
-
-  :root {
-    --sidebar-width: 0px !important;
-    --sidebar-width-icon: 0px !important;
-    --sidebar-width-mobile: 0px !important;
-  }
-
-  [data-sidebar="sidebar"],
-  aside[data-sidebar="sidebar"],
-  header,
-  .noprint,
-  .no-print {
-    display: none !important;
-    visibility: hidden !important;
-    width: 0 !important;
-    height: 0 !important;
-    margin: 0 !important;
-    padding: 0 !important;
-  }
-
   /* Next.js ana sarmalayıcısının altındaki elemanları gizle, popup pencereler muaf kalsın */
   [data-sidebar="wrapper"] * {
     visibility: hidden;
   }
 
   /* Yazdırılacak alanları ve altındaki her şeyi tekrar görünür kıl */
-  .print-area, .print-area *, [id*="print-area"], [id*="print-area"] *, .printable-label, .printable-label *, .printable-table, .printable-table * {
+  .print-area, .print-area * {
     visibility: visible;
   }
 
   .print-area {
-    display: block !important;
     position: absolute !important;
     left: 0 !important;
     top: 0 !important;
     width: 100% !important;
-    max-width: 100% !important;
-    margin: 0 !important;
+  }
+
+  .noprint, .no-print, .no-print * {
+    display: none !important;
+    visibility: hidden !important;
+  }
+  
+  .visually-hidden {
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
     padding: 0 !important;
-    background: white !important;
-    box-shadow: none !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    clip: auto !important;
+    white-space: normal !important;
+  }
+
+  .printable-table, .printable-form-container {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* QC Form tablo başlıklarının baskıda koyu arka planlarını koru */
+  thead th,
+  thead td {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   @page {
-    size: A4 landscape;
-    margin: 4mm 5mm 4mm 5mm; /* Çok dar kenar boşluğu ile taşmayı önle */
+    size: A4 portrait;
+    margin: 1cm;
+  }
+  
+  .printable-label {
+     @page {
+      size: 100mm 70mm !important;
+      margin: 0 !important;
+    }
   }
 
-  html, body {
-    width: 100% !important;
-    height: auto !important;
-    background: white !important;
-    overflow: visible !important;
-    margin: 0 !important;
-    padding: 0 !important;
+  /* ────────────────────────────────────────────────────────
+     KALİTE KONTROL FORMLARINA ÖZEL YATAY SIKIŞTIRILMIŞ BASKI
+     ──────────────────────────────────────────────────────── */
+  .printable-landscape {
+    @page {
+      size: A4 landscape !important;
+      margin: 4mm 5mm 4mm 5mm !important; /* Çok dar kenar boşluğu ile taşmayı önle */
+    }
+
+    /* Next.js layout ve shadcn container'larındaki tüm flex/grid/pozisyon kısıtlamalarını kaldır */
+    html, body, #__next, [data-sidebar="wrapper"], main, section, article, aside, div {
+      display: block !important;
+      position: static !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      transform: none !important;
+      left: 0 !important;
+      right: 0 !important;
+      top: 0 !important;
+      box-shadow: none !important;
+    }
+
+    /* Tablonun A4 yatay genişliğine tam oturmasını sağla */
+    table {
+      width: 100% !important;
+      min-width: 0 !important;
+      table-layout: fixed !important;
+      border-collapse: collapse !important;
+    }
+
+    /* Antet tablosu baskı sıkıştırması */
+    img {
+      max-height: 26px !important; /* Logoyu küçült */
+    }
+
+    /* Baskıda başlık renklerini ve hücre borderlarını netleştir */
+    thead th,
+    thead td {
+      background-color: #475569 !important; /* Slate-600 */
+      color: white !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+      border: 1px solid #0f172a !important;
+      font-size: 7px !important; /* Yazı boyutunu küçült */
+      padding: 2px 1px !important; /* Padding'i daralt */
+      line-height: 1.1 !important;
+    }
+
+    /* Ara başlık (GO/NG) renkleri */
+    thead tr:nth-child(2) th {
+      background-color: #64748b !important; /* Slate-500 */
+      color: white !important;
+      border: 1px solid #1e293b !important;
+      padding: 2px 1px !important;
+    }
+
+    /* Limit satırı */
+    thead tr:nth-child(3) th {
+      background-color: #94a3b8 !important; /* Slate-400 */
+      color: white !important;
+      border: 1px solid #334155 !important;
+      padding: 1px 1px !important;
+    }
+
+    /* Tablo Satırları (Sıkıştırılmış) */
+    tbody tr {
+      height: 18px !important; /* Dikey sığma için satır yüksekliğini iyice düşür */
+    }
+
+    tbody td {
+      border: 1px solid #94a3b8 !important; /* Çizgileri belirginleştir */
+      font-size: 7.2px !important;
+      padding: 0 !important;
+      height: 18px !important;
+      vertical-align: middle !important;
+      overflow: hidden !important;
+    }
+
+    /* Input alanlarının baskıda tamamen görünür olması, kesilmemesi */
+    input[type="text"],
+    textarea {
+      border: none !important;
+      background: transparent !important;
+      font-size: 7.2px !important;
+      padding: 1px 2px !important;
+      height: 100% !important;
+      width: 100% !important;
+      text-align: center !important;
+      resize: none !important;
+      box-shadow: none !important;
+      outline: none !important;
+      overflow: hidden !important;
+      white-space: normal !important;
+      word-break: break-all !important; /* Kelimeleri bölerek sığdır */
+      line-height: 1.15 !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+    }
+
+    /* Metni kaydıran textarea alanlarının baskıda alt satıra geçmesi */
+    textarea {
+      white-space: pre-wrap !important;
+      word-wrap: break-word !important;
+    }
+
+    /* AutoFill alanlarının yeşil rengi veya mavi rengini baskıda koru */
+    .text-emerald-600,
+    textarea.text-emerald-600 {
+      color: #059669 !important; /* Emerald-600 */
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    .text-blue-600,
+    textarea.text-blue-600 {
+      color: #2563eb !important; /* Blue-600 */
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    /* Sayfa sonu kesmelerini kesinlikle önle */
+    tr, td {
+      page-break-inside: avoid !important;
+      page-break-after: auto !important;
+    }
   }
 
-  /* Tablonun A4 yatay genişliğine tam oturmasını sağla */
-  .print-area table {
-    width: 100% !important;
-    min-width: 0 !important;
-    table-layout: fixed !important;
-    border-collapse: collapse !important;
+  .printable-table th,
+  .printable-table td {
+      padding: 2px 4px !important;
+      font-size: 8px !important;
+      border: 1px solid #ccc !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
   }
 
-  /* Antet tablosu baskı sıkıştırması */
-  .print-area img {
-    max-height: 26px !important; /* Logoyu küçült */
+  .printable-form-container {
+    font-size: 10px;
   }
-
-  /* Baskıda başlık renklerini ve hücre borderlarını netleştir */
-  thead th,
-  thead td {
-    background-color: #475569 !important; /* Slate-600 */
-    color: white !important;
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-    border: 1px solid #0f172a !important;
-    font-size: 7px !important; /* Yazı boyutunu küçült */
-    padding: 2px 1px !important; /* Padding'i daralt */
-    line-height: 1.1 !important;
+  .printable-form-container h1 {
+    font-size: 20px;
   }
-
-  /* Ara başlık (GO/NG) renkleri */
-  thead tr:nth-child(2) th {
-    background-color: #64748b !important; /* Slate-500 */
-    color: white !important;
-    border: 1px solid #1e293b !important;
-    padding: 2px 1px !important;
-  }
-
-  /* Limit satırı */
-  thead tr:nth-child(3) th {
-    background-color: #94a3b8 !important; /* Slate-400 */
-    color: white !important;
-    border: 1px solid #334155 !important;
-    padding: 1px 1px !important;
-  }
-
-  /* Tablo Satırları (Sıkıştırılmış) */
-  tbody tr {
-    height: 18px !important; /* Dikey sığma için satır yüksekliğini iyice düşür */
-  }
-
-  tbody td {
-    border: 1px solid #94a3b8 !important; /* Çizgileri belirginleştir */
-    font-size: 7.2px !important;
-    padding: 0 !important;
-    height: 18px !important;
-    vertical-align: middle !important;
-    overflow: hidden !important;
-  }
-
-  /* Input alanlarının baskıda tamamen görünür olması, kesilmemesi */
-  input[type="text"],
-  textarea {
-    border: none !important;
-    background: transparent !important;
-    font-size: 7.2px !important;
-    padding: 1px 2px !important;
-    height: 100% !important;
-    width: 100% !important;
-    text-align: center !important;
-    resize: none !important;
-    box-shadow: none !important;
-    outline: none !important;
-    overflow: hidden !important;
-    white-space: normal !important;
-    word-break: break-all !important; /* Kelimeleri bölerek sığdır */
-    line-height: 1.15 !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-  }
-
-  /* Metni kaydıran textarea alanlarının baskıda alt satıra geçmesi */
-  textarea {
-    white-space: pre-wrap !important;
-    word-wrap: break-word !important;
-  }
-
-  /* AutoFill alanlarının yeşil rengi veya mavi rengini baskıda koru */
-  .text-emerald-600,
-  textarea.text-emerald-600 {
-    color: #059669 !important; /* Emerald-600 */
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
-
-  .text-blue-600,
-  textarea.text-blue-600 {
-    color: #2563eb !important; /* Blue-600 */
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
-
-  /* Sayfa sonu kesmelerini kesinlikle önle */
-  tr, td {
-    page-break-inside: avoid !important;
-    page-break-after: auto !important;
+  .printable-form-container .text-sm {
+    font-size: 9px;
   }
 }
