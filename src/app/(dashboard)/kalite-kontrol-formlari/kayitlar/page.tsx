@@ -15,12 +15,28 @@ import {
   Trash2, 
   Calendar as CalendarIcon, 
   AlertTriangle, 
-  CheckCircle2, 
   FileSpreadsheet, 
-  ArrowLeft 
+  Layers 
 } from "lucide-react";
-import { collection, query, where, getDocs, deleteDoc, doc } from "firebase/firestore";
+import { collection, query, where, getDocs, deleteDoc, doc, orderBy } from "firebase/firestore";
 import { db } from "@/lib/firebase/config";
+
+interface QCParameter {
+  id: string;
+  name: string;
+  machineNo: string;
+  hatNo?: string;
+  tolerance: string;
+  equipment: string;
+}
+
+interface QCTemplate {
+  id: string;
+  name: string;
+  process: string;
+  controlHours: string[];
+  parameters: QCParameter[];
+}
 
 export default function QualityControlRecords() {
   const { currentUser, hasPermission, dataLoaded } = useStore();
@@ -40,60 +56,58 @@ export default function QualityControlRecords() {
   }, [dataLoaded, hasPermission, router, toast]);
 
   // --- STATE ---
-  const [sheets, setSheets] = React.useState<string[]>([]);
-  const [selectedSheet, setSelectedSheet] = React.useState<string>("");
+  const [templates, setTemplates] = React.useState<QCTemplate[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = React.useState<string>("");
+  const [activeTemplate, setActiveTemplate] = React.useState<QCTemplate | null>(null);
+  
   const [selectedDate, setSelectedDate] = React.useState<string>(new Date().toISOString().split('T')[0]);
   const [selectedShift, setSelectedShift] = React.useState<string>("Vardiya 1");
   
-  const [controlHours, setControlHours] = React.useState<string[]>([]);
-  const [parameters, setParameters] = React.useState<any[]>([]);
   const [recordData, setRecordData] = React.useState<any>(null);
   const [recordDocId, setRecordDocId] = React.useState<string>("");
 
   const [isLoading, setIsLoading] = React.useState<boolean>(false);
   const [isDeleting, setIsDeleting] = React.useState<boolean>(false);
 
-  // --- LOAD SHEETS ---
+  // --- LOAD TEMPLATES FROM FIRESTORE ---
   React.useEffect(() => {
-    async function loadSheets() {
+    async function loadTemplates() {
       setIsLoading(true);
       try {
-        const res = await fetch('/api/quality-control/parse-template');
-        const data = await res.json();
-        if (data.sheets) {
-          setSheets(data.sheets);
-          if (data.sheets.length > 0) {
-            setSelectedSheet(data.sheets[0]);
-          }
+        const q = query(collection(db, "qualityControlTemplates"), orderBy("name"));
+        const snapshot = await getDocs(q);
+        const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as QCTemplate));
+        setTemplates(list);
+        if (list.length > 0) {
+          setSelectedTemplateId(list[0].id);
         }
       } catch (err: any) {
         toast({
           title: "Hata",
-          description: "Şablon sayfaları yüklenirken hata oluştu: " + err.message,
+          description: "Şablonlar yüklenirken hata oluştu: " + err.message,
           variant: "destructive"
         });
       } finally {
         setIsLoading(false);
       }
     }
-    loadSheets();
+    loadTemplates();
   }, [toast]);
 
-  // --- LOAD SHEET DATA ---
+  // --- SET ACTIVE TEMPLATE ---
+  React.useEffect(() => {
+    const active = templates.find(t => t.id === selectedTemplateId) || null;
+    setActiveTemplate(active);
+  }, [selectedTemplateId, templates]);
+
+  // --- LOAD RECORD DATA ---
   const loadRecords = async () => {
-    if (!selectedSheet) return;
+    if (!selectedTemplateId) return;
     setIsLoading(true);
     try {
-      // 1. Şablon yapısını (saatler ve parametreler) API'den çek
-      const templateRes = await fetch(`/api/quality-control/parse-template?sheet=${encodeURIComponent(selectedSheet)}`);
-      const templateData = await templateRes.json();
-      setControlHours(templateData.controlHours || []);
-      setParameters(templateData.parameters || []);
-
-      // 2. Girilen verileri Firestore'dan çek
       const q = query(
         collection(db, "qualityControlRecords"),
-        where("sheetName", "==", selectedSheet),
+        where("templateId", "==", selectedTemplateId),
         where("date", "==", selectedDate),
         where("shift", "==", selectedShift)
       );
@@ -120,7 +134,7 @@ export default function QualityControlRecords() {
 
   React.useEffect(() => {
     loadRecords();
-  }, [selectedSheet, selectedDate, selectedShift]);
+  }, [selectedTemplateId, selectedDate, selectedShift]);
 
   // --- DELETE RECORD ---
   const handleDelete = async () => {
@@ -197,7 +211,7 @@ export default function QualityControlRecords() {
             Kalite Form Rapor ve Kayıtları
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Vardiya bazlı kalite ölçüm geçmişini inceleyin, PDF olarak yazdırın veya silin.
+            Vardiya bazlı kalite kontrol geçmişini inceleyin, PDF olarak yazdırın veya silin.
           </p>
         </div>
       </div>
@@ -206,20 +220,20 @@ export default function QualityControlRecords() {
       <Card className="shadow-md border-slate-100 dark:border-slate-800 noprint">
         <CardHeader className="py-4 bg-slate-50/50 dark:bg-slate-900/30 border-b">
           <CardTitle className="text-sm font-semibold flex items-center gap-2">
-            <CalendarIcon className="h-4 w-4 text-primary" />
-            Vardiya Filtresi
+            <Layers className="h-4 w-4 text-primary" />
+            Şablon ve Filtre Seçimi
           </CardTitle>
         </CardHeader>
         <CardContent className="p-4 grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold text-slate-600 dark:text-slate-400">Proses / Departman</Label>
-            <Select value={selectedSheet} onValueChange={setSelectedSheet} disabled={isLoading}>
+            <Label className="text-xs font-semibold text-slate-600 dark:text-slate-400">Aktif Kalite Şablonu</Label>
+            <Select value={selectedTemplateId} onValueChange={setSelectedTemplateId} disabled={isLoading}>
               <SelectTrigger>
-                <SelectValue placeholder="Proses seçin..." />
+                <SelectValue placeholder="Şablon seçin..." />
               </SelectTrigger>
               <SelectContent>
-                {sheets.map(name => (
-                  <SelectItem key={name} value={name}>{name}</SelectItem>
+                {templates.map(tpl => (
+                  <SelectItem key={tpl.id} value={tpl.id}>{tpl.name}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -283,13 +297,13 @@ export default function QualityControlRecords() {
         <div className="flex h-80 w-full items-center justify-center noprint">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
         </div>
-      ) : !recordData ? (
+      ) : !recordData || !activeTemplate ? (
         <Card className="shadow-sm border-dashed border-2 text-center p-12 noprint">
           <div className="max-w-md mx-auto space-y-3">
             <FileSpreadsheet className="h-12 w-12 text-slate-400 mx-auto" />
             <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">Kayıt Bulunmamaktadır</h3>
             <p className="text-xs text-slate-500">
-              Seçilen tarih, vardiya ve departmana ait herhangi bir kalite kontrol ölçüm verisi girilmemiştir.
+              Seçilen tarih, vardiya ve şablona ait herhangi bir kalite kontrol ölçüm verisi girilmemiştir.
             </p>
           </div>
         </Card>
@@ -303,13 +317,13 @@ export default function QualityControlRecords() {
             </div>
             <div className="col-span-2 border-r border-slate-900 p-2 h-20 flex flex-col justify-center">
               <h2 className="font-extrabold text-sm uppercase tracking-wide">MEDEF SAVUNMA SANAYİ A.Ş.</h2>
-              <h3 className="font-bold text-xs uppercase text-slate-700 mt-1">{selectedSheet} KALİTE KONTROL FORMU</h3>
+              <h3 className="font-bold text-xs uppercase text-slate-700 mt-1">{activeTemplate.name} KALİTE FORMU</h3>
             </div>
             <div className="p-2 text-left text-[9px] h-20 flex flex-col justify-between font-mono">
-              <div><strong>Form No:</strong> FR-URT-QC-01</div>
+              <div><strong>Şablon:</strong> {activeTemplate.name}</div>
               <div><strong>Tarih:</strong> {selectedDate}</div>
               <div><strong>Vardiya:</strong> {selectedShift}</div>
-              <div><strong>Yetkili:</strong> {recordData.updatedBy || recordData.createdBy}</div>
+              <div><strong>Onaycı:</strong> {recordData.updatedBy || recordData.createdBy}</div>
             </div>
           </div>
 
@@ -319,15 +333,15 @@ export default function QualityControlRecords() {
               <thead>
                 {/* 1. Başlık Satırı */}
                 <tr className="bg-slate-100 text-[10px] font-bold text-slate-800 border-b border-slate-900">
-                  <th className="py-2 px-3 border-r border-slate-900 w-[20%]" rowSpan={3}>Kontrol Noktası (Parametre)</th>
-                  <th className="py-2 px-1 text-center border-r border-slate-900 w-[7%]" rowSpan={3}>Makine No</th>
-                  <th className="py-2 px-1 text-center border-r border-slate-900 w-[8%]" rowSpan={3}>Tolerans</th>
-                  <th className="py-2 px-2 border-r border-slate-900 w-[12%]" rowSpan={3}>Ekipman</th>
-                  <th className="py-1 text-center border-b border-slate-900" colSpan={controlHours.length * 2}>KONTROL SAATLERİ</th>
+                  <th className="py-2 px-3 border-r border-slate-900 w-[200px]" rowSpan={3}>Kontrol Noktası</th>
+                  <th className="py-2 px-1 text-center border-r border-slate-900 w-[60px]" rowSpan={3}>Makine</th>
+                  <th className="py-2 px-1 text-center border-r border-slate-900 w-[80px]" rowSpan={3}>Tolerans</th>
+                  <th className="py-2 px-2 border-r border-slate-900 w-[100px]" rowSpan={3}>Ekipman</th>
+                  <th className="py-1 text-center border-b border-slate-900" colSpan={activeTemplate.controlHours.length * 2}>KONTROL SAATLERİ</th>
                 </tr>
                 {/* 2. Saat Satırı */}
                 <tr className="bg-slate-50 text-[9px] font-bold text-slate-700 border-b border-slate-900">
-                  {controlHours.map(hour => (
+                  {activeTemplate.controlHours.map(hour => (
                     <th key={hour} className="py-1 text-center border-r border-slate-900 last:border-r-0" colSpan={2}>
                       {hour}
                     </th>
@@ -335,7 +349,7 @@ export default function QualityControlRecords() {
                 </tr>
                 {/* 3. Min / Max Satırı */}
                 <tr className="bg-slate-50/50 text-[8px] font-bold text-slate-600 border-b border-slate-900">
-                  {controlHours.map(hour => (
+                  {activeTemplate.controlHours.map(hour => (
                     <React.Fragment key={hour}>
                       <th className="py-1 text-center border-r border-slate-900 font-extrabold bg-slate-100/50">MİN</th>
                       <th className="py-1 text-center border-r border-slate-900 last:border-r-0 font-extrabold bg-slate-100/50">MAX</th>
@@ -344,61 +358,59 @@ export default function QualityControlRecords() {
                 </tr>
               </thead>
               <tbody>
-                {parameters.map((p, idx) => {
-                  return (
-                    <tr 
-                      key={p.id} 
-                      className={`border-b border-slate-900 hover:bg-slate-50 text-[10px] ${
-                        idx % 2 === 1 ? "bg-slate-50/30" : ""
-                      }`}
-                    >
-                      <td className="py-1.5 px-3 border-r border-slate-900 font-semibold whitespace-pre-line">
-                        {p.paramName}
-                      </td>
-                      <td className="py-1.5 px-1 text-center border-r border-slate-900 font-bold">
-                        {p.machineNo} {p.hatNo ? `(H ${p.hatNo})` : ''}
-                      </td>
-                      <td className="py-1.5 px-1 text-center border-r border-slate-900 font-mono font-bold text-blue-700">
-                        {p.tolerance}
-                      </td>
-                      <td className="py-1.5 px-2 border-r border-slate-900 text-slate-700">
-                        {p.equipment}
-                      </td>
+                {activeTemplate.parameters.map((p, idx) => (
+                  <tr 
+                    key={p.id} 
+                    className={`border-b border-slate-900 hover:bg-slate-50 text-[10px] ${
+                      idx % 2 === 1 ? "bg-slate-50/30" : ""
+                    }`}
+                  >
+                    <td className="py-1.5 px-3 border-r border-slate-900 font-semibold whitespace-pre-line">
+                      {p.name}
+                    </td>
+                    <td className="py-1.5 px-1 text-center border-r border-slate-900 font-bold">
+                      {p.machineNo} {p.hatNo ? `(H ${p.hatNo})` : ''}
+                    </td>
+                    <td className="py-1.5 px-1 text-center border-r border-slate-900 font-mono font-bold text-blue-700">
+                      {p.tolerance}
+                    </td>
+                    <td className="py-1.5 px-2 border-r border-slate-900 text-slate-700">
+                      {p.equipment}
+                    </td>
 
-                      {/* Her Saat için Min ve Max Değerler */}
-                      {controlHours.map(hour => {
-                        const valMin = recordData.measurements?.[hour]?.[p.id]?.min || "";
-                        const valMax = recordData.measurements?.[hour]?.[p.id]?.max || "";
+                    {/* Her Saat için Min ve Max Değerler */}
+                    {activeTemplate.controlHours.map(hour => {
+                      const valMin = recordData.measurements?.[hour]?.[p.id]?.min || "";
+                      const valMax = recordData.measurements?.[hour]?.[p.id]?.max || "";
 
-                        const minOk = isWithinTolerance(valMin, p.tolerance);
-                        const maxOk = isWithinTolerance(valMax, p.tolerance);
+                      const minOk = isWithinTolerance(valMin, p.tolerance);
+                      const maxOk = isWithinTolerance(valMax, p.tolerance);
 
-                        return (
-                          <React.Fragment key={hour}>
-                            <td className={`py-1.5 px-1 text-center border-r border-slate-900 font-bold ${
-                              valMin && !minOk 
-                                ? "bg-red-100 text-red-700 border-red-300" 
-                                : valMin 
-                                  ? "bg-emerald-50 text-emerald-700" 
-                                  : ""
-                            }`}>
-                              {valMin}
-                            </td>
-                            <td className={`py-1.5 px-1 text-center border-r border-slate-900 last:border-r-0 font-bold ${
-                              valMax && !maxOk 
-                                ? "bg-red-100 text-red-700 border-red-300" 
-                                : valMax 
-                                  ? "bg-emerald-50 text-emerald-700" 
-                                  : ""
-                            }`}>
-                              {valMax}
-                            </td>
-                          </React.Fragment>
-                        );
-                      })}
-                    </tr>
-                  );
-                })}
+                      return (
+                        <React.Fragment key={hour}>
+                          <td className={`py-1.5 px-1 text-center border-r border-slate-900 font-bold ${
+                            valMin && !minOk 
+                              ? "bg-red-100 text-red-700 border-red-300" 
+                              : valMin 
+                                ? "bg-emerald-50 text-emerald-700" 
+                                : ""
+                          }`}>
+                            {valMin}
+                          </td>
+                          <td className={`py-1.5 px-1 text-center border-r border-slate-900 last:border-r-0 font-bold ${
+                            valMax && !maxOk 
+                              ? "bg-red-100 text-red-700 border-red-300" 
+                              : valMax 
+                                ? "bg-emerald-50 text-emerald-700" 
+                                : ""
+                          }`}>
+                            {valMax}
+                          </td>
+                        </React.Fragment>
+                      );
+                    })}
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

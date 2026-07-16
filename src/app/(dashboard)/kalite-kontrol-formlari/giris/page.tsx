@@ -12,17 +12,30 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { 
   Loader2, 
   ClipboardCheck, 
-  Printer, 
-  Calendar as CalendarIcon, 
   AlertTriangle, 
   Wand2, 
   CheckCircle2, 
-  XCircle, 
-  Lock, 
-  Unlock 
+  Layers 
 } from "lucide-react";
-import { collection, addDoc, doc, setDoc, query, where, getDocs } from "firebase/firestore";
+import { collection, addDoc, doc, setDoc, query, where, getDocs, orderBy } from "firebase/firestore";
 import { db } from "@/lib/firebase/config";
+
+interface QCParameter {
+  id: string;
+  name: string;
+  machineNo: string;
+  hatNo?: string;
+  tolerance: string;
+  equipment: string;
+}
+
+interface QCTemplate {
+  id: string;
+  name: string;
+  process: string;
+  controlHours: string[];
+  parameters: QCParameter[];
+}
 
 export default function QualityControlDataEntry() {
   const { currentUser, hasPermission, dataLoaded } = useStore();
@@ -42,87 +55,64 @@ export default function QualityControlDataEntry() {
   }, [dataLoaded, hasPermission, router, toast]);
 
   // --- STATE ---
-  const [sheets, setSheets] = React.useState<string[]>([]);
-  const [selectedSheet, setSelectedSheet] = React.useState<string>("");
-  const [controlHours, setControlHours] = React.useState<string[]>([]);
-  const [parameters, setParameters] = React.useState<any[]>([]);
+  const [templates, setTemplates] = React.useState<QCTemplate[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = React.useState<string>("");
+  const [activeTemplate, setActiveTemplate] = React.useState<QCTemplate | null>(null);
   
   const [selectedDate, setSelectedDate] = React.useState<string>(new Date().toISOString().split('T')[0]);
   const [selectedShift, setSelectedShift] = React.useState<string>("Vardiya 1");
-  const [selectedHour, setSelectedHour] = React.useState<string>("");
   
-  // Ölçüm girişlerini tutan state: { [paramId]: { min: string, max: string } }
-  const [measurements, setMeasurements] = React.useState<{ [key: string]: { min: string; max: string } }>({});
+  // Ölçüm girişlerini tutan state: { [hour]: { [paramId]: { min: string, max: string } } }
+  const [measurements, setMeasurements] = React.useState<{ 
+    [hour: string]: { 
+      [paramId: string]: { min: string; max: string } 
+    } 
+  }>({});
   
   const [isLoading, setIsLoading] = React.useState<boolean>(false);
   const [isSaving, setIsSaving] = React.useState<boolean>(false);
 
-  // --- LOAD SHEETS ---
+  // --- LOAD TEMPLATES FROM FIRESTORE ---
   React.useEffect(() => {
-    async function loadSheets() {
+    async function loadTemplates() {
       setIsLoading(true);
       try {
-        const res = await fetch('/api/quality-control/parse-template');
-        const data = await res.json();
-        if (data.sheets) {
-          setSheets(data.sheets);
-          // Varsayılan olarak ilk sayfayı seç
-          if (data.sheets.length > 0) {
-            setSelectedSheet(data.sheets[0]);
-          }
+        const q = query(collection(db, "qualityControlTemplates"), orderBy("name"));
+        const snapshot = await getDocs(q);
+        const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as QCTemplate));
+        setTemplates(list);
+        if (list.length > 0) {
+          setSelectedTemplateId(list[0].id);
         }
       } catch (err: any) {
         toast({
           title: "Hata",
-          description: "Şablon sayfaları yüklenirken hata oluştu: " + err.message,
+          description: "Şablonlar yüklenirken hata oluştu: " + err.message,
           variant: "destructive"
         });
       } finally {
         setIsLoading(false);
       }
     }
-    loadSheets();
+    loadTemplates();
   }, [toast]);
 
-  // --- LOAD SHEET PARAMETERS & HOURS ---
+  // --- SET ACTIVE TEMPLATE ---
   React.useEffect(() => {
-    if (!selectedSheet) return;
-    async function loadSheetDetails() {
-      setIsLoading(true);
-      try {
-        const res = await fetch(`/api/quality-control/parse-template?sheet=${encodeURIComponent(selectedSheet)}`);
-        const data = await res.json();
-        if (data.controlHours && data.parameters) {
-          setControlHours(data.controlHours);
-          setParameters(data.parameters);
-          
-          // Varsayılan olarak ilk saati seç
-          if (data.controlHours.length > 0) {
-            setSelectedHour(data.controlHours[0]);
-          }
-
-          // Önceki kayıtları veritabanından çek ve doldur
-          await fetchExistingMeasurements(selectedSheet, selectedDate, selectedShift, data.parameters);
-        }
-      } catch (err: any) {
-        toast({
-          title: "Hata",
-          description: "Sayfa detayları yüklenirken hata oluştu: " + err.message,
-          variant: "destructive"
-        });
-      } finally {
-        setIsLoading(false);
-      }
+    const active = templates.find(t => t.id === selectedTemplateId) || null;
+    setActiveTemplate(active);
+    if (active) {
+      fetchExistingMeasurements(active, selectedDate, selectedShift);
     }
-    loadSheetDetails();
-  }, [selectedSheet, selectedDate, selectedShift]);
+  }, [selectedTemplateId, templates, selectedDate, selectedShift]);
 
   // --- FETCH EXISTING RECORD FOR DATE/SHIFT ---
-  const fetchExistingMeasurements = async (sheet: string, date: string, shift: string, params: any[]) => {
+  const fetchExistingMeasurements = async (tpl: QCTemplate, date: string, shift: string) => {
+    setIsLoading(true);
     try {
       const q = query(
         collection(db, "qualityControlRecords"),
-        where("sheetName", "==", sheet),
+        where("templateId", "==", tpl.id),
         where("date", "==", date),
         where("shift", "==", shift)
       );
@@ -130,40 +120,39 @@ export default function QualityControlDataEntry() {
       
       const newMeasurements: any = {};
       // İlklendir
-      params.forEach(p => {
-        newMeasurements[p.id] = { min: "", max: "" };
+      tpl.controlHours.forEach(hour => {
+        newMeasurements[hour] = {};
+        tpl.parameters.forEach(p => {
+          newMeasurements[hour][p.id] = { min: "", max: "" };
+        });
       });
 
       if (!querySnapshot.empty) {
         const recordData = querySnapshot.docs[0].data();
         if (recordData.measurements) {
           // İlgili saatteki verileri state'e doldur
-          params.forEach(p => {
-            const hourData = recordData.measurements[selectedHour]?.[p.id];
-            newMeasurements[p.id] = {
-              min: hourData?.min || "",
-              max: hourData?.max || ""
-            };
+          tpl.controlHours.forEach(hour => {
+            tpl.parameters.forEach(p => {
+              const hourData = recordData.measurements[hour]?.[p.id];
+              newMeasurements[hour][p.id] = {
+                min: hourData?.min || "",
+                max: hourData?.max || ""
+              };
+            });
           });
         }
       }
       setMeasurements(newMeasurements);
     } catch (err) {
       console.error("Mevcut veriler yüklenirken hata:", err);
+    } finally {
+      setIsLoading(false);
     }
   };
-
-  // Seçilen saat değiştikçe mevcut verileri tekrar oku
-  React.useEffect(() => {
-    if (parameters.length > 0 && selectedSheet) {
-      fetchExistingMeasurements(selectedSheet, selectedDate, selectedShift, parameters);
-    }
-  }, [selectedHour]);
 
   // --- TOLERANCE HELPER ---
   const parseToleranceRange = (tolerance: string) => {
     if (!tolerance) return null;
-    // Format: "7.96- 8,10" veya "9.00 - 9.02" vb.
     const rangeRegex = /([0-9.,]+)\s*-\s*([0-9.,]+)/;
     const match = tolerance.match(rangeRegex);
     if (match) {
@@ -177,7 +166,7 @@ export default function QualityControlDataEntry() {
   const isWithinTolerance = (valStr: string, tolerance: string) => {
     if (!valStr || !tolerance) return true;
     const val = parseFloat(valStr.replace(',', '.'));
-    if (isNaN(val)) return true; // Sayısal değilse hata gösterme (görsel kontroller için)
+    if (isNaN(val)) return true;
 
     const range = parseToleranceRange(tolerance);
     if (range) {
@@ -197,44 +186,50 @@ export default function QualityControlDataEntry() {
       return;
     }
 
+    if (!activeTemplate) return;
+
     const updated = { ...measurements };
-    parameters.forEach(p => {
-      const range = parseToleranceRange(p.tolerance);
-      if (range) {
-        // Tolerans aralığında rastgele mantıklı sayılar üret
-        const rangeDiff = range.max - range.min;
-        const randomMin = range.min + (Math.random() * (rangeDiff * 0.4)); // Min limitine yakın
-        const randomMax = range.max - (Math.random() * (rangeDiff * 0.4)); // Max limitine yakın
-        
-        updated[p.id] = {
-          min: randomMin.toFixed(2).replace('.', ','),
-          max: randomMax.toFixed(2).replace('.', ',')
-        };
-      } else {
-        // Eğer sayısal aralık değilse (örn: Uniform/Aynı yapıda, Pitting çukurlaşma vb. görsel kontroller)
-        // Tolerans alanındaki metni doğrudan doldur
-        const fallbackText = p.tolerance || "Tamam";
-        updated[p.id] = {
-          min: fallbackText,
-          max: fallbackText
-        };
-      }
+    activeTemplate.controlHours.forEach(hour => {
+      if (!updated[hour]) updated[hour] = {};
+      
+      activeTemplate.parameters.forEach(p => {
+        const range = parseToleranceRange(p.tolerance);
+        if (range) {
+          const rangeDiff = range.max - range.min;
+          const randomMin = range.min + (Math.random() * (rangeDiff * 0.4));
+          const randomMax = range.max - (Math.random() * (rangeDiff * 0.4));
+          
+          updated[hour][p.id] = {
+            min: randomMin.toFixed(2).replace('.', ','),
+            max: randomMax.toFixed(2).replace('.', ',')
+          };
+        } else {
+          const fallbackText = p.tolerance || "Tamam";
+          updated[hour][p.id] = {
+            min: fallbackText,
+            max: fallbackText
+          };
+        }
+      });
     });
 
     setMeasurements(updated);
     toast({
       title: "Otomatik Dolduruldu",
-      description: "Tolerans limitleri dahilinde ölçüm değerleri otomatik üretildi.",
+      description: "Tüm saat kolonları tolerans sınırları dahilinde dolduruldu.",
     });
   };
 
   // --- VALUE CHANGE ---
-  const handleValueChange = (paramId: string, field: 'min' | 'max', value: string) => {
+  const handleValueChange = (hour: string, paramId: string, field: 'min' | 'max', value: string) => {
     setMeasurements(prev => ({
       ...prev,
-      [paramId]: {
-        ...prev[paramId],
-        [field]: value
+      [hour]: {
+        ...prev[hour],
+        [paramId]: {
+          ...prev[hour]?.[paramId],
+          [field]: value
+        }
       }
     }));
   };
@@ -250,54 +245,38 @@ export default function QualityControlDataEntry() {
       return;
     }
 
+    if (!activeTemplate) return;
+
     setIsSaving(true);
     try {
-      // Önce bu tarih, vardiya ve proses için veritabanında kayıt var mı kontrol et
       const q = query(
         collection(db, "qualityControlRecords"),
-        where("sheetName", "==", selectedSheet),
+        where("templateId", "==", activeTemplate.id),
         where("date", "==", selectedDate),
         where("shift", "==", selectedShift)
       );
       const querySnapshot = await getDocs(q);
       
       let docId = "";
-      let existingMeasurements: any = {};
 
       if (!querySnapshot.empty) {
-        const docSnap = querySnapshot.docs[0];
-        docId = docSnap.id;
-        existingMeasurements = docSnap.data().measurements || {};
+        docId = querySnapshot.docs[0].id;
       }
 
-      // Mevcut seçili saate ait girişleri birleştir
-      const currentHourData: any = {};
-      Object.entries(measurements).forEach(([paramId, val]) => {
-        currentHourData[paramId] = {
-          min: val.min,
-          max: val.max
-        };
-      });
-
-      const updatedMeasurements = {
-        ...existingMeasurements,
-        [selectedHour]: currentHourData
-      };
-
       const recordData = {
-        sheetName: selectedSheet,
+        templateId: activeTemplate.id,
+        templateName: activeTemplate.name,
+        sheetName: activeTemplate.process, // Raporlar ve klasör adları için proses eşleşmesi
         date: selectedDate,
         shift: selectedShift,
-        measurements: updatedMeasurements,
+        measurements: measurements,
         updatedAt: new Date().toISOString(),
         updatedBy: currentUser?.email || "Bilinmeyen Kullanıcı"
       };
 
       if (docId) {
-        // Güncelle
         await setDoc(doc(db, "qualityControlRecords", docId), recordData, { merge: true });
       } else {
-        // Yeni Ekle
         await addDoc(collection(db, "qualityControlRecords"), {
           ...recordData,
           createdAt: new Date().toISOString(),
@@ -307,7 +286,7 @@ export default function QualityControlDataEntry() {
 
       toast({
         title: "Başarılı",
-        description: `"${selectedHour}" saati ölçüm verileri başarıyla kaydedildi.`,
+        description: "Kalite kontrol ölçüm verileri başarıyla kaydedildi.",
       });
 
     } catch (err: any) {
@@ -330,29 +309,29 @@ export default function QualityControlDataEntry() {
             Kalite Kontrol Form Girişi
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Ölçüm sonuçlarını 2 saatte bir dikey kilitli modda hızlıca girin.
+            Kalite şablonunuzu seçerek tüm kontrol saatlerinin ölçümlerini tek bir matristen girin.
           </p>
         </div>
       </div>
 
-      {/* Üst Seçim Kartı */}
+      {/* Seçim Paneli */}
       <Card className="shadow-md border-slate-100 dark:border-slate-800">
         <CardHeader className="py-4 bg-slate-50/50 dark:bg-slate-900/30 border-b">
           <CardTitle className="text-sm font-semibold flex items-center gap-2">
-            <ClipboardCheck className="h-4 w-4 text-primary" />
-            Parametre Seçimleri
+            <Layers className="h-4 w-4 text-primary" />
+            Şablon ve Vardiya Seçimi
           </CardTitle>
         </CardHeader>
         <CardContent className="p-4 grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold text-slate-600 dark:text-slate-400">Proses / Departman</Label>
-            <Select value={selectedSheet} onValueChange={setSelectedSheet} disabled={isLoading}>
+            <Label className="text-xs font-semibold text-slate-600 dark:text-slate-400">Aktif Kalite Şablonu (Ürün)</Label>
+            <Select value={selectedTemplateId} onValueChange={setSelectedTemplateId} disabled={isLoading}>
               <SelectTrigger>
-                <SelectValue placeholder="Proses seçin..." />
+                <SelectValue placeholder="Şablon seçin..." />
               </SelectTrigger>
               <SelectContent>
-                {sheets.map(name => (
-                  <SelectItem key={name} value={name}>{name}</SelectItem>
+                {templates.map(tpl => (
+                  <SelectItem key={tpl.id} value={tpl.id}>{tpl.name}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -384,195 +363,189 @@ export default function QualityControlDataEntry() {
         </CardContent>
       </Card>
 
-      {/* Kontrol Saati Seçim Adımı */}
-      {controlHours.length > 0 && (
-        <div className="space-y-2">
-          <Label className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
-            Aktif Ölçüm Saati Seçin
-          </Label>
-          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-2">
-            {controlHours.map(hour => (
-              <Button
-                key={hour}
-                variant={selectedHour === hour ? "default" : "outline"}
-                className={`h-11 font-bold text-xs transition-all ${
-                  selectedHour === hour 
-                    ? "bg-primary text-white shadow-md scale-[1.02]" 
-                    : "hover:bg-slate-100 dark:hover:bg-slate-800"
-                }`}
-                onClick={() => setSelectedHour(hour)}
-                disabled={isLoading}
+      {/* Matris Veri Tablosu */}
+      {activeTemplate && (
+        <Card className="shadow-lg border-slate-200 dark:border-slate-800">
+          <CardHeader className="py-4 bg-slate-50 dark:bg-slate-900/50 border-b flex flex-row items-center justify-between">
+            <div>
+              <CardTitle className="text-base font-bold flex items-center gap-2">
+                <ClipboardCheck className="h-4.5 w-4.5 text-primary" />
+                <span>{activeTemplate.name} Ölçüm Giriş Matrisi</span>
+              </CardTitle>
+              <CardDescription className="text-xs mt-1">
+                Tüm saatlerin Min/Max değerlerini serbestçe girin. Tolerans dışı ölçümler kırmızıyla işaretlenir.
+              </CardDescription>
+            </div>
+
+            {hasPermission('use_qc_autofill') && (
+              <Button 
+                onClick={handleAutoFill} 
+                variant="outline" 
+                size="sm" 
+                className="text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-950/20 dark:hover:bg-amber-950/30 dark:text-amber-400"
               >
-                {hour} Kontrolü
+                <Wand2 className="mr-1.5 h-3.5 w-3.5" />
+                Otomatik Doldur
               </Button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Ana Ölçüm Tablosu */}
-      <Card className="shadow-lg border-slate-200 dark:border-slate-800">
-        <CardHeader className="py-4 bg-slate-50 dark:bg-slate-900/50 border-b flex flex-row items-center justify-between">
-          <div>
-            <CardTitle className="text-base font-bold flex items-center gap-2">
-              <Unlock className="h-4 w-4 text-emerald-500" />
-              <span>{selectedSheet} - {selectedHour} Kontrolü Ölçü Tablosu</span>
-            </CardTitle>
-            <CardDescription className="text-xs mt-1">
-              Sadece seçili saatteki ölçümleri girin. Diğer saatlerin verileri otomatik kilitlenir.
-            </CardDescription>
-          </div>
-
-          {hasPermission('use_qc_autofill') && (
-            <Button 
-              onClick={handleAutoFill} 
-              variant="outline" 
-              size="sm" 
-              className="text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-950/20 dark:hover:bg-amber-950/30 dark:text-amber-400"
-            >
-              <Wand2 className="mr-1.5 h-3.5 w-3.5" />
-              Otomatik Doldur
-            </Button>
-          )}
-        </CardHeader>
-        
-        <CardContent className="p-0 overflow-x-auto">
-          {isLoading ? (
-            <div className="flex h-60 w-full items-center justify-center">
-              <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            </div>
-          ) : parameters.length === 0 ? (
-            <div className="flex h-40 w-full items-center justify-center text-slate-500">
-              Bu sayfada tanımlı parametre bulunamadı.
-            </div>
-          ) : (
-            <table className="w-full text-left border-collapse min-w-[700px]">
-              <thead>
-                <tr className="bg-slate-100/80 dark:bg-slate-800/40 text-[11px] font-bold text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
-                  <th className="py-2.5 px-4 w-[25%]">Kontrol Noktası (Parametre)</th>
-                  <th className="py-2.5 px-2 text-center w-[10%]">Makine No</th>
-                  <th className="py-2.5 px-2 text-center w-[10%]">Tolerans</th>
-                  <th className="py-2.5 px-3 w-[15%]">Ekipman</th>
-                  <th className="py-2.5 px-3 text-center bg-primary/5 dark:bg-primary/10 w-[20%] font-extrabold border-x border-slate-200 dark:border-slate-800">
-                    {selectedHour} - MİN DEĞER
-                  </th>
-                  <th className="py-2.5 px-3 text-center bg-primary/5 dark:bg-primary/10 w-[20%] font-extrabold border-r border-slate-200 dark:border-slate-800">
-                    {selectedHour} - MAX DEĞER
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {parameters.map((p, idx) => {
-                  const valMin = measurements[p.id]?.min || "";
-                  const valMax = measurements[p.id]?.max || "";
-
-                  const minOk = isWithinTolerance(valMin, p.tolerance);
-                  const maxOk = isWithinTolerance(valMax, p.tolerance);
-
-                  return (
+            )}
+          </CardHeader>
+          
+          <CardContent className="p-0 overflow-x-auto">
+            {isLoading ? (
+              <div className="flex h-60 w-full items-center justify-center">
+                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+              </div>
+            ) : activeTemplate.parameters.length === 0 ? (
+              <div className="flex h-40 w-full items-center justify-center text-slate-500 text-xs">
+                Şablonda tanımlı parametre bulunamadı. Lütfen "Şablon Düzenleme" sayfasından parametre ekleyin.
+              </div>
+            ) : (
+              <table className="w-full text-left border-collapse border border-slate-200 dark:border-slate-800">
+                <thead>
+                  {/* 1. Başlık Satırı */}
+                  <tr className="bg-slate-100/80 dark:bg-slate-800/40 text-[11px] font-bold text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
+                    <th className="py-2.5 px-4 w-[250px] border-r border-slate-200 dark:border-slate-800" rowSpan={2}>Ölçüm Noktası</th>
+                    <th className="py-2.5 px-2 text-center w-[80px] border-r border-slate-200 dark:border-slate-800" rowSpan={2}>Makine</th>
+                    <th className="py-2.5 px-2 text-center w-[100px] border-r border-slate-200 dark:border-slate-800" rowSpan={2}>Tolerans</th>
+                    <th className="py-2.5 px-3 w-[120px] border-r border-slate-200 dark:border-slate-800" rowSpan={2}>Ekipman</th>
+                    {activeTemplate.controlHours.map(hour => (
+                      <th 
+                        key={hour} 
+                        className="py-1.5 text-center font-extrabold border-r border-b border-slate-200 dark:border-slate-800 bg-primary/[0.03] dark:bg-primary/[0.07]" 
+                        colSpan={2}
+                      >
+                        {hour}
+                      </th>
+                    ))}
+                  </tr>
+                  {/* 2. Alt Başlık Satırı (Min/Max) */}
+                  <tr className="bg-slate-50/80 dark:bg-slate-800/20 text-[10px] font-bold text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                    {activeTemplate.controlHours.map(hour => (
+                      <React.Fragment key={hour}>
+                        <th className="py-1 text-center border-r border-slate-200 dark:border-slate-800 bg-slate-100/20 w-[80px]">MİN</th>
+                        <th className="py-1 text-center border-r border-slate-200 dark:border-slate-800 bg-slate-100/20 w-[80px]">MAX</th>
+                      </React.Fragment>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {activeTemplate.parameters.map((p, idx) => (
                     <tr 
                       key={p.id} 
-                      className={`border-b border-slate-100 dark:border-slate-800/50 hover:bg-slate-50/50 dark:hover:bg-slate-800/10 text-xs transition-colors ${
+                      className={`border-b border-slate-200 dark:border-slate-800/50 hover:bg-slate-50/50 dark:hover:bg-slate-800/10 text-xs transition-colors ${
                         idx % 2 === 1 ? "bg-slate-50/30 dark:bg-slate-800/5" : ""
                       }`}
                     >
-                      <td className="py-2 px-4 font-semibold text-slate-800 dark:text-slate-200 whitespace-pre-line">
-                        {p.paramName}
+                      <td className="py-2 px-4 font-semibold text-slate-800 dark:text-slate-200 border-r border-slate-200 dark:border-slate-800 whitespace-pre-line">
+                        {p.name}
                       </td>
-                      <td className="py-2 px-2 text-center text-slate-600 dark:text-slate-400 font-bold">
-                        {p.machineNo} {p.hatNo ? `(Hat ${p.hatNo})` : ''}
+                      <td className="py-2 px-2 text-center text-slate-600 dark:text-slate-400 font-bold border-r border-slate-200 dark:border-slate-800">
+                        {p.machineNo} {p.hatNo ? `(H ${p.hatNo})` : ''}
                       </td>
-                      <td className="py-2 px-2 text-center font-mono font-bold text-blue-600 dark:text-blue-400">
+                      <td className="py-2 px-2 text-center font-mono font-bold text-blue-600 dark:text-blue-400 border-r border-slate-200 dark:border-slate-800">
                         {p.tolerance}
                       </td>
-                      <td className="py-2 px-3 text-slate-600 dark:text-slate-400">
+                      <td className="py-2 px-3 text-slate-600 dark:text-slate-400 border-r border-slate-200 dark:border-slate-800">
                         {p.equipment}
                       </td>
-                      
-                      {/* MİN GİRİŞ HÜCRESİ */}
-                      <td className={`py-1.5 px-3 bg-primary/[0.01] border-x border-slate-100 dark:border-slate-800/50 transition-all ${
-                        valMin && !minOk 
-                          ? "bg-red-50 dark:bg-red-950/20" 
-                          : valMin 
-                            ? "bg-emerald-50/40 dark:bg-emerald-950/10" 
-                            : ""
-                      }`}>
-                        <div className="flex items-center gap-1.5">
-                          <Input
-                            value={valMin}
-                            onChange={(e) => handleValueChange(p.id, 'min', e.target.value)}
-                            placeholder="Min girin..."
-                            className={`h-8 text-center text-xs font-bold border-slate-200 ${
+
+                      {/* Her kontrol saati için Min ve Max hücreleri */}
+                      {activeTemplate.controlHours.map(hour => {
+                        const valMin = measurements[hour]?.[p.id]?.min || "";
+                        const valMax = measurements[hour]?.[p.id]?.max || "";
+
+                        const minOk = isWithinTolerance(valMin, p.tolerance);
+                        const maxOk = isWithinTolerance(valMax, p.tolerance);
+
+                        return (
+                          <React.Fragment key={hour}>
+                            {/* MİN HÜCRESİ */}
+                            <td className={`p-1 border-r border-slate-200 dark:border-slate-800/50 transition-all ${
                               valMin && !minOk 
-                                ? "border-red-500 focus-visible:ring-red-500 text-red-600 dark:text-red-400" 
+                                ? "bg-red-50 dark:bg-red-950/20" 
                                 : valMin 
-                                  ? "border-emerald-500 focus-visible:ring-emerald-500 text-emerald-600 dark:text-emerald-400" 
+                                  ? "bg-emerald-50/40 dark:bg-emerald-950/10" 
                                   : ""
-                            }`}
-                          />
-                          {valMin && !minOk && (
-                            <AlertTriangle className="h-4 w-4 text-red-500 shrink-0 animate-bounce" />
-                          )}
-                        </div>
-                      </td>
+                            }`}>
+                              <div className="flex items-center gap-1">
+                                <Input
+                                  value={valMin}
+                                  onChange={(e) => handleValueChange(hour, p.id, 'min', e.target.value)}
+                                  placeholder="Min"
+                                  className={`h-7 px-1 text-center text-xs font-bold border-slate-200 dark:border-slate-700 bg-transparent ${
+                                    valMin && !minOk 
+                                      ? "border-red-500 text-red-600 dark:text-red-400 focus-visible:ring-red-500" 
+                                      : valMin 
+                                        ? "border-emerald-500 text-emerald-600 dark:text-emerald-400 focus-visible:ring-emerald-500" 
+                                        : ""
+                                  }`}
+                                />
+                                {valMin && !minOk && (
+                                  <AlertTriangle className="h-3 w-3 text-red-500 shrink-0" />
+                                )}
+                              </div>
+                            </td>
 
-                      {/* MAX GİRİŞ HÜCRESİ */}
-                      <td className={`py-1.5 px-3 bg-primary/[0.01] border-r border-slate-100 dark:border-slate-800/50 transition-all ${
-                        valMax && !maxOk 
-                          ? "bg-red-50 dark:bg-red-950/20" 
-                          : valMax 
-                            ? "bg-emerald-50/40 dark:bg-emerald-950/10" 
-                            : ""
-                      }`}>
-                        <div className="flex items-center gap-1.5">
-                          <Input
-                            value={valMax}
-                            onChange={(e) => handleValueChange(p.id, 'max', e.target.value)}
-                            placeholder="Max girin..."
-                            className={`h-8 text-center text-xs font-bold border-slate-200 ${
+                            {/* MAX HÜCRESİ */}
+                            <td className={`p-1 border-r border-slate-200 dark:border-slate-800/50 transition-all last:border-r-0 ${
                               valMax && !maxOk 
-                                ? "border-red-500 focus-visible:ring-red-500 text-red-600 dark:text-red-400" 
+                                ? "bg-red-50 dark:bg-red-950/20" 
                                 : valMax 
-                                  ? "border-emerald-500 focus-visible:ring-emerald-500 text-emerald-600 dark:text-emerald-400" 
+                                  ? "bg-emerald-50/40 dark:bg-emerald-950/10" 
                                   : ""
-                            }`}
-                          />
-                          {valMax && !maxOk && (
-                            <AlertTriangle className="h-4 w-4 text-red-500 shrink-0 animate-bounce" />
-                          )}
-                        </div>
-                      </td>
+                            }`}>
+                              <div className="flex items-center gap-1">
+                                <Input
+                                  value={valMax}
+                                  onChange={(e) => handleValueChange(hour, p.id, 'max', e.target.value)}
+                                  placeholder="Max"
+                                  className={`h-7 px-1 text-center text-xs font-bold border-slate-200 dark:border-slate-700 bg-transparent ${
+                                    valMax && !maxOk 
+                                      ? "border-red-500 text-red-600 dark:text-red-400 focus-visible:ring-red-500" 
+                                      : valMax 
+                                        ? "border-emerald-500 text-emerald-600 dark:text-emerald-400 focus-visible:ring-emerald-500" 
+                                        : ""
+                                  }`}
+                                />
+                                {valMax && !maxOk && (
+                                  <AlertTriangle className="h-3 w-3 text-red-500 shrink-0" />
+                                )}
+                              </div>
+                            </td>
+                          </React.Fragment>
+                        );
+                      })}
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
-        </CardContent>
-
-        <CardFooter className="py-3 px-6 bg-slate-50 dark:bg-slate-900/30 border-t flex items-center justify-between">
-          <span className="text-xs text-slate-500">
-            * Kırmızı uyarı simgeleri, ölçümün resmi tolerans limitlerinin dışında olduğunu gösterir.
-          </span>
-          <Button 
-            onClick={handleSave} 
-            disabled={isSaving || isLoading || parameters.length === 0} 
-            className="font-bold text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
-          >
-            {isSaving ? (
-              <>
-                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                Kaydediliyor...
-              </>
-            ) : (
-              <>
-                <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
-                Ölçümleri Kaydet
-              </>
+                  ))}
+                </tbody>
+              </table>
             )}
-          </Button>
-        </CardFooter>
-      </Card>
+          </CardContent>
+
+          <CardFooter className="py-4 px-6 bg-slate-50 dark:bg-slate-900/30 border-t flex items-center justify-between">
+            <span className="text-xs text-slate-500">
+              * Kırmızı işaretli alanlar ölçümün tolerans dışı olduğunu gösterir.
+            </span>
+            <Button 
+              onClick={handleSave} 
+              disabled={isSaving || isLoading || activeTemplate.parameters.length === 0} 
+              className="font-bold text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
+            >
+              {isSaving ? (
+                <>
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                  Kaydediliyor...
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
+                  Ölçümleri Kaydet
+                </>
+              )}
+            </Button>
+          </CardFooter>
+        </Card>
+      )}
     </div>
   );
 }
