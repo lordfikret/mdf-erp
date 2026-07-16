@@ -451,7 +451,7 @@ export default function FormTanimlamaPage() {
         description: "Form tanımlama yetkiniz bulunmamaktadır.",
         variant: "destructive"
       });
-      router.replace("/kalite-kontrol-formlari/giris");
+      router.replace("/uretim-kontrol-formlari/giris");
     }
   }, [dataLoaded, hasPermission, router, toast]);
 

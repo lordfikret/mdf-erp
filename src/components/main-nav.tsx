@@ -110,13 +110,13 @@ const mainFactoryLinks: NavLink[] = [
   },
   {
     name: "Üretim Kontrol Formları",
-    href: "/kalite-kontrol-formlari/e-tablo",
-    icon: ClipboardCheck,
+    href: "/uretim-kontrol-formlari/e-tablo",
+    icon: ClipboardList,
     permission: 'view_quality_control',
     subItems: [
-        { name: "E-Tablo Formlar", href: "/kalite-kontrol-formlari/e-tablo", icon: Dot, permission: 'view_quality_control' },
-        { name: "Dijital Form Girişi", href: "/kalite-kontrol-formlari/giris", icon: Dot, permission: 'create_qc_storage_forms' },
-        { name: "Dijital Form Tanımlama", href: "/kalite-kontrol-formlari/tanimlama", icon: Dot, permission: 'qc_define_template' },
+        { name: "E-Tablo Formlar", href: "/uretim-kontrol-formlari/e-tablo", icon: Dot, permission: 'view_quality_control' },
+        { name: "Dijital Form Girişi", href: "/uretim-kontrol-formlari/giris", icon: Dot, permission: 'create_qc_storage_forms' },
+        { name: "Dijital Form Tanımlama", href: "/uretim-kontrol-formlari/tanimlama", icon: Dot, permission: 'qc_define_template' },
     ]
   },
   {

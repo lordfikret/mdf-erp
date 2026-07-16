@@ -330,7 +330,7 @@ export default function OperatorViewPage() {
               </Card>
 
               <Card className="bg-emerald-500/10 border-emerald-500/30 hover:bg-emerald-500/20 transition-colors">
-                   <Link href="/kalite-kontrol-formlari/e-tablo">
+                   <Link href="/uretim-kontrol-formlari/e-tablo">
                       <CardContent className="p-6 flex items-center justify-between">
                           <div>
                               <h2 className="text-2xl font-bold text-emerald-600 dark:text-emerald-500">Üretim Kontrol Formları</h2>
