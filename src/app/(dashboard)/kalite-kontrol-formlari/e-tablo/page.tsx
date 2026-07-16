@@ -545,7 +545,7 @@ export default function GoogleETabloPage() {
                 <AlertCircle className="h-4 w-4 text-blue-600" />
                 <AlertTitle className="font-bold text-xs">Servis Hesabı Paylaşım İzni</AlertTitle>
                 <AlertDescription className="text-[11px] leading-relaxed mt-1">
-                  Lütfen Google Drive'ınızda kalite kontrol formları için bir ana klasör oluşturun ve bu klasörü aşağıdaki e-posta adresine **Düzenleyici (Editor)** olarak paylaştırın:
+                  Lütfen Google Drive'ınızda üretim kontrol formları için bir ana klasör oluşturun ve bu klasörü aşağıdaki e-posta adresine **Düzenleyici (Editor)** olarak paylaştırın:
                   <div className="mt-2 p-1.5 bg-white border border-blue-100 rounded font-mono font-bold text-blue-700 text-center select-all cursor-pointer">
                     {serviceAccountEmail}
                   </div>

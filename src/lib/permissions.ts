@@ -169,9 +169,9 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         ]
     },
     qcForms: {
-        label: "Kalite Kontrol Formları (E-Tablo)",
+        label: "Üretim Kontrol Formları (E-Tablo)",
         permissions: [
-            { id: 'view_quality_control', label: 'Kalite Kontrol Formları Sayfasını Görüntüle' },
+            { id: 'view_quality_control', label: 'Üretim Kontrol Formları Sayfasını Görüntüle' },
             { id: 'manage_qc_storage', label: 'Form Depolama Yönetimi (Ayarlar & Klasörler)' },
             { id: 'create_qc_storage_forms', label: 'Yeni Form (E-Tablo) Doldurma Başlat' },
             { id: 'qc_close_form', label: 'Form Kapatma Yetkisi (Kilitli/Biten Yapma)' },

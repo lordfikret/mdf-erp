@@ -27,7 +27,7 @@ export async function GET(request: Request) {
     const workspaceRoot = process.cwd();
     
     const resolveTemplatePath = (wsRoot: string, filename: string): string | null => {
-      const dirPath = path.join(wsRoot, "Kalite Kontrol Formları");
+      const dirPath = path.join(wsRoot, "Üretim Kontrol Formları");
       if (!fs.existsSync(dirPath)) return null;
 
       const directPath = path.join(dirPath, filename);

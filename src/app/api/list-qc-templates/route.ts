@@ -5,7 +5,7 @@ import path from 'path';
 export async function GET() {
   try {
     const workspaceRoot = process.cwd();
-    const templatesDir = path.join(workspaceRoot, "Kalite Kontrol Formları");
+    const templatesDir = path.join(workspaceRoot, "Üretim Kontrol Formları");
 
     if (!fs.existsSync(templatesDir)) {
       return NextResponse.json({ files: [] });

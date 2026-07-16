@@ -144,7 +144,7 @@ export default function KaliteFormGirisiPage() {
     if (dataLoaded && !hasPermission('view_quality_control')) {
       toast({
         title: "Yetkisiz Erişim",
-        description: "Kalite Kontrol Formları sayfasını görüntüleme yetkiniz bulunmamaktadır.",
+        description: "Üretim Kontrol Formları sayfasını görüntüleme yetkiniz bulunmamaktadır.",
         variant: "destructive"
       });
       router.replace("/dashboard");

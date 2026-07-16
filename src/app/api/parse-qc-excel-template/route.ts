@@ -22,7 +22,7 @@ function argbToHex(colorObj: any): string | undefined {
 }
 
 function resolveTemplatePath(workspaceRoot: string, filename: string): string | null {
-  const dirPath = path.join(workspaceRoot, "Kalite Kontrol Formları");
+  const dirPath = path.join(workspaceRoot, "Üretim Kontrol Formları");
   if (!fs.existsSync(dirPath)) return null;
 
   const directPath = path.join(dirPath, filename);

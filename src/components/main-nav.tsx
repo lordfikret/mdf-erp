@@ -109,7 +109,7 @@ const mainFactoryLinks: NavLink[] = [
     permission: 'enter_direct_production',
   },
   {
-    name: "Kalite Kontrol Formları",
+    name: "Üretim Kontrol Formları",
     href: "/kalite-kontrol-formlari/e-tablo",
     icon: ClipboardCheck,
     permission: 'view_quality_control',

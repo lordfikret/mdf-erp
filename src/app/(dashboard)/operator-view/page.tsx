@@ -333,8 +333,8 @@ export default function OperatorViewPage() {
                    <Link href="/kalite-kontrol-formlari/e-tablo">
                       <CardContent className="p-6 flex items-center justify-between">
                           <div>
-                              <h2 className="text-2xl font-bold text-emerald-600 dark:text-emerald-500">Kalite Kontrol Formları</h2>
-                              <p className="text-emerald-600/80 dark:text-emerald-500/80 mt-1">E-Tablo ve kalite kontrol formlarına eriş.</p>
+                              <h2 className="text-2xl font-bold text-emerald-600 dark:text-emerald-500">Üretim Kontrol Formları</h2>
+                              <p className="text-emerald-600/80 dark:text-emerald-500/80 mt-1">E-Tablo ve üretim kontrol formlarına eriş.</p>
                           </div>
                           <FileSpreadsheet className="h-12 w-12 text-emerald-600 dark:text-emerald-500" />
                       </CardContent>
