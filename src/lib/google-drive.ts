@@ -2,16 +2,36 @@ import { google } from 'googleapis';
 import path from 'path';
 import fs from 'fs';
 
-// Google Service Account anahtar dosyasının yolu
-const keyPath = path.join(process.cwd(), 'google-service-account.json');
-
 function getDriveClient() {
-  if (!fs.existsSync(keyPath)) {
-    throw new Error('google-service-account.json dosyası bulunamadı. Lütfen Google Cloud Service Account anahtarınızı projenin kök dizinine ekleyin.');
+  let credentials;
+
+  // 1. Ortam değişkeninden oku (Canlı sunucu ortamı için güvenli yöntem)
+  if (process.env.GOOGLE_SERVICE_ACCOUNT_JSON) {
+    try {
+      credentials = JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_JSON);
+    } catch (err) {
+      console.error('GOOGLE_SERVICE_ACCOUNT_JSON parse hatası:', err);
+    }
   }
 
+  // 2. Ortam değişkeni yoksa yerel dosyadan oku (Localhost için)
+  if (!credentials) {
+    const keyPath = path.join(process.cwd(), 'google-service-account.json');
+    if (!fs.existsSync(keyPath)) {
+      throw new Error('google-service-account.json dosyası veya GOOGLE_SERVICE_ACCOUNT_JSON ortam değişkeni bulunamadı. Lütfen Google Cloud Service Account anahtarınızı ekleyin.');
+    }
+
+    const auth = new google.auth.GoogleAuth({
+      keyFile: keyPath,
+      scopes: ['https://www.googleapis.com/auth/drive', 'https://www.googleapis.com/auth/spreadsheets'],
+    });
+
+    return google.drive({ version: 'v3', auth });
+  }
+
+  // 3. Ortam değişkenindeki kimlik bilgileriyle yetkilendir
   const auth = new google.auth.GoogleAuth({
-    keyFile: keyPath,
+    credentials,
     scopes: ['https://www.googleapis.com/auth/drive', 'https://www.googleapis.com/auth/spreadsheets'],
   });
 
