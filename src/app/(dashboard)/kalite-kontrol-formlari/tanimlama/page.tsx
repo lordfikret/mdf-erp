@@ -22,7 +22,8 @@ import {
   Edit3,
   Eye,
   ArrowUp,
-  ArrowDown
+  ArrowDown,
+  GripVertical
 } from "lucide-react";
 import { collection, addDoc, doc, setDoc, getDocs, deleteDoc, query, orderBy, writeBatch } from "firebase/firestore";
 import { db } from "@/lib/firebase/config";
@@ -195,6 +196,77 @@ export default function QualityControlTemplateDefinition() {
       toast({ title: "Hata", description: "Sıralama güncellenemedi: " + err.message, variant: "destructive" });
     }
   };
+
+  // --- DRAG AND DROP TEMPLATES ---
+  const dragTemplateIndex = React.useRef<number | null>(null);
+  const dragOverTemplateIndex = React.useRef<number | null>(null);
+
+  const handleTemplateDragStart = (index: number) => {
+    dragTemplateIndex.current = index;
+  };
+
+  const handleTemplateDragOver = (e: React.DragEvent, index: number) => {
+    e.preventDefault();
+    dragOverTemplateIndex.current = index;
+  };
+
+  const handleTemplateDragEnd = async () => {
+    if (dragTemplateIndex.current === null || dragOverTemplateIndex.current === null) return;
+    if (dragTemplateIndex.current === dragOverTemplateIndex.current) return;
+
+    const newList = [...templates];
+    const draggedItem = newList[dragTemplateIndex.current];
+    newList.splice(dragTemplateIndex.current, 1);
+    newList.splice(dragOverTemplateIndex.current, 0, draggedItem);
+
+    const updatedList = newList.map((t, idx) => ({ ...t, sortOrder: idx + 1 }));
+    setTemplates(updatedList);
+
+    dragTemplateIndex.current = null;
+    dragOverTemplateIndex.current = null;
+
+    try {
+      const batch = writeBatch(db);
+      updatedList.forEach(t => {
+        if (t.id) {
+          batch.set(doc(db, "qualityControlTemplates", t.id), { sortOrder: t.sortOrder }, { merge: true });
+        }
+      });
+      await batch.commit();
+      toast({ title: "Başarılı", description: "Şablon sıralaması güncellendi." });
+    } catch (err: any) {
+      toast({ title: "Hata", description: "Sıralama güncellenemedi: " + err.message, variant: "destructive" });
+    }
+  };
+
+  // --- DRAG AND DROP PARAMETERS ---
+  const dragParamIndex = React.useRef<number | null>(null);
+  const dragOverParamIndex = React.useRef<number | null>(null);
+
+  const handleParamDragStart = (index: number) => {
+    dragParamIndex.current = index;
+  };
+
+  const handleParamDragOver = (e: React.DragEvent, index: number) => {
+    e.preventDefault();
+    dragOverParamIndex.current = index;
+  };
+
+  const handleParamDragEnd = () => {
+    if (dragParamIndex.current === null || dragOverParamIndex.current === null) return;
+    if (dragParamIndex.current === dragOverParamIndex.current) return;
+
+    const newList = [...parameters];
+    const draggedItem = newList[dragParamIndex.current];
+    newList.splice(dragParamIndex.current, 1);
+    newList.splice(dragOverParamIndex.current, 0, draggedItem);
+
+    setParameters(newList);
+
+    dragParamIndex.current = null;
+    dragOverParamIndex.current = null;
+  };
+
   const handleAddParameter = () => {
     const newParam: QCParameter = {
       id: `param_${Date.now()}`,
@@ -364,14 +436,19 @@ export default function QualityControlTemplateDefinition() {
               templates.map((tpl, idx) => (
                 <div 
                   key={tpl.id}
-                  className={`p-2.5 rounded-lg border text-xs flex items-center justify-between transition-all cursor-pointer ${
+                  draggable={true}
+                  onDragStart={() => handleTemplateDragStart(idx)}
+                  onDragOver={(e) => handleTemplateDragOver(e, idx)}
+                  onDragEnd={handleTemplateDragEnd}
+                  className={`p-2.5 rounded-lg border text-xs flex items-center justify-between transition-all cursor-pointer select-none active:opacity-60 ${
                     selectedTemplate?.id === tpl.id 
                       ? "border-primary bg-primary/5 dark:bg-primary/10 shadow-sm" 
                       : "border-slate-100 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/20"
                   }`}
                   onClick={() => handleSelectTemplate(tpl)}
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1">
+                    <GripVertical className="h-3.5 w-3.5 text-slate-400 cursor-grab active:cursor-grabbing mr-0.5" />
                     {/* Sıralama okları */}
                     <div className="flex flex-col gap-0.5" onClick={e => e.stopPropagation()}>
                       <Button
@@ -535,31 +612,38 @@ export default function QualityControlTemplateDefinition() {
                   {parameters.map((param, idx) => (
                     <div 
                       key={param.id} 
-                      className="p-3 bg-slate-50 dark:bg-slate-900/30 border rounded-lg grid grid-cols-1 md:grid-cols-12 gap-3 items-center"
+                      draggable={true}
+                      onDragStart={() => handleParamDragStart(idx)}
+                      onDragOver={(e) => handleParamDragOver(e, idx)}
+                      onDragEnd={handleParamDragEnd}
+                      className="p-3 bg-slate-50 dark:bg-slate-900/30 border rounded-lg grid grid-cols-1 md:grid-cols-12 gap-3 items-center select-none active:opacity-75"
                     >
-                      <div className="md:col-span-1 flex md:flex-col items-center justify-center gap-0.5">
-                        <Button 
-                          type="button" 
-                          size="icon" 
-                          variant="ghost" 
-                          onClick={() => moveParameterUp(idx)}
-                          disabled={idx === 0}
-                          className="h-6 w-6 text-slate-500 hover:text-slate-900 disabled:opacity-25 hover:bg-slate-200 dark:hover:bg-slate-800 text-[10px] font-bold"
-                          title="Yukarı Taşı"
-                        >
-                          ▲
-                        </Button>
-                        <Button 
-                          type="button" 
-                          size="icon" 
-                          variant="ghost" 
-                          onClick={() => moveParameterDown(idx)}
-                          disabled={idx === parameters.length - 1}
-                          className="h-6 w-6 text-slate-500 hover:text-slate-900 disabled:opacity-25 hover:bg-slate-200 dark:hover:bg-slate-800 text-[10px] font-bold"
-                          title="Aşağı Taşı"
-                        >
-                          ▼
-                        </Button>
+                      <div className="md:col-span-1 flex items-center justify-center gap-1.5">
+                        <GripVertical className="h-4 w-4 text-slate-400 cursor-grab active:cursor-grabbing" />
+                        <div className="flex flex-col gap-0.5">
+                          <Button 
+                            type="button" 
+                            size="icon" 
+                            variant="ghost" 
+                            onClick={() => moveParameterUp(idx)}
+                            disabled={idx === 0}
+                            className="h-5 w-5 text-slate-500 hover:text-slate-900 disabled:opacity-25 hover:bg-slate-200 dark:hover:bg-slate-800 text-[9px] font-bold"
+                            title="Yukarı Taşı"
+                          >
+                            ▲
+                          </Button>
+                          <Button 
+                            type="button" 
+                            size="icon" 
+                            variant="ghost" 
+                            onClick={() => moveParameterDown(idx)}
+                            disabled={idx === parameters.length - 1}
+                            className="h-5 w-5 text-slate-500 hover:text-slate-900 disabled:opacity-25 hover:bg-slate-200 dark:hover:bg-slate-800 text-[9px] font-bold"
+                            title="Aşağı Taşı"
+                          >
+                            ▼
+                          </Button>
+                        </div>
                       </div>
 
                       <div className="md:col-span-3 space-y-1">
