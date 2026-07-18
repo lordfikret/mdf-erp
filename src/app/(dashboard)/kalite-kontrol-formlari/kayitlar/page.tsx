@@ -338,6 +338,7 @@ export default function QualityControlRecords() {
                   <th className="py-2 px-1 text-center border-r border-slate-900 w-[80px]" rowSpan={3}>Tolerans</th>
                   <th className="py-2 px-2 border-r border-slate-900 w-[100px]" rowSpan={3}>Ekipman</th>
                   <th className="py-1 text-center border-b border-slate-900" colSpan={activeTemplate.controlHours.length * 2}>KONTROL SAATLERİ</th>
+                  <th className="py-2 px-2 border-l border-slate-900 w-[150px] text-center" rowSpan={3}>AÇIKLAMA</th>
                 </tr>
                 {/* 2. Saat Satırı */}
                 <tr className="bg-slate-50 text-[9px] font-bold text-slate-700 border-b border-slate-900">
@@ -409,8 +410,27 @@ export default function QualityControlRecords() {
                         </React.Fragment>
                       );
                     })}
+                    <td className="py-1.5 px-2 border-l border-slate-900 text-slate-800 text-left font-medium">
+                      {recordData.paramNotes?.[p.id] || "—"}
+                    </td>
                   </tr>
                 ))}
+
+                {/* Kontrol Eden Kişiler Satırı */}
+                <tr className="border-t border-slate-900 bg-slate-50/50 font-bold">
+                  <td colSpan={4} className="py-2 px-3 text-[9px] text-slate-700 text-left uppercase">
+                    KONTROL EDEN PERSONEL
+                  </td>
+                  {activeTemplate.controlHours.map(hour => {
+                    const inspector = recordData.inspectors?.[hour] || "—";
+                    return (
+                      <td key={hour} colSpan={2} className="py-2 px-1 text-center border-l border-slate-900 text-[9px] text-slate-800 font-mono truncate max-w-[120px]">
+                        {inspector}
+                      </td>
+                    );
+                  })}
+                  <td className="border-l border-slate-900 bg-slate-50/50"></td>
+                </tr>
               </tbody>
             </table>
           </div>

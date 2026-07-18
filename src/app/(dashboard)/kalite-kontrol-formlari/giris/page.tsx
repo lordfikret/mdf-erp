@@ -48,6 +48,8 @@ export default function QualityControlDataEntry() {
   const [selectedDate, setSelectedDate] = React.useState<string>(new Date().toISOString().split('T')[0]);
   const [selectedShift, setSelectedShift] = React.useState<string>("Vardiya 1");
   const [measurements, setMeasurements] = React.useState<{ [hour: string]: { [paramId: string]: { min: string; max: string } } }>({});
+  const [inspectors, setInspectors] = React.useState<{ [hour: string]: string }>({});
+  const [paramNotes, setParamNotes] = React.useState<{ [paramId: string]: string }>({});
   const [isLoading, setIsLoading] = React.useState(false);
   const [isSaving, setIsSaving] = React.useState(false);
   const [existingDocId, setExistingDocId] = React.useState<string>("");
@@ -89,16 +91,26 @@ export default function QualityControlDataEntry() {
         const snap = await getDocs(q);
 
         const init: any = {};
+        const initInspectors: any = {};
+        const initNotes: any = {};
+
         activeTemplate.controlHours.forEach(h => {
           init[h] = {};
+          initInspectors[h] = "";
           activeTemplate.parameters.forEach(p => {
             init[h][p.id] = { min: "", max: "" };
           });
         });
 
+        activeTemplate.parameters.forEach(p => {
+          initNotes[p.id] = "";
+        });
+
         if (!snap.empty) {
           const data = snap.docs[0].data();
           setExistingDocId(snap.docs[0].id);
+          setInspectors(data.inspectors || initInspectors);
+          setParamNotes(data.paramNotes || initNotes);
           if (data.measurements) {
             activeTemplate.controlHours.forEach(h => {
               activeTemplate.parameters.forEach(p => {
@@ -109,6 +121,8 @@ export default function QualityControlDataEntry() {
           }
         } else {
           setExistingDocId("");
+          setInspectors(initInspectors);
+          setParamNotes(initNotes);
         }
         setMeasurements(init);
       } catch (err) { console.error(err); }
@@ -167,6 +181,8 @@ export default function QualityControlDataEntry() {
         date: selectedDate,
         shift: selectedShift,
         measurements,
+        inspectors,
+        paramNotes,
         updatedAt: new Date().toISOString(),
         updatedBy: currentUser?.email || ""
       };
@@ -290,6 +306,9 @@ export default function QualityControlDataEntry() {
                       {h}
                     </th>
                   ))}
+                  <th className="bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-300 py-2 px-3 text-center border-l-2 border-slate-200 dark:border-slate-700 w-[180px]" rowSpan={2}>
+                    AÇIKLAMA
+                  </th>
                 </tr>
                 <tr className="border-b border-slate-200 dark:border-slate-700">
                   {hours.map(h => (
@@ -364,11 +383,47 @@ export default function QualityControlDataEntry() {
                               </React.Fragment>
                             );
                           })}
+                          <td className="p-1 border-l-2 border-slate-200 dark:border-slate-700">
+                            <input
+                              value={paramNotes[p.id] || ""}
+                              onChange={e => setParamNotes(prev => ({ ...prev, [p.id]: e.target.value }))}
+                              placeholder="Açıklama yazın..."
+                              className="w-full h-7 px-2 text-[11px] rounded border border-slate-200 focus:ring-primary dark:border-slate-700 bg-transparent text-slate-800 dark:text-slate-200"
+                            />
+                          </td>
                         </tr>
                       );
                     })}
                   </React.Fragment>
                 ))}
+
+                {/* Kontrol Eden Kişiler Satırı */}
+                <tr className="border-t-2 border-slate-300 bg-slate-50 dark:bg-slate-800/40">
+                  <td colSpan={5} className="py-2 px-3 text-[10px] font-extrabold text-slate-700 dark:text-slate-300 text-left uppercase tracking-wider">
+                    KONTROL EDEN PERSONEL
+                  </td>
+                  {hours.map(h => (
+                    <td key={h} colSpan={2} className="p-1 text-center border-r border-slate-200 dark:border-slate-700 last:border-r-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInspectors(prev => ({
+                            ...prev,
+                            [h]: prev[h] === (currentUser?.name || "") ? "" : (currentUser?.name || "")
+                          }));
+                        }}
+                        className={`w-full py-1 px-1 text-[9px] font-bold rounded border transition-all truncate max-w-[130px]
+                          ${inspectors[h] 
+                            ? 'bg-amber-50 border-amber-300 text-amber-800 dark:bg-amber-950/20 dark:border-amber-700 dark:text-amber-400' 
+                            : 'bg-white border-slate-200 text-slate-400 hover:bg-slate-50 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-500'
+                          }`}
+                      >
+                        {inspectors[h] || "İsim Doldur"}
+                      </button>
+                    </td>
+                  ))}
+                  <td className="border-l-2 border-slate-200 dark:border-slate-700 bg-slate-100/50"></td>
+                </tr>
               </tbody>
             </table>
           </div>
