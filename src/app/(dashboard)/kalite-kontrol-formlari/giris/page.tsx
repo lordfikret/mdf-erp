@@ -54,6 +54,14 @@ export default function QualityControlDataEntry() {
   const [isSaving, setIsSaving] = React.useState(false);
   const [existingDocId, setExistingDocId] = React.useState<string>("");
 
+  const getShiftHours = (shift: string) => {
+    if (shift === "Vardiya 1") return ["09:30", "11:30", "14:00", "15:30"];
+    if (shift === "Vardiya 2") return ["17:30", "19:30", "22:00", "23:30"];
+    if (shift === "Vardiya 3") return ["01:30", "03:30", "06:00", "07:30"];
+    return [];
+  };
+  const hours = getShiftHours(selectedShift);
+
   // Şablonları yükle
   React.useEffect(() => {
     (async () => {
@@ -94,7 +102,7 @@ export default function QualityControlDataEntry() {
         const initInspectors: any = {};
         const initNotes: any = {};
 
-        activeTemplate.controlHours.forEach(h => {
+        hours.forEach(h => {
           init[h] = {};
           initInspectors[h] = "";
           activeTemplate.parameters.forEach(p => {
@@ -112,7 +120,7 @@ export default function QualityControlDataEntry() {
           setInspectors(data.inspectors || initInspectors);
           setParamNotes(data.paramNotes || initNotes);
           if (data.measurements) {
-            activeTemplate.controlHours.forEach(h => {
+            hours.forEach(h => {
               activeTemplate.parameters.forEach(p => {
                 const v = data.measurements[h]?.[p.id];
                 if (v) { init[h][p.id] = { min: v.min || "", max: v.max || "" }; }
@@ -148,7 +156,7 @@ export default function QualityControlDataEntry() {
   const handleAutoFill = () => {
     if (!hasPermission('use_qc_autofill') || !activeTemplate) return;
     const upd = { ...measurements };
-    activeTemplate.controlHours.forEach(h => {
+    hours.forEach(h => {
       if (!upd[h]) upd[h] = {};
       activeTemplate.parameters.forEach(p => {
         const r = parseTol(p.tolerance);
@@ -225,7 +233,6 @@ export default function QualityControlDataEntry() {
     return groups;
   }, [sortedParams]);
 
-  const hours = activeTemplate?.controlHours || [];
 
   return (
     <div className="space-y-5 p-1">

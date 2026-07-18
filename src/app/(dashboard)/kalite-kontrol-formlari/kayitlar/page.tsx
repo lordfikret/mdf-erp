@@ -69,6 +69,14 @@ export default function QualityControlRecords() {
   const [isLoading, setIsLoading] = React.useState<boolean>(false);
   const [isDeleting, setIsDeleting] = React.useState<boolean>(false);
 
+  const getShiftHours = (shift: string) => {
+    if (shift === "Vardiya 1") return ["09:30", "11:30", "14:00", "15:30"];
+    if (shift === "Vardiya 2") return ["17:30", "19:30", "22:00", "23:30"];
+    if (shift === "Vardiya 3") return ["01:30", "03:30", "06:00", "07:30"];
+    return [];
+  };
+  const hours = getShiftHours(selectedShift);
+
   // --- LOAD TEMPLATES FROM FIRESTORE ---
   React.useEffect(() => {
     async function loadTemplates() {
@@ -334,15 +342,15 @@ export default function QualityControlRecords() {
                 {/* 1. Başlık Satırı */}
                 <tr className="bg-slate-100 text-[10px] font-bold text-slate-800 border-b border-slate-900">
                   <th className="py-2 px-3 border-r border-slate-900 w-[200px]" rowSpan={3}>Kontrol Noktası</th>
-                  <th className="py-2 px-1 text-center border-r border-slate-900 w-[60px]" rowSpan={3}>Makine</th>
+                  <th className="py-2 px-1 text-center border-r border-slate-900 w-[50px]" rowSpan={3}>Makine</th>
                   <th className="py-2 px-1 text-center border-r border-slate-900 w-[80px]" rowSpan={3}>Tolerans</th>
                   <th className="py-2 px-2 border-r border-slate-900 w-[100px]" rowSpan={3}>Ekipman</th>
-                  <th className="py-1 text-center border-b border-slate-900" colSpan={activeTemplate.controlHours.length * 2}>KONTROL SAATLERİ</th>
+                  <th className="py-1 text-center border-b border-slate-900" colSpan={hours.length * 2}>KONTROL SAATLERİ</th>
                   <th className="py-2 px-2 border-l border-slate-900 w-[150px] text-center" rowSpan={3}>AÇIKLAMA</th>
                 </tr>
                 {/* 2. Saat Satırı */}
                 <tr className="bg-slate-50 text-[9px] font-bold text-slate-700 border-b border-slate-900">
-                  {activeTemplate.controlHours.map(hour => (
+                  {hours.map(hour => (
                     <th key={hour} className="py-1 text-center border-r border-slate-900 last:border-r-0" colSpan={2}>
                       {hour}
                     </th>
@@ -350,7 +358,7 @@ export default function QualityControlRecords() {
                 </tr>
                 {/* 3. Min / Max Satırı */}
                 <tr className="bg-slate-50/50 text-[8px] font-bold text-slate-600 border-b border-slate-900">
-                  {activeTemplate.controlHours.map(hour => (
+                  {hours.map(hour => (
                     <React.Fragment key={hour}>
                       <th className="py-1 text-center border-r border-slate-900 font-extrabold bg-slate-100/50">MİN</th>
                       <th className="py-1 text-center border-r border-slate-900 last:border-r-0 font-extrabold bg-slate-100/50">MAX</th>
@@ -380,7 +388,7 @@ export default function QualityControlRecords() {
                     </td>
 
                     {/* Her Saat için Min ve Max Değerler */}
-                    {activeTemplate.controlHours.map(hour => {
+                    {hours.map(hour => {
                       const valMin = recordData.measurements?.[hour]?.[p.id]?.min || "";
                       const valMax = recordData.measurements?.[hour]?.[p.id]?.max || "";
 
@@ -421,7 +429,7 @@ export default function QualityControlRecords() {
                   <td colSpan={4} className="py-2 px-3 text-[9px] text-slate-700 text-left uppercase">
                     KONTROL EDEN PERSONEL
                   </td>
-                  {activeTemplate.controlHours.map(hour => {
+                  {hours.map(hour => {
                     const inspector = recordData.inspectors?.[hour] || "—";
                     return (
                       <td key={hour} colSpan={2} className="py-2 px-1 text-center border-l border-slate-900 text-[9px] text-slate-800 font-mono truncate max-w-[120px]">
