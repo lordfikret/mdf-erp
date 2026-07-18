@@ -68,9 +68,11 @@ export default function QualityControlDataEntry() {
     (async () => {
       setIsLoading(true);
       try {
-        const q = query(collection(db, "qualityControlTemplates"), orderBy("sortOrder", "asc"));
+        const q = query(collection(db, "qualityControlTemplates"));
         const snap = await getDocs(q);
         const list = snap.docs.map(d => ({ id: d.id, ...d.data() } as QCTemplate));
+        // Client-side sort: undefined sortOrder is treated as 0
+        list.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
         setTemplates(list);
         if (list.length > 0) setSelectedTemplateId(list[0].id);
       } catch (err: any) {

@@ -38,6 +38,7 @@ interface QCTemplate {
   process: string;
   controlHours: string[];
   parameters: QCParameter[];
+  sortOrder?: number;
 }
 
 export default function QualityControlRecords() {
@@ -109,9 +110,10 @@ export default function QualityControlRecords() {
     async function loadTemplates() {
       setIsLoading(true);
       try {
-        const q = query(collection(db, "qualityControlTemplates"), orderBy("name"));
+        const q = query(collection(db, "qualityControlTemplates"));
         const snapshot = await getDocs(q);
         const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as QCTemplate));
+        list.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
         setTemplates(list);
         if (list.length > 0) {
           setSelectedTemplateId(list[0].id);

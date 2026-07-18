@@ -84,9 +84,10 @@ export default function QualityControlTemplateDefinition() {
   const loadTemplates = async () => {
     setIsLoading(true);
     try {
-      const q = query(collection(db, "qualityControlTemplates"), orderBy("sortOrder", "asc"));
+      const q = query(collection(db, "qualityControlTemplates"));
       const snapshot = await getDocs(q);
       const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as QCTemplate));
+      list.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
       setTemplates(list);
     } catch (err: any) {
       toast({
