@@ -28,6 +28,7 @@ interface QCTemplate {
   process: string;
   controlHours: string[];
   parameters: QCParameter[];
+  sortOrder?: number;
 }
 
 export default function QualityControlDataEntry() {
@@ -67,7 +68,7 @@ export default function QualityControlDataEntry() {
     (async () => {
       setIsLoading(true);
       try {
-        const q = query(collection(db, "qualityControlTemplates"), orderBy("name"));
+        const q = query(collection(db, "qualityControlTemplates"), orderBy("sortOrder", "asc"));
         const snap = await getDocs(q);
         const list = snap.docs.map(d => ({ id: d.id, ...d.data() } as QCTemplate));
         setTemplates(list);
@@ -241,6 +242,28 @@ export default function QualityControlDataEntry() {
         <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-50">Kalite Kontrol Veri Girişi</h1>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Şablon seçerek ölçüm sonuçlarını profesyonel matris üzerinden girin.</p>
       </div>
+
+      {/* Hızlı Şablon Seçim Butonları */}
+      {templates.length > 0 && (
+        <div className="bg-slate-50 dark:bg-slate-900/50 border rounded-xl p-3 shadow-sm flex flex-wrap gap-1.5 items-center">
+          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mr-2">Hızlı Seçim:</span>
+          {templates.map(t => (
+            <Button
+              key={t.id}
+              type="button"
+              variant={selectedTemplateId === t.id ? "default" : "outline"}
+              onClick={() => setSelectedTemplateId(t.id)}
+              className={`h-7 px-3 text-[11px] font-bold rounded-lg transition-all ${
+                selectedTemplateId === t.id
+                  ? "bg-indigo-600 hover:bg-indigo-700 text-white"
+                  : "bg-white text-slate-700 hover:bg-slate-50 dark:bg-slate-950 dark:text-slate-300"
+              }`}
+            >
+              {t.name}
+            </Button>
+          ))}
+        </div>
+      )}
 
       {/* Seçimler */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-white dark:bg-slate-900 border rounded-xl p-4 shadow-sm">

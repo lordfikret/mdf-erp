@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { 
   Loader2, 
   Plus, 
@@ -18,7 +19,8 @@ import {
   ArrowLeft, 
   PlusCircle, 
   ClipboardList, 
-  Edit3 
+  Edit3,
+  Eye
 } from "lucide-react";
 import { collection, addDoc, doc, setDoc, getDocs, deleteDoc, query, orderBy } from "firebase/firestore";
 import { db } from "@/lib/firebase/config";
@@ -38,6 +40,7 @@ interface QCTemplate {
   process: string;
   controlHours: string[];
   parameters: QCParameter[];
+  sortOrder?: number;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -68,6 +71,11 @@ export default function QualityControlTemplateDefinition() {
   const [selectedProcess, setSelectedProcess] = React.useState<string>("FMJ PRES");
   const [controlHoursInput, setControlHoursInput] = React.useState<string>("09:30, 11:30, 14:00, 15:30");
   const [parameters, setParameters] = React.useState<QCParameter[]>([]);
+  const [sortOrder, setSortOrder] = React.useState<string>("0");
+
+  // Preview State
+  const [previewTemplate, setPreviewTemplate] = React.useState<QCTemplate | null>(null);
+  const [isPreviewOpen, setIsPreviewOpen] = React.useState<boolean>(false);
 
   const [isLoading, setIsLoading] = React.useState<boolean>(false);
   const [isSaving, setIsSaving] = React.useState<boolean>(false);
@@ -76,7 +84,7 @@ export default function QualityControlTemplateDefinition() {
   const loadTemplates = async () => {
     setIsLoading(true);
     try {
-      const q = query(collection(db, "qualityControlTemplates"), orderBy("name"));
+      const q = query(collection(db, "qualityControlTemplates"), orderBy("sortOrder", "asc"));
       const snapshot = await getDocs(q);
       const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as QCTemplate));
       setTemplates(list);
@@ -103,16 +111,39 @@ export default function QualityControlTemplateDefinition() {
       setSelectedProcess(tpl.process);
       setControlHoursInput(tpl.controlHours.join(", "));
       setParameters(tpl.parameters || []);
+      setSortOrder(String(tpl.sortOrder || 0));
     } else {
       // Yeni Şablon Modu
       setTemplateName("");
       setSelectedProcess("FMJ PRES");
       setControlHoursInput("09:30, 11:30, 14:00, 15:30");
       setParameters([]);
+      setSortOrder("0");
     }
   };
 
   // --- PARAMETER OPERATIONS ---
+  const moveParameterUp = (index: number) => {
+    if (index === 0) return;
+    setParameters(prev => {
+      const arr = [...prev];
+      const temp = arr[index];
+      arr[index] = arr[index - 1];
+      arr[index - 1] = temp;
+      return arr;
+    });
+  };
+
+  const moveParameterDown = (index: number) => {
+    if (index === parameters.length - 1) return;
+    setParameters(prev => {
+      const arr = [...prev];
+      const temp = arr[index];
+      arr[index] = arr[index + 1];
+      arr[index + 1] = temp;
+      return arr;
+    });
+  };
   const handleAddParameter = () => {
     const newParam: QCParameter = {
       id: `param_${Date.now()}`,
@@ -182,6 +213,7 @@ export default function QualityControlTemplateDefinition() {
         process: selectedProcess,
         controlHours: hours,
         parameters: parameters,
+        sortOrder: Number(sortOrder) || 0,
         updatedAt: new Date().toISOString()
       };
 
@@ -296,6 +328,18 @@ export default function QualityControlTemplateDefinition() {
                     <Button 
                       size="icon" 
                       variant="ghost" 
+                      className="h-7 w-7 text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/30"
+                      onClick={() => {
+                        setPreviewTemplate(tpl);
+                        setIsPreviewOpen(true);
+                      }}
+                      title="Şablonu Önizle"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button 
+                      size="icon" 
+                      variant="ghost" 
                       className="h-7 w-7 text-destructive hover:bg-destructive/10"
                       onClick={() => handleDeleteTemplate(tpl.id!, tpl.name)}
                     >
@@ -319,8 +363,8 @@ export default function QualityControlTemplateDefinition() {
           <CardContent className="p-5 space-y-6">
             
             {/* Temel Bilgiler Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="space-y-1.5 md:col-span-1">
                 <Label className="text-xs font-semibold text-slate-600 dark:text-slate-400">Şablon İsmi (Ürün)</Label>
                 <Input 
                   placeholder="Örn: FMJ Pres - 124 Grain" 
@@ -329,7 +373,7 @@ export default function QualityControlTemplateDefinition() {
                 />
               </div>
 
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 md:col-span-1">
                 <Label className="text-xs font-semibold text-slate-600 dark:text-slate-400">Üretim Prosesi</Label>
                 <Select value={selectedProcess} onValueChange={setSelectedProcess}>
                   <SelectTrigger>
@@ -354,6 +398,16 @@ export default function QualityControlTemplateDefinition() {
                     <SelectItem value="Paketleme">Paketleme</SelectItem>
                   </SelectContent>
                 </Select>
+              </div>
+
+              <div className="space-y-1.5 md:col-span-1">
+                <Label className="text-xs font-semibold text-slate-600 dark:text-slate-400">Sıra No (Buton Sıralaması)</Label>
+                <Input 
+                  type="number"
+                  placeholder="Örn: 1" 
+                  value={sortOrder}
+                  onChange={(e) => setSortOrder(e.target.value)}
+                />
               </div>
             </div>
 
@@ -399,7 +453,32 @@ export default function QualityControlTemplateDefinition() {
                       key={param.id} 
                       className="p-3 bg-slate-50 dark:bg-slate-900/30 border rounded-lg grid grid-cols-1 md:grid-cols-12 gap-3 items-center"
                     >
-                      <div className="md:col-span-4 space-y-1">
+                      <div className="md:col-span-1 flex md:flex-col items-center justify-center gap-0.5">
+                        <Button 
+                          type="button" 
+                          size="icon" 
+                          variant="ghost" 
+                          onClick={() => moveParameterUp(idx)}
+                          disabled={idx === 0}
+                          className="h-6 w-6 text-slate-500 hover:text-slate-900 disabled:opacity-25 hover:bg-slate-200 dark:hover:bg-slate-800 text-[10px] font-bold"
+                          title="Yukarı Taşı"
+                        >
+                          ▲
+                        </Button>
+                        <Button 
+                          type="button" 
+                          size="icon" 
+                          variant="ghost" 
+                          onClick={() => moveParameterDown(idx)}
+                          disabled={idx === parameters.length - 1}
+                          className="h-6 w-6 text-slate-500 hover:text-slate-900 disabled:opacity-25 hover:bg-slate-200 dark:hover:bg-slate-800 text-[10px] font-bold"
+                          title="Aşağı Taşı"
+                        >
+                          ▼
+                        </Button>
+                      </div>
+
+                      <div className="md:col-span-3 space-y-1">
                         <Label className="text-[10px] font-semibold text-slate-500">Parametre İsmi</Label>
                         <Input 
                           placeholder="Örn: Ağırlık (gr), Çap (mm)" 
@@ -482,6 +561,63 @@ export default function QualityControlTemplateDefinition() {
           </CardFooter>
         </Card>
       </div>
+
+      {/* Şablon Önizleme Modali */}
+      <Dialog open={isPreviewOpen} onOpenChange={setIsPreviewOpen}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2 text-indigo-700">
+              <Eye className="h-4.5 w-4.5" />
+              Şablon Önizleme: {previewTemplate?.name}
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Bu şablonun veri giriş tablosunda nasıl listeleneceğini ve yapısını inceleyin.
+            </DialogDescription>
+          </DialogHeader>
+
+          {previewTemplate && (
+            <div className="space-y-4 py-2">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs border p-3 rounded-lg bg-slate-50 dark:bg-slate-900/40">
+                <div><strong>Şablon Adı:</strong> <span className="text-slate-700 dark:text-slate-300">{previewTemplate.name}</span></div>
+                <div><strong>Proses:</strong> <span className="text-slate-700 dark:text-slate-300">{previewTemplate.process}</span></div>
+                <div><strong>Sıra No:</strong> <span className="text-indigo-700 font-bold">{previewTemplate.sortOrder || 0}</span></div>
+                <div><strong>Kontrol Saatleri:</strong> <span className="text-slate-700 dark:text-slate-300">{previewTemplate.controlHours?.join(", ")}</span></div>
+              </div>
+
+              <div className="border rounded-lg overflow-hidden">
+                <table className="w-full text-xs text-left border-collapse">
+                  <thead>
+                    <tr className="bg-slate-100 dark:bg-slate-800 border-b font-bold text-slate-700">
+                      <th className="py-2 px-3 border-r">Parametre / Ölçüm Noktası</th>
+                      <th className="py-2 px-2 text-center border-r">Makine No</th>
+                      <th className="py-2 px-2 text-center border-r">Tolerans</th>
+                      <th className="py-2 px-2 border-r">Ölçüm Cihazı</th>
+                      <th className="py-2 px-2 text-center">Ölçüm Saatleri Sütun Sayısı</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {previewTemplate.parameters?.map((p, idx) => (
+                      <tr key={p.id} className="border-b last:border-b-0 hover:bg-slate-50 dark:hover:bg-slate-800/10">
+                        <td className="py-2 px-3 border-r font-medium text-slate-800 dark:text-slate-200">{p.name}</td>
+                        <td className="py-2 px-2 text-center border-r text-slate-700 dark:text-slate-300">{p.machineNo}</td>
+                        <td className="py-2 px-2 text-center border-r font-mono font-bold text-blue-700 dark:text-blue-400">{p.tolerance}</td>
+                        <td className="py-2 px-2 border-r text-slate-600 dark:text-slate-400">{p.equipment}</td>
+                        <td className="py-2 px-2 text-center font-bold text-emerald-600 dark:text-emerald-400">{previewTemplate.controlHours?.length} sütun ({previewTemplate.controlHours?.join(", ")})</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button size="sm" onClick={() => setIsPreviewOpen(false)} className="bg-slate-800 text-white font-bold text-xs">
+              Kapat
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

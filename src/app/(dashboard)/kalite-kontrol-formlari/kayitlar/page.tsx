@@ -16,7 +16,9 @@ import {
   Calendar as CalendarIcon, 
   AlertTriangle, 
   FileSpreadsheet, 
-  Layers 
+  Layers,
+  ClipboardList,
+  RefreshCw
 } from "lucide-react";
 import { collection, query, where, getDocs, deleteDoc, doc, orderBy } from "firebase/firestore";
 import { db } from "@/lib/firebase/config";
@@ -66,6 +68,9 @@ export default function QualityControlRecords() {
   const [recordData, setRecordData] = React.useState<any>(null);
   const [recordDocId, setRecordDocId] = React.useState<string>("");
 
+  const [todayRecords, setTodayRecords] = React.useState<any[]>([]);
+  const [isLoadingToday, setIsLoadingToday] = React.useState<boolean>(false);
+
   const [isLoading, setIsLoading] = React.useState<boolean>(false);
   const [isDeleting, setIsDeleting] = React.useState<boolean>(false);
 
@@ -76,6 +81,28 @@ export default function QualityControlRecords() {
     return [];
   };
   const hours = getShiftHours(selectedShift);
+
+  const loadTodayRecords = async () => {
+    setIsLoadingToday(true);
+    try {
+      const todayStr = new Date().toISOString().split('T')[0];
+      const q = query(
+        collection(db, "qualityControlRecords"),
+        where("date", "==", todayStr)
+      );
+      const snap = await getDocs(q);
+      const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      setTodayRecords(list);
+    } catch (err) {
+      console.error("Bugünün kayıtları yüklenemedi:", err);
+    } finally {
+      setIsLoadingToday(false);
+    }
+  };
+
+  React.useEffect(() => {
+    loadTodayRecords();
+  }, [selectedDate]); // Tarih değiştikçe bugünün listesi de güncellensin.
 
   // --- LOAD TEMPLATES FROM FIRESTORE ---
   React.useEffect(() => {
@@ -168,6 +195,7 @@ export default function QualityControlRecords() {
       });
       setRecordData(null);
       setRecordDocId("");
+      await loadTodayRecords();
     } catch (err: any) {
       toast({
         title: "Hata",
@@ -457,6 +485,82 @@ export default function QualityControlRecords() {
 
         </div>
       )}
+
+      {/* Bugünkü Kayıtlar Listesi */}
+      <div className="mt-8 pt-6 border-t border-slate-200 dark:border-slate-800">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center gap-2">
+              <ClipboardList className="h-4 w-4 text-indigo-600" />
+              Bugünün Kalite Girişleri ({selectedDate})
+            </h3>
+            <p className="text-[11px] text-slate-500">Bugün sisteme girilmiş olan tüm şablon ve vardiyaların özet listesi</p>
+          </div>
+          <Button 
+            variant="ghost" 
+            size="sm" 
+            onClick={loadTodayRecords} 
+            disabled={isLoadingToday}
+            className="h-8 text-[11px] text-indigo-600 hover:bg-indigo-50 font-bold"
+          >
+            {isLoadingToday ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <RefreshCw className="h-3 w-3 mr-1" />}
+            Listeyi Yenile
+          </Button>
+        </div>
+
+        {isLoadingToday ? (
+          <div className="flex h-20 items-center justify-center"><Loader2 className="h-5 w-5 animate-spin text-indigo-600" /></div>
+        ) : todayRecords.length === 0 ? (
+          <div className="text-center py-6 border border-dashed rounded-xl text-xs text-slate-500 bg-slate-50/50">
+            Bugün girilmiş herhangi bir kalite kontrol kaydı bulunamadı.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {todayRecords.map((rec) => (
+              <div 
+                key={rec.id}
+                className="p-3 bg-white dark:bg-slate-900 border rounded-xl shadow-sm flex flex-col justify-between hover:shadow-md transition-shadow"
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-[11px] font-extrabold text-indigo-700 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 rounded">
+                      {rec.shift}
+                    </span>
+                    <span className="text-[9px] text-slate-400 font-mono">
+                      {rec.updatedAt ? new Date(rec.updatedAt).toLocaleTimeString('tr-TR', {hour: '2-digit', minute:'2-digit'}) : '—'}
+                    </span>
+                  </div>
+                  <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200 line-clamp-1">
+                    {rec.templateName}
+                  </h4>
+                  <p className="text-[10px] text-slate-500 mt-1">
+                    Kayıtçı: {rec.updatedBy || rec.createdBy || '—'}
+                  </p>
+                </div>
+                <div className="mt-3 pt-2.5 border-t flex justify-end">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setSelectedTemplateId(rec.templateId);
+                      setSelectedShift(rec.shift);
+                      setRecordData(rec);
+                      setRecordDocId(rec.id);
+                      toast({
+                        title: "Kayıt Yüklendi",
+                        description: `"${rec.templateName}" formu başarıyla yukarıdaki alana yüklendi.`,
+                      });
+                    }}
+                    className="h-7 text-[10px] font-bold border-indigo-200 text-indigo-700 hover:bg-indigo-50 hover:border-indigo-300"
+                  >
+                    Detayı Göster
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
