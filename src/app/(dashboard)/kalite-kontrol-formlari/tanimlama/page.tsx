@@ -20,9 +20,11 @@ import {
   PlusCircle, 
   ClipboardList, 
   Edit3,
-  Eye
+  Eye,
+  ArrowUp,
+  ArrowDown
 } from "lucide-react";
-import { collection, addDoc, doc, setDoc, getDocs, deleteDoc, query, orderBy } from "firebase/firestore";
+import { collection, addDoc, doc, setDoc, getDocs, deleteDoc, query, orderBy, writeBatch } from "firebase/firestore";
 import { db } from "@/lib/firebase/config";
 
 interface QCParameter {
@@ -144,6 +146,54 @@ export default function QualityControlTemplateDefinition() {
       arr[index + 1] = temp;
       return arr;
     });
+  };
+
+  const moveTemplateUp = async (index: number) => {
+    if (index === 0) return;
+    const newList = [...templates];
+    const temp = newList[index];
+    newList[index] = newList[index - 1];
+    newList[index - 1] = temp;
+
+    const updatedList = newList.map((t, idx) => ({ ...t, sortOrder: idx + 1 }));
+    setTemplates(updatedList);
+
+    try {
+      const batch = writeBatch(db);
+      updatedList.forEach(t => {
+        if (t.id) {
+          batch.set(doc(db, "qualityControlTemplates", t.id), { sortOrder: t.sortOrder }, { merge: true });
+        }
+      });
+      await batch.commit();
+      toast({ title: "Başarılı", description: "Şablon sıralaması güncellendi." });
+    } catch (err: any) {
+      toast({ title: "Hata", description: "Sıralama güncellenemedi: " + err.message, variant: "destructive" });
+    }
+  };
+
+  const moveTemplateDown = async (index: number) => {
+    if (index === templates.length - 1) return;
+    const newList = [...templates];
+    const temp = newList[index];
+    newList[index] = newList[index + 1];
+    newList[index + 1] = temp;
+
+    const updatedList = newList.map((t, idx) => ({ ...t, sortOrder: idx + 1 }));
+    setTemplates(updatedList);
+
+    try {
+      const batch = writeBatch(db);
+      updatedList.forEach(t => {
+        if (t.id) {
+          batch.set(doc(db, "qualityControlTemplates", t.id), { sortOrder: t.sortOrder }, { merge: true });
+        }
+      });
+      await batch.commit();
+      toast({ title: "Başarılı", description: "Şablon sıralaması güncellendi." });
+    } catch (err: any) {
+      toast({ title: "Hata", description: "Sıralama güncellenemedi: " + err.message, variant: "destructive" });
+    }
   };
   const handleAddParameter = () => {
     const newParam: QCParameter = {
@@ -311,21 +361,54 @@ export default function QualityControlTemplateDefinition() {
                 Kayıtlı kalite şablonu bulunmamaktadır.
               </div>
             ) : (
-              templates.map(tpl => (
+              templates.map((tpl, idx) => (
                 <div 
                   key={tpl.id}
-                  className={`p-3 rounded-lg border text-xs flex items-center justify-between transition-all cursor-pointer ${
+                  className={`p-2.5 rounded-lg border text-xs flex items-center justify-between transition-all cursor-pointer ${
                     selectedTemplate?.id === tpl.id 
                       ? "border-primary bg-primary/5 dark:bg-primary/10 shadow-sm" 
                       : "border-slate-100 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/20"
                   }`}
                   onClick={() => handleSelectTemplate(tpl)}
                 >
-                  <div className="space-y-1">
-                    <div className="font-bold text-slate-800 dark:text-slate-200">{tpl.name}</div>
-                    <div className="text-[10px] text-slate-500 font-mono">{tpl.process}</div>
+                  <div className="flex items-center gap-2">
+                    {/* Sıralama okları */}
+                    <div className="flex flex-col gap-0.5" onClick={e => e.stopPropagation()}>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={() => moveTemplateUp(idx)}
+                        disabled={idx === 0}
+                        className="h-5 w-5 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 disabled:opacity-20"
+                        title="Yukarı Taşı"
+                      >
+                        <ArrowUp className="h-3 w-3" />
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={() => moveTemplateDown(idx)}
+                        disabled={idx === templates.length - 1}
+                        className="h-5 w-5 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 disabled:opacity-20"
+                        title="Aşağı Taşı"
+                      >
+                        <ArrowDown className="h-3 w-3" />
+                      </Button>
+                    </div>
+
+                    <div className="space-y-0.5">
+                      <div className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1">
+                        {tpl.name}
+                        {tpl.sortOrder ? (
+                          <span className="text-[9px] text-indigo-600 bg-indigo-50 dark:bg-indigo-950/40 px-1 rounded font-extrabold">
+                            {tpl.sortOrder}
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="text-[10px] text-slate-500 font-mono">{tpl.process}</div>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1.5" onClick={e => e.stopPropagation()}>
+                  <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
                     <Button 
                       size="icon" 
                       variant="ghost" 
