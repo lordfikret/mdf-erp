@@ -316,7 +316,7 @@ export default function QualityControlDataEntry() {
             <div className="flex items-center gap-2">
               <Layers className="h-4 w-4 text-emerald-400" />
               <span className="text-xs font-bold">{activeTemplate.name}</span>
-              <span className="text-[10px] text-slate-400 ml-2">{activeTemplate.process} · {sortedParams.length} parametre · {hours.length} kontrol</span>
+              <span className="text-[10px] text-slate-400 ml-2">{sortedParams.length} parametre · {hours.length} kontrol</span>
             </div>
             <span className="text-[10px] text-slate-400">{selectedDate} · {selectedShift}</span>
           </div>

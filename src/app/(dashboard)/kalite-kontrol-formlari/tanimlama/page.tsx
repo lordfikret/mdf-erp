@@ -71,7 +71,6 @@ export default function QualityControlTemplateDefinition() {
   
   // Form State
   const [templateName, setTemplateName] = React.useState<string>("");
-  const [selectedProcess, setSelectedProcess] = React.useState<string>("FMJ PRES");
   const [controlHoursInput, setControlHoursInput] = React.useState<string>("09:30, 11:30, 14:00, 15:30");
   const [parameters, setParameters] = React.useState<QCParameter[]>([]);
   const [sortOrder, setSortOrder] = React.useState<string>("0");
@@ -112,14 +111,12 @@ export default function QualityControlTemplateDefinition() {
     setSelectedTemplate(tpl);
     if (tpl) {
       setTemplateName(tpl.name);
-      setSelectedProcess(tpl.process);
       setControlHoursInput(tpl.controlHours.join(", "));
       setParameters(tpl.parameters || []);
       setSortOrder(String(tpl.sortOrder || 0));
     } else {
       // Yeni Şablon Modu
       setTemplateName("");
-      setSelectedProcess("FMJ PRES");
       setControlHoursInput("09:30, 11:30, 14:00, 15:30");
       setParameters([]);
       setSortOrder("0");
@@ -333,7 +330,7 @@ export default function QualityControlTemplateDefinition() {
 
       const templateData: Omit<QCTemplate, "id"> = {
         name: templateName.trim(),
-        process: selectedProcess,
+        process: "",
         controlHours: hours,
         parameters: parameters,
         sortOrder: Number(sortOrder) || 0,
@@ -482,7 +479,6 @@ export default function QualityControlTemplateDefinition() {
                           </span>
                         ) : null}
                       </div>
-                      <div className="text-[10px] text-slate-500 font-mono">{tpl.process}</div>
                     </div>
                   </div>
                   <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
@@ -524,7 +520,7 @@ export default function QualityControlTemplateDefinition() {
           <CardContent className="p-5 space-y-6">
             
             {/* Temel Bilgiler Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-1.5 md:col-span-1">
                 <Label className="text-xs font-semibold text-slate-600 dark:text-slate-400">Şablon İsmi (Ürün)</Label>
                 <Input 
@@ -532,33 +528,6 @@ export default function QualityControlTemplateDefinition() {
                   value={templateName}
                   onChange={(e) => setTemplateName(e.target.value)}
                 />
-              </div>
-
-              <div className="space-y-1.5 md:col-span-1">
-                <Label className="text-xs font-semibold text-slate-600 dark:text-slate-400">Üretim Prosesi</Label>
-                <Select value={selectedProcess} onValueChange={setSelectedProcess}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Proses seçin..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="FMJ PRES">FMJ PRES</SelectItem>
-                    <SelectItem value="Lead Core">Lead Core (Kurşun Nüve)</SelectItem>
-                    <SelectItem value="KOVAN PRES">KOVAN PRES</SelectItem>
-                    <SelectItem value="TIRNAK AÇMA">TIRNAK AÇMA</SelectItem>
-                    <SelectItem value="KAPSÜL ÇAKMA">KAPSÜL ÇAKMA</SelectItem>
-                    <SelectItem value="OTO DOLUM">OTO DOLUM</SelectItem>
-                    <SelectItem value="MEK DOLUM">MEK DOLUM</SelectItem>
-                    <SelectItem value="5.56mm KÇ">5.56mm KÇ</SelectItem>
-                    <SelectItem value="5.56mm DOLUM">5.56mm DOLUM</SelectItem>
-                    <SelectItem value="ÖRS 9 mm">ÖRS 9 mm</SelectItem>
-                    <SelectItem value="CUP 9 mm">CUP 9 mm</SelectItem>
-                    <SelectItem value="ÖRS 5,56 mm">ÖRS 5,56 mm</SelectItem>
-                    <SelectItem value="CUP 5,56 mm">CUP 5,56 mm</SelectItem>
-                    <SelectItem value="CUP 7,62 mm">CUP 7,62 mm</SelectItem>
-                    <SelectItem value="ÖRS 7,62 mm">ÖRS 7,62 mm</SelectItem>
-                    <SelectItem value="Paketleme">Paketleme</SelectItem>
-                  </SelectContent>
-                </Select>
               </div>
 
               <div className="space-y-1.5 md:col-span-1">
@@ -745,9 +714,8 @@ export default function QualityControlTemplateDefinition() {
 
           {previewTemplate && (
             <div className="space-y-4 py-2">
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs border p-3 rounded-lg bg-slate-50 dark:bg-slate-900/40">
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-2 text-xs border p-3 rounded-lg bg-slate-50 dark:bg-slate-900/40">
                 <div><strong>Şablon Adı:</strong> <span className="text-slate-700 dark:text-slate-300">{previewTemplate.name}</span></div>
-                <div><strong>Proses:</strong> <span className="text-slate-700 dark:text-slate-300">{previewTemplate.process}</span></div>
                 <div><strong>Sıra No:</strong> <span className="text-indigo-700 font-bold">{previewTemplate.sortOrder || 0}</span></div>
                 <div><strong>Kontrol Saatleri:</strong> <span className="text-slate-700 dark:text-slate-300">{previewTemplate.controlHours?.join(", ")}</span></div>
               </div>
