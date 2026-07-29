@@ -26,6 +26,7 @@ export type Permission =
   | 'view_chemical_warehouse'
   | 'add_chemical_warehouse'
   | 'remove_chemical_warehouse'
+  | 'manage_chemical_personnel'
   | 'manage_chemical_lots'
   | 'manage_capsule_inventory'
   // Shipments
@@ -150,6 +151,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'view_chemical_warehouse', label: 'Kimyasal Depoyu Görüntüle' },
             { id: 'add_chemical_warehouse', label: 'Kimyasal Depoya Giriş Yap' },
             { id: 'remove_chemical_warehouse', label: 'Kimyasal Depodan Çıkış Yap' },
+            { id: 'manage_chemical_personnel', label: 'Kimyasal Depo Sorumlu Personellerini Değiştir' },
             { id: 'manage_chemical_lots', label: 'Kimyasal Lotları Yönet' },
             { id: 'manage_capsule_inventory', label: 'Üretim Depoyu Yönet' },
         ]

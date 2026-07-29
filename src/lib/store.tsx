@@ -443,12 +443,13 @@ const calculateDepartmentCapacities = (
 };
 
 
-const calculateEstimatedRemainingTime = (workOrder: WorkOrder, dailyWorkHours = 16): string => {
+const calculateEstimatedRemainingTime = (workOrder: WorkOrder, machines: Machine[]): string => {
     if (!workOrder.departmentHourlyCapacities) {
         return 'Hesaplanamıyor';
     }
 
     let maxHours = 0;
+    let selectedDeptHours = 16;
     const depts = (workOrder.activeDepartments || Object.keys(workOrder.departmentHourlyCapacities));
 
     if (depts.length === 0) {
@@ -468,6 +469,8 @@ const calculateEstimatedRemainingTime = (workOrder: WorkOrder, dailyWorkHours = 
                 const hours = remaining / capacity;
                 if (hours > maxHours) {
                     maxHours = hours;
+                    const deptMachines = machines.filter(m => m.department === deptName);
+                    selectedDeptHours = deptMachines.find(m => m.workingHoursPerDay)?.workingHoursPerDay || 16;
                 }
             }
         }
@@ -477,8 +480,8 @@ const calculateEstimatedRemainingTime = (workOrder: WorkOrder, dailyWorkHours = 
         return 'Tamamlandı';
     }
 
-    const totalDays = Math.floor(maxHours / dailyWorkHours);
-    const remainingHours = Math.round(maxHours % dailyWorkHours);
+    const totalDays = Math.floor(maxHours / selectedDeptHours);
+    const remainingHours = Math.round(maxHours % selectedDeptHours);
 
     let result = '';
     if (totalDays > 0) {
@@ -2068,7 +2071,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         );
         
         const updatedOrderData = { ...currentOrder, departmentHourlyCapacities };
-        const estimatedRemainingTime = calculateEstimatedRemainingTime(updatedOrderData);
+        const estimatedRemainingTime = calculateEstimatedRemainingTime(updatedOrderData, machines);
 
         const updates: Partial<WorkOrder> = {
             departmentHourlyCapacities,

@@ -326,6 +326,7 @@ export default function MachinesPage() {
   const [newMachineDepartment, setNewMachineDepartment] = React.useState("");
   const [newMachineMetricDefs, setNewMachineMetricDefs] = React.useState<MetricDefinition[]>([]);
   const [newMachineHourlyCapacity, setNewMachineHourlyCapacity] = React.useState("");
+  const [newMachineWorkingHours, setNewMachineWorkingHours] = React.useState("16");
   const [newMachineImageUrl, setNewMachineImageUrl] = React.useState("");
 
   // Edit Machine Dialog State
@@ -337,6 +338,7 @@ export default function MachinesPage() {
   const [editedMachineDepartment, setEditedMachineDepartment] = React.useState("");
   const [editedMachineMetricDefs, setEditedMachineMetricDefs] = React.useState<MetricDefinition[]>([]);
   const [editedMachineHourlyCapacity, setEditedMachineHourlyCapacity] = React.useState("");
+  const [editedMachineWorkingHours, setEditedMachineWorkingHours] = React.useState("16");
   const [editedMachineImageUrl, setEditedMachineImageUrl] = React.useState("");
 
   // Copy Machine Dialog State
@@ -397,6 +399,7 @@ export default function MachinesPage() {
         department: newMachineDepartment,
         metricDefinitions: newMachineMetricDefs,
         hourlyCapacity: newMachineHourlyCapacity ? parseInt(newMachineHourlyCapacity, 10) : undefined,
+        workingHoursPerDay: newMachineWorkingHours ? parseInt(newMachineWorkingHours, 10) as 8 | 16 | 24 : 16,
         imageUrl: newMachineImageUrl || undefined,
         sortOrder: 999
     });
@@ -408,6 +411,7 @@ export default function MachinesPage() {
     setNewMachineDepartment("");
     setNewMachineMetricDefs([]);
     setNewMachineHourlyCapacity("");
+    setNewMachineWorkingHours("16");
     setNewMachineImageUrl("");
   };
 
@@ -422,6 +426,7 @@ export default function MachinesPage() {
     setEditedMachineDepartment(machine.department);
     setEditedMachineMetricDefs(machine.metricDefinitions || []);
     setEditedMachineHourlyCapacity(String(machine.hourlyCapacity || ""));
+    setEditedMachineWorkingHours(String(machine.workingHoursPerDay || "16"));
     setEditedMachineImageUrl(machine.imageUrl || "");
     setEditMachineDialogOpen(true);
   };
@@ -440,6 +445,7 @@ export default function MachinesPage() {
       department: editedMachineDepartment,
       metricDefinitions: editedMachineMetricDefs,
       hourlyCapacity: editedMachineHourlyCapacity ? parseInt(editedMachineHourlyCapacity, 10) : undefined,
+      workingHoursPerDay: editedMachineWorkingHours ? parseInt(editedMachineWorkingHours, 10) as 8 | 16 | 24 : 16,
       imageUrl: editedMachineImageUrl || undefined,
     });
 
@@ -727,6 +733,7 @@ export default function MachinesPage() {
                                                                     <TableHead className="pl-6 w-[80px]">Sıra</TableHead>
                                                                     <TableHead>Makine Adı</TableHead>
                                                                     <TableHead>Sorumlu Operatörler</TableHead>
+                                                                    <TableHead>Çalışma Süresi</TableHead>
                                                                     <TableHead>Durum</TableHead>
                                                                     <TableHead className="pr-6 text-right">Eylemler</TableHead>
                                                                 </TableRow>
@@ -775,6 +782,11 @@ export default function MachinesPage() {
                                                                                 </ScrollArea>
                                                                             </DropdownMenuContent>
                                                                         </DropdownMenu>
+                                                                    </TableCell>
+                                                                    <TableCell>
+                                                                        <Badge variant="outline" className="bg-slate-50 text-slate-700 font-mono">
+                                                                            {machine.workingHoursPerDay || 16} Saat
+                                                                        </Badge>
                                                                     </TableCell>
                                                                     <TableCell>
                                                                         <Badge variant={machine.status === "Bakımda" ? "destructive" : "default"}>
@@ -1001,6 +1013,21 @@ export default function MachinesPage() {
                     <Input id="capacity" type="number" value={newMachineHourlyCapacity} onChange={(e) => setNewMachineHourlyCapacity(e.target.value)} placeholder="örn: 1000" className="col-span-3" />
                   </div>
                   <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="working-hours" className="text-right">
+                        Günlük Çalışma
+                    </Label>
+                    <Select value={newMachineWorkingHours} onValueChange={setNewMachineWorkingHours}>
+                        <SelectTrigger className="col-span-3">
+                            <SelectValue placeholder="Çalışma Süresi Seçin" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="8">8 Saat (1 Vardiya)</SelectItem>
+                            <SelectItem value="16">16 Saat (2 Vardiya)</SelectItem>
+                            <SelectItem value="24">24 Saat (3 Vardiya)</SelectItem>
+                        </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid grid-cols-4 items-center gap-4">
                     <Label htmlFor="image-url" className="text-right">
                         Resim URL'si
                     </Label>
@@ -1089,6 +1116,21 @@ export default function MachinesPage() {
                         Saatlik Kapasite
                     </Label>
                     <Input id="edit-capacity" type="number" value={editedMachineHourlyCapacity} onChange={(e) => setEditedMachineHourlyCapacity(e.target.value)} placeholder="örn: 1000" className="col-span-3" />
+                </div>
+                <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="edit-working-hours" className="text-right">
+                        Günlük Çalışma
+                    </Label>
+                    <Select value={editedMachineWorkingHours} onValueChange={setEditedMachineWorkingHours}>
+                        <SelectTrigger className="col-span-3">
+                            <SelectValue placeholder="Çalışma Süresi Seçin" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="8">8 Saat (1 Vardiya)</SelectItem>
+                            <SelectItem value="16">16 Saat (2 Vardiya)</SelectItem>
+                            <SelectItem value="24">24 Saat (3 Vardiya)</SelectItem>
+                        </SelectContent>
+                    </Select>
                 </div>
                  <div className="grid grid-cols-4 items-center gap-4">
                     <Label htmlFor="edit-image-url" className="text-right">

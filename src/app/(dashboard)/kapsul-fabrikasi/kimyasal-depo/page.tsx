@@ -43,7 +43,7 @@ import { Input } from "@/components/ui/input"
 import { Loader2, ArrowUpCircle, ArrowDownCircle, Warehouse, Beaker, Package, MoreHorizontal, Printer, Download, Trash2, Edit, Calendar as CalendarIcon } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
-import { AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts"
+import { AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts"
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart"
 import { subDays, format, startOfDay, isAfter, parseISO, endOfDay } from "date-fns"
 import { tr } from 'date-fns/locale'
@@ -163,29 +163,7 @@ const WeeklyStockChart = ({ data }: { data: any[] }) => {
       
       <ChartContainer config={chartConfig as any} className="min-h-[200px] max-h-[220px] w-full">
           <ResponsiveContainer>
-              <AreaChart data={data} margin={{ top: 5, right: 5, left: -25, bottom: 0 }}>
-                   <defs>
-                      <linearGradient id="colorKursunStifnat" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.3}/>
-                          <stop offset="95%" stopColor="#f59e0b" stopOpacity={0.0}/>
-                      </linearGradient>
-                      <linearGradient id="colorTetrazen" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#9ca3af" stopOpacity={0.3}/>
-                          <stop offset="95%" stopColor="#9ca3af" stopOpacity={0.0}/>
-                      </linearGradient>
-                      <linearGradient id="color9mm" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#10b981" stopOpacity={0.3}/>
-                          <stop offset="95%" stopColor="#10b981" stopOpacity={0.0}/>
-                      </linearGradient>
-                       <linearGradient id="color556mm" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#ef4444" stopOpacity={0.3}/>
-                          <stop offset="95%" stopColor="#ef4444" stopOpacity={0.0}/>
-                      </linearGradient>
-                      <linearGradient id="color762mm" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3}/>
-                          <stop offset="95%" stopColor="#3b82f6" stopOpacity={0.0}/>
-                      </linearGradient>
-                  </defs>
+              <BarChart data={data} margin={{ top: 5, right: 5, left: -25, bottom: 0 }}>
                   <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="#f1f5f9" />
                   <XAxis
                     dataKey="name"
@@ -204,16 +182,14 @@ const WeeklyStockChart = ({ data }: { data: any[] }) => {
                   <Tooltip content={<CustomTooltip />} />
                   <Legend iconSize={6} iconType="circle" wrapperStyle={{ fontSize: '10px', paddingTop: '8px' }} />
                   {activeProducts.map((productName) => (
-                      <Area 
+                      <Bar 
                         key={productName} 
-                        type="monotone"
                         dataKey={productName} 
-                        stroke={chartConfig[productName as keyof typeof chartConfig].color} 
-                        fill={chartConfig[productName as keyof typeof chartConfig].gradientColor} 
-                        strokeWidth={1.5}
+                        fill={chartConfig[productName as keyof typeof chartConfig].color} 
+                        radius={[4, 4, 0, 0]}
                       />
                   ))}
-              </AreaChart>
+              </BarChart>
           </ResponsiveContainer>
       </ChartContainer>
     </div>
@@ -587,11 +563,7 @@ export default function KimyasalDepoPage() {
         {/* Charts section at the very top */}
         <div className="grid gap-6 lg:grid-cols-3">
           <Card className="lg:col-span-2 shadow-sm border-slate-200/80">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-bold text-slate-800">Haftalık Stok Trendi</CardTitle>
-              <CardDescription className="text-xs">Son 6 günün kapanış ve bugünün anlık stok seviyeleri.</CardDescription>
-            </CardHeader>
-            <CardContent>
+            <CardContent className="pt-6">
               <WeeklyStockChart data={weeklyChartData} />
             </CardContent>
           </Card>

@@ -251,6 +251,9 @@ const ProductLabel = React.forwardRef<HTMLDivElement, {
                 <div className="font-bold text-[11px] uppercase whitespace-nowrap leading-[1.2]">ÇAP: {data.diameter} - BOY: {data.heightValue}</div>
                 <div className="font-bold text-[11px] uppercase whitespace-nowrap leading-[1.2]">Ş.LOT: {data.stripLot}</div>
                 <div className="font-bold text-[11px] uppercase whitespace-nowrap leading-[1.2]">OPERATÖR: {data.operatorName}</div>
+                {data.washerName && (
+                    <div className="font-bold text-[11px] uppercase whitespace-nowrap leading-[1.2]">YIKAYAN: {data.washerName}</div>
+                )}
                 
                 {data.description && (
                     <div className="font-medium text-[9px] border-t border-black pt-1 mt-[2px] shrink-0 italic leading-normal whitespace-normal break-words">
@@ -606,7 +609,8 @@ export default function SevkiyatPage() {
         stripLot: "",
         description: "",
         operatorName: currentUser?.name || "",
-        operatorType: "Auto"
+        operatorType: "Auto",
+        washerName: ""
     });
     const [labelWidth, setLabelWidth] = React.useState(56);
     const [labelHeight, setLabelHeight] = React.useState(40);
@@ -1593,6 +1597,15 @@ export default function SevkiyatPage() {
                                     onChange={(e) => setLabelData({ ...labelData, operatorName: e.target.value })}
                                     disabled={labelData.operatorType === "Auto"} 
                                     placeholder="Operatör ismi girin..."
+                                />
+                            </div>
+                            <div className="space-y-2">
+                                <Label htmlFor="washerName">Yıkayan</Label>
+                                <Input 
+                                    id="washerName"
+                                    value={labelData.washerName || ""} 
+                                    onChange={(e) => setLabelData({ ...labelData, washerName: e.target.value })}
+                                    placeholder="Yıkama yapan personelin adı..."
                                 />
                             </div>
 

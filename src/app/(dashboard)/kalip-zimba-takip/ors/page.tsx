@@ -96,6 +96,9 @@ const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }
         return log.partNumber;
     });
 
+    const [brandSelect, setBrandSelect] = React.useState(log?.brand || "");
+    const [brandCustom, setBrandCustom] = React.useState("");
+
     const [status, setStatus] = React.useState<MoldLog['status'] | undefined>(log?.status)
     const [installCycle, setInstallCycle] = React.useState(String(log?.installCycle || ""))
     const [installDate, setInstallDate] = React.useState(log?.installDate || '');
@@ -160,20 +163,27 @@ const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }
         e.preventDefault();
         const selectedPart = partMappings.find(p => p.id === partId);
         
-        const requiredFields = [machineName, station, partName, partNumberSuffix, installCycle, totalProductionCount];
+        const requiredFields = [machineName, station, installCycle, totalProductionCount];
 
-        if (requiredFields.some(f => !f) || !selectedPart) {
-            toast({ title: "Eksik Bilgi", description: "Lütfen temel kayıt alanlarını (Makine, İstasyon, Parça, Kod, Takma Döngüsü, Toplam Üretim) doldurun.", variant: "destructive" })
+        if (requiredFields.some(f => !f)) {
+            toast({ title: "Eksik Bilgi", description: "Lütfen temel kayıt alanlarını (Makine, İstasyon, Takma Döngüsü, Toplam Üretim) doldurun.", variant: "destructive" })
             return;
         }
+
+        const fullPartNumber = selectedPart 
+            ? `${selectedPart.partPrefix}${partNumberSuffix}` 
+            : (partNumberSuffix || "-");
+
+        const finalBrand = brandSelect === "Diğer" ? (brandCustom.trim() || "Diğer") : brandSelect;
 
         const dataToSave = {
             machineName,
             caliber,
             technicianName,
             station,
-            partName,
-            partNumber: `${selectedPart.partPrefix}${partNumberSuffix}`,
+            partName: partName || (selectedPart ? selectedPart.partName : "Belirtilmedi"),
+            brand: finalBrand || undefined,
+            partNumber: fullPartNumber,
             status,
             installCycle: parseInt(installCycle),
             installDate: installDate || undefined,
@@ -198,7 +208,7 @@ const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }
                 <DialogHeader>
                     <DialogTitle>{isEditing ? 'Kaydı Düzenle' : 'Yeni Örs Kalıp/Zımba Kaydı'}</DialogTitle>
                     <DialogDescription>
-                        {isEditing ? `"${log?.partName} - ${log?.partNumber}" kaydını düzenleyin.` : 'Yeni Örs kalıp veya zımba bilgisini girin.'}
+                        {isEditing ? `"${log?.partName || 'Parça'} - ${log?.partNumber || ''}" kaydını düzenleyin.` : 'Yeni Örs kalıp veya zımba bilgisini girin.'}
                     </DialogDescription>
                 </DialogHeader>
                 <div className="py-4 space-y-4">
@@ -241,19 +251,41 @@ const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }
                             <Input id="station" value={station} onChange={e => setStation(e.target.value)} placeholder="Örn: İstasyon 1" />
                         </div>
                         <div className="space-y-2">
-                            <Label htmlFor="partNameSelect">Parça Adı <span className="text-red-500">*</span></Label>
+                            <Label htmlFor="partNameSelect">Parça Adı <span className="text-slate-400 font-normal">(İsteğe Bağlı)</span></Label>
                             <Select value={partId} onValueChange={setPartId}>
-                                <SelectTrigger id="partNameSelect"><SelectValue placeholder="Parça Seçin" /></SelectTrigger>
+                                <SelectTrigger id="partNameSelect"><SelectValue placeholder="Parça Seçin (Opsiyonel)" /></SelectTrigger>
                                 <SelectContent>
+                                    <SelectItem value="none">Seçim Yok / Serbest Kod</SelectItem>
                                     {partMappings.filter(p => p.section === 'Örs').map(part => (
-                                        <SelectItem key={part.id} value={part.id}>{part.partName} ({part.partPrefix})</SelectItem>
+                                        <SelectItem key={part.id} value={part.id}>
+                                            {part.partName} [{part.partPrefix}]
+                                        </SelectItem>
                                     ))}
                                 </SelectContent>
                             </Select>
                         </div>
                         <div className="space-y-2">
-                            <Label htmlFor="partNumberSuffix">Parça Kodu <span className="text-red-500">*</span></Label>
-                            <Input id="partNumberSuffix" value={partNumberSuffix} onChange={e => setPartNumberSuffix(e.target.value)} placeholder="örn: 001B" />
+                            <Label htmlFor="brandSelect">Marka <span className="text-slate-400 font-normal">(İsteğe Bağlı)</span></Label>
+                            <Select value={brandSelect} onValueChange={setBrandSelect}>
+                                <SelectTrigger id="brandSelect"><SelectValue placeholder="Marka Seçin" /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="ARDA">ARDA</SelectItem>
+                                    <SelectItem value="AKS">AKS</SelectItem>
+                                    <SelectItem value="Diğer">Diğer</SelectItem>
+                                </SelectContent>
+                            </Select>
+                            {brandSelect === "Diğer" && (
+                                <Input 
+                                    value={brandCustom} 
+                                    onChange={e => setBrandCustom(e.target.value)} 
+                                    placeholder="Marka adını giriniz..." 
+                                    className="mt-2 text-xs" 
+                                />
+                            )}
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="partNumberSuffix">Parça Kodu / No <span className="text-slate-400 font-normal">(İsteğe Bağlı)</span></Label>
+                            <Input id="partNumberSuffix" value={partNumberSuffix} onChange={e => setPartNumberSuffix(e.target.value)} placeholder="Örn: 001B veya serbest kod" />
                         </div>
                         <div className="space-y-2 col-span-full">
                             <Label htmlFor="workOrderId">İş Emri (İsteğe Bağlı)</Label>
@@ -584,9 +616,9 @@ export default function OrsTakipPage() {
     const [isFormPrintDialogOpen, setIsFormPrintDialogOpen] = React.useState(false);
     const [isTablePrintDialogOpen, setIsTablePrintDialogOpen] = React.useState(false);
 
-     // Date filter state
+    // Date filter state (Varsayılan Son 7 Gün)
     const [date, setDate] = React.useState<DateRange | undefined>({
-      from: new Date(new Date().setDate(new Date().getDate() - 30)),
+      from: new Date(new Date().setDate(new Date().getDate() - 6)),
       to: new Date(),
     });
     
@@ -790,6 +822,7 @@ export default function OrsTakipPage() {
                             <TableHead>Makine / İstasyon</TableHead>
                             <TableHead>Kalibre</TableHead>
                             <TableHead>Parça Bilgisi</TableHead>
+                            <TableHead>Marka</TableHead>
                             <TableHead>Durum</TableHead>
                             <TableHead>Takma Döngüsü</TableHead>
                             <TableHead>Sökme Döngüsü</TableHead>
@@ -812,6 +845,15 @@ export default function OrsTakipPage() {
                                 <TableCell>
                                     <div className="font-medium">{log.partName}</div>
                                     <div className="text-sm text-muted-foreground">{log.partNumber || '—'}</div>
+                                </TableCell>
+                                <TableCell>
+                                    {log.brand ? (
+                                        <Badge variant="outline" className="bg-slate-50 text-slate-700 font-normal text-xs border-slate-200">
+                                            {log.brand}
+                                        </Badge>
+                                    ) : (
+                                        <span className="text-slate-400 italic text-xs">-</span>
+                                    )}
                                 </TableCell>
                                 <TableCell>
                                     {log.status && <Badge>{log.status}</Badge>}

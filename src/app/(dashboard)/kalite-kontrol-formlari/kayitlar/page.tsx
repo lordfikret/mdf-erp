@@ -30,6 +30,7 @@ interface QCParameter {
   hatNo?: string;
   tolerance: string;
   equipment: string;
+  isMaster?: boolean;
 }
 
 interface QCTemplate {
@@ -228,6 +229,8 @@ export default function QualityControlRecords() {
   };
 
   const isWithinTolerance = (valStr: string, tolerance: string) => {
+    if (valStr === "OK") return true;
+    if (valStr === "REJ") return false;
     if (!valStr || !tolerance) return true;
     const val = parseFloat(valStr.replace(',', '.'));
     if (isNaN(val)) return true;
@@ -421,6 +424,20 @@ export default function QualityControlRecords() {
                     {hours.map(hour => {
                       const valMin = recordData.measurements?.[hour]?.[p.id]?.min || "";
                       const valMax = recordData.measurements?.[hour]?.[p.id]?.max || "";
+
+                      if (p.isMaster) {
+                        return (
+                          <td key={hour} colSpan={2} className={`py-1.5 px-1 text-center border-r border-slate-900 font-bold ${
+                            valMin === "OK" 
+                              ? "bg-emerald-50 text-emerald-700" 
+                              : valMin === "REJ"
+                                ? "bg-red-100 text-red-700 border-red-300"
+                                : ""
+                          }`}>
+                            {valMin === "OK" ? "✓ UYGUN" : valMin === "REJ" ? "✗ REJ" : "—"}
+                          </td>
+                        );
+                      }
 
                       const minOk = isWithinTolerance(valMin, p.tolerance);
                       const maxOk = isWithinTolerance(valMax, p.tolerance);

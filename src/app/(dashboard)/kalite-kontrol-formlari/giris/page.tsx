@@ -20,6 +20,7 @@ interface QCParameter {
   hatNo?: string;
   tolerance: string;
   equipment: string;
+  isMaster?: boolean;
 }
 
 interface QCTemplate {
@@ -148,6 +149,8 @@ export default function QualityControlDataEntry() {
     return null;
   };
   const checkTol = (val: string, tol: string) => {
+    if (val === "OK") return true;
+    if (val === "REJ") return false;
     if (!val || !tol) return true;
     const n = parseFloat(val.replace(',', '.'));
     if (isNaN(n)) return true;
@@ -162,18 +165,46 @@ export default function QualityControlDataEntry() {
     hours.forEach(h => {
       if (!upd[h]) upd[h] = {};
       activeTemplate.parameters.forEach(p => {
-        const r = parseTol(p.tolerance);
-        if (r) {
-          const d = r.max - r.min;
-          upd[h][p.id] = {
-            min: (r.min + Math.random() * d * 0.5).toFixed(2).replace('.', ','),
-            max: (r.max - Math.random() * d * 0.5).toFixed(2).replace('.', ',')
-          };
+        if (p.isMaster) {
+          upd[h][p.id] = { min: "OK", max: "OK" };
+        } else {
+          const r = parseTol(p.tolerance);
+          if (r) {
+            const d = r.max - r.min;
+            upd[h][p.id] = {
+              min: (r.min + Math.random() * d * 0.5).toFixed(2).replace('.', ','),
+              max: (r.max - Math.random() * d * 0.5).toFixed(2).replace('.', ',')
+            };
+          }
         }
       });
     });
     setMeasurements(upd);
     toast({ title: "Otomatik Dolduruldu", description: "Tüm saatler tolerans dahilinde dolduruldu." });
+  };
+
+  // Saat bazlı tek bir kontrol saati için otomatik doldur
+  const handleAutoFillHour = (hour: string) => {
+    if (!hasPermission('use_qc_autofill') || !activeTemplate) return;
+    const upd = { ...measurements };
+    if (!upd[hour]) upd[hour] = {};
+
+    activeTemplate.parameters.forEach(p => {
+      if (p.isMaster) {
+        upd[hour][p.id] = { min: "OK", max: "OK" };
+      } else {
+        const r = parseTol(p.tolerance);
+        if (r) {
+          const d = r.max - r.min;
+          upd[hour][p.id] = {
+            min: (r.min + Math.random() * d * 0.5).toFixed(2).replace('.', ','),
+            max: (r.max - Math.random() * d * 0.5).toFixed(2).replace('.', ',')
+          };
+        }
+      }
+    });
+    setMeasurements(upd);
+    toast({ title: "Otomatik Dolduruldu", description: `${hour} kontrol saati tolerans dahilinde dolduruldu.` });
   };
 
   const handleChange = (hour: string, pid: string, field: 'min' | 'max', val: string) => {
@@ -294,11 +325,6 @@ export default function QualityControlDataEntry() {
           </Select>
         </div>
         <div className="flex items-end gap-2">
-          {hasPermission('use_qc_autofill') && (
-            <Button onClick={handleAutoFill} variant="outline" size="sm" className="h-9 text-[11px] font-bold border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-700 dark:text-amber-400">
-              <Wand2 className="mr-1 h-3.5 w-3.5" />Otomatik Doldur
-            </Button>
-          )}
           <Button onClick={handleSave} disabled={isSaving || isLoading || !activeTemplate} size="sm" className="h-9 text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white">
             {isSaving ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Save className="mr-1 h-3.5 w-3.5" />}
             {isSaving ? "Kaydediliyor..." : "Kaydet"}
@@ -334,8 +360,22 @@ export default function QualityControlDataEntry() {
                   <th className="bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-blue-600 dark:text-blue-400 py-2 px-1 text-center border-r border-slate-200 dark:border-slate-700 w-[90px]" rowSpan={2}>TOLERANS</th>
                   <th className="bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-300 py-2 px-1 text-center border-r-2 border-slate-200 dark:border-slate-700 w-[90px]" rowSpan={2}>EKİPMAN</th>
                   {hours.map(h => (
-                    <th key={h} colSpan={2} className="bg-emerald-50 dark:bg-emerald-950/30 text-[11px] font-extrabold text-emerald-800 dark:text-emerald-300 py-1.5 text-center border-r border-slate-200 dark:border-slate-700 last:border-r-0">
-                      {h}
+                    <th key={h} colSpan={2} className="bg-emerald-50 dark:bg-emerald-950/30 text-[11px] font-extrabold text-emerald-800 dark:text-emerald-300 py-1.5 px-1 text-center border-r border-slate-200 dark:border-slate-700 last:border-r-0">
+                      <div className="flex items-center justify-center gap-1.5">
+                        <span>{h}</span>
+                        {hasPermission('use_qc_autofill') && (
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => handleAutoFillHour(h)}
+                            className="h-5 w-5 p-0 text-amber-600 hover:text-amber-700 hover:bg-amber-100/80 dark:text-amber-400 dark:hover:bg-amber-950/60 rounded"
+                            title={`${h} saati için verileri otomatik doldur`}
+                          >
+                            <Wand2 className="h-3 w-3" />
+                          </Button>
+                        )}
+                      </div>
                     </th>
                   ))}
                   <th className="bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-300 py-2 px-3 text-center border-l-2 border-slate-200 dark:border-slate-700 w-[180px]" rowSpan={2}>
@@ -366,7 +406,6 @@ export default function QualityControlDataEntry() {
                               className="sticky left-0 z-10 bg-white dark:bg-slate-900 py-1.5 px-3 text-[11px] font-bold text-slate-800 dark:text-slate-200 border-r-2 border-slate-200 dark:border-slate-700 align-middle"
                             >
                               <span className="block leading-tight">{p.name}</span>
-                              <span className="block text-[9px] font-normal text-slate-400 mt-0.5">{p.equipment}</span>
                             </td>
                           )}
                           <td className="py-1 px-1 text-center text-[11px] font-bold text-slate-700 dark:text-slate-300 border-r border-slate-100 dark:border-slate-800">{p.machineNo}</td>
@@ -381,6 +420,33 @@ export default function QualityControlDataEntry() {
                             const vMax = measurements[h]?.[p.id]?.max || "";
                             const okMin = checkTol(vMin, p.tolerance);
                             const okMax = checkTol(vMax, p.tolerance);
+
+                            if (p.isMaster) {
+                              return (
+                                <td key={h} colSpan={2} className="p-0.5 border-r border-slate-200 dark:border-slate-700 text-center align-middle">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      let newVal = "";
+                                      if (vMin === "") newVal = "OK";
+                                      else if (vMin === "OK") newVal = "REJ";
+                                      else newVal = "";
+                                      handleChange(h, p.id, 'min', newVal);
+                                      handleChange(h, p.id, 'max', newVal);
+                                    }}
+                                    className={`w-[90%] py-1 text-[10px] font-bold rounded border transition-all cursor-pointer select-none inline-flex items-center justify-center gap-1
+                                      ${vMin === "OK" 
+                                        ? 'bg-emerald-100 border-emerald-300 text-emerald-800 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-400'
+                                        : vMin === "REJ"
+                                          ? 'bg-red-100 border-red-300 text-red-800 dark:bg-red-950/40 dark:border-red-800 dark:text-red-400'
+                                          : 'bg-slate-50 border-slate-200 text-slate-400 hover:bg-slate-100 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-500'
+                                      }`}
+                                  >
+                                    {vMin === "OK" ? "✓ UYGUN" : vMin === "REJ" ? "✗ REJ" : "Seçiniz"}
+                                  </button>
+                                </td>
+                              );
+                            }
 
                             return (
                               <React.Fragment key={h}>

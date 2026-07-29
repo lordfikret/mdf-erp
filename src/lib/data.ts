@@ -49,6 +49,7 @@ export type Machine = {
   status: 'Aktif' | 'Bakımda';
   metricDefinitions: MetricDefinition[];
   hourlyCapacity?: number;
+  workingHoursPerDay?: 8 | 16 | 24;
   sortOrder: number;
   imageUrl?: string;
   responsibleUserIds?: string[];
@@ -278,6 +279,7 @@ export type BaseMoldLog = {
     machineName: string;
     station: string;
     partName: string;
+    brand?: string;
     partNumber?: string;
     status?: 'Hurda' | 'İnceleme' | 'Değişim';
     installCycle: number;

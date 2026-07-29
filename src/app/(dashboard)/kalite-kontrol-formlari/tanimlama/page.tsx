@@ -23,7 +23,8 @@ import {
   Eye,
   ArrowUp,
   ArrowDown,
-  GripVertical
+  GripVertical,
+  Copy
 } from "lucide-react";
 import { collection, addDoc, doc, setDoc, getDocs, deleteDoc, query, orderBy, writeBatch } from "firebase/firestore";
 import { db } from "@/lib/firebase/config";
@@ -35,6 +36,7 @@ interface QCParameter {
   hatNo?: string;
   tolerance: string;
   equipment: string;
+  isMaster?: boolean;
 }
 
 interface QCTemplate {
@@ -271,7 +273,8 @@ export default function QualityControlTemplateDefinition() {
       machineNo: "1",
       hatNo: "",
       tolerance: "",
-      equipment: ""
+      equipment: "",
+      isMaster: false
     };
     setParameters(prev => [...prev, newParam]);
   };
@@ -280,7 +283,7 @@ export default function QualityControlTemplateDefinition() {
     setParameters(prev => prev.filter(p => p.id !== id));
   };
 
-  const handleParamChange = (id: string, field: keyof QCParameter, value: string) => {
+  const handleParamChange = (id: string, field: keyof QCParameter, value: any) => {
     setParameters(prev => prev.map(p => {
       if (p.id === id) {
         return { ...p, [field]: value };
@@ -310,11 +313,11 @@ export default function QualityControlTemplateDefinition() {
     }
 
     // Boş parametre isimlerini engelle
-    const hasEmptyParam = parameters.some(p => !p.name.trim() || !p.tolerance.trim());
+    const hasEmptyParam = parameters.some(p => !p.name.trim());
     if (hasEmptyParam) {
       toast({
         title: "Uyarı",
-        description: "Lütfen tüm parametrelerin adını ve tolerans aralığını doldurun.",
+        description: "Lütfen tüm parametrelerin adını doldurun.",
         variant: "destructive"
       });
       return;
@@ -328,12 +331,16 @@ export default function QualityControlTemplateDefinition() {
         .map(h => h.trim())
         .filter(h => h.length > 0);
 
+      const calculatedSortOrder = selectedTemplate?.id
+        ? (selectedTemplate.sortOrder ?? 0)
+        : (templates.length > 0 ? Math.max(...templates.map(t => t.sortOrder || 0)) + 1 : 1);
+
       const templateData: Omit<QCTemplate, "id"> = {
         name: templateName.trim(),
         process: "",
         controlHours: hours,
         parameters: parameters,
-        sortOrder: Number(sortOrder) || 0,
+        sortOrder: calculatedSortOrder,
         updatedAt: new Date().toISOString()
       };
 
@@ -390,6 +397,46 @@ export default function QualityControlTemplateDefinition() {
       toast({
         title: "Hata",
         description: "Şablon silinirken hata oluştu: " + err.message,
+        variant: "destructive"
+      });
+    }
+  };
+
+  // --- DUPLICATE TEMPLATE ---
+  const handleDuplicateTemplate = async (tpl: QCTemplate, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!window.confirm(`"${tpl.name}" şablonunu kopyalamak istediğinize emin misiniz?`)) {
+      return;
+    }
+
+    try {
+      const calculatedSortOrder = templates.length > 0 
+        ? Math.max(...templates.map(t => t.sortOrder || 0)) + 1 
+        : 1;
+
+      const templateData = {
+        name: `${tpl.name} - Kopya`,
+        process: tpl.process || "",
+        controlHours: [...tpl.controlHours],
+        parameters: tpl.parameters.map(p => ({
+          ...p,
+          id: `param_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
+        })),
+        sortOrder: calculatedSortOrder,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+
+      await addDoc(collection(db, "qualityControlTemplates"), templateData);
+      toast({
+        title: "Başarılı",
+        description: `"${tpl.name}" şablonu başarıyla kopyalandı.`,
+      });
+      await loadTemplates();
+    } catch (err: any) {
+      toast({
+        title: "Hata",
+        description: "Şablon kopyalanırken hata oluştu: " + err.message,
         variant: "destructive"
       });
     }
@@ -497,8 +544,20 @@ export default function QualityControlTemplateDefinition() {
                     <Button 
                       size="icon" 
                       variant="ghost" 
+                      className="h-7 w-7 text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/30"
+                      onClick={(e) => handleDuplicateTemplate(tpl, e)}
+                      disabled={!hasPermission('qc_define_template')}
+                      title="Şablonu Kopyala"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button 
+                      size="icon" 
+                      variant="ghost" 
                       className="h-7 w-7 text-destructive hover:bg-destructive/10"
                       onClick={() => handleDeleteTemplate(tpl.id!, tpl.name)}
+                      disabled={!hasPermission('qc_define_template')}
+                      title="Şablonu Sil"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
@@ -531,12 +590,12 @@ export default function QualityControlTemplateDefinition() {
               </div>
 
               <div className="space-y-1.5 md:col-span-1">
-                <Label className="text-xs font-semibold text-slate-600 dark:text-slate-400">Sıra No (Buton Sıralaması)</Label>
+                <Label className="text-xs font-semibold text-slate-600 dark:text-slate-400">Sıra No (Sürükle-Bırak ile Düzenlenir)</Label>
                 <Input 
                   type="number"
-                  placeholder="Örn: 1" 
+                  placeholder="Sol listeden taşıyarak belirleyin" 
                   value={sortOrder}
-                  onChange={(e) => setSortOrder(e.target.value)}
+                  disabled
                 />
               </div>
             </div>
@@ -625,23 +684,44 @@ export default function QualityControlTemplateDefinition() {
                         />
                       </div>
 
-                      <div className="md:col-span-2 space-y-1">
-                        <Label className="text-[10px] font-semibold text-slate-500">Makine No</Label>
+                      <div className="md:col-span-1 space-y-1">
+                        <Label className="text-[10px] font-semibold text-slate-500 text-center block">Makine</Label>
                         <Input 
-                          placeholder="Örn: 1" 
+                          placeholder="No" 
                           value={param.machineNo}
                           onChange={(e) => handleParamChange(param.id, 'machineNo', e.target.value)}
                           className="h-8 text-xs text-center"
                         />
                       </div>
 
-                      <div className="md:col-span-3 space-y-1">
+                      <div className="md:col-span-1.5 flex flex-col items-center justify-center space-y-1">
+                        <Label className="text-[10px] font-semibold text-slate-500">Mastar</Label>
+                        <input 
+                          type="checkbox"
+                          checked={!!param.isMaster}
+                          onChange={(e) => {
+                            const isChecked = e.target.checked;
+                            handleParamChange(param.id, 'isMaster', isChecked);
+                            if (isChecked) {
+                              handleParamChange(param.id, 'tolerance', "Mastar Kontrolü");
+                              handleParamChange(param.id, 'equipment', "Mastar");
+                            } else {
+                              handleParamChange(param.id, 'tolerance', "");
+                              handleParamChange(param.id, 'equipment', "");
+                            }
+                          }}
+                          className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
+                        />
+                      </div>
+
+                      <div className="md:col-span-2.5 space-y-1">
                         <Label className="text-[10px] font-semibold text-slate-500">Tolerans Sınırları</Label>
                         <Input 
                           placeholder="Örn: 7.96 - 8.10" 
                           value={param.tolerance}
+                          disabled={param.isMaster}
                           onChange={(e) => handleParamChange(param.id, 'tolerance', e.target.value)}
-                          className="h-8 text-xs text-center font-mono font-bold text-blue-700 dark:text-blue-400"
+                          className="h-8 text-xs text-center font-mono font-bold text-blue-700 dark:text-blue-400 disabled:bg-slate-100 disabled:text-slate-500"
                         />
                       </div>
 
@@ -650,8 +730,9 @@ export default function QualityControlTemplateDefinition() {
                         <Input 
                           placeholder="Örn: Terazi, Kumpas" 
                           value={param.equipment}
+                          disabled={param.isMaster}
                           onChange={(e) => handleParamChange(param.id, 'equipment', e.target.value)}
-                          className="h-8 text-xs"
+                          className="h-8 text-xs disabled:bg-slate-100 disabled:text-slate-500"
                         />
                       </div>
 
@@ -736,7 +817,9 @@ export default function QualityControlTemplateDefinition() {
                       <tr key={p.id} className="border-b last:border-b-0 hover:bg-slate-50 dark:hover:bg-slate-800/10">
                         <td className="py-2 px-3 border-r font-medium text-slate-800 dark:text-slate-200">{p.name}</td>
                         <td className="py-2 px-2 text-center border-r text-slate-700 dark:text-slate-300">{p.machineNo}</td>
-                        <td className="py-2 px-2 text-center border-r font-mono font-bold text-blue-700 dark:text-blue-400">{p.tolerance}</td>
+                        <td className={`py-2 px-2 text-center border-r font-mono font-bold ${p.isMaster ? 'text-purple-600 dark:text-purple-400' : 'text-blue-700 dark:text-blue-400'}`}>
+                          {p.isMaster ? "Mastar (Tik)" : p.tolerance}
+                        </td>
                         <td className="py-2 px-2 border-r text-slate-600 dark:text-slate-400">{p.equipment}</td>
                         <td className="py-2 px-2 text-center font-bold text-emerald-600 dark:text-emerald-400">{previewTemplate.controlHours?.length} sütun ({previewTemplate.controlHours?.join(", ")})</td>
                       </tr>

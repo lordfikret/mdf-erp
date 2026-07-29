@@ -112,18 +112,14 @@ const generateEstimationTooltip = (order: WorkOrder, machines: Machine[], depart
         .map(deptName => departments.find(d => d.name === deptName))
         .filter(Boolean) as Department[];
 
-    const dailyWorkHours = 16;
     const workingDays = "Pazartesi - Cumartesi";
     const openMalfunctionMachines = new Set(malfunctions.filter(m => m.status === 'Açık').map(m => m.machine));
     const openDowntimeMachines = new Set(downtimes.filter(d => d.status === 'Açık').map(d => d.machine));
 
-
     return (
         <div className="text-xs space-y-2 p-2 max-w-sm">
             <p className="font-bold text-center">Tahmini Süre Hesaplama Detayları</p>
-            <div className="grid grid-cols-2 gap-1 bg-muted/50 p-2 rounded-md">
-                <p className="font-semibold">Günlük Çalışma:</p>
-                <p>{dailyWorkHours} saat (2 Vardiya)</p>
+            <div className="grid grid-cols-2 gap-1 bg-muted/50 p-2 rounded-md mb-2">
                 <p className="font-semibold">Çalışma Günleri:</p>
                 <p>{workingDays}</p>
             </div>
@@ -138,14 +134,15 @@ const generateEstimationTooltip = (order: WorkOrder, machines: Machine[], depart
                     .filter(m => openMalfunctionMachines.has(m.name) || openDowntimeMachines.has(m.name))
                     .map(m => `${m.name} (${openMalfunctionMachines.has(m.name) ? 'Arıza' : 'Duruş'})`);
 
+                const deptHours = machinesInDept.find(m => m.workingHoursPerDay)?.workingHoursPerDay || 16;
 
                 let timeString: React.ReactNode = "";
                 if (capacity === -1 || (machinesInDept.length > 0 && nonActiveMachines.length === machinesInDept.length)) {
                     timeString = <span className="text-red-500 font-bold">Makineler Arızalı/Duruşta</span>;
                 } else if (capacity && capacity > 0 && remaining > 0) {
                     const hours = remaining / capacity;
-                    const days = Math.floor(hours / dailyWorkHours);
-                    const remainingHours = Math.round(hours % dailyWorkHours);
+                    const days = Math.floor(hours / deptHours);
+                    const remainingHours = Math.round(hours % deptHours);
                     timeString = `${days} gün ${remainingHours} saat`;
                 } else {
                     timeString = <span className="text-green-500 font-bold">Tamamlandı</span>;
@@ -153,7 +150,10 @@ const generateEstimationTooltip = (order: WorkOrder, machines: Machine[], depart
 
                 return (
                     <div key={dept.id} className="space-y-1 p-2 border-b last:border-b-0">
-                        <p className="font-bold text-base">{dept.name}</p>
+                        <div className="flex justify-between items-center">
+                            <span className="font-bold text-sm">{dept.name}</span>
+                            <span className="text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded font-medium">{deptHours} Saat/Gün</span>
+                        </div>
                         <div className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1">
                             <span className="text-muted-foreground">Kapasite:</span>
                             <span className="font-mono text-right">{capacity && capacity > 0 ? capacity.toLocaleString() : 0} adet/saat</span>
@@ -179,7 +179,7 @@ const generateEstimationTooltip = (order: WorkOrder, machines: Machine[], depart
     );
 };
 
-const PrintableWorkOrder = ({ order, departments }: { order: WorkOrder, departments: Department[] }) => {
+const PrintableWorkOrder = ({ order, departments, machines }: { order: WorkOrder, departments: Department[], machines: Machine[] }) => {
     if (!order) return null;
 
     const deptsInHat = (order.activeDepartments || departments.filter(d => d.hat === order.hat).map(d => d.name))
@@ -1017,7 +1017,7 @@ export default function WorkOrdersPage() {
                                                                     {(() => {
                                                                         if (deptRemainingHours <= 0) return "Bitti";
                                                                         if (deptRemainingHours === Infinity) return "Arızalı";
-                                                                        const dailyWorkHours = 16;
+                                                                        const dailyWorkHours = machine?.workingHoursPerDay || 16;
                                                                         const days = Math.floor(deptRemainingHours / dailyWorkHours);
                                                                         const remainingHours = Math.round(deptRemainingHours % dailyWorkHours);
                                                                         return `${days}g ${remainingHours}s`;
@@ -1031,7 +1031,7 @@ export default function WorkOrdersPage() {
                                                                 title={`Tahmini kalan süre: ${(() => {
                                                                     if (deptRemainingHours <= 0) return "Tamamlandı";
                                                                     if (deptRemainingHours === Infinity) return "Makineler arızalı olduğu için hesaplanamıyor";
-                                                                    const dailyWorkHours = 16;
+                                                                    const dailyWorkHours = machine?.workingHoursPerDay || 16;
                                                                     const days = Math.floor(deptRemainingHours / dailyWorkHours);
                                                                     const remainingHours = Math.round(deptRemainingHours % dailyWorkHours);
                                                                     return `${days} gün ${remainingHours} saat`;
@@ -1297,7 +1297,7 @@ export default function WorkOrdersPage() {
       </Dialog>
       
       <PrintDialog open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen}>
-        {orderToPrint && <PrintableWorkOrder order={orderToPrint} departments={departments} />}
+        {orderToPrint && <PrintableWorkOrder order={orderToPrint} departments={departments} machines={machines} />}
       </PrintDialog>
 
       <ProductionEntriesDetailDialog 
