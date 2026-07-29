@@ -251,9 +251,7 @@ const ProductLabel = React.forwardRef<HTMLDivElement, {
                 <div className="font-bold text-[11px] uppercase whitespace-nowrap leading-[1.2]">ÇAP: {data.diameter} - BOY: {data.heightValue}</div>
                 <div className="font-bold text-[11px] uppercase whitespace-nowrap leading-[1.2]">Ş.LOT: {data.stripLot}</div>
                 <div className="font-bold text-[11px] uppercase whitespace-nowrap leading-[1.2]">OPERATÖR: {data.operatorName}</div>
-                {data.washerName && (
-                    <div className="font-bold text-[11px] uppercase whitespace-nowrap leading-[1.2]">YIKAYAN: {data.washerName}</div>
-                )}
+                <div className="font-bold text-[11px] uppercase whitespace-nowrap leading-[1.2]">YIKAYAN: {data.washerName || ""}</div>
                 
                 {data.description && (
                     <div className="font-medium text-[9px] border-t border-black pt-1 mt-[2px] shrink-0 italic leading-normal whitespace-normal break-words">
