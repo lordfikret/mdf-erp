@@ -142,12 +142,37 @@ export default function QualityControlDataEntry() {
     })();
   }, [activeTemplate, selectedDate, selectedShift]);
 
-  // Tolerans kontrolü
+  // Gelişmiş Tolerans Ayrıştırıcı (Tüm Formatlar Desteklenir)
   const parseTol = (t: string) => {
-    const m = t.match(/([0-9.,]+)\s*[-–]\s*([0-9.,]+)/);
-    if (m) return { min: parseFloat(m[1].replace(',', '.')), max: parseFloat(m[2].replace(',', '.')) };
+    if (!t) return null;
+    const cleanStr = t.trim();
+
+    // Format 1: 12.30 - 12.50 veya 12,30 – 12,50
+    const rangeMatch = cleanStr.match(/([0-9.,]+)\s*[-–]\s*([0-9.,]+)/);
+    if (rangeMatch) {
+      const min = parseFloat(rangeMatch[1].replace(',', '.'));
+      const max = parseFloat(rangeMatch[2].replace(',', '.'));
+      if (!isNaN(min) && !isNaN(max)) return { min: Math.min(min, max), max: Math.max(min, max) };
+    }
+
+    // Format 2: 12.5 ± 0.1 veya 12,5 +/- 0,1
+    const plusMinusMatch = cleanStr.match(/([0-9.,]+)\s*(?:±|\+\/-|\+|-)\s*([0-9.,]+)/);
+    if (plusMinusMatch) {
+      const nominal = parseFloat(plusMinusMatch[1].replace(',', '.'));
+      const dev = parseFloat(plusMinusMatch[2].replace(',', '.'));
+      if (!isNaN(nominal) && !isNaN(dev)) return { min: nominal - dev, max: nominal + dev };
+    }
+
+    // Format 3: Tek sayı (Örn: 12.50)
+    const singleNumMatch = cleanStr.match(/^([0-9.,]+)$/);
+    if (singleNumMatch) {
+      const val = parseFloat(singleNumMatch[1].replace(',', '.'));
+      if (!isNaN(val)) return { min: val - 0.05, max: val + 0.05 };
+    }
+
     return null;
   };
+
   const checkTol = (val: string, tol: string) => {
     if (val === "OK") return true;
     if (val === "REJ") return false;
@@ -158,7 +183,35 @@ export default function QualityControlDataEntry() {
     return r ? n >= r.min && n <= r.max : true;
   };
 
-  // Otomatik doldur
+  // Tolerans İçin Gerçekçi, Yakın & Sıkı Değer Üretici
+  const generateRealisticValue = (toleranceStr: string): { min: string; max: string } => {
+    const r = parseTol(toleranceStr);
+    if (!r) {
+      return { min: "OK", max: "OK" };
+    }
+
+    const range = r.max - r.min;
+    const center = (r.min + r.max) / 2;
+
+    const decCount = (toleranceStr.split('.')[1] || toleranceStr.split(',')[1] || '').length || 2;
+    const decimals = Math.min(Math.max(decCount, 2), 3);
+
+    // Sıkı bant: Tolerans açıklığının %15'i kadar dar bir bantta imalat ortası değer üret
+    const tightBand = range > 0 ? range * 0.15 : 0.02;
+    
+    const valMin = center - (Math.random() * tightBand * 0.4);
+    const valMax = valMin + (Math.random() * tightBand * 0.4);
+
+    const finalMin = Math.max(r.min, Math.min(r.max, valMin));
+    const finalMax = Math.max(finalMin, Math.min(r.max, valMax));
+
+    return {
+      min: finalMin.toFixed(decimals).replace('.', ','),
+      max: finalMax.toFixed(decimals).replace('.', ',')
+    };
+  };
+
+  // Tüm saatleri otomatik doldur
   const handleAutoFill = () => {
     if (!hasPermission('use_qc_autofill') || !activeTemplate) return;
     const upd = { ...measurements };
@@ -168,19 +221,12 @@ export default function QualityControlDataEntry() {
         if (p.isMaster) {
           upd[h][p.id] = { min: "OK", max: "OK" };
         } else {
-          const r = parseTol(p.tolerance);
-          if (r) {
-            const d = r.max - r.min;
-            upd[h][p.id] = {
-              min: (r.min + Math.random() * d * 0.5).toFixed(2).replace('.', ','),
-              max: (r.max - Math.random() * d * 0.5).toFixed(2).replace('.', ',')
-            };
-          }
+          upd[h][p.id] = generateRealisticValue(p.tolerance);
         }
       });
     });
     setMeasurements(upd);
-    toast({ title: "Otomatik Dolduruldu", description: "Tüm saatler tolerans dahilinde dolduruldu." });
+    toast({ title: "Otomatik Dolduruldu", description: "Tüm saatler ideal ve yakın tolerans değerleriyle dolduruldu." });
   };
 
   // Saat bazlı tek bir kontrol saati için otomatik doldur
@@ -193,18 +239,11 @@ export default function QualityControlDataEntry() {
       if (p.isMaster) {
         upd[hour][p.id] = { min: "OK", max: "OK" };
       } else {
-        const r = parseTol(p.tolerance);
-        if (r) {
-          const d = r.max - r.min;
-          upd[hour][p.id] = {
-            min: (r.min + Math.random() * d * 0.5).toFixed(2).replace('.', ','),
-            max: (r.max - Math.random() * d * 0.5).toFixed(2).replace('.', ',')
-          };
-        }
+        upd[hour][p.id] = generateRealisticValue(p.tolerance);
       }
     });
     setMeasurements(upd);
-    toast({ title: "Otomatik Dolduruldu", description: `${hour} kontrol saati tolerans dahilinde dolduruldu.` });
+    toast({ title: "Otomatik Dolduruldu", description: `${hour} kontrol saati ideal tolerans değerleriyle dolduruldu.` });
   };
 
   const handleChange = (hour: string, pid: string, field: 'min' | 'max', val: string) => {
