@@ -666,7 +666,15 @@ export default function KapsulRaporuPage() {
     };
 
     React.useEffect(() => {
-        const groupedByDateVardiyaKalibre = _.groupBy(productionEntries, (entry) => {
+        const filteredEntries = productionEntries.filter(entry => {
+            if (!dateRange || !dateRange.from) return true;
+            const entryDate = entry.queryTimestamp ? new Date(entry.queryTimestamp) : (parseTurkishDate(entry.timestamp) || new Date(0));
+            const from = startOfDay(dateRange.from);
+            const to = dateRange.to ? endOfDay(dateRange.to) : endOfDay(dateRange.from);
+            return entryDate >= from && entryDate <= to;
+        });
+
+        const groupedByDateVardiyaKalibre = _.groupBy(filteredEntries, (entry) => {
             const datePart = parseTurkishDate(entry.timestamp)?.toLocaleDateString('tr-TR') || entry.timestamp;
             const vardiya = entry.metrics['Vardiya'] as string || 'Bilinmiyor';
             const kalibre = entry.metrics['Kalibre'] as string || 'Bilinmiyor';
@@ -718,7 +726,7 @@ export default function KapsulRaporuPage() {
         const sortedData = processedData.sort((a,b) => (parseTurkishDate(a.tarih) || new Date(0)).getTime() - (parseTurkishDate(b.tarih) || new Date(0)).getTime());
         setFullReportData(sortedData);
 
-    }, [productionEntries, machines]);
+    }, [productionEntries, machines, dateRange]);
     
     const packageTotals = React.useMemo(() => {
       if (!fullReportData) return { SP: 0, SR: 0, LR: 0 };
