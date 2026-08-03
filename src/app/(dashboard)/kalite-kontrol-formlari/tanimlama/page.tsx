@@ -91,7 +91,7 @@ export default function QualityControlTemplateDefinition() {
       const q = query(collection(db, "qualityControlTemplates"));
       const snapshot = await getDocs(q);
       const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as QCTemplate));
-      list.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+      list.sort((a, b) => (a.sortOrder ?? 9999) - (b.sortOrder ?? 9999));
       setTemplates(list);
     } catch (err: any) {
       toast({
@@ -115,13 +115,14 @@ export default function QualityControlTemplateDefinition() {
       setTemplateName(tpl.name);
       setControlHoursInput(tpl.controlHours.join(", "));
       setParameters(tpl.parameters || []);
-      setSortOrder(String(tpl.sortOrder || 0));
+      setSortOrder(String(tpl.sortOrder || 1));
     } else {
       // Yeni Şablon Modu
       setTemplateName("");
       setControlHoursInput("09:30, 11:30, 14:00, 15:30");
       setParameters([]);
-      setSortOrder("0");
+      const nextOrder = templates.length > 0 ? Math.max(...templates.map(t => t.sortOrder || 0)) + 1 : 1;
+      setSortOrder(String(nextOrder));
     }
   };
 
@@ -331,9 +332,10 @@ export default function QualityControlTemplateDefinition() {
         .map(h => h.trim())
         .filter(h => h.length > 0);
 
-      const calculatedSortOrder = selectedTemplate?.id
-        ? (selectedTemplate.sortOrder ?? 0)
-        : (templates.length > 0 ? Math.max(...templates.map(t => t.sortOrder || 0)) + 1 : 1);
+      const parsedOrder = parseInt(sortOrder, 10);
+      const calculatedSortOrder = !isNaN(parsedOrder) && parsedOrder > 0
+        ? parsedOrder
+        : (selectedTemplate?.sortOrder ?? (templates.length > 0 ? Math.max(...templates.map(t => t.sortOrder || 0)) + 1 : 1));
 
       const templateData: Omit<QCTemplate, "id"> = {
         name: templateName.trim(),
@@ -590,12 +592,13 @@ export default function QualityControlTemplateDefinition() {
               </div>
 
               <div className="space-y-1.5 md:col-span-1">
-                <Label className="text-xs font-semibold text-slate-600 dark:text-slate-400">Sıra No (Sürükle-Bırak ile Düzenlenir)</Label>
+                <Label className="text-xs font-semibold text-slate-600 dark:text-slate-400">Sıra No (Listeleme Sırası)</Label>
                 <Input 
                   type="number"
-                  placeholder="Sol listeden taşıyarak belirleyin" 
+                  min="1"
+                  placeholder="Örn: 1, 2, 3" 
                   value={sortOrder}
-                  disabled
+                  onChange={(e) => setSortOrder(e.target.value)}
                 />
               </div>
             </div>
