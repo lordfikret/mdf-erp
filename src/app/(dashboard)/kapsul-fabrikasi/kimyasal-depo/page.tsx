@@ -3,6 +3,10 @@
 
 import * as React from "react"
 import { useStore, type ChemicalLog } from "@/lib/store"
+import { db } from "@/lib/firebase/config"
+import { doc, getDoc, setDoc } from "firebase/firestore"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -337,6 +341,148 @@ const PrintDialog = ({
 };
 
 
+const ChemicalPersonnelHeader = () => {
+  const { users, currentUser, fetchUsers, hasPermission } = useStore();
+  const canManagePersonnel = hasPermission('manage_chemical_personnel') || hasPermission('manage_users');
+
+  React.useEffect(() => {
+    if (fetchUsers) fetchUsers();
+  }, [fetchUsers]);
+
+  const [person1Id, setPerson1Id] = React.useState<string>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("kapsul_sorumlu_personel_1");
+      if (saved) return saved;
+    }
+    return currentUser?.id || "";
+  });
+
+  const [person2Id, setPerson2Id] = React.useState<string>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("kapsul_sorumlu_personel_2");
+      if (saved) return saved;
+    }
+    return "";
+  });
+
+  React.useEffect(() => {
+    async function loadGlobalPersonnel() {
+      try {
+        const docRef = doc(db, "settings", "kapsul_personnel");
+        const snap = await getDoc(docRef);
+        if (snap.exists()) {
+          const data = snap.data();
+          if (data.person1Id) setPerson1Id(data.person1Id);
+          if (data.person2Id) setPerson2Id(data.person2Id);
+        }
+      } catch (err) {
+        console.error("Ortak sorumlu personel bilgisi yüklenemedi:", err);
+      }
+    }
+    loadGlobalPersonnel();
+  }, []);
+
+  const handleSelectPerson1 = async (userId: string) => {
+    if (!canManagePersonnel) return;
+    setPerson1Id(userId);
+    if (typeof window !== "undefined") localStorage.setItem("kapsul_sorumlu_personel_1", userId);
+    try {
+      const docRef = doc(db, "settings", "kapsul_personnel");
+      await setDoc(docRef, { person1Id: userId }, { merge: true });
+    } catch (e) {}
+  };
+
+  const handleSelectPerson2 = async (userId: string) => {
+    if (!canManagePersonnel) return;
+    setPerson2Id(userId);
+    if (typeof window !== "undefined") localStorage.setItem("kapsul_sorumlu_personel_2", userId);
+    try {
+      const docRef = doc(db, "settings", "kapsul_personnel");
+      await setDoc(docRef, { person2Id: userId }, { merge: true });
+    } catch (e) {}
+  };
+
+  const person1 = React.useMemo(() => {
+    if (!person1Id && currentUser) return currentUser;
+    return users.find((u) => u.id === person1Id) || currentUser || users[0] || null;
+  }, [person1Id, users, currentUser]);
+
+  const person2 = React.useMemo(() => {
+    if (!person2Id) return users.find((u) => u.id !== person1?.id) || null;
+    return users.find((u) => u.id === person2Id) || null;
+  }, [person2Id, users, person1]);
+
+  const getInitials = (name?: string) => {
+    if (!name) return "P";
+    return name.split(" ").map((n) => n[0]).join("").substring(0, 2).toUpperCase();
+  };
+
+  return (
+    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-200 mb-6">
+      <div className="space-y-1">
+        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Kimyasal Depo Yönetimi</h1>
+        <p className="text-xs text-slate-500 font-normal">
+          53 ve 54 numaralı kimyasal depolarının stok takibi ve hareket kayıtları.
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-3 bg-slate-50 p-2.5 rounded-lg border border-slate-200/80 shadow-sm min-w-[180px]">
+          <Avatar className="h-9 w-9 rounded-md border border-slate-200 bg-slate-800 text-white shrink-0">
+            <AvatarImage src={(person1 as any)?.photoURL || (person1 as any)?.avatar} alt={person1?.name} />
+            <AvatarFallback className="bg-slate-900 text-white font-semibold text-xs rounded-md">
+              {getInitials(person1?.name)}
+            </AvatarFallback>
+          </Avatar>
+          <div className="flex flex-col justify-center">
+            <Select value={person1?.id || person1Id} onValueChange={handleSelectPerson1} disabled={!canManagePersonnel}>
+              <SelectTrigger className="h-5 p-0 border-0 bg-transparent text-xs font-bold text-slate-900 focus:ring-0 shadow-none gap-1 disabled:opacity-100">
+                <SelectValue placeholder="Personel Seçin">
+                  <span className="truncate max-w-[130px] font-bold text-slate-900">{person1?.name || "Personel Seçin"}</span>
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent align="end" className="text-xs">
+                {users.map((u) => (
+                  <SelectItem key={u.id} value={u.id} className="text-xs">
+                    {u.name} <span className="text-slate-400 text-[10px]">({u.role})</span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <span className="text-[10px] text-slate-500 font-medium truncate max-w-[130px]">{person1?.role || "Depo Sorumlusu"}</span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 bg-slate-50 p-2.5 rounded-lg border border-slate-200/80 shadow-sm min-w-[180px]">
+          <Avatar className="h-9 w-9 rounded-md border border-slate-200 bg-slate-700 text-white shrink-0">
+            <AvatarImage src={(person2 as any)?.photoURL || (person2 as any)?.avatar} alt={person2?.name} />
+            <AvatarFallback className="bg-slate-700 text-white font-semibold text-xs rounded-md">
+              {getInitials(person2?.name)}
+            </AvatarFallback>
+          </Avatar>
+          <div className="flex flex-col justify-center">
+            <Select value={person2?.id || person2Id} onValueChange={handleSelectPerson2} disabled={!canManagePersonnel}>
+              <SelectTrigger className="h-5 p-0 border-0 bg-transparent text-xs font-bold text-slate-900 focus:ring-0 shadow-none gap-1 disabled:opacity-100">
+                <SelectValue placeholder="Personel Seçin">
+                  <span className="truncate max-w-[130px] font-bold text-slate-900">{person2?.name || "Personel Seçin"}</span>
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent align="end" className="text-xs">
+                {users.map((u) => (
+                  <SelectItem key={u.id} value={u.id} className="text-xs">
+                    {u.name} <span className="text-slate-400 text-[10px]">({u.role})</span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <span className="text-[10px] text-slate-500 font-medium truncate max-w-[130px]">{person2?.role || "Depo Sorumlusu"}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export default function KimyasalDepoPage() {
   const { chemicalLogs, fetchChemicalLogs, addChemicalLog, updateChemicalLog, deleteChemicalLog, dataLoaded, hasPermission } = useStore();
   const { toast } = useToast();
@@ -560,6 +706,7 @@ export default function KimyasalDepoPage() {
   return (
     <>
       <div className="space-y-8">
+        <ChemicalPersonnelHeader />
         {/* Charts section at the very top */}
         <div className="grid gap-6 lg:grid-cols-3">
           <Card className="lg:col-span-2 shadow-sm border-slate-200/80">
