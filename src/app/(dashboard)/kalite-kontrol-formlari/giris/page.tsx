@@ -193,9 +193,6 @@ export default function QualityControlDataEntry() {
     const range = r.max - r.min;
     const center = (r.min + r.max) / 2;
 
-    const decCount = (toleranceStr.split('.')[1] || toleranceStr.split(',')[1] || '').length || 2;
-    const decimals = Math.min(Math.max(decCount, 2), 3);
-
     // Sıkı bant: Tolerans açıklığının %15'i kadar dar bir bantta imalat ortası değer üret
     const tightBand = range > 0 ? range * 0.15 : 0.02;
     
@@ -206,8 +203,8 @@ export default function QualityControlDataEntry() {
     const finalMax = Math.max(finalMin, Math.min(r.max, valMax));
 
     return {
-      min: finalMin.toFixed(decimals).replace('.', ','),
-      max: finalMax.toFixed(decimals).replace('.', ',')
+      min: finalMin.toFixed(2).replace('.', ','),
+      max: finalMax.toFixed(2).replace('.', ',')
     };
   };
 
