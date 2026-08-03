@@ -668,7 +668,7 @@ export default function KapsulRaporuPage() {
     React.useEffect(() => {
         const filteredEntries = productionEntries.filter(entry => {
             if (!dateRange || !dateRange.from) return true;
-            const entryDate = entry.queryTimestamp ? new Date(entry.queryTimestamp) : (parseTurkishDate(entry.timestamp) || new Date(0));
+            const entryDate = parseTurkishDate(entry.timestamp) || (entry.queryTimestamp ? new Date(entry.queryTimestamp) : new Date(0));
             const from = startOfDay(dateRange.from);
             const to = dateRange.to ? endOfDay(dateRange.to) : endOfDay(dateRange.from);
             return entryDate >= from && entryDate <= to;
