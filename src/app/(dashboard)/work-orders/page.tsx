@@ -394,6 +394,34 @@ export default function WorkOrdersPage() {
         fetchWorkOrders, fetchDepartments, fetchHats, fetchMachines, fetchMalfunctions, fetchDowntimes
     } = useStore();
     const { toast } = useToast();
+    const machinesByName = React.useMemo(() => new Map(machines.map(m => [m.name, m])), [machines]);
+
+    const getActualProductionForDept = React.useCallback((workOrderId: string, deptName: string, fallbackProduced: number) => {
+      const entries = productionEntries.filter(e => e.workOrderId === workOrderId && e.department === deptName);
+      if (entries.length === 0) return fallbackProduced;
+
+      let totalNet = 0;
+      entries.forEach(entry => {
+        const machine = machinesByName.get(entry.machine);
+        let gross = 0;
+        if (machine?.metricDefinitions) {
+          const toplamMetric = machine.metricDefinitions.find(def => def.role === 'Toplam');
+          if (toplamMetric) {
+            gross = Number(entry.metrics[toplamMetric.name]) || 0;
+          } else {
+            gross = machine.metricDefinitions
+              .filter(def => def.role === 'primary')
+              .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
+          }
+        } else {
+          const firstNum = Object.values(entry.metrics || {}).find(v => typeof v === 'number');
+          gross = (firstNum as number) || 0;
+        }
+        totalNet += gross;
+      });
+
+      return totalNet;
+    }, [productionEntries, machinesByName]);
     
     const [date, setDate] = React.useState<DateRange | undefined>(undefined);
     const [selectedHat, setSelectedHat] = React.useState<string>("all");
@@ -945,7 +973,7 @@ export default function WorkOrdersPage() {
                                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                                 {deptsInHat.map(dept => {
                                                     const machine = machines.find(m => m.department === dept.name);
-                                                    const deptProduced = order.producedByDepartment?.[dept.name] || 0;
+                                                    const deptProduced = getActualProductionForDept(order.id, dept.name, order.producedByDepartment?.[dept.name] || 0);
                                                     const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
                                                     const deptSalvaged = (order.salvagedByDepartment?.[dept.name] || 0);
                                                     const deptTertiarySalvaged = (order.tertiarySalvagedByDepartment?.[dept.name] || 0);
