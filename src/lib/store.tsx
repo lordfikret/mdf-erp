@@ -1416,7 +1416,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const fetchMoldLogs = React.useCallback(async () => {
     if (state.dataLoaded.moldLogs) return;
-    const q = query(collection(db, 'moldLogs'), orderBy('createdAt', 'desc'), limit(200));
+    const q = query(collection(db, 'moldLogs'), orderBy('createdAt', 'desc'));
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
       const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as MoldLog));
@@ -1438,7 +1438,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const fetchCupLogs = React.useCallback(async () => {
     if (state.dataLoaded.cupLogs) return;
-    const q = query(collection(db, 'cupLogs'), orderBy('createdAt', 'desc'), limit(200));
+    const q = query(collection(db, 'cupLogs'), orderBy('createdAt', 'desc'));
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
       const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CupLog));
@@ -1460,7 +1460,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const fetchOrsLogs = React.useCallback(async () => {
     if (state.dataLoaded.orsLogs) return;
-    const q = query(collection(db, 'orsLogs'), orderBy('createdAt', 'desc'), limit(200));
+    const q = query(collection(db, 'orsLogs'), orderBy('createdAt', 'desc'));
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
       const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as OrsLog));
@@ -1482,7 +1482,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const fetchLeadcoreLogs = React.useCallback(async () => {
     if (state.dataLoaded.leadcoreLogs) return;
-    const q = query(collection(db, 'leadcoreLogs'), orderBy('createdAt', 'desc'), limit(200));
+    const q = query(collection(db, 'leadcoreLogs'), orderBy('createdAt', 'desc'));
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
       const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as LeadcoreLog));
@@ -1504,7 +1504,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const fetchFmjPresLogs = React.useCallback(async () => {
     if (state.dataLoaded.fmjPresLogs) return;
-    const q = query(collection(db, 'fmjPresLogs'), orderBy('createdAt', 'desc'), limit(200));
+    const q = query(collection(db, 'fmjPresLogs'), orderBy('createdAt', 'desc'));
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
       const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as FmjPresLog));
@@ -1526,7 +1526,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const fetchTirnakAcmaLogs = React.useCallback(async () => {
     if (state.dataLoaded.tirnakAcmaLogs) return;
-    const q = query(collection(db, 'tirnakAcmaLogs'), orderBy('createdAt', 'desc'), limit(200));
+    const q = query(collection(db, 'tirnakAcmaLogs'), orderBy('createdAt', 'desc'));
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
       const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as TirnakAcmaLog));
