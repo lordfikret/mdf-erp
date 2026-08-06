@@ -2252,7 +2252,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 totalProductionFromEntry = Number(data.metrics[toplamMetric.name]) || 0;
             } else {
                 totalProductionFromEntry = machine.metricDefinitions
-                    .filter(def => ['primary', 'secondary'].includes(def.role))
+                    .filter(def => def.role === 'primary')
                     .reduce((sum, def) => sum + (Number(data.metrics[def.name]) || 0), 0);
             }
 
@@ -2388,7 +2388,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     totalProductionFromEntry = Number(entryToDelete.metrics[toplamMetric.name]) || 0;
                 } else {
                     totalProductionFromEntry = machine.metricDefinitions
-                        .filter(def => ['primary', 'secondary'].includes(def.role))
+                        .filter(def => def.role === 'primary')
                         .reduce((sum, def) => sum + (Number(entryToDelete.metrics[def.name]) || 0), 0);
                 }
 
