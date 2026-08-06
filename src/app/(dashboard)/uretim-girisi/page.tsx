@@ -201,6 +201,8 @@ export default function UretimGirisiPage() {
     const [metricValues, setMetricValues] = React.useState<Record<string, string>>({});
     const [entryDateString, setEntryDateString] = React.useState(format(new Date(), 'dd.MM.yyyy HH:mm:ss'));
     const [isAutomaticEntryDate, setIsAutomaticEntryDate] = React.useState(true);
+    const [manualEntryDate, setManualEntryDate] = React.useState<Date>(new Date());
+    const [manualEntryTime, setManualEntryTime] = React.useState(format(new Date(), 'HH:mm:ss'));
     const automaticDisplayTimestampRef = React.useRef(new Date());
     const automaticQueryTimestampRef = React.useRef(new Date(0));
 
@@ -604,6 +606,11 @@ export default function UretimGirisiPage() {
     
     const setDateTimeForShift = (date: Date, time: string) => {
         const formattedDate = format(date, 'dd.MM.yyyy');
+        const [hours, minutes, seconds] = time.split(':').map(Number);
+        const nextDate = new Date(date);
+        nextDate.setHours(hours || 0, minutes || 0, seconds || 0, 0);
+        setManualEntryDate(nextDate);
+        setManualEntryTime(time);
         setIsAutomaticEntryDate(false);
         setEntryDateString(`${formattedDate} ${time}`);
     };
@@ -611,6 +618,32 @@ export default function UretimGirisiPage() {
     const useCurrentAutomaticTime = () => {
         setIsAutomaticEntryDate(true);
         setEntryDateString(format(new Date(), 'dd.MM.yyyy HH:mm:ss'));
+    };
+
+    const useManualEntryTime = () => {
+        const currentDate = parseTurkishDate(entryDateString) || new Date();
+        setManualEntryDate(currentDate);
+        setManualEntryTime(format(currentDate, 'HH:mm:ss'));
+        setIsAutomaticEntryDate(false);
+        setEntryDateString(format(currentDate, 'dd.MM.yyyy HH:mm:ss'));
+    };
+
+    const updateManualEntryDate = (date: Date | undefined) => {
+        if (!date) return;
+        const [hours, minutes, seconds] = manualEntryTime.split(':').map(Number);
+        const nextDate = new Date(date);
+        nextDate.setHours(hours || 0, minutes || 0, seconds || 0, 0);
+        setManualEntryDate(nextDate);
+        setEntryDateString(format(nextDate, 'dd.MM.yyyy HH:mm:ss'));
+    };
+
+    const updateManualEntryTime = (time: string) => {
+        setManualEntryTime(time);
+        const [hours, minutes, seconds] = time.split(':').map(Number);
+        const nextDate = new Date(manualEntryDate);
+        nextDate.setHours(hours || 0, minutes || 0, seconds || 0, 0);
+        setManualEntryDate(nextDate);
+        setEntryDateString(format(nextDate, 'dd.MM.yyyy HH:mm:ss'));
     };
 
     const handleEditClick = (entry: ProductionEntry) => {
@@ -814,25 +847,54 @@ export default function UretimGirisiPage() {
                         </div>
                          <div className="space-y-2">
                           <Label htmlFor="entry-date">Giriş Tarihi ve Saati</Label>
-                           <Input 
-                              id="entry-date"
-                              value={entryDateString}
-                              onChange={(e) => {
-                                  setIsAutomaticEntryDate(false);
-                                  setEntryDateString(e.target.value);
-                              }}
-                              placeholder="GG.AA.YYYY SS:DD:ss"
-                           />
-                           <div className="flex items-center justify-between gap-2 text-xs">
-                                <span className={isAutomaticEntryDate ? "text-emerald-600" : "text-amber-600"}>
-                                    {isAutomaticEntryDate ? "Otomatik saat aktif · her kayıt sıralı zaman damgası alır" : "Manuel tarih seçildi"}
-                                </span>
-                                {!isAutomaticEntryDate && (
-                                    <Button type="button" variant="ghost" size="sm" className="h-7 px-2" onClick={useCurrentAutomaticTime}>
-                                        Şimdiye Dön
-                                    </Button>
-                                )}
+                           <div className="flex gap-2">
+                                <Button
+                                    type="button"
+                                    variant={isAutomaticEntryDate ? "default" : "outline"}
+                                    className="flex-1"
+                                    onClick={useCurrentAutomaticTime}
+                                >
+                                    Otomatik Tarih
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant={!isAutomaticEntryDate ? "default" : "outline"}
+                                    className="flex-1"
+                                    onClick={useManualEntryTime}
+                                >
+                                    Manuel Tarih
+                                </Button>
                            </div>
+                           {isAutomaticEntryDate ? (
+                               <Input id="entry-date" value={entryDateString} readOnly />
+                           ) : (
+                               <div className="flex gap-2">
+                                    <Popover>
+                                        <PopoverTrigger asChild>
+                                            <Button type="button" variant="outline" className="flex-1 justify-start font-normal">
+                                                <CalendarIcon className="mr-2 h-4 w-4" />
+                                                {format(manualEntryDate, 'dd.MM.yyyy')}
+                                            </Button>
+                                        </PopoverTrigger>
+                                        <PopoverContent className="w-auto p-0" align="start">
+                                            <Calendar
+                                                mode="single"
+                                                selected={manualEntryDate}
+                                                onSelect={updateManualEntryDate}
+                                                initialFocus
+                                                locale={tr}
+                                            />
+                                        </PopoverContent>
+                                    </Popover>
+                                    <Input
+                                        type="time"
+                                        step="1"
+                                        value={manualEntryTime}
+                                        onChange={(e) => updateManualEntryTime(e.target.value)}
+                                        className="w-[135px]"
+                                    />
+                               </div>
+                           )}
                            <div className="flex flex-wrap gap-2 pt-1">
                                 <Button type="button" variant="outline" size="sm" onClick={() => setDateTimeForShift(new Date(), '15:45:00')}>{format(new Date(), 'dd.MM')} X</Button>
                                 <Button type="button" variant="outline" size="sm" onClick={() => setDateTimeForShift(new Date(), '23:45:00')}>{format(new Date(), 'dd.MM')} Y</Button>
