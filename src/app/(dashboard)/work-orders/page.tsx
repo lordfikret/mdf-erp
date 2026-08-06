@@ -397,10 +397,22 @@ export default function WorkOrdersPage() {
     const machinesByName = React.useMemo(() => new Map(machines.map(m => [m.name, m])), [machines]);
 
     const getActualProductionForDept = React.useCallback((workOrder: WorkOrder, deptName: string, fallbackProduced: number) => {
-      const entries = productionEntries.filter(e => 
-        (e.workOrderId === workOrder.id || (workOrder.id_custom && (e as any).workOrderCustomId === workOrder.id_custom) || e.workOrderId === workOrder.id_custom) &&
-        (e.department === deptName || e.department?.toLowerCase() === deptName.toLowerCase())
-      );
+      const orderStartDate = workOrder.uretimBaslamaTarihi ? parseTurkishDate(workOrder.uretimBaslamaTarihi) : null;
+      const orderEndDate = ((workOrder.status as string) === 'Tamamlandı' || (workOrder.status as string) === 'İptal') && workOrder.uretimBitisTarihi ? parseTurkishDate(workOrder.uretimBitisTarihi) : null;
+
+      const entries = productionEntries.filter(e => {
+        const matchesOrder = (e.workOrderId === workOrder.id || (workOrder.id_custom && (e as any).workOrderCustomId === workOrder.id_custom) || e.workOrderId === workOrder.id_custom);
+        const matchesDept = (e.department === deptName || e.department?.toLowerCase() === deptName.toLowerCase());
+        if (!matchesOrder || !matchesDept) return false;
+
+        const entryDate = e.timestamp ? parseTurkishDate(e.timestamp) : (e.queryTimestamp ? new Date(e.queryTimestamp) : null);
+        if (entryDate) {
+          if (orderStartDate && entryDate < orderStartDate) return false;
+          if (orderEndDate && entryDate > orderEndDate) return false;
+        }
+        return true;
+      });
+
       if (entries.length === 0) return fallbackProduced;
 
       let totalNet = 0;

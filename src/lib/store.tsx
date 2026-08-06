@@ -2479,18 +2479,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const allMachines = await getItems<Machine>('machines');
 
     const productionByWorkOrder = allProductionEntries.reduce((acc, entry) => {
-        if (!entry.workOrderId) return acc;
-        if (!acc[entry.workOrderId]) {
-            acc[entry.workOrderId] = [];
+        const orderKey = entry.workOrderId || (entry as any).workOrderCustomId;
+        if (!orderKey) return acc;
+        if (!acc[orderKey]) {
+            acc[orderKey] = [];
         }
-        acc[entry.workOrderId].push(entry);
+        acc[orderKey].push(entry);
         return acc;
     }, {} as Record<string, ProductionEntry[]>);
 
     const batch = writeBatch(db);
 
     for (const order of allWorkOrders) {
-        const orderEntries = productionByWorkOrder[order.id] || [];
+        const orderEntries = [
+            ...(productionByWorkOrder[order.id] || []),
+            ...(order.id_custom && productionByWorkOrder[order.id_custom] ? productionByWorkOrder[order.id_custom] : [])
+        ].filter((entry, index, self) => self.findIndex(e => e.id === entry.id) === index);
+
         const newTotals: Partial<WorkOrder> = {
             produced: 0,
             scrap: 0,
@@ -2501,14 +2506,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         };
 
         const orderStartDate = order.uretimBaslamaTarihi ? parseTurkishDate(order.uretimBaslamaTarihi) : null;
+        const orderEndDate = ((order.status as string) === 'Tamamlandı' || (order.status as string) === 'İptal') && order.uretimBitisTarihi ? parseTurkishDate(order.uretimBitisTarihi) : null;
 
         for (const entry of orderEntries) {
-            // İş emri başlama tarihinden önce girilen hatalı kayıtları atla
-            if (orderStartDate) {
-                const entryDate = entry.timestamp ? parseTurkishDate(entry.timestamp) : (entry.queryTimestamp ? new Date(entry.queryTimestamp) : null);
-                if (entryDate && entryDate < orderStartDate) {
-                    continue;
-                }
+            // İş emri başlama/bitiş tarihlerine göre süzme
+            const entryDate = entry.timestamp ? parseTurkishDate(entry.timestamp) : (entry.queryTimestamp ? new Date(entry.queryTimestamp) : null);
+            if (entryDate) {
+                if (orderStartDate && entryDate < orderStartDate) continue;
+                if (orderEndDate && entryDate > orderEndDate) continue;
             }
 
             const machine = allMachines.find(m => m.name === entry.machine);
@@ -2522,7 +2527,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 totalProductionFromEntry = Number(entry.metrics[toplamMetric.name]) || 0;
             } else {
                 totalProductionFromEntry = machine.metricDefinitions
-                    .filter(def => ['primary', 'secondary'].includes(def.role))
+                    .filter(def => def.role === 'primary')
                     .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
             }
 
