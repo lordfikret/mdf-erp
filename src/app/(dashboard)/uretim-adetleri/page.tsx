@@ -19,6 +19,13 @@ import {
 import { Calendar } from "@/components/ui/calendar"
 import { Label } from "@/components/ui/label"
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
   Dialog,
   DialogContent,
   DialogHeader,
@@ -44,7 +51,9 @@ import {
   ArrowUp,
   ArrowDown,
   Filter,
-  ChevronDown
+  ChevronDown,
+  PieChart as PieChartIcon,
+  BarChart3
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { format, startOfWeek, startOfMonth, endOfMonth, endOfDay, startOfDay, subDays } from "date-fns"
@@ -59,6 +68,19 @@ import { Checkbox } from "@/components/ui/checkbox"
 import * as XLSX from "xlsx"
 import { renderToStaticMarkup } from "react-dom/server"
 import { calculateProductionEntryTotals } from "@/lib/production-calculations"
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts"
 
 type Column = {
   id: string
@@ -142,7 +164,10 @@ const PrintableReportTable = ({
                             </td>
                         ))}
                         {machineGroups.map(g => g.cols.map((col: Column) => {
-                            if (col.id.includes('HataOrani')) return <td key={`total-${col.id}`} className="border border-black p-1 text-center text-gray-500">-</td>;
+                            if (col.id.includes('HataOrani')) {
+                                const totalValue = totals?.[col.id] || 0;
+                                return <td key={`total-${col.id}`} className="border border-black p-1 text-right font-bold">{totalValue.toFixed(1).replace('.', ',')}%</td>;
+                            }
                             const totalValue = totals?.[col.id] || 0;
                             return <td key={`total-${col.id}`} className="border border-black p-1 text-right font-bold">{totalValue > 0 ? totalValue.toLocaleString('tr-TR') : '-'}</td>
                         }))}
@@ -158,7 +183,7 @@ const PrintableReportTable = ({
                             let displayValue = '-';
                             if (typeof cellValue === 'number') {
                                 if (col.id.includes('HataOrani')) {
-                                    displayValue = `%${cellValue.toFixed(1).replace('.', ',')}`;
+                                    displayValue = `${cellValue.toFixed(1).replace('.', ',')}%`;
                                 } else {
                                     displayValue = cellValue !== 0 ? cellValue.toLocaleString('tr-TR') : '-';
                                 }
@@ -233,7 +258,7 @@ const PrintDialog = ({ open, onOpenChange, children }: { open: boolean, onOpenCh
 };
 
 export default function UretimAdetleriPage() {
-    const { machines, fetchMachines, fetchAndSetProductionEntries, productionEntries, currentUser, updateUserReportConfig } = useStore();
+    const { machines, departments, fetchMachines, fetchDepartments, fetchAndSetProductionEntries, productionEntries, currentUser, updateUserReportConfig, hasPermission } = useStore();
     const { toast } = useToast();
 
     const [isLoading, setIsLoading] = React.useState(false);
@@ -242,6 +267,7 @@ export default function UretimAdetleriPage() {
         from: subDays(new Date(), 30),
         to: new Date()
     });
+    const [selectedDepartment, setSelectedDepartment] = React.useState("all");
     const [fullReportData, setFullReportData] = React.useState<any[]>([]);
     
     // Column configuration state
@@ -251,6 +277,7 @@ export default function UretimAdetleriPage() {
     const [isConfigOpen, setConfigOpen] = React.useState(false);
     const [isSavingConfig, setIsSavingConfig] = React.useState(false);
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
+    const [showAllColumnOptions, setShowAllColumnOptions] = React.useState(false);
 
     // Excel-like sorting & filtering state
     const [sortColumn, setSortColumn] = React.useState<string | null>(null);
@@ -263,11 +290,59 @@ export default function UretimAdetleriPage() {
 
     const configId = "uretimAdetleriRaporuConfig";
 
+    const orderedDepartmentNames = React.useMemo(() => {
+        const machineDepartmentNames = new Set(machines.map(machine => machine.department).filter(Boolean));
+        const configuredDepartments = departments
+            .filter(department => machineDepartmentNames.has(department.name))
+            .sort((a, b) => Number(a.sortOrder || 999) - Number(b.sortOrder || 999) || a.name.localeCompare(b.name, 'tr'))
+            .map(department => department.name);
+        const configuredSet = new Set(configuredDepartments);
+        const unconfiguredDepartments = [...machineDepartmentNames]
+            .filter(name => !configuredSet.has(name))
+            .sort((a, b) => a.localeCompare(b, 'tr'));
+        return [...configuredDepartments, ...unconfiguredDepartments];
+    }, [departments, machines]);
+
+    const orderedMachines = React.useMemo(() => {
+        const departmentOrder = new Map(orderedDepartmentNames.map((name, index) => [name, index]));
+        return [...machines].sort((a, b) => {
+            const departmentDifference = (departmentOrder.get(a.department) ?? 999) - (departmentOrder.get(b.department) ?? 999);
+            return departmentDifference || Number(a.sortOrder || 999) - Number(b.sortOrder || 999) || a.name.localeCompare(b.name, 'tr');
+        });
+    }, [machines, orderedDepartmentNames]);
+
+    const reportMachines = React.useMemo(
+        () => selectedDepartment === 'all' ? orderedMachines : orderedMachines.filter(machine => machine.department === selectedDepartment),
+        [orderedMachines, selectedDepartment],
+    );
+
+    const columnSelectionGroups = React.useMemo(() => {
+        const personalMachineNames = new Set(
+            visibleColumns
+                .map(column => column.id.split('__')[0])
+                .filter(machineName => machineName && machineName !== 'tarih' && machineName !== 'vardiya'),
+        );
+        const sourceMachines = selectedDepartment === 'all' && !showAllColumnOptions
+            ? orderedMachines.filter(machine => personalMachineNames.has(machine.name))
+            : selectedDepartment === 'all'
+                ? orderedMachines
+                : reportMachines;
+
+        return orderedDepartmentNames
+            .map(departmentName => ({
+                departmentName,
+                machines: sourceMachines.filter(machine => machine.department === departmentName),
+            }))
+            .filter(group => group.machines.length > 0);
+    }, [orderedDepartmentNames, orderedMachines, reportMachines, selectedDepartment, showAllColumnOptions, visibleColumns]);
+
     const hasConfigChanged = React.useMemo(() => !_.isEqual(initialVisibleColumns, visibleColumns), [initialVisibleColumns, visibleColumns]);
+    const canExportReports = hasPermission('export_reports');
 
     React.useEffect(() => {
         fetchMachines();
-    }, [fetchMachines]);
+        fetchDepartments();
+    }, [fetchMachines, fetchDepartments]);
 
     // Build the master list of possible columns based on machines in the system
     React.useEffect(() => {
@@ -279,10 +354,8 @@ export default function UretimAdetleriPage() {
 
             const metricCols: Column[] = [];
             
-            // Sort machines to group them nicely by department / category
-            const sortedMachines = _.sortBy(machines, ['department', 'name']);
-            
-            sortedMachines.forEach(m => {
+            // Use the same department/machine order as the Machines page.
+            orderedMachines.forEach(m => {
                 metricCols.push({ id: `${m.name}__Uretim`, label: `${m.name} - Üretim Adedi`, type: 'column' });
                 metricCols.push({ id: `${m.name}__Hurda`, label: `${m.name} - Hurda`, type: 'column' });
                 metricCols.push({ id: `${m.name}__OK`, label: `${m.name} - OK Ürün`, type: 'column' });
@@ -307,7 +380,7 @@ export default function UretimAdetleriPage() {
             } else {
                 try {
                     const localKey = `${configId}:${userId}`;
-                    const local = localStorage.getItem(localKey) || localStorage.getItem(configId);
+                    const local = localStorage.getItem(localKey);
                     if (local) savedConfig = JSON.parse(local);
                 } catch (e) {}
             }
@@ -333,7 +406,7 @@ export default function UretimAdetleriPage() {
                 setInitialVisibleColumns(_.cloneDeep(defaultCols));
             }
         }
-    }, [machines, currentUser?.id, currentUser?.reportConfigs?.[configId]?.visibleColumns?.length]);
+    }, [orderedMachines, currentUser?.id, currentUser?.reportConfigs?.[configId]?.visibleColumns?.length]);
 
     // Query data
     const handleGenerateReport = async () => {
@@ -349,7 +422,7 @@ export default function UretimAdetleriPage() {
                 date: dateRange,
                 selectedCategory: 'all',
                 selectedHat: 'all',
-                selectedDepartment: 'all',
+                selectedDepartment,
                 selectedMachine: 'all',
                 selectedWorkOrder: 'all'
             });
@@ -471,24 +544,55 @@ export default function UretimAdetleriPage() {
         if (!displayData || displayData.length === 0) return null;
         const totals: Record<string, number> = {};
         
-        visibleColumns.forEach(col => {
-            if (['tarih', 'vardiya'].includes(col.id) || col.id.includes('HataOrani')) return;
+        visibleColumns
+            .filter(col => ['tarih', 'vardiya'].includes(col.id) || reportMachines.some(machine => col.id.startsWith(`${machine.name}__`)))
+            .forEach(col => {
+            if (['tarih', 'vardiya'].includes(col.id)) return;
+            if (col.id.includes('HataOrani')) {
+                const machineName = col.id.split('__')[0];
+                const production = _.sumBy(displayData, `${machineName}__Uretim`) || 0;
+                const scrap = _.sumBy(displayData, `${machineName}__Hurda`) || 0;
+                totals[col.id] = production > 0 ? (scrap / production) * 100 : 0;
+                return;
+            }
             totals[col.id] = _.sumBy(displayData, col.id) || 0;
-        });
+            });
         return totals;
-    }, [displayData, visibleColumns]);
+    }, [displayData, reportMachines, visibleColumns]);
 
     const reportSummary = React.useMemo(() => {
         let production = 0;
         let scrap = 0;
         let ok = 0;
-        machines.forEach(machine => {
+        reportMachines.forEach(machine => {
             production += _.sumBy(displayData, `${machine.name}__Uretim`) || 0;
             scrap += _.sumBy(displayData, `${machine.name}__Hurda`) || 0;
             ok += _.sumBy(displayData, `${machine.name}__OK`) || 0;
         });
-        return { production, scrap, ok };
-    }, [displayData, machines]);
+        return {
+            production,
+            scrap,
+            ok,
+            okRate: production > 0 ? (ok / production) * 100 : 0,
+            errorRate: production > 0 ? (scrap / production) * 100 : 0,
+        };
+    }, [displayData, reportMachines]);
+
+    const machineBreakdown = React.useMemo(() => reportMachines
+        .map(machine => ({
+            name: machine.name,
+            production: _.sumBy(displayData, `${machine.name}__Uretim`) || 0,
+            ok: _.sumBy(displayData, `${machine.name}__OK`) || 0,
+            scrap: _.sumBy(displayData, `${machine.name}__Hurda`) || 0,
+        }))
+        .filter(machine => machine.production > 0 || machine.ok > 0 || machine.scrap > 0)
+        .sort((a, b) => b.production - a.production)
+        .slice(0, 10), [displayData, reportMachines]);
+
+    const qualityMix = React.useMemo(() => [
+        { name: 'OK Ürün', value: reportSummary.ok, color: '#10b981' },
+        { name: 'Hurda', value: reportSummary.scrap, color: '#ef4444' },
+    ].filter(item => item.value > 0), [reportSummary]);
 
     // Column Config Handlers
     const handleColumnSelectionChange = (col: Column, checked: boolean) => {
@@ -524,8 +628,6 @@ export default function UretimAdetleriPage() {
             // Keep a user-scoped browser fallback as well as the Firestore profile.
             const localKey = `${configId}:${currentUser?.id || 'anonymous'}`;
             localStorage.setItem(localKey, JSON.stringify(savedFormat));
-            // Migrate the legacy global key without using it for future users.
-            localStorage.removeItem(configId);
             
             setInitialVisibleColumns(_.cloneDeep(visibleColumns));
             toast({ title: "Başarılı", description: "Rapor görünüm yapılandırması kaydedildi." });
@@ -554,9 +656,9 @@ export default function UretimAdetleriPage() {
     const relevantColumns = React.useMemo(() => {
         return visibleColumns.filter(col => 
             ['tarih', 'vardiya'].includes(col.id) || 
-            machines.some(m => col.id.startsWith(`${m.name}__`))
+            reportMachines.some(m => col.id.startsWith(`${m.name}__`))
         );
-    }, [visibleColumns, machines]);
+    }, [visibleColumns, reportMachines]);
 
     const machineGroups = React.useMemo(() => {
         const groups: { machineName: string; shortName: string; cols: Column[] }[] = [];
@@ -582,7 +684,11 @@ export default function UretimAdetleriPage() {
 
     // Export to Excel
     const handleExportExcel = () => {
-        if (fullReportData.length === 0) {
+        if (!canExportReports) {
+            toast({ title: "Yetkisiz İşlem", description: "Raporları dışa aktarma yetkiniz bulunmamaktadır.", variant: "destructive" });
+            return;
+        }
+        if (displayData.length === 0) {
             toast({ title: "Hata", description: "Dışa aktarılacak veri bulunamadı." });
             return;
         }
@@ -606,14 +712,17 @@ export default function UretimAdetleriPage() {
                 "GENEL TOPLAM",
                 ...baseCols.slice(1).map(() => ""),
                 ...machineGroups.flatMap(g => g.cols.map(col => {
-                    if (col.id.includes('HataOrani')) return "";
+                    if (col.id.includes('HataOrani')) {
+                        const totalValue = reportTotals[col.id] || 0;
+                        return `${totalValue.toFixed(1).replace('.', ',')}%`;
+                    }
                     return reportTotals[col.id] || 0;
                 }))
             ];
             excelData.push(totalsRow);
         }
 
-        fullReportData.forEach(row => {
+        displayData.forEach(row => {
             const excelRow = [
                 ...baseCols.map(c => row[c.id] || ""),
                 ...machineGroups.flatMap(g => g.cols.map(col => {
@@ -656,7 +765,7 @@ export default function UretimAdetleriPage() {
         XLSX.writeFile(workbook, `UretimAdetleri_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
     };
 
-    const reportTitle = dateRange?.from ? (dateRange.to ? `${format(dateRange.from, "dd/MM/yyyy")} - ${format(dateRange.to, "dd/MM/yyyy")}` : format(dateRange.from, "dd/MM/yyyy")) : "";
+    const reportTitle = dateRange?.from ? `${dateRange.to ? `${format(dateRange.from, "dd/MM/yyyy")} - ${format(dateRange.to, "dd/MM/yyyy")}` : format(dateRange.from, "dd/MM/yyyy")}${selectedDepartment !== 'all' ? ` · ${selectedDepartment}` : ''}` : "";
 
     const setQuickDateRange = (range: 'today' | 'yesterday' | 'this_week' | 'this_month') => {
         const today = new Date();
@@ -669,6 +778,18 @@ export default function UretimAdetleriPage() {
         else if (range === 'this_month') setDateRange({ from: startOfMonth(today), to: endOfMonth(today) });
     };
 
+    const handleDepartmentChange = (department: string) => {
+        setSelectedDepartment(department);
+        setWasReportGenerated(false);
+        setFullReportData([]);
+        setTarihFilter(new Set());
+        setVardiyaFilter(new Set());
+    };
+
+    if (!hasPermission('view_detailed_reports')) {
+        return <div className="p-8 text-center">Bu sayfayı görüntülemek için yetkiniz bulunmamaktadır.</div>;
+    }
+
     return (
         <>
         <div className="flex flex-col gap-8">
@@ -679,53 +800,80 @@ export default function UretimAdetleriPage() {
                         Makinelerin presleme ve optik kontrol verilerini vardiya ve tarih bazında dinamik olarak yapılandırıp inceleyin.
                     </p>
                 </div>
-                <div className="flex items-center gap-2">
-                     <Button onClick={handleExportExcel} variant="outline" size="sm" className="h-9" disabled={fullReportData.length === 0}>
-                         <FileSpreadsheet className="mr-2 h-4 w-4 text-green-600" /> Excel
-                     </Button>
-                     <Button variant="outline" size="sm" className="h-9" onClick={() => setIsPrintDialogOpen(true)} disabled={fullReportData.length === 0}>
-                         <FileType className="mr-2 h-4 w-4 text-rose-600" /> PDF / Yazdır
-                     </Button>
-                     <Button variant="outline" size="sm" className="h-9 hover:bg-slate-50 border-indigo-200" onClick={() => setConfigOpen(true)}>
-                         <Settings2 className="mr-2 h-4 w-4 text-indigo-600" /> Sütunları Seç
-                     </Button>
-                </div>
+                <Badge variant="outline" className="w-fit px-3 py-1.5 text-xs font-semibold text-slate-600">
+                    {selectedDepartment === 'all' ? 'Tüm Bölümler' : selectedDepartment}
+                </Badge>
             </div>
 
             {/* Date Filters Card */}
             <Card className="shadow-sm border-slate-200/80">
-                <CardHeader className="py-4">
-                    <CardTitle className="text-base font-bold text-slate-800">Tarih Aralığı Seçimi</CardTitle>
+                <CardHeader className="py-4 border-b bg-slate-50/70">
+                    <CardTitle className="text-base font-bold text-slate-800">Rapor Kontrolleri</CardTitle>
+                    <CardDescription className="text-xs">Tarih ve bölüm seçerek üretim adetlerini oluşturun.</CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-4">
-                    <div className="flex flex-wrap items-end gap-3 p-3 border rounded-lg bg-muted/30">
-                        <div className="space-y-1">
-                            <Label className="text-xs font-semibold text-slate-600">Zaman Dilimi</Label>
-                            <div className="flex items-center">
-                                <Popover>
-                                    <PopoverTrigger asChild>
-                                        <Button id="date" variant={"outline"} className={cn("w-[260px] justify-start text-left font-normal bg-background h-10 border-slate-300", !dateRange && "text-muted-foreground")}>
-                                            <CalendarIcon className="mr-2 h-4 w-4 text-slate-500" />
-                                            {dateRange?.from ? ( dateRange.to ? (<>{format(dateRange.from, "d MMM, yyyy", { locale: tr })} - {format(dateRange.to, "d MMM, yyyy", { locale: tr })}</>) : (format(dateRange.from, "d MMM, yyyy", { locale: tr }))) : (<span>Tarih aralığı seçin</span>)}
-                                        </Button>
-                                    </PopoverTrigger>
-                                    <PopoverContent className="w-auto p-0" align="start">
-                                        <Calendar initialFocus mode="range" defaultMonth={dateRange?.from} selected={dateRange} onSelect={setDateRange} numberOfMonths={2} locale={tr}/>
-                                    </PopoverContent>
-                                </Popover>
+                <CardContent className="p-4">
+                    <div className="grid gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(300px,0.75fr)]">
+                        <div className="space-y-4">
+                            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+                                <div className="space-y-2">
+                                    <Label className="text-xs font-semibold text-slate-600">Tarih Aralığı</Label>
+                                    <Popover>
+                                        <PopoverTrigger asChild>
+                                            <Button id="date" variant="outline" className={cn("h-10 w-full justify-start text-left font-normal bg-background border-slate-300", !dateRange && "text-muted-foreground")}>
+                                                <CalendarIcon className="mr-2 h-4 w-4 text-slate-500" />
+                                                {dateRange?.from ? (dateRange.to ? <>{format(dateRange.from, "d MMM, yyyy", { locale: tr })} - {format(dateRange.to, "d MMM, yyyy", { locale: tr })}</> : format(dateRange.from, "d MMM, yyyy", { locale: tr })) : <span>Tarih aralığı seçin</span>}
+                                            </Button>
+                                        </PopoverTrigger>
+                                        <PopoverContent className="w-auto p-0" align="start">
+                                            <Calendar initialFocus mode="range" defaultMonth={dateRange?.from} selected={dateRange} onSelect={setDateRange} numberOfMonths={2} locale={tr}/>
+                                        </PopoverContent>
+                                    </Popover>
+                                </div>
+                                <div className="space-y-2">
+                                    <Label className="text-xs font-semibold text-slate-600">Bölüm</Label>
+                                    <Select value={selectedDepartment} onValueChange={handleDepartmentChange}>
+                                        <SelectTrigger className="h-10"><SelectValue placeholder="Bölüm seçin" /></SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="all">Tüm Bölümler</SelectItem>
+                                            {orderedDepartmentNames.map(departmentName => <SelectItem key={departmentName} value={departmentName}>{departmentName}</SelectItem>)}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                                <Button onClick={handleGenerateReport} disabled={isLoading} className="h-10 bg-slate-800 px-5 text-white hover:bg-slate-700">
+                                    {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <Search className="mr-2 h-4 w-4" />}
+                                    Raporu Oluştur
+                                </Button>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="mr-1 text-[11px] font-semibold text-slate-500">Hızlı tarih:</span>
+                                <Button variant="ghost" size="sm" className="h-7 px-2.5 text-xs" onClick={() => setQuickDateRange('today')}>Bugün</Button>
+                                <Button variant="ghost" size="sm" className="h-7 px-2.5 text-xs" onClick={() => setQuickDateRange('yesterday')}>Dün</Button>
+                                <Button variant="ghost" size="sm" className="h-7 px-2.5 text-xs" onClick={() => setQuickDateRange('this_week')}>Bu Hafta</Button>
+                                <Button variant="ghost" size="sm" className="h-7 px-2.5 text-xs" onClick={() => setQuickDateRange('this_month')}>Bu Ay</Button>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+                                <p className="mr-1 text-[11px] font-bold uppercase tracking-wide text-slate-500">Rapor İşlemleri</p>
+                                <Button variant="outline" size="sm" className="h-8" onClick={() => setConfigOpen(true)}>
+                                    <Settings2 className="mr-1.5 h-4 w-4 text-indigo-600" /> Sütunları Seç
+                                </Button>
+                                <Button onClick={handleExportExcel} variant="outline" size="sm" className="h-8" disabled={!canExportReports || displayData.length === 0}>
+                                    <FileSpreadsheet className="mr-1.5 h-4 w-4 text-green-600" /> Excel'e Aktar
+                                </Button>
+                                <Button variant="outline" size="sm" className="h-8" onClick={() => setIsPrintDialogOpen(true)} disabled={!canExportReports || displayData.length === 0}>
+                                    <FileType className="mr-1.5 h-4 w-4 text-rose-600" /> PDF / Yazdır
+                                </Button>
+                                {hasConfigChanged && <Badge variant="destructive" className="h-7">Kaydedilmemiş sütunlar</Badge>}
                             </div>
                         </div>
-                        <div className="flex gap-2 h-10 items-center">
-                            <Button variant="outline" size="sm" className="h-9" onClick={() => setQuickDateRange('today')}>Bugün</Button>
-                            <Button variant="outline" size="sm" className="h-9" onClick={() => setQuickDateRange('yesterday')}>Dün</Button>
-                            <Button variant="outline" size="sm" className="h-9" onClick={() => setQuickDateRange('this_week')}>Bu Hafta</Button>
-                            <Button variant="outline" size="sm" className="h-9" onClick={() => setQuickDateRange('this_month')}>Bu Ay</Button>
+
+                        <div className="flex min-h-[180px] flex-col justify-center rounded-lg border border-indigo-100 bg-indigo-50/40 p-5">
+                            <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">Seçili rapor kapsamı</p>
+                            <h3 className="mt-2 text-xl font-bold text-slate-800">{selectedDepartment === 'all' ? 'Tüm Bölümler' : selectedDepartment}</h3>
+                            <p className="mt-2 max-w-2xl text-sm text-slate-500">{reportMachines.length} makine · {dateRange?.from ? reportTitle : 'Tarih aralığı seçilmedi'}</p>
+                            <p className="mt-4 text-xs leading-5 text-slate-500">Rapor yalnızca seçilen tarih ve bölüm kapsamındaki üretim adetlerini içerir. Sütun düzeniniz kişisel hesabınıza kaydedilir.</p>
                         </div>
-                        {hasConfigChanged && <Badge variant="destructive" className="h-8 flex items-center px-3 gap-1">Kaydedilmemiş Sütunlar</Badge>}
-                        <Button onClick={handleGenerateReport} disabled={isLoading} className="h-10 ml-auto px-6 bg-slate-800 hover:bg-slate-700 text-white font-semibold">
-                            {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <Search className="mr-2 h-4 w-4" />}
-                            Raporu Oluştur
-                        </Button>
                     </div>
                 </CardContent>
             </Card>
@@ -741,13 +889,26 @@ export default function UretimAdetleriPage() {
                     <Card className="border-red-100 bg-red-50/60 shadow-sm">
                         <CardContent className="p-4">
                             <p className="text-xs font-semibold text-red-700">Toplam Hurda</p>
-                            <p className="mt-1 text-xl font-extrabold tabular-nums text-slate-900">{reportSummary.scrap.toLocaleString('tr-TR')}</p>
+                            <div className="mt-1 flex items-end gap-2">
+                                <p className="text-xl font-extrabold tabular-nums text-slate-900">{reportSummary.scrap.toLocaleString('tr-TR')}</p>
+                                <span className="mb-0.5 text-xs font-bold text-red-600">{reportSummary.errorRate.toFixed(1).replace('.', ',')}%</span>
+                            </div>
                         </CardContent>
                     </Card>
                     <Card className="border-emerald-100 bg-emerald-50/60 shadow-sm">
                         <CardContent className="p-4">
                             <p className="text-xs font-semibold text-emerald-700">Net OK</p>
-                            <p className="mt-1 text-xl font-extrabold tabular-nums text-slate-900">{reportSummary.ok.toLocaleString('tr-TR')}</p>
+                            <div className="mt-1 flex items-end gap-2">
+                                <p className="text-xl font-extrabold tabular-nums text-slate-900">{reportSummary.ok.toLocaleString('tr-TR')}</p>
+                                <span className="mb-0.5 text-xs font-bold text-emerald-600">{reportSummary.okRate.toFixed(1).replace('.', ',')}%</span>
+                            </div>
+                        </CardContent>
+                    </Card>
+                    <Card className="border-orange-100 bg-orange-50/60 shadow-sm">
+                        <CardContent className="p-4">
+                            <p className="text-xs font-semibold text-orange-700">Hata Oranı</p>
+                            <p className="mt-1 text-xl font-extrabold tabular-nums text-slate-900">{reportSummary.errorRate.toFixed(1).replace('.', ',')}%</p>
+                            <p className="text-[10px] text-orange-700/70">Hurda / üretim</p>
                         </CardContent>
                     </Card>
                     <Card className="border-slate-200 bg-slate-50 shadow-sm">
@@ -760,15 +921,72 @@ export default function UretimAdetleriPage() {
                 </div>
             )}
 
+            {wasReportGenerated && displayData.length > 0 && (
+                <div className="grid gap-4 xl:grid-cols-[minmax(280px,0.8fr)_minmax(0,1.2fr)]">
+                    <Card className="border-slate-200 shadow-sm">
+                        <CardHeader className="border-b bg-slate-50/70 py-3">
+                            <CardTitle className="flex items-center gap-2 text-sm font-bold">
+                                <PieChartIcon className="h-4 w-4 text-indigo-600" /> Kalite Dağılımı
+                            </CardTitle>
+                            <CardDescription className="text-xs">Seçilen tarih ve bölümdeki OK / hurda görünümü</CardDescription>
+                        </CardHeader>
+                        <CardContent className="p-3">
+                            {qualityMix.length > 0 ? (
+                                <ResponsiveContainer width="100%" height={240}>
+                                    <PieChart>
+                                        <Pie data={qualityMix} dataKey="value" nameKey="name" cx="50%" cy="45%" innerRadius={48} outerRadius={82} paddingAngle={3} label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}>
+                                            {qualityMix.map(item => <Cell key={item.name} fill={item.color} />)}
+                                        </Pie>
+                                        <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
+                                        <Legend verticalAlign="bottom" height={24} />
+                                    </PieChart>
+                                </ResponsiveContainer>
+                            ) : (
+                                <div className="flex h-[240px] items-center justify-center text-sm text-slate-400">Grafik için veri yok.</div>
+                            )}
+                        </CardContent>
+                    </Card>
+                    <Card className="border-slate-200 shadow-sm">
+                        <CardHeader className="border-b bg-slate-50/70 py-3">
+                            <CardTitle className="flex items-center gap-2 text-sm font-bold">
+                                <BarChart3 className="h-4 w-4 text-indigo-600" /> Makine Bazlı Üretim
+                            </CardTitle>
+                            <CardDescription className="text-xs">Üretim adedi en yüksek ilk 10 makine</CardDescription>
+                        </CardHeader>
+                        <CardContent className="p-3">
+                            {machineBreakdown.length > 0 ? (
+                                <ResponsiveContainer width="100%" height={240}>
+                                    <BarChart data={machineBreakdown} layout="vertical" margin={{ left: 8, right: 18, top: 4, bottom: 4 }}>
+                                        <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+                                        <XAxis type="number" tickFormatter={(value) => value.toLocaleString('tr-TR')} fontSize={10} />
+                                        <YAxis type="category" dataKey="name" width={130} fontSize={10} tickLine={false} />
+                                        <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
+                                        <Legend />
+                                        <Bar dataKey="production" name="Üretim" fill="#4f46e5" radius={[0, 3, 3, 0]} />
+                                        <Bar dataKey="ok" name="OK" fill="#10b981" radius={[0, 3, 3, 0]} />
+                                        <Bar dataKey="scrap" name="Hurda" fill="#ef4444" radius={[0, 3, 3, 0]} />
+                                    </BarChart>
+                                </ResponsiveContainer>
+                            ) : (
+                                <div className="flex h-[240px] items-center justify-center text-sm text-slate-400">Grafik için veri yok.</div>
+                            )}
+                        </CardContent>
+                    </Card>
+                </div>
+            )}
+
             {/* Dynamic Grid Table */}
             {isLoading ? (
                  <div className="flex justify-center items-center h-64"><Loader2 className="h-8 w-8 animate-spin text-slate-800" /></div>
             ) : wasReportGenerated ? (
                 displayData.length > 0 || fullReportData.length > 0 ? (
                     <Card className="shadow-sm border-slate-200/80 overflow-hidden">
-                        <CardHeader className="bg-slate-50 border-b py-2 px-3">
+                        <CardHeader className="border-b bg-white px-4 py-3">
                             <div className="flex items-center justify-between">
-                                <CardTitle className="text-xs font-bold text-slate-800">Rapor Sonuçları</CardTitle>
+                                <div>
+                                    <CardTitle className="text-sm font-bold text-slate-800">Rapor Sonuçları</CardTitle>
+                                    <CardDescription className="mt-0.5 text-[11px]">Sabit tarih/vardiya sütunları korunur; diğer sütunlarda yatay kaydırma ve başlık tıklaması kullanılabilir.</CardDescription>
+                                </div>
                                 <div className="flex items-center gap-2">
                                     {(tarihFilter.size > 0 || vardiyaFilter.size > 0) && (
                                         <Button variant="ghost" size="sm" className="h-6 text-[10px] text-orange-600 hover:text-orange-700 px-2" onClick={() => { setTarihFilter(new Set()); setVardiyaFilter(new Set()); }}>
@@ -782,9 +1000,10 @@ export default function UretimAdetleriPage() {
                                 </div>
                             </div>
                         </CardHeader>
-                        <CardContent className="p-0 overflow-x-auto relative">
-                            <table className="w-full border-collapse text-[11px]">
-                                <thead className="sticky top-0 z-40">
+                        <CardContent className="p-0 overflow-hidden">
+                            <div className="relative max-h-[68vh] overflow-auto">
+                            <table className="min-w-max w-full border-collapse text-[11px]">
+                                <thead className="sticky top-0 z-40 shadow-sm">
                                     {/* Layer 1: Machine / Group Spanning Headers */}
                                     <tr className="bg-slate-700 text-white text-[10px] font-bold">
                                         {baseCols.length > 0 && (
@@ -982,7 +1201,7 @@ export default function UretimAdetleriPage() {
                                                 let cellColor = '';
                                                 if (typeof cellValue === 'number') {
                                                     if (col.id.includes('HataOrani')) {
-                                                        displayValue = `%${cellValue.toFixed(1).replace('.', ',')}`;
+                                                        displayValue = `${cellValue.toFixed(1).replace('.', ',')}%`;
                                                         if (cellValue > 5) cellColor = 'text-red-600 font-semibold';
                                                         else if (cellValue > 2) cellColor = 'text-orange-500';
                                                         else if (cellValue > 0) cellColor = 'text-emerald-600';
@@ -1016,6 +1235,7 @@ export default function UretimAdetleriPage() {
                                     )}
                                 </tbody>
                             </table>
+                            </div>
                         </CardContent>
                     </Card>
                 ) : (
@@ -1041,17 +1261,26 @@ export default function UretimAdetleriPage() {
                     
                     {/* Left Column: Selection */}
                     <div className="flex flex-col h-full overflow-hidden">
-                        <h4 className="font-semibold text-slate-700 text-xs mb-2">Kullanılabilir Bölümler ve Sütunlar</h4>
+                        <div className="mb-2 flex items-center justify-between gap-2">
+                            <h4 className="font-semibold text-slate-700 text-xs">
+                                {selectedDepartment === 'all' && !showAllColumnOptions ? 'Kişisel Sütunlarınız' : 'Bölümler ve Sütunlar'}
+                            </h4>
+                            {selectedDepartment === 'all' && (
+                                <Button variant="ghost" size="sm" className="h-7 px-2 text-[10px] text-indigo-600" onClick={() => setShowAllColumnOptions(prev => !prev)}>
+                                    {showAllColumnOptions ? 'Kişisel görünümü göster' : 'Yeni sütun ekle'}
+                                </Button>
+                            )}
+                        </div>
                         <div className="flex-1 overflow-y-auto pr-2 border rounded-md p-3.5 bg-slate-50 space-y-5 custom-scrollbar">
-                            {Object.entries(_.groupBy(machines, 'department')).map(([deptName, deptMachines]) => (
-                                <div key={deptName} className="bg-white p-3 rounded-lg border border-slate-200 shadow-sm space-y-3">
-                                    <h5 className="font-bold text-xs text-indigo-700 border-b pb-1.5">{deptName}</h5>
+                            {columnSelectionGroups.map(({ departmentName, machines: departmentMachines }) => (
+                                <div key={departmentName} className="bg-white p-3 rounded-lg border border-slate-200 shadow-sm space-y-3">
+                                    <h5 className="font-bold text-xs text-indigo-700 border-b pb-1.5">{departmentName}</h5>
                                     <div className="space-y-4">
-                                        {deptMachines.map(m => (
+                                        {departmentMachines.map(m => (
                                             <div key={m.id} className="space-y-1.5 bg-slate-50/50 p-2.5 rounded border border-slate-100">
                                                 <div className="text-xs font-bold text-slate-800">{m.name}</div>
                                                 <div className="grid grid-cols-2 gap-2 pt-1 pl-1">
-                                                    {allPossibleColumns.filter(c => c.id.startsWith(`${m.name}__`)).map(col => {
+                                                    {allPossibleColumns.filter(c => c.id.startsWith(`${m.name}__`) && (selectedDepartment !== 'all' || showAllColumnOptions || visibleColumns.some(visibleColumn => visibleColumn.id === c.id))).map(col => {
                                                         const isSelected = visibleColumns.some(vc => vc.id === col.id);
                                                         const labelParts = col.label.split(' - ');
                                                         const metricLabel = labelParts.length > 1 ? labelParts[labelParts.length - 1] : col.label;
@@ -1072,6 +1301,11 @@ export default function UretimAdetleriPage() {
                                     </div>
                                 </div>
                             ))}
+                            {columnSelectionGroups.length === 0 && (
+                                <div className="flex h-full min-h-32 items-center justify-center rounded-md border border-dashed bg-white p-4 text-center text-xs text-slate-500">
+                                    Bu kullanıcının henüz makine sütunu seçimi yok. Yeni sütun eklemek için yukarıdaki seçeneği kullanın.
+                                </div>
+                            )}
                         </div>
                     </div>
                     
@@ -1116,8 +1350,8 @@ export default function UretimAdetleriPage() {
         {/* PDF Printing Modal */}
         <PrintDialog open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen}>
             <PrintableReportTable 
-                data={fullReportData} 
-                reportTitle={reportTitle} 
+                data={displayData}
+                reportTitle={reportTitle}
                 totals={reportTotals}
                 machineGroups={machineGroups}
                 baseCols={baseCols}

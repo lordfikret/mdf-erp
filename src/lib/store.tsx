@@ -657,8 +657,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             isLoading: false,
             dataLoaded: {
               ...prevState.dataLoaded,
-              users: true,
-              roles: true,
+              // Keep these collections eligible for their realtime listeners.
+              // The initial snapshot is useful for first render, but marking
+              // them loaded here prevented the permissions page from ever
+              // subscribing to later role/user changes.
+              users: false,
+              roles: false,
             }
           }));
 
@@ -775,7 +779,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return false;
     }
 
-    return userRole.permissions[permission] === true;
+    return (userRole.permissions || {})[permission] === true;
   }, [state.currentUser, state.roles]);
 
   const fetchMachines = React.useCallback(async () => {
@@ -1812,6 +1816,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const addAutomationFault = React.useCallback(async (data: Omit<AutomationFault, 'id' | 'faultId' | 'createdAt'>) => {
+    if (!hasPermission('manage_automation_faults')) throw new Error("Otomasyon arızalarını yönetme yetkiniz yok.");
     try {
       const faultId = await generateAutomationFaultId();
       const createdAt = new Date().toISOString();
@@ -1825,9 +1830,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       console.error("Error adding automation fault:", error);
       throw error;
     }
-  }, [fetchAutomationFaults, generateAutomationFaultId]);
+  }, [fetchAutomationFaults, generateAutomationFaultId, hasPermission]);
 
   const updateAutomationFault = React.useCallback(async (id: string, updates: Partial<AutomationFault>) => {
+    if (!hasPermission('manage_automation_faults')) throw new Error("Otomasyon arızalarını yönetme yetkiniz yok.");
     try {
       await updateItem('automationFaults', id, updates);
       await fetchAutomationFaults();
@@ -1835,9 +1841,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       console.error("Error updating automation fault:", error);
       throw error;
     }
-  }, [fetchAutomationFaults]);
+  }, [fetchAutomationFaults, hasPermission]);
 
   const deleteAutomationFault = React.useCallback(async (id: string) => {
+    if (!hasPermission('manage_automation_faults')) throw new Error("Otomasyon arızalarını yönetme yetkiniz yok.");
     try {
       await deleteItem('automationFaults', id);
       await fetchAutomationFaults();
@@ -1845,7 +1852,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       console.error("Error deleting automation fault:", error);
       throw error;
     }
-  }, [fetchAutomationFaults]);
+  }, [fetchAutomationFaults, hasPermission]);
 
   const fetchAndSetProductionEntries = React.useCallback(async (filters: {
     date: DateRange | undefined;
@@ -2411,7 +2418,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [state, hasPermission, fetchWorkOrders, fetchRecentProductionEntries, _recalculateAndSaveWorkOrder]);
 
   const updateProductionEntry = React.useCallback(async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {
-    if (!hasPermission('manage_work_orders')) return;
+    if (!hasPermission('manage_production_entries')) throw new Error("Üretim girişlerini düzenleme yetkiniz yok.");
     const entryDoc = await getDoc(doc(db, 'productionEntries', entryId));
     if (!entryDoc.exists()) return;
 
@@ -2439,7 +2446,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [state, hasPermission, fetchRecentProductionEntries, _recalculateAndSaveWorkOrder]);
 
   const deleteProductionEntry = React.useCallback(async (entryId: string) => {
-      if (!hasPermission('manage_work_orders')) return;
+      if (!hasPermission('manage_production_entries')) throw new Error("Üretim girişlerini silme yetkiniz yok.");
 
       const entryToDeleteDoc = await getDoc(doc(db, 'productionEntries', entryId));
       if (!entryToDeleteDoc.exists()) return;
@@ -2676,6 +2683,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!hasPermission('edit_user')) return;
 
     const userToUpdate = state.users.find(u => u.id === uid);
+    if (updatedData.role && userToUpdate && updatedData.role !== userToUpdate.role && !hasPermission('manage_roles')) {
+        throw new Error("Kullanıcının rolünü değiştirmek için rol yönetme yetkisi gerekir.");
+    }
     if (userToUpdate && userToUpdate.role === 'Admin' && updatedData.role !== 'Admin') {
         console.error("SECURITY: Attempted to change the role of an Admin user, which is not allowed.");
         return;

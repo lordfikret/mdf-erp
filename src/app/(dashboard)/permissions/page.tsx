@@ -326,15 +326,23 @@ export default function PermissionsPage() {
 
   const handleUpdateUser = async () => {
     if (!editingUser || !editedName || !editedRole || !editingUser.id) return;
-    await updateUser(editingUser.id, {
-      name: editedName,
-      role: editedRole,
-      avatar: editedAvatar,
-      loginId: editedLoginId,
-    });
-    setEditDialogOpen(false);
-    setEditingUser(null);
-    toast({ title: "Başarılı", description: "Kullanıcı bilgileri güncellendi." });
+    if (editedRole !== editingUser.role && !canManageRoles) {
+      toast({ title: "Yetkisiz İşlem", description: "Kullanıcı rolünü değiştirmek için rol yönetme yetkisi gerekir.", variant: "destructive" });
+      return;
+    }
+    try {
+      await updateUser(editingUser.id, {
+        name: editedName,
+        role: editedRole,
+        avatar: editedAvatar,
+        loginId: editedLoginId,
+      });
+      setEditDialogOpen(false);
+      setEditingUser(null);
+      toast({ title: "Başarılı", description: "Kullanıcı bilgileri güncellendi." });
+    } catch (error: any) {
+      toast({ title: "Hata", description: error?.message || "Kullanıcı güncellenemedi.", variant: "destructive" });
+    }
   };
   
   const handleDeleteClick = (user: User) => {
@@ -416,6 +424,10 @@ export default function PermissionsPage() {
             <Loader2 className="h-8 w-8 animate-spin" />
         </div>
     );
+  }
+
+  if (!hasPermission('view_permissions')) {
+    return <div className="p-8 text-center">Bu sayfayı görüntülemek için yetkiniz bulunmamaktadır.</div>;
   }
 
   const isAdmin = currentUser?.role === 'Admin';

@@ -289,7 +289,7 @@ export default function DetailedReportsPage() {
       id: false,
       department: true,
   });
-  const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 15 });
+  const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 100 });
 
   // State for AI Analysis
   const [isAnalysisDialogOpen, setAnalysisDialogOpen] = React.useState(false);
@@ -306,8 +306,10 @@ export default function DetailedReportsPage() {
   // State for deletion
   const [isAlertOpen, setIsAlertOpen] = React.useState(false);
   const [entryToDelete, setEntryToDelete] = React.useState<string | null>(null);
+  const [selectedEntryIds, setSelectedEntryIds] = React.useState<Set<string>>(new Set());
   
   const canManageEntries = hasPermission('manage_production_entries');
+  const canExportReports = hasPermission('export_reports');
   
   // Initial data fetch
   React.useEffect(() => {
@@ -320,20 +322,23 @@ export default function DetailedReportsPage() {
 
 
   const handleDeleteClick = (entryId: string) => {
+    setSelectedEntryIds(new Set());
     setEntryToDelete(entryId);
     setIsAlertOpen(true);
   };
   
   const handleConfirmDelete = async () => {
-    if (!entryToDelete) return;
+    const idsToDelete = entryToDelete ? [entryToDelete] : Array.from(selectedEntryIds);
+    if (idsToDelete.length === 0) return;
     try {
-      await deleteProductionEntry(entryToDelete);
+      await Promise.all(idsToDelete.map(id => deleteProductionEntry(id)));
       toast({
         title: "Başarılı",
-        description: "Üretim girdisi başarıyla silindi.",
+        description: `${idsToDelete.length} üretim girdisi başarıyla silindi.`,
       });
       // Optionally, refetch data to ensure UI is up-to-date immediately
       handleFetchData();
+      setSelectedEntryIds(new Set());
     } catch (error) {
       console.error("Failed to delete production entry:", error);
       toast({
@@ -345,6 +350,25 @@ export default function DetailedReportsPage() {
       setIsAlertOpen(false);
       setEntryToDelete(null);
     }
+  };
+
+  const toggleEntrySelection = (entryId: string) => {
+    setSelectedEntryIds(previous => {
+      const next = new Set(previous);
+      if (next.has(entryId)) next.delete(entryId);
+      else next.add(entryId);
+      return next;
+    });
+  };
+
+  const toggleVisibleEntrySelection = () => {
+    const pageIds = paginatedData.map(row => row.id);
+    const allSelected = pageIds.length > 0 && pageIds.every(id => selectedEntryIds.has(id));
+    setSelectedEntryIds(previous => {
+      const next = new Set(previous);
+      pageIds.forEach(id => allSelected ? next.delete(id) : next.add(id));
+      return next;
+    });
   };
 
   const handleEditClick = (entry: ProductionEntry) => {
@@ -633,6 +657,19 @@ export default function DetailedReportsPage() {
   }, [sortedData, pagination]);
 
   const pageCount = Math.ceil(sortedData.length / pagination.pageSize);
+  const allVisibleEntriesSelected = paginatedData.length > 0 && paginatedData.every(row => selectedEntryIds.has(row.id));
+
+  React.useEffect(() => {
+    setPagination(previous => ({
+      ...previous,
+      pageIndex: Math.min(previous.pageIndex, Math.max(0, pageCount - 1)),
+    }));
+    setSelectedEntryIds(previous => {
+      const availableIds = new Set(sortedData.map(row => row.id));
+      const next = new Set([...previous].filter(id => availableIds.has(id)));
+      return next.size === previous.size ? previous : next;
+    });
+  }, [pageCount, sortedData]);
 
   const handleSort = (columnId: string) => {
     setSorting(prev => {
@@ -677,6 +714,7 @@ export default function DetailedReportsPage() {
 
     return [...baseColumns, ...metricColumns, ...calculatedColumns, actionColumn];
   }, [allMetricKeys]);
+  const visibleColumnCount = columns.filter(column => columnVisibility[column.id] !== false).length;
 
   const handleAnalyzeProduction = async () => {
     if (data.length === 0) {
@@ -722,6 +760,10 @@ export default function DetailedReportsPage() {
   };
   
     const handleExport = () => {
+        if (!canExportReports) {
+            toast({ title: "Yetkisiz İşlem", description: "Raporları dışa aktarma yetkiniz bulunmamaktadır.", variant: "destructive" });
+            return;
+        }
         if (sortedData.length === 0) {
             toast({ title: "Veri Yok", description: "Dışa aktarılacak veri bulunamadı." });
             return;
@@ -762,6 +804,10 @@ export default function DetailedReportsPage() {
             <Loader2 className="h-8 w-8 animate-spin" />
         </div>
       );
+    }
+
+    if (!hasPermission('view_detailed_reports')) {
+      return <div className="p-8 text-center">Bu sayfayı görüntülemek için yetkiniz bulunmamaktadır.</div>;
     }
 
   return (
@@ -976,64 +1022,81 @@ export default function DetailedReportsPage() {
           <CardHeader>
             <CardTitle>Üretim Analiz Tablosu</CardTitle>
             <CardDescription>
-              Aşağıdaki tablo, tüm üretim girişlerini birleştirerek detaylı analiz imkanı sunar. Sütun başlıklarına tıklayarak sıralama yapabilir, arama kutusunu kullanarak filtreleyebilirsiniz.
+              Aşağıdaki tablo, tüm üretim girişlerini birleştirerek detaylı analiz imkanı sunar. Tek sayfada 100 kayıt gösterilir; satır seçip toplu silebilir, başlıklara tıklayarak sıralayabilir ve arama kutularıyla filtreleyebilirsiniz.
             </CardDescription>
           </CardHeader>
           <CardContent>
-              <div className="flex items-center py-4 gap-2">
+              <div className="flex flex-wrap items-center gap-2 border-b pb-4">
                   <Input
                       placeholder="Makine, bölüm, operatör ara..."
                       value={(columnFilters.find(f => f.id === 'global')?.value) || ''}
                       onChange={(event) => setColumnFilters([{ id: 'global', value: event.target.value }])}
-                      className="max-w-xs"
+                      className="w-full max-w-xs"
                   />
                    <Input
                       placeholder="Lot No Ara..."
                       value={lotNoFilter}
                       onChange={(event) => setLotNoFilter(event.target.value)}
-                      className="max-w-xs"
+                      className="w-full max-w-xs"
                   />
-                   <Button onClick={() => setIsPrintDialogOpen(true)} variant="outline" className="ml-auto" disabled={isFetchingProductionEntries || sortedData.length === 0}>
-                        <Printer className="mr-2 h-4 w-4" />
-                        Yazdır
-                    </Button>
-                    <Button onClick={handleExport} variant="outline" className="ml-2" disabled={isFetchingProductionEntries || sortedData.length === 0}>
-                        <Download className="mr-2 h-4 w-4" />
-                        Excel'e Aktar
-                    </Button>
-                  <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                          <Button variant="outline" className="ml-2">
-                          Sütunlar <ChevronDown className="ml-2 h-4 w-4" />
+                  <div className="ml-auto flex flex-wrap items-center gap-2">
+                      {canManageEntries && selectedEntryIds.size > 0 && (
+                          <Button onClick={() => { setEntryToDelete(null); setIsAlertOpen(true); }} variant="destructive" size="sm">
+                              <Trash2 className="mr-2 h-4 w-4" /> Seçilenleri Sil ({selectedEntryIds.size})
                           </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                          {columns.map((column) => (
-                              <DropdownMenuCheckboxItem
-                                  key={column.id}
-                                  className="capitalize"
-                                  checked={columnVisibility[column.id] ?? true}
-                                  onCheckedChange={(value) =>
-                                      setColumnVisibility((prev) => ({
-                                          ...prev,
-                                          [column.id]: !!value,
-                                      }))
-                                  }
-                              >
-                                  {column.header}
-                              </DropdownMenuCheckboxItem>
-                          ))}
-                      </DropdownMenuContent>
-                  </DropdownMenu>
+                      )}
+                      <Button onClick={() => setIsPrintDialogOpen(true)} variant="outline" size="sm" disabled={!canExportReports || isFetchingProductionEntries || sortedData.length === 0}>
+                          <Printer className="mr-2 h-4 w-4" /> Yazdır
+                      </Button>
+                      <Button onClick={handleExport} variant="outline" size="sm" disabled={!canExportReports || isFetchingProductionEntries || sortedData.length === 0}>
+                          <Download className="mr-2 h-4 w-4" /> Excel'e Aktar
+                      </Button>
+                      <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                              <Button variant="outline" size="sm">
+                              Sütunlar <ChevronDown className="ml-2 h-4 w-4" />
+                              </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                              {columns.map((column) => (
+                                  <DropdownMenuCheckboxItem
+                                      key={column.id}
+                                      className="capitalize"
+                                      checked={columnVisibility[column.id] ?? true}
+                                      onCheckedChange={(value) =>
+                                          setColumnVisibility((prev) => ({
+                                              ...prev,
+                                              [column.id]: !!value,
+                                          }))
+                                      }
+                                  >
+                                      {column.header}
+                                  </DropdownMenuCheckboxItem>
+                              ))}
+                          </DropdownMenuContent>
+                      </DropdownMenu>
+                  </div>
               </div>
-            <div className="rounded-md border printable-area">
-              <Table>
+            <div className="mt-4 max-h-[68vh] overflow-auto rounded-lg border printable-area">
+              <Table className="min-w-max">
                   <TableHeader>
-                      <TableRow>
+                      <TableRow className="sticky top-0 z-20 border-b bg-slate-50 shadow-sm">
+                      <TableHead className="w-10 px-3">
+                        {canManageEntries && (
+                          <input
+                            type="checkbox"
+                            aria-label="Bu sayfadaki tüm kayıtları seç"
+                            checked={allVisibleEntriesSelected}
+                            onChange={toggleVisibleEntrySelection}
+                            disabled={paginatedData.length === 0}
+                            className="h-4 w-4 rounded border-slate-300 accent-indigo-600"
+                          />
+                        )}
+                      </TableHead>
                       {columns.map(column => {
                           if (columnVisibility[column.id] === false) return null;
                           return (
-                              <TableHead key={column.id}>
+                              <TableHead key={column.id} className="whitespace-nowrap bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700">
                                   <Button
                                       variant="ghost"
                                       onClick={() => handleSort(column.id)}
@@ -1050,7 +1113,7 @@ export default function DetailedReportsPage() {
                   <TableBody>
                       {isFetchingProductionEntries ? (
                           <TableRow>
-                            <TableCell colSpan={columns.length} className="h-24 text-center">
+                            <TableCell colSpan={visibleColumnCount + 1} className="h-24 text-center">
                                 <div className="flex justify-center items-center gap-2">
                                   <Loader2 className="h-5 w-5 animate-spin" />
                                   Veriler yükleniyor...
@@ -1059,7 +1122,18 @@ export default function DetailedReportsPage() {
                           </TableRow>
                       ) : paginatedData.length ? (
                           paginatedData.map((row) => (
-                          <TableRow key={row.id}>
+                          <TableRow key={row.id} className="hover:bg-indigo-50/40">
+                              <TableCell className="w-10 px-3">
+                                {canManageEntries && (
+                                  <input
+                                    type="checkbox"
+                                    aria-label={`${row.machine} kaydını seç`}
+                                    checked={selectedEntryIds.has(row.id)}
+                                    onChange={() => toggleEntrySelection(row.id)}
+                                    className="h-4 w-4 rounded border-slate-300 accent-indigo-600"
+                                  />
+                                )}
+                              </TableCell>
                               {columns.map(column => {
                                   if (columnVisibility[column.id] === false) return null;
                                   
@@ -1130,13 +1204,13 @@ export default function DetailedReportsPage() {
                                     );
                                   }
 
-                                  return <TableCell key={column.id} className="py-3 px-4">{cellContent}</TableCell>
+                                  return <TableCell key={column.id} className="whitespace-nowrap px-3 py-2 text-sm">{cellContent}</TableCell>
                               })}
                           </TableRow>
                           ))
                       ) : (
                           <TableRow>
-                          <TableCell colSpan={columns.length} className="h-24 text-center">
+                          <TableCell colSpan={visibleColumnCount + 1} className="h-24 text-center">
                               Sonuç bulunamadı.
                           </TableCell>
                           </TableRow>
@@ -1280,7 +1354,9 @@ export default function DetailedReportsPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
             <AlertDialogDescription>
-              Bu üretim girişi kalıcı olarak silinecektir. Bu işlem geri alınamaz.
+              {entryToDelete
+                ? "Bu üretim girişi kalıcı olarak silinecektir. Bu işlem geri alınamaz."
+                : `${selectedEntryIds.size} seçili üretim girdisi kalıcı olarak silinecektir. Bu işlem geri alınamaz.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

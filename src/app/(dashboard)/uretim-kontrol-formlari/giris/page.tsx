@@ -614,6 +614,10 @@ export default function KaliteFormGirisiPage() {
 
   const handleCloseForm = async (id: string, event: React.MouseEvent) => {
     event.stopPropagation();
+    if (!hasPermission('qc_close_form')) {
+      toast({ title: "Yetkisiz İşlem", description: "Form kapatma yetkiniz bulunmamaktadır.", variant: "destructive" });
+      return;
+    }
     if (!window.confirm("Bu formu kapatmak istediğinize emin misiniz?")) return;
     try {
       await updateDoc(doc(db, "qcFormSubmissions", id), { status: "Kapalı" });
@@ -626,6 +630,10 @@ export default function KaliteFormGirisiPage() {
 
   const handleDeleteSubmission = async (id: string, event: React.MouseEvent) => {
     event.stopPropagation();
+    if (!hasPermission('qc_delete_form')) {
+      toast({ title: "Yetkisiz İşlem", description: "Form silme yetkiniz bulunmamaktadır.", variant: "destructive" });
+      return;
+    }
     if (!confirm("Bu form kaydını tamamen silmek istediğinize emin misiniz?")) return;
     try {
       await deleteDoc(doc(db, "qcFormSubmissions", id));
@@ -1129,7 +1137,7 @@ export default function KaliteFormGirisiPage() {
                                 <MoveRight className="h-3 w-3" />
                               </Button>
                               {/* Kapat (sadece aktif) */}
-                              {!closed && (
+                              {!closed && hasPermission('qc_close_form') && (
                                 <Button
                                   size="sm"
                                   variant="ghost"
@@ -1151,15 +1159,17 @@ export default function KaliteFormGirisiPage() {
                                 <Printer className="h-3 w-3" />
                               </Button>
                               {/* Sil */}
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={(e) => handleDeleteSubmission(sub.id, e)}
-                                className="h-6 w-6 p-0 text-rose-400 hover:text-rose-600 hover:bg-rose-50"
-                                title="Sil"
-                              >
-                                <Trash2 className="h-3 w-3" />
-                              </Button>
+                              {hasPermission('qc_delete_form') && (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={(e) => handleDeleteSubmission(sub.id, e)}
+                                  className="h-6 w-6 p-0 text-rose-400 hover:text-rose-600 hover:bg-rose-50"
+                                  title="Sil"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </Button>
+                              )}
                             </div>
                           </TableCell>
                         </TableRow>

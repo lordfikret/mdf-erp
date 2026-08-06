@@ -77,6 +77,7 @@ export default function AutomationMaintenancePage() {
   const sortedDepartments = [...departments].sort((a, b) => a.name.localeCompare(b.name, 'tr'));
   const sortedMachines = [...machines].sort((a, b) => a.name.localeCompare(b.name, 'tr'));
   const userNames = [...new Set(users.map(u => u.name))].sort((a, b) => a.localeCompare(b, 'tr'));
+  const canManage = hasPermission('manage_automation_faults');
 
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
@@ -166,6 +167,10 @@ export default function AutomationMaintenancePage() {
 
   const handleAddFault = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canManage) {
+      toast.error("Bu işlem için yetkiniz bulunmamaktadır.");
+      return;
+    }
     try {
       await addAutomationFault(formData);
       setIsAddDialogOpen(false);
@@ -179,6 +184,10 @@ export default function AutomationMaintenancePage() {
   const handleUpdateFault = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedFault) return;
+    if (!canManage) {
+      toast.error("Bu işlem için yetkiniz bulunmamaktadır.");
+      return;
+    }
     try {
       await updateAutomationFault(selectedFault.id, formData);
       setIsEditDialogOpen(false);
@@ -191,6 +200,10 @@ export default function AutomationMaintenancePage() {
   };
 
   const handleDeleteFault = async (id: string) => {
+    if (!canManage) {
+      toast.error("Bu işlem için yetkiniz bulunmamaktadır.");
+      return;
+    }
     if (confirm("Bu arıza kaydını silmek istediğinize emin misiniz?")) {
       try {
         await deleteAutomationFault(id);
@@ -276,12 +289,14 @@ export default function AutomationMaintenancePage() {
             Excel'e Aktar
           </Button>
           <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-            <DialogTrigger asChild>
-              <Button className="bg-indigo-600 hover:bg-indigo-700 shadow-md transition-all active:scale-95">
-                <Plus className="h-4 w-4 mr-2" />
-                Yeni Kayıt Oluştur
-              </Button>
-            </DialogTrigger>
+            {canManage && (
+              <DialogTrigger asChild>
+                <Button className="bg-indigo-600 hover:bg-indigo-700 shadow-md transition-all active:scale-95">
+                  <Plus className="h-4 w-4 mr-2" />
+                  Yeni Kayıt Oluştur
+                </Button>
+              </DialogTrigger>
+            )}
             <DialogContent className="sm:max-w-[600px]">
               <DialogHeader>
                 <DialogTitle>Yeni Otomasyon Arıza Kaydı</DialogTitle>
@@ -516,12 +531,16 @@ export default function AutomationMaintenancePage() {
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-1">
-                          <Button variant="ghost" size="icon" onClick={() => openEditDialog(fault)}>
-                            <Edit2 className="h-4 w-4 text-slate-400 hover:text-indigo-600" />
-                          </Button>
-                          <Button variant="ghost" size="icon" onClick={() => handleDeleteFault(fault.id)}>
-                            <Trash2 className="h-4 w-4 text-slate-400 hover:text-red-600" />
-                          </Button>
+                          {canManage && (
+                            <>
+                              <Button variant="ghost" size="icon" onClick={() => openEditDialog(fault)}>
+                                <Edit2 className="h-4 w-4 text-slate-400 hover:text-indigo-600" />
+                              </Button>
+                              <Button variant="ghost" size="icon" onClick={() => handleDeleteFault(fault.id)}>
+                                <Trash2 className="h-4 w-4 text-slate-400 hover:text-red-600" />
+                              </Button>
+                            </>
+                          )}
                         </div>
                       </TableCell>
                     </TableRow>
@@ -564,12 +583,16 @@ export default function AutomationMaintenancePage() {
                         {fault.createdAt}
                       </span>
                       <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEditDialog(fault)}>
-                          <Edit2 className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleDeleteFault(fault.id)}>
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
+                        {canManage && (
+                          <>
+                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEditDialog(fault)}>
+                              <Edit2 className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleDeleteFault(fault.id)}>
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </>
+                        )}
                       </div>
                     </div>
                   </CardContent>

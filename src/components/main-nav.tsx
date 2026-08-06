@@ -375,6 +375,9 @@ const NavContent = ({ links }: { links: NavLink[] }) => {
 }
 
 export function MainNav({ className }: { className?: string }) {
+  const { hasPermission } = useStore();
+  const canViewCapsuleFactory = hasPermission('view_kapsul_fabrikasi');
+
   return (
     <SidebarMenu className={cn("w-full", className)}>
         <NavContent links={mainFactoryLinks} />
@@ -391,13 +394,17 @@ export function MainNav({ className }: { className?: string }) {
             </>
         )}
 
-        <div className="my-4">
-            <SidebarSeparator className="mx-2 my-0" />
-            <div className="px-4 py-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-                Kapsül Montaj Fabrikası
-            </div>
-        </div>
-        <NavContent links={capsuleFactoryLinks} />
+        {canViewCapsuleFactory && (
+            <>
+                <div className="my-4">
+                    <SidebarSeparator className="mx-2 my-0" />
+                    <div className="px-4 py-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                        Kapsül Montaj Fabrikası
+                    </div>
+                </div>
+                <NavContent links={capsuleFactoryLinks} />
+            </>
+        )}
     </SidebarMenu>
   );
 }
