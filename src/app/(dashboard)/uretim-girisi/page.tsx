@@ -163,6 +163,9 @@ const parseLotNumberForHat = (lotNumber: string) => {
     return lotNumber.substring(2, 3);
 };
 
+const PRODUCTION_CLOCK_STORAGE_KEY = 'medef:production-entry-clock';
+const QUANTITY_METRIC_ROLES = new Set(['primary', 'secondary', 'Toplam', 'scrap', 'secondary_scrap', 'salvage', 'tertiary_salvage']);
+
 
 export default function UretimGirisiPage() {
     const { 
@@ -197,6 +200,9 @@ export default function UretimGirisiPage() {
     const [selectedWorkOrder, setSelectedWorkOrder] = React.useState("");
     const [metricValues, setMetricValues] = React.useState<Record<string, string>>({});
     const [entryDateString, setEntryDateString] = React.useState(format(new Date(), 'dd.MM.yyyy HH:mm:ss'));
+    const [isAutomaticEntryDate, setIsAutomaticEntryDate] = React.useState(true);
+    const automaticDisplayTimestampRef = React.useRef(new Date());
+    const automaticQueryTimestampRef = React.useRef(new Date(0));
 
     // Filter state for recent entries
     const [filterCategory, setFilterCategory] = React.useState("all");
@@ -218,6 +224,41 @@ export default function UretimGirisiPage() {
     const [isConfirmingSave, setIsConfirmingSave] = React.useState(false);
 
     const canManageEntries = hasPermission('manage_production_entries');
+
+    // Keep the visible clock current after refreshes and keep every automatic
+    // entry strictly later than the previous one, even when entries are saved
+    // within the same second.
+    React.useEffect(() => {
+        if (typeof window === 'undefined') return;
+
+        let savedDisplayTimestamp = 0;
+        let savedQueryTimestamp = 0;
+        try {
+            const saved = JSON.parse(localStorage.getItem(PRODUCTION_CLOCK_STORAGE_KEY) || '{}');
+            const displayDate = saved.displayTimestamp ? new Date(saved.displayTimestamp) : null;
+            const queryDate = saved.queryTimestamp ? new Date(saved.queryTimestamp) : null;
+            if (displayDate && !Number.isNaN(displayDate.getTime())) savedDisplayTimestamp = displayDate.getTime();
+            if (queryDate && !Number.isNaN(queryDate.getTime())) savedQueryTimestamp = queryDate.getTime();
+        } catch {
+            // A malformed browser value should never prevent production entry.
+        }
+
+        const initialDisplayTimestamp = Math.max(Date.now(), savedDisplayTimestamp);
+        const initialQueryTimestamp = Math.max(initialDisplayTimestamp, savedQueryTimestamp);
+        automaticDisplayTimestampRef.current = new Date(initialDisplayTimestamp);
+        automaticQueryTimestampRef.current = new Date(initialQueryTimestamp);
+
+        const updateClock = () => {
+            if (!isAutomaticEntryDate) return;
+            const nextTimestamp = Math.max(Date.now(), automaticDisplayTimestampRef.current.getTime());
+            automaticDisplayTimestampRef.current = new Date(nextTimestamp);
+            setEntryDateString(format(automaticDisplayTimestampRef.current, 'dd.MM.yyyy HH:mm:ss'));
+        };
+
+        updateClock();
+        const timer = window.setInterval(updateClock, 1000);
+        return () => window.clearInterval(timer);
+    }, [isAutomaticEntryDate]);
      
      // Sync filters with selected form states
      React.useEffect(() => {
@@ -390,8 +431,9 @@ export default function UretimGirisiPage() {
         }
         
         const metrics: Record<string, string | number> = {};
-        let hasValue = false;
+        let hasQuantityValue = false;
         let missingFields: string[] = [];
+        let invalidNumericFields: string[] = [];
 
         for (const def of selectedMachineObject?.metricDefinitions || []) {
             const value = metricValues[def.name] || '';
@@ -399,15 +441,24 @@ export default function UretimGirisiPage() {
                 missingFields.push(def.name);
             }
             if (def.type === 'number') {
-                let numValue = parseInt(value, 10) || 0;
+                const trimmedValue = value.trim();
+                const parsedValue = trimmedValue === '' ? 0 : Number(trimmedValue);
+                if (trimmedValue !== '' && (!Number.isFinite(parsedValue) || !Number.isInteger(parsedValue))) {
+                    invalidNumericFields.push(def.name);
+                    continue;
+                }
+                if (QUANTITY_METRIC_ROLES.has(def.role) && parsedValue < 0) {
+                    invalidNumericFields.push(`${def.name} (negatif olamaz)`);
+                    continue;
+                }
+                let numValue = parsedValue;
                  if (def.unitMultiplier && def.unitMultiplier > 1) {
                     numValue *= def.unitMultiplier;
                 }
                 metrics[def.name] = numValue;
-                if (numValue > 0) hasValue = true;
+                if (QUANTITY_METRIC_ROLES.has(def.role) && numValue > 0) hasQuantityValue = true;
             } else {
                 metrics[def.name] = value;
-                if (value.trim() !== '') hasValue = true;
             }
         }
 
@@ -420,16 +471,54 @@ export default function UretimGirisiPage() {
             return;
         }
 
-        if (!hasValue) {
+        if (invalidNumericFields.length > 0) {
             toast({
-                title: "Hata",
-                description: "Lütfen en az bir üretim değeri girin.",
+                title: "Geçersiz Adet",
+                description: `Şu alanları pozitif tam sayı olarak kontrol edin: ${invalidNumericFields.join(', ')}`,
                 variant: "destructive",
             });
             return;
         }
 
-        const entryDate = parseTurkishDate(entryDateString);
+        if (!hasQuantityValue) {
+            toast({
+                title: "Hata",
+                description: "Lütfen en az bir üretim, hurda veya kurtarma adedi girin.",
+                variant: "destructive",
+            });
+            return;
+        }
+
+        let timestampForSave = entryDateString;
+        let queryTimestampForSave: string | undefined;
+
+        if (isAutomaticEntryDate) {
+            const nextDisplayTimestamp = Math.max(
+                Date.now(),
+                automaticDisplayTimestampRef.current.getTime() + 1000,
+            );
+            const nextQueryTimestamp = Math.max(
+                nextDisplayTimestamp,
+                automaticQueryTimestampRef.current.getTime() + 1,
+            );
+            const nextDisplayDate = new Date(nextDisplayTimestamp);
+            const nextQueryDate = new Date(nextQueryTimestamp);
+            automaticDisplayTimestampRef.current = nextDisplayDate;
+            automaticQueryTimestampRef.current = nextQueryDate;
+            timestampForSave = format(nextDisplayDate, 'dd.MM.yyyy HH:mm:ss');
+            queryTimestampForSave = nextQueryDate.toISOString();
+            setEntryDateString(timestampForSave);
+            try {
+                localStorage.setItem(PRODUCTION_CLOCK_STORAGE_KEY, JSON.stringify({
+                    displayTimestamp: nextDisplayDate.toISOString(),
+                    queryTimestamp: nextQueryDate.toISOString(),
+                }));
+            } catch {
+                // Browser storage is only a convenience; Firestore remains the source of truth.
+            }
+        }
+
+        const entryDate = parseTurkishDate(timestampForSave);
         if (!entryDate || isNaN(entryDate.getTime())) {
             toast({
                 title: "Hata",
@@ -456,7 +545,8 @@ export default function UretimGirisiPage() {
             machine: selectedMachine,
             workOrder: workOrder,
             metrics: metrics,
-            date: entryDateString,
+            date: timestampForSave,
+            queryTimestamp: queryTimestampForSave,
         });
         setConfirmDialogOpen(true);
     }
@@ -471,6 +561,7 @@ export default function UretimGirisiPage() {
                 metrics: entryToConfirm.metrics, 
                 workOrderId: entryToConfirm.workOrder.id,
                 entryDateString: entryToConfirm.date,
+                entryQueryTimestamp: entryToConfirm.queryTimestamp,
             });
 
             // Reset form
@@ -513,7 +604,13 @@ export default function UretimGirisiPage() {
     
     const setDateTimeForShift = (date: Date, time: string) => {
         const formattedDate = format(date, 'dd.MM.yyyy');
+        setIsAutomaticEntryDate(false);
         setEntryDateString(`${formattedDate} ${time}`);
+    };
+
+    const useCurrentAutomaticTime = () => {
+        setIsAutomaticEntryDate(true);
+        setEntryDateString(format(new Date(), 'dd.MM.yyyy HH:mm:ss'));
     };
 
     const handleEditClick = (entry: ProductionEntry) => {
@@ -720,9 +817,22 @@ export default function UretimGirisiPage() {
                            <Input 
                               id="entry-date"
                               value={entryDateString}
-                              onChange={(e) => setEntryDateString(e.target.value)}
+                              onChange={(e) => {
+                                  setIsAutomaticEntryDate(false);
+                                  setEntryDateString(e.target.value);
+                              }}
                               placeholder="GG.AA.YYYY SS:DD:ss"
                            />
+                           <div className="flex items-center justify-between gap-2 text-xs">
+                                <span className={isAutomaticEntryDate ? "text-emerald-600" : "text-amber-600"}>
+                                    {isAutomaticEntryDate ? "Otomatik saat aktif · her kayıt sıralı zaman damgası alır" : "Manuel tarih seçildi"}
+                                </span>
+                                {!isAutomaticEntryDate && (
+                                    <Button type="button" variant="ghost" size="sm" className="h-7 px-2" onClick={useCurrentAutomaticTime}>
+                                        Şimdiye Dön
+                                    </Button>
+                                )}
+                           </div>
                            <div className="flex flex-wrap gap-2 pt-1">
                                 <Button type="button" variant="outline" size="sm" onClick={() => setDateTimeForShift(new Date(), '15:45:00')}>{format(new Date(), 'dd.MM')} X</Button>
                                 <Button type="button" variant="outline" size="sm" onClick={() => setDateTimeForShift(new Date(), '23:45:00')}>{format(new Date(), 'dd.MM')} Y</Button>

@@ -270,7 +270,7 @@ type StoreActions = {
   updateWorkOrder: (orderId: string, updates: Partial<WorkOrder>) => Promise<void>;
   updateWorkOrderStatus: (orderId: string, status: WorkOrder['status'], closeNotes?: string) => Promise<void>;
   deleteWorkOrder: (orderId: string) => Promise<{ success: boolean; error?: string }>;
-  addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'> & { entryDateString?: string }) => Promise<void>;
+  addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'> & { entryDateString?: string; entryQueryTimestamp?: string }) => Promise<void>;
   updateProductionEntry: (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => Promise<void>;
   deleteProductionEntry: (entryId: string) => Promise<void>;
   addMachine: (newMachineData: Omit<Machine, 'id' | 'status'>) => Promise<void>;
@@ -641,6 +641,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           await updateDoc(doc(db, "users", authUser.uid), { lastLogin: newLoginTime }).catch(() => {});
           
           const allRoles = await getItems<Role>('roles');
+          allRoles.sort((a, b) => {
+            const orderA = Number.isFinite(Number(a.sortOrder)) ? Number(a.sortOrder) : 999;
+            const orderB = Number.isFinite(Number(b.sortOrder)) ? Number(b.sortOrder) : 999;
+            return orderA - orderB || a.id.localeCompare(b.id);
+          });
           const allUsers = await getItems<User>('users');
           
           setState(prevState => ({
@@ -1306,8 +1311,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const sortOrderNum = data.sortOrder !== undefined ? Number(data.sortOrder) : 999;
         return {
           id: doc.id,
+          ...data,
           sortOrder: isNaN(sortOrderNum) ? 999 : sortOrderNum,
-          ...data
         } as Role;
       });
       // Safe client-side sorting with deterministic fallback
@@ -2246,7 +2251,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
   }, [hasPermission]);
   
-  const addProductionEntry = React.useCallback(async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'> & { entryDateString?: string }) => {
+  const addProductionEntry = React.useCallback(async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'> & { entryDateString?: string; entryQueryTimestamp?: string }) => {
     if (!hasPermission('enter_direct_production')) return;
     const { machines, departments, hats, currentUser } = state;
     if (!currentUser || !data.workOrderId) return;
@@ -2258,6 +2263,37 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!department) throw new Error("Department not found!");
     const hat = hats.find(h => h.name === department.hat);
     if (!hat) throw new Error("Hat not found!");
+
+    const quantityRoles = new Set(['primary', 'secondary', 'Toplam', 'scrap', 'secondary_scrap', 'salvage', 'tertiary_salvage']);
+    let hasQuantityValue = false;
+    for (const definition of machine.metricDefinitions || []) {
+        const rawValue = data.metrics[definition.name];
+        const isEmpty = rawValue === undefined || rawValue === null || String(rawValue).trim() === '';
+        if (definition.required && isEmpty) {
+            throw new Error(`Zorunlu alan boş: ${definition.name}`);
+        }
+        if (definition.type !== 'number' || isEmpty) continue;
+
+        const numericValue = typeof rawValue === 'number' ? rawValue : Number(rawValue);
+        if (!Number.isFinite(numericValue) || !Number.isInteger(numericValue)) {
+            throw new Error(`Geçersiz sayısal değer: ${definition.name}`);
+        }
+        if (quantityRoles.has(definition.role) && numericValue < 0) {
+            throw new Error(`Negatif adet girilemez: ${definition.name}`);
+        }
+        if (quantityRoles.has(definition.role) && numericValue > 0) {
+            hasQuantityValue = true;
+        }
+    }
+    if ((machine.metricDefinitions || []).some(definition => quantityRoles.has(definition.role)) && !hasQuantityValue) {
+        throw new Error("En az bir üretim, hurda veya kurtarma adedi girilmelidir.");
+    }
+
+    const entryDateString = data.entryDateString || format(new Date(), 'dd.MM.yyyy HH:mm:ss');
+    const parsedQueryTimestamp = data.entryQueryTimestamp ? new Date(data.entryQueryTimestamp) : (parseTurkishDate(entryDateString) || new Date());
+    if (Number.isNaN(parsedQueryTimestamp.getTime())) {
+        throw new Error("Geçersiz giriş tarihi.");
+    }
 
     try {
         await runTransaction(db, async (transaction) => {
@@ -2272,8 +2308,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 machine: data.machine,
                 metrics: data.metrics,
                 workOrderId: data.workOrderId,
-                timestamp: data.entryDateString || format(new Date(), 'dd.MM.yyyy HH:mm:ss'),
-                queryTimestamp: (data.entryDateString ? (parseTurkishDate(data.entryDateString) || new Date()) : new Date()).toISOString(),
+                timestamp: entryDateString,
+                queryTimestamp: parsedQueryTimestamp.toISOString(),
                 operator: currentUser.name,
                 department: department.name,
                 hat: hat.name,
@@ -2370,6 +2406,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     } catch (e) {
         console.error("Transaction failed during add production entry: ", e);
         await fetchWorkOrders();
+        throw e;
     }
   }, [state, hasPermission, fetchWorkOrders, fetchRecentProductionEntries, _recalculateAndSaveWorkOrder]);
 
@@ -2661,8 +2698,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const updateUserReportConfig = React.useCallback(async (config: User['reportConfigs']) => {
     const currentUser = state.currentUser;
     if (!currentUser) return;
-    await updateItem('users', currentUser.id, { reportConfigs: config });
-    setState(prev => ({ ...prev, currentUser: { ...prev.currentUser!, reportConfigs: config }}));
+    const mergedConfig = { ...(currentUser.reportConfigs || {}), ...(config || {}) };
+    await updateItem('users', currentUser.id, { reportConfigs: mergedConfig });
+    setState(prev => ({ ...prev, currentUser: { ...prev.currentUser!, reportConfigs: mergedConfig }}));
   }, [state.currentUser]);
 
   const deleteUser = React.useCallback(async (uid: string) => {
@@ -2738,7 +2776,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const batch = writeBatch(db);
     const updatedRoles = roles.map((role, index) => {
       const roleRef = doc(db, 'roles', role.id);
-      batch.update(roleRef, { sortOrder: index });
+      // Permission and order changes are committed in one batch. This prevents
+      // a realtime snapshot from restoring an older permission set after a reorder.
+      const roleUpdates = role.id === 'Admin'
+        ? { sortOrder: index }
+        : { sortOrder: index, permissions: role.permissions || {} };
+      batch.update(roleRef, roleUpdates);
       return { ...role, sortOrder: index };
     });
     await batch.commit();

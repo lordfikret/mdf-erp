@@ -158,8 +158,10 @@ export default function PermissionsPage() {
 
   // Initialize and sync state when roles from store change
   React.useEffect(() => {
-    if (roles.length > 0) {
-      const sorted = [...roles].sort((a,b) => a.sortOrder - b.sortOrder);
+    // Realtime snapshots arrive while a save is in progress. Do not replace
+    // the user's draft with that intermediate snapshot.
+    if (roles.length > 0 && !isSaving && !hasChanges) {
+      const sorted = [...roles].sort((a,b) => Number(a.sortOrder) - Number(b.sortOrder) || a.id.localeCompare(b.id));
       setOrderedRoles(sorted);
 
       const perms = roles.reduce((acc, role) => {
@@ -170,7 +172,7 @@ export default function PermissionsPage() {
       setModifiedPermissions(_.cloneDeep(perms));
       setHasRoleOrderChanged(false);
     }
-  }, [roles]);
+  }, [roles, isSaving, hasChanges]);
 
   const handlePermissionChange = (roleId: string, permissionId: Permission, checked: boolean) => {
     setModifiedPermissions(prev => ({
@@ -186,20 +188,24 @@ export default function PermissionsPage() {
     if (!canManageRoles) return;
     setIsSaving(true);
     try {
-      if (hasPermissionChanges) {
-          const changedRoles = orderedRoles.filter(role => !_.isEqual(initialPermissions[role.id], modifiedPermissions[role.id]));
-          for (const role of changedRoles) {
-            if (role.id !== 'Admin') { // Admin role is sacred
-              await updateRolePermissions(role.id, modifiedPermissions[role.id]);
-            }
-          }
-          setInitialPermissions(_.cloneDeep(modifiedPermissions));
-      }
-      
-      if (hasRoleOrderChanged) {
-        await updateRoleOrder(orderedRoles);
-        setHasRoleOrderChanged(false);
-      }
+      const rolesToSave = orderedRoles.map(role => ({
+        ...role,
+        // Admin permissions remain untouched; all other role permissions and
+        // their order are saved together in one Firestore batch.
+        permissions: role.id === 'Admin'
+          ? role.permissions
+          : (modifiedPermissions[role.id] || {}),
+      }));
+      await updateRoleOrder(rolesToSave);
+
+      const nextPermissions = rolesToSave.reduce((acc, role) => {
+        acc[role.id] = { ...(role.permissions || {}) };
+        return acc;
+      }, {} as Record<string, Role['permissions']>);
+      setOrderedRoles(rolesToSave);
+      setInitialPermissions(_.cloneDeep(nextPermissions));
+      setModifiedPermissions(_.cloneDeep(nextPermissions));
+      setHasRoleOrderChanged(false);
 
       toast({
         title: "Başarılı",

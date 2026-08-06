@@ -259,6 +259,7 @@ export default function UretimAdetleriPage() {
     const [vardiyaFilter, setVardiyaFilter] = React.useState<Set<string>>(new Set());
     const [activeFilterCol, setActiveFilterCol] = React.useState<string | null>(null);
     const filterDropdownRef = React.useRef<HTMLDivElement>(null);
+    const initializedColumnsKeyRef = React.useRef<string | null>(null);
 
     const configId = "uretimAdetleriRaporuConfig";
 
@@ -290,14 +291,23 @@ export default function UretimAdetleriPage() {
             
             const allCols = [...baseCols, ...metricCols];
             setAllPossibleColumns(allCols);
+
+            const userId = currentUser?.id || 'anonymous';
+            const profileColumns = currentUser?.reportConfigs?.[configId]?.visibleColumns;
+            const configSource = profileColumns ? 'profile' : 'fallback';
+            const initializationKey = `${userId}:${configSource}`;
+            if (initializedColumnsKeyRef.current === initializationKey) return;
+            initializedColumnsKeyRef.current = initializationKey;
             
-            // Restore configuration from user profile or localstorage
+            // Restore the current user's configuration first. A user-scoped
+            // local key prevents one operator's layout from leaking to another.
             let savedConfig: any = null;
-            if (currentUser?.reportConfigs?.[configId]?.visibleColumns) {
-                savedConfig = currentUser.reportConfigs[configId].visibleColumns;
+            if (profileColumns) {
+                savedConfig = profileColumns;
             } else {
                 try {
-                    const local = localStorage.getItem(configId);
+                    const localKey = `${configId}:${userId}`;
+                    const local = localStorage.getItem(localKey) || localStorage.getItem(configId);
                     if (local) savedConfig = JSON.parse(local);
                 } catch (e) {}
             }
@@ -323,7 +333,7 @@ export default function UretimAdetleriPage() {
                 setInitialVisibleColumns(_.cloneDeep(defaultCols));
             }
         }
-    }, [machines, currentUser]);
+    }, [machines, currentUser?.id, currentUser?.reportConfigs?.[configId]?.visibleColumns?.length]);
 
     // Query data
     const handleGenerateReport = async () => {
@@ -468,6 +478,18 @@ export default function UretimAdetleriPage() {
         return totals;
     }, [displayData, visibleColumns]);
 
+    const reportSummary = React.useMemo(() => {
+        let production = 0;
+        let scrap = 0;
+        let ok = 0;
+        machines.forEach(machine => {
+            production += _.sumBy(displayData, `${machine.name}__Uretim`) || 0;
+            scrap += _.sumBy(displayData, `${machine.name}__Hurda`) || 0;
+            ok += _.sumBy(displayData, `${machine.name}__OK`) || 0;
+        });
+        return { production, scrap, ok };
+    }, [displayData, machines]);
+
     // Column Config Handlers
     const handleColumnSelectionChange = (col: Column, checked: boolean) => {
         setVisibleColumns(prev => {
@@ -499,8 +521,11 @@ export default function UretimAdetleriPage() {
                 await updateUserReportConfig(newConfig);
             }
             
-            // Always save to localStorage as fallback
-            localStorage.setItem(configId, JSON.stringify(savedFormat));
+            // Keep a user-scoped browser fallback as well as the Firestore profile.
+            const localKey = `${configId}:${currentUser?.id || 'anonymous'}`;
+            localStorage.setItem(localKey, JSON.stringify(savedFormat));
+            // Migrate the legacy global key without using it for future users.
+            localStorage.removeItem(configId);
             
             setInitialVisibleColumns(_.cloneDeep(visibleColumns));
             toast({ title: "Başarılı", description: "Rapor görünüm yapılandırması kaydedildi." });
@@ -704,6 +729,36 @@ export default function UretimAdetleriPage() {
                     </div>
                 </CardContent>
             </Card>
+
+            {wasReportGenerated && (displayData.length > 0 || fullReportData.length > 0) && (
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <Card className="border-indigo-100 bg-indigo-50/60 shadow-sm">
+                        <CardContent className="p-4">
+                            <p className="text-xs font-semibold text-indigo-700">Toplam Üretim</p>
+                            <p className="mt-1 text-xl font-extrabold tabular-nums text-slate-900">{reportSummary.production.toLocaleString('tr-TR')}</p>
+                        </CardContent>
+                    </Card>
+                    <Card className="border-red-100 bg-red-50/60 shadow-sm">
+                        <CardContent className="p-4">
+                            <p className="text-xs font-semibold text-red-700">Toplam Hurda</p>
+                            <p className="mt-1 text-xl font-extrabold tabular-nums text-slate-900">{reportSummary.scrap.toLocaleString('tr-TR')}</p>
+                        </CardContent>
+                    </Card>
+                    <Card className="border-emerald-100 bg-emerald-50/60 shadow-sm">
+                        <CardContent className="p-4">
+                            <p className="text-xs font-semibold text-emerald-700">Net OK</p>
+                            <p className="mt-1 text-xl font-extrabold tabular-nums text-slate-900">{reportSummary.ok.toLocaleString('tr-TR')}</p>
+                        </CardContent>
+                    </Card>
+                    <Card className="border-slate-200 bg-slate-50 shadow-sm">
+                        <CardContent className="p-4">
+                            <p className="text-xs font-semibold text-slate-600">Tarih / Vardiya</p>
+                            <p className="mt-1 text-xl font-extrabold tabular-nums text-slate-900">{displayData.length.toLocaleString('tr-TR')}</p>
+                            <p className="text-[10px] text-slate-500">gösterilen satır</p>
+                        </CardContent>
+                    </Card>
+                </div>
+            )}
 
             {/* Dynamic Grid Table */}
             {isLoading ? (
