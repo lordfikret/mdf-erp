@@ -709,6 +709,7 @@ export default function OrsTakipPage() {
             'İstasyon': log.station,
             'Parça Adı / Lazer Kodu': log.partName,
             'Parça No': log.partNumber || '—',
+            'Marka': log.brand || 'Belirtilmedi',
             'Durum': log.status || 'Belirtilmedi',
             'Takma Tarihi': log.installDate,
             'Takma Koç Döngüsü': log.installCycle,
