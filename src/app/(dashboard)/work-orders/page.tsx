@@ -391,13 +391,16 @@ export default function WorkOrdersPage() {
     const { 
         workOrders, addWorkOrder, addProductionEntry, updateWorkOrderStatus, updateWorkOrder, deleteWorkOrder,
         departments, hats, machines, malfunctions, downtimes, hasPermission, dataLoaded, productionEntries, recalculateAllWorkOrderTotals,
-        fetchWorkOrders, fetchDepartments, fetchHats, fetchMachines, fetchMalfunctions, fetchDowntimes
+        fetchWorkOrders, fetchDepartments, fetchHats, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchRecentProductionEntries
     } = useStore();
     const { toast } = useToast();
     const machinesByName = React.useMemo(() => new Map(machines.map(m => [m.name, m])), [machines]);
 
-    const getActualProductionForDept = React.useCallback((workOrderId: string, deptName: string, fallbackProduced: number) => {
-      const entries = productionEntries.filter(e => e.workOrderId === workOrderId && e.department === deptName);
+    const getActualProductionForDept = React.useCallback((workOrder: WorkOrder, deptName: string, fallbackProduced: number) => {
+      const entries = productionEntries.filter(e => 
+        (e.workOrderId === workOrder.id || (workOrder.id_custom && (e as any).workOrderCustomId === workOrder.id_custom) || e.workOrderId === workOrder.id_custom) &&
+        (e.department === deptName || e.department?.toLowerCase() === deptName.toLowerCase())
+      );
       if (entries.length === 0) return fallbackProduced;
 
       let totalNet = 0;
@@ -440,14 +443,15 @@ export default function WorkOrdersPage() {
     React.useEffect(() => {
         setIsFetching(true);
         Promise.all([
-          fetchWorkOrders(undefined, 20),
+          fetchWorkOrders(undefined, 50),
           fetchDepartments(),
           fetchHats(),
           fetchMachines(),
           fetchMalfunctions(),
-          fetchDowntimes()
+          fetchDowntimes(),
+          fetchRecentProductionEntries({ limit: 5000 })
         ]).finally(() => setIsFetching(false));
-    }, [fetchWorkOrders, fetchDepartments, fetchHats, fetchMachines, fetchMalfunctions, fetchDowntimes]);
+    }, [fetchWorkOrders, fetchDepartments, fetchHats, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchRecentProductionEntries]);
     
     const handleFetchByDate = () => {
         setIsFetching(true);
@@ -973,7 +977,7 @@ export default function WorkOrdersPage() {
                                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                                 {deptsInHat.map(dept => {
                                                     const machine = machines.find(m => m.department === dept.name);
-                                                    const deptProduced = getActualProductionForDept(order.id, dept.name, order.producedByDepartment?.[dept.name] || 0);
+                                                    const deptProduced = getActualProductionForDept(order, dept.name, order.producedByDepartment?.[dept.name] || 0);
                                                     const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
                                                     const deptSalvaged = (order.salvagedByDepartment?.[dept.name] || 0);
                                                     const deptTertiarySalvaged = (order.tertiarySalvagedByDepartment?.[dept.name] || 0);
