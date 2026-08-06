@@ -390,53 +390,10 @@ const PrintDialog = ({
 export default function WorkOrdersPage() {
     const { 
         workOrders, addWorkOrder, addProductionEntry, updateWorkOrderStatus, updateWorkOrder, deleteWorkOrder,
-        departments, hats, machines, malfunctions, downtimes, hasPermission, dataLoaded, productionEntries, recalculateAllWorkOrderTotals,
-        fetchWorkOrders, fetchDepartments, fetchHats, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchRecentProductionEntries
+        departments, hats, machines, malfunctions, downtimes, hasPermission, dataLoaded, recalculateAllWorkOrderTotals,
+        fetchWorkOrders, fetchDepartments, fetchHats, fetchMachines, fetchMalfunctions, fetchDowntimes
     } = useStore();
     const { toast } = useToast();
-    const machinesByName = React.useMemo(() => new Map(machines.map(m => [m.name, m])), [machines]);
-
-    const getActualProductionForDept = React.useCallback((workOrder: WorkOrder, deptName: string, fallbackProduced: number) => {
-      const orderStartDate = workOrder.uretimBaslamaTarihi ? parseTurkishDate(workOrder.uretimBaslamaTarihi) : null;
-      const orderEndDate = ((workOrder.status as string) === 'Tamamlandı' || (workOrder.status as string) === 'İptal') && workOrder.uretimBitisTarihi ? parseTurkishDate(workOrder.uretimBitisTarihi) : null;
-
-      const entries = productionEntries.filter(e => {
-        const matchesOrder = (e.workOrderId === workOrder.id || (workOrder.id_custom && (e as any).workOrderCustomId === workOrder.id_custom) || e.workOrderId === workOrder.id_custom);
-        const matchesDept = (e.department === deptName || e.department?.toLowerCase() === deptName.toLowerCase());
-        if (!matchesOrder || !matchesDept) return false;
-
-        const entryDate = e.timestamp ? parseTurkishDate(e.timestamp) : (e.queryTimestamp ? new Date(e.queryTimestamp) : null);
-        if (entryDate) {
-          if (orderStartDate && entryDate < orderStartDate) return false;
-          if (orderEndDate && entryDate > orderEndDate) return false;
-        }
-        return true;
-      });
-
-      if (entries.length === 0) return fallbackProduced;
-
-      let totalNet = 0;
-      entries.forEach(entry => {
-        const machine = machinesByName.get(entry.machine);
-        let gross = 0;
-        if (machine?.metricDefinitions) {
-          const toplamMetric = machine.metricDefinitions.find(def => def.role === 'Toplam');
-          if (toplamMetric) {
-            gross = Number(entry.metrics[toplamMetric.name]) || 0;
-          } else {
-            gross = machine.metricDefinitions
-              .filter(def => def.role === 'primary')
-              .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
-          }
-        } else {
-          const firstNum = Object.values(entry.metrics || {}).find(v => typeof v === 'number');
-          gross = (firstNum as number) || 0;
-        }
-        totalNet += gross;
-      });
-
-      return totalNet;
-    }, [productionEntries, machinesByName]);
     
     const [date, setDate] = React.useState<DateRange | undefined>(undefined);
     const [selectedHat, setSelectedHat] = React.useState<string>("all");
@@ -460,10 +417,9 @@ export default function WorkOrdersPage() {
           fetchHats(),
           fetchMachines(),
           fetchMalfunctions(),
-          fetchDowntimes(),
-          fetchRecentProductionEntries({ limit: 5000 })
+          fetchDowntimes()
         ]).finally(() => setIsFetching(false));
-    }, [fetchWorkOrders, fetchDepartments, fetchHats, fetchMachines, fetchMalfunctions, fetchDowntimes, fetchRecentProductionEntries]);
+    }, [fetchWorkOrders, fetchDepartments, fetchHats, fetchMachines, fetchMalfunctions, fetchDowntimes]);
     
     const handleFetchByDate = () => {
         setIsFetching(true);
@@ -558,7 +514,8 @@ export default function WorkOrdersPage() {
         for (const def of selectedMachineObject?.metricDefinitions || []) {
             const value = metricValues[def.name] || '';
             if (def.type === 'number') {
-                const numValue = parseInt(value, 10) || 0;
+                const enteredValue = parseInt(value, 10) || 0;
+                const numValue = enteredValue * (def.unitMultiplier && def.unitMultiplier > 1 ? def.unitMultiplier : 1);
                 metrics[def.name] = numValue;
                 if (numValue > 0) hasValue = true;
             } else {
@@ -864,8 +821,6 @@ export default function WorkOrdersPage() {
 
                     const bottleneckHours = calculateBottleneckHours(order);
                     
-                    const orderProductionEntries = productionEntries.filter(p => p.workOrderId === order.id);
-
                   return (
                   <Collapsible asChild key={order.id} open={isOpen} onOpenChange={() => setOpenWorkOrderId(isOpen ? null : order.id)}>
                     <TableBody>
@@ -989,7 +944,7 @@ export default function WorkOrdersPage() {
                                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                                 {deptsInHat.map(dept => {
                                                     const machine = machines.find(m => m.department === dept.name);
-                                                    const deptProduced = getActualProductionForDept(order, dept.name, order.producedByDepartment?.[dept.name] || 0);
+                                                    const deptProduced = order.producedByDepartment?.[dept.name] || 0;
                                                     const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
                                                     const deptSalvaged = (order.salvagedByDepartment?.[dept.name] || 0);
                                                     const deptTertiarySalvaged = (order.tertiarySalvagedByDepartment?.[dept.name] || 0);

@@ -63,6 +63,7 @@ import {
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
+import { calculateProductionEntryTotals } from "@/lib/production-calculations"
 
 
 // Define the shape of our report data
@@ -418,7 +419,9 @@ export default function DetailedReportsPage() {
   }, [selectedDepartment]);
 
   const handleFetchData = React.useCallback(async () => {
-    if (date?.from && date?.to) {
+    if (selectedWorkOrder !== 'all') {
+      await fetchAndSetProductionEntries({ date: undefined, selectedCategory, selectedHat, selectedDepartment, selectedMachine, selectedWorkOrder });
+    } else if (date?.from && date?.to) {
       await fetchAndSetProductionEntries({ date, selectedCategory, selectedHat, selectedDepartment, selectedMachine, selectedWorkOrder });
     } else {
         toast({
@@ -428,6 +431,19 @@ export default function DetailedReportsPage() {
         });
     }
   }, [date, selectedCategory, selectedHat, selectedDepartment, selectedMachine, selectedWorkOrder, fetchAndSetProductionEntries, toast]);
+
+  React.useEffect(() => {
+    if (selectedWorkOrder !== 'all') {
+      void fetchAndSetProductionEntries({
+        date: undefined,
+        selectedCategory,
+        selectedHat,
+        selectedDepartment,
+        selectedMachine,
+        selectedWorkOrder,
+      });
+    }
+  }, [selectedWorkOrder, selectedCategory, selectedHat, selectedDepartment, selectedMachine, fetchAndSetProductionEntries]);
 
 
   const hatsForSelectedCategory = React.useMemo(() => {
@@ -458,7 +474,9 @@ export default function DetailedReportsPage() {
 
 
   const { reportRows: data, metricKeys: allMetricKeys } = React.useMemo(() => {
-    const workOrderMap = new Map(workOrders.map(wo => [wo.id, wo]));
+    const workOrderMap = new Map(
+      workOrders.flatMap(wo => [[wo.id, wo], [wo.id_custom, wo]] as [string, WorkOrder][]),
+    );
     
     // Process the already filtered entries from the store
     const reportRows: DetailedReportRow[] = productionEntries.map(entry => {
@@ -474,13 +492,9 @@ export default function DetailedReportsPage() {
         };
       }
       
-      const grossProduction = machine.metricDefinitions
-        .filter(def => ['primary', 'secondary', 'Toplam'].includes(def.role))
-        .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
-        
-      const scrapValue = machine.metricDefinitions
-          .filter(def => ['scrap', 'secondary_scrap'].includes(def.role))
-          .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
+      const entryTotals = calculateProductionEntryTotals(machine, entry);
+      const grossProduction = entryTotals.production;
+      const scrapValue = entryTotals.scrap;
       
       const netProduction = grossProduction;
       const efficiencyDenominator = grossProduction + scrapValue;
@@ -544,27 +558,9 @@ export default function DetailedReportsPage() {
           const machine = machinesByName.get(row.machine);
           if (!machine || !machine.metricDefinitions) return;
 
-          // Check if there is a 'Toplam' role metric
-          const hasToplamRole = machine.metricDefinitions.some(def => def.role === 'Toplam');
-
-          // Calculate gross production
-          let rowProduction = 0;
-          if (hasToplamRole) {
-              rowProduction = machine.metricDefinitions
-                  .filter(def => def.role === 'Toplam')
-                  .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
-          } else {
-              rowProduction = machine.metricDefinitions
-                  .filter(def => ['primary', 'secondary'].includes(def.role))
-                  .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
-          }
-          totalGrossProduction += rowProduction;
-          
-          // Calculate gross scrap
-          const rowScrap = machine.metricDefinitions
-              .filter(def => ['scrap', 'secondary_scrap'].includes(def.role))
-              .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
-          totalGrossScrap += rowScrap;
+          const rowTotals = calculateProductionEntryTotals(machine, { metrics: row.metrics });
+          totalGrossProduction += rowTotals.production;
+          totalGrossScrap += rowTotals.scrap;
       });
 
       return [
@@ -849,8 +845,10 @@ export default function DetailedReportsPage() {
                             variant={"outline"}
                             className={cn(
                             "w-[300px] justify-start text-left font-normal",
-                            !date && "text-muted-foreground"
+                            !date && "text-muted-foreground",
+                            selectedWorkOrder !== 'all' && "opacity-70"
                             )}
+                            disabled={selectedWorkOrder !== 'all'}
                         >
                             <CalendarIcon className="mr-2 h-4 w-4" />
                             {date?.from ? (
@@ -879,6 +877,9 @@ export default function DetailedReportsPage() {
                         />
                         </PopoverContent>
                     </Popover>
+                    {selectedWorkOrder !== 'all' && (
+                      <span className="text-xs text-muted-foreground">İş emri seçildiğinde tüm tarih kayıtları otomatik getirilir.</span>
+                    )}
                     <Button onClick={handleFetchData} disabled={isFetchingProductionEntries}>
                     {isFetchingProductionEntries ? (
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />

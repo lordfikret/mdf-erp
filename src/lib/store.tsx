@@ -69,6 +69,7 @@ import { tr } from 'date-fns/locale';
 import _ from 'lodash';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
+import { calculateProductionEntryTotals, calculateWorkOrderProductionTotals } from '@/lib/production-calculations';
 
 
 // Re-export types for use in components
@@ -1855,9 +1856,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           
           let constraints: QueryConstraint[] = [];
 
-          // To avoid needing complex composite indexes, we only filter by date on the server
-          // and do the rest on the client. This is still MUCH faster than fetching all data.
-          if (date?.from) {
+          // A work-order filter must be applied before any result limit. The
+          // previous global limit could omit older records from a selected order.
+          if (selectedWorkOrder !== 'all') {
+              constraints.push(where('workOrderId', '==', selectedWorkOrder));
+          } else if (date?.from) {
               const from = startOfDay(date.from).toISOString();
               const to = date.to ? endOfDay(date.to).toISOString() : endOfDay(date.from).toISOString();
               constraints.push(where('queryTimestamp', '>=', from));
@@ -1866,27 +1869,58 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
           // Use the queryTimestamp for sorting ONLY if it's being used for filtering
           // Otherwise, orderBy(queryTimestamp) will EXCLUDE documents that don't have it yet.
-          if (date?.from) {
+          if (date?.from && selectedWorkOrder === 'all') {
               constraints.push(orderBy('queryTimestamp', 'desc'));
           }
-          
-          constraints.push(limit(2000)); // Increase limit since we filter more on client
 
-          const q = query(collection(db, 'productionEntries'), ...constraints);
+          let entries: ProductionEntry[];
+          if (selectedWorkOrder !== 'all') {
+              const selectedWorkOrderDoc = await getDoc(doc(db, 'workOrders', selectedWorkOrder));
+              const selectedWorkOrderData = selectedWorkOrderDoc.exists()
+                  ? selectedWorkOrderDoc.data() as WorkOrder
+                  : undefined;
+              const workOrderKeys = Array.from(new Set([
+                  selectedWorkOrder,
+                  selectedWorkOrderData?.id_custom,
+              ].filter(Boolean))) as string[];
+              const workOrderQueries = workOrderKeys.flatMap(key => [
+                  query(collection(db, 'productionEntries'), where('workOrderId', '==', key)),
+                  query(collection(db, 'productionEntries'), where('workOrderCustomId', '==', key)),
+              ]);
+              const snapshots = await Promise.all(workOrderQueries.map(workOrderQuery => getDocs(workOrderQuery)));
+              const uniqueEntries = new Map<string, ProductionEntry>();
+              snapshots.forEach(snapshot => snapshot.docs.forEach(entryDoc => {
+                  uniqueEntries.set(entryDoc.id, { id: entryDoc.id, ...entryDoc.data() } as ProductionEntry);
+              }));
+              entries = Array.from(uniqueEntries.values());
+          } else {
+              const q = query(collection(db, 'productionEntries'), ...constraints);
+              const querySnapshot = await getDocs(q);
+              entries = querySnapshot.docs.map(entryDoc => ({ id: entryDoc.id, ...entryDoc.data() } as ProductionEntry));
+          }
 
-          const querySnapshot = await getDocs(q);
-          let entries = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProductionEntry));
+          // When an order is selected, the query intentionally skips the date
+          // constraint so the caller can request the complete order history.
+          if (selectedWorkOrder !== 'all' && date?.from) {
+              const from = startOfDay(date.from).getTime();
+              const to = (date.to ? endOfDay(date.to) : endOfDay(date.from)).getTime();
+              entries = entries.filter(entry => {
+                  const entryDate = entry.queryTimestamp
+                      ? new Date(entry.queryTimestamp)
+                      : parseTurkishDate(entry.timestamp);
+                  const time = entryDate?.getTime() ?? NaN;
+                  return Number.isFinite(time) && time >= from && time <= to;
+              });
+          }
           
           // Client-side filtering for other criteria
-          if (selectedWorkOrder !== 'all') {
-              entries = entries.filter(e => e.workOrderId === selectedWorkOrder);
-          } else if (selectedMachine !== 'all') {
+          if (selectedWorkOrder === 'all' && selectedMachine !== 'all') {
               entries = entries.filter(e => e.machine === selectedMachine);
-          } else if (selectedDepartment !== 'all') {
+          } else if (selectedWorkOrder === 'all' && selectedDepartment !== 'all') {
               entries = entries.filter(e => e.department === selectedDepartment);
-          } else if (selectedHat !== 'all') {
+          } else if (selectedWorkOrder === 'all' && selectedHat !== 'all') {
               entries = entries.filter(e => e.hat === selectedHat);
-          } else if (selectedCategory !== 'all') {
+          } else if (selectedWorkOrder === 'all' && selectedCategory !== 'all') {
               entries = entries.filter(e => e.category === selectedCategory);
           }
 
@@ -2058,6 +2092,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
 
         const currentOrder = workOrderDoc.data() as WorkOrder;
+        const allProductionEntries = await getItems<ProductionEntry>('productionEntries');
+        const productionTotals = calculateWorkOrderProductionTotals(currentOrder, allProductionEntries, machines);
         
         const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
         const openDowntimes = downtimes.filter(d => d.status === 'Açık');
@@ -2070,10 +2106,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             openDowntimes
         );
         
-        const updatedOrderData = { ...currentOrder, departmentHourlyCapacities };
+        const updatedOrderData = { ...currentOrder, ...productionTotals, departmentHourlyCapacities };
         const estimatedRemainingTime = calculateEstimatedRemainingTime(updatedOrderData, machines);
 
         const updates: Partial<WorkOrder> = {
+            ...productionTotals,
             departmentHourlyCapacities,
             estimatedRemainingTime,
         };
@@ -2246,15 +2283,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             const newEntryRef = doc(collection(db, 'productionEntries'));
             transaction.set(newEntryRef, newEntryData);
             
-            let totalProductionFromEntry = 0;
-            const toplamMetric = machine.metricDefinitions.find(def => def.role === 'Toplam');
-            if (toplamMetric) {
-                totalProductionFromEntry = Number(data.metrics[toplamMetric.name]) || 0;
-            } else {
-                totalProductionFromEntry = machine.metricDefinitions
-                    .filter(def => def.role === 'primary')
-                    .reduce((sum, def) => sum + (Number(data.metrics[def.name]) || 0), 0);
-            }
+            const entryTotals = calculateProductionEntryTotals(machine, { metrics: data.metrics });
+            const totalProductionFromEntry = entryTotals.production;
 
             const entryDate = parseTurkishDate(newEntryData.timestamp) || new Date();
             const orderStartDate = currentWorkOrder.uretimBaslamaTarihi ? parseTurkishDate(currentWorkOrder.uretimBaslamaTarihi) : null;
@@ -2273,20 +2303,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 workOrderUpdates.producedByDepartment![department.name] = (workOrderUpdates.producedByDepartment![department.name] || 0) + totalProductionFromEntry;
                 workOrderUpdates.produced! += totalProductionFromEntry;
                 
-                const totalScrapFromEntry = machine.metricDefinitions
-                    .filter(def => ['scrap', 'secondary_scrap'].includes(def.role))
-                    .reduce((sum, def) => sum + (Number(data.metrics[def.name]) || 0), 0);
+                const totalScrapFromEntry = entryTotals.scrap;
                 if (totalScrapFromEntry > 0) {
                     workOrderUpdates.scrapByDepartment![department.name] = (workOrderUpdates.scrapByDepartment![department.name] || 0) + totalScrapFromEntry;
                     workOrderUpdates.scrap! += totalScrapFromEntry;
                 }
 
-                const totalSalvageFromEntry = Number(data.metrics[machine.metricDefinitions.find(def => def.role === 'salvage')?.name || '']) || 0;
+                const totalSalvageFromEntry = entryTotals.salvaged;
                 if (totalSalvageFromEntry > 0) {
                     workOrderUpdates.salvagedByDepartment![department.name] = (workOrderUpdates.salvagedByDepartment![department.name] || 0) + totalSalvageFromEntry;
                 }
 
-                const totalTertiarySalvageFromEntry = Number(data.metrics[machine.metricDefinitions.find(def => def.role === 'tertiary_salvage')?.name || '']) || 0;
+                const totalTertiarySalvageFromEntry = entryTotals.tertiarySalvaged;
                 if (totalTertiarySalvageFromEntry > 0) {
                     workOrderUpdates.tertiarySalvagedByDepartment![department.name] = (workOrderUpdates.tertiarySalvagedByDepartment![department.name] || 0) + totalTertiarySalvageFromEntry;
                 }
@@ -2347,9 +2375,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const updateProductionEntry = React.useCallback(async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {
     if (!hasPermission('manage_work_orders')) return;
-    await updateItem('productionEntries', entryId, updatedData);
+    const entryDoc = await getDoc(doc(db, 'productionEntries', entryId));
+    if (!entryDoc.exists()) return;
+
+    const currentEntry = { id: entryDoc.id, ...entryDoc.data() } as ProductionEntry;
+    const timestamp = updatedData.timestamp || currentEntry.timestamp;
+    const parsedTimestamp = timestamp ? parseTurkishDate(timestamp) : null;
+    const synchronizedData = {
+      ...updatedData,
+      ...(parsedTimestamp ? { queryTimestamp: parsedTimestamp.toISOString() } : {}),
+    };
+
+    await updateItem('productionEntries', entryId, synchronizedData);
+
+    const workOrderId = updatedData.workOrderId || currentEntry.workOrderId;
+    if (workOrderId) {
+      await _recalculateAndSaveWorkOrder(
+        workOrderId,
+        state.machines,
+        state.departments,
+        state.malfunctions,
+        state.downtimes,
+      );
+    }
     await fetchRecentProductionEntries();
-  }, [hasPermission, fetchRecentProductionEntries]);
+  }, [state, hasPermission, fetchRecentProductionEntries, _recalculateAndSaveWorkOrder]);
 
   const deleteProductionEntry = React.useCallback(async (entryId: string) => {
       if (!hasPermission('manage_work_orders')) return;
@@ -2382,15 +2432,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
                 transaction.delete(doc(db, 'productionEntries', entryId));
                 
-                let totalProductionFromEntry = 0;
-                const toplamMetric = machine.metricDefinitions.find(def => def.role === 'Toplam');
-                if (toplamMetric) {
-                    totalProductionFromEntry = Number(entryToDelete.metrics[toplamMetric.name]) || 0;
-                } else {
-                    totalProductionFromEntry = machine.metricDefinitions
-                        .filter(def => def.role === 'primary')
-                        .reduce((sum, def) => sum + (Number(entryToDelete.metrics[def.name]) || 0), 0);
-                }
+                const entryTotals = calculateProductionEntryTotals(machine, entryToDelete);
+                const totalProductionFromEntry = entryTotals.production;
 
                 const entryDate = parseTurkishDate(entryToDelete.timestamp) || (entryToDelete.queryTimestamp ? new Date(entryToDelete.queryTimestamp) : new Date());
                 const orderStartDate = currentWorkOrder.uretimBaslamaTarihi ? parseTurkishDate(currentWorkOrder.uretimBaslamaTarihi) : null;
@@ -2410,20 +2453,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                         workOrderUpdates.produced! -= totalProductionFromEntry;
                     }
         
-                    const totalScrapFromEntry = machine.metricDefinitions
-                        .filter(def => ['scrap', 'secondary_scrap'].includes(def.role))
-                        .reduce((sum, def) => sum + (Number(entryToDelete.metrics[def.name]) || 0), 0);
+                    const totalScrapFromEntry = entryTotals.scrap;
                     if (totalScrapFromEntry > 0) {
                         workOrderUpdates.scrapByDepartment![department.name] = (workOrderUpdates.scrapByDepartment![department.name] || 0) - totalScrapFromEntry;
                         workOrderUpdates.scrap! -= totalScrapFromEntry;
                     }
         
-                    const totalSalvageFromEntry = Number(entryToDelete.metrics[machine.metricDefinitions.find(def => def.role === 'salvage')?.name || '']) || 0;
+                    const totalSalvageFromEntry = entryTotals.salvaged;
                     if (totalSalvageFromEntry > 0) {
                         workOrderUpdates.salvagedByDepartment![department.name] = (workOrderUpdates.salvagedByDepartment![department.name] || 0) - totalSalvageFromEntry;
                     }
         
-                    const totalTertiarySalvageFromEntry = Number(entryToDelete.metrics[machine.metricDefinitions.find(def => def.role === 'tertiary_salvage')?.name || '']) || 0;
+                    const totalTertiarySalvageFromEntry = entryTotals.tertiarySalvaged;
                     if (totalTertiarySalvageFromEntry > 0) {
                         workOrderUpdates.tertiarySalvagedByDepartment![department.name] = (workOrderUpdates.tertiarySalvagedByDepartment![department.name] || 0) - totalTertiarySalvageFromEntry;
                     }
@@ -2478,75 +2519,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const allProductionEntries = await getItems<ProductionEntry>('productionEntries');
     const allMachines = await getItems<Machine>('machines');
 
-    const productionByWorkOrder = allProductionEntries.reduce((acc, entry) => {
-        const orderKey = entry.workOrderId || (entry as any).workOrderCustomId;
-        if (!orderKey) return acc;
-        if (!acc[orderKey]) {
-            acc[orderKey] = [];
-        }
-        acc[orderKey].push(entry);
-        return acc;
-    }, {} as Record<string, ProductionEntry[]>);
-
     const batch = writeBatch(db);
 
     for (const order of allWorkOrders) {
-        const orderEntries = [
-            ...(productionByWorkOrder[order.id] || []),
-            ...(order.id_custom && productionByWorkOrder[order.id_custom] ? productionByWorkOrder[order.id_custom] : [])
-        ].filter((entry, index, self) => self.findIndex(e => e.id === entry.id) === index);
-
-        const newTotals: Partial<WorkOrder> = {
-            produced: 0,
-            scrap: 0,
-            producedByDepartment: {},
-            scrapByDepartment: {},
-            salvagedByDepartment: {},
-            tertiarySalvagedByDepartment: {},
-        };
-
-        const orderStartDate = order.uretimBaslamaTarihi ? parseTurkishDate(order.uretimBaslamaTarihi) : null;
-        const orderEndDate = ((order.status as string) === 'Tamamlandı' || (order.status as string) === 'İptal') && order.uretimBitisTarihi ? parseTurkishDate(order.uretimBitisTarihi) : null;
-
-        for (const entry of orderEntries) {
-            // İş emri başlama/bitiş tarihlerine göre süzme
-            const entryDate = entry.timestamp ? parseTurkishDate(entry.timestamp) : (entry.queryTimestamp ? new Date(entry.queryTimestamp) : null);
-            if (entryDate) {
-                if (orderStartDate && entryDate < orderStartDate) continue;
-                if (orderEndDate && entryDate > orderEndDate) continue;
-            }
-
-            const machine = allMachines.find(m => m.name === entry.machine);
-            if (!machine) continue;
-
-            const departmentName = machine.department;
-
-            let totalProductionFromEntry = 0;
-            const toplamMetric = machine.metricDefinitions.find(def => def.role === 'Toplam');
-            if (toplamMetric) {
-                totalProductionFromEntry = Number(entry.metrics[toplamMetric.name]) || 0;
-            } else {
-                totalProductionFromEntry = machine.metricDefinitions
-                    .filter(def => def.role === 'primary')
-                    .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
-            }
-
-            newTotals.produced! += totalProductionFromEntry;
-            newTotals.producedByDepartment![departmentName] = (newTotals.producedByDepartment![departmentName] || 0) + totalProductionFromEntry;
-
-            const totalScrapFromEntry = machine.metricDefinitions
-                .filter(def => ['scrap', 'secondary_scrap'].includes(def.role))
-                .reduce((sum, def) => sum + (Number(entry.metrics[def.name]) || 0), 0);
-            
-            newTotals.scrap! += totalScrapFromEntry;
-            newTotals.scrapByDepartment![departmentName] = (newTotals.scrapByDepartment![departmentName] || 0) + totalScrapFromEntry;
-            
-            const totalSalvageFromEntry = Number(entry.metrics[machine.metricDefinitions.find(def => def.role === 'salvage')?.name || '']) || 0;
-            newTotals.salvagedByDepartment![departmentName] = (newTotals.salvagedByDepartment![departmentName] || 0) + totalSalvageFromEntry;
-
-            const totalTertiarySalvageFromEntry = Number(entry.metrics[machine.metricDefinitions.find(def => def.role === 'tertiary_salvage')?.name || '']) || 0;
-            newTotals.tertiarySalvagedByDepartment![departmentName] = (newTotals.tertiarySalvagedByDepartment![departmentName] || 0) + totalTertiarySalvageFromEntry;
-        }
+        const newTotals = calculateWorkOrderProductionTotals(order, allProductionEntries, allMachines);
         
         const orderRef = doc(db, "workOrders", order.id);
         batch.update(orderRef, newTotals);

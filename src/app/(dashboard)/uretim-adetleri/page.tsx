@@ -58,6 +58,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { Checkbox } from "@/components/ui/checkbox"
 import * as XLSX from "xlsx"
 import { renderToStaticMarkup } from "react-dom/server"
+import { calculateProductionEntryTotals } from "@/lib/production-calculations"
 
 type Column = {
   id: string
@@ -377,24 +378,14 @@ export default function UretimAdetleriPage() {
                     return;
                 }
 
-                // Determine primary production metric name
-                let primaryProdMetric = m.metricDefinitions.find(d => d.role === 'primary')?.name;
-                if (!primaryProdMetric) {
-                    primaryProdMetric = m.metricDefinitions.find(d => d.name === 'Üretim Adedi' || d.name === 'Üretim adeti' || d.name === 'Paketlenen Adet' || d.name === 'Üretim')?.name || 'Üretim Adedi';
-                }
-
-                // Determine scrap metric name
-                let scrapMetric = m.metricDefinitions.find(d => d.role === 'scrap')?.name;
-                if (!scrapMetric) {
-                    scrapMetric = m.metricDefinitions.find(d => d.name === 'Hurda' || d.name === 'Hurda Miktarı' || d.name === 'Hurda Adedi' || d.name === 'Hurda adeti')?.name || 'Hurda';
-                }
-
-                const uretim = _.sumBy(machineEntries, e => Number(e.metrics[primaryProdMetric] || 0));
-                const hurda = _.sumBy(machineEntries, e => Number(e.metrics[scrapMetric] || 0));
+                const entryTotals = machineEntries.map(entry => calculateProductionEntryTotals(m, entry));
+                const uretim = _.sumBy(entryTotals, totals => totals.production);
+                const hurda = _.sumBy(entryTotals, totals => totals.scrap);
 
                 row[`${m.name}__Uretim`] = uretim;
                 row[`${m.name}__Hurda`] = hurda;
-                row[`${m.name}__OK`] = Math.max(0, uretim - hurda);
+                const kurtarilan = _.sumBy(entryTotals, totals => totals.salvaged + totals.tertiarySalvaged);
+                row[`${m.name}__OK`] = Math.max(0, uretim - hurda + kurtarilan);
                 row[`${m.name}__HataOrani`] = uretim > 0 ? (hurda / uretim) * 100 : 0;
             });
 
