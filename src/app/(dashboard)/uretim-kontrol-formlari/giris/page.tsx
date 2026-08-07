@@ -16,6 +16,8 @@ import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { tr } from "date-fns/locale";
 import { cn } from "@/lib/utils";
+import html2canvas from "html2canvas";
+import jsPDF from "jspdf";
 import { db } from "@/lib/firebase/config";
 import { collection, doc, getDoc, getDocs, setDoc, deleteDoc, updateDoc, query, where, limit, orderBy } from "firebase/firestore";
 import {
@@ -177,6 +179,7 @@ export default function KaliteFormGirisiPage() {
   const [sheetData, setSheetData] = React.useState<any | null>(null);
   const [isSheetLoading, setIsSheetLoading] = React.useState(false);
   const [isSaving, setIsSaving] = React.useState(false);
+  const [pendingPrint, setPendingPrint] = React.useState(false);
 
   // Yeni form oluşturma
   const [selectedTemplate, setSelectedTemplate] = React.useState<any | null>(null);
@@ -204,7 +207,9 @@ export default function KaliteFormGirisiPage() {
   const activeDefinition = React.useMemo(() => {
     if (!activeForm) return null;
     const formType = activeForm.formType;
-    return formDefinitions.find(d => d.id === formType || d.documentNo === formType || formType?.includes(d.id));
+    return formDefinitions.find(d => d.id === formType)
+      || formDefinitions.find(d => d.documentNo === formType)
+      || formDefinitions.find(d => formType?.startsWith(`${d.id}-`));
   }, [activeForm, formDefinitions]);
 
   const authorizedMachines = React.useMemo(() => {
@@ -268,6 +273,15 @@ export default function KaliteFormGirisiPage() {
       setSheetData(null);
     }
   }, [activeForm?.id, activeForm?.shift]);
+
+  React.useEffect(() => {
+    if (!pendingPrint || !activeForm || isSheetLoading) return;
+    const timer = window.setTimeout(() => {
+      window.print();
+      setPendingPrint(false);
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [pendingPrint, activeForm, isSheetLoading]);
 
   React.useEffect(() => {
     if (newFormMachineId) {
@@ -339,7 +353,7 @@ export default function KaliteFormGirisiPage() {
       }
 
       const qSnap = await getDocs(q);
-      const subList = qSnap.docs.map(d => d.data());
+      const subList = qSnap.docs.map(d => ({ id: d.id, ...d.data() }));
       setSubmissions(subList);
     } catch (err) {
       console.error("Form yükleme hatası:", err);
@@ -440,6 +454,10 @@ export default function KaliteFormGirisiPage() {
   };
 
   const handleMoveFormToFolder = async (targetId?: string) => {
+    if (!hasPermission('manage_qc_storage')) {
+      toast({ title: "Yetkisiz İşlem", description: "Form taşıma yetkiniz bulunmamaktadır.", variant: "destructive" });
+      return;
+    }
     if (!moveFormId) return;
     const folderId = targetId !== undefined ? targetId : moveTargetFolder;
     try {
@@ -458,6 +476,10 @@ export default function KaliteFormGirisiPage() {
 
   // --- FORM CRUD ---
   const handleCreateNewForm = async () => {
+    if (!hasPermission('create_qc_storage_forms')) {
+      toast({ title: "Yetkisiz İşlem", description: "Yeni form oluşturma yetkiniz bulunmamaktadır.", variant: "destructive" });
+      return;
+    }
     if (!newFormMachineId) {
       toast({ title: "Hata", description: "Lütfen Makine seçiniz.", variant: "destructive" });
       return;
@@ -467,9 +489,14 @@ export default function KaliteFormGirisiPage() {
       return;
     }
 
+    if (selectedTemplate.machineIds?.length > 0 && !selectedTemplate.machineIds.includes(newFormMachineId)) {
+      toast({ title: "Yetkisiz Makine", description: "Seçilen şablon bu makine için tanımlanmamış.", variant: "destructive" });
+      return;
+    }
+
     const dateStr = format(newFormDate, "dd.MM.yyyy");
     const docDateId = format(newFormDate, "yyyy-MM-dd");
-    const id = `${docDateId}_${newFormMachineId}_${newFormShift}_${selectedTemplate.id?.substring(0, 8) || "gen"}`;
+    const id = `${docDateId}_${newFormMachineId}_${newFormShift}_${selectedTemplate.id || "gen"}`;
 
     try {
       const docRef = doc(db, "qcFormSubmissions", id);
@@ -534,11 +561,23 @@ export default function KaliteFormGirisiPage() {
     setActiveForm((prev: any) => {
       const updatedReadings = { ...prev.readings };
       const currentReading = { ...updatedReadings[hour] || {} };
+      const updatedValues = { ...prev.values };
+      let workOrderNo = prev.workOrderNo;
+      let productName = prev.productName;
+      let headStamp = prev.headStamp;
+
+      // Header fields are edited by the FR-URT-FFD-02 component using the
+      // same callback as table readings. Keep both the visible metadata and
+      // the Excel cell map in sync.
+      if (hour === "C5") { updatedValues.C5 = value; workOrderNo = value; }
+      if (hour === "C6") { updatedValues.C6 = value; }
+      if (hour === "C7") { updatedValues.C7 = value; productName = value; }
+      if (hour === "C8") { updatedValues.C8 = value; headStamp = value; }
 
       if (activeDefinition) {
         currentReading[paramKey] = value;
         updatedReadings[hour] = currentReading;
-        return { ...prev, readings: updatedReadings };
+        return { ...prev, workOrderNo, productName, headStamp, readings: updatedReadings, values: updatedValues };
       }
 
       if (paramKey === "depths") {
@@ -556,7 +595,6 @@ export default function KaliteFormGirisiPage() {
 
       updatedReadings[hour] = currentReading;
 
-      const updatedValues = { ...prev.values };
       const dayHours = [
         "08:00", "08:30", "09:00", "09:30", "10:00", "10:30", "11:00", "11:30",
         "12:00", "12:30", "13:00", "13:30", "14:00", "14:30", "15:00", "15:30",
@@ -584,19 +622,20 @@ export default function KaliteFormGirisiPage() {
         if (paramKey === "notes") updatedValues[`V${rowNum}`] = value;
       }
 
-      let workOrderNo = prev.workOrderNo;
-      let productName = prev.productName;
-      let headStamp = prev.headStamp;
-      if (hour === "C5") { updatedValues["C5"] = value; workOrderNo = value; }
-      if (hour === "C7") { updatedValues["C7"] = value; productName = value; }
-      if (hour === "C8") { updatedValues["C8"] = value; headStamp = value; }
-
       return { ...prev, workOrderNo, productName, headStamp, readings: updatedReadings, values: updatedValues };
     });
   };
 
   const handleSaveForm = async () => {
     if (!activeForm) return;
+    if (!hasPermission('create_qc_storage_forms') && !hasPermission('manage_qc_storage')) {
+      toast({ title: "Yetkisiz İşlem", description: "Form kaydetme yetkiniz bulunmamaktadır.", variant: "destructive" });
+      return;
+    }
+    if (isFormClosed(activeForm)) {
+      toast({ title: "Form kapalı", description: "Kapalı formlar değiştirilemez.", variant: "destructive" });
+      return;
+    }
     setIsSaving(true);
     try {
       const docRef = doc(db, "qcFormSubmissions", activeForm.id);
@@ -646,19 +685,75 @@ export default function KaliteFormGirisiPage() {
 
   const handleExportExcel = async () => {
     if (!activeForm) return;
+    if (isSaving) return;
     setIsSaving(true);
     try {
       const docRef = doc(db, "qcFormSubmissions", activeForm.id);
       const updatedForm = { ...activeForm, updatedAt: new Date().toISOString(), updatedBy: currentUser?.name || "" };
       await setDoc(docRef, updatedForm);
       setActiveForm(updatedForm);
-      window.open(`/api/download-qc-excel?id=${activeForm.id}`, "_blank");
+      const response = await fetch(`/api/download-qc-excel?id=${encodeURIComponent(activeForm.id)}`);
+      if (!response.ok) throw new Error(await response.text());
+      const blob = await response.blob();
+      const disposition = response.headers.get("content-disposition") || "";
+      const filename = disposition.match(/filename="?([^";]+)"?/i)?.[1] || `Dolu_${activeForm.formType}.xlsx`;
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
       toast({ title: "Başarılı", description: "Excel indiriliyor." });
     } catch (e: any) {
       toast({ title: "Hata", description: "İndirme başarısız.", variant: "destructive" });
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleExportPdf = async () => {
+    if (!activeForm || isSaving) return;
+    const printArea = document.querySelector(".print-area") as HTMLElement | null;
+    if (!printArea) return;
+    setIsSaving(true);
+    try {
+      const canvas = await html2canvas(printArea, { scale: 2, useCORS: true, backgroundColor: "#ffffff" });
+      const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const margin = 6;
+      const imageWidth = pageWidth - margin * 2;
+      const imageHeight = canvas.height * imageWidth / canvas.width;
+      const pageImageHeight = pageHeight - margin * 2;
+      let offset = 0;
+      while (offset < imageHeight) {
+        if (offset > 0) pdf.addPage();
+        const sourceY = Math.round(offset * canvas.width / imageWidth);
+        const sourceHeight = Math.min(canvas.height - sourceY, Math.round(pageImageHeight * canvas.width / imageWidth));
+        const pageCanvas = document.createElement("canvas");
+        pageCanvas.width = canvas.width;
+        pageCanvas.height = sourceHeight;
+        pageCanvas.getContext("2d")?.drawImage(canvas, 0, sourceY, canvas.width, sourceHeight, 0, 0, canvas.width, sourceHeight);
+        pdf.addImage(pageCanvas.toDataURL("image/png"), "PNG", margin, margin, imageWidth, sourceHeight * imageWidth / canvas.width);
+        offset += pageImageHeight;
+      }
+      pdf.save(`Dolu_${activeForm.date}_${activeForm.formType}.pdf`);
+      toast({ title: "Başarılı", description: "PDF indirildi." });
+    } catch (e: any) {
+      toast({ title: "Hata", description: "PDF oluşturulamadı: " + e.message, variant: "destructive" });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handlePrint = () => {
+    if (isSheetLoading) {
+      toast({ title: "Form hazırlanıyor", description: "Yazdırmadan önce formun yüklenmesini bekleyin." });
+      return;
+    }
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => window.print()));
   };
 
   // --- RENDER GUARD ---
@@ -707,10 +802,13 @@ export default function KaliteFormGirisiPage() {
               <Button onClick={handleSaveForm} size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs" disabled={isSaving}>
                 {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" /> : <Save className="h-3.5 w-3.5 mr-1.5" />} Kaydet
               </Button>
-              <Button onClick={handleExportExcel} variant="outline" size="sm" className="border-indigo-200 text-indigo-600 text-xs font-semibold">
+              <Button onClick={handleExportExcel} variant="outline" size="sm" disabled={isSaving} className="border-indigo-200 text-indigo-600 text-xs font-semibold">
                 <FileSpreadsheet className="h-3.5 w-3.5 mr-1.5" /> Excel
               </Button>
-              <Button onClick={() => window.print()} variant="outline" size="sm" className="text-xs font-semibold">
+              <Button onClick={handleExportPdf} variant="outline" size="sm" disabled={isSaving} className="border-rose-200 text-rose-600 text-xs font-semibold">
+                <FileText className="h-3.5 w-3.5 mr-1.5" /> PDF
+              </Button>
+              <Button onClick={handlePrint} variant="outline" size="sm" className="text-xs font-semibold">
                 <Printer className="h-3.5 w-3.5 mr-1.5" /> Yazdır
               </Button>
             </div>
@@ -1026,7 +1124,7 @@ export default function KaliteFormGirisiPage() {
                   <Button
                     onClick={() => {
                       setIsBatchPrintActive(true);
-                      setTimeout(() => { window.print(); setIsBatchPrintActive(false); }, 500);
+                      setTimeout(() => { window.print(); setIsBatchPrintActive(false); }, 900);
                     }}
                     variant="outline"
                     size="sm"
@@ -1152,7 +1250,7 @@ export default function KaliteFormGirisiPage() {
                               <Button
                                 size="sm"
                                 variant="ghost"
-                                onClick={() => { setActiveForm(sub); setTimeout(() => window.print(), 500); }}
+                                onClick={() => { setPendingPrint(true); setActiveForm(sub); }}
                                 className="h-6 w-6 p-0 text-indigo-500 hover:text-indigo-700 hover:bg-indigo-50"
                                 title="Yazdır"
                               >
@@ -1361,7 +1459,7 @@ export default function KaliteFormGirisiPage() {
       {isBatchPrintActive && (
         <div className="fixed inset-0 bg-white z-[9999] overflow-y-auto print:block hidden">
           {filteredSubmissions.map((sub, idx, arr) => {
-            const def = formDefinitions.find(d => d.id === sub.formType);
+            const def = formDefinitions.find(d => d.id === sub.formType || d.documentNo === sub.formType);
             if (!def) return null;
             return (
               <div key={sub.id} style={{ pageBreakAfter: idx === arr.length - 1 ? "auto" : "always" }} className="mb-8 print:mb-0">

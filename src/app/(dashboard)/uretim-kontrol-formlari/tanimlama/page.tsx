@@ -497,9 +497,18 @@ export default function FormTanimlamaPage() {
   };
 
   const handleCreateFolder = async () => {
+    if (!hasPermission('manage_qc_storage')) {
+      toast({ title: "Yetkisiz İşlem", description: "Klasör oluşturma yetkiniz bulunmamaktadır.", variant: "destructive" });
+      return;
+    }
     if (!newFolderName.trim()) return;
     const folderId = newFolderName.trim().toLowerCase().replace(/\s+/g, "-");
     const newFolder = { id: folderId, name: newFolderName.trim() };
+
+    if (folders.some(folder => folder.id === folderId)) {
+      toast({ title: "Klasör zaten var", description: "Aynı isimde başka bir klasör bulunuyor.", variant: "destructive" });
+      return;
+    }
     
     try {
       await setDoc(doc(db, "qcFormFolders", folderId), newFolder);
@@ -521,6 +530,10 @@ export default function FormTanimlamaPage() {
   };
 
   const handleDeleteFolder = async (folderId: string, folderName: string) => {
+    if (!hasPermission('manage_qc_storage')) {
+      toast({ title: "Yetkisiz İşlem", description: "Klasör silme yetkiniz bulunmamaktadır.", variant: "destructive" });
+      return;
+    }
     if (folderId === "genel") {
       toast({ title: "Hata", description: "Genel klasörü silinemez.", variant: "destructive" });
       return;
@@ -557,6 +570,10 @@ export default function FormTanimlamaPage() {
   };
 
   const handleRestoreDefaults = async (silent = false) => {
+    if (!hasPermission('qc_define_template')) {
+      toast({ title: "Yetkisiz İşlem", description: "Varsayılan şablonları değiştirme yetkiniz bulunmamaktadır.", variant: "destructive" });
+      return;
+    }
     if (!silent && !confirm("Tüm şablonları sıfırlamak istiyor musunuz? Mevcut düzenlemeleriniz silinecektir.")) {
       return;
     }
@@ -687,6 +704,10 @@ export default function FormTanimlamaPage() {
   };
 
   const handleMoveTemplate = async (template: any, targetFolderId: string) => {
+    if (!hasPermission('qc_define_template')) {
+      toast({ title: "Yetkisiz İşlem", description: "Şablon taşıma yetkiniz bulunmamaktadır.", variant: "destructive" });
+      return;
+    }
     try {
       const updated = { ...template, folderId: targetFolderId };
       await setDoc(doc(db, "qcFormDefinitions", template.id), updated);
@@ -701,6 +722,10 @@ export default function FormTanimlamaPage() {
   };
 
   const handleSave = async () => {
+    if (!hasPermission('qc_define_template')) {
+      toast({ title: "Yetkisiz İşlem", description: "Şablon kaydetme yetkiniz bulunmamaktadır.", variant: "destructive" });
+      return;
+    }
     if (!documentNo.trim() || !documentName.trim()) {
       toast({
         title: "Hata",
@@ -711,7 +736,19 @@ export default function FormTanimlamaPage() {
     }
 
     const templateId = documentNo.trim().replace(/\s+/g, "-");
-    const cleanParameters = parameters.filter(p => p.name.trim() !== "");
+    const cleanParameters = parameters
+      .filter(p => p && typeof p.name === "string" && p.name.trim() !== "")
+      .map(p => ({ ...p, key: String(p.key || "").trim(), name: p.name.trim() }))
+      .filter(p => p.key);
+
+    const duplicate = templates.find(template =>
+      template.documentNo?.trim().toLocaleLowerCase("tr-TR") === documentNo.trim().toLocaleLowerCase("tr-TR")
+      && template.id !== editingTemplate?.id
+    );
+    if (duplicate) {
+      toast({ title: "Doküman numarası kullanımda", description: "Aynı doküman numarasına sahip ikinci bir şablon oluşturulamaz.", variant: "destructive" });
+      return;
+    }
 
     const newTemplate = {
       id: templateId,
@@ -751,6 +788,10 @@ export default function FormTanimlamaPage() {
   };
 
   const handleDelete = async (templateId: string) => {
+    if (!hasPermission('qc_define_template')) {
+      toast({ title: "Yetkisiz İşlem", description: "Şablon silme yetkiniz bulunmamaktadır.", variant: "destructive" });
+      return;
+    }
     if (confirm("Bu form şablonunu silmek istediğinize emin misiniz?")) {
       try {
         await deleteDoc(doc(db, "qcFormDefinitions", templateId));
@@ -869,7 +910,7 @@ export default function FormTanimlamaPage() {
                   Rev: {t.revisionNo}
                 </span>
               </div>
-              <CardTitle className="text-xs font-bold text-slate-800 line-clamp-1 mt-1 leading-tight min-h-[16px]" title={t.documentName}>
+              <CardTitle className="text-xs font-bold text-slate-800 line-clamp-2 mt-1 leading-tight min-h-[30px]" title={t.documentName}>
                 {t.documentName}
               </CardTitle>
               <div className="flex justify-between text-[9px] text-slate-400 font-mono">
