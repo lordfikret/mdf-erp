@@ -270,7 +270,7 @@ type StoreActions = {
   updateWorkOrder: (orderId: string, updates: Partial<WorkOrder>) => Promise<void>;
   updateWorkOrderStatus: (orderId: string, status: WorkOrder['status'], closeNotes?: string) => Promise<void>;
   deleteWorkOrder: (orderId: string) => Promise<{ success: boolean; error?: string }>;
-  addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'> & { entryDateString?: string; entryQueryTimestamp?: string }) => Promise<void>;
+  addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'> & { entryDateString?: string; entryQueryTimestamp?: string; submissionId?: string }) => Promise<void>;
   updateProductionEntry: (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => Promise<void>;
   deleteProductionEntry: (entryId: string) => Promise<void>;
   addMachine: (newMachineData: Omit<Machine, 'id' | 'status'>) => Promise<void>;
@@ -2258,7 +2258,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
   }, [hasPermission]);
   
-  const addProductionEntry = React.useCallback(async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'> & { entryDateString?: string; entryQueryTimestamp?: string }) => {
+  const addProductionEntry = React.useCallback(async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'> & { entryDateString?: string; entryQueryTimestamp?: string; submissionId?: string }) => {
     if (!hasPermission('enter_direct_production')) return;
     const { machines, departments, hats, currentUser } = state;
     if (!currentUser || !data.workOrderId) return;
@@ -2304,6 +2304,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     try {
         await runTransaction(db, async (transaction) => {
+            const newEntryRef = data.submissionId
+                ? doc(db, 'productionEntries', data.submissionId)
+                : doc(collection(db, 'productionEntries'));
+            const existingEntryDoc = data.submissionId ? await transaction.get(newEntryRef) : null;
+            if (existingEntryDoc?.exists()) {
+                return;
+            }
+
             const workOrderDoc = await transaction.get(workOrderRef);
             if (!workOrderDoc.exists()) {
                 throw new Error("Work Order does not exist!");
@@ -2323,7 +2331,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 category: hat.category,
             };
             
-            const newEntryRef = doc(collection(db, 'productionEntries'));
             transaction.set(newEntryRef, newEntryData);
             
             const entryTotals = calculateProductionEntryTotals(machine, { metrics: data.metrics });

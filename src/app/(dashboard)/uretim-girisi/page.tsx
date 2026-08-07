@@ -166,6 +166,13 @@ const parseLotNumberForHat = (lotNumber: string) => {
 const PRODUCTION_CLOCK_STORAGE_KEY = 'medef:production-entry-clock';
 const QUANTITY_METRIC_ROLES = new Set(['primary', 'secondary', 'Toplam', 'scrap', 'secondary_scrap', 'salvage', 'tertiary_salvage']);
 
+const createProductionSubmissionId = () => {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+    }
+    return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+};
+
 
 export default function UretimGirisiPage() {
     const { 
@@ -224,6 +231,7 @@ export default function UretimGirisiPage() {
     const [isConfirmDialogOpen, setConfirmDialogOpen] = React.useState(false);
     const [entryToConfirm, setEntryToConfirm] = React.useState<any>(null);
     const [isConfirmingSave, setIsConfirmingSave] = React.useState(false);
+    const saveLockRef = React.useRef(false);
 
     const canManageEntries = hasPermission('manage_production_entries');
 
@@ -549,12 +557,14 @@ export default function UretimGirisiPage() {
             metrics: metrics,
             date: timestampForSave,
             queryTimestamp: queryTimestampForSave,
+            submissionId: createProductionSubmissionId(),
         });
         setConfirmDialogOpen(true);
     }
     
     const handleConfirmAndSave = async () => {
-        if (!entryToConfirm) return;
+        if (!entryToConfirm || saveLockRef.current) return;
+        saveLockRef.current = true;
         setIsConfirmingSave(true);
         
         try {
@@ -564,6 +574,7 @@ export default function UretimGirisiPage() {
                 workOrderId: entryToConfirm.workOrder.id,
                 entryDateString: entryToConfirm.date,
                 entryQueryTimestamp: entryToConfirm.queryTimestamp,
+                submissionId: entryToConfirm.submissionId,
             });
 
             // Reset form
@@ -583,6 +594,7 @@ export default function UretimGirisiPage() {
                 variant: "destructive",
             });
         } finally {
+            saveLockRef.current = false;
             setIsConfirmingSave(false);
         }
     }
@@ -1143,7 +1155,7 @@ export default function UretimGirisiPage() {
             </div>
           )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmDialogOpen(false)}>
+            <Button variant="outline" onClick={() => setConfirmDialogOpen(false)} disabled={isConfirmingSave}>
               İptal
             </Button>
             <Button onClick={handleConfirmAndSave} disabled={isConfirmingSave}>
