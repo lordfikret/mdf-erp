@@ -11,7 +11,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Slider } from "@/components/ui/slider"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import {
   Select,
   SelectContent,
@@ -21,8 +21,9 @@ import {
 } from "@/components/ui/select"
 import {
   Factory, AlertTriangle, Timer, Loader2, Zap, TrendingUp, X,
-  Gauge, Users as UsersIcon, Activity, Wrench, Check, Edit3, Move, RotateCw, Settings, Trash2, Plus,
-  Search, ChevronLeft, ChevronRight
+  Gauge, Users as UsersIcon, Activity, Edit3, Move, RotateCw, Settings, Trash2, Plus,
+  Search, ChevronLeft, ChevronRight, Forklift, Warehouse, Boxes, Box, Route,
+  Info, Layers, EyeOff, Undo2, Grid3X3, Package, DoorOpen, Save
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
@@ -30,6 +31,30 @@ import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis, Tooltip as RTooltip } from "recharts"
 import { format, subDays, startOfDay } from 'date-fns'
 import { tr } from 'date-fns/locale'
+
+const BULLET_FACTORY_SCOPE = 'bullet_factory';
+const GRID_SIZE = 20;
+
+type FactoryObjectType = 'forklift' | 'box' | 'pallet' | 'warehouse_stock' | 'industrial_shelf' | 'conveyor' | 'security_gate' | 'empty_room';
+
+const FACTORY_OBJECT_CATALOG: Array<{
+  type: FactoryObjectType;
+  label: string;
+  description: string;
+  width: number;
+  height: number;
+  color: string;
+  icon: React.ElementType;
+}> = [
+  { type: 'forklift', label: 'Forklift', description: 'Fabrika içi taşıma aracı', width: 100, height: 70, color: '#f59e0b', icon: Forklift },
+  { type: 'pallet', label: 'Palet', description: 'Malzeme palet alanı', width: 110, height: 80, color: '#a16207', icon: Package },
+  { type: 'box', label: 'Sandık', description: 'Ürün veya parça sandığı', width: 90, height: 70, color: '#b45309', icon: Box },
+  { type: 'warehouse_stock', label: 'Depo Alanı', description: 'Stok ve malzeme bölgesi', width: 300, height: 220, color: '#475569', icon: Warehouse },
+  { type: 'industrial_shelf', label: 'Raf Sistemi', description: 'Endüstriyel raf grubu', width: 220, height: 90, color: '#64748b', icon: Boxes },
+  { type: 'conveyor', label: 'Konveyör', description: 'Üretim taşıma hattı', width: 260, height: 70, color: '#0284c7', icon: Route },
+  { type: 'security_gate', label: 'Geçiş Kapısı', description: 'Kontrollü giriş veya çıkış', width: 120, height: 50, color: '#dc2626', icon: DoorOpen },
+  { type: 'empty_room', label: 'Serbest Alan', description: 'Depo, kalite veya hazırlık bölgesi', width: 360, height: 240, color: '#0f766e', icon: Layers },
+];
 
 // ═══════════════════════════════════════════
 // Machine Detail Side Panel (Slide-in)
@@ -474,6 +499,83 @@ const IsoMachine = ({
 };
 
 // ═══════════════════════════════════════════
+// Factory floor objects (forklift, pallet, warehouse, etc.)
+// ═══════════════════════════════════════════
+const FactoryFloorObject = ({
+  element, editMode, isSelected, onSelect, onDragStart, onResizeStart, onRotate, onDelete
+}: {
+  element: FloorElement;
+  editMode: boolean;
+  isSelected: boolean;
+  onSelect: () => void;
+  onDragStart: (event: React.MouseEvent, elementId: string) => void;
+  onResizeStart: (event: React.MouseEvent, elementId: string) => void;
+  onRotate: (elementId: string) => void;
+  onDelete: (elementId: string) => void;
+}) => {
+  const catalogItem = FACTORY_OBJECT_CATALOG.find(item => item.type === element.type);
+  if (!catalogItem) return null;
+  const Icon = catalogItem.icon;
+
+  return (
+    <div
+      className={cn(
+        "absolute group select-none rounded-2xl border-2 shadow-lg transition-[box-shadow,border-color]",
+        editMode ? "cursor-move border-dashed" : "cursor-pointer",
+        isSelected ? "border-sky-500 ring-4 ring-sky-500/20 z-30" : "border-white/80 z-[5]"
+      )}
+      style={{
+        left: element.x,
+        top: element.y,
+        width: element.width,
+        height: element.height,
+        transform: `rotate(${element.rotation || 0}deg)`,
+        transformOrigin: 'center',
+        backgroundColor: `${element.color}22`,
+        opacity: element.opacity ?? 1,
+      }}
+      onMouseDown={(event) => editMode && onDragStart(event, element.id)}
+      onClick={(event) => {
+        event.stopPropagation();
+        onSelect();
+      }}
+    >
+      <div className="absolute inset-1 rounded-xl border border-white/70 bg-white/75 backdrop-blur-sm" />
+      <div className="relative z-10 flex h-full w-full flex-col items-center justify-center gap-1 p-2 text-center" style={{ color: element.color }}>
+        <Icon className="size-7 drop-shadow-sm" />
+        <span className="max-w-full truncate text-[10px] font-black uppercase tracking-wider text-slate-800">
+          {element.text || catalogItem.label}
+        </span>
+        {element.type === 'warehouse_stock' && (
+          <div className="mt-1 grid w-4/5 grid-cols-3 gap-1 opacity-70">
+            {Array.from({ length: 6 }).map((_, index) => <span key={index} className="h-2 rounded-sm bg-slate-500/40" />)}
+          </div>
+        )}
+        {element.type === 'conveyor' && <div className="mt-1 h-2 w-4/5 rounded-full bg-sky-500/30 bg-[repeating-linear-gradient(90deg,transparent_0,transparent_10px,rgba(2,132,199,.55)_10px,rgba(2,132,199,.55)_14px)]" />}
+      </div>
+
+      {editMode && (
+        <>
+          <div className="factory-element-control absolute -top-3 -right-3 z-20 flex gap-1">
+            <Button size="icon" type="button" className="size-6 bg-sky-600 text-white hover:bg-sky-700" onClick={(event) => { event.stopPropagation(); onRotate(element.id); }} aria-label="Öğeyi döndür">
+              <RotateCw className="size-3" />
+            </Button>
+            <Button size="icon" type="button" className="size-6 bg-red-600 text-white hover:bg-red-700" onClick={(event) => { event.stopPropagation(); onDelete(element.id); }} aria-label="Öğeyi kaldır">
+              <Trash2 className="size-3" />
+            </Button>
+          </div>
+          <div
+            className="factory-element-control absolute -bottom-2 -right-2 z-20 size-5 cursor-se-resize rounded-md border-2 border-white bg-sky-600 shadow"
+            onMouseDown={(event) => onResizeStart(event, element.id)}
+            title="Boyutlandır"
+          />
+        </>
+      )}
+    </div>
+  );
+};
+
+// ═══════════════════════════════════════════
 // Stats Bar
 // ═══════════════════════════════════════════
 const StatsBar = ({ machines, malfunctions, downtimes }: {
@@ -507,8 +609,8 @@ export default function FisekFabrikasiPage() {
     departments, hats, categories, users, dataLoaded, machineLayouts, floorElements,
     fetchMachines, fetchWorkOrders, fetchMachineLayouts, fetchFloorElements,
     fetchMalfunctions, fetchDowntimes,
-    fetchProductionEntriesForMachine, updateMachineLayout, updateHat, updateFloorElement,
-    addHat, deleteHat, hasPermission, addMachine, deleteMachine,
+    fetchProductionEntriesForMachine, updateMachineLayout, updateFloorElement,
+    hasPermission, addMachine,
     addFloorElement, deleteFloorElement
   } = useStore();
 
@@ -519,7 +621,10 @@ export default function FisekFabrikasiPage() {
   const [editMode, setEditMode] = React.useState(false);
   const [showSettingsDialog, setShowSettingsDialog] = React.useState(false);
   const [isAddMachineOpen, setIsAddMachineOpen] = React.useState(false);
-  const [machineToDelete, setMachineToDelete] = React.useState<{ id: string; name: string } | null>(null);
+  const [machineToRemove, setMachineToRemove] = React.useState<{ id: string; name: string } | null>(null);
+  const [selectedFloorElementId, setSelectedFloorElementId] = React.useState<string | null>(null);
+  const [showInfoPanel, setShowInfoPanel] = React.useState(true);
+  const [snapToGrid, setSnapToGrid] = React.useState(true);
 
   // Machine List Search & Collapsing
   const [searchQuery, setSearchQuery] = React.useState("");
@@ -538,12 +643,21 @@ export default function FisekFabrikasiPage() {
 
   // Local state for dragging machines and hats
   const [localLayouts, setLocalLayouts] = React.useState<Record<string, MachineLayout>>({});
+  const [localFactoryElements, setLocalFactoryElements] = React.useState<Record<string, FloorElement>>({});
+  const [deletedFactoryElementIds, setDeletedFactoryElementIds] = React.useState<Set<string>>(new Set());
   const containerRef = React.useRef<HTMLDivElement>(null);
+  const editSnapshotRef = React.useRef<{
+    layouts: Record<string, MachineLayout>;
+    hats: Record<string, { x: number; y: number; w: number; h: number; name: string }>;
+    elements: Record<string, FloorElement>;
+  } | null>(null);
   
   // Drag-and-drop state trackers
   const [draggedMachineId, setDraggedMachineId] = React.useState<string | null>(null);
   const [draggedHatName, setDraggedHatName] = React.useState<string | null>(null);
   const [resizingHatName, setResizingHatName] = React.useState<string | null>(null);
+  const [draggedFloorElementId, setDraggedFloorElementId] = React.useState<string | null>(null);
+  const [resizingFloorElementId, setResizingFloorElementId] = React.useState<string | null>(null);
   
   const dragStartOffset = React.useRef({ x: 0, y: 0 });
   const startDimensions = React.useRef({ width: 0, height: 0, x: 0, y: 0 });
@@ -593,27 +707,30 @@ export default function FisekFabrikasiPage() {
 
   // Sync machine layouts
   React.useEffect(() => {
+    if (editMode) return;
     const layoutsObj: Record<string, MachineLayout> = {};
     let offset = 0;
     filteredMachines.forEach((machine) => {
       const dbLayout = machineLayouts.find(l => l.id === machine.id);
       if (dbLayout) {
-        layoutsObj[machine.id] = dbLayout;
+        layoutsObj[machine.id] = { ...dbLayout, visible: dbLayout.visible !== false };
       } else {
         layoutsObj[machine.id] = {
           id: machine.id,
           x: 150 + (offset % 6) * 150,
           y: 200 + Math.floor(offset / 6) * 160,
           rotation: 0,
+          visible: true,
         };
         offset++;
       }
     });
     setLocalLayouts(layoutsObj);
-  }, [machineLayouts, filteredMachines]);
+  }, [machineLayouts, filteredMachines, editMode]);
 
   // Sync floor elements/hat frames
   React.useEffect(() => {
+    if (editMode) return;
     const hatsObj: Record<string, { x: number; y: number; w: number; h: number; name: string }> = {};
     hats.forEach((h, index) => {
       const savedElement = floorElements.find(fe => fe.targetId === h.id);
@@ -636,31 +753,75 @@ export default function FisekFabrikasiPage() {
       }
     });
     setLocalHats(hatsObj);
-  }, [hats, floorElements]);
+  }, [hats, floorElements, editMode]);
 
-  // Add a new factory area zone
-  const handleAddNewZone = async () => {
-    if (!canEditLayout) return;
-    try {
-      const newHatName = `YENİ ALAN ${hats.length + 1}`;
-      // 1. Add Hat Category entry
-      await addHat({
-        name: newHatName,
-        category: categories[0]?.name || 'Fişek Montaj',
-        sortOrder: hats.length
-      });
-      
-      toast({
-        title: "Başarılı",
-        description: "Yeni fabrika alanı eklendi. Düzenlemek için 'Kaydet' butonuna basınız.",
-      });
-    } catch (e) {
-      toast({
-        variant: "destructive",
-        title: "Hata",
-        description: "Alan eklenemedi.",
-      });
+  React.useEffect(() => {
+    if (editMode) return;
+    const objects = floorElements
+      .filter(element => element.scope === BULLET_FACTORY_SCOPE)
+      .reduce<Record<string, FloorElement>>((result, element) => {
+        result[element.id] = element;
+        return result;
+      }, {});
+    setLocalFactoryElements(objects);
+    setDeletedFactoryElementIds(new Set());
+  }, [floorElements, editMode]);
+
+  const cloneLayouts = (value: Record<string, MachineLayout>) => Object.fromEntries(
+    Object.entries(value).map(([key, layout]) => [key, { ...layout }])
+  );
+  const cloneHats = (value: Record<string, { x: number; y: number; w: number; h: number; name: string }>) => Object.fromEntries(
+    Object.entries(value).map(([key, area]) => [key, { ...area }])
+  );
+  const cloneElements = (value: Record<string, FloorElement>) => Object.fromEntries(
+    Object.entries(value).map(([key, element]) => [key, { ...element }])
+  );
+
+  const startEditing = () => {
+    editSnapshotRef.current = {
+      layouts: cloneLayouts(localLayouts),
+      hats: cloneHats(localHats),
+      elements: cloneElements(localFactoryElements),
+    };
+    setDeletedFactoryElementIds(new Set());
+    setSelectedMachine(null);
+    setEditMode(true);
+  };
+
+  const cancelEditing = () => {
+    const snapshot = editSnapshotRef.current;
+    if (snapshot) {
+      setLocalLayouts(cloneLayouts(snapshot.layouts));
+      setLocalHats(cloneHats(snapshot.hats));
+      setLocalFactoryElements(cloneElements(snapshot.elements));
     }
+    setDeletedFactoryElementIds(new Set());
+    setSelectedFloorElementId(null);
+    editSnapshotRef.current = null;
+    setEditMode(false);
+  };
+
+  const handleAddFactoryObject = (item: typeof FACTORY_OBJECT_CATALOG[number]) => {
+    if (!canEditLayout || !editMode) return;
+    const id = `bullet_factory_${item.type}_${Date.now()}`;
+    const index = Object.keys(localFactoryElements).length;
+    const element: FloorElement = {
+      id,
+      type: item.type,
+      x: 220 + (index % 5) * 150,
+      y: 180 + Math.floor(index / 5) * 120,
+      width: item.width,
+      height: item.height,
+      rotation: 0,
+      color: item.color,
+      text: item.label,
+      opacity: 1,
+      scope: BULLET_FACTORY_SCOPE,
+    };
+    setLocalFactoryElements(previous => ({ ...previous, [id]: element }));
+    setSelectedFloorElementId(id);
+    setShowInfoPanel(true);
+    toast({ title: `${item.label} eklendi`, description: "Öğeyi sürükleyip boyutlandırabilirsiniz. Kalıcı olması için düzeni kaydedin." });
   };
 
   // Add a new machine to the system
@@ -690,35 +851,17 @@ export default function FisekFabrikasiPage() {
     }
   };
 
-  // Completely delete a machine from the system
+  // Remove only from this floor plan. The machine master record is never deleted here.
   const handleRemoveMachine = async (machineId: string, name: string) => {
-    setMachineToDelete({ id: machineId, name });
-  };
-
-  // Delete factory area zone
-  const handleDeleteZone = async (hatId: string) => {
-    if (!canEditLayout) return;
-    try {
-      await deleteHat(hatId);
-      const savedElement = floorElements.find(fe => fe.targetId === hatId);
-      if (savedElement) {
-        await deleteFloorElement(savedElement.id);
-      }
-      toast({
-        title: "Alan Silindi",
-        description: "Fabrika alanı başarıyla silindi.",
-      });
-    } catch (e) {
-      toast({
-        variant: "destructive",
-        title: "Hata",
-        description: "Alan silinemedi.",
-      });
-    }
+    setMachineToRemove({ id: machineId, name });
   };
 
   // Save configs to Firestore
   const handleSaveConfigs = async () => {
+    if (!canEditLayout) {
+      toast({ title: "Yetkiniz yok", description: "Fabrika görünüm ayarlarını değiştirme yetkiniz bulunmuyor.", variant: "destructive" });
+      return;
+    }
     try {
       const dbDocRef = doc(db, "floorElements", "canvas_settings");
       await setDoc(dbDocRef, {
@@ -757,11 +900,6 @@ export default function FisekFabrikasiPage() {
 
       // 2. Save floor elements/zone sizes & names to Firestore
       for (const [hatId, value] of Object.entries(localHats)) {
-        const originalHat = hats.find(h => h.id === hatId);
-        if (originalHat && originalHat.name !== value.name) {
-          await updateHat(hatId, { name: value.name });
-        }
-
         const savedElement = floorElements.find(fe => fe.targetId === hatId);
         if (savedElement) {
           await updateFloorElement(savedElement.id, {
@@ -788,10 +926,20 @@ export default function FisekFabrikasiPage() {
         }
       }
 
+      // 3. Save visual factory objects independently from machine master data.
+      await Promise.all(Object.values(localFactoryElements).map(async element => {
+        const { id, ...elementData } = element;
+        await setDoc(doc(db, 'floorElements', id), elementData, { merge: true });
+      }));
+      await Promise.all(Array.from(deletedFactoryElementIds).map(id => deleteFloorElement(id)));
+
+      editSnapshotRef.current = null;
+      setDeletedFactoryElementIds(new Set());
+      setSelectedFloorElementId(null);
       setEditMode(false);
       toast({
         title: "Başarılı",
-        description: "Makine konumları ve fabrika alanları başarıyla kaydedildi.",
+        description: "Makine konumları, fabrika alanları ve yerleşim öğeleri kaydedildi.",
       });
     } catch (error) {
       toast({
@@ -851,13 +999,46 @@ export default function FisekFabrikasiPage() {
     }
   };
 
+  const handleFactoryElementDragStart = (event: React.MouseEvent, elementId: string) => {
+    if (!editMode || (event.target as HTMLElement).closest('.factory-element-control')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const element = localFactoryElements[elementId];
+    if (!element || !containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    dragStartOffset.current = {
+      x: event.clientX - rect.left - element.x,
+      y: event.clientY - rect.top - element.y,
+    };
+    setSelectedFloorElementId(elementId);
+    setDraggedFloorElementId(elementId);
+  };
+
+  const handleFactoryElementResizeStart = (event: React.MouseEvent, elementId: string) => {
+    if (!editMode) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const element = localFactoryElements[elementId];
+    if (!element) return;
+    startDimensions.current = {
+      width: element.width,
+      height: element.height,
+      x: event.clientX,
+      y: event.clientY,
+    };
+    setSelectedFloorElementId(elementId);
+    setResizingFloorElementId(elementId);
+  };
+
   const handleMouseMove = (e: React.MouseEvent) => {
     if (!containerRef.current) return;
     const rect = containerRef.current.getBoundingClientRect();
 
     if (draggedMachineId && editMode) {
-      const newX = e.clientX - rect.left - dragStartOffset.current.x;
-      const newY = e.clientY - rect.top - dragStartOffset.current.y;
+      const rawX = e.clientX - rect.left - dragStartOffset.current.x;
+      const rawY = e.clientY - rect.top - dragStartOffset.current.y;
+      const newX = snapToGrid ? Math.round(rawX / GRID_SIZE) * GRID_SIZE : rawX;
+      const newY = snapToGrid ? Math.round(rawY / GRID_SIZE) * GRID_SIZE : rawY;
       setLocalLayouts(prev => ({
         ...prev,
         [draggedMachineId]: {
@@ -869,8 +1050,10 @@ export default function FisekFabrikasiPage() {
     }
 
     if (draggedHatName && editMode) {
-      const newX = e.clientX - rect.left - dragStartOffset.current.x;
-      const newY = e.clientY - rect.top - dragStartOffset.current.y;
+      const rawX = e.clientX - rect.left - dragStartOffset.current.x;
+      const rawY = e.clientY - rect.top - dragStartOffset.current.y;
+      const newX = snapToGrid ? Math.round(rawX / GRID_SIZE) * GRID_SIZE : rawX;
+      const newY = snapToGrid ? Math.round(rawY / GRID_SIZE) * GRID_SIZE : rawY;
       setLocalHats(prev => ({
         ...prev,
         [draggedHatName]: {
@@ -893,12 +1076,47 @@ export default function FisekFabrikasiPage() {
         }
       }));
     }
+
+    if (draggedFloorElementId && editMode) {
+      const element = localFactoryElements[draggedFloorElementId];
+      if (element) {
+        const rawX = e.clientX - rect.left - dragStartOffset.current.x;
+        const rawY = e.clientY - rect.top - dragStartOffset.current.y;
+        const newX = snapToGrid ? Math.round(rawX / GRID_SIZE) * GRID_SIZE : rawX;
+        const newY = snapToGrid ? Math.round(rawY / GRID_SIZE) * GRID_SIZE : rawY;
+        setLocalFactoryElements(previous => ({
+          ...previous,
+          [draggedFloorElementId]: {
+            ...previous[draggedFloorElementId],
+            x: Math.max(0, Math.min(newX, canvasWidth - element.width)),
+            y: Math.max(0, Math.min(newY, canvasHeight - element.height)),
+          }
+        }));
+      }
+    }
+
+    if (resizingFloorElementId && editMode) {
+      const deltaX = e.clientX - startDimensions.current.x;
+      const deltaY = e.clientY - startDimensions.current.y;
+      const rawWidth = Math.max(60, startDimensions.current.width + deltaX);
+      const rawHeight = Math.max(45, startDimensions.current.height + deltaY);
+      setLocalFactoryElements(previous => ({
+        ...previous,
+        [resizingFloorElementId]: {
+          ...previous[resizingFloorElementId],
+          width: snapToGrid ? Math.round(rawWidth / GRID_SIZE) * GRID_SIZE : rawWidth,
+          height: snapToGrid ? Math.round(rawHeight / GRID_SIZE) * GRID_SIZE : rawHeight,
+        }
+      }));
+    }
   };
 
   const handleMouseUp = () => {
     setDraggedMachineId(null);
     setDraggedHatName(null);
     setResizingHatName(null);
+    setDraggedFloorElementId(null);
+    setResizingFloorElementId(null);
   };
 
   const handleRotateMachine = (machineId: string) => {
@@ -913,11 +1131,26 @@ export default function FisekFabrikasiPage() {
     });
   };
 
-  const handleHatNameChange = (hatId: string, newName: string) => {
-    setLocalHats(prev => ({
-      ...prev,
-      [hatId]: { ...prev[hatId], name: newName }
+  const handleRotateFactoryElement = (elementId: string) => {
+    setLocalFactoryElements(previous => ({
+      ...previous,
+      [elementId]: {
+        ...previous[elementId],
+        rotation: ((previous[elementId]?.rotation || 0) + 90) % 360,
+      }
     }));
+  };
+
+  const handleDeleteFactoryElement = (elementId: string) => {
+    if (floorElements.some(element => element.id === elementId)) {
+      setDeletedFactoryElementIds(previous => new Set(previous).add(elementId));
+    }
+    setLocalFactoryElements(previous => {
+      const next = { ...previous };
+      delete next[elementId];
+      return next;
+    });
+    setSelectedFloorElementId(current => current === elementId ? null : current);
   };
 
   const malfMap = React.useMemo(() => {
@@ -926,6 +1159,8 @@ export default function FisekFabrikasiPage() {
   const downMap = React.useMemo(() => {
     const m = new Set<string>(); downtimes.filter(x => x.status === 'Açık').forEach(x => m.add(x.machine)); return m;
   }, [downtimes]);
+  const selectedFactoryElement = selectedFloorElementId ? localFactoryElements[selectedFloorElementId] : undefined;
+  const placedMachineCount = filteredMachines.filter(machine => !!localLayouts[machine.id] && localLayouts[machine.id].visible !== false).length;
 
   const loaded = dataLoaded.machines;
 
@@ -955,31 +1190,37 @@ export default function FisekFabrikasiPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          {/* Settings button */}
-          <Button 
-            size="sm" 
-            variant="outline" 
-            onClick={() => setShowSettingsDialog(true)} 
-            className="h-8 border-white/10 bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-bold gap-1 px-3"
-          >
-            <Settings className="size-3.5" /> Ayarlar
+          <Button size="sm" variant="ghost" onClick={() => setShowInfoPanel(value => !value)} className="h-8 text-slate-300 hover:bg-white/10 hover:text-white text-xs font-bold gap-1 px-3">
+            <Info className="size-3.5" /> Bilgi
           </Button>
+
+          {canEditLayout && <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setShowSettingsDialog(true)}
+              className="h-8 border-white/10 bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-bold gap-1 px-3"
+            >
+              <Settings className="size-3.5" /> Ayarlar
+            </Button>}
 
           {canEditLayout && (
             editMode ? (
               <>
-                <Button size="sm" variant="outline" onClick={handleAddNewZone} className="h-8 border-sky-500/30 bg-sky-500/10 text-sky-400 hover:bg-sky-500/20 text-xs font-bold gap-1 px-3">
-                  <Plus className="size-3.5" /> Alan Ekle
+                <Button size="sm" variant={snapToGrid ? "default" : "outline"} onClick={() => setSnapToGrid(value => !value)} className={cn("h-8 text-xs font-bold gap-1 px-3", snapToGrid ? "bg-sky-600 hover:bg-sky-700" : "border-white/10 bg-white/5 text-slate-300")}>
+                  <Grid3X3 className="size-3.5" /> Izgara
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => { const areaItem = FACTORY_OBJECT_CATALOG.find(item => item.type === 'empty_room'); if (areaItem) handleAddFactoryObject(areaItem); }} className="h-8 border-sky-500/30 bg-sky-500/10 text-sky-400 hover:bg-sky-500/20 text-xs font-bold gap-1 px-3">
+                  <Plus className="size-3.5" /> Serbest Alan
                 </Button>
                 <Button size="sm" variant="default" onClick={handleSaveLayout} className="h-8 bg-emerald-600 hover:bg-emerald-700 text-xs font-bold gap-1.5 px-3">
-                  <Check className="size-3.5" /> Düzeni Kaydet
+                  <Save className="size-3.5" /> Düzeni Kaydet
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => { setEditMode(false); fetchMachineLayouts(); fetchFloorElements(); }} className="h-8 text-xs text-slate-400 hover:text-white px-3">
-                  İptal
+                <Button size="sm" variant="ghost" onClick={cancelEditing} className="h-8 text-xs text-slate-400 hover:text-white px-3 gap-1">
+                  <Undo2 className="size-3.5" /> Vazgeç
                 </Button>
               </>
             ) : (
-              <Button size="sm" variant="outline" onClick={() => setEditMode(true)} className="h-8 border-white/10 bg-white/5 hover:bg-white/10 hover:text-white text-xs font-bold gap-1.5 px-3 text-slate-300">
+              <Button size="sm" variant="outline" onClick={startEditing} className="h-8 border-white/10 bg-white/5 hover:bg-white/10 hover:text-white text-xs font-bold gap-1.5 px-3 text-slate-300">
                 <Edit3 className="size-3.5" /> Fabrikayı Düzenle
               </Button>
             )
@@ -1016,7 +1257,7 @@ export default function FisekFabrikasiPage() {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-black uppercase text-white tracking-wider">Makine Listesi</span>
-                  <Badge className="bg-sky-500/20 text-sky-400 border-sky-500/30 text-[9px] font-black">{machines.length}</Badge>
+                  <Badge className="bg-sky-500/20 text-sky-400 border-sky-500/30 text-[9px] font-black">{filteredMachines.length}</Badge>
                 </div>
                 {canEditLayout && (
                   <Button
@@ -1040,12 +1281,32 @@ export default function FisekFabrikasiPage() {
                 />
               </div>
 
+              {editMode && (
+                <div className="rounded-xl border border-white/10 bg-slate-950/30 p-2.5">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-white"><Layers className="size-3.5 text-sky-400" /> Fabrika Öğeleri</span>
+                    <span className="text-[8px] font-bold text-slate-500">Tıklayarak ekle</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {FACTORY_OBJECT_CATALOG.map(item => {
+                      const Icon = item.icon;
+                      return (
+                        <button key={item.type} type="button" onClick={() => handleAddFactoryObject(item)} title={item.description} className="flex items-center gap-2 rounded-lg border border-white/5 bg-white/5 px-2 py-1.5 text-left text-[9px] font-bold text-slate-300 transition hover:border-sky-500/40 hover:bg-sky-500/10 hover:text-white">
+                          <Icon className="size-3.5 shrink-0 text-sky-400" />
+                          <span className="truncate">{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Machine scrollarea */}
               <div className="flex-grow overflow-y-auto pr-1 space-y-2 max-h-[calc(100vh-280px)]">
-                {machines
+                {filteredMachines
                   .filter(m => m.name.toLowerCase().includes(searchQuery.toLowerCase()) || m.department.toLowerCase().includes(searchQuery.toLowerCase()))
                   .map(m => {
-                    const hasLayout = !!localLayouts[m.id];
+                    const hasLayout = !!localLayouts[m.id] && localLayouts[m.id].visible !== false;
                     return (
                       <div
                         key={m.id}
@@ -1060,7 +1321,7 @@ export default function FisekFabrikasiPage() {
                             <span className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider block mt-0.5">{m.department}</span>
                           </div>
                           <div className="flex items-center gap-1.5">
-                            {canEditLayout && (
+                            {canEditLayout && editMode && hasLayout && (
                               <Button
                                 size="icon"
                                 variant="ghost"
@@ -1069,8 +1330,10 @@ export default function FisekFabrikasiPage() {
                                   e.stopPropagation();
                                   handleRemoveMachine(m.id, m.name);
                                 }}
+                                title="Yalnızca plandan kaldır"
+                                aria-label={`${m.name} makinesini plandan kaldır`}
                               >
-                                <Trash2 className="size-3" />
+                                <EyeOff className="size-3" />
                               </Button>
                             )}
                           </div>
@@ -1094,10 +1357,8 @@ export default function FisekFabrikasiPage() {
                                   setLocalLayouts(prev => ({
                                     ...prev,
                                     [m.id]: {
-                                      id: m.id,
-                                      x: 200,
-                                      y: 200,
-                                      rotation: 0
+                                      ...(prev[m.id] || { id: m.id, x: 200, y: 200, rotation: 0 }),
+                                      visible: true,
                                     }
                                   }));
                                   toast({
@@ -1121,10 +1382,53 @@ export default function FisekFabrikasiPage() {
           )}
         </div>
 
+        {showInfoPanel && (
+          <aside className="absolute right-4 top-4 z-40 w-72 overflow-hidden rounded-2xl border border-white/15 bg-slate-900/95 text-white shadow-2xl backdrop-blur-xl" onClick={event => event.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-white/10 bg-gradient-to-r from-sky-950/80 to-slate-900 px-4 py-3">
+              <div>
+                <p className="text-[9px] font-black uppercase tracking-[0.16em] text-sky-400">Yerleşim Merkezi</p>
+                <p className="text-sm font-black">Fişek Fabrikası Planı</p>
+              </div>
+              <Button size="icon" variant="ghost" className="size-7 text-slate-400 hover:bg-white/10 hover:text-white" onClick={() => setShowInfoPanel(false)}><X className="size-3.5" /></Button>
+            </div>
+            <div className="grid grid-cols-3 gap-px bg-white/10">
+              <div className="bg-slate-900 p-3 text-center"><p className="text-lg font-black text-sky-400">{placedMachineCount}</p><p className="text-[8px] font-bold uppercase text-slate-500">Plandaki Makine</p></div>
+              <div className="bg-slate-900 p-3 text-center"><p className="text-lg font-black text-violet-400">{Object.keys(localFactoryElements).length}</p><p className="text-[8px] font-bold uppercase text-slate-500">Fabrika Öğesi</p></div>
+              <div className="bg-slate-900 p-3 text-center"><p className="text-lg font-black text-amber-400">{localHats ? Object.keys(localHats).length : 0}</p><p className="text-[8px] font-bold uppercase text-slate-500">Üretim Alanı</p></div>
+            </div>
+            <div className="space-y-3 p-4">
+              {selectedFactoryElement && editMode ? (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 text-xs font-black"><Layers className="size-4 text-sky-400" /> Seçili Öğe</div>
+                  <div className="space-y-1">
+                    <Label htmlFor="factory-object-name" className="text-[9px] uppercase text-slate-400">Görünen ad</Label>
+                    <Input id="factory-object-name" value={selectedFactoryElement.text || ''} onChange={event => setLocalFactoryElements(previous => ({ ...previous, [selectedFactoryElement.id]: { ...previous[selectedFactoryElement.id], text: event.target.value } }))} className="h-8 border-white/10 bg-slate-950/60 text-xs text-white" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-[9px] text-slate-400">
+                    <span className="rounded-lg bg-white/5 p-2">Konum <strong className="block text-white">{Math.round(selectedFactoryElement.x)}, {Math.round(selectedFactoryElement.y)}</strong></span>
+                    <span className="rounded-lg bg-white/5 p-2">Boyut <strong className="block text-white">{Math.round(selectedFactoryElement.width)} × {Math.round(selectedFactoryElement.height)}</strong></span>
+                  </div>
+                  <div className="flex gap-1.5">
+                    {['#f59e0b', '#0284c7', '#059669', '#7c3aed', '#475569', '#dc2626'].map(color => (
+                      <button key={color} type="button" aria-label={`Renk ${color}`} className={cn("size-6 rounded-full border-2", selectedFactoryElement.color === color ? "border-white ring-2 ring-sky-500" : "border-white/20")} style={{ backgroundColor: color }} onClick={() => setLocalFactoryElements(previous => ({ ...previous, [selectedFactoryElement.id]: { ...previous[selectedFactoryElement.id], color } }))} />
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-2 text-[10px] leading-relaxed text-slate-400">
+                  <p className="flex gap-2"><Move className="mt-0.5 size-3.5 shrink-0 text-sky-400" /> Düzenleme modunda makineleri, alanları ve fabrika öğelerini sürükleyebilirsiniz.</p>
+                  <p className="flex gap-2"><Grid3X3 className="mt-0.5 size-3.5 shrink-0 text-emerald-400" /> Izgara açıkken öğeler 20 piksel aralıklarla hizalanır.</p>
+                  <p className="flex gap-2"><EyeOff className="mt-0.5 size-3.5 shrink-0 text-amber-400" /> Plandan kaldırılan makine, Makine Listesi ve üretim kayıtlarında korunur.</p>
+                </div>
+              )}
+            </div>
+          </aside>
+        )}
+
         {/* Main Drag-and-Drop Floor Area */}
         <main 
           className="flex-1 overflow-auto relative bg-[#eef2f6]" 
-          onClick={() => setSelectedMachine(null)}
+          onClick={() => { setSelectedMachine(null); setSelectedFloorElementId(null); }}
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUp}
           onMouseLeave={handleMouseUp}
@@ -1168,28 +1472,10 @@ export default function FisekFabrikasiPage() {
               >
                 {/* Zone Label */}
                 <div className="flex items-center justify-between border-b border-[#cfd8dc] pb-1.5 mb-2">
-                  {editMode ? (
-                    <Input
-                      value={area.name}
-                      onChange={(e) => handleHatNameChange(hatId, e.target.value)}
-                      className="h-6 w-64 text-[10px] font-black uppercase tracking-widest text-[#78909c] bg-white border-[#cfd8dc]"
-                    />
-                  ) : (
-                    <div className="text-[10px] font-black text-[#78909c] uppercase tracking-widest">{area.name}</div>
-                  )}
+                  <div className="text-[10px] font-black text-[#78909c] uppercase tracking-widest">{area.name}</div>
                   <div className="flex items-center gap-2">
                     {editMode && (
-                      <>
-                        <span className="text-[8px] text-slate-400 font-bold">{Math.round(area.w)}x{Math.round(area.h)}</span>
-                        <Button 
-                          size="icon" 
-                          variant="ghost" 
-                          onClick={() => handleDeleteZone(hatId)} 
-                          className="delete-btn size-5 text-red-500 hover:text-red-700 hover:bg-red-50"
-                        >
-                          <Trash2 className="size-3" />
-                        </Button>
-                      </>
+                      <span className="text-[8px] text-slate-400 font-bold">{Math.round(area.w)}x{Math.round(area.h)}</span>
                     )}
                   </div>
                 </div>
@@ -1206,8 +1492,22 @@ export default function FisekFabrikasiPage() {
               </div>
             ))}
 
+            {Object.values(localFactoryElements).map(element => (
+              <FactoryFloorObject
+                key={element.id}
+                element={element}
+                editMode={editMode}
+                isSelected={selectedFloorElementId === element.id}
+                onSelect={() => setSelectedFloorElementId(element.id)}
+                onDragStart={handleFactoryElementDragStart}
+                onResizeStart={handleFactoryElementResizeStart}
+                onRotate={handleRotateFactoryElement}
+                onDelete={handleDeleteFactoryElement}
+              />
+            ))}
+
             {/* Render black square isometric machines */}
-            {filteredMachines.map((machine) => {
+            {filteredMachines.filter(machine => !!localLayouts[machine.id] && localLayouts[machine.id].visible !== false).map((machine) => {
               const machineUsers = (machine.responsibleUserIds || []).map(id => userMap.get(id)).filter(Boolean) as User[];
               const layout = localLayouts[machine.id];
               return (
@@ -1262,6 +1562,7 @@ export default function FisekFabrikasiPage() {
         <DialogContent className="bg-slate-900 border border-white/10 text-white max-w-md">
           <DialogHeader>
             <DialogTitle className="text-white text-md font-bold uppercase tracking-tight">Fabrika Görünüm Ayarları</DialogTitle>
+            <DialogDescription className="text-xs text-slate-400">Tuval ölçülerini ve plandaki makine görünüm boyutlarını ayarlayın.</DialogDescription>
           </DialogHeader>
           
           <div className="space-y-6 py-4">
@@ -1342,6 +1643,7 @@ export default function FisekFabrikasiPage() {
         <DialogContent className="bg-slate-900 border border-white/10 text-white max-w-md">
           <DialogHeader>
             <DialogTitle className="text-white text-md font-bold uppercase tracking-tight">Yeni Makine Ekle</DialogTitle>
+            <DialogDescription className="text-xs text-slate-400">Bu işlem ana Makine Listesine yeni bir makine tanımı ekler.</DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleCreateMachine} className="space-y-4 py-2">
@@ -1393,41 +1695,39 @@ export default function FisekFabrikasiPage() {
         </DialogContent>
       </Dialog>
 
-      {/* ── DELETE CONFIRMATION DIALOG ── */}
-      <Dialog open={!!machineToDelete} onOpenChange={(open) => !open && setMachineToDelete(null)}>
+      {/* ── REMOVE FROM FLOOR PLAN CONFIRMATION ── */}
+      <Dialog open={!!machineToRemove} onOpenChange={(open) => !open && setMachineToRemove(null)}>
         <DialogContent className="bg-slate-900 border border-white/10 text-white max-w-sm">
           <DialogHeader>
-            <DialogTitle className="text-white text-md font-bold uppercase tracking-tight">Makineyi Sil</DialogTitle>
+            <DialogTitle className="text-white text-md font-bold uppercase tracking-tight">Plandan Kaldır</DialogTitle>
+            <DialogDescription className="text-xs text-slate-400">Yalnızca görsel yerleşim kaydı değiştirilecektir.</DialogDescription>
           </DialogHeader>
-          <div className="py-4 text-xs text-slate-300">
-            <strong>{machineToDelete?.name}</strong> makinesini tamamen silmek istediğinize emin misiniz? Bu işlem geri alınamaz.
+          <div className="space-y-3 py-4 text-xs text-slate-300">
+            <p><strong>{machineToRemove?.name}</strong> makinesi yalnızca Fişek Fabrikası zemin planından kaldırılacak.</p>
+            <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3 text-emerald-300">
+              Makine tanımı, üretim kayıtları, raporlar ve Makine Listesi kesinlikle silinmez.
+            </div>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setMachineToDelete(null)} className="text-slate-400 hover:text-white">İptal</Button>
+            <Button variant="ghost" onClick={() => setMachineToRemove(null)} className="text-slate-400 hover:text-white">İptal</Button>
             <Button
-              className="bg-red-600 hover:bg-red-700 text-white"
-              onClick={async () => {
-                if (!machineToDelete) return;
-                const mId = machineToDelete.id;
-                setMachineToDelete(null);
-                try {
-                  const res = await deleteMachine(mId);
-                  if (res && !res.success) {
-                    toast({ title: "Hata", description: res.error || "Silinemedi.", variant: "destructive" });
-                  } else {
-                    setLocalLayouts(prev => {
-                      const next = { ...prev };
-                      delete next[mId];
-                      return next;
-                    });
-                    toast({ title: "Başarılı", description: "Makine başarıyla silindi." });
+              className="bg-amber-600 hover:bg-amber-700 text-white"
+              onClick={() => {
+                if (!machineToRemove) return;
+                const machineId = machineToRemove.id;
+                setLocalLayouts(previous => ({
+                  ...previous,
+                  [machineId]: {
+                    ...(previous[machineId] || { id: machineId, x: 200, y: 200, rotation: 0 }),
+                    visible: false,
                   }
-                } catch (err) {
-                  toast({ title: "Hata", description: "Silme işlemi başarısız.", variant: "destructive" });
-                }
+                }));
+                setSelectedMachine(current => current?.id === machineId ? null : current);
+                setMachineToRemove(null);
+                toast({ title: "Plandan kaldırıldı", description: "Makine kaydı korunuyor. Değişikliği kalıcı yapmak için düzeni kaydedin." });
               }}
             >
-              Sil
+              Plandan Kaldır
             </Button>
           </DialogFooter>
         </DialogContent>

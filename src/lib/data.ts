@@ -60,6 +60,8 @@ export type MachineLayout = {
   x: number;
   y: number;
   rotation?: number;
+  /** False removes the machine only from the visual floor plan; the machine record stays intact. */
+  visible?: boolean;
   zone?: string;
   width?: number;
   height?: number;
@@ -85,6 +87,8 @@ export type FloorElement = {
   targetId?: string; // ID of a machine to move towards (for personnel/forklift)
   linkedId?: string; // ID of a WorkOrder, Shipment etc. for signboards
   animationSpeed?: number;
+  /** Keeps visual elements isolated between different factory floor plans. */
+  scope?: string;
 };
 
 export type Department = {
