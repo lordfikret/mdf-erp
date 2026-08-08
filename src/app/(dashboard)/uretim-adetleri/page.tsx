@@ -53,7 +53,14 @@ import {
   Filter,
   ChevronDown,
   PieChart as PieChartIcon,
-  BarChart3
+  BarChart3,
+  Activity,
+  Boxes,
+  ShieldCheck,
+  TrendingUp,
+  TableProperties,
+  SlidersHorizontal,
+  Info,
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { format, startOfWeek, startOfMonth, endOfMonth, endOfDay, startOfDay, subDays } from "date-fns"
@@ -69,6 +76,8 @@ import * as XLSX from "xlsx"
 import { renderToStaticMarkup } from "react-dom/server"
 import { calculateProductionEntryTotals } from "@/lib/production-calculations"
 import {
+  Area,
+  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
@@ -81,6 +90,53 @@ import {
   XAxis,
   YAxis,
 } from "recharts"
+
+const compactNumberFormatter = new Intl.NumberFormat('tr-TR', {
+  notation: 'compact',
+  maximumFractionDigits: 1,
+});
+
+const formatCompactNumber = (value: number) => compactNumberFormatter.format(value || 0);
+
+const turkishDateSortValue = (value: string) => {
+  const match = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(value);
+  if (!match) return parseTurkishDate(value)?.getTime() || 0;
+  const [, day, month, year] = match.map(Number);
+  return Date.UTC(year, month - 1, day);
+};
+
+const metricTheme = (columnId: string) => {
+  if (columnId.endsWith('__Hurda')) {
+    return {
+      label: 'Hurda',
+      header: 'bg-rose-50 text-rose-700',
+      cell: 'text-rose-700',
+      total: 'text-rose-800',
+    };
+  }
+  if (columnId.endsWith('__OK')) {
+    return {
+      label: 'Net OK',
+      header: 'bg-emerald-50 text-emerald-700',
+      cell: 'text-emerald-700',
+      total: 'text-emerald-800',
+    };
+  }
+  if (columnId.endsWith('__HataOrani')) {
+    return {
+      label: 'Hata %',
+      header: 'bg-amber-50 text-amber-700',
+      cell: 'text-amber-700',
+      total: 'text-amber-800',
+    };
+  }
+  return {
+    label: 'Üretim',
+    header: 'bg-indigo-50 text-indigo-700',
+    cell: 'text-slate-800',
+    total: 'text-indigo-900',
+  };
+};
 
 type Column = {
   id: string
@@ -589,10 +645,42 @@ export default function UretimAdetleriPage() {
         .sort((a, b) => b.production - a.production)
         .slice(0, 10), [displayData, reportMachines]);
 
+    const dailyTrend = React.useMemo(() => {
+        const groupedRows = _.groupBy(displayData, row => row.tarih);
+        return Object.entries(groupedRows)
+            .map(([date, rows]) => {
+                let production = 0;
+                let ok = 0;
+                let scrap = 0;
+                reportMachines.forEach(machine => {
+                    production += _.sumBy(rows, `${machine.name}__Uretim`) || 0;
+                    ok += _.sumBy(rows, `${machine.name}__OK`) || 0;
+                    scrap += _.sumBy(rows, `${machine.name}__Hurda`) || 0;
+                });
+                return {
+                    date,
+                    shortDate: date.slice(0, 5),
+                    production,
+                    ok,
+                    scrap,
+                    sortDate: turkishDateSortValue(date),
+                };
+            })
+            .sort((a, b) => a.sortDate - b.sortDate);
+    }, [displayData, reportMachines]);
+
     const qualityMix = React.useMemo(() => [
         { name: 'OK Ürün', value: reportSummary.ok, color: '#10b981' },
         { name: 'Hurda', value: reportSummary.scrap, color: '#ef4444' },
     ].filter(item => item.value > 0), [reportSummary]);
+
+    const qualityTotal = reportSummary.ok + reportSummary.scrap;
+    const qualityOkRate = qualityTotal > 0 ? (reportSummary.ok / qualityTotal) * 100 : 0;
+    const activeMachineCount = React.useMemo(() => reportMachines.filter(machine => (
+        (_.sumBy(displayData, `${machine.name}__Uretim`) || 0) > 0
+        || (_.sumBy(displayData, `${machine.name}__OK`) || 0) > 0
+        || (_.sumBy(displayData, `${machine.name}__Hurda`) || 0) > 0
+    )).length, [displayData, reportMachines]);
 
     // Column Config Handlers
     const handleColumnSelectionChange = (col: Column, checked: boolean) => {
@@ -792,7 +880,7 @@ export default function UretimAdetleriPage() {
 
     return (
         <>
-        <div className="flex flex-col gap-8">
+        <div className="flex min-w-0 max-w-full flex-col gap-8 overflow-hidden">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
                     <h1 className="text-3xl font-extrabold tracking-tight">Üretim Adetleri</h1>
@@ -806,7 +894,7 @@ export default function UretimAdetleriPage() {
             </div>
 
             {/* Date Filters Card */}
-            <Card className="shadow-sm border-slate-200/80">
+            <Card className="min-w-0 border-slate-200/80 shadow-sm">
                 <CardHeader className="py-4 border-b bg-slate-50/70">
                     <CardTitle className="text-base font-bold text-slate-800">Rapor Kontrolleri</CardTitle>
                     <CardDescription className="text-xs">Tarih ve bölüm seçerek üretim adetlerini oluşturun.</CardDescription>
@@ -879,99 +967,179 @@ export default function UretimAdetleriPage() {
             </Card>
 
             {wasReportGenerated && (displayData.length > 0 || fullReportData.length > 0) && (
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                    <Card className="border-indigo-100 bg-indigo-50/60 shadow-sm">
-                        <CardContent className="p-4">
-                            <p className="text-xs font-semibold text-indigo-700">Toplam Üretim</p>
-                            <p className="mt-1 text-xl font-extrabold tabular-nums text-slate-900">{reportSummary.production.toLocaleString('tr-TR')}</p>
-                        </CardContent>
-                    </Card>
-                    <Card className="border-red-100 bg-red-50/60 shadow-sm">
-                        <CardContent className="p-4">
-                            <p className="text-xs font-semibold text-red-700">Toplam Hurda</p>
-                            <div className="mt-1 flex items-end gap-2">
-                                <p className="text-xl font-extrabold tabular-nums text-slate-900">{reportSummary.scrap.toLocaleString('tr-TR')}</p>
-                                <span className="mb-0.5 text-xs font-bold text-red-600">{reportSummary.errorRate.toFixed(1).replace('.', ',')}%</span>
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    <Card className="overflow-hidden border-0 bg-gradient-to-br from-indigo-600 to-indigo-700 text-white shadow-md shadow-indigo-100">
+                        <CardContent className="p-5">
+                            <div className="flex items-start justify-between gap-3">
+                                <div>
+                                    <p className="text-xs font-semibold text-indigo-100">Toplam Üretim</p>
+                                    <p className="mt-2 text-2xl font-black tabular-nums">{reportSummary.production.toLocaleString('tr-TR')}</p>
+                                    <p className="mt-1 text-[11px] text-indigo-200">{activeMachineCount} aktif makineden</p>
+                                </div>
+                                <div className="rounded-xl bg-white/15 p-2.5"><Boxes className="h-5 w-5" /></div>
                             </div>
                         </CardContent>
                     </Card>
-                    <Card className="border-emerald-100 bg-emerald-50/60 shadow-sm">
-                        <CardContent className="p-4">
-                            <p className="text-xs font-semibold text-emerald-700">Net OK</p>
-                            <div className="mt-1 flex items-end gap-2">
-                                <p className="text-xl font-extrabold tabular-nums text-slate-900">{reportSummary.ok.toLocaleString('tr-TR')}</p>
-                                <span className="mb-0.5 text-xs font-bold text-emerald-600">{reportSummary.okRate.toFixed(1).replace('.', ',')}%</span>
+                    <Card className="border-emerald-100 bg-white shadow-sm">
+                        <CardContent className="p-5">
+                            <div className="flex items-start justify-between gap-3">
+                                <div>
+                                    <p className="text-xs font-semibold text-slate-500">Net OK Ürün</p>
+                                    <p className="mt-2 text-2xl font-black tabular-nums text-slate-900">{reportSummary.ok.toLocaleString('tr-TR')}</p>
+                                    <p className="mt-1 text-[11px] font-semibold text-emerald-600">Kalite payı %{qualityOkRate.toFixed(2).replace('.', ',')}</p>
+                                </div>
+                                <div className="rounded-xl bg-emerald-50 p-2.5 text-emerald-600"><ShieldCheck className="h-5 w-5" /></div>
                             </div>
                         </CardContent>
                     </Card>
-                    <Card className="border-orange-100 bg-orange-50/60 shadow-sm">
-                        <CardContent className="p-4">
-                            <p className="text-xs font-semibold text-orange-700">Hata Oranı</p>
-                            <p className="mt-1 text-xl font-extrabold tabular-nums text-slate-900">{reportSummary.errorRate.toFixed(1).replace('.', ',')}%</p>
-                            <p className="text-[10px] text-orange-700/70">Hurda / üretim</p>
+                    <Card className="border-rose-100 bg-white shadow-sm">
+                        <CardContent className="p-5">
+                            <div className="flex items-start justify-between gap-3">
+                                <div>
+                                    <p className="text-xs font-semibold text-slate-500">Toplam Hurda</p>
+                                    <p className="mt-2 text-2xl font-black tabular-nums text-slate-900">{reportSummary.scrap.toLocaleString('tr-TR')}</p>
+                                    <p className="mt-1 text-[11px] font-semibold text-rose-600">Üretime oranı %{reportSummary.errorRate.toFixed(2).replace('.', ',')}</p>
+                                </div>
+                                <div className="rounded-xl bg-rose-50 p-2.5 text-rose-600"><AlertTriangle className="h-5 w-5" /></div>
+                            </div>
                         </CardContent>
                     </Card>
-                    <Card className="border-slate-200 bg-slate-50 shadow-sm">
-                        <CardContent className="p-4">
-                            <p className="text-xs font-semibold text-slate-600">Tarih / Vardiya</p>
-                            <p className="mt-1 text-xl font-extrabold tabular-nums text-slate-900">{displayData.length.toLocaleString('tr-TR')}</p>
-                            <p className="text-[10px] text-slate-500">gösterilen satır</p>
+                    <Card className="border-sky-100 bg-white shadow-sm">
+                        <CardContent className="p-5">
+                            <div className="flex items-start justify-between gap-3">
+                                <div>
+                                    <p className="text-xs font-semibold text-slate-500">Rapor Kapsamı</p>
+                                    <p className="mt-2 text-2xl font-black tabular-nums text-slate-900">{displayData.length.toLocaleString('tr-TR')}</p>
+                                    <p className="mt-1 text-[11px] font-medium text-slate-500">tarih / vardiya satırı</p>
+                                </div>
+                                <div className="rounded-xl bg-sky-50 p-2.5 text-sky-600"><Activity className="h-5 w-5" /></div>
+                            </div>
                         </CardContent>
                     </Card>
                 </div>
             )}
 
             {wasReportGenerated && displayData.length > 0 && (
-                <div className="grid gap-4 xl:grid-cols-[minmax(280px,0.8fr)_minmax(0,1.2fr)]">
-                    <Card className="border-slate-200 shadow-sm">
-                        <CardHeader className="border-b bg-slate-50/70 py-3">
-                            <CardTitle className="flex items-center gap-2 text-sm font-bold">
-                                <PieChartIcon className="h-4 w-4 text-indigo-600" /> Kalite Dağılımı
-                            </CardTitle>
-                            <CardDescription className="text-xs">Seçilen tarih ve bölümdeki OK / hurda görünümü</CardDescription>
+                <div className="space-y-4">
+                    <Card className="min-w-0 overflow-hidden border-slate-200 shadow-sm">
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b bg-white px-5 py-4">
+                            <div>
+                                <CardTitle className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                                    <TrendingUp className="h-4 w-4 text-indigo-600" /> Günlük Üretim Eğilimi
+                                </CardTitle>
+                                <CardDescription className="mt-1 text-xs">Seçilen dönemde üretim ve net OK miktarlarının günlük gelişimi</CardDescription>
+                            </div>
+                            <Badge variant="outline" className="border-slate-200 bg-slate-50 text-[10px] font-semibold text-slate-600">
+                                {dailyTrend.length} gün
+                            </Badge>
                         </CardHeader>
-                        <CardContent className="p-3">
-                            {qualityMix.length > 0 ? (
-                                <ResponsiveContainer width="100%" height={240}>
-                                    <PieChart>
-                                        <Pie data={qualityMix} dataKey="value" nameKey="name" cx="50%" cy="45%" innerRadius={48} outerRadius={82} paddingAngle={3} label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}>
-                                            {qualityMix.map(item => <Cell key={item.name} fill={item.color} />)}
-                                        </Pie>
-                                        <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
-                                        <Legend verticalAlign="bottom" height={24} />
-                                    </PieChart>
-                                </ResponsiveContainer>
-                            ) : (
-                                <div className="flex h-[240px] items-center justify-center text-sm text-slate-400">Grafik için veri yok.</div>
-                            )}
+                        <CardContent className="px-3 pb-2 pt-5 sm:px-5">
+                            <ResponsiveContainer width="100%" height={280}>
+                                <AreaChart data={dailyTrend} margin={{ left: 0, right: 12, top: 8, bottom: 0 }}>
+                                    <defs>
+                                        <linearGradient id="productionGradient" x1="0" y1="0" x2="0" y2="1">
+                                            <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.25}/>
+                                            <stop offset="95%" stopColor="#4f46e5" stopOpacity={0}/>
+                                        </linearGradient>
+                                        <linearGradient id="okGradient" x1="0" y1="0" x2="0" y2="1">
+                                            <stop offset="5%" stopColor="#10b981" stopOpacity={0.2}/>
+                                            <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
+                                        </linearGradient>
+                                    </defs>
+                                    <CartesianGrid stroke="#e2e8f0" strokeDasharray="4 4" vertical={false} />
+                                    <XAxis dataKey="shortDate" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 11 }} minTickGap={26} />
+                                    <YAxis axisLine={false} tickLine={false} width={58} tickFormatter={formatCompactNumber} tick={{ fill: '#64748b', fontSize: 11 }} />
+                                    <Tooltip
+                                        formatter={(value: number) => value.toLocaleString('tr-TR')}
+                                        labelFormatter={(_, payload) => payload?.[0]?.payload?.date || ''}
+                                        contentStyle={{ borderRadius: 12, borderColor: '#e2e8f0', boxShadow: '0 8px 24px rgba(15,23,42,.08)' }}
+                                    />
+                                    <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
+                                    <Area type="monotone" dataKey="production" name="Üretim" stroke="#4f46e5" strokeWidth={2.5} fill="url(#productionGradient)" activeDot={{ r: 5 }} />
+                                    <Area type="monotone" dataKey="ok" name="Net OK" stroke="#10b981" strokeWidth={2.5} fill="url(#okGradient)" activeDot={{ r: 5 }} />
+                                </AreaChart>
+                            </ResponsiveContainer>
                         </CardContent>
                     </Card>
-                    <Card className="border-slate-200 shadow-sm">
-                        <CardHeader className="border-b bg-slate-50/70 py-3">
-                            <CardTitle className="flex items-center gap-2 text-sm font-bold">
-                                <BarChart3 className="h-4 w-4 text-indigo-600" /> Makine Bazlı Üretim
-                            </CardTitle>
-                            <CardDescription className="text-xs">Üretim adedi en yüksek ilk 10 makine</CardDescription>
-                        </CardHeader>
-                        <CardContent className="p-3">
-                            {machineBreakdown.length > 0 ? (
-                                <ResponsiveContainer width="100%" height={240}>
-                                    <BarChart data={machineBreakdown} layout="vertical" margin={{ left: 8, right: 18, top: 4, bottom: 4 }}>
-                                        <CartesianGrid strokeDasharray="3 3" horizontal={false} />
-                                        <XAxis type="number" tickFormatter={(value) => value.toLocaleString('tr-TR')} fontSize={10} />
-                                        <YAxis type="category" dataKey="name" width={130} fontSize={10} tickLine={false} />
-                                        <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
-                                        <Legend />
-                                        <Bar dataKey="production" name="Üretim" fill="#4f46e5" radius={[0, 3, 3, 0]} />
-                                        <Bar dataKey="ok" name="OK" fill="#10b981" radius={[0, 3, 3, 0]} />
-                                        <Bar dataKey="scrap" name="Hurda" fill="#ef4444" radius={[0, 3, 3, 0]} />
-                                    </BarChart>
-                                </ResponsiveContainer>
-                            ) : (
-                                <div className="flex h-[240px] items-center justify-center text-sm text-slate-400">Grafik için veri yok.</div>
-                            )}
-                        </CardContent>
-                    </Card>
+
+                    <div className="grid gap-4 xl:grid-cols-[minmax(330px,0.8fr)_minmax(0,1.2fr)]">
+                        <Card className="min-w-0 overflow-hidden border-slate-200 shadow-sm">
+                            <CardHeader className="border-b bg-white px-5 py-4">
+                                <CardTitle className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                                    <PieChartIcon className="h-4 w-4 text-indigo-600" /> Kalite Dağılımı
+                                </CardTitle>
+                                <CardDescription className="mt-1 text-xs">Net OK ve hurda miktarlarının kalite toplamındaki payı</CardDescription>
+                            </CardHeader>
+                            <CardContent className="p-5">
+                                {qualityMix.length > 0 ? (
+                                    <div className="grid items-center gap-4 sm:grid-cols-[minmax(190px,1fr)_minmax(150px,0.7fr)] xl:grid-cols-1 2xl:grid-cols-[minmax(190px,1fr)_minmax(150px,0.7fr)]">
+                                        <div className="relative h-[230px]">
+                                            <ResponsiveContainer width="100%" height="100%">
+                                                <PieChart>
+                                                    <Pie data={qualityMix} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={67} outerRadius={94} paddingAngle={4} cornerRadius={7} stroke="none">
+                                                        {qualityMix.map(item => <Cell key={item.name} fill={item.color} />)}
+                                                    </Pie>
+                                                    <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} contentStyle={{ borderRadius: 12, borderColor: '#e2e8f0' }} />
+                                                </PieChart>
+                                            </ResponsiveContainer>
+                                            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                                                <span className="text-2xl font-black tabular-nums text-slate-900">%{qualityOkRate.toFixed(1).replace('.', ',')}</span>
+                                                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">Kalite</span>
+                                            </div>
+                                        </div>
+                                        <div className="space-y-3">
+                                            {qualityMix.map(item => {
+                                                const percent = qualityTotal > 0 ? (item.value / qualityTotal) * 100 : 0;
+                                                return (
+                                                    <div key={item.name} className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+                                                        <div className="flex items-center justify-between gap-3">
+                                                            <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+                                                                <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: item.color }} />
+                                                                {item.name}
+                                                            </div>
+                                                            <span className="text-xs font-bold tabular-nums text-slate-900">%{percent.toFixed(2).replace('.', ',')}</span>
+                                                        </div>
+                                                        <p className="mt-2 text-lg font-black tabular-nums text-slate-900">{item.value.toLocaleString('tr-TR')}</p>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="flex h-[280px] items-center justify-center text-sm text-slate-400">Grafik için veri yok.</div>
+                                )}
+                            </CardContent>
+                        </Card>
+                        <Card className="min-w-0 overflow-hidden border-slate-200 shadow-sm">
+                            <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b bg-white px-5 py-4">
+                                <div>
+                                    <CardTitle className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                                        <BarChart3 className="h-4 w-4 text-indigo-600" /> Makine Performansı
+                                    </CardTitle>
+                                    <CardDescription className="mt-1 text-xs">Üretim miktarı en yüksek ilk 10 makinenin karşılaştırması</CardDescription>
+                                </div>
+                                <Badge variant="outline" className="border-slate-200 bg-slate-50 text-[10px] font-semibold text-slate-600">İlk 10</Badge>
+                            </CardHeader>
+                            <CardContent className="px-3 pb-3 pt-5 sm:px-5">
+                                {machineBreakdown.length > 0 ? (
+                                    <ResponsiveContainer width="100%" height={320}>
+                                        <BarChart data={machineBreakdown} layout="vertical" margin={{ left: 8, right: 18, top: 4, bottom: 4 }} barGap={3}>
+                                            <CartesianGrid stroke="#e2e8f0" strokeDasharray="4 4" horizontal={false} />
+                                            <XAxis type="number" axisLine={false} tickLine={false} tickFormatter={formatCompactNumber} tick={{ fill: '#64748b', fontSize: 10 }} />
+                                            <YAxis type="category" dataKey="name" width={145} axisLine={false} tickLine={false} tick={{ fill: '#334155', fontSize: 10, fontWeight: 600 }} />
+                                            <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} contentStyle={{ borderRadius: 12, borderColor: '#e2e8f0', boxShadow: '0 8px 24px rgba(15,23,42,.08)' }} />
+                                            <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
+                                            <Bar dataKey="production" name="Üretim" fill="#4f46e5" radius={[0, 5, 5, 0]} maxBarSize={14} />
+                                            <Bar dataKey="ok" name="Net OK" fill="#10b981" radius={[0, 5, 5, 0]} maxBarSize={14} />
+                                            <Bar dataKey="scrap" name="Hurda" fill="#f43f5e" radius={[0, 5, 5, 0]} maxBarSize={14} />
+                                        </BarChart>
+                                    </ResponsiveContainer>
+                                ) : (
+                                    <div className="flex h-[320px] items-center justify-center text-sm text-slate-400">Grafik için veri yok.</div>
+                                )}
+                            </CardContent>
+                        </Card>
+                    </div>
                 </div>
             )}
 
@@ -980,38 +1148,49 @@ export default function UretimAdetleriPage() {
                  <div className="flex justify-center items-center h-64"><Loader2 className="h-8 w-8 animate-spin text-slate-800" /></div>
             ) : wasReportGenerated ? (
                 displayData.length > 0 || fullReportData.length > 0 ? (
-                    <Card className="shadow-sm border-slate-200/80 overflow-hidden">
-                        <CardHeader className="border-b bg-white px-4 py-3">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <CardTitle className="text-sm font-bold text-slate-800">Rapor Sonuçları</CardTitle>
-                                    <CardDescription className="mt-0.5 text-[11px]">Sabit tarih/vardiya sütunları korunur; diğer sütunlarda yatay kaydırma ve başlık tıklaması kullanılabilir.</CardDescription>
+                    <Card className="w-full min-w-0 max-w-full overflow-hidden border-slate-200 shadow-md shadow-slate-100/70">
+                        <CardHeader className="border-b bg-gradient-to-r from-slate-50 to-white px-5 py-4">
+                            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                                <div className="flex items-start gap-3">
+                                    <div className="rounded-xl bg-slate-900 p-2.5 text-white shadow-sm">
+                                        <TableProperties className="h-5 w-5" />
+                                    </div>
+                                    <div>
+                                        <CardTitle className="text-base font-bold text-slate-900">Rapor Sonuçları</CardTitle>
+                                        <CardDescription className="mt-1 text-xs">Makine grupları, kalite metrikleri ve vardiya sonuçları tek görünümde</CardDescription>
+                                    </div>
                                 </div>
-                                <div className="flex items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <Badge variant="outline" className="h-8 border-slate-200 bg-white px-3 text-[11px] font-semibold text-slate-600">
+                                        {displayData.length}/{fullReportData.length} satır
+                                    </Badge>
                                     {(tarihFilter.size > 0 || vardiyaFilter.size > 0) && (
-                                        <Button variant="ghost" size="sm" className="h-6 text-[10px] text-orange-600 hover:text-orange-700 px-2" onClick={() => { setTarihFilter(new Set()); setVardiyaFilter(new Set()); }}>
-                                            <X className="h-3 w-3 mr-1" /> Filtreleri Temizle
+                                        <Button variant="outline" size="sm" className="h-8 border-amber-200 bg-amber-50 px-3 text-[11px] text-amber-700 hover:bg-amber-100" onClick={() => { setTarihFilter(new Set()); setVardiyaFilter(new Set()); }}>
+                                            <X className="mr-1.5 h-3.5 w-3.5" /> Filtreleri Temizle
                                         </Button>
                                     )}
-                                    <span className="text-[10px] font-semibold text-slate-500">
-                                        {displayData.length}/{fullReportData.length} satır
-                                        {(tarihFilter.size > 0 || vardiyaFilter.size > 0) && ' (filtrelenmiş)'}
-                                    </span>
+                                    <Button variant="outline" size="sm" className="h-8 border-slate-200 bg-white px-3 text-[11px]" onClick={() => setConfigOpen(true)}>
+                                        <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5 text-indigo-600" /> Sütunları Düzenle
+                                    </Button>
                                 </div>
                             </div>
                         </CardHeader>
                         <CardContent className="p-0 overflow-hidden">
-                            <div className="relative max-h-[68vh] overflow-auto">
-                            <table className="min-w-max w-full border-collapse text-[11px]">
-                                <thead className="sticky top-0 z-40 shadow-sm">
+                            <div className="flex items-center gap-2 border-b bg-indigo-50/50 px-5 py-2 text-[11px] text-indigo-700">
+                                <Info className="h-3.5 w-3.5 shrink-0" />
+                                <span>Başlığa tıklayarak sıralayın; tarih ve vardiya filtrelerini başlıktaki filtre simgesinden yönetin. Geniş raporlarda tabloyu yatay kaydırabilirsiniz.</span>
+                            </div>
+                            <div className="relative max-h-[70vh] overflow-auto bg-white">
+                            <table className="min-w-max w-full border-separate border-spacing-0 text-xs">
+                                <thead className="sticky top-0 z-40 shadow-[0_2px_8px_rgba(15,23,42,0.08)]">
                                     {/* Layer 1: Machine / Group Spanning Headers */}
-                                    <tr className="bg-slate-700 text-white text-[10px] font-bold">
+                                    <tr className="bg-slate-900 text-[10px] font-bold uppercase tracking-wider text-white">
                                         {baseCols.length > 0 && (
                                             <th 
                                                 colSpan={baseCols.length} 
-                                                className="border-r-2 border-slate-500 px-2 py-1 text-center sticky left-0 bg-slate-700 z-50"
+                                                className="sticky left-0 z-50 border-r border-slate-700 bg-slate-900 px-4 py-2.5 text-left"
                                             >
-                                                Genel
+                                                Tarih ve Vardiya
                                             </th>
                                         )}
                                         {machineGroups.map((g, gIdx) => (
@@ -1019,8 +1198,8 @@ export default function UretimAdetleriPage() {
                                                 key={g.machineName} 
                                                 colSpan={g.cols.length} 
                                                 className={cn(
-                                                    "px-2 py-1 text-center whitespace-nowrap",
-                                                    gIdx < machineGroups.length - 1 ? "border-r-2 border-slate-500" : ""
+                                                    "whitespace-nowrap border-r border-slate-700 px-4 py-2.5 text-center",
+                                                    gIdx % 2 === 0 ? "bg-slate-900" : "bg-slate-800"
                                                 )}
                                             >
                                                 {g.shortName}
@@ -1028,10 +1207,10 @@ export default function UretimAdetleriPage() {
                                         ))}
                                     </tr>
                                     {/* Layer 2: Metric Names with sort + filter */}
-                                    <tr className="bg-slate-100 text-slate-700 text-[10px] font-bold">
+                                    <tr className="bg-white text-[10px] font-bold text-slate-700">
                                         {baseCols.map((col, idx) => {
                                             // Calculate proper left offset for sticky columns
-                                            const leftOffset = idx === 0 ? 0 : 72; // Tarih ~72px
+                                            const leftOffset = idx === 0 ? 0 : 112;
                                             const isFilterable = col.id === 'tarih' || col.id === 'vardiya';
                                             const filterSet = col.id === 'tarih' ? tarihFilter : vardiyaFilter;
                                             const hasActiveFilter = filterSet.size > 0;
@@ -1039,13 +1218,13 @@ export default function UretimAdetleriPage() {
                                                 <th 
                                                     key={col.id} 
                                                     className={cn(
-                                                        "px-2 py-1 text-center whitespace-nowrap select-none relative",
-                                                        "sticky z-30 bg-slate-100",
+                                                        "relative sticky z-30 whitespace-nowrap border-b px-3 py-3 text-left select-none",
+                                                        "bg-slate-50",
                                                         idx === baseCols.length - 1 ? "border-r-2 border-slate-300" : "border-r border-slate-200"
                                                     )}
-                                                    style={{ left: `${leftOffset}px`, minWidth: col.id === 'tarih' ? '72px' : '60px' }}
+                                                    style={{ left: `${leftOffset}px`, minWidth: col.id === 'tarih' ? '112px' : '96px' }}
                                                 >
-                                                    <div className="flex items-center justify-center gap-0.5">
+                                                    <div className="flex items-center gap-1.5">
                                                         <span 
                                                             className="cursor-pointer hover:text-indigo-600 transition-colors"
                                                             onClick={() => handleSort(col.id)}
@@ -1112,21 +1291,21 @@ export default function UretimAdetleriPage() {
                                             );
                                         })}
                                         {machineGroups.map((g, gIdx) => g.cols.map((col, colIdx) => {
-                                            const parts = col.label.split(' - ');
-                                            const shortLabel = parts.length > 1 ? parts[parts.length - 1] : col.label;
+                                            const theme = metricTheme(col.id);
                                             return (
                                                 <th 
                                                     key={col.id} 
                                                     className={cn(
-                                                        "px-2 py-1 text-center whitespace-nowrap select-none cursor-pointer hover:bg-slate-200/80 transition-colors",
+                                                        "min-w-[112px] cursor-pointer select-none whitespace-nowrap border-b px-3 py-3 text-center transition-colors hover:brightness-95",
+                                                        theme.header,
                                                         colIdx === g.cols.length - 1 && gIdx < machineGroups.length - 1 
                                                             ? "border-r-2 border-slate-300" 
                                                             : "border-r border-slate-200"
                                                     )}
                                                     onClick={() => handleSort(col.id)}
                                                 >
-                                                    <div className="flex items-center justify-center gap-0.5">
-                                                        {shortLabel}
+                                                    <div className="flex items-center justify-center gap-1">
+                                                        {theme.label}
                                                         {sortColumn === col.id ? (
                                                             sortDirection === 'asc' ? <ArrowUp className="h-2.5 w-2.5 text-indigo-600 ml-0.5" /> : <ArrowDown className="h-2.5 w-2.5 text-indigo-600 ml-0.5" />
                                                         ) : (
@@ -1141,36 +1320,44 @@ export default function UretimAdetleriPage() {
                                 <tbody>
                                     {/* Aggregate Totals Row */}
                                     {reportTotals && (
-                                        <tr className="bg-amber-50/80 font-bold border-b border-amber-200 text-slate-800 text-[11px]">
+                                        <tr className="bg-slate-100 font-bold text-slate-800">
                                             {baseCols.map((col, idx) => {
-                                                const leftOffset = idx === 0 ? 0 : 72;
+                                                const leftOffset = idx === 0 ? 0 : 112;
                                                 return (
                                                     <td 
                                                         key={`total-${col.id}`} 
                                                         className={cn(
-                                                            "px-2 py-1 text-center font-extrabold sticky bg-amber-50 z-20",
-                                                            idx === baseCols.length - 1 ? "border-r-2 border-amber-200" : "border-r border-amber-100"
+                                                            "sticky z-20 border-b border-slate-200 bg-slate-100 px-3 py-3 text-left font-extrabold",
+                                                            idx === baseCols.length - 1 ? "border-r-2 border-r-slate-300" : "border-r border-r-slate-200"
                                                         )}
-                                                        style={{ left: `${leftOffset}px`, minWidth: col.id === 'tarih' ? '72px' : '60px' }}
+                                                        style={{ left: `${leftOffset}px`, minWidth: col.id === 'tarih' ? '112px' : '96px' }}
                                                     >
-                                                        {idx === 0 ? '📊 TOPLAM' : ''}
+                                                        {idx === 0 ? (
+                                                            <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-900">
+                                                                <Activity className="h-3.5 w-3.5 text-indigo-600" /> TOPLAM
+                                                            </span>
+                                                        ) : ''}
                                                     </td>
                                                 );
                                             })}
                                             {machineGroups.map((g, gIdx) => g.cols.map((col, colIdx) => {
                                                 const isHata = col.id.includes('HataOrani');
                                                 const totalValue = reportTotals?.[col.id] || 0;
+                                                const theme = metricTheme(col.id);
                                                 return (
                                                     <td 
                                                         key={`total-${col.id}`} 
                                                         className={cn(
-                                                            "px-2 py-1 text-right font-extrabold text-slate-900 tabular-nums",
-                                                            colIdx === g.cols.length - 1 && gIdx < machineGroups.length - 1 
-                                                                ? "border-r-2 border-amber-200" 
-                                                                : "border-r border-amber-100"
+                                                            "border-b border-slate-200 px-3 py-3 text-right font-extrabold tabular-nums",
+                                                            theme.total,
+                                                            colIdx === g.cols.length - 1 && gIdx < machineGroups.length - 1
+                                                                ? "border-r-2 border-r-slate-300"
+                                                                : "border-r border-r-slate-200"
                                                         )}
                                                     >
-                                                        {isHata ? '-' : (totalValue > 0 ? totalValue.toLocaleString('tr-TR') : '-')}
+                                                        {isHata
+                                                            ? `%${totalValue.toFixed(2).replace('.', ',')}`
+                                                            : (totalValue > 0 ? totalValue.toLocaleString('tr-TR') : '—')}
                                                     </td>
                                                 );
                                             }))}
@@ -1178,33 +1365,38 @@ export default function UretimAdetleriPage() {
                                     )}
                                     {/* Data Rows */}
                                     {displayData.map((row, idx) => (
-                                        <tr key={idx} className="hover:bg-indigo-50/30 border-b border-slate-100 transition-colors">
+                                        <tr key={idx} className="group transition-colors hover:bg-indigo-50/40">
                                             {baseCols.map((col, colIdx) => {
-                                                const leftOffset = colIdx === 0 ? 0 : 72;
+                                                const leftOffset = colIdx === 0 ? 0 : 112;
                                                 return (
                                                     <td 
                                                         key={`${col.id}-${idx}`} 
                                                         className={cn(
-                                                            "px-2 py-1 text-center font-medium text-slate-600 sticky z-10",
-                                                            idx % 2 === 0 ? "bg-white" : "bg-slate-50/60",
+                                                            "sticky z-10 border-b border-slate-100 px-3 py-3 text-left font-semibold text-slate-700 group-hover:bg-indigo-50",
+                                                            idx % 2 === 0 ? "bg-white" : "bg-slate-50",
                                                             colIdx === baseCols.length - 1 ? "border-r-2 border-slate-200" : "border-r border-slate-100"
                                                         )}
-                                                        style={{ left: `${leftOffset}px`, minWidth: col.id === 'tarih' ? '72px' : '60px' }}
+                                                        style={{ left: `${leftOffset}px`, minWidth: col.id === 'tarih' ? '112px' : '96px' }}
                                                     >
-                                                        {row[col.id] || '-'}
+                                                        {col.id === 'vardiya' ? (
+                                                            <Badge variant="outline" className="border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                                                                {row[col.id] || '—'}
+                                                            </Badge>
+                                                        ) : (row[col.id] || '—')}
                                                     </td>
                                                 );
                                             })}
                                             {machineGroups.map((g, gIdx) => g.cols.map((col, colIdx) => {
                                                 const cellValue = row[col.id];
                                                 let displayValue = '-';
-                                                let cellColor = '';
+                                                const theme = metricTheme(col.id);
+                                                let cellColor = theme.cell;
                                                 if (typeof cellValue === 'number') {
                                                     if (col.id.includes('HataOrani')) {
                                                         displayValue = `${cellValue.toFixed(1).replace('.', ',')}%`;
-                                                        if (cellValue > 5) cellColor = 'text-red-600 font-semibold';
-                                                        else if (cellValue > 2) cellColor = 'text-orange-500';
-                                                        else if (cellValue > 0) cellColor = 'text-emerald-600';
+                                                        if (cellValue > 5) cellColor = 'text-rose-700 font-bold';
+                                                        else if (cellValue > 2) cellColor = 'text-amber-700 font-bold';
+                                                        else if (cellValue > 0) cellColor = 'text-emerald-700 font-semibold';
                                                     } else {
                                                         displayValue = cellValue !== 0 ? cellValue.toLocaleString('tr-TR') : '-';
                                                     }
@@ -1213,14 +1405,21 @@ export default function UretimAdetleriPage() {
                                                     <td 
                                                         key={`${col.id}-${idx}`} 
                                                         className={cn(
-                                                            "px-2 py-1 text-right tabular-nums",
+                                                            "border-b border-slate-100 px-3 py-3 text-right font-medium tabular-nums",
                                                             cellColor,
                                                             colIdx === g.cols.length - 1 && gIdx < machineGroups.length - 1 
                                                                 ? "border-r-2 border-slate-200" 
                                                                 : "border-r border-slate-100"
                                                         )}
                                                     >
-                                                        {displayValue}
+                                                        {col.id.includes('HataOrani') && cellValue > 0 ? (
+                                                            <span className={cn(
+                                                                "inline-flex min-w-[58px] justify-center rounded-full px-2 py-1 text-[10px]",
+                                                                cellValue > 5 ? "bg-rose-100" : cellValue > 2 ? "bg-amber-100" : "bg-emerald-100"
+                                                            )}>
+                                                                {displayValue}
+                                                            </span>
+                                                        ) : displayValue}
                                                     </td>
                                                 );
                                             }))}
