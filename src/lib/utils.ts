@@ -20,6 +20,14 @@ export function removeUndefinedFields<T extends object>(obj: T): Partial<T> {
     return obj;
   }
 
+  // Preserve Firestore sentinels (arrayUnion, increment, deleteField, ...),
+  // Dates and other class instances. Recursing into these objects corrupts
+  // their internal representation before updateDoc receives them.
+  const prototype = Object.getPrototypeOf(obj);
+  if (prototype !== Object.prototype && prototype !== null) {
+    return obj;
+  }
+
   const newObj: Partial<T> = {};
   for (const key in obj) {
     if (Object.prototype.hasOwnProperty.call(obj, key)) {
@@ -86,5 +94,3 @@ export function parseTurkishDate(dateString: string): Date | null {
 
   return null; // Return null on failure
 }
-
-    

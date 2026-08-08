@@ -18,7 +18,6 @@ import {
   Send, 
   Clock, 
   Calendar as CalendarIcon, 
-  MoreHorizontal, 
   CheckCircle2, 
   ChevronDown, 
   List, 
@@ -161,9 +160,6 @@ const TaskColumn = ({ id, title, tasks, onCardClick }: { id: ColumnId, title: st
                   {tasks.length}
               </span>
           </div>
-          <div className="flex gap-1">
-              <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400"><MoreHorizontal className="h-4 w-4"/></Button>
-          </div>
       </div>
       <SortableContext items={tasks.map(t => t.id)} strategy={verticalListSortingStrategy}>
         <div className="flex-1 flex flex-col gap-3 overflow-y-auto pr-2 min-h-[200px]">
@@ -188,11 +184,21 @@ export default function TasksPage() {
   const [selectedTask, setSelectedTask] = React.useState<Task | null>(null);
   const [showArchived, setShowArchived] = React.useState(false);
   const [searchTerm, setSearchTerm] = React.useState("");
+  const [priorityFilter, setPriorityFilter] = React.useState<Task['priority'] | "Tümü">("Tümü");
+  const [sortBy, setSortBy] = React.useState<"createdAt" | "dueDate" | "priority">("createdAt");
   
   const [isDeleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
   const [taskToDelete, setTaskToDelete] = React.useState<Task | null>(null);
 
   const canManageTasks = hasPermission('manage_tasks');
+
+  React.useEffect(() => {
+    if (!selectedTask) return;
+    const latestTask = tasks.find(task => task.id === selectedTask.id);
+    if (latestTask && latestTask !== selectedTask) {
+      setSelectedTask(latestTask);
+    }
+  }, [tasks, selectedTask]);
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -201,7 +207,11 @@ export default function TasksPage() {
     })
   );
 
-  const handleDragEnd = (event: DragEndEvent) => {
+  const handleDragEnd = async (event: DragEndEvent) => {
+    if (!canManageTasks) {
+      toast({ title: "Yetkiniz yok", description: "Görev durumunu değiştirmek için görev yönetme yetkisi gerekir.", variant: "destructive" });
+      return;
+    }
     const { active, over } = event;
 
     if (over && active.id !== over.id) {
@@ -223,11 +233,16 @@ export default function TasksPage() {
         }
         
         if (activeTask && newStatus && activeTask.status !== newStatus) {
-            updateTaskStatus(activeTask.id, newStatus);
-            toast({
-              title: "Görev Güncellendi",
-              description: `"${activeTask.title}" görevinin durumu güncellendi.`
-            })
+            try {
+              await updateTaskStatus(activeTask.id, newStatus);
+              toast({
+                title: "Görev Güncellendi",
+                description: `"${activeTask.title}" görevinin durumu güncellendi.`
+              });
+            } catch (error) {
+              console.error("Görev durumu güncellenemedi:", error);
+              toast({ title: "Güncelleme başarısız", description: "Görev durumu kaydedilemedi.", variant: "destructive" });
+            }
         }
     }
   };
@@ -244,11 +259,16 @@ export default function TasksPage() {
   
   const handleConfirmDelete = async () => {
     if (taskToDelete) {
-        await deleteTask(taskToDelete.id);
-        toast({ title: "Görev Silindi", description: `"${taskToDelete.title}" görevi kalıcı olarak silindi.` });
-        setDeleteDialogOpen(false);
-        setTaskToDelete(null);
-        setTaskDetailOpen(false); // Close detail view if open
+        try {
+          await deleteTask(taskToDelete.id);
+          toast({ title: "Görev Silindi", description: `"${taskToDelete.title}" görevi kalıcı olarak silindi.` });
+          setDeleteDialogOpen(false);
+          setTaskToDelete(null);
+          setTaskDetailOpen(false);
+        } catch (error) {
+          console.error("Görev silinemedi:", error);
+          toast({ title: "Silme başarısız", description: "Görev silinemedi.", variant: "destructive" });
+        }
     }
   };
 
@@ -256,19 +276,31 @@ export default function TasksPage() {
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
-    return tasks.filter(task => {
+    const filtered = tasks.filter(task => {
         const matchesSearch = searchTerm.trim() === "" || 
             task.title.toLowerCase().includes(searchTerm.toLowerCase()) || 
             (task.description && task.description.toLowerCase().includes(searchTerm.toLowerCase()));
 
-        if (!matchesSearch) return false;
+        const matchesPriority = priorityFilter === "Tümü" || task.priority === priorityFilter;
+
+        if (!matchesSearch || !matchesPriority) return false;
 
         if (task.status === 'Done' && !showArchived) {
             return task.completedAt && new Date(task.completedAt) > thirtyDaysAgo;
         }
         return true;
     });
-  }, [tasks, showArchived, searchTerm]);
+
+    const priorityOrder: Record<Task['priority'], number> = { Yüksek: 0, Orta: 1, Düşük: 2 };
+    return [...filtered].sort((a, b) => {
+      if (sortBy === "dueDate") {
+        return (a.dueDate ? new Date(a.dueDate).getTime() : Number.MAX_SAFE_INTEGER) -
+          (b.dueDate ? new Date(b.dueDate).getTime() : Number.MAX_SAFE_INTEGER);
+      }
+      if (sortBy === "priority") return priorityOrder[a.priority] - priorityOrder[b.priority];
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+  }, [tasks, showArchived, searchTerm, priorityFilter, sortBy]);
 
 
   const columns: Record<ColumnId, Task[]> = {
@@ -311,8 +343,21 @@ export default function TasksPage() {
                 />
             </div>
             <div className="flex items-center gap-2 shrink-0 ml-auto md:ml-0">
-                <Button variant="outline" size="icon" className="relative"><LucideCalendar className="h-5 w-5" /><span className="absolute top-2 right-2 size-2 bg-red-500 rounded-full border-2 border-white dark:border-[#1A2633]"></span></Button>
-                <Button variant="outline" size="icon"><Settings className="h-5 w-5" /></Button>
+                <Button variant="outline" size="icon" className="relative" asChild>
+                  <Link href="/tasks/calendar" aria-label="Görev takvimini aç"><LucideCalendar className="h-5 w-5" /></Link>
+                </Button>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button variant="outline" size="icon" aria-label="Görev görünümü ayarları"><Settings className="h-5 w-5" /></Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-56 p-3" align="end">
+                    <p className="text-sm font-semibold">Pano ayarları</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Arama, filtre ve sıralama tercihlerinizi buradan temizleyin.</p>
+                    <Button variant="outline" size="sm" className="mt-3 w-full" onClick={() => { setSearchTerm(""); setPriorityFilter("Tümü"); setSortBy("createdAt"); setShowArchived(false); }}>
+                      Filtreleri sıfırla
+                    </Button>
+                  </PopoverContent>
+                </Popover>
             </div>
         </div>
       </header>
@@ -334,8 +379,39 @@ export default function TasksPage() {
           </div>
           <div className="flex items-center justify-between p-3 px-6 bg-slate-50 dark:bg-slate-800/50">
               <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-                  <Button variant="outline" size="sm" className="h-8 bg-white dark:bg-slate-700 border-slate-200 dark:border-slate-600"><PlusCircle className="h-4 w-4 mr-1.5" /> Filtrele</Button>
-                  <Button variant="outline" size="sm" className="h-8 bg-white dark:bg-slate-700 border-slate-200 dark:border-slate-600"><GripVertical className="h-4 w-4 mr-1.5" /> Sırala</Button>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button variant="outline" size="sm" className="h-8 bg-white dark:bg-slate-700 border-slate-200 dark:border-slate-600">
+                        <PlusCircle className="h-4 w-4 mr-1.5" /> Filtrele{priorityFilter !== "Tümü" ? `: ${priorityFilter}` : ""}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-56 p-2" align="start">
+                      <p className="px-2 py-1 text-xs font-semibold text-muted-foreground">Öncelik</p>
+                      {(["Tümü", "Yüksek", "Orta", "Düşük"] as const).map(priority => (
+                        <Button key={priority} variant={priorityFilter === priority ? "secondary" : "ghost"} className="w-full justify-start" onClick={() => setPriorityFilter(priority)}>
+                          {priority === "Tümü" ? "Tüm öncelikler" : priority}
+                        </Button>
+                      ))}
+                      <div className="my-1 border-t" />
+                      <Button variant="ghost" className="w-full justify-start" onClick={() => setShowArchived(value => !value)}>
+                        {showArchived ? "Son tamamlananları göster" : "Eski tamamlananları göster"}
+                      </Button>
+                    </PopoverContent>
+                  </Popover>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button variant="outline" size="sm" className="h-8 bg-white dark:bg-slate-700 border-slate-200 dark:border-slate-600"><GripVertical className="h-4 w-4 mr-1.5" /> Sırala</Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-56 p-2" align="start">
+                      {([
+                        ["createdAt", "En yeni görevler"],
+                        ["dueDate", "Son teslim tarihine göre"],
+                        ["priority", "Önceliğe göre"],
+                      ] as const).map(([value, label]) => (
+                        <Button key={value} variant={sortBy === value ? "secondary" : "ghost"} className="w-full justify-start" onClick={() => setSortBy(value)}>{label}</Button>
+                      ))}
+                    </PopoverContent>
+                  </Popover>
                   <div className="h-4 w-px bg-slate-300 dark:bg-slate-600 mx-1"></div>
                   <div className="flex items-center -space-x-2">
                       {users.slice(0, 3).map((user, i) => (
@@ -344,10 +420,10 @@ export default function TasksPage() {
                               <AvatarFallback>{user.name[0]}</AvatarFallback>
                           </Avatar>
                       ))}
-                      <div className="flex items-center justify-center rounded-full size-7 border-2 border-white dark:border-slate-800 bg-slate-100 dark:bg-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-300">+3</div>
+                      {users.length > 3 && <div className="flex items-center justify-center rounded-full size-7 border-2 border-white dark:border-slate-800 bg-slate-100 dark:bg-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-300">+{users.length - 3}</div>}
                   </div>
               </div>
-              <Button onClick={() => setNewTaskDialogOpen(true)} className="h-9 px-4 rounded-lg bg-primary hover:bg-blue-600 text-white text-sm font-bold shadow-sm transition-colors">
+              <Button onClick={() => setNewTaskDialogOpen(true)} disabled={!canManageTasks} className="h-9 px-4 rounded-lg bg-primary hover:bg-blue-600 text-white text-sm font-bold shadow-sm transition-colors">
                   <PlusCircle className="h-5 w-5 mr-2" /> Yeni Görev
               </Button>
           </div>
@@ -368,12 +444,14 @@ export default function TasksPage() {
         isOpen={isNewTaskDialogOpen}
         setOpen={setNewTaskDialogOpen}
         onSave={async (data) => {
-            await addTask(data);
-            toast({
-                title: "Görev Oluşturuldu",
-                description: "Yeni görev başarıyla eklendi."
-            });
-            setNewTaskDialogOpen(false);
+            try {
+              await addTask(data);
+              toast({ title: "Görev Oluşturuldu", description: "Yeni görev başarıyla eklendi." });
+              setNewTaskDialogOpen(false);
+            } catch (error) {
+              console.error("Görev oluşturulamadı:", error);
+              toast({ title: "Oluşturma başarısız", description: "Yeni görev kaydedilemedi.", variant: "destructive" });
+            }
         }}
         users={users}
         currentUser={currentUser!}
@@ -607,7 +685,7 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
                 </div>
                 <DialogFooter>
                      <Button variant="outline" onClick={() => setOpen(false)}>İptal</Button>
-                     <Button onClick={handleSubmit}>Görevi Oluştur</Button>
+                     <Button onClick={handleSubmit} disabled={!title.trim()}>Görevi Oluştur</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -619,18 +697,33 @@ type TaskDetailDialogProps = {
     onOpenChange: (isOpen: boolean) => void;
     task: Task | null;
     currentUser: User;
-    onAddComment: (taskId: string, commentText: string) => void;
+    onAddComment: (taskId: string, commentText: string) => Promise<void>;
     onDelete: (task: Task) => void;
     canDelete: boolean;
 };
 
 function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddComment, onDelete, canDelete }: TaskDetailDialogProps) {
     const [newComment, setNewComment] = React.useState("");
+    const [isCommenting, setIsCommenting] = React.useState(false);
+    const { toast } = useToast();
 
-    const handleAddComment = () => {
+    React.useEffect(() => {
+        if (!isOpen) setNewComment("");
+    }, [isOpen]);
+
+    const handleAddComment = async () => {
         if (!task || !newComment.trim()) return;
-        onAddComment(task.id, newComment.trim());
-        setNewComment("");
+        setIsCommenting(true);
+        try {
+          await onAddComment(task.id, newComment.trim());
+          setNewComment("");
+          toast({ title: "Yorum eklendi", description: "Yorumunuz göreve kaydedildi." });
+        } catch (error) {
+          console.error("Yorum eklenemedi:", error);
+          toast({ title: "Yorum eklenemedi", description: "Yorum kaydedilirken bir hata oluştu.", variant: "destructive" });
+        } finally {
+          setIsCommenting(false);
+        }
     };
 
     if (!task) return null;
@@ -714,7 +807,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                             </div>
                         </ScrollArea>
                     </div>
-                     <div className="space-y-2">
+                     {canDelete ? <div className="space-y-2">
                         <Label htmlFor="new-comment">Yorum Yap</Label>
                         <div className="flex gap-2">
                             <Textarea
@@ -724,11 +817,11 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                                 placeholder="Yorumunuzu buraya yazın..."
                                 rows={2}
                             />
-                            <Button onClick={handleAddComment} disabled={!newComment.trim()}>
-                                <Send className="h-4 w-4" />
+                            <Button onClick={handleAddComment} disabled={!newComment.trim() || isCommenting}>
+                                {isCommenting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                             </Button>
                         </div>
-                    </div>
+                    </div> : <p className="text-xs text-muted-foreground">Yorum eklemek için görev yönetme yetkisi gerekir.</p>}
                 </div>
                 <DialogFooter>
                     {canDelete && <Button variant="destructive" size="sm" onClick={() => onDelete(task)}><Trash2 className="mr-2 h-4 w-4" /> Görevi Sil</Button>}

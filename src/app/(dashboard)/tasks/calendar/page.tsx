@@ -26,8 +26,10 @@ import {
   eachDayOfInterval, 
   isSameMonth, 
   isSameDay, 
+  addDays,
   addMonths, 
   subMonths, 
+  startOfDay,
   isToday 
 } from "date-fns";
 import { tr } from 'date-fns/locale';
@@ -53,6 +55,8 @@ export default function CalendarTasksPage() {
   const { tasks, fetchTasks, addComment, deleteTask, hasPermission, dataLoaded, currentUser } = useStore();
   const { toast } = useToast();
   const [currentDate, setCurrentDate] = React.useState(new Date());
+  const [calendarView, setCalendarView] = React.useState<"month" | "week" | "day">("month");
+  const [searchTerm, setSearchTerm] = React.useState("");
   const [selectedTask, setSelectedTask] = React.useState<Task | null>(null);
   const [isTaskDetailOpen, setTaskDetailOpen] = React.useState(false);
 
@@ -60,8 +64,20 @@ export default function CalendarTasksPage() {
     fetchTasks();
   }, [fetchTasks]);
 
-  const nextMonth = () => setCurrentDate(addMonths(currentDate, 1));
-  const prevMonth = () => setCurrentDate(subMonths(currentDate, 1));
+  React.useEffect(() => {
+    if (!selectedTask) return;
+    const latestTask = tasks.find(task => task.id === selectedTask.id);
+    if (latestTask && latestTask !== selectedTask) setSelectedTask(latestTask);
+  }, [tasks, selectedTask]);
+
+  const moveCalendar = (direction: 1 | -1) => {
+    setCurrentDate(previous => {
+      if (calendarView === "month") return direction === 1 ? addMonths(previous, 1) : subMonths(previous, 1);
+      return addDays(previous, direction * (calendarView === "week" ? 7 : 1));
+    });
+  };
+  const nextMonth = () => moveCalendar(1);
+  const prevMonth = () => moveCalendar(-1);
   const goToToday = () => setCurrentDate(new Date());
 
   const monthStart = startOfMonth(currentDate);
@@ -69,13 +85,28 @@ export default function CalendarTasksPage() {
   const startDate = startOfWeek(monthStart, { weekStartsOn: 1 });
   const endDate = endOfWeek(monthEnd, { weekStartsOn: 1 });
 
-  const calendarDays = eachDayOfInterval({
-    start: startDate,
-    end: endDate,
-  });
+  const calendarDays = React.useMemo(() => {
+    if (calendarView === "day") return [startOfDay(currentDate)];
+    if (calendarView === "week") {
+      const weekStart = startOfWeek(currentDate, { weekStartsOn: 1 });
+      return eachDayOfInterval({ start: weekStart, end: addDays(weekStart, 6) });
+    }
+    return eachDayOfInterval({ start: startDate, end: endDate });
+  }, [calendarView, currentDate, startDate, endDate]);
+
+  const calendarTitle = React.useMemo(() => {
+    if (calendarView === "day") return format(currentDate, 'd MMMM yyyy', { locale: tr });
+    if (calendarView === "week") return `${format(calendarDays[0], 'd MMM', { locale: tr })} – ${format(calendarDays[6], 'd MMM yyyy', { locale: tr })}`;
+    return format(currentDate, 'MMMM yyyy', { locale: tr });
+  }, [calendarView, currentDate, calendarDays]);
 
   const getTasksForDay = (day: Date) => {
-    return tasks.filter(task => task.dueDate && isSameDay(new Date(task.dueDate), day));
+    const normalizedSearch = searchTerm.trim().toLocaleLowerCase('tr-TR');
+    return tasks.filter(task => {
+      const searchableText = `${task.title} ${task.description || ''}`.toLocaleLowerCase('tr-TR');
+      return task.dueDate && isSameDay(new Date(task.dueDate), day) &&
+        (!normalizedSearch || searchableText.includes(normalizedSearch));
+    });
   };
 
   const handleTaskClick = (task: Task) => {
@@ -113,9 +144,14 @@ export default function CalendarTasksPage() {
                 <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">Takvimim</h1>
             </div>
             <div className="hidden md:flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
-                <Button variant="ghost" size="sm" className="bg-white dark:bg-slate-700 text-primary shadow-sm h-8 px-4 ring-1 ring-slate-200 dark:ring-slate-600">Ay</Button>
-                <Button variant="ghost" size="sm" className="text-slate-600 dark:text-slate-400 h-8 px-4" disabled>Hafta</Button>
-                <Button variant="ghost" size="sm" className="text-slate-600 dark:text-slate-400 h-8 px-4" disabled>Gün</Button>
+                {([['month', 'Ay'], ['week', 'Hafta'], ['day', 'Gün']] as const).map(([view, label]) => (
+                  <Button key={view} variant="ghost" size="sm" onClick={() => setCalendarView(view)} className={cn(
+                    "h-8 px-4",
+                    calendarView === view
+                      ? "bg-white dark:bg-slate-700 text-primary shadow-sm ring-1 ring-slate-200 dark:ring-slate-600"
+                      : "text-slate-600 dark:text-slate-400"
+                  )}>{label}</Button>
+                ))}
             </div>
         </div>
         
@@ -123,7 +159,7 @@ export default function CalendarTasksPage() {
             <div className="flex items-center gap-2">
                 <Button variant="ghost" size="icon" onClick={prevMonth} className="rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"><ChevronLeft className="h-5 w-5" /></Button>
                 <span className="text-lg font-semibold w-48 text-center text-slate-900 dark:text-white">
-                    {format(currentDate, 'MMMM yyyy', { locale: tr })}
+                    {calendarTitle}
                 </span>
                 <Button variant="ghost" size="icon" onClick={nextMonth} className="rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"><ChevronRight className="h-5 w-5" /></Button>
                 <Button variant="outline" size="sm" onClick={goToToday} className="ml-2">Bugün</Button>
@@ -133,7 +169,7 @@ export default function CalendarTasksPage() {
         <div className="flex items-center gap-4">
             <div className="relative hidden sm:block">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                <Input className="w-64 rounded-full border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-10 pr-4 h-10 py-2 text-sm focus:border-primary focus:ring-primary dark:focus:ring-primary/50" placeholder="Görevlerde ara..." />
+                <Input value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} className="w-64 rounded-full border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-10 pr-4 h-10 py-2 text-sm focus:border-primary focus:ring-primary dark:focus:ring-primary/50" placeholder="Görevlerde ara..." />
             </div>
             <Button size="sm" className="bg-primary hover:bg-blue-600 text-white rounded-lg px-4 py-2 font-medium shadow-sm shadow-primary/20" asChild>
                 <Link href="/tasks"><Plus className="h-4 w-4 mr-2" /> Yeni Görev</Link>
@@ -144,17 +180,17 @@ export default function CalendarTasksPage() {
       {/* Main Content */}
       <main className="flex-1 flex flex-col overflow-hidden bg-white dark:bg-slate-950">
         {/* Weekday Headers */}
-        <div className="grid grid-cols-7 border-b border-slate-200 dark:border-slate-800 flex-none bg-white dark:bg-slate-900">
-            {['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'].map(day => (
-                <div key={day} className="py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    {day}
+        <div className={cn("grid border-b border-slate-200 dark:border-slate-800 flex-none bg-white dark:bg-slate-900", calendarView === "day" ? "grid-cols-1" : "grid-cols-7")}>
+            {(calendarView === "month" ? ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'] : calendarDays).map((day, index) => (
+                <div key={typeof day === "string" ? day : day.toISOString()} className="py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    {typeof day === "string" ? day : `${format(day, 'EEE', { locale: tr })} ${format(day, 'd MMM', { locale: tr })}`}
                 </div>
             ))}
         </div>
 
         {/* Days Grid */}
         <div className="flex-1 overflow-y-auto">
-            <div className="grid grid-cols-7 h-full min-h-full bg-slate-200 dark:bg-slate-700 gap-px border-b border-slate-200 dark:border-slate-700">
+            <div className={cn("grid h-full min-h-full bg-slate-200 dark:bg-slate-700 gap-px border-b border-slate-200 dark:border-slate-700", calendarView === "day" ? "grid-cols-1" : "grid-cols-7")}>
                 {calendarDays.map((day, idx) => {
                     const dayTasks = getTasksForDay(day);
                     const isCurrentMonth = isSameMonth(day, monthStart);
@@ -163,8 +199,9 @@ export default function CalendarTasksPage() {
                         <div 
                             key={idx} 
                             className={cn(
-                                "bg-white dark:bg-slate-900 p-2 min-h-[140px] flex flex-col gap-1 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group",
-                                !isCurrentMonth && "bg-slate-50/50 dark:bg-slate-900/50 opacity-50"
+                                "bg-white dark:bg-slate-900 p-2 flex flex-col gap-1 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group",
+                                calendarView === "month" ? "min-h-[140px]" : calendarView === "week" ? "min-h-[280px]" : "min-h-[520px]",
+                                calendarView === "month" && !isCurrentMonth && "bg-slate-50/50 dark:bg-slate-900/50 opacity-50"
                             )}
                         >
                             <div className="flex justify-between items-center mb-1">
@@ -176,7 +213,7 @@ export default function CalendarTasksPage() {
                                 </span>
                             </div>
                             
-                            <div className="flex-1 flex flex-col gap-1 overflow-y-auto max-h-[120px] no-scrollbar">
+                            <div className={cn("flex-1 flex flex-col gap-1 overflow-y-auto no-scrollbar", calendarView === "month" ? "max-h-[120px]" : "max-h-[420px]")}>
                                 {dayTasks.map(task => (
                                     <div 
                                         key={task.id}
@@ -228,18 +265,33 @@ type TaskDetailDialogProps = {
     onOpenChange: (isOpen: boolean) => void;
     task: Task | null;
     currentUser: User;
-    onAddComment: (taskId: string, commentText: string) => void;
+    onAddComment: (taskId: string, commentText: string) => Promise<void>;
     onDelete: (task: Task) => void;
     canDelete: boolean;
 };
 
 function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddComment, onDelete, canDelete }: TaskDetailDialogProps) {
     const [newComment, setNewComment] = React.useState("");
+    const [isCommenting, setIsCommenting] = React.useState(false);
+    const { toast } = useToast();
 
-    const handleAddComment = () => {
+    React.useEffect(() => {
+        if (!isOpen) setNewComment("");
+    }, [isOpen]);
+
+    const handleAddComment = async () => {
         if (!task || !newComment.trim()) return;
-        onAddComment(task.id, newComment.trim());
-        setNewComment("");
+        setIsCommenting(true);
+        try {
+          await onAddComment(task.id, newComment.trim());
+          setNewComment("");
+          toast({ title: "Yorum eklendi", description: "Yorumunuz göreve kaydedildi." });
+        } catch (error) {
+          console.error("Yorum eklenemedi:", error);
+          toast({ title: "Yorum eklenemedi", description: "Yorum kaydedilirken bir hata oluştu.", variant: "destructive" });
+        } finally {
+          setIsCommenting(false);
+        }
     };
 
     if (!task) return null;
@@ -326,7 +378,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                             </div>
                         </ScrollArea>
                     </div>
-                     <div className="space-y-2">
+                     {canDelete ? <div className="space-y-2">
                         <Label htmlFor="new-comment">Yorum Yap</Label>
                         <div className="flex gap-2">
                             <Textarea
@@ -336,11 +388,11 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                                 placeholder="Yorumunuzu buraya yazın..."
                                 rows={2}
                             />
-                            <Button onClick={handleAddComment} disabled={!newComment.trim()}>
-                                <Send className="h-4 w-4" />
+                            <Button onClick={handleAddComment} disabled={!newComment.trim() || isCommenting}>
+                                {isCommenting ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Send className="h-4 w-4" />}
                             </Button>
                         </div>
-                    </div>
+                    </div> : <p className="text-xs text-muted-foreground">Yorum eklemek için görev yönetme yetkisi gerekir.</p>}
                 </div>
                 <DialogFooter>
                     {canDelete && <Button variant="destructive" size="sm" onClick={() => onDelete(task)}><Trash2 className="mr-2 h-4 w-4" /> Görevi Sil</Button>}

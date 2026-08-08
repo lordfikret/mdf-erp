@@ -3397,22 +3397,40 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const addTask = React.useCallback(async (data: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeNames' | 'assigneeAvatars' | 'comments'>) => {
     const currentUser = state.currentUser;
-    if (!currentUser) return;
+    if (!currentUser || !hasPermission('manage_tasks')) return;
     const assignees = state.users.filter(u => data.assigneeIds.includes(u.id));
-    const newTaskData = { ...data, creatorId: currentUser.id, creatorName: currentUser.name, assigneeNames: assignees.map(u => u.name), assigneeAvatars: assignees.map(u => u.avatar), createdAt: new Date().toISOString(), comments: [] };
+    const newTaskData = {
+      ...data,
+      title: data.title.trim(),
+      description: data.description?.trim() || '',
+      creatorId: currentUser.id,
+      creatorName: currentUser.name,
+      assigneeNames: assignees.map(u => u.name),
+      assigneeAvatars: assignees.map(u => u.avatar),
+      createdAt: new Date().toISOString(),
+      comments: []
+    };
     await addItem<Task>('tasks', newTaskData);
-  }, [state.currentUser, state.users]);
+  }, [hasPermission, state.currentUser, state.users]);
 
   const updateTaskStatus = React.useCallback(async (taskId: string, newStatus: Task['status']) => {
+    if (!hasPermission('manage_tasks')) return;
     await updateItem('tasks', taskId, { status: newStatus, completedAt: newStatus === 'Done' ? new Date().toISOString() : null });
-  }, []);
+  }, [hasPermission]);
   
   const addComment = React.useCallback(async (taskId: string, commentText: string) => {
     const currentUser = state.currentUser;
-    if (!currentUser) return;
-    const newComment = { id: new Date().getTime().toString(), text: commentText, authorId: currentUser.id, authorName: currentUser.name, authorAvatar: currentUser.avatar, timestamp: new Date().toISOString() };
+    if (!currentUser || !hasPermission('manage_tasks') || !commentText.trim()) return;
+    const newComment = {
+      id: `${Date.now()}_${currentUser.id}`,
+      text: commentText.trim(),
+      authorId: currentUser.id,
+      authorName: currentUser.name,
+      authorAvatar: currentUser.avatar,
+      timestamp: new Date().toISOString()
+    };
     await updateItem('tasks', taskId, { comments: arrayUnion(newComment) });
-  }, [state.currentUser]);
+  }, [hasPermission, state.currentUser]);
 
   const deleteTask = React.useCallback(async (taskId: string) => {
       if (!hasPermission('manage_tasks')) return;
