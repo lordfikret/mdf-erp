@@ -53,11 +53,9 @@ import {
   Filter,
   ChevronDown,
   PieChart as PieChartIcon,
-  BarChart3,
   Activity,
   Boxes,
   ShieldCheck,
-  TrendingUp,
   TableProperties,
   SlidersHorizontal,
   Info,
@@ -76,34 +74,12 @@ import * as XLSX from "xlsx"
 import { renderToStaticMarkup } from "react-dom/server"
 import { calculateProductionEntryTotals } from "@/lib/production-calculations"
 import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
   Cell,
-  Legend,
   Pie,
   PieChart,
   ResponsiveContainer,
   Tooltip,
-  XAxis,
-  YAxis,
 } from "recharts"
-
-const compactNumberFormatter = new Intl.NumberFormat('tr-TR', {
-  notation: 'compact',
-  maximumFractionDigits: 1,
-});
-
-const formatCompactNumber = (value: number) => compactNumberFormatter.format(value || 0);
-
-const turkishDateSortValue = (value: string) => {
-  const match = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(value);
-  if (!match) return parseTurkishDate(value)?.getTime() || 0;
-  const [, day, month, year] = match.map(Number);
-  return Date.UTC(year, month - 1, day);
-};
 
 const metricTheme = (columnId: string) => {
   if (columnId.endsWith('__Hurda')) {
@@ -634,41 +610,6 @@ export default function UretimAdetleriPage() {
         };
     }, [displayData, reportMachines]);
 
-    const machineBreakdown = React.useMemo(() => reportMachines
-        .map(machine => ({
-            name: machine.name,
-            production: _.sumBy(displayData, `${machine.name}__Uretim`) || 0,
-            ok: _.sumBy(displayData, `${machine.name}__OK`) || 0,
-            scrap: _.sumBy(displayData, `${machine.name}__Hurda`) || 0,
-        }))
-        .filter(machine => machine.production > 0 || machine.ok > 0 || machine.scrap > 0)
-        .sort((a, b) => b.production - a.production)
-        .slice(0, 10), [displayData, reportMachines]);
-
-    const dailyTrend = React.useMemo(() => {
-        const groupedRows = _.groupBy(displayData, row => row.tarih);
-        return Object.entries(groupedRows)
-            .map(([date, rows]) => {
-                let production = 0;
-                let ok = 0;
-                let scrap = 0;
-                reportMachines.forEach(machine => {
-                    production += _.sumBy(rows, `${machine.name}__Uretim`) || 0;
-                    ok += _.sumBy(rows, `${machine.name}__OK`) || 0;
-                    scrap += _.sumBy(rows, `${machine.name}__Hurda`) || 0;
-                });
-                return {
-                    date,
-                    shortDate: date.slice(0, 5),
-                    production,
-                    ok,
-                    scrap,
-                    sortDate: turkishDateSortValue(date),
-                };
-            })
-            .sort((a, b) => a.sortDate - b.sortDate);
-    }, [displayData, reportMachines]);
-
     const qualityMix = React.useMemo(() => [
         { name: 'OK Ürün', value: reportSummary.ok, color: '#10b981' },
         { name: 'Hurda', value: reportSummary.scrap, color: '#ef4444' },
@@ -897,7 +838,6 @@ export default function UretimAdetleriPage() {
             <Card className="min-w-0 border-slate-200/80 shadow-sm">
                 <CardHeader className="py-4 border-b bg-slate-50/70">
                     <CardTitle className="text-base font-bold text-slate-800">Rapor Kontrolleri</CardTitle>
-                    <CardDescription className="text-xs">Tarih ve bölüm seçerek üretim adetlerini oluşturun.</CardDescription>
                 </CardHeader>
                 <CardContent className="p-4">
                     <div className="grid gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(300px,0.75fr)]">
@@ -1020,59 +960,15 @@ export default function UretimAdetleriPage() {
             )}
 
             {wasReportGenerated && displayData.length > 0 && (
-                <div className="space-y-4">
-                    <Card className="min-w-0 overflow-hidden border-slate-200 shadow-sm">
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b bg-white px-5 py-4">
-                            <div>
-                                <CardTitle className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                                    <TrendingUp className="h-4 w-4 text-indigo-600" /> Günlük Üretim Eğilimi
-                                </CardTitle>
-                                <CardDescription className="mt-1 text-xs">Seçilen dönemde üretim ve net OK miktarlarının günlük gelişimi</CardDescription>
-                            </div>
-                            <Badge variant="outline" className="border-slate-200 bg-slate-50 text-[10px] font-semibold text-slate-600">
-                                {dailyTrend.length} gün
-                            </Badge>
-                        </CardHeader>
-                        <CardContent className="px-3 pb-2 pt-5 sm:px-5">
-                            <ResponsiveContainer width="100%" height={280}>
-                                <AreaChart data={dailyTrend} margin={{ left: 0, right: 12, top: 8, bottom: 0 }}>
-                                    <defs>
-                                        <linearGradient id="productionGradient" x1="0" y1="0" x2="0" y2="1">
-                                            <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.25}/>
-                                            <stop offset="95%" stopColor="#4f46e5" stopOpacity={0}/>
-                                        </linearGradient>
-                                        <linearGradient id="okGradient" x1="0" y1="0" x2="0" y2="1">
-                                            <stop offset="5%" stopColor="#10b981" stopOpacity={0.2}/>
-                                            <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
-                                        </linearGradient>
-                                    </defs>
-                                    <CartesianGrid stroke="#e2e8f0" strokeDasharray="4 4" vertical={false} />
-                                    <XAxis dataKey="shortDate" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 11 }} minTickGap={26} />
-                                    <YAxis axisLine={false} tickLine={false} width={58} tickFormatter={formatCompactNumber} tick={{ fill: '#64748b', fontSize: 11 }} />
-                                    <Tooltip
-                                        formatter={(value: number) => value.toLocaleString('tr-TR')}
-                                        labelFormatter={(_, payload) => payload?.[0]?.payload?.date || ''}
-                                        contentStyle={{ borderRadius: 12, borderColor: '#e2e8f0', boxShadow: '0 8px 24px rgba(15,23,42,.08)' }}
-                                    />
-                                    <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
-                                    <Area type="monotone" dataKey="production" name="Üretim" stroke="#4f46e5" strokeWidth={2.5} fill="url(#productionGradient)" activeDot={{ r: 5 }} />
-                                    <Area type="monotone" dataKey="ok" name="Net OK" stroke="#10b981" strokeWidth={2.5} fill="url(#okGradient)" activeDot={{ r: 5 }} />
-                                </AreaChart>
-                            </ResponsiveContainer>
-                        </CardContent>
-                    </Card>
-
-                    <div className="grid gap-4 xl:grid-cols-[minmax(330px,0.8fr)_minmax(0,1.2fr)]">
-                        <Card className="min-w-0 overflow-hidden border-slate-200 shadow-sm">
+                <Card className="min-w-0 overflow-hidden border-slate-200 shadow-sm">
                             <CardHeader className="border-b bg-white px-5 py-4">
                                 <CardTitle className="flex items-center gap-2 text-sm font-bold text-slate-900">
                                     <PieChartIcon className="h-4 w-4 text-indigo-600" /> Kalite Dağılımı
                                 </CardTitle>
-                                <CardDescription className="mt-1 text-xs">Net OK ve hurda miktarlarının kalite toplamındaki payı</CardDescription>
                             </CardHeader>
                             <CardContent className="p-5">
                                 {qualityMix.length > 0 ? (
-                                    <div className="grid items-center gap-4 sm:grid-cols-[minmax(190px,1fr)_minmax(150px,0.7fr)] xl:grid-cols-1 2xl:grid-cols-[minmax(190px,1fr)_minmax(150px,0.7fr)]">
+                                    <div className="mx-auto grid max-w-2xl items-center gap-4 sm:grid-cols-[minmax(240px,1fr)_minmax(200px,0.7fr)]">
                                         <div className="relative h-[230px]">
                                             <ResponsiveContainer width="100%" height="100%">
                                                 <PieChart>
@@ -1109,38 +1005,7 @@ export default function UretimAdetleriPage() {
                                     <div className="flex h-[280px] items-center justify-center text-sm text-slate-400">Grafik için veri yok.</div>
                                 )}
                             </CardContent>
-                        </Card>
-                        <Card className="min-w-0 overflow-hidden border-slate-200 shadow-sm">
-                            <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b bg-white px-5 py-4">
-                                <div>
-                                    <CardTitle className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                                        <BarChart3 className="h-4 w-4 text-indigo-600" /> Makine Performansı
-                                    </CardTitle>
-                                    <CardDescription className="mt-1 text-xs">Üretim miktarı en yüksek ilk 10 makinenin karşılaştırması</CardDescription>
-                                </div>
-                                <Badge variant="outline" className="border-slate-200 bg-slate-50 text-[10px] font-semibold text-slate-600">İlk 10</Badge>
-                            </CardHeader>
-                            <CardContent className="px-3 pb-3 pt-5 sm:px-5">
-                                {machineBreakdown.length > 0 ? (
-                                    <ResponsiveContainer width="100%" height={320}>
-                                        <BarChart data={machineBreakdown} layout="vertical" margin={{ left: 8, right: 18, top: 4, bottom: 4 }} barGap={3}>
-                                            <CartesianGrid stroke="#e2e8f0" strokeDasharray="4 4" horizontal={false} />
-                                            <XAxis type="number" axisLine={false} tickLine={false} tickFormatter={formatCompactNumber} tick={{ fill: '#64748b', fontSize: 10 }} />
-                                            <YAxis type="category" dataKey="name" width={145} axisLine={false} tickLine={false} tick={{ fill: '#334155', fontSize: 10, fontWeight: 600 }} />
-                                            <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} contentStyle={{ borderRadius: 12, borderColor: '#e2e8f0', boxShadow: '0 8px 24px rgba(15,23,42,.08)' }} />
-                                            <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
-                                            <Bar dataKey="production" name="Üretim" fill="#4f46e5" radius={[0, 5, 5, 0]} maxBarSize={14} />
-                                            <Bar dataKey="ok" name="Net OK" fill="#10b981" radius={[0, 5, 5, 0]} maxBarSize={14} />
-                                            <Bar dataKey="scrap" name="Hurda" fill="#f43f5e" radius={[0, 5, 5, 0]} maxBarSize={14} />
-                                        </BarChart>
-                                    </ResponsiveContainer>
-                                ) : (
-                                    <div className="flex h-[320px] items-center justify-center text-sm text-slate-400">Grafik için veri yok.</div>
-                                )}
-                            </CardContent>
-                        </Card>
-                    </div>
-                </div>
+                </Card>
             )}
 
             {/* Dynamic Grid Table */}
@@ -1157,7 +1022,6 @@ export default function UretimAdetleriPage() {
                                     </div>
                                     <div>
                                         <CardTitle className="text-base font-bold text-slate-900">Rapor Sonuçları</CardTitle>
-                                        <CardDescription className="mt-1 text-xs">Makine grupları, kalite metrikleri ve vardiya sonuçları tek görünümde</CardDescription>
                                     </div>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
