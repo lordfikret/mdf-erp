@@ -74,6 +74,9 @@ export type Permission =
   // Communication
   | 'view_announcements'
   | 'manage_announcements'
+  | 'view_issue_tickets'
+  | 'create_issue_ticket'
+  | 'manage_issue_tickets'
   // Tasks
   | 'view_tasks'
   | 'manage_tasks' // Includes assigning to anyone and deleting
@@ -220,6 +223,9 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         permissions: [
             { id: 'view_announcements', label: 'Duyuruları Görüntüle' },
             { id: 'manage_announcements', label: 'Duyuruları Yönet' },
+            { id: 'view_issue_tickets', label: 'Sorun Bildirimlerini Görüntüle' },
+            { id: 'create_issue_ticket', label: 'Yeni Sorun Bildirimi Oluştur' },
+            { id: 'manage_issue_tickets', label: 'Sorun Bildirimlerini Yönet ve Sonuçlandır' },
         ]
     },
     admin: {

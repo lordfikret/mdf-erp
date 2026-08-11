@@ -34,6 +34,7 @@ import {
   Package,
   Calendar,
   MessageSquareWarning,
+  Bug,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarSeparator } from "@/components/ui/sidebar";
@@ -226,6 +227,12 @@ const mainFactoryLinks: NavLink[] = [
     href: "/settings",
     icon: Settings,
     permission: 'view_settings',
+  },
+  {
+    name: "Sorun Bildirimleri",
+    href: "/issue-tickets",
+    icon: Bug,
+    permission: 'view_issue_tickets',
   },
 ];
 

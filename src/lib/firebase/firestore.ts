@@ -100,6 +100,8 @@ export async function setupInitialDataIfNeeded() {
       view_detailed_reports: true,
       export_reports: true,
       view_announcements: true,
+      view_issue_tickets: true,
+      create_issue_ticket: true,
       view_settings: true,
       view_quality_control: true,
     };
@@ -124,6 +126,7 @@ export async function setupInitialDataIfNeeded() {
       manage_downtime: true,
       manage_automation_faults: true,
       manage_announcements: true,
+      manage_issue_tickets: true,
     };
 
     const defaultRoles: Omit<Role, 'id'>[] = [
@@ -245,7 +248,33 @@ export async function setupInitialDataIfNeeded() {
         const docRef = doc(db, 'roles', roleName);
         const docSnap = await getDoc(docRef);
         if (!docSnap.exists()) {
-            batch.set(docRef, defaultRoles[i]);
+            batch.set(docRef, {
+                ...defaultRoles[i],
+                permissions: {
+                    ...defaultRoles[i].permissions,
+                    view_issue_tickets: true,
+                    create_issue_ticket: true,
+                    manage_issue_tickets: i <= 3,
+                },
+            });
+        } else {
+            const existingPermissions = (docSnap.data().permissions || {}) as Record<string, boolean>;
+            const ticketPermissions = {
+                view_issue_tickets: existingPermissions.view_issue_tickets ?? true,
+                create_issue_ticket: existingPermissions.create_issue_ticket ?? true,
+                manage_issue_tickets: existingPermissions.manage_issue_tickets ?? i <= 3,
+            };
+            const needsTicketPermissionMigration = Object.keys(ticketPermissions).some(
+                permission => existingPermissions[permission] === undefined,
+            );
+            if (needsTicketPermissionMigration) {
+                batch.set(docRef, {
+                    permissions: {
+                        ...existingPermissions,
+                        ...ticketPermissions,
+                    },
+                }, { merge: true });
+            }
         }
     }
 
@@ -342,7 +371,3 @@ export async function setupInitialDataIfNeeded() {
         console.error("Error synchronizing initial data: ", error);
     }
 }
-
-      
-
-    
