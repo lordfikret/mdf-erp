@@ -22,15 +22,11 @@ import {
   MessageSquareWarning, 
   User, 
   Layers, 
-  CheckCircle, 
   Trash2, 
   Edit, 
   FileDown, 
   Settings, 
-  Copy, 
-  Check, 
   MessageCircle,
-  HelpCircle,
   AlertTriangle,
   Flame,
   ShieldAlert,
@@ -292,7 +288,6 @@ export default function MusteriSikayetleriPage() {
   // Modals
   const [isCreateOpen, setIsCreateOpen] = React.useState(false);
   const [isDetailOpen, setIsDetailOpen] = React.useState(false);
-  const [isHelpOpen, setIsHelpOpen] = React.useState(false);
   const [selectedComplaint, setSelectedComplaint] = React.useState<CustomerComplaint | null>(null);
 
   // Edit / Form States
@@ -350,8 +345,6 @@ export default function MusteriSikayetleriPage() {
   const [formRevizyonNo, setFormRevizyonNo] = React.useState('0');
   const [formYayinTarihi, setFormYayinTarihi] = React.useState('04.03.2025');
 
-  const [copied, setCopied] = React.useState(false);
-
   // Firestore Subscription
   React.useEffect(() => {
     const complaintsCol = collection(db, 'customerComplaints');
@@ -389,81 +382,6 @@ export default function MusteriSikayetleriPage() {
       </div>
     );
   }
-
-  // Google Apps Script code for E-Tablo (Google Sheets) integration
-  const appsScriptCode = `function onEditSheet(e) {
-  // Bu tetikleyici E-Tabloya yeni satır eklendiğinde çalışacaktır.
-  // Not: Apps Script editöründe Tetikleyicilerden (Trigger) "Form Gönderildiğinde" (On Form Submit) olarak ayarlayınız.
-  
-  if (!e || !e.range) {
-    throw new Error("Bu fonksiyon yalnızca E-Tablo form gönderimi tetikleyicisiyle çalıştırılmalıdır.");
-  }
-
-  var range = e.range;
-  var sheet = range.getSheet();
-  var row = range.getRow();
-  
-  // Sadece yeni eklenen satırın tüm verilerini çek
-  var numColumns = sheet.getLastColumn();
-  var values = e.values || sheet.getRange(row, 1, 1, numColumns).getValues()[0];
-  
-  // Kolon Sırasına Göre Eşleştirme (A=1, B=2, C=3, D=4 ...)
-  // Soru başlıkları değişse bile, kolon sıraları korunduğu sürece bu kod ASLA bozulmaz.
-  var data = {
-    timestamp: values[0] ? String(values[0]) : new Date().toLocaleString("tr-TR"), // A Kolonu (Zaman damgası)
-    customerName: values[1] ? String(values[1]) : "",       // B Kolonu (Company/Customer Name)
-    contactInfo: values[2] ? String(values[2]) : "",        // C Kolonu (Contact Information)
-    caliber: values[3] ? String(values[3]) : "",            // D Kolonu (Caliber)
-    lotNumber: values[4] ? String(values[4]) : "",          // E Kolonu (Lot Number)
-    purchaseDate: values[5] ? String(values[5]) : "",       // F Kolonu (Purchase Date)
-    placeOfPurchase: values[6] ? String(values[6]) : "",    // G Kolonu (Place of Purchase)
-    storageCondition: values[7] ? String(values[7]) : "",   // H Kolonu (Storage Condition)
-    originalPackaging: values[8] ? String(values[8]) : "",  // I Kolonu (Stored in Original Packaging)
-    oneTimeOccurrence: values[9] ? String(values[9]) : "",  // J Kolonu (Was it a One-Time Occurrence)
-    natureOfIssue: values[10] ? String(values[10]) : "",    // K Kolonu (Nature of Damage/Issue)
-    detail: values[11] ? String(values[11]) : "",           // L Kolonu (Detailed Description)
-    mediaUrls: values[12] ? String(values[12]) : "",        // M Kolonu (Please Upload Videos Or Pictures)
-    totalFired: values[13] ? String(values[13]) : "",       // N Kolonu (Total Rounds Fired)
-    affectedRounds: values[14] ? String(values[14]) : "",   // O Kolonu (Number of Affected Rounds)
-    firearmBrandModel: values[15] ? String(values[15]) : "",// P Kolonu (Firearm Brand & Model)
-    firearmPurchaseDate: values[16] ? String(values[16]) : "",// Q Kolonu (Purchase Date of Firearm)
-    firearmTotalRounds: values[17] ? String(values[17]) : "",// R Kolonu (Estimated Total Rounds Fired)
-    lastMaintenance: values[18] ? String(values[18]) : "",  // S Kolonu (Date of Last Maintenance)
-    lastService: values[19] ? String(values[19]) : "",      // T Kolonu (Date of Last Service)
-    recoilSpringReplaced: values[20] ? String(values[20]) : "",// U Kolonu (When Recoil Spring Replaced)
-    roundsSinceRecoilSpring: values[21] ? String(values[21]) : "",// V Kolonu (Rounds since Recoil Spring)
-    firearmModified: values[22] ? String(values[22]) : "",   // W Kolonu (Has Firearm Been Modified)
-    modificationDetails: values[23] ? String(values[23]) : "",// X Kolonu (If Yes, Specify Details)
-    equipmentDamage: values[24] ? String(values[24]) : "",    // Y Kolonu (Equipment Damage)
-    channel: "Google E-Tablo"
-  };
-
-  // Eğer Müşteri Adı ve Detay boşsa gönderme (Başlık satırı tetiklenirse engellemek için)
-  if (!data.customerName || !data.detail) {
-    return;
-  }
-
-  var url = "${typeof window !== 'undefined' ? window.location.origin : ''}/api/complaints-webhook";
-  var options = {
-    method: "post",
-    contentType: "application/json",
-    payload: JSON.stringify(data),
-    muteHttpExceptions: true
-  };
-
-  var response = UrlFetchApp.fetch(url, options);
-  var responseCode = response.getResponseCode();
-  if (responseCode < 200 || responseCode >= 300) {
-    throw new Error("ERP aktarımı başarısız: HTTP " + responseCode + " - " + response.getContentText());
-  }
-}`;
-
-  const copyToClipboard = () => {
-    navigator.clipboard.writeText(appsScriptCode);
-    setCopied(true);
-    toast({ title: 'Kopyalandı', description: 'Script kodu panoya kopyalandı.' });
-    setTimeout(() => setCopied(false), 2000);
-  };
 
   const handleCreate = async () => {
     if (!formCustomerName || !formDetail) {
@@ -1360,7 +1278,7 @@ export default function MusteriSikayetleriPage() {
       'Sorumlu Bölüm': c.department || 'Seçilmedi',
       'Öncelik': c.oncelik || 'Orta',
       'İade Durumu': c.returnStatus || 'Değerlendiriliyor',
-      'Vaka Durumu': c.status,
+      'Şikâyet Durumu': c.status,
       'Kök Neden': c.rootCause || '',
       'Düzeltici Faaliyet': c.duzelticiFaaliyetler || c.result || '',
       'Kapanış Tarihi': c.kapanisTarihi || '',
@@ -1376,38 +1294,25 @@ export default function MusteriSikayetleriPage() {
 
   return (
     <div className="flex flex-col gap-5 p-4 lg:p-6 bg-slate-50/60 min-h-full">
-      {/* Enterprise Header */}
-      <div className="relative overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 px-5 py-5 text-white shadow-xl shadow-slate-900/10 lg:px-7">
-        <div className="absolute -right-12 -top-20 h-56 w-56 rounded-full bg-blue-500/15 blur-3xl" />
-        <div className="absolute bottom-0 right-52 h-24 w-24 rounded-full bg-cyan-400/10 blur-2xl" />
-        <div className="relative flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
-          <div className="flex items-start gap-4">
-            <div className="rounded-xl border border-white/10 bg-white/10 p-3 shadow-inner">
-              <MessageSquareWarning className="h-7 w-7 text-sky-300" />
+      <div className="rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center gap-3">
+            <div className="rounded-lg bg-blue-50 p-2.5 text-blue-600">
+              <MessageSquareWarning className="h-6 w-6" />
             </div>
-            <div>
-              <div className="mb-1 flex flex-wrap items-center gap-2">
-                <Badge className="border-sky-400/20 bg-sky-400/10 text-[10px] font-bold uppercase tracking-[0.18em] text-sky-200 hover:bg-sky-400/10">Müşteri 360</Badge>
-                <span className="text-xs text-slate-400">Kalite ve vaka yönetimi</span>
-              </div>
-              <h1 className="text-2xl font-black tracking-tight lg:text-3xl">Müşteri Şikâyetleri</h1>
-              <p className="mt-1 max-w-2xl text-sm text-slate-400">Form yanıtından kapanış onayına kadar tüm müşteri vakalarını tek merkezden yönetin.</p>
-            </div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Müşteri Şikâyetleri</h1>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button asChild variant="outline" className="h-10 border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white">
+            <Button asChild variant="outline" className="h-10">
               <a href={GOOGLE_FORM_EDIT_URL} target="_blank" rel="noopener noreferrer">
                 <ExternalLink className="mr-2 h-4 w-4" /> Google Form
               </a>
             </Button>
-            <Button variant="outline" onClick={() => setIsHelpOpen(true)} className="h-10 border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white">
-              <Settings className="mr-2 h-4 w-4" /> Entegrasyon
-            </Button>
-            <Button variant="outline" onClick={handleExportExcel} className="h-10 border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white">
+            <Button variant="outline" onClick={handleExportExcel} className="h-10">
               <FileSpreadsheet className="mr-2 h-4 w-4" /> Excel
             </Button>
             {canManage && (
-              <Button onClick={() => { resetForm(); setIsCreateOpen(true); }} className="h-10 bg-sky-500 font-bold text-slate-950 hover:bg-sky-400">
+              <Button onClick={() => { resetForm(); setIsCreateOpen(true); }} className="h-10 bg-blue-600 font-semibold text-white hover:bg-blue-700">
                 <Plus className="mr-2 h-4 w-4" /> Yeni Şikâyet
               </Button>
             )}
@@ -1420,7 +1325,7 @@ export default function MusteriSikayetleriPage() {
         <Card className="border-slate-200 shadow-sm">
           <CardContent className="flex items-center justify-between p-4">
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Toplam Vaka</p>
+              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Toplam Şikâyet</p>
               <h3 className="mt-1 text-2xl font-black text-slate-900">{totalCount}</h3>
             </div>
             <div className="rounded-xl bg-slate-100 p-2.5 text-slate-700"><Inbox className="h-5 w-5" /></div>
@@ -1475,7 +1380,7 @@ export default function MusteriSikayetleriPage() {
             <div className="flex items-center gap-2">
               <SlidersHorizontal className="h-4 w-4 text-slate-500" />
               <div>
-                <CardTitle className="text-sm font-bold text-slate-800">Vaka Görünümü</CardTitle>
+                <CardTitle className="text-sm font-bold text-slate-800">Şikâyet Kayıtları</CardTitle>
                 <CardDescription className="text-xs">Arama ve filtreler Excel çıktısına da uygulanır.</CardDescription>
               </div>
             </div>
@@ -1546,8 +1451,8 @@ export default function MusteriSikayetleriPage() {
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-              {highPriorityOpenCount > 0 && <span className="rounded-md bg-rose-50 px-2 py-1 font-semibold text-rose-700">{highPriorityOpenCount} yüksek öncelikli açık vaka</span>}
-              {agedOpenCount > 0 && <span className="rounded-md bg-amber-50 px-2 py-1 font-semibold text-amber-700">{agedOpenCount} vaka 7+ gündür açık</span>}
+              {highPriorityOpenCount > 0 && <span className="rounded-md bg-rose-50 px-2 py-1 font-semibold text-rose-700">{highPriorityOpenCount} yüksek öncelikli açık şikâyet</span>}
+              {agedOpenCount > 0 && <span className="rounded-md bg-amber-50 px-2 py-1 font-semibold text-amber-700">{agedOpenCount} şikâyet 7+ gündür açık</span>}
               <span className="font-semibold text-slate-700">{filteredComplaints.length} kayıt gösteriliyor</span>
             </div>
           </div>
@@ -1559,8 +1464,8 @@ export default function MusteriSikayetleriPage() {
         <CardHeader className="border-b border-slate-200 bg-white px-5 py-4">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <CardTitle className="text-base font-extrabold text-slate-900">Şikâyet Vaka Listesi</CardTitle>
-              <CardDescription className="mt-0.5 text-xs">Bir satıra tıklayarak form yanıtının hızlı özetini açın; Yönet ile tüm vaka dosyasına ulaşın.</CardDescription>
+              <CardTitle className="text-base font-extrabold text-slate-900">Şikâyet Listesi</CardTitle>
+              <CardDescription className="mt-0.5 text-xs">Bir satıra tıklayarak form yanıtının özetini açın; Yönet ile kayıt detaylarına ulaşın.</CardDescription>
             </div>
             <Badge variant="outline" className="shrink-0 border-slate-200 bg-slate-50 text-slate-700">{filteredComplaints.length} kayıt</Badge>
           </div>
@@ -1579,7 +1484,7 @@ export default function MusteriSikayetleriPage() {
                 <thead className="sticky top-0 z-10">
                   <tr className="border-b bg-slate-50 text-slate-500">
                     <th className="p-3 w-[100px]">
-                      <div className="font-bold uppercase tracking-wide">Vaka</div>
+                      <div className="font-bold uppercase tracking-wide">Şikâyet</div>
                       <div className="text-[9px] font-normal text-slate-400">Numara & kayıt</div>
                     </th>
                     <th className="p-3 w-[120px]">
@@ -1683,7 +1588,7 @@ export default function MusteriSikayetleriPage() {
                               {c.oncelik || 'Orta'}
                             </span>
                             <div className="mt-1.5 text-[10px] text-slate-400">
-                              {c.status === 'Çözüldü' || c.status === 'İptal Edildi' ? 'Kapanmış vaka' : `${getComplaintAgeDays(c)} gündür açık`}
+                              {c.status === 'Çözüldü' || c.status === 'İptal Edildi' ? 'Kapatıldı' : `${getComplaintAgeDays(c)} gündür açık`}
                             </div>
                           </td>
                           <td className="p-3 align-top">
@@ -1999,7 +1904,7 @@ export default function MusteriSikayetleriPage() {
             <Button variant="outline" onClick={() => setIsCreateOpen(false)}>İptal</Button>
             <Button onClick={handleCreate} disabled={isSaving} className="bg-blue-600 font-bold hover:bg-blue-700">
               {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}
-              {isSaving ? 'Kaydediliyor...' : 'Vaka Oluştur'}
+              {isSaving ? 'Kaydediliyor...' : 'Şikâyet Oluştur'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -2013,7 +1918,7 @@ export default function MusteriSikayetleriPage() {
               <div className="flex items-center gap-3">
                 <div className="rounded-lg bg-sky-400/10 p-2 text-sky-300"><Building2 className="h-5 w-5" /></div>
                 <div>
-                  <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-sky-300">Müşteri vaka dosyası</div>
+                  <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-sky-300">Müşteri şikâyeti</div>
                   <div className="mt-0.5 flex flex-wrap items-center gap-2 text-lg font-black">
                     <span>{selectedComplaint?.complaintNo || 'Şikâyet Detayı'}</span>
                     {selectedComplaint && <span className="text-sm font-medium text-slate-400">{selectedComplaint.customerName}</span>}
@@ -2058,13 +1963,13 @@ export default function MusteriSikayetleriPage() {
                     <div className="text-[10px] text-slate-400">{formatDate(selectedComplaint.timestamp)}</div>
                   </div>
                   <div className="col-span-2 p-3.5 lg:col-span-1">
-                    <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Vaka yaşı / Memnuniyet</div>
+                    <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Kayıt süresi / Memnuniyet</div>
                     <div className="mt-1 text-sm font-bold text-slate-800">{getComplaintAgeDays(selectedComplaint)} gün · {selectedComplaint.satisfaction > 0 ? `${selectedComplaint.satisfaction}/5` : 'Ölçülmedi'}</div>
                   </div>
                 </div>
                 <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-3">
                   <div className="mb-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                    <span>Vaka yaşam döngüsü</span><span>%{getCaseProgress(selectedComplaint)}</span>
+                    <span>Şikâyet ilerlemesi</span><span>%{getCaseProgress(selectedComplaint)}</span>
                   </div>
                   <div className="flex items-center gap-1">
                     {['Kayıt', 'Atama', 'İnceleme', 'Aksiyon', 'Kapanış'].map((stage, index) => {
@@ -2083,7 +1988,7 @@ export default function MusteriSikayetleriPage() {
 
               {/* Kolay ve Anlaşılır Yönetim Butonları Paneli */}
               <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 shadow-sm">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Vaka İşlemleri</h4>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Şikâyet İşlemleri</h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                   {canManage && <Button
                     onClick={() => {
@@ -2098,7 +2003,7 @@ export default function MusteriSikayetleriPage() {
                     }}
                     className="h-10 bg-blue-600 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-700"
                   >
-                    <Edit className="mr-1.5 h-4 w-4" /> Vaka Bilgilerini Düzenle
+                    <Edit className="mr-1.5 h-4 w-4" /> Şikâyet Bilgilerini Düzenle
                   </Button>}
 
                   <Button
@@ -2718,68 +2623,6 @@ export default function MusteriSikayetleriPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Google Form Help Dialog */}
-      <Dialog open={isHelpOpen} onOpenChange={setIsHelpOpen}>
-        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Google Form Entegrasyon Kılavuzu</DialogTitle>
-            <DialogDescription>
-              Aşağıdaki adımları takip ederek müşteri şikayeti formunuzu bu ERP sistemine bağlayabilirsiniz.
-            </DialogDescription>
-          </DialogHeader>
-          
-          <div className="space-y-4 py-2 text-xs text-slate-700 leading-relaxed">
-            <div className="space-y-1.5">
-              <span className="font-bold text-slate-800">Adım 1: Google E-Tabloya (Google Sheets) Gidin</span>
-              <p>Google Formunuzun yanıtlarının toplandığı Google E-Tablo dosyasını açın.</p>
-            </div>
-
-            <div className="space-y-1.5">
-              <span className="font-bold text-slate-800">Adım 2: Apps Script Editörünü Açın</span>
-              <p>Üst menüdeki <b>Uzantılar (Extensions)</b> altından <b>Apps Script</b> seçeneğine tıklayın.</p>
-            </div>
-
-            <div className="space-y-1.5">
-              <span className="font-bold text-slate-800">Adım 3: Kodu Yapıştırın</span>
-              <p>Editördeki tüm varsayılan kodları silin ve aşağıdaki kodu kopyalayıp yapıştırın (Kod kolon sırasına duyarlıdır, kolonlarınızı sırasıyla A, B, C... şeklinde yerleştirin):</p>
-              
-              <div className="relative mt-2 border rounded-md bg-slate-900 text-slate-100 p-3 font-mono text-[10px] max-h-60 overflow-y-auto">
-                <pre>{appsScriptCode}</pre>
-                <Button 
-                  size="icon" 
-                  variant="ghost" 
-                  onClick={copyToClipboard}
-                  className="absolute right-2 top-2 h-7 w-7 text-slate-400 hover:text-white hover:bg-slate-800"
-                >
-                  {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                </Button>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <span className="font-bold text-slate-800">Adım 4: Tetikleyici (Trigger) Ekleyin</span>
-              <p>Apps Script ekranında sol taraftaki saat simgeli <b>Tetikleyiciler (Triggers)</b> sekmesine gelin. Sağ alttaki <b>Tetikleyici Ekle (Add Trigger)</b> butonuna basın:</p>
-              <ul className="list-disc pl-5 space-y-1 mt-1 text-[11px]">
-                <li>Çalıştırılacak fonksiyon: <code className="bg-slate-100 px-1 py-0.5 rounded">onEditSheet</code></li>
-                <li>Etkinlik kaynağını seçin: <code className="bg-slate-100 px-1 py-0.5 rounded">E-tablodan</code></li>
-                <li>Etkinlik türünü seçin: <code className="bg-slate-100 px-1 py-0.5 rounded">Form gönderildiğinde (On form submit)</code></li>
-              </ul>
-              <p className="mt-1">Kaydet butonuna basın ve Google hesabınız için gerekli erişim izinlerini onaylayın.</p>
-            </div>
-
-            <div className="bg-indigo-50 border border-indigo-100 rounded-lg p-3 text-indigo-700 flex items-start gap-2">
-              <CheckCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
-              <span>
-                <b>Harika! Entegrasyon Tamamlandı.</b> Artık müşterileriniz Google Formu doldurup yanıt e-tabloya düştüğü anda, tetikleyici çalışarak verileri kolon sırasına göre ERP'ye güvenle aktaracaktır.
-              </span>
-            </div>
-          </div>
-
-          <DialogFooter>
-            <Button onClick={() => setIsHelpOpen(false)}>Kılavuzu Kapat</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
