@@ -2104,8 +2104,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
 
         const currentOrder = workOrderDoc.data() as WorkOrder;
-        const allProductionEntries = await getItems<ProductionEntry>('productionEntries');
-        const productionTotals = calculateWorkOrderProductionTotals(currentOrder, allProductionEntries, machines);
+        const workOrderKeys = Array.from(new Set([
+            orderId,
+            currentOrder.id_custom,
+        ].filter(Boolean))) as string[];
+        const productionEntryQueries = workOrderKeys.flatMap(key => [
+            query(collection(db, 'productionEntries'), where('workOrderId', '==', key)),
+            query(collection(db, 'productionEntries'), where('workOrderCustomId', '==', key)),
+        ]);
+        const productionEntrySnapshots = await Promise.all(
+            productionEntryQueries.map(productionEntryQuery => getDocs(productionEntryQuery)),
+        );
+        const uniqueProductionEntries = new Map<string, ProductionEntry>();
+        productionEntrySnapshots.forEach(snapshot => snapshot.docs.forEach(entryDoc => {
+            uniqueProductionEntries.set(entryDoc.id, {
+                id: entryDoc.id,
+                ...entryDoc.data(),
+            } as ProductionEntry);
+        }));
+        const productionTotals = calculateWorkOrderProductionTotals(
+            currentOrder,
+            Array.from(uniqueProductionEntries.values()),
+            machines,
+        );
         
         const openMalfunctions = malfunctions.filter(m => m.status === 'Açık');
         const openDowntimes = downtimes.filter(d => d.status === 'Açık');
