@@ -9,6 +9,7 @@ import {
   orderBy,
   query,
   QueryConstraint,
+  runTransaction,
   serverTimestamp,
   Timestamp,
   where,
@@ -258,37 +259,52 @@ export default function IssueTicketsPage() {
     try {
       const ticketRef = doc(collection(db, "issueTickets"));
       const eventRef = doc(collection(ticketRef, "events"));
-      const ticketNo = `SRN-${format(new Date(), "yyMMdd")}-${ticketRef.id.slice(0, 5).toUpperCase()}`;
-      const batch = writeBatch(db);
-      batch.set(ticketRef, {
-        ticketNo,
-        title,
-        description,
-        affectedArea,
-        category: createForm.category,
-        priority: createForm.priority,
-        status: "Açık",
-        reporterId: currentUser.id,
-        reporterName: currentUser.name.slice(0, 80),
-        reporterRole: currentUser.role.slice(0, 80),
-        assigneeName: "",
-        resolutionNote: "",
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-        resolvedAt: null,
-        lastUpdatedById: currentUser.id,
-        lastUpdatedByName: currentUser.name.slice(0, 80),
+      const todayKey = format(new Date(), "yyyyMMdd");
+      const counterRef = doc(db, "issueTicketCounters", todayKey);
+      const ticketNo = await runTransaction(db, async (transaction) => {
+        const counterSnapshot = await transaction.get(counterRef);
+        const currentSequence = counterSnapshot.exists()
+          ? Number(counterSnapshot.data().lastSequence || 0)
+          : 0;
+        const nextSequence = currentSequence + 1;
+        const nextTicketNo = `TC-${todayKey}-${String(nextSequence).padStart(2, "0")}`;
+
+        transaction.set(counterRef, {
+          dateKey: todayKey,
+          lastSequence: nextSequence,
+          updatedAt: serverTimestamp(),
+        }, { merge: true });
+        transaction.set(ticketRef, {
+          ticketNo: nextTicketNo,
+          title,
+          description,
+          affectedArea,
+          category: createForm.category,
+          priority: createForm.priority,
+          status: "Açık",
+          reporterId: currentUser.id,
+          reporterName: currentUser.name.slice(0, 80),
+          reporterRole: currentUser.role.slice(0, 80),
+          assigneeName: "",
+          resolutionNote: "",
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          resolvedAt: null,
+          lastUpdatedById: currentUser.id,
+          lastUpdatedByName: currentUser.name.slice(0, 80),
+        });
+        transaction.set(eventRef, {
+          action: "created",
+          previousStatus: null,
+          status: "Açık",
+          note: "Sorun bildirimi oluşturuldu.",
+          authorId: currentUser.id,
+          authorName: currentUser.name.slice(0, 80),
+          createdAt: serverTimestamp(),
+        });
+
+        return nextTicketNo;
       });
-      batch.set(eventRef, {
-        action: "created",
-        previousStatus: null,
-        status: "Açık",
-        note: "Sorun bildirimi oluşturuldu.",
-        authorId: currentUser.id,
-        authorName: currentUser.name.slice(0, 80),
-        createdAt: serverTimestamp(),
-      });
-      await batch.commit();
 
       setCreateForm(initialCreateForm);
       setIsCreateOpen(false);
