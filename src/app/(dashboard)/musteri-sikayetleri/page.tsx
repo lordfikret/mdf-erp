@@ -3,7 +3,6 @@
 import * as React from 'react';
 import { 
   collection, 
-  addDoc, 
   updateDoc, 
   deleteDoc, 
   doc, 
@@ -11,7 +10,8 @@ import {
   orderBy, 
   onSnapshot,
   getDocs,
-  limit
+  limit,
+  runTransaction
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
 import { useToast } from '@/hooks/use-toast';
@@ -20,11 +20,9 @@ import {
   Plus, 
   Search, 
   MessageSquareWarning, 
-  Calendar, 
   User, 
   Layers, 
   CheckCircle, 
-  Clock, 
   Trash2, 
   Edit, 
   FileDown, 
@@ -33,11 +31,22 @@ import {
   Check, 
   MessageCircle,
   HelpCircle,
-  TrendingUp,
   AlertTriangle,
   Flame,
-  Info,
-  ShieldAlert
+  ShieldAlert,
+  Building2,
+  Inbox,
+  FileSpreadsheet,
+  ExternalLink,
+  SlidersHorizontal,
+  ChevronLeft,
+  ChevronRight,
+  RotateCcw,
+  Target,
+  Activity,
+  Paperclip,
+  ArrowUpRight,
+  Loader2
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -63,6 +72,7 @@ import {
 import { cn } from '@/lib/utils';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
+import * as XLSX from 'xlsx';
 
 interface CustomerComplaint {
   id: string;
@@ -121,7 +131,59 @@ interface CustomerComplaint {
   onaylayan?: string;
   revizyonNo?: string;
   yayinTarihi?: string;
+  updatedAt?: string;
+  updatedBy?: string;
 }
+
+const GOOGLE_FORM_EDIT_URL = 'https://docs.google.com/forms/d/1_-qShZ3jYcZgfbsvNfAn509nLJ865hZ0OdsW0bwQ70c/edit?ts=6a203055';
+const PAGE_SIZE = 15;
+
+const STATUS_STYLES: Record<CustomerComplaint['status'], string> = {
+  'Yeni': 'border-blue-200 bg-blue-50 text-blue-700',
+  'İnceleniyor': 'border-amber-200 bg-amber-50 text-amber-700',
+  'Çözüldü': 'border-emerald-200 bg-emerald-50 text-emerald-700',
+  'İptal Edildi': 'border-slate-200 bg-slate-100 text-slate-600',
+};
+
+const PRIORITY_STYLES: Record<'Yüksek' | 'Orta' | 'Düşük', string> = {
+  'Yüksek': 'border-rose-200 bg-rose-50 text-rose-700',
+  'Orta': 'border-amber-200 bg-amber-50 text-amber-700',
+  'Düşük': 'border-slate-200 bg-slate-50 text-slate-600',
+};
+
+const getChannelLabel = (channel?: string) => {
+  if (!channel) return 'Belirtilmedi';
+  return channel.toLocaleLowerCase('tr-TR').includes('google') ? 'Google Forms' : channel;
+};
+
+const parseComplaintDate = (dateStr?: string): Date | null => {
+  if (!dateStr) return null;
+
+  const nativeDate = new Date(dateStr);
+  if (!Number.isNaN(nativeDate.getTime())) return nativeDate;
+
+  const match = dateStr.match(/^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})(?:[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if (!match) return null;
+
+  const [, day, month, year, hour = '0', minute = '0', second = '0'] = match;
+  const parsed = new Date(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute), Number(second));
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+const getComplaintAgeDays = (complaint: CustomerComplaint) => {
+  const date = parseComplaintDate(complaint.timestamp || complaint.createdAt);
+  if (!date) return 0;
+  return Math.max(0, Math.floor((Date.now() - date.getTime()) / 86_400_000));
+};
+
+const getCaseProgress = (complaint: CustomerComplaint) => {
+  if (complaint.status === 'Çözüldü') return 100;
+  if (complaint.status === 'İptal Edildi') return 100;
+  if (complaint.duzelticiFaaliyetler || complaint.result) return 75;
+  if (complaint.rootCause || complaint.incelemeTarihi) return 55;
+  if (complaint.department && complaint.department !== 'Seçilmedi') return 35;
+  return 15;
+};
 
 
 const translateStatus = (status: string) => {
@@ -167,8 +229,8 @@ const translatePackagingOrOccurrence = (val: string) => {
 const formatDate = (dateStr: string): string => {
   if (!dateStr) return '-';
   try {
-    const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return dateStr;
+    const d = parseComplaintDate(dateStr);
+    if (!d) return dateStr;
     
     const day = String(d.getDate()).padStart(2, '0');
     const month = String(d.getMonth() + 1).padStart(2, '0');
@@ -203,8 +265,13 @@ export default function MusteriSikayetleriPage() {
   const [searchQuery, setSearchQuery] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState<string>('all');
   const [departmentFilter, setDepartmentFilter] = React.useState<string>('all');
-  
-  // Expanded rows state
+  const [priorityFilter, setPriorityFilter] = React.useState<string>('all');
+  const [channelFilter, setChannelFilter] = React.useState<string>('all');
+  const [dateFrom, setDateFrom] = React.useState('');
+  const [dateTo, setDateTo] = React.useState('');
+  const [sortMode, setSortMode] = React.useState<'newest' | 'oldest' | 'priority'>('newest');
+  const [currentPage, setCurrentPage] = React.useState(1);
+  const [isSaving, setIsSaving] = React.useState(false);
   const [expandedRows, setExpandedRows] = React.useState<Record<string, boolean>>({});
 
   // Dynamic unique departments list
@@ -216,6 +283,10 @@ export default function MusteriSikayetleriPage() {
       }
     });
     return Array.from(depts);
+  }, [complaints]);
+
+  const existingChannels = React.useMemo(() => {
+    return Array.from(new Set(complaints.map(c => getChannelLabel(c.channel)))).sort((a, b) => a.localeCompare(b, 'tr'));
   }, [complaints]);
 
   // Modals
@@ -302,6 +373,10 @@ export default function MusteriSikayetleriPage() {
     return () => unsubscribe();
   }, [toast]);
 
+  React.useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, statusFilter, departmentFilter, priorityFilter, channelFilter, dateFrom, dateTo, sortMode]);
+
   const canView = hasPermission('view_customer_complaints') || currentUser?.role === 'Admin';
   const canManage = hasPermission('manage_customer_complaints') || currentUser?.role === 'Admin';
 
@@ -320,13 +395,17 @@ export default function MusteriSikayetleriPage() {
   // Bu tetikleyici E-Tabloya yeni satır eklendiğinde çalışacaktır.
   // Not: Apps Script editöründe Tetikleyicilerden (Trigger) "Form Gönderildiğinde" (On Form Submit) olarak ayarlayınız.
   
-  var sheet = SpreadsheetApp.getActiveSheet();
+  if (!e || !e.range) {
+    throw new Error("Bu fonksiyon yalnızca E-Tablo form gönderimi tetikleyicisiyle çalıştırılmalıdır.");
+  }
+
   var range = e.range;
+  var sheet = range.getSheet();
   var row = range.getRow();
   
   // Sadece yeni eklenen satırın tüm verilerini çek
   var numColumns = sheet.getLastColumn();
-  var values = sheet.getRange(row, 1, 1, numColumns).getValues()[0];
+  var values = e.values || sheet.getRange(row, 1, 1, numColumns).getValues()[0];
   
   // Kolon Sırasına Göre Eşleştirme (A=1, B=2, C=3, D=4 ...)
   // Soru başlıkları değişse bile, kolon sıraları korunduğu sürece bu kod ASLA bozulmaz.
@@ -344,8 +423,8 @@ export default function MusteriSikayetleriPage() {
     natureOfIssue: values[10] ? String(values[10]) : "",    // K Kolonu (Nature of Damage/Issue)
     detail: values[11] ? String(values[11]) : "",           // L Kolonu (Detailed Description)
     mediaUrls: values[12] ? String(values[12]) : "",        // M Kolonu (Please Upload Videos Or Pictures)
-    affectedRounds: values[13] ? String(values[13]) : "",   // N Kolonu (Number of Affected Rounds)
-    totalFired: values[14] ? String(values[14]) : "",       // O Kolonu (Total Rounds Fired)
+    totalFired: values[13] ? String(values[13]) : "",       // N Kolonu (Total Rounds Fired)
+    affectedRounds: values[14] ? String(values[14]) : "",   // O Kolonu (Number of Affected Rounds)
     firearmBrandModel: values[15] ? String(values[15]) : "",// P Kolonu (Firearm Brand & Model)
     firearmPurchaseDate: values[16] ? String(values[16]) : "",// Q Kolonu (Purchase Date of Firearm)
     firearmTotalRounds: values[17] ? String(values[17]) : "",// R Kolonu (Estimated Total Rounds Fired)
@@ -368,10 +447,15 @@ export default function MusteriSikayetleriPage() {
   var options = {
     method: "post",
     contentType: "application/json",
-    payload: JSON.stringify(data)
+    payload: JSON.stringify(data),
+    muteHttpExceptions: true
   };
 
-  UrlFetchApp.fetch(url, options);
+  var response = UrlFetchApp.fetch(url, options);
+  var responseCode = response.getResponseCode();
+  if (responseCode < 200 || responseCode >= 300) {
+    throw new Error("ERP aktarımı başarısız: HTTP " + responseCode + " - " + response.getContentText());
+  }
 }`;
 
   const copyToClipboard = () => {
@@ -387,78 +471,86 @@ export default function MusteriSikayetleriPage() {
       return;
     }
 
+    setIsSaving(true);
     try {
       const complaintsCol = collection(db, 'customerComplaints');
       const q = query(complaintsCol, orderBy('complaintNoSeq', 'desc'), limit(1));
       const querySnapshot = await getDocs(q);
-      
-      let nextSeq = 1;
-      if (!querySnapshot.empty) {
-        const lastDoc = querySnapshot.docs[0].data();
-        if (lastDoc.complaintNoSeq) {
-          nextSeq = lastDoc.complaintNoSeq + 1;
-        }
-      }
-
-      const complaintNo = `MS-${String(nextSeq).padStart(4, '0')}`;
+      const lastKnownSequence = querySnapshot.empty
+        ? 0
+        : Number(querySnapshot.docs[0].data().complaintNoSeq || 0);
       const nowStr = new Date().toLocaleString('tr-TR');
+      const createdAt = new Date().toISOString();
+      const complaintRef = doc(complaintsCol);
+      const counterRef = doc(db, 'systemCounters', 'customerComplaints');
 
-      await addDoc(complaintsCol, {
-        complaintNo,
-        complaintNoSeq: nextSeq,
-        timestamp: formTimestamp || nowStr,
-        customerName: formCustomerName,
-        contactInfo: formContactInfo,
-        caliber: formCaliber,
-        lotNumber: formLotNumber,
-        purchaseDate: formPurchaseDate,
-        placeOfPurchase: formPlaceOfPurchase,
-        storageCondition: formStorageCondition,
-        originalPackaging: formOriginalPackaging,
-        oneTimeOccurrence: formOneTimeOccurrence,
-        natureOfIssue: formNatureOfIssue,
-        detail: formDetail,
-        affectedRounds: formAffectedRounds,
-        totalFired: formTotalFired,
-        firearmBrandModel: formFirearmBrandModel,
-        firearmPurchaseDate: formFirearmPurchaseDate,
-        firearmTotalRounds: formFirearmTotalRounds,
-        lastMaintenance: formLastMaintenance,
-        lastService: formLastService,
-        recoilSpringReplaced: formRecoilSpringReplaced,
-        roundsSinceRecoilSpring: formRoundsSinceRecoilSpring,
-        firearmModified: formFirearmModified,
-        modificationDetails: formModificationDetails,
-        equipmentDamage: formEquipmentDamage,
-        channel: formChannel,
-        department: formDepartment,
-        returnStatus: formReturnStatus,
-        rootCause: formRootCause,
-        result: formResult,
-        satisfaction: Number(formSatisfaction),
-        status: formStatus,
-        mediaUrls: formMediaUrls,
-        sikayetiAlan: formSikayetiAlan,
-        oncelik: formOncelik,
-        musteriTalebi: formMusteriTalebi,
-        incelemeTarihi: formIncelemeTarihi,
-        duzelticiFaaliyetler: formDuzelticiFaaliyetler,
-        duzelticiFaaliyetTarihi: formDuzelticiFaaliyetTarihi,
-        faaliyetEtkinligi: formFaaliyetEtkinligi,
-        musteriBildirimTarihi: formMusteriBildirimTarihi,
-        musteriGeriBildirimi: formMusteriGeriBildirimi,
-        kapanisTarihi: formKapanisTarihi,
-        cozumDetaylari: formCozumDetaylari,
-        sonuclar: formSonuclar,
-        kapanisOnayi: formKapanisOnayi,
-        izlemeIyilestirme: formIzlemeIyilestirme,
-        yapilanIyilestirmeler: formYapilanIyilestirmeler,
-        surekliIyilestirmePlani: formSurekliIyilestirmePlani,
-        hazirlayan: formHazirlayan,
-        onaylayan: formOnaylayan,
-        revizyonNo: formRevizyonNo,
-        yayinTarihi: formYayinTarihi,
-        createdAt: new Date().toISOString()
+      await runTransaction(db, async transaction => {
+        const counterSnapshot = await transaction.get(counterRef);
+        const counterSequence = counterSnapshot.exists()
+          ? Number(counterSnapshot.data().lastSequence || 0)
+          : 0;
+        const nextSeq = Math.max(counterSequence, lastKnownSequence) + 1;
+        const complaintNo = `MS-${String(nextSeq).padStart(4, '0')}`;
+
+        transaction.set(counterRef, { lastSequence: nextSeq, updatedAt: createdAt }, { merge: true });
+        transaction.set(complaintRef, {
+          complaintNo,
+          complaintNoSeq: nextSeq,
+          timestamp: formTimestamp || nowStr,
+          customerName: formCustomerName.trim(),
+          contactInfo: formContactInfo.trim(),
+          caliber: formCaliber,
+          lotNumber: formLotNumber.trim(),
+          purchaseDate: formPurchaseDate,
+          placeOfPurchase: formPlaceOfPurchase,
+          storageCondition: formStorageCondition,
+          originalPackaging: formOriginalPackaging,
+          oneTimeOccurrence: formOneTimeOccurrence,
+          natureOfIssue: formNatureOfIssue,
+          detail: formDetail.trim(),
+          affectedRounds: formAffectedRounds,
+          totalFired: formTotalFired,
+          firearmBrandModel: formFirearmBrandModel,
+          firearmPurchaseDate: formFirearmPurchaseDate,
+          firearmTotalRounds: formFirearmTotalRounds,
+          lastMaintenance: formLastMaintenance,
+          lastService: formLastService,
+          recoilSpringReplaced: formRecoilSpringReplaced,
+          roundsSinceRecoilSpring: formRoundsSinceRecoilSpring,
+          firearmModified: formFirearmModified,
+          modificationDetails: formModificationDetails,
+          equipmentDamage: formEquipmentDamage,
+          channel: formChannel,
+          department: formDepartment,
+          returnStatus: formReturnStatus,
+          rootCause: formRootCause,
+          result: formResult,
+          satisfaction: Number(formSatisfaction),
+          status: formStatus,
+          mediaUrls: formMediaUrls,
+          sikayetiAlan: formSikayetiAlan,
+          oncelik: formOncelik,
+          musteriTalebi: formMusteriTalebi,
+          incelemeTarihi: formIncelemeTarihi,
+          duzelticiFaaliyetler: formDuzelticiFaaliyetler,
+          duzelticiFaaliyetTarihi: formDuzelticiFaaliyetTarihi,
+          faaliyetEtkinligi: formFaaliyetEtkinligi,
+          musteriBildirimTarihi: formMusteriBildirimTarihi,
+          musteriGeriBildirimi: formMusteriGeriBildirimi,
+          kapanisTarihi: formKapanisTarihi,
+          cozumDetaylari: formCozumDetaylari,
+          sonuclar: formSonuclar,
+          kapanisOnayi: formKapanisOnayi,
+          izlemeIyilestirme: formIzlemeIyilestirme,
+          yapilanIyilestirmeler: formYapilanIyilestirmeler,
+          surekliIyilestirmePlani: formSurekliIyilestirmePlani,
+          hazirlayan: formHazirlayan,
+          onaylayan: formOnaylayan,
+          revizyonNo: formRevizyonNo,
+          yayinTarihi: formYayinTarihi,
+          createdAt,
+          createdBy: currentUser?.name || 'Sistem'
+        });
       });
 
       toast({ title: 'Başarılı', description: 'Şikayet başarıyla oluşturuldu.' });
@@ -466,14 +558,19 @@ export default function MusteriSikayetleriPage() {
       resetForm();
     } catch (e: any) {
       toast({ title: 'Hata', description: 'Şikayet eklenirken bir hata oluştu: ' + e.message, variant: 'destructive' });
+    } finally {
+      setIsSaving(false);
     }
   };
 
   const handleUpdate = async () => {
     if (!selectedComplaint) return;
 
+    setIsSaving(true);
     try {
       const complaintRef = doc(db, 'customerComplaints', selectedComplaint.id);
+      const updatedAt = new Date().toISOString();
+      const updatedBy = currentUser?.name || 'Sistem';
       await updateDoc(complaintRef, {
         customerName: formCustomerName,
         contactInfo: formContactInfo,
@@ -526,7 +623,9 @@ export default function MusteriSikayetleriPage() {
         hazirlayan: formHazirlayan,
         onaylayan: formOnaylayan,
         revizyonNo: formRevizyonNo,
-        yayinTarihi: formYayinTarihi
+        yayinTarihi: formYayinTarihi,
+        updatedAt,
+        updatedBy
       });
 
       toast({ title: 'Başarılı', description: 'Şikayet başarıyla güncellendi.' });
@@ -585,12 +684,16 @@ export default function MusteriSikayetleriPage() {
         hazirlayan: formHazirlayan,
         onaylayan: formOnaylayan,
         revizyonNo: formRevizyonNo,
-        yayinTarihi: formYayinTarihi
+        yayinTarihi: formYayinTarihi,
+        updatedAt,
+        updatedBy
       };
       
       setSelectedComplaint(updated);
     } catch (e: any) {
       toast({ title: 'Hata', description: 'Güncelleme yapılamadı: ' + e.message, variant: 'destructive' });
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -1177,133 +1280,290 @@ export default function MusteriSikayetleriPage() {
 
   // Metrics
   const totalCount = complaints.length;
-  const pendingCount = complaints.filter(c => c.status === 'Yeni' || c.status === 'İnceleniyor').length;
+  const newCount = complaints.filter(c => c.status === 'Yeni').length;
+  const investigatingCount = complaints.filter(c => c.status === 'İnceleniyor').length;
   const solvedCount = complaints.filter(c => c.status === 'Çözüldü').length;
+  const highPriorityOpenCount = complaints.filter(c => c.oncelik === 'Yüksek' && c.status !== 'Çözüldü' && c.status !== 'İptal Edildi').length;
+  const agedOpenCount = complaints.filter(c => c.status !== 'Çözüldü' && c.status !== 'İptal Edildi' && getComplaintAgeDays(c) >= 7).length;
+  const resolutionRate = totalCount > 0 ? Math.round((solvedCount / totalCount) * 100) : 0;
   
-  const complaintsWithScore = complaints.filter(c => c.satisfaction > 0);
-  const avgSatisfaction = complaintsWithScore.length > 0 
-    ? (complaintsWithScore.reduce((sum, c) => sum + c.satisfaction, 0) / complaintsWithScore.length).toFixed(1)
-    : '-';
-
   // Filters
+  const normalizedSearch = searchQuery.trim().toLocaleLowerCase('tr-TR');
   const filteredComplaints = complaints.filter(c => {
-    const matchesSearch = c.customerName.toLowerCase().includes(searchQuery.toLowerCase()) || 
-                          c.complaintNo.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          (c.lotNumber && c.lotNumber.toLowerCase().includes(searchQuery.toLowerCase())) ||
-                          c.detail.toLowerCase().includes(searchQuery.toLowerCase());
+    const searchableText = [
+      c.customerName,
+      c.complaintNo,
+      c.lotNumber,
+      c.caliber,
+      c.natureOfIssue,
+      c.detail,
+      c.contactInfo,
+      c.firearmBrandModel,
+    ].filter(Boolean).join(' ').toLocaleLowerCase('tr-TR');
+    const matchesSearch = !normalizedSearch || searchableText.includes(normalizedSearch);
     const matchesStatus = statusFilter === 'all' || c.status === statusFilter;
     const matchesDept = departmentFilter === 'all' || c.department === departmentFilter;
+    const matchesPriority = priorityFilter === 'all' || (c.oncelik || 'Orta') === priorityFilter;
+    const matchesChannel = channelFilter === 'all' || getChannelLabel(c.channel) === channelFilter;
+    const complaintDate = parseComplaintDate(c.timestamp || c.createdAt);
+    const from = dateFrom ? new Date(`${dateFrom}T00:00:00`) : null;
+    const to = dateTo ? new Date(`${dateTo}T23:59:59`) : null;
+    const matchesDate = (!from || (complaintDate && complaintDate >= from)) && (!to || (complaintDate && complaintDate <= to));
 
-    return matchesSearch && matchesStatus && matchesDept;
+    return matchesSearch && matchesStatus && matchesDept && matchesPriority && matchesChannel && matchesDate;
+  }).sort((a, b) => {
+    if (sortMode === 'priority') {
+      const priorityWeight = { 'Yüksek': 3, 'Orta': 2, 'Düşük': 1 };
+      const priorityDifference = priorityWeight[b.oncelik || 'Orta'] - priorityWeight[a.oncelik || 'Orta'];
+      if (priorityDifference !== 0) return priorityDifference;
+    }
+    const aDate = parseComplaintDate(a.timestamp || a.createdAt)?.getTime() || a.complaintNoSeq || 0;
+    const bDate = parseComplaintDate(b.timestamp || b.createdAt)?.getTime() || b.complaintNoSeq || 0;
+    return sortMode === 'oldest' ? aDate - bDate : bDate - aDate;
   });
 
+  const totalPages = Math.max(1, Math.ceil(filteredComplaints.length / PAGE_SIZE));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const paginatedComplaints = filteredComplaints.slice((safeCurrentPage - 1) * PAGE_SIZE, safeCurrentPage * PAGE_SIZE);
+  const hasActiveFilters = Boolean(searchQuery || statusFilter !== 'all' || departmentFilter !== 'all' || priorityFilter !== 'all' || channelFilter !== 'all' || dateFrom || dateTo);
+
+  const resetFilters = () => {
+    setSearchQuery('');
+    setStatusFilter('all');
+    setDepartmentFilter('all');
+    setPriorityFilter('all');
+    setChannelFilter('all');
+    setDateFrom('');
+    setDateTo('');
+    setSortMode('newest');
+  };
+
+  const handleExportExcel = () => {
+    if (filteredComplaints.length === 0) {
+      toast({ title: 'Kayıt bulunamadı', description: 'Dışa aktarılacak şikâyet kaydı yok.' });
+      return;
+    }
+
+    const rows = filteredComplaints.map(c => ({
+      'Şikâyet No': c.complaintNo,
+      'Kayıt Tarihi': formatDate(c.timestamp),
+      'Müşteri / Firma': c.customerName,
+      'İletişim': c.contactInfo || '',
+      'Kalibre': c.caliber || '',
+      'Lot No': c.lotNumber || '',
+      'Hata Türü': c.natureOfIssue || '',
+      'Şikâyet Detayı': c.detail,
+      'Toplam Atım': c.totalFired || '',
+      'Etkilenen Adet': c.affectedRounds || '',
+      'Silah Marka / Model': c.firearmBrandModel || '',
+      'Kanal': getChannelLabel(c.channel),
+      'Sorumlu Bölüm': c.department || 'Seçilmedi',
+      'Öncelik': c.oncelik || 'Orta',
+      'İade Durumu': c.returnStatus || 'Değerlendiriliyor',
+      'Vaka Durumu': c.status,
+      'Kök Neden': c.rootCause || '',
+      'Düzeltici Faaliyet': c.duzelticiFaaliyetler || c.result || '',
+      'Kapanış Tarihi': c.kapanisTarihi || '',
+      'Memnuniyet': c.satisfaction > 0 ? `${c.satisfaction}/5` : '',
+    }));
+    const worksheet = XLSX.utils.json_to_sheet(rows);
+    worksheet['!cols'] = Object.keys(rows[0]).map(key => ({ wch: Math.min(60, Math.max(14, key.length + 4)) }));
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Müşteri Şikâyetleri');
+    XLSX.writeFile(workbook, `Musteri_Sikayetleri_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    toast({ title: 'Excel hazır', description: `${filteredComplaints.length} kayıt dışa aktarıldı.` });
+  };
+
   return (
-    <div className="flex flex-col gap-6 p-4">
-      {/* Page Header */}
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-extrabold text-slate-800 tracking-tight flex items-center gap-2">
-            <MessageSquareWarning className="h-6 w-6 text-indigo-600" /> Müşteri Şikayetleri Yönetimi
-          </h1>
-        </div>
-        <div className="flex gap-2">
+    <div className="flex flex-col gap-5 p-4 lg:p-6 bg-slate-50/60 min-h-full">
+      {/* Enterprise Header */}
+      <div className="relative overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 px-5 py-5 text-white shadow-xl shadow-slate-900/10 lg:px-7">
+        <div className="absolute -right-12 -top-20 h-56 w-56 rounded-full bg-blue-500/15 blur-3xl" />
+        <div className="absolute bottom-0 right-52 h-24 w-24 rounded-full bg-cyan-400/10 blur-2xl" />
+        <div className="relative flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
+          <div className="flex items-start gap-4">
+            <div className="rounded-xl border border-white/10 bg-white/10 p-3 shadow-inner">
+              <MessageSquareWarning className="h-7 w-7 text-sky-300" />
+            </div>
+            <div>
+              <div className="mb-1 flex flex-wrap items-center gap-2">
+                <Badge className="border-sky-400/20 bg-sky-400/10 text-[10px] font-bold uppercase tracking-[0.18em] text-sky-200 hover:bg-sky-400/10">Müşteri 360</Badge>
+                <span className="text-xs text-slate-400">Kalite ve vaka yönetimi</span>
+              </div>
+              <h1 className="text-2xl font-black tracking-tight lg:text-3xl">Müşteri Şikâyetleri</h1>
+              <p className="mt-1 max-w-2xl text-sm text-slate-400">Form yanıtından kapanış onayına kadar tüm müşteri vakalarını tek merkezden yönetin.</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="outline" className="h-10 border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white">
+              <a href={GOOGLE_FORM_EDIT_URL} target="_blank" rel="noopener noreferrer">
+                <ExternalLink className="mr-2 h-4 w-4" /> Google Form
+              </a>
+            </Button>
+            <Button variant="outline" onClick={() => setIsHelpOpen(true)} className="h-10 border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white">
+              <Settings className="mr-2 h-4 w-4" /> Entegrasyon
+            </Button>
+            <Button variant="outline" onClick={handleExportExcel} className="h-10 border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white">
+              <FileSpreadsheet className="mr-2 h-4 w-4" /> Excel
+            </Button>
+            {canManage && (
+              <Button onClick={() => { resetForm(); setIsCreateOpen(true); }} className="h-10 bg-sky-500 font-bold text-slate-950 hover:bg-sky-400">
+                <Plus className="mr-2 h-4 w-4" /> Yeni Şikâyet
+              </Button>
+            )}
+          </div>
         </div>
       </div>
 
       {/* Metrics Row */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card className="border border-slate-100 shadow-sm">
-          <CardContent className="p-4 flex items-center justify-between">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Card className="border-slate-200 shadow-sm">
+          <CardContent className="flex items-center justify-between p-4">
             <div>
-              <p className="text-xs font-semibold text-slate-500">Toplam Şikayet</p>
-              <h3 className="text-2xl font-black text-slate-800 mt-1">{totalCount}</h3>
+              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Toplam Vaka</p>
+              <h3 className="mt-1 text-2xl font-black text-slate-900">{totalCount}</h3>
             </div>
-            <div className="p-3 bg-indigo-50 rounded-full text-indigo-600"><MessageCircle className="h-5 w-5" /></div>
+            <div className="rounded-xl bg-slate-100 p-2.5 text-slate-700"><Inbox className="h-5 w-5" /></div>
           </CardContent>
         </Card>
         
-        <Card className="border border-slate-100 shadow-sm">
-          <CardContent className="p-4 flex items-center justify-between">
+        <Card className="border-blue-100 shadow-sm">
+          <CardContent className="flex items-center justify-between p-4">
             <div>
-              <p className="text-xs font-semibold text-slate-500">Bekleyen / İncelenen</p>
-              <h3 className="text-2xl font-black text-amber-600 mt-1">{pendingCount}</h3>
+              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Yeni</p>
+              <h3 className="mt-1 text-2xl font-black text-blue-700">{newCount}</h3>
             </div>
-            <div className="p-3 bg-amber-50 rounded-full text-amber-600"><Clock className="h-5 w-5" /></div>
+            <div className="rounded-xl bg-blue-50 p-2.5 text-blue-600"><MessageCircle className="h-5 w-5" /></div>
           </CardContent>
         </Card>
 
-        <Card className="border border-slate-100 shadow-sm">
-          <CardContent className="p-4 flex items-center justify-between">
+        <Card className="border-amber-100 shadow-sm">
+          <CardContent className="flex items-center justify-between p-4">
             <div>
-              <p className="text-xs font-semibold text-slate-500">Sonuçlandırılan</p>
-              <h3 className="text-2xl font-black text-green-600 mt-1">{solvedCount}</h3>
+              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">İnceleniyor</p>
+              <h3 className="mt-1 text-2xl font-black text-amber-600">{investigatingCount}</h3>
             </div>
-            <div className="p-3 bg-green-50 rounded-full text-green-600"><CheckCircle className="h-5 w-5" /></div>
+            <div className="rounded-xl bg-amber-50 p-2.5 text-amber-600"><Activity className="h-5 w-5" /></div>
           </CardContent>
         </Card>
 
-        <Card className="border border-slate-100 shadow-sm">
-          <CardContent className="p-4 flex items-center justify-between">
+        <Card className="border-emerald-100 shadow-sm">
+          <CardContent className="flex items-center justify-between p-4">
             <div>
-              <p className="text-xs font-semibold text-slate-500">Müşteri Memnuniyeti</p>
-              <h3 className="text-2xl font-black text-sky-600 mt-1">{avgSatisfaction === '-' ? '-' : `${avgSatisfaction} / 5`}</h3>
+              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Çözüm Oranı</p>
+              <h3 className="mt-1 text-2xl font-black text-emerald-600">%{resolutionRate}</h3>
             </div>
-            <div className="p-3 bg-sky-50 rounded-full text-sky-600"><TrendingUp className="h-5 w-5" /></div>
+            <div className="rounded-xl bg-emerald-50 p-2.5 text-emerald-600"><Target className="h-5 w-5" /></div>
+          </CardContent>
+        </Card>
+
+        <Card className={cn("col-span-2 shadow-sm lg:col-span-1", highPriorityOpenCount > 0 ? "border-rose-200 bg-rose-50/30" : "border-slate-200")}>
+          <CardContent className="flex items-center justify-between p-4">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Kritik Açık</p>
+              <h3 className={cn("mt-1 text-2xl font-black", highPriorityOpenCount > 0 ? "text-rose-600" : "text-slate-900")}>{highPriorityOpenCount}</h3>
+            </div>
+            <div className={cn("rounded-xl p-2.5", highPriorityOpenCount > 0 ? "bg-rose-100 text-rose-600" : "bg-slate-100 text-slate-500")}><ShieldAlert className="h-5 w-5" /></div>
           </CardContent>
         </Card>
       </div>
 
       {/* Filters Card */}
-      <Card className="border border-slate-200/80 shadow-sm">
-        <CardContent className="p-3 flex flex-wrap gap-4 items-center justify-between">
-          <div className="flex flex-1 min-w-[280px] items-center bg-slate-50 border rounded-lg px-2 py-1.5 focus-within:ring-2 focus-within:ring-indigo-500">
-            <Search className="h-4 w-4 text-slate-400 mr-2" />
-            <input 
-              type="text" 
-              placeholder="Şikayet no, müşteri adı, lot no veya detaylarda ara..." 
-              className="bg-transparent text-sm w-full outline-none text-slate-700"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
-
-          <div className="flex gap-2">
-            <div className="w-[150px]">
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="h-9 text-xs">
-                  <SelectValue placeholder="Durum Seç" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Tüm Durumlar</SelectItem>
-                  <SelectItem value="Yeni">Yeni</SelectItem>
-                  <SelectItem value="İnceleniyor">İnceleniyor</SelectItem>
-                  <SelectItem value="Çözüldü">Çözüldü</SelectItem>
-                  <SelectItem value="İptal Edildi">İptal Edildi</SelectItem>
-                </SelectContent>
-              </Select>
+      <Card className="border-slate-200 shadow-sm">
+        <CardHeader className="border-b border-slate-100 px-4 py-3">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex items-center gap-2">
+              <SlidersHorizontal className="h-4 w-4 text-slate-500" />
+              <div>
+                <CardTitle className="text-sm font-bold text-slate-800">Vaka Görünümü</CardTitle>
+                <CardDescription className="text-xs">Arama ve filtreler Excel çıktısına da uygulanır.</CardDescription>
+              </div>
             </div>
-
-            <div className="w-[150px]">
-              <Select value={departmentFilter} onValueChange={setDepartmentFilter}>
-                <SelectTrigger className="h-9 text-xs">
-                  <SelectValue placeholder="Departman Seç" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Tüm Departmanlar</SelectItem>
-                  {existingDepartments.map(dept => (
-                    <SelectItem key={dept} value={dept}>{dept}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <button onClick={() => setStatusFilter('all')} className={cn("rounded-full border px-3 py-1.5 font-semibold transition-colors", statusFilter === 'all' ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50")}>Tümü <span className="ml-1 opacity-70">{totalCount}</span></button>
+              <button onClick={() => setStatusFilter('Yeni')} className={cn("rounded-full border px-3 py-1.5 font-semibold transition-colors", statusFilter === 'Yeni' ? "border-blue-600 bg-blue-600 text-white" : "border-blue-100 bg-blue-50 text-blue-700 hover:bg-blue-100")}>Yeni <span className="ml-1 opacity-70">{newCount}</span></button>
+              <button onClick={() => setStatusFilter('İnceleniyor')} className={cn("rounded-full border px-3 py-1.5 font-semibold transition-colors", statusFilter === 'İnceleniyor' ? "border-amber-600 bg-amber-600 text-white" : "border-amber-100 bg-amber-50 text-amber-700 hover:bg-amber-100")}>İnceleniyor <span className="ml-1 opacity-70">{investigatingCount}</span></button>
+              <button onClick={() => setStatusFilter('Çözüldü')} className={cn("rounded-full border px-3 py-1.5 font-semibold transition-colors", statusFilter === 'Çözüldü' ? "border-emerald-600 bg-emerald-600 text-white" : "border-emerald-100 bg-emerald-50 text-emerald-700 hover:bg-emerald-100")}>Çözüldü <span className="ml-1 opacity-70">{solvedCount}</span></button>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3 p-4">
+          <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(280px,1.6fr)_repeat(4,minmax(140px,0.7fr))]">
+            <div className="flex h-10 items-center rounded-lg border border-slate-200 bg-white px-3 shadow-sm focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100">
+              <Search className="mr-2 h-4 w-4 shrink-0 text-slate-400" />
+              <input
+                type="search"
+                placeholder="Şikâyet no, müşteri, lot, kalibre, silah veya detay ara..."
+                className="h-full w-full bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-400"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+            <Select value={departmentFilter} onValueChange={setDepartmentFilter}>
+              <SelectTrigger className="h-10 text-xs"><SelectValue placeholder="Sorumlu bölüm" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Tüm Bölümler</SelectItem>
+                {existingDepartments.map(dept => <SelectItem key={dept} value={dept}>{dept}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+              <SelectTrigger className="h-10 text-xs"><SelectValue placeholder="Öncelik" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Tüm Öncelikler</SelectItem>
+                <SelectItem value="Yüksek">Yüksek</SelectItem>
+                <SelectItem value="Orta">Orta</SelectItem>
+                <SelectItem value="Düşük">Düşük</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={channelFilter} onValueChange={setChannelFilter}>
+              <SelectTrigger className="h-10 text-xs"><SelectValue placeholder="Kanal" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Tüm Kanallar</SelectItem>
+                {existingChannels.map(channel => <SelectItem key={channel} value={channel}>{channel}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={sortMode} onValueChange={(value: 'newest' | 'oldest' | 'priority') => setSortMode(value)}>
+              <SelectTrigger className="h-10 text-xs"><SelectValue placeholder="Sıralama" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="newest">En yeni kayıt</SelectItem>
+                <SelectItem value="oldest">En eski kayıt</SelectItem>
+                <SelectItem value="priority">Önceliğe göre</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex flex-col gap-3 border-t border-slate-100 pt-3 sm:flex-row sm:items-end sm:justify-between">
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="space-y-1">
+                <Label className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Başlangıç</Label>
+                <Input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} className="h-9 w-[150px] text-xs" />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Bitiş</Label>
+                <Input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} className="h-9 w-[150px] text-xs" />
+              </div>
+              {hasActiveFilters && (
+                <Button variant="ghost" size="sm" onClick={resetFilters} className="h-9 text-xs text-slate-600"><RotateCcw className="mr-1.5 h-3.5 w-3.5" />Filtreleri temizle</Button>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+              {highPriorityOpenCount > 0 && <span className="rounded-md bg-rose-50 px-2 py-1 font-semibold text-rose-700">{highPriorityOpenCount} yüksek öncelikli açık vaka</span>}
+              {agedOpenCount > 0 && <span className="rounded-md bg-amber-50 px-2 py-1 font-semibold text-amber-700">{agedOpenCount} vaka 7+ gündür açık</span>}
+              <span className="font-semibold text-slate-700">{filteredComplaints.length} kayıt gösteriliyor</span>
             </div>
           </div>
         </CardContent>
       </Card>
 
       {/* Main List */}
-      <Card className="border border-slate-200/80 shadow-sm flex-grow min-h-[400px]">
-        <CardHeader className="bg-slate-50/50 border-b py-3 px-4">
-          <CardTitle className="text-sm font-bold text-slate-700">Şikayet Girdileri Listesi ({filteredComplaints.length})</CardTitle>
+      <Card className="min-h-[420px] flex-grow overflow-hidden border-slate-200 shadow-sm">
+        <CardHeader className="border-b border-slate-200 bg-white px-5 py-4">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <CardTitle className="text-base font-extrabold text-slate-900">Şikâyet Vaka Listesi</CardTitle>
+              <CardDescription className="mt-0.5 text-xs">Bir satıra tıklayarak form yanıtının hızlı özetini açın; Yönet ile tüm vaka dosyasına ulaşın.</CardDescription>
+            </div>
+            <Badge variant="outline" className="shrink-0 border-slate-200 bg-slate-50 text-slate-700">{filteredComplaints.length} kayıt</Badge>
+          </div>
         </CardHeader>
         <CardContent className="p-0">
           {loading ? (
@@ -1315,51 +1575,50 @@ export default function MusteriSikayetleriPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-xs">
-                <thead>
-                  <tr className="bg-slate-100 text-slate-600 font-semibold border-b">
+              <table className="w-full min-w-[1120px] border-collapse text-left text-xs">
+                <thead className="sticky top-0 z-10">
+                  <tr className="border-b bg-slate-50 text-slate-500">
                     <th className="p-3 w-[100px]">
-                      <div>Complaint No</div>
-                      <div className="text-[9px] italic font-normal text-slate-400">Şikayet No</div>
+                      <div className="font-bold uppercase tracking-wide">Vaka</div>
+                      <div className="text-[9px] font-normal text-slate-400">Numara & kayıt</div>
                     </th>
                     <th className="p-3 w-[120px]">
-                      <div>Date & Customer</div>
-                      <div className="text-[9px] italic font-normal text-slate-400">Tarih & Müşteri</div>
+                      <div className="font-bold uppercase tracking-wide">Müşteri</div>
+                      <div className="text-[9px] font-normal text-slate-400">Firma & iletişim</div>
                     </th>
                     <th className="p-3 w-[120px]">
-                      <div>Caliber & Lot</div>
-                      <div className="text-[9px] italic font-normal text-slate-400">Kalibre & Lot</div>
+                      <div className="font-bold uppercase tracking-wide">Ürün</div>
+                      <div className="text-[9px] font-normal text-slate-400">Kalibre & lot</div>
                     </th>
                     <th className="p-3">
-                      <div>Problem & Media</div>
-                      <div className="text-[9px] italic font-normal text-slate-400">Arıza Detayı & Ekler</div>
+                      <div className="font-bold uppercase tracking-wide">Şikâyet</div>
+                      <div className="text-[9px] font-normal text-slate-400">Hata türü & detay</div>
                     </th>
                     <th className="p-3 w-[140px]">
-                      <div>Responsible Dept.</div>
-                      <div className="text-[9px] italic font-normal text-slate-400">Sorumlu Dep.</div>
+                      <div className="font-bold uppercase tracking-wide">Sorumluluk</div>
+                      <div className="text-[9px] font-normal text-slate-400">Bölüm & kayıt sahibi</div>
                     </th>
                     <th className="p-3 w-[100px]">
-                      <div>Return Status</div>
-                      <div className="text-[9px] italic font-normal text-slate-400">İade Durumu</div>
+                      <div className="font-bold uppercase tracking-wide">Öncelik</div>
+                      <div className="text-[9px] font-normal text-slate-400">Risk seviyesi</div>
                     </th>
                     <th className="p-3 w-[90px]">
-                      <div>Status</div>
-                      <div className="text-[9px] italic font-normal text-slate-400">Durum</div>
+                      <div className="font-bold uppercase tracking-wide">Durum</div>
+                      <div className="text-[9px] font-normal text-slate-400">İlerleme</div>
                     </th>
                     <th className="p-3 w-[70px] text-center">
-                      <div>Action</div>
-                      <div className="text-[9px] italic font-normal text-slate-400">İşlem</div>
+                      <div className="font-bold uppercase tracking-wide">İşlem</div>
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredComplaints.map((c) => {
+                  {paginatedComplaints.map((c) => {
                     const isExpanded = !!expandedRows[c.id];
                     return (
                       <React.Fragment key={c.id}>
                         {/* Row 1: Core Details */}
                         <tr 
-                          className="hover:bg-slate-50/75 transition-colors cursor-pointer border-t"
+                          className="cursor-pointer border-t border-slate-100 transition-colors hover:bg-blue-50/40"
                           onClick={(e) => {
                             // Don't toggle if clicking links or action buttons
                             const target = e.target as HTMLElement;
@@ -1367,17 +1626,18 @@ export default function MusteriSikayetleriPage() {
                             setExpandedRows(prev => ({ ...prev, [c.id]: !prev[c.id] }));
                           }}
                         >
-                          <td className="p-3 font-mono font-bold text-indigo-600 align-top">
-                            <div className="flex items-center gap-1.5">
+                          <td className="p-3 align-top">
+                            <div className="flex items-center gap-1.5 font-mono font-black text-blue-700">
                               <span className="text-[10px] text-slate-400 font-bold">
                                 {isExpanded ? '▼' : '▶'}
                               </span>
                               {c.complaintNo}
                             </div>
+                            <div className="mt-1 pl-4 text-[10px] font-medium text-slate-400">{formatDate(c.timestamp)}</div>
                           </td>
                           <td className="p-3 align-top space-y-0.5">
-                            <div className="font-bold text-slate-700">{c.customerName}</div>
-                            <div className="text-slate-400 text-[10px]">{formatDate(c.timestamp)}</div>
+                            <div className="font-bold text-slate-800">{c.customerName}</div>
+                            <div className="max-w-[180px] truncate text-[10px] text-slate-400">{c.contactInfo || 'İletişim bilgisi yok'}</div>
                             {c.satisfaction > 0 && (
                               <div className="flex text-amber-500 text-xs mt-1">
                                 {Array.from({ length: 5 }).map((_, i) => (
@@ -1387,13 +1647,14 @@ export default function MusteriSikayetleriPage() {
                             )}
                           </td>
                           <td className="p-3 align-top space-y-0.5">
-                            <div className="text-slate-600 font-semibold">{c.caliber || '-'}</div>
+                            <div className="font-semibold text-slate-700">{c.caliber || '-'}</div>
                             {c.lotNumber && (
                               <div className="text-slate-400 text-[10px] font-mono">Lot: <span className="font-bold text-slate-600">{c.lotNumber}</span></div>
                             )}
                           </td>
                           <td className="p-3 align-top space-y-1">
-                            <div className="text-slate-600 font-normal line-clamp-2">{c.detail}</div>
+                            <div className="font-semibold text-slate-700">{c.natureOfIssue || 'Hata türü belirtilmedi'}</div>
+                            <div className="line-clamp-2 max-w-[330px] font-normal leading-relaxed text-slate-500">{c.detail}</div>
                             {c.mediaUrls && (
                               <div className="flex flex-wrap gap-2 text-[10px] pt-1">
                                 {c.mediaUrls.split(/[\s,]+/).filter(Boolean).map((link, idx) => (
@@ -1405,35 +1666,38 @@ export default function MusteriSikayetleriPage() {
                                     onClick={(e) => e.stopPropagation()} 
                                     className="text-indigo-600 hover:text-indigo-800 underline font-mono flex items-center gap-0.5"
                                   >
-                                    🔗 Ek-{idx + 1}
+                                    <Paperclip className="h-3 w-3" /> Ek-{idx + 1}
                                   </a>
                                 ))}
                               </div>
                             )}
                           </td>
                           <td className="p-3 align-top">
-                            <span className="font-medium text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
+                            <span className="inline-flex rounded-md border border-slate-200 bg-slate-50 px-2 py-1 font-semibold text-slate-700">
                               {c.department || 'Seçilmedi'}
                             </span>
-                          </td>
-                          <td className="p-3 align-top text-slate-600 font-medium">
-                            {c.returnStatus || 'Değerlendiriliyor'}
+                            <div className="mt-1.5 text-[10px] text-slate-400">{c.sikayetiAlan || 'Sahip atanmamış'}</div>
                           </td>
                           <td className="p-3 align-top">
-                            <span className={cn(
-                              "px-2.5 py-0.5 rounded-full text-[10px] font-semibold block w-fit",
-                              c.status === 'Yeni' && "bg-blue-100 text-blue-700",
-                              c.status === 'İnceleniyor' && "bg-amber-100 text-amber-700",
-                              c.status === 'Çözüldü' && "bg-green-100 text-green-700",
-                              c.status === 'İptal Edildi' && "bg-slate-200 text-slate-600"
-                            )}>
+                            <span className={cn("inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold", PRIORITY_STYLES[c.oncelik || 'Orta'])}>
+                              {c.oncelik || 'Orta'}
+                            </span>
+                            <div className="mt-1.5 text-[10px] text-slate-400">
+                              {c.status === 'Çözüldü' || c.status === 'İptal Edildi' ? 'Kapanmış vaka' : `${getComplaintAgeDays(c)} gündür açık`}
+                            </div>
+                          </td>
+                          <td className="p-3 align-top">
+                            <span className={cn("block w-fit rounded-full border px-2.5 py-1 text-[10px] font-bold", STATUS_STYLES[c.status])}>
                               {c.status}
                             </span>
+                            <div className="mt-2 h-1.5 w-20 overflow-hidden rounded-full bg-slate-100">
+                              <div className={cn("h-full rounded-full", c.status === 'Çözüldü' ? "bg-emerald-500" : c.status === 'İptal Edildi' ? "bg-slate-400" : "bg-blue-500")} style={{ width: `${getCaseProgress(c)}%` }} />
+                            </div>
                           </td>
                           <td className="p-3 text-center align-top" onClick={(e) => e.stopPropagation()}>
                             <div className="flex items-center justify-center gap-1">
-                              <Button variant="outline" size="sm" className="h-7 px-2 text-[10px]" onClick={() => openDetails(c)}>
-                                Yönet
+                              <Button variant="outline" size="sm" className="h-8 gap-1 border-slate-200 px-2.5 text-[10px] font-bold text-slate-700 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700" onClick={() => openDetails(c)}>
+                                Yönet <ArrowUpRight className="h-3 w-3" />
                               </Button>
                             </div>
                           </td>
@@ -1515,19 +1779,37 @@ export default function MusteriSikayetleriPage() {
               </table>
             </div>
           )}
+          {!loading && filteredComplaints.length > 0 && (
+            <div className="flex flex-col gap-3 border-t border-slate-200 bg-slate-50/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="text-xs text-slate-500">
+                <span className="font-bold text-slate-700">{(safeCurrentPage - 1) * PAGE_SIZE + 1}-{Math.min(safeCurrentPage * PAGE_SIZE, filteredComplaints.length)}</span> / {filteredComplaints.length} kayıt
+              </div>
+              <div className="flex items-center gap-2">
+                <Button variant="outline" size="sm" className="h-8 text-xs" disabled={safeCurrentPage <= 1} onClick={() => setCurrentPage(page => Math.max(1, page - 1))}>
+                  <ChevronLeft className="mr-1 h-3.5 w-3.5" /> Önceki
+                </Button>
+                <span className="min-w-[72px] text-center text-xs font-bold text-slate-700">{safeCurrentPage} / {totalPages}</span>
+                <Button variant="outline" size="sm" className="h-8 text-xs" disabled={safeCurrentPage >= totalPages} onClick={() => setCurrentPage(page => Math.min(totalPages, page + 1))}>
+                  Sonraki <ChevronRight className="ml-1 h-3.5 w-3.5" />
+                </Button>
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 
       {/* Manual Create Dialog */}
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-h-[92vh] max-w-4xl overflow-y-auto border-slate-200 p-0">
           <DialogHeader>
-            <DialogTitle>Yeni Müşteri Şikayeti Oluştur</DialogTitle>
-            <DialogDescription>
+            <div className="border-b border-slate-200 bg-slate-950 px-6 py-5 text-white">
+            <DialogTitle className="flex items-center gap-2 text-xl"><Plus className="h-5 w-5 text-sky-300" />Yeni Müşteri Şikâyeti</DialogTitle>
+            <DialogDescription className="mt-1 text-slate-400">
               Şikayet kaydını form sorularına uygun olarak manuel oluşturun.
             </DialogDescription>
+            </div>
           </DialogHeader>
-          <div className="grid grid-cols-2 gap-4 py-4 text-xs">
+          <div className="grid grid-cols-2 gap-4 px-6 py-5 text-xs">
             {/* Section 1: Customer & Info */}
             <div className="col-span-2 border-b pb-2">
               <h4 className="font-bold text-indigo-700 text-sm">Müşteri ve İletişim Bilgileri</h4>
@@ -1713,22 +1995,34 @@ export default function MusteriSikayetleriPage() {
               <Input value={formMediaUrls} onChange={(e) => setFormMediaUrls(e.target.value)} placeholder="Örn: Google Drive veya Dosya Linki" />
             </div>
           </div>
-          <DialogFooter>
+          <DialogFooter className="sticky bottom-0 border-t border-slate-200 bg-white/95 px-6 py-4 backdrop-blur">
             <Button variant="outline" onClick={() => setIsCreateOpen(false)}>İptal</Button>
-            <Button onClick={handleCreate} className="bg-indigo-600 hover:bg-indigo-700">Oluştur</Button>
+            <Button onClick={handleCreate} disabled={isSaving} className="bg-blue-600 font-bold hover:bg-blue-700">
+              {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}
+              {isSaving ? 'Kaydediliyor...' : 'Vaka Oluştur'}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* Detail / Action Dialog */}
       <Dialog open={isDetailOpen} onOpenChange={setIsDetailOpen}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="flex justify-between items-center text-lg font-bold pr-6">
-              <span>Şikayet Detayı & Yönetim</span>
+        <DialogContent className="max-h-[94vh] max-w-6xl overflow-y-auto border-slate-200 p-0">
+          <DialogHeader className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950 px-6 py-4 text-white shadow-sm">
+            <DialogTitle className="flex flex-col gap-3 pr-7 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex items-center gap-3">
+                <div className="rounded-lg bg-sky-400/10 p-2 text-sky-300"><Building2 className="h-5 w-5" /></div>
+                <div>
+                  <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-sky-300">Müşteri vaka dosyası</div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-2 text-lg font-black">
+                    <span>{selectedComplaint?.complaintNo || 'Şikâyet Detayı'}</span>
+                    {selectedComplaint && <span className="text-sm font-medium text-slate-400">{selectedComplaint.customerName}</span>}
+                  </div>
+                </div>
+              </div>
               {selectedComplaint && (
-                <div className="flex gap-2">
-                  <Button variant="outline" size="sm" onClick={() => handleDownloadPdf(selectedComplaint)} className="h-8 gap-1">
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" size="sm" onClick={() => handleDownloadPdf(selectedComplaint)} className="h-8 gap-1 border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white">
                     <FileDown className="h-3.5 w-3.5" /> Analiz Raporu (PDF)
                   </Button>
                   {canManage && (
@@ -1742,12 +2036,56 @@ export default function MusteriSikayetleriPage() {
           </DialogHeader>
 
           {selectedComplaint && (
-            <div className="space-y-6 py-4">
+            <div className="space-y-6 px-6 py-5">
+              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                <div className="grid grid-cols-2 divide-x divide-y divide-slate-100 lg:grid-cols-5 lg:divide-y-0">
+                  <div className="p-3.5">
+                    <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Durum</div>
+                    <Badge className={cn("mt-1 border text-[10px] shadow-none hover:bg-opacity-100", STATUS_STYLES[selectedComplaint.status])}>{selectedComplaint.status}</Badge>
+                  </div>
+                  <div className="p-3.5">
+                    <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Öncelik</div>
+                    <Badge className={cn("mt-1 border text-[10px] shadow-none hover:bg-opacity-100", PRIORITY_STYLES[selectedComplaint.oncelik || 'Orta'])}>{selectedComplaint.oncelik || 'Orta'}</Badge>
+                  </div>
+                  <div className="p-3.5">
+                    <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Sorumlu</div>
+                    <div className="mt-1 text-sm font-bold text-slate-800">{selectedComplaint.department || 'Seçilmedi'}</div>
+                    <div className="text-[10px] text-slate-400">{selectedComplaint.sikayetiAlan || 'Kişi atanmamış'}</div>
+                  </div>
+                  <div className="p-3.5">
+                    <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Kanal</div>
+                    <div className="mt-1 text-sm font-bold text-slate-800">{getChannelLabel(selectedComplaint.channel)}</div>
+                    <div className="text-[10px] text-slate-400">{formatDate(selectedComplaint.timestamp)}</div>
+                  </div>
+                  <div className="col-span-2 p-3.5 lg:col-span-1">
+                    <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Vaka yaşı / Memnuniyet</div>
+                    <div className="mt-1 text-sm font-bold text-slate-800">{getComplaintAgeDays(selectedComplaint)} gün · {selectedComplaint.satisfaction > 0 ? `${selectedComplaint.satisfaction}/5` : 'Ölçülmedi'}</div>
+                  </div>
+                </div>
+                <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-3">
+                  <div className="mb-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    <span>Vaka yaşam döngüsü</span><span>%{getCaseProgress(selectedComplaint)}</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    {['Kayıt', 'Atama', 'İnceleme', 'Aksiyon', 'Kapanış'].map((stage, index) => {
+                      const threshold = [15, 35, 55, 75, 100][index];
+                      const active = getCaseProgress(selectedComplaint) >= threshold;
+                      return (
+                        <div key={stage} className="min-w-0 flex-1">
+                          <div className={cn("h-1.5 rounded-full", active ? "bg-blue-500" : "bg-slate-200")} />
+                          <div className={cn("mt-1 truncate text-[9px] font-semibold", active ? "text-blue-700" : "text-slate-400")}>{stage}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
               {/* Kolay ve Anlaşılır Yönetim Butonları Paneli */}
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
-                <h4 className="font-bold text-xs text-slate-500 uppercase tracking-wider">İşlemler</h4>
+              <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 shadow-sm">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Vaka İşlemleri</h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-                  <Button
+                  {canManage && <Button
                     onClick={() => {
                       startEdit(selectedComplaint);
                       setIsEditing(true);
@@ -1758,20 +2096,20 @@ export default function MusteriSikayetleriPage() {
                         }
                       }, 100);
                     }}
-                    className="bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs py-2 h-10 shadow-sm"
+                    className="h-10 bg-blue-600 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-700"
                   >
-                    📝 Müşteri Formunu Düzenle
-                  </Button>
+                    <Edit className="mr-1.5 h-4 w-4" /> Vaka Bilgilerini Düzenle
+                  </Button>}
 
                   <Button
                     variant="outline"
                     onClick={() => handleDownloadFeedbackFormPdf(selectedComplaint)}
                     className="border-emerald-200 text-emerald-700 hover:bg-emerald-50 font-medium text-xs py-2 h-10 shadow-sm"
                   >
-                    📄 Feedback Form PDF
+                    <FileDown className="mr-1.5 h-4 w-4" /> Feedback Form PDF
                   </Button>
 
-                  <Button
+                  {canManage && <Button
                     onClick={() => {
                       startEdit(selectedComplaint);
                       setIsEditing(true);
@@ -1784,15 +2122,15 @@ export default function MusteriSikayetleriPage() {
                     }}
                     className="bg-amber-600 hover:bg-amber-700 text-white font-medium text-xs py-2 h-10 shadow-sm"
                   >
-                    📋 FR-06 Formu Düzenle
-                  </Button>
+                    <Settings className="mr-1.5 h-4 w-4" /> FR-06 Formunu Düzenle
+                  </Button>}
 
                   <Button
                     variant="outline"
                     onClick={() => handleDownloadFR06Pdf(selectedComplaint)}
                     className="border-rose-200 text-rose-700 hover:bg-rose-50 font-medium text-xs py-2 h-10 shadow-sm"
                   >
-                    📄 FR-06 PDF İndir
+                    <FileDown className="mr-1.5 h-4 w-4" /> FR-06 PDF İndir
                   </Button>
                 </div>
               </div>
@@ -2366,7 +2704,10 @@ export default function MusteriSikayetleriPage() {
 
                       <div className="flex justify-end gap-2 border-t pt-3">
                         <Button variant="outline" size="sm" onClick={() => setIsEditing(false)}>İptal</Button>
-                        <Button size="sm" onClick={handleUpdate} className="bg-indigo-600 hover:bg-indigo-700 text-white">Kaydet</Button>
+                        <Button size="sm" onClick={handleUpdate} disabled={isSaving} className="bg-blue-600 font-bold text-white hover:bg-blue-700">
+                          {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                          {isSaving ? 'Kaydediliyor...' : 'Değişiklikleri Kaydet'}
+                        </Button>
                       </div>
                     </div>
                   )}
