@@ -620,7 +620,86 @@ export default function SevkiyatPage() {
         }
         const markup = renderToStaticMarkup(<CupShipmentQrLabel shipment={qrPrintData.shipment} qrDataUrl={qrPrintData.dataUrl} />);
         const stylesheets = Array.from(document.querySelectorAll('link[rel="stylesheet"], style')).map(node => node.outerHTML).join('');
-        printWindow.document.write(`<!doctype html><html><head><title>Cup-Örs Sevkiyat QR</title>${stylesheets}<style>@page{size:auto;margin:8mm}body{margin:0;display:flex;justify-content:center;align-items:flex-start;padding:12px;background:#fff}button{display:none!important}</style></head><body>${markup}</body></html>`);
+        printWindow.document.write(`<!doctype html><html><head><title>Cup-Örs Sevkiyat QR</title>${stylesheets}<style>
+            @page { size: auto; margin: 0; }
+            html, body {
+                width: 100%;
+                height: 100%;
+                margin: 0;
+                background: #fff;
+                overflow: hidden;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            body {
+                display: flex;
+                align-items: stretch;
+                justify-content: center;
+            }
+            .cup-shipment-qr-print-page {
+                width: 100vw;
+                height: 100vh;
+                padding: min(4vw, 4vh, 8mm);
+                box-sizing: border-box;
+                display: flex;
+                align-items: stretch;
+                justify-content: center;
+                background: #fff;
+                overflow: hidden;
+                page-break-after: avoid;
+                page-break-before: avoid;
+                page-break-inside: avoid;
+            }
+            .cup-shipment-qr-label {
+                width: 100% !important;
+                height: 100% !important;
+                max-width: none !important;
+                margin: 0 !important;
+                padding: min(3vw, 3vh, 8mm) !important;
+                box-sizing: border-box !important;
+                border: max(2px, 0.35vmin) solid #0f172a !important;
+                border-radius: 0 !important;
+                box-shadow: none !important;
+                display: flex !important;
+                flex-direction: column !important;
+                overflow: hidden !important;
+            }
+            .cup-shipment-qr-code {
+                flex: 1 1 auto !important;
+                min-height: 0 !important;
+                width: 100% !important;
+                padding: 0 0 min(2vw, 2vh, 6mm) 0 !important;
+                display: flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                overflow: hidden !important;
+            }
+            .cup-shipment-qr-code img {
+                width: 100% !important;
+                height: 100% !important;
+                max-width: 100% !important;
+                max-height: 100% !important;
+                object-fit: contain !important;
+                image-rendering: pixelated;
+            }
+            .cup-shipment-qr-details {
+                flex: 0 0 auto !important;
+                display: grid !important;
+                grid-template-columns: minmax(16mm, 24%) minmax(0, 1fr) !important;
+                gap: min(1.4vw, 1.4vh, 4mm) min(2vw, 2vh, 6mm) !important;
+                border-top: max(2px, 0.35vmin) solid #0f172a !important;
+                padding-top: min(2vw, 2vh, 6mm) !important;
+                font-size: clamp(12pt, 4vmin, 28pt) !important;
+                line-height: 1.12 !important;
+            }
+            .cup-shipment-qr-details dt,
+            .cup-shipment-qr-details dd {
+                margin: 0 !important;
+                min-width: 0 !important;
+                overflow-wrap: anywhere !important;
+            }
+            button { display: none !important; }
+        </style></head><body><main class="cup-shipment-qr-print-page">${markup}</main></body></html>`);
         printWindow.document.close();
         printWindow.focus();
         window.setTimeout(() => {
