@@ -32,8 +32,13 @@ export default function CupShipmentQrScannerPage() {
     } else {
       try {
         const decodedUrl = new URL(decodedText, window.location.origin);
-        if (decodedUrl.origin === window.location.origin && /^\/cup-ors-sevkiyat\/qr\/[^/]+\/?$/.test(decodedUrl.pathname)) {
-          targetPath = decodedUrl.pathname;
+        if (decodedUrl.origin === window.location.origin) {
+          const shortUrlMatch = decodedUrl.pathname.match(/^\/q\/([^/]+)\/?$/);
+          if (shortUrlMatch) {
+            targetPath = `/cup-ors-sevkiyat/qr/${encodeURIComponent(decodeURIComponent(shortUrlMatch[1]))}`;
+          } else if (/^\/cup-ors-sevkiyat\/qr\/[^/]+\/?$/.test(decodedUrl.pathname)) {
+            targetPath = decodedUrl.pathname;
+          }
         }
       } catch {
         targetPath = null;
