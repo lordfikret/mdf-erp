@@ -593,7 +593,7 @@ export default function SevkiyatPage() {
         try {
             const token = shipment.qrToken || await ensureCupShipmentQr(shipment.id);
             const approvalUrl = `${window.location.origin}/cup-ors-sevkiyat/qr/${encodeURIComponent(token)}`;
-            const dataUrl = await QRCode.toDataURL(`MEDEF:CUPORS:${token}`, {
+            const dataUrl = await QRCode.toDataURL(approvalUrl, {
                 errorCorrectionLevel: 'H',
                 margin: 4,
                 width: 800,

@@ -139,6 +139,14 @@ export default function CupShipmentQrApprovalPage() {
     { title: 'KF Şartlı Onay', name: shipment.kfConditionalApproverName, date: shipment.kfConditionalApprovalTimestamp, result: shipment.isKfConditionalApproved },
   ];
 
+  const shipmentNotes = [
+    { title: 'Operatör notu', value: shipment.operatorNotes },
+    { title: 'Kalite kontrol notu', value: shipment.qcNotes },
+    { title: 'KK şartlı kabul notu', value: shipment.kkConditionalApprovalNotes },
+    { title: 'Kapsül fabrikası notu', value: shipment.kfNotes },
+    { title: 'KF şartlı kabul notu', value: shipment.kfConditionalApprovalNotes },
+  ].filter((item): item is { title: string; value: string } => Boolean(item.value?.trim()));
+
   return (
     <div className="mx-auto max-w-5xl space-y-6 pb-12">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -149,6 +157,41 @@ export default function CupShipmentQrApprovalPage() {
         </div>
         <Button asChild variant="outline"><Link href="/cup-ors-sevkiyat"><ArrowLeft className="mr-2 h-4 w-4" />Listeye dön</Link></Button>
       </div>
+
+      <Card className="overflow-hidden border-primary/30 shadow-sm">
+        <div className="h-1.5 bg-primary" />
+        <CardHeader>
+          <CardTitle>{currentStage?.name}</CardTitle>
+          <CardDescription>
+            {currentStage?.allowed ? 'Yetkinize uygun işlemi seçin. Kayıt öncesinde son durum tekrar kontrol edilir.' : shipment.status === 'Onaylandı' || shipment.status === 'Reddedildi' ? 'Bu sevkiyatın onay süreci tamamlandı.' : 'Bu aşama için işlem yetkiniz bulunmuyor.'}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          {currentStage?.allowed && (
+            <div className="flex flex-wrap gap-3">
+              <Button onClick={() => openReview('Onaylandı')} className="bg-emerald-600 hover:bg-emerald-700"><CheckCircle2 className="mr-2 h-4 w-4" />{currentStage.conditional ? 'Şartlı Kabul Et' : 'Kabul Et'}</Button>
+              <Button onClick={() => openReview('Reddet')} variant="destructive"><XCircle className="mr-2 h-4 w-4" />{currentStage.conditional ? 'Kesin Reddet' : 'Reddet'}</Button>
+              {currentStage.canHold && shipment.status !== 'Beklemede' && <Button onClick={() => openReview('Beklemede')} variant="outline"><Clock3 className="mr-2 h-4 w-4" />Beklemeye Al</Button>}
+            </div>
+          )}
+
+          <div className="border-t pt-4">
+            <p className="mb-3 text-sm font-semibold">Açıklama / Notlar</p>
+            {shipmentNotes.length ? (
+              <div className="space-y-3">
+                {shipmentNotes.map(item => (
+                  <div key={item.title} className="rounded-lg bg-muted/60 px-4 py-3">
+                    <p className="text-xs font-semibold uppercase text-muted-foreground">{item.title}</p>
+                    <p className="mt-1 whitespace-pre-wrap text-sm">{item.value}</p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">Bu sevkiyat için henüz açıklama veya not girilmemiş.</p>
+            )}
+          </div>
+        </CardContent>
+      </Card>
 
       <Card className="overflow-hidden">
         <div className="h-1.5 bg-primary" />
@@ -179,22 +222,6 @@ export default function CupShipmentQrApprovalPage() {
           </Card>
         ))}
       </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{currentStage?.name}</CardTitle>
-          <CardDescription>
-            {currentStage?.allowed ? 'Yetkinize uygun işlemi seçin. Kayıt öncesinde son durum tekrar kontrol edilir.' : shipment.status === 'Onaylandı' || shipment.status === 'Reddedildi' ? 'Bu sevkiyatın onay süreci tamamlandı.' : 'Bu aşama için işlem yetkiniz bulunmuyor.'}
-          </CardDescription>
-        </CardHeader>
-        {currentStage?.allowed && (
-          <CardContent className="flex flex-wrap gap-3">
-            <Button onClick={() => openReview('Onaylandı')} className="bg-emerald-600 hover:bg-emerald-700"><CheckCircle2 className="mr-2 h-4 w-4" />{currentStage.conditional ? 'Şartlı Kabul Et' : 'Onayla'}</Button>
-            <Button onClick={() => openReview('Reddet')} variant="destructive"><XCircle className="mr-2 h-4 w-4" />{currentStage.conditional ? 'Kesin Reddet' : 'Reddet'}</Button>
-            {currentStage.canHold && shipment.status !== 'Beklemede' && <Button onClick={() => openReview('Beklemede')} variant="outline"><Clock3 className="mr-2 h-4 w-4" />Beklemeye Al</Button>}
-          </CardContent>
-        )}
-      </Card>
 
       {!!shipment.approvalHistory?.length && (
         <Card>
