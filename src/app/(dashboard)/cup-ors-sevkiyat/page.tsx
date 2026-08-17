@@ -597,7 +597,7 @@ export default function SevkiyatPage() {
             const dataUrl = await QRCode.toDataURL(shortQrUrl, {
                 errorCorrectionLevel: 'M',
                 margin: 4,
-                width: 800,
+                width: 1200,
             });
             setQrPrintData({ shipment: { ...shipment, qrToken: token }, dataUrl, approvalUrl });
             setIsQrPrintDialogOpen(true);
@@ -640,7 +640,7 @@ export default function SevkiyatPage() {
             .cup-shipment-qr-print-page {
                 width: 100vw;
                 height: 100vh;
-                padding: min(4vw, 4vh, 8mm);
+                padding: min(3vw, 3vh, 6mm);
                 box-sizing: border-box;
                 display: flex;
                 align-items: stretch;
@@ -656,7 +656,7 @@ export default function SevkiyatPage() {
                 height: 100% !important;
                 max-width: none !important;
                 margin: 0 !important;
-                padding: min(3vw, 3vh, 8mm) !important;
+                padding: min(2vw, 2vh, 5mm) !important;
                 box-sizing: border-box !important;
                 border: max(2px, 0.35vmin) solid #0f172a !important;
                 border-radius: 0 !important;
@@ -669,7 +669,7 @@ export default function SevkiyatPage() {
                 flex: 1 1 auto !important;
                 min-height: 0 !important;
                 width: 100% !important;
-                padding: 0 0 min(2vw, 2vh, 6mm) 0 !important;
+                padding: 0 0 min(1.4vw, 1.4vh, 4mm) 0 !important;
                 display: flex !important;
                 align-items: center !important;
                 justify-content: center !important;
@@ -687,10 +687,10 @@ export default function SevkiyatPage() {
                 flex: 0 0 auto !important;
                 display: grid !important;
                 grid-template-columns: minmax(16mm, 24%) minmax(0, 1fr) !important;
-                gap: min(1.4vw, 1.4vh, 4mm) min(2vw, 2vh, 6mm) !important;
+                gap: min(1vw, 1vh, 3mm) min(1.6vw, 1.6vh, 5mm) !important;
                 border-top: max(2px, 0.35vmin) solid #0f172a !important;
-                padding-top: min(2vw, 2vh, 6mm) !important;
-                font-size: clamp(12pt, 4vmin, 28pt) !important;
+                padding-top: min(1.4vw, 1.4vh, 4mm) !important;
+                font-size: clamp(12pt, 3.4vmin, 24pt) !important;
                 line-height: 1.12 !important;
             }
             .cup-shipment-qr-details dt,
@@ -1558,7 +1558,7 @@ export default function SevkiyatPage() {
             </PrintDialog>
 
             <Dialog open={isQrPrintDialogOpen} onOpenChange={setIsQrPrintDialogOpen}>
-                <DialogContent className="max-w-lg">
+                <DialogContent className="max-w-2xl">
                     <DialogHeader>
                         <DialogTitle>Tek QR Sevkiyat Etiketi</DialogTitle>
                         <DialogDescription>Bu QR kodu kalite kontrol, şartlı kabul ve kapsül fabrikası aşamalarının tamamında geçerlidir.</DialogDescription>
