@@ -1558,7 +1558,7 @@ export default function SevkiyatPage() {
             </PrintDialog>
 
             <Dialog open={isQrPrintDialogOpen} onOpenChange={setIsQrPrintDialogOpen}>
-                <DialogContent className="max-w-2xl">
+                <DialogContent className="max-w-lg">
                     <DialogHeader>
                         <DialogTitle>Tek QR Sevkiyat Etiketi</DialogTitle>
                         <DialogDescription>Bu QR kodu kalite kontrol, şartlı kabul ve kapsül fabrikası aşamalarının tamamında geçerlidir.</DialogDescription>
