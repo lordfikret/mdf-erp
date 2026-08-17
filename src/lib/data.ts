@@ -220,6 +220,19 @@ export type Shipment = {
   fileLink?: string;
 };
 
+export type CupShipmentApprovalHistoryEntry = {
+  id: string;
+  timestamp: string;
+  userName: string;
+  userEmail: string;
+  action: 'Onaylandı' | 'Reddet' | 'Beklemede';
+  step: 'qc' | 'kk_conditional' | 'kf' | 'kf_conditional';
+  fromStatus: CupShipment['status'];
+  toStatus: CupShipment['status'];
+  notes?: string;
+  source: 'manual' | 'qr';
+};
+
 export type CupShipment = {
   id: string;
   productName: string;
@@ -232,6 +245,9 @@ export type CupShipment = {
   operatorNotes?: string;
   submissionTimestamp: string;
   queryTimestamp?: string;
+  qrToken?: string;
+  qrCreatedAt?: string;
+  approvalHistory?: CupShipmentApprovalHistoryEntry[];
   status: 
     | 'Onay Bekliyor' // KK onayı bekliyor
     | 'Kapsül Fabrikası Onayı Bekliyor' // KF onayı bekliyor

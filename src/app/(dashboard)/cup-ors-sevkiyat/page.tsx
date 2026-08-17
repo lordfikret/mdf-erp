@@ -2,6 +2,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { useStore, type CupShipment } from "@/lib/store"
 import { format } from "date-fns"
 import { tr } from "date-fns/locale"
@@ -10,6 +11,7 @@ import * as XLSX from "xlsx"
 import { renderToStaticMarkup } from 'react-dom/server';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
+import QRCode from 'qrcode';
 import { db } from "@/lib/firebase/config"
 import { collection, query, orderBy, onSnapshot, addDoc, deleteDoc, doc } from "firebase/firestore"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -33,7 +35,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { MoreHorizontal, Printer, Trash2, Loader2, Calendar as CalendarIcon, PackageCheck, Factory, AlertTriangle, Download, UserCheck, Edit, CheckCircle, XCircle, Undo2, PauseCircle, ClipboardCheck } from "lucide-react"
+import { MoreHorizontal, Printer, Trash2, Loader2, Calendar as CalendarIcon, PackageCheck, Factory, AlertTriangle, Download, UserCheck, Edit, CheckCircle, XCircle, Undo2, PauseCircle, ClipboardCheck, QrCode, ScanLine, ExternalLink } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -74,6 +76,7 @@ import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Calendar } from "@/components/ui/calendar"
+import { CupShipmentQrLabel } from "@/components/cup-ors/cup-shipment-qr-label"
 
 const isSameDay = (dateString: string | null, otherDate: Date) => {
     if (!dateString) return false;
@@ -502,7 +505,7 @@ const TablePrintDialog = ({
 export default function SevkiyatPage() {
     const labelRef = React.useRef<HTMLDivElement>(null);
     const { 
-        cupShipments, addCupShipment, reviewCupShipment, revertCupShipmentStatus, 
+        cupShipments, addCupShipment, reviewCupShipment, ensureCupShipmentQr, revertCupShipmentStatus,
         deleteCupShipment, updateCupShipment, hasPermission, dataLoaded, fetchCupShipments, 
         pendingQcApprovalCount, pendingKfApprovalCount, pendingKkConditionalApprovalCount, pendingKfConditionalApprovalCount,
         currentUser, fetchAndSetCupShipments, isFetchingCupShipments
@@ -576,10 +579,54 @@ export default function SevkiyatPage() {
     const [isTablePrintDialogOpen, setIsTablePrintDialogOpen] = React.useState(false);
     const [isProductLabelDialogOpen, setIsProductLabelDialogOpen] = React.useState(false);
     const [shipmentToPrint, setShipmentToPrint] = React.useState<{ shipment: CupShipment; type: PrintType } | null>(null);
+    const [qrPrintData, setQrPrintData] = React.useState<{ shipment: CupShipment; dataUrl: string; approvalUrl: string } | null>(null);
+    const [isQrPrintDialogOpen, setIsQrPrintDialogOpen] = React.useState(false);
+    const [qrLoadingShipmentId, setQrLoadingShipmentId] = React.useState<string | null>(null);
 
     const triggerIndividualPrint = (shipment: CupShipment, type: PrintType) => {
         setShipmentToPrint({ shipment, type });
         setIsPrintDialogOpen(true);
+    };
+
+    const handleOpenQrPrint = async (shipment: CupShipment) => {
+        setQrLoadingShipmentId(shipment.id);
+        try {
+            const token = shipment.qrToken || await ensureCupShipmentQr(shipment.id);
+            const approvalUrl = `${window.location.origin}/cup-ors-sevkiyat/qr/${encodeURIComponent(token)}`;
+            const dataUrl = await QRCode.toDataURL(`MEDEF:CUPORS:${token}`, {
+                errorCorrectionLevel: 'H',
+                margin: 4,
+                width: 800,
+            });
+            setQrPrintData({ shipment: { ...shipment, qrToken: token }, dataUrl, approvalUrl });
+            setIsQrPrintDialogOpen(true);
+        } catch (error) {
+            toast({
+                title: "QR kod oluşturulamadı",
+                description: error instanceof Error ? error.message : "Beklenmeyen bir hata oluştu.",
+                variant: "destructive",
+            });
+        } finally {
+            setQrLoadingShipmentId(null);
+        }
+    };
+
+    const handlePrintQr = () => {
+        if (!qrPrintData) return;
+        const printWindow = window.open('', '_blank', 'width=700,height=850');
+        if (!printWindow) {
+            toast({ title: "Yazdırma penceresi açılamadı", description: "Tarayıcı açılır pencere iznini kontrol edin.", variant: "destructive" });
+            return;
+        }
+        const markup = renderToStaticMarkup(<CupShipmentQrLabel shipment={qrPrintData.shipment} qrDataUrl={qrPrintData.dataUrl} />);
+        const stylesheets = Array.from(document.querySelectorAll('link[rel="stylesheet"], style')).map(node => node.outerHTML).join('');
+        printWindow.document.write(`<!doctype html><html><head><title>Cup-Örs Sevkiyat QR</title>${stylesheets}<style>@page{size:auto;margin:8mm}body{margin:0;display:flex;justify-content:center;align-items:flex-start;padding:12px;background:#fff}button{display:none!important}</style></head><body>${markup}</body></html>`);
+        printWindow.document.close();
+        printWindow.focus();
+        window.setTimeout(() => {
+            printWindow.print();
+            printWindow.close();
+        }, 700);
     };
 
     React.useEffect(() => {
@@ -624,6 +671,7 @@ export default function SevkiyatPage() {
     const [selectedShipment, setSelectedShipment] = React.useState<CupShipment | null>(null)
     const [qcNotes, setQcNotes] = React.useState("")
     const [reviewDecision, setReviewDecision] = React.useState<'Onaylandı' | 'Reddet' | 'Beklemede' | null>(null)
+    const [isReviewSubmitting, setIsReviewSubmitting] = React.useState(false)
 
     // Edit Dialog state
     const [isEditDialogOpen, setEditDialogOpen] = React.useState(false);
@@ -683,6 +731,7 @@ export default function SevkiyatPage() {
     const canOverride = hasPermission('override_cup_shipment_status');
     const canDelete = hasPermission('delete_cup_shipment');
     const canEdit = hasPermission('edit_cup_shipment');
+    const canUseQr = canCreate || canEdit || canReviewQc || canReviewKf || canReviewConditional || canRevertBase || canOverride;
 
     const handleStripThicknessButtonClick = (value: number) => {
         setStripThickness(String(value).replace('.', ','));
@@ -800,9 +849,20 @@ export default function SevkiyatPage() {
             toast({ title: "Hata", description: "Reddetme nedenini açıklama alanına girmeniz zorunludur.", variant: "destructive" })
             return
         }
-        await reviewCupShipment(selectedShipment.id, reviewDecision, qcNotes)
-        setReviewDialogOpen(false)
-        toast({ title: "Başarılı", description: "Kayıt başarıyla güncellendi." })
+        setIsReviewSubmitting(true)
+        try {
+            await reviewCupShipment(selectedShipment.id, reviewDecision, qcNotes, 'manual', selectedShipment.status)
+            setReviewDialogOpen(false)
+            toast({ title: "Başarılı", description: "Kayıt başarıyla güncellendi." })
+        } catch (error) {
+            toast({
+                title: "İşlem yapılamadı",
+                description: error instanceof Error ? error.message : "Beklenmeyen bir hata oluştu.",
+                variant: "destructive",
+            })
+        } finally {
+            setIsReviewSubmitting(false)
+        }
     }
     
     const handleDeleteClick = (shipmentId: string) => {
@@ -943,13 +1003,18 @@ export default function SevkiyatPage() {
                             Ürünleri tartıp kalite kontrol onayı için sevkiyat kaydı oluşturun.
                         </p>
                     </div>
-                    <Button 
-                        size="lg" 
-                        className="bg-blue-600 hover:bg-blue-700 text-white font-bold"
-                        onClick={() => setIsProductLabelDialogOpen(true)}
-                    >
-                        <Printer className="mr-2 h-5 w-5" /> Ürün Etiket Oluştur
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                        <Button asChild size="lg" variant="outline">
+                            <Link href="/cup-ors-sevkiyat/qr-tara"><ScanLine className="mr-2 h-5 w-5" />QR Tara</Link>
+                        </Button>
+                        <Button
+                            size="lg"
+                            className="bg-blue-600 hover:bg-blue-700 text-white font-bold"
+                            onClick={() => setIsProductLabelDialogOpen(true)}
+                        >
+                            <Printer className="mr-2 h-5 w-5" /> Ürün Etiket Oluştur
+                        </Button>
+                    </div>
                 </div>
                  <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                     <Card>
@@ -1200,7 +1265,7 @@ export default function SevkiyatPage() {
                                     const showKfActions = canReviewKf && shipment.status === 'Kapsül Fabrikası Onayı Bekliyor';
                                     const showKfManagerActions = canReviewConditional && shipment.status === 'Şartlı Kabul Bekliyor (KF)';
                                     
-                                    const canPerformAction = showQcActions || showKkManagerActions || showKfActions || showKfManagerActions || canDelete || canEdit || canRevertBase || canOverride;
+                                    const canPerformAction = showQcActions || showKkManagerActions || showKfActions || showKfManagerActions || canDelete || canEdit || canRevertBase || canOverride || canUseQr;
 
                                     const isRejectedByQc = shipment.isQcApproved === false;
                                     const isRejectedByKf = shipment.isKfApproved === false;
@@ -1321,6 +1386,15 @@ export default function SevkiyatPage() {
                                                     </DropdownMenuTrigger>
                                                     <DropdownMenuContent align="end">
                                                         <DropdownMenuLabel>İşlemler</DropdownMenuLabel>
+                                                        {canUseQr && (
+                                                            <>
+                                                                <DropdownMenuItem onSelect={(event) => { event.preventDefault(); void handleOpenQrPrint(shipment); }} disabled={qrLoadingShipmentId === shipment.id}>
+                                                                    {qrLoadingShipmentId === shipment.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <QrCode className="mr-2 h-4 w-4" />}
+                                                                    Tek QR Yazdır
+                                                                </DropdownMenuItem>
+                                                                <DropdownMenuSeparator />
+                                                            </>
+                                                        )}
                                                         {(showQcActions || showKfActions || showKkManagerActions || showKfManagerActions) && (
                                                           <>
                                                             <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleOpenReviewDialog(shipment, 'Onaylandı')}}>
@@ -1402,6 +1476,26 @@ export default function SevkiyatPage() {
                     <ApprovalLabel shipment={shipmentToPrint.shipment} type={shipmentToPrint.type as ApprovalType} />
                 )}
             </PrintDialog>
+
+            <Dialog open={isQrPrintDialogOpen} onOpenChange={setIsQrPrintDialogOpen}>
+                <DialogContent className="max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>Tek QR Sevkiyat Etiketi</DialogTitle>
+                        <DialogDescription>Bu QR kodu kalite kontrol, şartlı kabul ve kapsül fabrikası aşamalarının tamamında geçerlidir.</DialogDescription>
+                    </DialogHeader>
+                    {qrPrintData && (
+                        <div className="space-y-4">
+                            <CupShipmentQrLabel shipment={qrPrintData.shipment} qrDataUrl={qrPrintData.dataUrl} />
+                            <div className="flex flex-wrap justify-center gap-2">
+                                <Button variant="outline" asChild>
+                                    <a href={qrPrintData.approvalUrl} target="_blank" rel="noreferrer"><ExternalLink className="mr-2 h-4 w-4" />Onay ekranını aç</a>
+                                </Button>
+                                <Button onClick={handlePrintQr}><Printer className="mr-2 h-4 w-4" />Tek QR Yazdır</Button>
+                            </div>
+                        </div>
+                    )}
+                </DialogContent>
+            </Dialog>
              
              <TablePrintDialog
                 open={isTablePrintDialogOpen}
@@ -1431,8 +1525,8 @@ export default function SevkiyatPage() {
                         />
                     </div>
                     <DialogFooter>
-                        <Button variant="outline" onClick={() => setReviewDialogOpen(false)}>İptal</Button>
-                        <Button onClick={handleConfirmReview}>Kaydet</Button>
+                        <Button variant="outline" onClick={() => setReviewDialogOpen(false)} disabled={isReviewSubmitting}>İptal</Button>
+                        <Button onClick={handleConfirmReview} disabled={isReviewSubmitting}>{isReviewSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Kaydet</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

@@ -71,6 +71,11 @@ import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { calculateProductionEntryTotals, calculateWorkOrderProductionTotals } from '@/lib/production-calculations';
 
+const createCupShipmentQrToken = () => Array.from(
+  crypto.getRandomValues(new Uint8Array(8)),
+  byte => byte.toString(16).padStart(2, '0').toUpperCase()
+).join('');
+
 
 // Re-export types for use in components
 export type Malfunction = MalfunctionType;
@@ -313,7 +318,8 @@ type StoreActions = {
   addAutomationFault: (newFaultData: Omit<AutomationFault, 'id' | 'faultId' | 'createdAt'>) => Promise<void>;
   updateAutomationFault: (id: string, updates: Partial<AutomationFault>) => Promise<void>;
   deleteAutomationFault: (id: string) => Promise<void>;
-  reviewCupShipment: (shipmentId: string, decision: 'Onaylandı' | 'Reddet' | 'Beklemede', notes: string) => Promise<void>;
+  reviewCupShipment: (shipmentId: string, decision: 'Onaylandı' | 'Reddet' | 'Beklemede', notes: string, source?: 'manual' | 'qr', expectedStatus?: CupShipment['status']) => Promise<void>;
+  ensureCupShipmentQr: (shipmentId: string) => Promise<string>;
   updateCupShipment: (shipmentId: string, updates: Partial<CupShipment>) => Promise<void>;
   deleteCupShipment: (shipmentId: string) => Promise<void>;
   revertCupShipmentStatus: (shipmentId: string) => Promise<void>;
@@ -2992,6 +2998,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       operatorEmail: currentUser.email,
       submissionTimestamp: new Date().toISOString(),
       queryTimestamp: new Date().toISOString(),
+      qrToken: createCupShipmentQrToken(),
+      qrCreatedAt: new Date().toISOString(),
       status: 'Onay Bekliyor' as const,
     };
     
@@ -3016,82 +3024,146 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, [state.currentUser, hasPermission]);
 
-  const reviewCupShipment = React.useCallback(async (shipmentId: string, decision: 'Onaylandı' | 'Reddet' | 'Beklemede', notes: string) => {
+  const reviewCupShipment = React.useCallback(async (
+    shipmentId: string,
+    decision: 'Onaylandı' | 'Reddet' | 'Beklemede',
+    notes: string,
+    source: 'manual' | 'qr' = 'manual',
+    expectedStatus?: CupShipment['status']
+  ) => {
     const currentUser = state.currentUser;
-    if (!currentUser) return;
-    const shipment = state.cupShipments.find(s => s.id === shipmentId);
-    if (!shipment) return;
-
-    let updates: Partial<CupShipment> = {};
-    const timestamp = new Date().toISOString();
+    if (!currentUser) throw new Error('İşlem yapabilmek için oturum açmalısınız.');
+    if (decision === 'Reddet' && !notes.trim()) {
+      throw new Error('Reddetme nedeni zorunludur.');
+    }
     
     const canReviewQc = hasPermission('review_cup_shipment_qc');
     const canReviewKf = hasPermission('review_cup_shipment_kf');
     const canReviewConditional = hasPermission('review_cup_shipment_conditional');
 
-    switch (shipment.status) {
+    const shipmentRef = doc(db, 'cupShipments', shipmentId);
+    await runTransaction(db, async (transaction) => {
+      const shipmentSnapshot = await transaction.get(shipmentRef);
+      if (!shipmentSnapshot.exists()) throw new Error('Sevkiyat kaydı bulunamadı.');
+
+      const shipment = { id: shipmentSnapshot.id, ...shipmentSnapshot.data() } as CupShipment;
+      if (expectedStatus && shipment.status !== expectedStatus) {
+        throw new Error(`Kayıt başka bir kullanıcı tarafından güncellendi. Güncel durum: ${shipment.status}`);
+      }
+      const timestamp = new Date().toISOString();
+      let step: 'qc' | 'kk_conditional' | 'kf' | 'kf_conditional';
+      let updates: Partial<CupShipment> = {};
+
+      switch (shipment.status) {
         case 'Onay Bekliyor':
         case 'Beklemede':
-            if (!canReviewQc) return;
-             updates = {
-                qcNotes: notes,
-                qcTechnicianName: currentUser.name,
-                qcTechnicianEmail: currentUser.email,
-                qcTimestamp: timestamp,
-             };
-             if (decision === 'Onaylandı') {
-                 updates.isQcApproved = true;
-                 updates.status = 'Kapsül Fabrikası Onayı Bekliyor';
-             } else if (decision === 'Reddet') {
-                 updates.isQcApproved = false;
-                 updates.status = 'Şartlı Kabul Bekliyor (KK)';
-             } else if (decision === 'Beklemede') {
-                 updates.status = 'Beklemede';
-                 updates.isQcApproved = null;
-             }
-            break;
-
+          if (!canReviewQc) throw new Error('Kalite kontrol onay yetkiniz bulunmuyor.');
+          step = 'qc';
+          updates = {
+            qcNotes: notes.trim(),
+            qcTechnicianName: currentUser.name,
+            qcTechnicianEmail: currentUser.email,
+            qcTimestamp: timestamp,
+            isQcApproved: decision === 'Onaylandı' ? true : decision === 'Reddet' ? false : null,
+            status: decision === 'Onaylandı'
+              ? 'Kapsül Fabrikası Onayı Bekliyor'
+              : decision === 'Reddet'
+                ? 'Şartlı Kabul Bekliyor (KK)'
+                : 'Beklemede',
+          };
+          break;
         case 'Şartlı Kabul Bekliyor (KK)':
-            if (!canReviewConditional) return;
-            updates = {
-                kkConditionalApproverName: currentUser.name,
-                kkConditionalApproverEmail: currentUser.email,
-                kkConditionalApprovalTimestamp: timestamp,
-                kkConditionalApprovalNotes: notes,
-                isKkConditionalApproved: decision === 'Onaylandı',
-                status: decision === 'Onaylandı' ? 'Kapsül Fabrikası Onayı Bekliyor' : 'Reddedildi',
-            };
-            break;
-        
+          if (!canReviewConditional) throw new Error('Şartlı kabul yetkiniz bulunmuyor.');
+          if (decision === 'Beklemede') throw new Error('Bu aşamada beklemeye alma işlemi yapılamaz.');
+          step = 'kk_conditional';
+          updates = {
+            kkConditionalApproverName: currentUser.name,
+            kkConditionalApproverEmail: currentUser.email,
+            kkConditionalApprovalTimestamp: timestamp,
+            kkConditionalApprovalNotes: notes.trim(),
+            isKkConditionalApproved: decision === 'Onaylandı',
+            status: decision === 'Onaylandı' ? 'Kapsül Fabrikası Onayı Bekliyor' : 'Reddedildi',
+          };
+          break;
         case 'Kapsül Fabrikası Onayı Bekliyor':
-             if (!canReviewKf) return;
-             updates = {
-                kfNotes: notes,
-                capsuleFactoryApproverName: currentUser.name,
-                capsuleFactoryApproverEmail: currentUser.email,
-                capsuleFactoryApprovalTimestamp: timestamp,
-                isKfApproved: decision === 'Onaylandı',
-                status: decision === 'Onaylandı' ? 'Onaylandı' : 'Şartlı Kabul Bekliyor (KF)',
-             };
-             break;
-        
+          if (!canReviewKf) throw new Error('Kapsül fabrikası onay yetkiniz bulunmuyor.');
+          if (decision === 'Beklemede') throw new Error('Bu aşamada beklemeye alma işlemi yapılamaz.');
+          step = 'kf';
+          updates = {
+            kfNotes: notes.trim(),
+            capsuleFactoryApproverName: currentUser.name,
+            capsuleFactoryApproverEmail: currentUser.email,
+            capsuleFactoryApprovalTimestamp: timestamp,
+            isKfApproved: decision === 'Onaylandı',
+            status: decision === 'Onaylandı' ? 'Onaylandı' : 'Şartlı Kabul Bekliyor (KF)',
+          };
+          break;
         case 'Şartlı Kabul Bekliyor (KF)':
-            if (!canReviewConditional) return;
-            updates = {
-                kfConditionalApproverName: currentUser.name,
-                kfConditionalApproverEmail: currentUser.email,
-                kfConditionalApprovalTimestamp: timestamp,
-                kfConditionalApprovalNotes: notes,
-                isKfConditionalApproved: decision === 'Onaylandı',
-                status: decision === 'Onaylandı' ? 'Onaylandı' : 'Reddedildi',
-            };
-            break;
-    }
+          if (!canReviewConditional) throw new Error('Şartlı kabul yetkiniz bulunmuyor.');
+          if (decision === 'Beklemede') throw new Error('Bu aşamada beklemeye alma işlemi yapılamaz.');
+          step = 'kf_conditional';
+          updates = {
+            kfConditionalApproverName: currentUser.name,
+            kfConditionalApproverEmail: currentUser.email,
+            kfConditionalApprovalTimestamp: timestamp,
+            kfConditionalApprovalNotes: notes.trim(),
+            isKfConditionalApproved: decision === 'Onaylandı',
+            status: decision === 'Onaylandı' ? 'Onaylandı' : 'Reddedildi',
+          };
+          break;
+        default:
+          throw new Error(`Bu kayıt zaten sonuçlandırılmış veya durumu değişmiştir: ${shipment.status}`);
+      }
 
-    if(Object.keys(updates).length > 0) {
-        await updateItem('cupShipments', shipmentId, updates);
-    }
-  }, [state.currentUser, state.cupShipments, hasPermission]);
+      const nextStatus = updates.status as CupShipment['status'];
+      transaction.update(shipmentRef, {
+        ...updates,
+        approvalHistory: arrayUnion({
+          id: crypto.randomUUID(),
+          timestamp,
+          userName: currentUser.name,
+          userEmail: currentUser.email,
+          action: decision,
+          step,
+          fromStatus: shipment.status,
+          toStatus: nextStatus,
+          ...(notes.trim() ? { notes: notes.trim() } : {}),
+          source,
+        }),
+      });
+    });
+  }, [state.currentUser, hasPermission]);
+
+  const ensureCupShipmentQr = React.useCallback(async (shipmentId: string) => {
+    const currentUser = state.currentUser;
+    if (!currentUser) throw new Error('QR kod oluşturmak için oturum açmalısınız.');
+
+    const canUseCupShipmentQr = [
+      'create_cup_shipment',
+      'edit_cup_shipment',
+      'review_cup_shipment_qc',
+      'review_cup_shipment_kf',
+      'review_cup_shipment_conditional',
+      'revert_cup_shipment_status',
+      'override_cup_shipment_status',
+    ].some(permission => hasPermission(permission as Permission));
+    if (!canUseCupShipmentQr) throw new Error('QR kod oluşturma yetkiniz bulunmuyor.');
+
+    const shipmentRef = doc(db, 'cupShipments', shipmentId);
+    return runTransaction(db, async (transaction) => {
+      const shipmentSnapshot = await transaction.get(shipmentRef);
+      if (!shipmentSnapshot.exists()) throw new Error('Sevkiyat kaydı bulunamadı.');
+      const existingToken = shipmentSnapshot.data().qrToken as string | undefined;
+      if (existingToken) return existingToken;
+
+      const qrToken = createCupShipmentQrToken();
+      transaction.update(shipmentRef, {
+        qrToken,
+        qrCreatedAt: new Date().toISOString(),
+      });
+      return qrToken;
+    });
+  }, [state.currentUser, hasPermission]);
   
   const updateCupShipment = React.useCallback(async (shipmentId: string, updates: Partial<CupShipment>) => {
     if (!hasPermission('edit_cup_shipment')) return;
@@ -3747,6 +3819,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateAutomationFault,
     deleteAutomationFault,
     reviewCupShipment,
+    ensureCupShipmentQr,
     updateCupShipment,
     deleteCupShipment,
     revertCupShipmentStatus,
@@ -3815,7 +3888,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fetchCapsuleInventoryLogs,
     updateCapsuleInventory,
     withdrawFromCapsuleInventory,
-  }), [state, login, loginWithId, logout, hasPermission, fetchMachines, fetchMachineLayouts, fetchFloorElements, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchAndSetMalfunctions, fetchAndSetDowntimes, fetchAndSetShipments, fetchAndSetCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, updateMachineLayout, addFloorElement, updateFloorElement, deleteFloorElement, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, updateRoleOrder, updateRoleColor, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, deleteMoldLog, addCupLog, updateCupLog, deleteCupLog, addOrsLog, updateOrsLog, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, addGkkItem, updateGkkItem, deleteGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType, getNextGkkLotSequence, fetchReferenceSamples, addReferenceSample, updateReferenceSample, deleteReferenceSample, fetchCapsuleInventory, fetchCapsuleInventoryLogs, updateCapsuleInventory, withdrawFromCapsuleInventory]);
+  }), [state, login, loginWithId, logout, hasPermission, fetchMachines, fetchMachineLayouts, fetchFloorElements, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchAndSetMalfunctions, fetchAndSetDowntimes, fetchAndSetShipments, fetchAndSetCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, updateMachineLayout, addFloorElement, updateFloorElement, deleteFloorElement, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, updateRoleOrder, updateRoleColor, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, ensureCupShipmentQr, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, deleteMoldLog, addCupLog, updateCupLog, deleteCupLog, addOrsLog, updateOrsLog, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, addGkkItem, updateGkkItem, deleteGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType, getNextGkkLotSequence, fetchReferenceSamples, addReferenceSample, updateReferenceSample, deleteReferenceSample, fetchCapsuleInventory, fetchCapsuleInventoryLogs, updateCapsuleInventory, withdrawFromCapsuleInventory]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
