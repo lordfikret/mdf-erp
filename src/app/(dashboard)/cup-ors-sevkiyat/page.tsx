@@ -596,7 +596,7 @@ export default function SevkiyatPage() {
             const shortQrUrl = `${window.location.origin}/q/${encodeURIComponent(token)}`;
             const dataUrl = await QRCode.toDataURL(shortQrUrl, {
                 errorCorrectionLevel: 'M',
-                margin: 4,
+                margin: 3,
                 width: 1200,
             });
             setQrPrintData({ shipment: { ...shipment, qrToken: token }, dataUrl, approvalUrl });
@@ -640,7 +640,7 @@ export default function SevkiyatPage() {
             .cup-shipment-qr-print-page {
                 width: 100vw;
                 height: 100vh;
-                padding: min(3vw, 3vh, 6mm);
+                padding: min(1.6vw, 1.6vh, 2mm);
                 box-sizing: border-box;
                 display: flex;
                 align-items: stretch;
@@ -656,9 +656,9 @@ export default function SevkiyatPage() {
                 height: 100% !important;
                 max-width: none !important;
                 margin: 0 !important;
-                padding: min(2vw, 2vh, 5mm) !important;
+                padding: min(1.4vw, 1.4vh, 1.6mm) !important;
                 box-sizing: border-box !important;
-                border: max(2px, 0.35vmin) solid #0f172a !important;
+                border: max(1px, 0.25vmin) solid #0f172a !important;
                 border-radius: 0 !important;
                 box-shadow: none !important;
                 display: flex !important;
@@ -669,7 +669,7 @@ export default function SevkiyatPage() {
                 flex: 1 1 auto !important;
                 min-height: 0 !important;
                 width: 100% !important;
-                padding: 0 0 min(1.4vw, 1.4vh, 4mm) 0 !important;
+                padding: 0 0 min(1vw, 1vh, 1.4mm) 0 !important;
                 display: flex !important;
                 align-items: center !important;
                 justify-content: center !important;
@@ -686,12 +686,12 @@ export default function SevkiyatPage() {
             .cup-shipment-qr-details {
                 flex: 0 0 auto !important;
                 display: grid !important;
-                grid-template-columns: minmax(16mm, 24%) minmax(0, 1fr) !important;
-                gap: min(1vw, 1vh, 3mm) min(1.6vw, 1.6vh, 5mm) !important;
-                border-top: max(2px, 0.35vmin) solid #0f172a !important;
-                padding-top: min(1.4vw, 1.4vh, 4mm) !important;
-                font-size: clamp(12pt, 3.4vmin, 24pt) !important;
-                line-height: 1.12 !important;
+                grid-template-columns: minmax(12mm, 24%) minmax(0, 1fr) !important;
+                gap: min(0.8vw, 0.8vh, 1.2mm) min(1.4vw, 1.4vh, 2mm) !important;
+                border-top: max(1px, 0.25vmin) solid #0f172a !important;
+                padding-top: min(1vw, 1vh, 1.4mm) !important;
+                font-size: clamp(7pt, 4.6vmin, 16pt) !important;
+                line-height: 1.08 !important;
             }
             .cup-shipment-qr-details dt,
             .cup-shipment-qr-details dd {
@@ -1470,7 +1470,7 @@ export default function SevkiyatPage() {
                                                             <>
                                                                 <DropdownMenuItem onSelect={(event) => { event.preventDefault(); void handleOpenQrPrint(shipment); }} disabled={qrLoadingShipmentId === shipment.id}>
                                                                     {qrLoadingShipmentId === shipment.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <QrCode className="mr-2 h-4 w-4" />}
-                                                                    Tek QR Yazdır
+                                                                    QR Yazdır
                                                                 </DropdownMenuItem>
                                                                 <DropdownMenuSeparator />
                                                             </>
@@ -1560,7 +1560,7 @@ export default function SevkiyatPage() {
             <Dialog open={isQrPrintDialogOpen} onOpenChange={setIsQrPrintDialogOpen}>
                 <DialogContent className="max-w-lg">
                     <DialogHeader>
-                        <DialogTitle>Tek QR Sevkiyat Etiketi</DialogTitle>
+                        <DialogTitle>QR Sevkiyat Etiketi</DialogTitle>
                         <DialogDescription>Bu QR kodu kalite kontrol, şartlı kabul ve kapsül fabrikası aşamalarının tamamında geçerlidir.</DialogDescription>
                     </DialogHeader>
                     {qrPrintData && (
@@ -1570,7 +1570,7 @@ export default function SevkiyatPage() {
                                 <Button variant="outline" asChild>
                                     <a href={qrPrintData.approvalUrl} target="_blank" rel="noreferrer"><ExternalLink className="mr-2 h-4 w-4" />Onay ekranını aç</a>
                                 </Button>
-                                <Button onClick={handlePrintQr}><Printer className="mr-2 h-4 w-4" />Tek QR Yazdır</Button>
+                                <Button onClick={handlePrintQr}><Printer className="mr-2 h-4 w-4" />Yazdır</Button>
                             </div>
                         </div>
                     )}
