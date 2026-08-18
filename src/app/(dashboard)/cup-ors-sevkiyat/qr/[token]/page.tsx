@@ -117,15 +117,15 @@ export default function CupShipmentQrApprovalPage() {
 
   if (loadError || !shipment) {
     return (
-      <div className="mx-auto max-w-xl py-10">
+      <div className="mx-auto w-full max-w-xl px-2 py-6 sm:px-0 sm:py-10">
         <Card className="border-red-200">
-          <CardHeader className="text-center">
+          <CardHeader className="p-4 text-center sm:p-6">
             <ShieldAlert className="mx-auto h-12 w-12 text-red-600" />
             <CardTitle>QR kod doğrulanamadı</CardTitle>
-            <CardDescription>{loadError}</CardDescription>
+            <CardDescription className="text-xs sm:text-sm">{loadError}</CardDescription>
           </CardHeader>
-          <CardContent className="flex justify-center">
-            <Button asChild variant="outline"><Link href="/cup-ors-sevkiyat"><ArrowLeft className="mr-2 h-4 w-4" />Sevkiyatlara dön</Link></Button>
+          <CardContent className="flex justify-center p-4 pt-0 sm:p-6 sm:pt-0">
+            <Button asChild variant="outline" size="sm"><Link href="/cup-ors-sevkiyat"><ArrowLeft className="mr-2 h-4 w-4" />Sevkiyatlara dön</Link></Button>
           </CardContent>
         </Card>
       </div>
@@ -148,76 +148,82 @@ export default function CupShipmentQrApprovalPage() {
   ].filter((item): item is { title: string; value: string } => Boolean(item.value?.trim()));
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 pb-12">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-primary"><QrCode className="h-4 w-4" />QR Sevkiyat Onayı</div>
-          <h1 className="text-3xl font-bold">{shipment.productName}</h1>
-          <p className="text-muted-foreground">Lot {shipment.lotNumber}</p>
+    <div className="mx-auto w-full max-w-5xl space-y-3 overflow-x-hidden px-2 pb-6 sm:space-y-4 sm:px-0 sm:pb-10">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-primary sm:text-sm"><QrCode className="h-3.5 w-3.5 sm:h-4 sm:w-4" />QR Sevkiyat Onayı</div>
+          <h1 className="truncate text-xl font-bold sm:text-3xl">{shipment.productName}</h1>
+          <p className="truncate text-xs text-muted-foreground sm:text-sm">Lot {shipment.lotNumber}</p>
         </div>
-        <Button asChild variant="outline"><Link href="/cup-ors-sevkiyat"><ArrowLeft className="mr-2 h-4 w-4" />Listeye dön</Link></Button>
+        <Button asChild variant="outline" size="sm" className="h-8 shrink-0 px-2 sm:h-9 sm:px-3">
+          <Link href="/cup-ors-sevkiyat" aria-label="Listeye dön"><ArrowLeft className="h-4 w-4 sm:mr-2" /><span className="sr-only sm:not-sr-only">Listeye dön</span></Link>
+        </Button>
       </div>
 
       <Card className="overflow-hidden border-primary/30 shadow-sm">
-        <div className="h-1.5 bg-primary" />
-        <CardHeader>
-          <CardTitle>{currentStage?.name}</CardTitle>
-          <CardDescription>
+        <div className="h-1 bg-primary" />
+        <CardHeader className="space-y-1 p-3 pb-2 sm:p-5 sm:pb-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <CardTitle className="text-base sm:text-lg">{currentStage?.name}</CardTitle>
+              <CardDescription className="text-xs leading-4 sm:text-sm">
             {currentStage?.allowed ? 'Yetkinize uygun işlemi seçin. Kayıt öncesinde son durum tekrar kontrol edilir.' : shipment.status === 'Onaylandı' || shipment.status === 'Reddedildi' ? 'Bu sevkiyatın onay süreci tamamlandı.' : 'Bu aşama için işlem yetkiniz bulunmuyor.'}
-          </CardDescription>
+              </CardDescription>
+            </div>
+            <Badge className={cn('max-w-[46%] shrink-0 whitespace-normal px-2 py-1 text-center text-[10px] leading-3 sm:text-xs', statusClassName(shipment.status))}>{shipment.status}</Badge>
+          </div>
         </CardHeader>
-        <CardContent className="space-y-5">
+        <CardContent className="space-y-3 p-3 pt-0 sm:space-y-5 sm:p-5 sm:pt-0">
           {currentStage?.allowed && (
-            <div className="flex flex-wrap gap-3">
-              <Button onClick={() => openReview('Onaylandı')} className="bg-emerald-600 hover:bg-emerald-700"><CheckCircle2 className="mr-2 h-4 w-4" />{currentStage.conditional ? 'Şartlı Kabul Et' : 'Kabul Et'}</Button>
-              <Button onClick={() => openReview('Reddet')} variant="destructive"><XCircle className="mr-2 h-4 w-4" />{currentStage.conditional ? 'Kesin Reddet' : 'Reddet'}</Button>
-              {currentStage.canHold && shipment.status !== 'Beklemede' && <Button onClick={() => openReview('Beklemede')} variant="outline"><Clock3 className="mr-2 h-4 w-4" />Beklemeye Al</Button>}
+            <div className="grid grid-cols-3 gap-2">
+              <Button onClick={() => openReview('Onaylandı')} className="h-9 min-w-0 px-1.5 text-[11px] sm:h-10 sm:px-3 sm:text-sm"><CheckCircle2 className="mr-1 h-4 w-4 shrink-0 sm:mr-2" /><span className="sm:hidden">{currentStage.conditional ? 'Şartlı' : 'Kabul'}</span><span className="hidden sm:inline">{currentStage.conditional ? 'Şartlı Kabul Et' : 'Kabul Et'}</span></Button>
+              <Button onClick={() => openReview('Reddet')} variant="destructive" className="h-9 min-w-0 px-1.5 text-[11px] sm:h-10 sm:px-3 sm:text-sm"><XCircle className="mr-1 h-4 w-4 shrink-0 sm:mr-2" /><span className="sm:hidden">Reddet</span><span className="hidden sm:inline">{currentStage.conditional ? 'Kesin Reddet' : 'Reddet'}</span></Button>
+              {currentStage.canHold && shipment.status !== 'Beklemede' && <Button onClick={() => openReview('Beklemede')} variant="outline" className="h-9 min-w-0 px-1.5 text-[11px] sm:h-10 sm:px-3 sm:text-sm"><Clock3 className="mr-1 h-4 w-4 shrink-0 sm:mr-2" /><span className="sm:hidden">Beklet</span><span className="hidden sm:inline">Beklemeye Al</span></Button>}
             </div>
           )}
 
-          <div className="border-t pt-4">
-            <p className="mb-3 text-sm font-semibold">Açıklama / Notlar</p>
+          <div className="border-t pt-3 sm:pt-4">
+            <p className="mb-2 text-xs font-semibold sm:mb-3 sm:text-sm">Açıklama / Notlar</p>
             {shipmentNotes.length ? (
-              <div className="space-y-3">
+              <div className="grid gap-2 sm:grid-cols-2">
                 {shipmentNotes.map(item => (
-                  <div key={item.title} className="rounded-lg bg-muted/60 px-4 py-3">
-                    <p className="text-xs font-semibold uppercase text-muted-foreground">{item.title}</p>
-                    <p className="mt-1 whitespace-pre-wrap text-sm">{item.value}</p>
+                  <div key={item.title} className="rounded-lg bg-muted/60 px-3 py-2">
+                    <p className="text-[10px] font-semibold uppercase leading-3 text-muted-foreground">{item.title}</p>
+                    <p className="mt-1 whitespace-pre-wrap text-xs leading-4 sm:text-sm">{item.value}</p>
                   </div>
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground">Bu sevkiyat için henüz açıklama veya not girilmemiş.</p>
+              <p className="text-xs text-muted-foreground sm:text-sm">Bu sevkiyat için henüz açıklama veya not girilmemiş.</p>
             )}
           </div>
         </CardContent>
       </Card>
 
       <Card className="overflow-hidden">
-        <div className="h-1.5 bg-primary" />
-        <CardHeader>
-          <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="h-1 bg-primary" />
+        <CardHeader className="p-3 pb-2 sm:p-5 sm:pb-3">
+          <div className="flex items-start justify-between gap-2">
             <div>
-              <CardTitle>Sevkiyat bilgileri</CardTitle>
-              <CardDescription>Kayıt: {shipment.id}</CardDescription>
+              <CardTitle className="text-base sm:text-lg">Sevkiyat bilgileri</CardTitle>
+              <CardDescription className="max-w-[68vw] truncate text-[11px] sm:text-sm">Kayıt: {shipment.id}</CardDescription>
             </div>
-            <Badge className={statusClassName(shipment.status)}>{shipment.status}</Badge>
           </div>
         </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl bg-muted/60 p-4"><p className="text-xs font-semibold uppercase text-muted-foreground">Miktar</p><p className="mt-1 text-xl font-bold">{shipment.quantity.toLocaleString('tr-TR')} kg</p></div>
-          <div className="rounded-xl bg-muted/60 p-4"><p className="text-xs font-semibold uppercase text-muted-foreground">Şerit Lot</p><p className="mt-1 font-bold">{shipment.stripLotNumber || '—'}</p></div>
-          <div className="rounded-xl bg-muted/60 p-4"><p className="text-xs font-semibold uppercase text-muted-foreground">Operatör</p><p className="mt-1 font-bold">{shipment.operatorName}</p></div>
-          <div className="rounded-xl bg-muted/60 p-4"><p className="text-xs font-semibold uppercase text-muted-foreground">Kayıt Tarihi</p><p className="mt-1 font-bold">{new Date(shipment.submissionTimestamp).toLocaleString('tr-TR')}</p></div>
+        <CardContent className="grid grid-cols-2 gap-2 p-3 pt-0 sm:grid-cols-2 sm:gap-4 sm:p-5 sm:pt-0 lg:grid-cols-4">
+          <div className="rounded-lg bg-muted/60 p-2.5 sm:rounded-xl sm:p-4"><p className="text-[10px] font-semibold uppercase leading-3 text-muted-foreground sm:text-xs">Miktar</p><p className="mt-1 text-base font-bold sm:text-xl">{shipment.quantity.toLocaleString('tr-TR')} kg</p></div>
+          <div className="rounded-lg bg-muted/60 p-2.5 sm:rounded-xl sm:p-4"><p className="text-[10px] font-semibold uppercase leading-3 text-muted-foreground sm:text-xs">Şerit Lot</p><p className="mt-1 truncate text-sm font-bold sm:text-base">{shipment.stripLotNumber || '—'}</p></div>
+          <div className="rounded-lg bg-muted/60 p-2.5 sm:rounded-xl sm:p-4"><p className="text-[10px] font-semibold uppercase leading-3 text-muted-foreground sm:text-xs">Operatör</p><p className="mt-1 truncate text-sm font-bold sm:text-base">{shipment.operatorName}</p></div>
+          <div className="rounded-lg bg-muted/60 p-2.5 sm:rounded-xl sm:p-4"><p className="text-[10px] font-semibold uppercase leading-3 text-muted-foreground sm:text-xs">Kayıt Tarihi</p><p className="mt-1 text-xs font-bold leading-4 sm:text-base">{new Date(shipment.submissionTimestamp).toLocaleString('tr-TR')}</p></div>
         </CardContent>
       </Card>
 
-      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-2 lg:grid-cols-4">
         {stages.map(stage => (
           <Card key={stage.title} className={cn(stage.result === true && 'border-emerald-300', stage.result === false && 'border-red-300')}>
-            <CardContent className="flex min-h-32 items-start gap-3 p-4">
-              {stage.result === true ? <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" /> : stage.result === false ? <XCircle className="h-5 w-5 shrink-0 text-red-600" /> : <Clock3 className="h-5 w-5 shrink-0 text-muted-foreground" />}
-              <div><p className="font-semibold">{stage.title}</p><p className="mt-2 text-sm">{stage.name || 'İşlem bekliyor'}</p>{stage.date && <p className="mt-1 text-xs text-muted-foreground">{new Date(stage.date).toLocaleString('tr-TR')}</p>}</div>
+            <CardContent className="flex min-h-0 items-start gap-2 p-2.5 sm:min-h-32 sm:gap-3 sm:p-4">
+              {stage.result === true ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 sm:h-5 sm:w-5" /> : stage.result === false ? <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600 sm:h-5 sm:w-5" /> : <Clock3 className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground sm:h-5 sm:w-5" />}
+              <div className="min-w-0"><p className="truncate text-xs font-semibold sm:text-sm">{stage.title}</p><p className="mt-1 truncate text-xs sm:mt-2 sm:text-sm">{stage.name || 'İşlem bekliyor'}</p>{stage.date && <p className="mt-1 text-[10px] leading-3 text-muted-foreground sm:text-xs">{new Date(stage.date).toLocaleString('tr-TR')}</p>}</div>
             </CardContent>
           </Card>
         ))}
@@ -225,12 +231,12 @@ export default function CupShipmentQrApprovalPage() {
 
       {!!shipment.approvalHistory?.length && (
         <Card>
-          <CardHeader><CardTitle>İşlem geçmişi</CardTitle></CardHeader>
-          <CardContent className="space-y-3">
+          <CardHeader className="p-3 pb-2 sm:p-5 sm:pb-3"><CardTitle className="text-base sm:text-lg">İşlem geçmişi</CardTitle></CardHeader>
+          <CardContent className="space-y-2 p-3 pt-0 sm:space-y-3 sm:p-5 sm:pt-0">
             {[...shipment.approvalHistory].sort((a, b) => b.timestamp.localeCompare(a.timestamp)).map(item => (
-              <div key={item.id} className="flex flex-col gap-1 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div><p className="font-semibold">{item.userName} · {item.action}</p><p className="text-sm text-muted-foreground">{item.fromStatus} → {item.toStatus}{item.notes ? ` · ${item.notes}` : ''}</p></div>
-                <div className="text-xs text-muted-foreground sm:text-right"><p>{new Date(item.timestamp).toLocaleString('tr-TR')}</p><p>{item.source === 'qr' ? 'QR üzerinden' : 'Liste üzerinden'}</p></div>
+              <div key={item.id} className="flex flex-col gap-1 rounded-lg border p-2.5 sm:rounded-xl sm:p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div><p className="text-xs font-semibold sm:text-sm">{item.userName} · {item.action}</p><p className="text-[11px] leading-4 text-muted-foreground sm:text-sm">{item.fromStatus} → {item.toStatus}{item.notes ? ` · ${item.notes}` : ''}</p></div>
+                <div className="text-[10px] text-muted-foreground sm:text-right sm:text-xs"><p>{new Date(item.timestamp).toLocaleString('tr-TR')}</p><p>{item.source === 'qr' ? 'QR üzerinden' : 'Liste üzerinden'}</p></div>
               </div>
             ))}
           </CardContent>
@@ -238,18 +244,18 @@ export default function CupShipmentQrApprovalPage() {
       )}
 
       <Dialog open={isReviewOpen} onOpenChange={open => !isSubmitting && setIsReviewOpen(open)}>
-        <DialogContent>
+        <DialogContent className="w-[calc(100%-1rem)] max-w-md rounded-xl p-4 sm:p-6">
           <DialogHeader>
             <DialogTitle>{decision === 'Reddet' ? 'Reddetme işlemini onaylayın' : decision === 'Beklemede' ? 'Sevkiyatı beklemeye alın' : currentStage?.conditional ? 'Şartlı kabulü onaylayın' : 'Onay işlemini tamamlayın'}</DialogTitle>
             <DialogDescription>{shipment.productName} · Lot {shipment.lotNumber}</DialogDescription>
           </DialogHeader>
-          <div className="space-y-2 py-2">
+          <div className="space-y-2 py-1 sm:py-2">
             <Label htmlFor="qr-review-notes">Açıklama {decision === 'Reddet' && <span className="text-red-600">*</span>}</Label>
-            <Textarea id="qr-review-notes" value={notes} onChange={event => setNotes(event.target.value)} placeholder={decision === 'Reddet' ? 'Reddetme nedenini yazın...' : 'İsteğe bağlı açıklama...'} rows={4} disabled={isSubmitting} />
+            <Textarea id="qr-review-notes" value={notes} onChange={event => setNotes(event.target.value)} placeholder={decision === 'Reddet' ? 'Reddetme nedenini yazın...' : 'İsteğe bağlı açıklama...'} rows={3} disabled={isSubmitting} />
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsReviewOpen(false)} disabled={isSubmitting}>İptal</Button>
-            <Button onClick={submitReview} disabled={isSubmitting} variant={decision === 'Reddet' ? 'destructive' : 'default'}>{isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}İşlemi Kaydet</Button>
+          <DialogFooter className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
+            <Button variant="outline" className="w-full" onClick={() => setIsReviewOpen(false)} disabled={isSubmitting}>İptal</Button>
+            <Button className="w-full" onClick={submitReview} disabled={isSubmitting} variant={decision === 'Reddet' ? 'destructive' : 'default'}>{isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}İşlemi Kaydet</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
