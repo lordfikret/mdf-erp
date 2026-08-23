@@ -640,7 +640,7 @@ export default function SevkiyatPage() {
             .cup-shipment-qr-print-page {
                 width: 100vw;
                 height: 100vh;
-                padding: min(1.6vw, 1.6vh, 2mm);
+                padding: min(1.8vw, 1.8vh, 2.2mm);
                 box-sizing: border-box;
                 display: flex;
                 align-items: stretch;
@@ -656,29 +656,21 @@ export default function SevkiyatPage() {
                 height: 100% !important;
                 max-width: none !important;
                 margin: 0 !important;
-                padding: min(1.4vw, 1.4vh, 1.6mm) !important;
+                padding: min(1.8vw, 1.8vh, 2.2mm) !important;
                 box-sizing: border-box !important;
-                border: max(1px, 0.25vmin) solid #0f172a !important;
-                border-radius: 0 !important;
+                border: max(1.5px, 0.3vmin) solid #0f172a !important;
+                border-radius: clamp(2mm, 4vmin, 6mm) !important;
                 box-shadow: none !important;
-                display: grid !important;
-                grid-template-columns: minmax(0, 61%) minmax(18mm, 39%) !important;
-                grid-template-rows: minmax(0, 1fr) !important;
-                gap: min(1.2vw, 1.2vh, 1.6mm) !important;
+                display: flex !important;
+                flex-direction: column !important;
                 overflow: hidden !important;
             }
-            .cup-shipment-qr-label--note-long {
-                grid-template-columns: minmax(0, 55%) minmax(20mm, 45%) !important;
-            }
-            .cup-shipment-qr-label--note-very-long {
-                grid-template-columns: minmax(0, 50%) minmax(22mm, 50%) !important;
-            }
             .cup-shipment-qr-code {
+                flex: 1 1 auto !important;
                 min-height: 0 !important;
                 min-width: 0 !important;
                 width: 100% !important;
-                height: 100% !important;
-                padding: 0 !important;
+                padding: 0 0 min(1.2vw, 1.2vh, 1.6mm) 0 !important;
                 display: flex !important;
                 align-items: center !important;
                 justify-content: center !important;
@@ -693,18 +685,19 @@ export default function SevkiyatPage() {
                 image-rendering: pixelated;
             }
             .cup-shipment-qr-details {
+                flex: 0 0 auto !important;
                 display: grid !important;
-                grid-template-columns: minmax(8mm, 35%) minmax(0, 1fr) !important;
+                grid-template-columns: minmax(11mm, 25%) minmax(0, 1fr) !important;
                 align-content: start !important;
                 min-width: 0 !important;
-                height: 100% !important;
-                gap: min(0.7vw, 0.7vh, 1mm) min(0.9vw, 0.9vh, 1.2mm) !important;
-                border-top: 0 !important;
-                border-left: max(1px, 0.25vmin) solid #0f172a !important;
-                padding: min(0.5vw, 0.5vh, 0.7mm) 0 0 min(1.1vw, 1.1vh, 1.5mm) !important;
-                font-size: clamp(7pt, 4vmin, 15pt) !important;
-                line-height: 1.06 !important;
-                overflow: hidden !important;
+                height: auto !important;
+                gap: min(0.7vw, 0.7vh, 1mm) min(1.2vw, 1.2vh, 1.7mm) !important;
+                border-top: max(1.5px, 0.25vmin) solid #0f172a !important;
+                border-left: 0 !important;
+                padding: min(1.2vw, 1.2vh, 1.6mm) 0 0 0 !important;
+                font-size: clamp(8pt, 4.4vmin, 16pt) !important;
+                line-height: 1.08 !important;
+                overflow: visible !important;
             }
             .cup-shipment-qr-details dt,
             .cup-shipment-qr-details dd {
