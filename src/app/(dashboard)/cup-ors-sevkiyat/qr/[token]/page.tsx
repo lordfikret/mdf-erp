@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { ArrowLeft, CheckCircle2, Clock3, Loader2, QrCode, ShieldAlert, XCircle } from 'lucide-react';
 
@@ -30,6 +30,7 @@ const statusClassName = (status: CupShipment['status']) => cn(
 
 export default function CupShipmentQrApprovalPage() {
   const params = useParams<{ token: string }>();
+  const router = useRouter();
   const token = Array.isArray(params.token) ? params.token[0] : params.token;
   const { hasPermission, reviewCupShipment } = useStore();
   const { toast } = useToast();
@@ -100,6 +101,7 @@ export default function CupShipmentQrApprovalPage() {
       await reviewCupShipment(shipment.id, decision, notes, 'qr', shipment.status);
       setIsReviewOpen(false);
       toast({ title: 'İşlem kaydedildi', description: 'Sevkiyat durumu güncellendi.' });
+      router.replace('/cup-ors-sevkiyat/qr-tara?auto=1');
     } catch (error) {
       toast({
         title: 'İşlem yapılamadı',
@@ -244,7 +246,10 @@ export default function CupShipmentQrApprovalPage() {
       )}
 
       <Dialog open={isReviewOpen} onOpenChange={open => !isSubmitting && setIsReviewOpen(open)}>
-        <DialogContent className="w-[calc(100%-1rem)] max-w-md rounded-xl p-4 sm:p-6">
+        <DialogContent
+          className="w-[calc(100%-1rem)] max-w-md rounded-xl p-4 sm:p-6"
+          onOpenAutoFocus={event => event.preventDefault()}
+        >
           <DialogHeader>
             <DialogTitle>{decision === 'Reddet' ? 'Reddetme işlemini onaylayın' : decision === 'Beklemede' ? 'Sevkiyatı beklemeye alın' : currentStage?.conditional ? 'Şartlı kabulü onaylayın' : 'Onay işlemini tamamlayın'}</DialogTitle>
             <DialogDescription>{shipment.productName} · Lot {shipment.lotNumber}</DialogDescription>

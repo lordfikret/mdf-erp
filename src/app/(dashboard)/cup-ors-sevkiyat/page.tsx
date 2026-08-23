@@ -661,15 +661,24 @@ export default function SevkiyatPage() {
                 border: max(1px, 0.25vmin) solid #0f172a !important;
                 border-radius: 0 !important;
                 box-shadow: none !important;
-                display: flex !important;
-                flex-direction: column !important;
+                display: grid !important;
+                grid-template-columns: minmax(0, 61%) minmax(18mm, 39%) !important;
+                grid-template-rows: minmax(0, 1fr) !important;
+                gap: min(1.2vw, 1.2vh, 1.6mm) !important;
                 overflow: hidden !important;
             }
+            .cup-shipment-qr-label--note-long {
+                grid-template-columns: minmax(0, 55%) minmax(20mm, 45%) !important;
+            }
+            .cup-shipment-qr-label--note-very-long {
+                grid-template-columns: minmax(0, 50%) minmax(22mm, 50%) !important;
+            }
             .cup-shipment-qr-code {
-                flex: 1 1 auto !important;
                 min-height: 0 !important;
+                min-width: 0 !important;
                 width: 100% !important;
-                padding: 0 0 min(1vw, 1vh, 1.4mm) 0 !important;
+                height: 100% !important;
+                padding: 0 !important;
                 display: flex !important;
                 align-items: center !important;
                 justify-content: center !important;
@@ -684,20 +693,46 @@ export default function SevkiyatPage() {
                 image-rendering: pixelated;
             }
             .cup-shipment-qr-details {
-                flex: 0 0 auto !important;
                 display: grid !important;
-                grid-template-columns: minmax(12mm, 24%) minmax(0, 1fr) !important;
-                gap: min(0.8vw, 0.8vh, 1.2mm) min(1.4vw, 1.4vh, 2mm) !important;
-                border-top: max(1px, 0.25vmin) solid #0f172a !important;
-                padding-top: min(1vw, 1vh, 1.4mm) !important;
-                font-size: clamp(7pt, 4.6vmin, 16pt) !important;
-                line-height: 1.08 !important;
+                grid-template-columns: minmax(8mm, 35%) minmax(0, 1fr) !important;
+                align-content: start !important;
+                min-width: 0 !important;
+                height: 100% !important;
+                gap: min(0.7vw, 0.7vh, 1mm) min(0.9vw, 0.9vh, 1.2mm) !important;
+                border-top: 0 !important;
+                border-left: max(1px, 0.25vmin) solid #0f172a !important;
+                padding: min(0.5vw, 0.5vh, 0.7mm) 0 0 min(1.1vw, 1.1vh, 1.5mm) !important;
+                font-size: clamp(7pt, 4vmin, 15pt) !important;
+                line-height: 1.06 !important;
+                overflow: hidden !important;
             }
             .cup-shipment-qr-details dt,
             .cup-shipment-qr-details dd {
                 margin: 0 !important;
                 min-width: 0 !important;
                 overflow-wrap: anywhere !important;
+            }
+            .cup-shipment-qr-note-label {
+                grid-column: 1 / -1 !important;
+                margin-top: min(0.6vw, 0.6vh, 0.8mm) !important;
+                padding-top: min(0.7vw, 0.7vh, 1mm) !important;
+                border-top: max(1px, 0.18vmin) solid #64748b !important;
+                font-size: 0.78em !important;
+                line-height: 1 !important;
+            }
+            .cup-shipment-qr-note-value {
+                grid-column: 1 / -1 !important;
+                font-size: 0.88em !important;
+                line-height: 1.04 !important;
+                overflow-wrap: anywhere !important;
+            }
+            .cup-shipment-qr-label--note-long .cup-shipment-qr-note-value {
+                font-size: max(5.8pt, 0.72em) !important;
+                line-height: 1 !important;
+            }
+            .cup-shipment-qr-label--note-very-long .cup-shipment-qr-note-value {
+                font-size: max(5.2pt, 0.62em) !important;
+                line-height: 0.98 !important;
             }
             button { display: none !important; }
         </style></head><body><main class="cup-shipment-qr-print-page">${markup}</main></body></html>`);
