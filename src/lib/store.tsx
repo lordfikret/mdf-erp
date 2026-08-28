@@ -3440,7 +3440,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const addQuarantineItem = React.useCallback(async (data: Omit<QuarantineItem, 'id' | 'entryDate' | 'status' | 'enteredBy'>) => {
     const currentUser = state.currentUser;
     if (!currentUser || !hasPermission('manage_quarantine')) throw new Error('Karantina kaydı oluşturma yetkiniz bulunmuyor.');
-    const now = new Date().toISOString();
+    const currentDate = new Date();
+    const now = currentDate.toISOString();
+    const datePart = `${currentDate.getFullYear() % 10}${String(currentDate.getMonth() + 1).padStart(2, '0')}${String(currentDate.getDate()).padStart(2, '0')}`;
     const historyEntry: QuarantineHistoryEntry = {
       id: createQuarantineHistoryId(),
       action: 'entry',
@@ -3450,16 +3452,33 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       note: data.reason,
       quantity: data.approxQuantity,
     };
-    const newItemData = {
-        ...data,
+    const { quarantineCode: _ignoredCode, ...safeData } = data;
+    void _ignoredCode;
+    await runTransaction(db, async (transaction) => {
+      // Sayaç aynı koleksiyonda tutulur; entryDate alanı olmadığı için ürün sorgularına dahil olmaz.
+      const counterRef = doc(db, 'quarantineItems', `_counter_${datePart}`);
+      const counterSnapshot = await transaction.get(counterRef);
+      const nextSequence = ((counterSnapshot.data()?.lastSequence as number | undefined) || 0) + 1;
+      const quarantineCode = `QA${datePart}${String(nextSequence).padStart(2, '0')}`;
+      const newItemRef = doc(collection(db, 'quarantineItems'));
+
+      transaction.set(counterRef, {
+        recordType: 'quarantineCounter',
+        datePart,
+        lastSequence: nextSequence,
+        updatedAt: now,
+      }, { merge: true });
+      transaction.set(newItemRef, {
+        ...safeData,
+        quarantineCode,
         quarantineTakenBy: data.quarantineTakenBy?.trim() || currentUser.name,
         enteredBy: currentUser.name,
         entryDate: now,
         status: 'active' as const,
         releaseRequest: null,
         history: [historyEntry],
-    };
-    await addItem<QuarantineItem>('quarantineItems', newItemData);
+      });
+    });
   }, [state.currentUser, hasPermission]);
   
   const updateQuarantineItem = React.useCallback(async (itemId: string, updates: Partial<Omit<QuarantineItem, 'id' | 'status' | 'enteredBy'>>) => {

@@ -187,7 +187,7 @@ function ItemDialog({ open, onOpenChange, item, defaultPerson, onSave }: { open:
   const submit = async () => { setSaving(true); try { await onSave(item?.id || null, values) } finally { setSaving(false) } }
 
   return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[92vh] max-w-4xl overflow-y-auto"><DialogHeader><DialogTitle>{item ? "Karantina Kaydını Düzenle" : "Karantinaya Ürün Ekle"}</DialogTitle><DialogDescription>Ürün kimliğini, miktarı ve karantina kararına temel olacak bilgileri kaydedin.</DialogDescription></DialogHeader><div className="grid gap-5 py-2 md:grid-cols-2 lg:grid-cols-3">
-    <Field label="Karantina Kodu"><Input value={values.quarantineCode} onChange={e => field("quarantineCode", e.target.value)} placeholder="Boşsa otomatik oluşur" /></Field>
+    <Field label="Karantina Kodu"><div className="flex h-10 items-center rounded-md border bg-muted/40 px-3 font-mono text-sm font-semibold text-primary">{item ? values.quarantineCode : "QA · Kaydedildiğinde otomatik verilir"}</div></Field>
     <Field label="İş Emri"><Input value={values.workOrderNumber} onChange={e => field("workOrderNumber", e.target.value)} /></Field>
     <Field label="Lot Numarası *"><Input value={values.lotNumber} onChange={e => field("lotNumber", e.target.value)} /></Field>
     <Field label="Ürün Türü *"><Input value={values.productType} onChange={e => field("productType", e.target.value)} /></Field>
@@ -294,7 +294,7 @@ export default function KarantinaPage() {
     if (!Number.isFinite(quantity) || quantity <= 0) throw new Error("Yaklaşık adet sıfırdan büyük olmalıdır.")
     if (!Number.isFinite(weight) || weight < 0) throw new Error("Ağırlık bilgisi geçerli değil.")
     const payload = {
-      quarantineCode: values.quarantineCode.trim() || `KRN-${format(new Date(), "yyMMdd-HHmm")}-${String(Date.now()).slice(-3)}`,
+      quarantineCode: values.quarantineCode.trim(),
       workOrderNumber: values.workOrderNumber.trim(), caliber: values.caliber.trim(), lotNumber: values.lotNumber.trim(), productType: values.productType.trim(), marking: values.marking.trim(), grain: values.grain.trim(),
       approxQuantity: Math.round(quantity), weightKg: weight, reason: values.reason.trim(), quarantineTakenBy: values.quarantineTakenBy.trim(), qualityControllerName: values.qualityControllerName.trim(), qualityControllerRole: values.qualityControllerRole.trim(), qualityControlExplanation: values.qualityControlExplanation.trim(),
     }
