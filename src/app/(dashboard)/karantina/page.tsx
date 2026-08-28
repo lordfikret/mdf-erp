@@ -187,7 +187,7 @@ function ItemDialog({ open, onOpenChange, item, defaultPerson, onSave }: { open:
   const submit = async () => { setSaving(true); try { await onSave(item?.id || null, values) } finally { setSaving(false) } }
 
   return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[92vh] max-w-4xl overflow-y-auto"><DialogHeader><DialogTitle>{item ? "Karantina Kaydını Düzenle" : "Karantinaya Ürün Ekle"}</DialogTitle><DialogDescription>Ürün kimliğini, miktarı ve karantina kararına temel olacak bilgileri kaydedin.</DialogDescription></DialogHeader><div className="grid gap-5 py-2 md:grid-cols-2 lg:grid-cols-3">
-    <Field label="Karantina Kodu"><div className="flex h-10 items-center rounded-md border bg-muted/40 px-3 font-mono text-sm font-semibold text-primary">{item ? values.quarantineCode : "QA · Kaydedildiğinde otomatik verilir"}</div></Field>
+    <Field label="Karantina Kodu"><Input className="font-mono font-semibold" maxLength={80} value={values.quarantineCode} onChange={e => field("quarantineCode", e.target.value)} placeholder="Boşsa QA formatında otomatik verilir" /></Field>
     <Field label="İş Emri"><Input value={values.workOrderNumber} onChange={e => field("workOrderNumber", e.target.value)} /></Field>
     <Field label="Lot Numarası *"><Input value={values.lotNumber} onChange={e => field("lotNumber", e.target.value)} /></Field>
     <Field label="Ürün Türü *"><Input value={values.productType} onChange={e => field("productType", e.target.value)} /></Field>
@@ -309,7 +309,7 @@ export default function KarantinaPage() {
   if (!dataLoaded.quarantineItems) return <div className="flex min-h-[55vh] items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
 
   return <div className="space-y-6">
-    <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"><div><div className="mb-2 flex items-center gap-2 text-sm font-medium text-primary"><ShieldCheck className="h-4 w-4" />Kalite Güvence</div><h1 className="text-3xl font-bold tracking-tight">Karantina Yönetimi</h1><p className="mt-1 text-muted-foreground">Ürün kabulü, kalite değerlendirmesi, direktör onayı ve kontrollü çıkış işlemleri.</p></div>{canManage && <Button size="lg" onClick={() => { setEditingItem(null); setEditorOpen(true) }}><PackagePlus className="mr-2 h-5 w-5" />Karantinaya Ürün Ekle</Button>}</div>
+    <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"><div><h1 className="text-3xl font-bold tracking-tight">Karantina Yönetimi</h1><p className="mt-1 text-muted-foreground">Ürün kabulü, kalite değerlendirmesi, direktör onayı ve kontrollü çıkış işlemleri.</p></div>{canManage && <Button size="lg" onClick={() => { setEditingItem(null); setEditorOpen(true) }}><PackagePlus className="mr-2 h-5 w-5" />Karantinaya Ürün Ekle</Button>}</div>
 
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><StatCard icon={<Box />} label="Aktif ürün" value={activeItems.length.toLocaleString("tr-TR")} color="blue" /><StatCard icon={<PackageCheck />} label="Karantinadaki miktar" value={`${totalQuantity.toLocaleString("tr-TR")} adet`} color="violet" /><StatCard icon={<Clock3 />} label="Onay bekleyen" value={pendingItems.length.toLocaleString("tr-TR")} color="amber" /><StatCard icon={<History />} label="Tamamlanan çıkış" value={releasedItems.length.toLocaleString("tr-TR")} color="emerald" /></div>
 

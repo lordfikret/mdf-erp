@@ -3440,6 +3440,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const addQuarantineItem = React.useCallback(async (data: Omit<QuarantineItem, 'id' | 'entryDate' | 'status' | 'enteredBy'>) => {
     const currentUser = state.currentUser;
     if (!currentUser || !hasPermission('manage_quarantine')) throw new Error('Karantina kaydı oluşturma yetkiniz bulunmuyor.');
+    const manualCode = data.quarantineCode?.trim().toLocaleUpperCase('tr-TR') || '';
+    if (manualCode.length > 80) throw new Error('Karantina kodu en fazla 80 karakter olabilir.');
+    if (manualCode) {
+      const duplicateSnapshot = await getDocs(query(
+        collection(db, 'quarantineItems'),
+        where('quarantineCode', '==', manualCode),
+        limit(1)
+      ));
+      if (!duplicateSnapshot.empty) throw new Error(`${manualCode} karantina kodu daha önce kullanılmış.`);
+    }
     const currentDate = new Date();
     const now = currentDate.toISOString();
     const datePart = `${currentDate.getFullYear() % 10}${String(currentDate.getMonth() + 1).padStart(2, '0')}${String(currentDate.getDate()).padStart(2, '0')}`;
@@ -3454,20 +3464,40 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     const { quarantineCode: _ignoredCode, ...safeData } = data;
     void _ignoredCode;
+    const newItemRef = doc(collection(db, 'quarantineItems'));
     await runTransaction(db, async (transaction) => {
       // Sayaç aynı koleksiyonda tutulur; entryDate alanı olmadığı için ürün sorgularına dahil olmaz.
       const counterRef = doc(db, 'quarantineItems', `_counter_${datePart}`);
       const counterSnapshot = await transaction.get(counterRef);
-      const nextSequence = ((counterSnapshot.data()?.lastSequence as number | undefined) || 0) + 1;
-      const quarantineCode = `QA${datePart}${String(nextSequence).padStart(2, '0')}`;
-      const newItemRef = doc(collection(db, 'quarantineItems'));
+      const storedSequence = (counterSnapshot.data()?.lastSequence as number | undefined) || 0;
+      const existingSequence = state.quarantineItems.reduce((maximum, item) => {
+        const match = item.quarantineCode?.match(new RegExp(`^QA${datePart}(\\d+)$`, 'i'));
+        return match ? Math.max(maximum, Number(match[1]) || 0) : maximum;
+      }, 0);
+      const nextSequence = Math.max(storedSequence, existingSequence) + 1;
+      const quarantineCode = manualCode || `QA${datePart}${String(nextSequence).padStart(2, '0')}`;
+      const manualSequenceMatch = manualCode.match(new RegExp(`^QA${datePart}(\\d+)$`, 'i'));
+      const manualSequence = manualSequenceMatch ? Number(manualSequenceMatch[1]) || 0 : 0;
+      const lastSequence = manualCode
+        ? Math.max(storedSequence, existingSequence, manualSequence)
+        : nextSequence;
+      const reservationRef = doc(db, 'quarantineItems', `_code_${encodeURIComponent(quarantineCode)}`);
+      const reservationSnapshot = await transaction.get(reservationRef);
+      if (reservationSnapshot.exists()) throw new Error(`${quarantineCode} karantina kodu daha önce kullanılmış.`);
 
       transaction.set(counterRef, {
         recordType: 'quarantineCounter',
         datePart,
-        lastSequence: nextSequence,
+        lastSequence,
         updatedAt: now,
       }, { merge: true });
+      transaction.set(reservationRef, {
+        recordType: 'quarantineCodeReservation',
+        quarantineCode,
+        itemId: newItemRef.id,
+        reservedAt: now,
+        reservedBy: currentUser.name,
+      });
       transaction.set(newItemRef, {
         ...safeData,
         quarantineCode,
@@ -3479,16 +3509,39 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         history: [historyEntry],
       });
     });
-  }, [state.currentUser, hasPermission]);
+  }, [state.currentUser, state.quarantineItems, hasPermission]);
   
   const updateQuarantineItem = React.useCallback(async (itemId: string, updates: Partial<Omit<QuarantineItem, 'id' | 'status' | 'enteredBy'>>) => {
     const currentUser = state.currentUser;
     if (!currentUser || !hasPermission('manage_quarantine')) throw new Error('Karantina kaydını düzenleme yetkiniz bulunmuyor.');
+    const requestedCode = typeof updates.quarantineCode === 'string'
+      ? updates.quarantineCode.trim().toLocaleUpperCase('tr-TR')
+      : undefined;
+    if (requestedCode !== undefined && !requestedCode) throw new Error('Mevcut kaydın karantina kodu boş bırakılamaz.');
+    if (requestedCode && requestedCode.length > 80) throw new Error('Karantina kodu en fazla 80 karakter olabilir.');
+    if (requestedCode) {
+      const duplicateSnapshot = await getDocs(query(
+        collection(db, 'quarantineItems'),
+        where('quarantineCode', '==', requestedCode),
+        limit(2)
+      ));
+      if (duplicateSnapshot.docs.some(existing => existing.id !== itemId)) {
+        throw new Error(`${requestedCode} karantina kodu başka bir kayıtta kullanılıyor.`);
+      }
+    }
     await runTransaction(db, async (transaction) => {
       const itemRef = doc(db, 'quarantineItems', itemId);
       const itemSnapshot = await transaction.get(itemRef);
       if (!itemSnapshot.exists()) throw new Error('Karantina kaydı bulunamadı.');
       const item = itemSnapshot.data() as QuarantineItem;
+      const codeChanged = !!requestedCode && requestedCode !== item.quarantineCode;
+      const reservationRef = codeChanged
+        ? doc(db, 'quarantineItems', `_code_${encodeURIComponent(requestedCode)}`)
+        : null;
+      const reservationSnapshot = reservationRef ? await transaction.get(reservationRef) : null;
+      if (reservationSnapshot?.exists() && reservationSnapshot.data().itemId !== itemId) {
+        throw new Error(`${requestedCode} karantina kodu daha önce kullanılmış.`);
+      }
       if (item.status !== 'active') throw new Error('Tamamlanmış karantina kayıtları düzenlenemez.');
       if (item.releaseRequest?.status === 'pending' || item.releaseRequest?.status === 'approved') {
         throw new Error('Bekleyen veya onaylanmış çıkış talebi bulunan kayıt değiştirilemez.');
@@ -3503,8 +3556,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       };
       transaction.update(itemRef, {
         ...removeUndefinedFields(updates),
+        ...(requestedCode ? { quarantineCode: requestedCode } : {}),
         history: arrayUnion(historyEntry),
       });
+      if (reservationRef && requestedCode) {
+        transaction.set(reservationRef, {
+          recordType: 'quarantineCodeReservation',
+          quarantineCode: requestedCode,
+          itemId,
+          reservedAt: new Date().toISOString(),
+          reservedBy: currentUser.name,
+        });
+      }
     });
   }, [state.currentUser, hasPermission]);
 
