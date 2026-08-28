@@ -32,6 +32,8 @@ import {
   type TirnakAcmaLog as TirnakAcmaLogType,
   type PartMapping as PartMappingType,
   type QuarantineItem as QuarantineItemType,
+  type QuarantineHistoryEntry,
+  type QuarantineReleaseRequest,
   type ChemicalLog as ChemicalLogType,
   type Task as TaskType,
   type TaskComment,
@@ -75,6 +77,8 @@ const createCupShipmentQrToken = () => Array.from(
   crypto.getRandomValues(new Uint8Array(8)),
   byte => byte.toString(16).padStart(2, '0').toUpperCase()
 ).join('');
+
+const createQuarantineHistoryId = () => `QH-${Date.now()}-${createCupShipmentQrToken().slice(0, 8)}`;
 
 
 // Re-export types for use in components
@@ -346,7 +350,9 @@ type StoreActions = {
   deletePartMapping: (partId: string) => Promise<void>;
   addQuarantineItem: (newItemData: Omit<QuarantineItem, 'id' | 'entryDate' | 'status' | 'enteredBy'>) => Promise<void>;
   updateQuarantineItem: (itemId: string, updates: Partial<Omit<QuarantineItem, 'id' | 'status' | 'enteredBy'>>) => Promise<void>;
-  releaseQuarantineItem: (itemId: string, quantityToRelease: number) => Promise<void>;
+  requestQuarantineRelease: (itemId: string, request: Pick<QuarantineReleaseRequest, 'quantity' | 'reason' | 'qualityControlExplanation' | 'qualityControllerName' | 'qualityControllerRole'>) => Promise<void>;
+  reviewQuarantineRelease: (itemId: string, decision: 'approved' | 'rejected', note?: string) => Promise<void>;
+  completeQuarantineRelease: (itemId: string) => Promise<void>;
   deleteQuarantineItem: (itemId: string) => Promise<void>;
   addChemicalLog: (newItemData: Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>) => Promise<void>;
   updateChemicalLog: (logId: string, updates: Partial<Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>>) => Promise<void>;
@@ -3433,37 +3439,221 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const addQuarantineItem = React.useCallback(async (data: Omit<QuarantineItem, 'id' | 'entryDate' | 'status' | 'enteredBy'>) => {
     const currentUser = state.currentUser;
-    if (!currentUser || !hasPermission('manage_quarantine')) return;
+    if (!currentUser || !hasPermission('manage_quarantine')) throw new Error('Karantina kaydı oluşturma yetkiniz bulunmuyor.');
+    const now = new Date().toISOString();
+    const historyEntry: QuarantineHistoryEntry = {
+      id: createQuarantineHistoryId(),
+      action: 'entry',
+      timestamp: now,
+      userId: currentUser.id,
+      userName: currentUser.name,
+      note: data.reason,
+      quantity: data.approxQuantity,
+    };
     const newItemData = {
         ...data,
+        quarantineTakenBy: data.quarantineTakenBy?.trim() || currentUser.name,
         enteredBy: currentUser.name,
-        entryDate: new Date().toISOString(),
+        entryDate: now,
         status: 'active' as const,
+        releaseRequest: null,
+        history: [historyEntry],
     };
     await addItem<QuarantineItem>('quarantineItems', newItemData);
   }, [state.currentUser, hasPermission]);
   
   const updateQuarantineItem = React.useCallback(async (itemId: string, updates: Partial<Omit<QuarantineItem, 'id' | 'status' | 'enteredBy'>>) => {
-    if (!hasPermission('manage_quarantine')) return;
-    await updateItem('quarantineItems', itemId, updates);
-  }, [hasPermission]);
-
-  const releaseQuarantineItem = React.useCallback(async (itemId: string, quantityToRelease: number) => {
-      const currentUser = state.currentUser;
-      if (!currentUser || !hasPermission('manage_quarantine')) return;
-      await runTransaction(db, async (transaction) => {
-        const itemRef = doc(db, "quarantineItems", itemId);
-        const itemDoc = await transaction.get(itemRef);
-        if (!itemDoc.exists()) throw "Item not found!";
-        const item = itemDoc.data() as QuarantineItem;
-        if (quantityToRelease >= item.approxQuantity) {
-            transaction.update(itemRef, { status: 'released', releaseDate: new Date().toISOString(), releasedBy: currentUser.name });
-        } else {
-            transaction.update(itemRef, { approxQuantity: item.approxQuantity - quantityToRelease });
-            const newDocRef = doc(collection(db, "quarantineItems"));
-            transaction.set(newDocRef, { ...item, approxQuantity: quantityToRelease, status: 'released', releaseDate: new Date().toISOString(), releasedBy: currentUser.name });
-        }
+    const currentUser = state.currentUser;
+    if (!currentUser || !hasPermission('manage_quarantine')) throw new Error('Karantina kaydını düzenleme yetkiniz bulunmuyor.');
+    await runTransaction(db, async (transaction) => {
+      const itemRef = doc(db, 'quarantineItems', itemId);
+      const itemSnapshot = await transaction.get(itemRef);
+      if (!itemSnapshot.exists()) throw new Error('Karantina kaydı bulunamadı.');
+      const item = itemSnapshot.data() as QuarantineItem;
+      if (item.status !== 'active') throw new Error('Tamamlanmış karantina kayıtları düzenlenemez.');
+      if (item.releaseRequest?.status === 'pending' || item.releaseRequest?.status === 'approved') {
+        throw new Error('Bekleyen veya onaylanmış çıkış talebi bulunan kayıt değiştirilemez.');
+      }
+      const historyEntry: QuarantineHistoryEntry = {
+        id: createQuarantineHistoryId(),
+        action: 'update',
+        timestamp: new Date().toISOString(),
+        userId: currentUser.id,
+        userName: currentUser.name,
+        note: 'Karantina kaydı güncellendi.',
+      };
+      transaction.update(itemRef, {
+        ...removeUndefinedFields(updates),
+        history: arrayUnion(historyEntry),
       });
+    });
+  }, [state.currentUser, hasPermission]);
+
+  const requestQuarantineRelease = React.useCallback(async (
+    itemId: string,
+    request: Pick<QuarantineReleaseRequest, 'quantity' | 'reason' | 'qualityControlExplanation' | 'qualityControllerName' | 'qualityControllerRole'>
+  ) => {
+    const currentUser = state.currentUser;
+    if (!currentUser || !hasPermission('manage_quarantine')) throw new Error('Karantina çıkış talebi oluşturma yetkiniz bulunmuyor.');
+    if (!Number.isFinite(request.quantity) || request.quantity <= 0) throw new Error('Çıkış miktarı sıfırdan büyük olmalıdır.');
+    if (!request.reason.trim()) throw new Error('Çıkış sebebi zorunludur.');
+    if (!request.qualityControlExplanation.trim()) throw new Error('Kalite kontrol açıklaması zorunludur.');
+
+    await runTransaction(db, async (transaction) => {
+      const itemRef = doc(db, 'quarantineItems', itemId);
+      const itemSnapshot = await transaction.get(itemRef);
+      if (!itemSnapshot.exists()) throw new Error('Karantina kaydı bulunamadı.');
+      const item = itemSnapshot.data() as QuarantineItem;
+      if (item.status !== 'active') throw new Error('Bu ürün daha önce karantinadan çıkarılmış.');
+      if (request.quantity > item.approxQuantity) throw new Error('Çıkış miktarı karantinadaki miktardan büyük olamaz.');
+      if (item.releaseRequest?.status === 'pending') throw new Error('Bu ürün için zaten bekleyen bir çıkış talebi var.');
+      if (item.releaseRequest?.status === 'approved') throw new Error('Bu ürünün çıkışı onaylanmış; çıkış işlemini tamamlayabilirsiniz.');
+
+      const now = new Date().toISOString();
+      const releaseRequest: QuarantineReleaseRequest = removeUndefinedFields({
+        status: 'pending',
+        quantity: request.quantity,
+        reason: request.reason.trim(),
+        qualityControlExplanation: request.qualityControlExplanation.trim(),
+        qualityControllerName: request.qualityControllerName?.trim(),
+        qualityControllerRole: request.qualityControllerRole?.trim(),
+        requestedAt: now,
+        requestedById: currentUser.id,
+        requestedByName: currentUser.name,
+      }) as QuarantineReleaseRequest;
+      const historyEntry: QuarantineHistoryEntry = {
+        id: createQuarantineHistoryId(),
+        action: 'release_requested',
+        timestamp: now,
+        userId: currentUser.id,
+        userName: currentUser.name,
+        note: releaseRequest.reason,
+        quantity: releaseRequest.quantity,
+      };
+      transaction.update(itemRef, {
+        releaseRequest,
+        qualityControllerName: releaseRequest.qualityControllerName || item.qualityControllerName || '',
+        qualityControllerRole: releaseRequest.qualityControllerRole || item.qualityControllerRole || '',
+        qualityControlExplanation: releaseRequest.qualityControlExplanation,
+        history: arrayUnion(historyEntry),
+      });
+    });
+  }, [state.currentUser, hasPermission]);
+
+  const reviewQuarantineRelease = React.useCallback(async (itemId: string, decision: 'approved' | 'rejected', note?: string) => {
+    const currentUser = state.currentUser;
+    const normalizedRole = currentUser?.role?.toLocaleLowerCase('tr-TR') || '';
+    const isProductionDirector = normalizedRole.includes('üretim direktör');
+    if (!currentUser || (!hasPermission('approve_quarantine_release') && !isProductionDirector)) {
+      throw new Error('Karantina çıkışını yalnızca üretim direktörü veya yetkilendirilmiş kullanıcı onaylayabilir.');
+    }
+    if (decision === 'rejected' && !note?.trim()) throw new Error('Red gerekçesi zorunludur.');
+
+    await runTransaction(db, async (transaction) => {
+      const itemRef = doc(db, 'quarantineItems', itemId);
+      const itemSnapshot = await transaction.get(itemRef);
+      if (!itemSnapshot.exists()) throw new Error('Karantina kaydı bulunamadı.');
+      const item = itemSnapshot.data() as QuarantineItem;
+      if (item.status !== 'active' || item.releaseRequest?.status !== 'pending') throw new Error('İncelenebilecek bekleyen bir çıkış talebi bulunmuyor.');
+
+      const now = new Date().toISOString();
+      const reviewedRequest: QuarantineReleaseRequest = removeUndefinedFields({
+        ...item.releaseRequest,
+        status: decision,
+        reviewedAt: now,
+        reviewedById: currentUser.id,
+        reviewedByName: currentUser.name,
+        reviewNote: note?.trim(),
+      }) as QuarantineReleaseRequest;
+      const historyEntry: QuarantineHistoryEntry = removeUndefinedFields({
+        id: createQuarantineHistoryId(),
+        action: decision === 'approved' ? 'release_approved' : 'release_rejected',
+        timestamp: now,
+        userId: currentUser.id,
+        userName: currentUser.name,
+        note: note?.trim() || (decision === 'approved' ? 'Üretim direktörü çıkış talebini onayladı.' : undefined),
+        quantity: item.releaseRequest.quantity,
+      }) as QuarantineHistoryEntry;
+      transaction.update(itemRef, {
+        releaseRequest: reviewedRequest,
+        history: arrayUnion(historyEntry),
+      });
+    });
+  }, [state.currentUser, hasPermission]);
+
+  const completeQuarantineRelease = React.useCallback(async (itemId: string) => {
+    const currentUser = state.currentUser;
+    if (!currentUser || !hasPermission('manage_quarantine')) throw new Error('Karantina çıkışını tamamlama yetkiniz bulunmuyor.');
+
+    await runTransaction(db, async (transaction) => {
+      const itemRef = doc(db, 'quarantineItems', itemId);
+      const itemSnapshot = await transaction.get(itemRef);
+      if (!itemSnapshot.exists()) throw new Error('Karantina kaydı bulunamadı.');
+      const item = itemSnapshot.data() as QuarantineItem;
+      const releaseRequest = item.releaseRequest;
+      if (item.status !== 'active' || releaseRequest?.status !== 'approved') {
+        throw new Error('Ürün çıkışı tamamlanmadan önce üretim direktörü onayı gereklidir.');
+      }
+      if (releaseRequest.quantity <= 0 || releaseRequest.quantity > item.approxQuantity) {
+        throw new Error('Onaylanan çıkış miktarı güncel karantina miktarıyla uyuşmuyor.');
+      }
+
+      const now = new Date().toISOString();
+      const completedRequest: QuarantineReleaseRequest = {
+        ...releaseRequest,
+        completedAt: now,
+        completedById: currentUser.id,
+        completedByName: currentUser.name,
+      };
+      const historyEntry: QuarantineHistoryEntry = {
+        id: createQuarantineHistoryId(),
+        action: 'released',
+        timestamp: now,
+        userId: currentUser.id,
+        userName: currentUser.name,
+        note: releaseRequest.reason,
+        quantity: releaseRequest.quantity,
+      };
+      const releaseFields = {
+        releaseDate: now,
+        releasedBy: currentUser.name,
+        releaseReason: releaseRequest.reason,
+        qualityControlExplanation: releaseRequest.qualityControlExplanation,
+        qualityControllerName: releaseRequest.qualityControllerName || item.qualityControllerName || '',
+        qualityControllerRole: releaseRequest.qualityControllerRole || item.qualityControllerRole || '',
+      };
+
+      if (releaseRequest.quantity === item.approxQuantity) {
+        transaction.update(itemRef, {
+          status: 'released',
+          releaseRequest: completedRequest,
+          ...releaseFields,
+          history: arrayUnion(historyEntry),
+        });
+        return;
+      }
+
+      const releasedRatio = releaseRequest.quantity / item.approxQuantity;
+      const releasedWeight = Math.round((item.weightKg * releasedRatio) * 1000) / 1000;
+      const remainingWeight = Math.max(0, Math.round((item.weightKg - releasedWeight) * 1000) / 1000);
+      transaction.update(itemRef, {
+        approxQuantity: item.approxQuantity - releaseRequest.quantity,
+        weightKg: remainingWeight,
+        releaseRequest: null,
+        history: arrayUnion(historyEntry),
+      });
+
+      const releasedItemRef = doc(collection(db, 'quarantineItems'));
+      transaction.set(releasedItemRef, {
+        ...item,
+        approxQuantity: releaseRequest.quantity,
+        weightKg: releasedWeight,
+        status: 'released',
+        releaseRequest: completedRequest,
+        ...releaseFields,
+        history: [...(item.history || []), historyEntry],
+      });
+    });
   }, [state.currentUser, hasPermission]);
 
   const deleteQuarantineItem = React.useCallback(async (itemId: string) => {
@@ -3846,7 +4036,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     deletePartMapping,
     addQuarantineItem,
     updateQuarantineItem,
-    releaseQuarantineItem,
+    requestQuarantineRelease,
+    reviewQuarantineRelease,
+    completeQuarantineRelease,
     deleteQuarantineItem,
     addChemicalLog,
     updateChemicalLog,
@@ -3888,7 +4080,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fetchCapsuleInventoryLogs,
     updateCapsuleInventory,
     withdrawFromCapsuleInventory,
-  }), [state, login, loginWithId, logout, hasPermission, fetchMachines, fetchMachineLayouts, fetchFloorElements, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchAndSetMalfunctions, fetchAndSetDowntimes, fetchAndSetShipments, fetchAndSetCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, updateMachineLayout, addFloorElement, updateFloorElement, deleteFloorElement, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, updateRoleOrder, updateRoleColor, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, ensureCupShipmentQr, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, deleteMoldLog, addCupLog, updateCupLog, deleteCupLog, addOrsLog, updateOrsLog, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, releaseQuarantineItem, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, addGkkItem, updateGkkItem, deleteGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType, getNextGkkLotSequence, fetchReferenceSamples, addReferenceSample, updateReferenceSample, deleteReferenceSample, fetchCapsuleInventory, fetchCapsuleInventoryLogs, updateCapsuleInventory, withdrawFromCapsuleInventory]);
+  }), [state, login, loginWithId, logout, hasPermission, fetchMachines, fetchMachineLayouts, fetchFloorElements, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchAndSetMalfunctions, fetchAndSetDowntimes, fetchAndSetShipments, fetchAndSetCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, updateMachineLayout, addFloorElement, updateFloorElement, deleteFloorElement, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, updateRoleOrder, updateRoleColor, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, ensureCupShipmentQr, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, deleteMoldLog, addCupLog, updateCupLog, deleteCupLog, addOrsLog, updateOrsLog, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, requestQuarantineRelease, reviewQuarantineRelease, completeQuarantineRelease, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, addGkkItem, updateGkkItem, deleteGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType, getNextGkkLotSequence, fetchReferenceSamples, addReferenceSample, updateReferenceSample, deleteReferenceSample, fetchCapsuleInventory, fetchCapsuleInventoryLogs, updateCapsuleInventory, withdrawFromCapsuleInventory]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }

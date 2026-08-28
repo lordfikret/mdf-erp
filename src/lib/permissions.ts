@@ -45,6 +45,7 @@ export type Permission =
   // Quarantine
   | 'view_quarantine'
   | 'manage_quarantine'
+  | 'approve_quarantine_release'
   // Quality Control
   | 'view_quality_control'
   | 'manage_gkk_definitions' // New permission to manage suppliers, products, types
@@ -174,7 +175,8 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'manage_shipments', label: 'Genel Sevkiyatları Yönet' },
             { id: 'review_shipments', label: 'Sevkiyatları İncele' },
             { id: 'view_quarantine', label: 'Karantina Sayfasını Görüntüle'},
-            { id: 'manage_quarantine', label: 'Karantinayı Yönet (Ekle/Çıkar)'},
+            { id: 'manage_quarantine', label: 'Karantinayı Yönet (Ekle/Çıkış Talebi)'},
+            { id: 'approve_quarantine_release', label: 'Karantina Çıkışını Onayla (Üretim Direktörü)'},
             { id: 'manage_gkk_definitions', label: 'GKK Tanımlamalarını Yönet' },
         ]
     },

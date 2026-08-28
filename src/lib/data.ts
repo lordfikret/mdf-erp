@@ -330,6 +330,43 @@ export type TirnakAcmaLog = BaseMoldLog;
 export type MoldLog = KovanPresLog | OrsLog | CupLog | LeadcoreLog | FmjPresLog | TirnakAcmaLog;
 
 
+export type QuarantineHistoryAction =
+  | 'entry'
+  | 'update'
+  | 'release_requested'
+  | 'release_approved'
+  | 'release_rejected'
+  | 'released';
+
+export type QuarantineHistoryEntry = {
+    id: string;
+    action: QuarantineHistoryAction;
+    timestamp: string;
+    userId?: string;
+    userName: string;
+    note?: string;
+    quantity?: number;
+};
+
+export type QuarantineReleaseRequest = {
+    status: 'pending' | 'approved' | 'rejected';
+    quantity: number;
+    reason: string;
+    qualityControlExplanation: string;
+    qualityControllerName?: string;
+    qualityControllerRole?: string;
+    requestedAt: string;
+    requestedById: string;
+    requestedByName: string;
+    reviewedAt?: string;
+    reviewedById?: string;
+    reviewedByName?: string;
+    reviewNote?: string;
+    completedAt?: string;
+    completedById?: string;
+    completedByName?: string;
+};
+
 export type QuarantineItem = {
     id: string;
     entryDate: string; // ISO string
@@ -344,9 +381,16 @@ export type QuarantineItem = {
     weightKg: number;
     reason: string;
     enteredBy: string; // User's name
+    quarantineTakenBy?: string;
+    qualityControllerName?: string;
+    qualityControllerRole?: string;
+    qualityControlExplanation?: string;
     status: 'active' | 'released';
     releaseDate?: string; // ISO string
     releasedBy?: string; // User's name
+    releaseReason?: string;
+    releaseRequest?: QuarantineReleaseRequest | null;
+    history?: QuarantineHistoryEntry[];
 };
 
 export type ChemicalLog = {
