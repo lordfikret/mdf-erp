@@ -186,7 +186,7 @@ function ItemDialog({ open, onOpenChange, item, defaultPerson, onSave }: { open:
   const field = (key: keyof ItemFormData, value: string) => setValues(previous => ({ ...previous, [key]: value }))
   const submit = async () => { setSaving(true); try { await onSave(item?.id || null, values) } finally { setSaving(false) } }
 
-  return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[92vh] max-w-4xl overflow-y-auto"><DialogHeader><DialogTitle>{item ? "Karantina Kaydını Düzenle" : "Karantinaya Ürün Ekle"}</DialogTitle><DialogDescription>Ürün kimliğini, miktarı ve karantina kararına temel olacak bilgileri kaydedin.</DialogDescription></DialogHeader><div className="grid gap-5 py-2 md:grid-cols-2 lg:grid-cols-3">
+  return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[92vh] max-w-4xl overflow-y-auto"><DialogHeader><DialogTitle>{item ? "Karantina Kaydını Düzenle" : "Karantinaya Ürün Ekle"}</DialogTitle></DialogHeader><div className="grid gap-5 py-2 md:grid-cols-2 lg:grid-cols-3">
     <Field label="Karantina Kodu"><Input className="font-mono font-semibold" maxLength={80} value={values.quarantineCode} onChange={e => field("quarantineCode", e.target.value)} placeholder="Boşsa QA formatında otomatik verilir" /></Field>
     <Field label="İş Emri"><Input value={values.workOrderNumber} onChange={e => field("workOrderNumber", e.target.value)} /></Field>
     <Field label="Lot Numarası *"><Input value={values.lotNumber} onChange={e => field("lotNumber", e.target.value)} /></Field>
