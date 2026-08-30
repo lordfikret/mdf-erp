@@ -196,12 +196,59 @@ export type Announcement = {
   timestamp: string;
 };
 
+export type ShipmentLot = {
+  id: string;
+  lotNumber: string;
+  productName: string;
+  quantity: number;
+  notes?: string;
+  createdAt: string;
+  createdBy: string;
+};
+
+export type ShipmentPalletAllocation = {
+  id: string;
+  lotId: string;
+  lotNumber: string;
+  productName: string;
+  boxCount: number;
+  quantityPerBox: number;
+  totalQuantity: number;
+  createdAt: string;
+  createdBy: string;
+};
+
+export type ShipmentPallet = {
+  id: string;
+  code: string;
+  name: string;
+  qrToken: string;
+  witnessSampleCount: number;
+  notes?: string;
+  allocations: ShipmentPalletAllocation[];
+  createdAt: string;
+};
+
+export type ShipmentActivity = {
+  id: string;
+  action: 'plan_created' | 'plan_initialized' | 'lot_added' | 'lot_removed' | 'pallet_added' | 'pallet_removed' | 'boxes_added' | 'boxes_removed' | 'pallet_updated' | 'shipment_updated';
+  timestamp: string;
+  userName: string;
+  detail: string;
+};
+
 export type Shipment = {
   id: string;
+  schemaVersion?: 2;
+  workOrderId?: string;
   workOrderNumber: string;
-  product?: 'FİŞEK' | 'KOVAN' | 'FMJ' | 'KAPSÜL' | 'BİYET';
+  product?: string;
+  productName?: string;
   customerName: string;
   palletCount: number;
+  lots?: ShipmentLot[];
+  pallets?: ShipmentPallet[];
+  activityHistory?: ShipmentActivity[];
   notes?: string;
   operatorName: string;
   operatorEmail: string;

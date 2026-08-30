@@ -20,6 +20,10 @@ import {
   type Category as CategoryType,
   type Announcement as AnnouncementType,
   type Shipment as ShipmentType,
+  type ShipmentLot as ShipmentLotType,
+  type ShipmentPallet as ShipmentPalletType,
+  type ShipmentPalletAllocation as ShipmentPalletAllocationType,
+  type ShipmentActivity,
   type CupShipment as CupShipmentType,
   type Downtime as DowntimeType,
   type Role as RoleType,
@@ -79,6 +83,11 @@ const createCupShipmentQrToken = () => Array.from(
 ).join('');
 
 const createQuarantineHistoryId = () => `QH-${Date.now()}-${createCupShipmentQrToken().slice(0, 8)}`;
+const createShipmentEntityId = (prefix: string) => `${prefix}-${Date.now()}-${createCupShipmentQrToken().slice(0, 8)}`;
+const appendShipmentActivity = (history: ShipmentActivity[] | undefined, entry: ShipmentActivity) => [
+  ...(history || []),
+  entry,
+].slice(-200);
 
 
 // Re-export types for use in components
@@ -92,6 +101,9 @@ export type Hat = HatType;
 export type Category = CategoryType;
 export type Announcement = AnnouncementType;
 export type Shipment = ShipmentType;
+export type ShipmentLot = ShipmentLotType;
+export type ShipmentPallet = ShipmentPalletType;
+export type ShipmentPalletAllocation = ShipmentPalletAllocationType;
 export type CupShipment = CupShipmentType;
 export type Downtime = DowntimeType;
 export type Role = RoleType;
@@ -314,10 +326,18 @@ type StoreActions = {
   addAnnouncement: (text: string) => Promise<void>;
   deleteAnnouncement: (announcementId: string) => Promise<void>;
   markAnnouncementsAsRead: () => void;
-  addShipment: (newShipmentData: Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes' | 'capsuleFactoryApproverName' | 'capsuleFactoryApproverEmail' | 'capsuleFactoryApprovalTimestamp'>) => Promise<void>;
+  addShipment: (newShipmentData: Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes' | 'capsuleFactoryApproverName' | 'capsuleFactoryApproverEmail' | 'capsuleFactoryApprovalTimestamp'>) => Promise<string>;
   reviewShipment: (shipmentId: string, decision: Shipment['status'], notes: string) => Promise<void>;
   updateShipment: (shipmentId: string, updates: Partial<Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp'>>) => Promise<void>;
   deleteShipment: (shipmentId: string) => Promise<void>;
+  initializeShipmentPalletPlan: (shipmentId: string) => Promise<void>;
+  addShipmentLot: (shipmentId: string, data: Pick<ShipmentLot, 'lotNumber' | 'productName' | 'quantity' | 'notes'>) => Promise<void>;
+  deleteShipmentLot: (shipmentId: string, lotId: string) => Promise<void>;
+  addShipmentPallet: (shipmentId: string) => Promise<void>;
+  deleteShipmentPallet: (shipmentId: string, palletId: string) => Promise<void>;
+  updateShipmentPallet: (shipmentId: string, palletId: string, updates: Pick<ShipmentPallet, 'witnessSampleCount' | 'notes'>) => Promise<void>;
+  allocateShipmentBoxes: (shipmentId: string, palletId: string, lotId: string, boxCount: number, quantityPerBox: number) => Promise<void>;
+  removeShipmentBoxes: (shipmentId: string, palletId: string, lotId: string, boxCount: number) => Promise<void>;
   addCupShipment: (newShipmentData: Partial<Omit<CupShipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp'>>) => Promise<void>;
   addAutomationFault: (newFaultData: Omit<AutomationFault, 'id' | 'faultId' | 'createdAt'>) => Promise<void>;
   updateAutomationFault: (id: string, updates: Partial<AutomationFault>) => Promise<void>;
@@ -2951,13 +2971,36 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const addShipment = React.useCallback(async (data: Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes' | 'capsuleFactoryApproverName' | 'capsuleFactoryApproverEmail' | 'capsuleFactoryApprovalTimestamp'>) => {
     const currentUser = state.currentUser;
-    if (!currentUser) return;
-    if (!hasPermission('manage_shipments')) return;
+    if (!currentUser || !hasPermission('manage_shipments')) throw new Error('Sevkiyat planı oluşturma yetkiniz bulunmuyor.');
+    const now = new Date().toISOString();
+    const requestedPalletCount = Math.max(1, Math.floor(data.palletCount || 1));
+    const pallets: ShipmentPallet[] = Array.from({ length: requestedPalletCount }, (_, index) => ({
+      id: createShipmentEntityId('PAL'),
+      code: `PLT-${data.workOrderNumber}-${String(index + 1).padStart(2, '0')}`,
+      name: `Palet ${index + 1}`,
+      qrToken: createCupShipmentQrToken(),
+      witnessSampleCount: 0,
+      allocations: [],
+      createdAt: now,
+    }));
+    const initialActivity: ShipmentActivity = {
+      id: createShipmentEntityId('SHA'),
+      action: 'plan_created',
+      timestamp: now,
+      userName: currentUser.name,
+      detail: `${requestedPalletCount} paletli sevkiyat planı oluşturuldu.`,
+    };
     const newShipmentData = {
       ...data,
+      schemaVersion: 2 as const,
+      productName: data.productName || data.product || '',
+      palletCount: requestedPalletCount,
+      lots: data.lots || [],
+      pallets,
+      activityHistory: [initialActivity],
       operatorName: currentUser.name,
       operatorEmail: currentUser.email,
-      submissionTimestamp: new Date().toISOString(),
+      submissionTimestamp: now,
       status: 'Hazırlanıyor' as const,
       qcTechnicianName: null,
       qcTechnicianEmail: null,
@@ -2967,7 +3010,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       capsuleFactoryApproverEmail: null,
       capsuleFactoryApprovalTimestamp: null,
     };
-    await addItem<Shipment>('shipments', newShipmentData);
+    const createdShipment = await addItem<Shipment>('shipments', newShipmentData);
+    return createdShipment.id;
   }, [state.currentUser, hasPermission]);
   
   const reviewShipment = React.useCallback(async (shipmentId: string, decision: Shipment['status'], notes: string) => {
@@ -2993,6 +3037,260 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!hasPermission('manage_shipments')) return;
       await deleteItem('shipments', shipmentId);
   }, [hasPermission]);
+
+  const initializeShipmentPalletPlan = React.useCallback(async (shipmentId: string) => {
+    const currentUser = state.currentUser;
+    if (!currentUser || !hasPermission('manage_shipments')) throw new Error('Sevkiyat planını başlatma yetkiniz bulunmuyor.');
+    await runTransaction(db, async transaction => {
+      const shipmentRef = doc(db, 'shipments', shipmentId);
+      const snapshot = await transaction.get(shipmentRef);
+      if (!snapshot.exists()) throw new Error('Sevkiyat kaydı bulunamadı.');
+      const shipment = snapshot.data() as Shipment;
+      if (shipment.schemaVersion === 2 && shipment.pallets?.length) return;
+      const now = new Date().toISOString();
+      const count = Math.max(1, Math.floor(shipment.palletCount || 1));
+      const pallets: ShipmentPallet[] = Array.from({ length: count }, (_, index) => ({
+        id: createShipmentEntityId('PAL'),
+        code: `PLT-${shipment.workOrderNumber}-${String(index + 1).padStart(2, '0')}`,
+        name: `Palet ${index + 1}`,
+        qrToken: createCupShipmentQrToken(),
+        witnessSampleCount: 0,
+        allocations: [],
+        createdAt: now,
+      }));
+      const activity: ShipmentActivity = {
+        id: createShipmentEntityId('SHA'), action: 'plan_initialized', timestamp: now,
+        userName: currentUser.name, detail: `Eski sevkiyat kaydı ${count} paletli plana dönüştürüldü.`,
+      };
+      transaction.update(shipmentRef, {
+        schemaVersion: 2,
+        productName: shipment.productName || shipment.product || '',
+        lots: shipment.lots || [],
+        pallets,
+        palletCount: pallets.length,
+        activityHistory: appendShipmentActivity(shipment.activityHistory, activity),
+      });
+    });
+  }, [state.currentUser, hasPermission]);
+
+  const addShipmentLot = React.useCallback(async (shipmentId: string, data: Pick<ShipmentLot, 'lotNumber' | 'productName' | 'quantity' | 'notes'>) => {
+    const currentUser = state.currentUser;
+    if (!currentUser || !hasPermission('manage_shipments')) throw new Error('Lot ekleme yetkiniz bulunmuyor.');
+    const lotNumber = data.lotNumber.trim();
+    const productName = data.productName.trim();
+    if (!lotNumber || !productName) throw new Error('Lot numarası ve ürün adı zorunludur.');
+    if (!Number.isFinite(data.quantity) || data.quantity <= 0) throw new Error('Lot miktarı sıfırdan büyük olmalıdır.');
+    await runTransaction(db, async transaction => {
+      const shipmentRef = doc(db, 'shipments', shipmentId);
+      const snapshot = await transaction.get(shipmentRef);
+      if (!snapshot.exists()) throw new Error('Sevkiyat kaydı bulunamadı.');
+      const shipment = snapshot.data() as Shipment;
+      const lots = shipment.lots || [];
+      if (lots.some(lot => lot.lotNumber.toLocaleLowerCase('tr-TR') === lotNumber.toLocaleLowerCase('tr-TR'))) {
+        throw new Error('Bu lot sevkiyat planında zaten bulunuyor.');
+      }
+      const now = new Date().toISOString();
+      const lot: ShipmentLot = removeUndefinedFields({
+        id: createShipmentEntityId('LOT'), lotNumber, productName,
+        quantity: Math.floor(data.quantity), notes: data.notes?.trim(), createdAt: now, createdBy: currentUser.name,
+      }) as ShipmentLot;
+      const activity: ShipmentActivity = {
+        id: createShipmentEntityId('SHA'), action: 'lot_added', timestamp: now,
+        userName: currentUser.name, detail: `${lotNumber} lotu ${lot.quantity.toLocaleString('tr-TR')} adet olarak eklendi.`,
+      };
+      transaction.update(shipmentRef, {
+        lots: [...lots, lot],
+        activityHistory: appendShipmentActivity(shipment.activityHistory, activity),
+      });
+    });
+  }, [state.currentUser, hasPermission]);
+
+  const deleteShipmentLot = React.useCallback(async (shipmentId: string, lotId: string) => {
+    const currentUser = state.currentUser;
+    if (!currentUser || !hasPermission('manage_shipments')) throw new Error('Lot kaldırma yetkiniz bulunmuyor.');
+    await runTransaction(db, async transaction => {
+      const shipmentRef = doc(db, 'shipments', shipmentId);
+      const snapshot = await transaction.get(shipmentRef);
+      if (!snapshot.exists()) throw new Error('Sevkiyat kaydı bulunamadı.');
+      const shipment = snapshot.data() as Shipment;
+      const lot = shipment.lots?.find(item => item.id === lotId);
+      if (!lot) throw new Error('Lot kaydı bulunamadı.');
+      const allocated = (shipment.pallets || []).some(pallet => pallet.allocations.some(allocation => allocation.lotId === lotId));
+      if (allocated) throw new Error('Paletlere dağıtılmış bir lot kaldırılamaz. Önce kolileri paletten çıkarın.');
+      const now = new Date().toISOString();
+      const activity: ShipmentActivity = {
+        id: createShipmentEntityId('SHA'), action: 'lot_removed', timestamp: now,
+        userName: currentUser.name, detail: `${lot.lotNumber} lotu plandan kaldırıldı.`,
+      };
+      transaction.update(shipmentRef, {
+        lots: (shipment.lots || []).filter(item => item.id !== lotId),
+        activityHistory: appendShipmentActivity(shipment.activityHistory, activity),
+      });
+    });
+  }, [state.currentUser, hasPermission]);
+
+  const addShipmentPallet = React.useCallback(async (shipmentId: string) => {
+    const currentUser = state.currentUser;
+    if (!currentUser || !hasPermission('manage_shipments')) throw new Error('Palet ekleme yetkiniz bulunmuyor.');
+    await runTransaction(db, async transaction => {
+      const shipmentRef = doc(db, 'shipments', shipmentId);
+      const snapshot = await transaction.get(shipmentRef);
+      if (!snapshot.exists()) throw new Error('Sevkiyat kaydı bulunamadı.');
+      const shipment = snapshot.data() as Shipment;
+      const pallets = shipment.pallets || [];
+      const sequence = pallets.reduce((maximum, pallet) => {
+        const value = Number(pallet.code.split('-').pop());
+        return Number.isFinite(value) ? Math.max(maximum, value) : maximum;
+      }, 0) + 1;
+      const now = new Date().toISOString();
+      const pallet: ShipmentPallet = {
+        id: createShipmentEntityId('PAL'), code: `PLT-${shipment.workOrderNumber}-${String(sequence).padStart(2, '0')}`,
+        name: `Palet ${sequence}`, qrToken: createCupShipmentQrToken(), witnessSampleCount: 0,
+        allocations: [], createdAt: now,
+      };
+      const activity: ShipmentActivity = {
+        id: createShipmentEntityId('SHA'), action: 'pallet_added', timestamp: now,
+        userName: currentUser.name, detail: `${pallet.name} eklendi.`,
+      };
+      transaction.update(shipmentRef, {
+        schemaVersion: 2,
+        pallets: [...pallets, pallet],
+        palletCount: pallets.length + 1,
+        activityHistory: appendShipmentActivity(shipment.activityHistory, activity),
+      });
+    });
+  }, [state.currentUser, hasPermission]);
+
+  const deleteShipmentPallet = React.useCallback(async (shipmentId: string, palletId: string) => {
+    const currentUser = state.currentUser;
+    if (!currentUser || !hasPermission('manage_shipments')) throw new Error('Palet kaldırma yetkiniz bulunmuyor.');
+    await runTransaction(db, async transaction => {
+      const shipmentRef = doc(db, 'shipments', shipmentId);
+      const snapshot = await transaction.get(shipmentRef);
+      if (!snapshot.exists()) throw new Error('Sevkiyat kaydı bulunamadı.');
+      const shipment = snapshot.data() as Shipment;
+      const pallet = shipment.pallets?.find(item => item.id === palletId);
+      if (!pallet) throw new Error('Palet bulunamadı.');
+      const pallets = (shipment.pallets || []).filter(item => item.id !== palletId);
+      const now = new Date().toISOString();
+      const activity: ShipmentActivity = {
+        id: createShipmentEntityId('SHA'), action: 'pallet_removed', timestamp: now,
+        userName: currentUser.name, detail: `${pallet.name}, üzerindeki ${pallet.allocations.reduce((sum, item) => sum + item.boxCount, 0)} koliyle birlikte kaldırıldı; lot miktarları tekrar dağıtıma açıldı.`,
+      };
+      transaction.update(shipmentRef, {
+        pallets,
+        palletCount: pallets.length,
+        activityHistory: appendShipmentActivity(shipment.activityHistory, activity),
+      });
+    });
+  }, [state.currentUser, hasPermission]);
+
+  const updateShipmentPallet = React.useCallback(async (shipmentId: string, palletId: string, updates: Pick<ShipmentPallet, 'witnessSampleCount' | 'notes'>) => {
+    const currentUser = state.currentUser;
+    if (!currentUser || !hasPermission('manage_shipments')) throw new Error('Palet bilgilerini düzenleme yetkiniz bulunmuyor.');
+    if (!Number.isFinite(updates.witnessSampleCount) || updates.witnessSampleCount < 0) throw new Error('Şahit numune sayısı geçerli değil.');
+    await runTransaction(db, async transaction => {
+      const shipmentRef = doc(db, 'shipments', shipmentId);
+      const snapshot = await transaction.get(shipmentRef);
+      if (!snapshot.exists()) throw new Error('Sevkiyat kaydı bulunamadı.');
+      const shipment = snapshot.data() as Shipment;
+      const pallets = shipment.pallets || [];
+      const pallet = pallets.find(item => item.id === palletId);
+      if (!pallet) throw new Error('Palet bulunamadı.');
+      const now = new Date().toISOString();
+      const updatedPallet: ShipmentPallet = removeUndefinedFields({
+        ...pallet, witnessSampleCount: Math.floor(updates.witnessSampleCount), notes: updates.notes?.trim(),
+      }) as ShipmentPallet;
+      const activity: ShipmentActivity = {
+        id: createShipmentEntityId('SHA'), action: 'pallet_updated', timestamp: now,
+        userName: currentUser.name, detail: `${pallet.name} bilgileri güncellendi.`,
+      };
+      transaction.update(shipmentRef, {
+        pallets: pallets.map(item => item.id === palletId ? updatedPallet : item),
+        activityHistory: appendShipmentActivity(shipment.activityHistory, activity),
+      });
+    });
+  }, [state.currentUser, hasPermission]);
+
+  const allocateShipmentBoxes = React.useCallback(async (shipmentId: string, palletId: string, lotId: string, boxCount: number, quantityPerBox: number) => {
+    const currentUser = state.currentUser;
+    if (!currentUser || !hasPermission('manage_shipments')) throw new Error('Koli dağıtma yetkiniz bulunmuyor.');
+    const normalizedBoxCount = Math.floor(boxCount);
+    const normalizedQuantityPerBox = Math.floor(quantityPerBox);
+    if (normalizedBoxCount <= 0 || normalizedQuantityPerBox <= 0) throw new Error('Koli sayısı ve koli başı adet sıfırdan büyük olmalıdır.');
+    await runTransaction(db, async transaction => {
+      const shipmentRef = doc(db, 'shipments', shipmentId);
+      const snapshot = await transaction.get(shipmentRef);
+      if (!snapshot.exists()) throw new Error('Sevkiyat kaydı bulunamadı.');
+      const shipment = snapshot.data() as Shipment;
+      const lot = shipment.lots?.find(item => item.id === lotId);
+      if (!lot) throw new Error('Lot bulunamadı.');
+      const pallets = shipment.pallets || [];
+      const pallet = pallets.find(item => item.id === palletId);
+      if (!pallet) throw new Error('Palet bulunamadı.');
+      const allocatedQuantity = pallets.flatMap(item => item.allocations).filter(item => item.lotId === lotId).reduce((sum, item) => sum + item.totalQuantity, 0);
+      const requestedQuantity = normalizedBoxCount * normalizedQuantityPerBox;
+      if (requestedQuantity > lot.quantity - allocatedQuantity) throw new Error('Dağıtılmak istenen adet lotun kalan miktarından büyük.');
+      const now = new Date().toISOString();
+      const allocation: ShipmentPalletAllocation = {
+        id: createShipmentEntityId('BOX'), lotId, lotNumber: lot.lotNumber, productName: lot.productName,
+        boxCount: normalizedBoxCount, quantityPerBox: normalizedQuantityPerBox, totalQuantity: requestedQuantity,
+        createdAt: now, createdBy: currentUser.name,
+      };
+      const activity: ShipmentActivity = {
+        id: createShipmentEntityId('SHA'), action: 'boxes_added', timestamp: now,
+        userName: currentUser.name, detail: `${lot.lotNumber} lotundan ${normalizedBoxCount} koli / ${requestedQuantity.toLocaleString('tr-TR')} adet ${pallet.name} üzerine yerleştirildi.`,
+      };
+      transaction.update(shipmentRef, {
+        pallets: pallets.map(item => item.id === palletId ? { ...item, allocations: [...item.allocations, allocation] } : item),
+        activityHistory: appendShipmentActivity(shipment.activityHistory, activity),
+      });
+    });
+  }, [state.currentUser, hasPermission]);
+
+  const removeShipmentBoxes = React.useCallback(async (shipmentId: string, palletId: string, lotId: string, boxCount: number) => {
+    const currentUser = state.currentUser;
+    if (!currentUser || !hasPermission('manage_shipments')) throw new Error('Koli çıkarma yetkiniz bulunmuyor.');
+    const requestedCount = Math.floor(boxCount);
+    if (requestedCount <= 0) throw new Error('Çıkarılacak koli sayısı sıfırdan büyük olmalıdır.');
+    await runTransaction(db, async transaction => {
+      const shipmentRef = doc(db, 'shipments', shipmentId);
+      const snapshot = await transaction.get(shipmentRef);
+      if (!snapshot.exists()) throw new Error('Sevkiyat kaydı bulunamadı.');
+      const shipment = snapshot.data() as Shipment;
+      const pallets = shipment.pallets || [];
+      const pallet = pallets.find(item => item.id === palletId);
+      if (!pallet) throw new Error('Palet bulunamadı.');
+      const availableCount = pallet.allocations.filter(item => item.lotId === lotId).reduce((sum, item) => sum + item.boxCount, 0);
+      if (requestedCount > availableCount) throw new Error('Çıkarılacak koli sayısı paletteki koli sayısından büyük.');
+      let remaining = requestedCount;
+      let removedQuantity = 0;
+      const allocations = [...pallet.allocations];
+      for (let index = allocations.length - 1; index >= 0 && remaining > 0; index -= 1) {
+        const allocation = allocations[index];
+        if (allocation.lotId !== lotId) continue;
+        const removeCount = Math.min(remaining, allocation.boxCount);
+        remaining -= removeCount;
+        removedQuantity += removeCount * allocation.quantityPerBox;
+        if (removeCount === allocation.boxCount) allocations.splice(index, 1);
+        else allocations[index] = {
+          ...allocation,
+          boxCount: allocation.boxCount - removeCount,
+          totalQuantity: (allocation.boxCount - removeCount) * allocation.quantityPerBox,
+        };
+      }
+      const lot = shipment.lots?.find(item => item.id === lotId);
+      const now = new Date().toISOString();
+      const activity: ShipmentActivity = {
+        id: createShipmentEntityId('SHA'), action: 'boxes_removed', timestamp: now,
+        userName: currentUser.name, detail: `${lot?.lotNumber || 'Lot'} için ${requestedCount} koli / ${removedQuantity.toLocaleString('tr-TR')} adet ${pallet.name} üzerinden çıkarıldı.`,
+      };
+      transaction.update(shipmentRef, {
+        pallets: pallets.map(item => item.id === palletId ? { ...item, allocations } : item),
+        activityHistory: appendShipmentActivity(shipment.activityHistory, activity),
+      });
+    });
+  }, [state.currentUser, hasPermission]);
 
   const addCupShipment = React.useCallback(async (data: Partial<Omit<CupShipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp'>>) => {
     const currentUser = state.currentUser;
@@ -4086,6 +4384,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     reviewShipment,
     updateShipment,
     deleteShipment,
+    initializeShipmentPalletPlan,
+    addShipmentLot,
+    deleteShipmentLot,
+    addShipmentPallet,
+    deleteShipmentPallet,
+    updateShipmentPallet,
+    allocateShipmentBoxes,
+    removeShipmentBoxes,
     addCupShipment,
     addAutomationFault,
     updateAutomationFault,
@@ -4162,7 +4468,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fetchCapsuleInventoryLogs,
     updateCapsuleInventory,
     withdrawFromCapsuleInventory,
-  }), [state, login, loginWithId, logout, hasPermission, fetchMachines, fetchMachineLayouts, fetchFloorElements, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchAndSetMalfunctions, fetchAndSetDowntimes, fetchAndSetShipments, fetchAndSetCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, updateMachineLayout, addFloorElement, updateFloorElement, deleteFloorElement, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, updateRoleOrder, updateRoleColor, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, addCupShipment, reviewCupShipment, ensureCupShipmentQr, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, deleteMoldLog, addCupLog, updateCupLog, deleteCupLog, addOrsLog, updateOrsLog, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, requestQuarantineRelease, reviewQuarantineRelease, completeQuarantineRelease, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, addGkkItem, updateGkkItem, deleteGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType, getNextGkkLotSequence, fetchReferenceSamples, addReferenceSample, updateReferenceSample, deleteReferenceSample, fetchCapsuleInventory, fetchCapsuleInventoryLogs, updateCapsuleInventory, withdrawFromCapsuleInventory]);
+  }), [state, login, loginWithId, logout, hasPermission, fetchMachines, fetchMachineLayouts, fetchFloorElements, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchAndSetMalfunctions, fetchAndSetDowntimes, fetchAndSetShipments, fetchAndSetCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, updateMachineLayout, addFloorElement, updateFloorElement, deleteFloorElement, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, updateRoleOrder, updateRoleColor, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, initializeShipmentPalletPlan, addShipmentLot, deleteShipmentLot, addShipmentPallet, deleteShipmentPallet, updateShipmentPallet, allocateShipmentBoxes, removeShipmentBoxes, addCupShipment, reviewCupShipment, ensureCupShipmentQr, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, deleteMoldLog, addCupLog, updateCupLog, deleteCupLog, addOrsLog, updateOrsLog, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, requestQuarantineRelease, reviewQuarantineRelease, completeQuarantineRelease, deleteQuarantineItem, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, addGkkItem, updateGkkItem, deleteGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType, getNextGkkLotSequence, fetchReferenceSamples, addReferenceSample, updateReferenceSample, deleteReferenceSample, fetchCapsuleInventory, fetchCapsuleInventoryLogs, updateCapsuleInventory, withdrawFromCapsuleInventory]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
