@@ -17,9 +17,9 @@ import {
 } from 'lucide-react';
 
 import { PalletVisual } from '@/components/shipment-planning/pallet-visual';
+import { CountInput, parseCountInput } from '@/components/shipment-planning/count-input';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
@@ -89,8 +89,11 @@ export default function ShipmentPalletQrPage() {
   const grouped = React.useMemo(() => pallet ? groupPalletAllocations(pallet.allocations) : [], [pallet]);
   const selectedLot = shipment?.lots?.find(item => item.id === lotId);
   const remaining = shipment && selectedLot ? getLotRemainingQuantity(shipment, selectedLot) : 0;
-  const allocationTotal = Number(boxCount) * Number(quantityPerBox);
+  const boxTotal = parseCountInput(boxCount);
+  const perBox = parseCountInput(quantityPerBox);
+  const allocationTotal = boxTotal * perBox;
   const selectedRemove = grouped.find(item => item.lotId === removeLotId);
+  const removeTotal = parseCountInput(removeCount);
 
   React.useEffect(() => {
     if (!pallet) return;
@@ -172,10 +175,11 @@ export default function ShipmentPalletQrPage() {
             <CardHeader className="p-3 pb-2 sm:p-4 sm:pb-2"><CardTitle className="flex items-center gap-2 text-base"><PackagePlus className="h-4 w-4" />Koli Ekle</CardTitle></CardHeader>
             <CardContent className="space-y-3 p-3 pt-0 sm:p-4 sm:pt-0">
               <Field label="Lot"><Select disabled={!canManage} value={lotId} onValueChange={setLotId}><SelectTrigger><SelectValue placeholder="Lot seçin" /></SelectTrigger><SelectContent>{(shipment.lots || []).map(lot => <SelectItem key={lot.id} value={lot.id} disabled={getLotRemainingQuantity(shipment, lot) <= 0}>{lot.lotNumber} · kalan {getLotRemainingQuantity(shipment, lot).toLocaleString('tr-TR')}</SelectItem>)}</SelectContent></Select></Field>
-              <div className="grid grid-cols-2 gap-3"><Field label="Koli"><Input disabled={!canManage} type="number" min="1" value={boxCount} onChange={event => setBoxCount(event.target.value)} /></Field><Field label="Koli başı adet"><Input disabled={!canManage} type="number" min="1" value={quantityPerBox} onChange={event => setQuantityPerBox(event.target.value)} /></Field></div>
-              <div className={cn('flex justify-between rounded-lg bg-muted px-3 py-2 text-xs', allocationTotal > remaining && 'bg-red-50 text-red-700')}><span>Toplam / lot kalan</span><strong>{Number.isFinite(allocationTotal) ? allocationTotal.toLocaleString('tr-TR') : 0} / {remaining.toLocaleString('tr-TR')}</strong></div>
-              <Button className="w-full" disabled={!canManage || submitting !== null || !lotId || allocationTotal <= 0 || allocationTotal > remaining} onClick={() => execute('add', () => allocateShipmentBoxes(shipment.id, pallet.id, lotId, Number(boxCount), Number(quantityPerBox)), 'Koliler palete eklendi')}>
-                {submitting === 'add' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PackagePlus className="mr-2 h-4 w-4" />}Palete Yerleştir
+              <div className="grid grid-cols-2 gap-3"><Field label="Koli sayısı"><CountInput disabled={!canManage} value={boxCount} onValueChange={setBoxCount} placeholder="Örn. 10" /></Field><Field label="1 kolideki adet"><CountInput disabled={!canManage} value={quantityPerBox} onValueChange={setQuantityPerBox} placeholder="500 / 1.000" /></Field></div>
+              <div className="grid grid-cols-2 gap-2"><Button type="button" size="sm" disabled={!canManage} variant={perBox === 500 ? 'default' : 'outline'} onClick={() => setQuantityPerBox('500')}>500 adet</Button><Button type="button" size="sm" disabled={!canManage} variant={perBox === 1000 ? 'default' : 'outline'} onClick={() => setQuantityPerBox('1000')}>1.000 adet</Button></div>
+              <div className={cn('rounded-lg bg-muted px-3 py-2 text-xs', allocationTotal > remaining && 'bg-red-50 text-red-700')}><div className="flex justify-between"><span>{boxTotal.toLocaleString('tr-TR')} × {perBox.toLocaleString('tr-TR')}</span><strong>{allocationTotal.toLocaleString('tr-TR')} adet</strong></div><div className="mt-1 flex justify-between text-muted-foreground"><span>Lot kalan</span><span>{remaining.toLocaleString('tr-TR')} adet</span></div>{lotId && allocationTotal > remaining && <p className="mt-2 border-t border-red-200 pt-2 font-medium">Lotun kalan miktarı bu işlem için yetersiz.</p>}</div>
+              <Button className="w-full" disabled={!canManage || submitting !== null || !lotId || allocationTotal <= 0 || allocationTotal > remaining} onClick={() => execute('add', () => allocateShipmentBoxes(shipment.id, pallet.id, lotId, boxTotal, perBox), 'Koliler palete eklendi')}>
+                {submitting === 'add' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PackagePlus className="mr-2 h-4 w-4" />}Palete Yerleştir · {allocationTotal.toLocaleString('tr-TR')} adet
               </Button>
             </CardContent>
           </Card>
@@ -184,8 +188,8 @@ export default function ShipmentPalletQrPage() {
             <CardHeader className="p-3 pb-2 sm:p-4 sm:pb-2"><CardTitle className="flex items-center gap-2 text-base"><PackageMinus className="h-4 w-4" />Koli Çıkar</CardTitle></CardHeader>
             <CardContent className="space-y-3 p-3 pt-0 sm:p-4 sm:pt-0">
               <Field label="Lot"><Select disabled={!canManage} value={removeLotId} onValueChange={setRemoveLotId}><SelectTrigger><SelectValue placeholder="Paletteki lotu seçin" /></SelectTrigger><SelectContent>{grouped.map(item => <SelectItem key={item.lotId} value={item.lotId}>{item.lotNumber} · {item.boxCount} koli</SelectItem>)}</SelectContent></Select></Field>
-              <Field label="Çıkarılacak koli"><Input disabled={!canManage} type="number" min="1" max={selectedRemove?.boxCount} value={removeCount} onChange={event => setRemoveCount(event.target.value)} /></Field>
-              <Button className="w-full" variant="outline" disabled={!canManage || submitting !== null || !removeLotId || Number(removeCount) <= 0 || Number(removeCount) > (selectedRemove?.boxCount || 0)} onClick={() => execute('remove', () => removeShipmentBoxes(shipment.id, pallet.id, removeLotId, Number(removeCount)), 'Koliler paletten çıkarıldı')}>
+              <Field label="Çıkarılacak koli"><CountInput disabled={!canManage} value={removeCount} onValueChange={setRemoveCount} /></Field>
+              <Button className="w-full" variant="outline" disabled={!canManage || submitting !== null || !removeLotId || removeTotal <= 0 || removeTotal > (selectedRemove?.boxCount || 0)} onClick={() => execute('remove', () => removeShipmentBoxes(shipment.id, pallet.id, removeLotId, removeTotal), 'Koliler paletten çıkarıldı')}>
                 {submitting === 'remove' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PackageMinus className="mr-2 h-4 w-4" />}Kolileri Çıkar
               </Button>
             </CardContent>
@@ -194,9 +198,9 @@ export default function ShipmentPalletQrPage() {
           <Card className={cn(!canManage && 'opacity-70')}>
             <CardHeader className="p-3 pb-2 sm:p-4 sm:pb-2"><CardTitle className="text-base">Palet Bilgileri</CardTitle></CardHeader>
             <CardContent className="space-y-3 p-3 pt-0 sm:p-4 sm:pt-0">
-              <Field label="Şahit numune sayısı"><Input disabled={!canManage} type="number" min="0" value={samples} onChange={event => setSamples(event.target.value)} /></Field>
+              <Field label="Şahit numune sayısı"><CountInput disabled={!canManage} value={samples} onValueChange={setSamples} /></Field>
               <Field label="Palet notu"><Textarea disabled={!canManage} rows={3} value={notes} onChange={event => setNotes(event.target.value)} /></Field>
-              <Button className="w-full" disabled={!canManage || submitting !== null || Number(samples) < 0} onClick={() => execute('settings', () => updateShipmentPallet(shipment.id, pallet.id, { witnessSampleCount: Number(samples), notes }), 'Palet bilgileri kaydedildi')}>
+              <Button className="w-full" disabled={!canManage || submitting !== null} onClick={() => execute('settings', () => updateShipmentPallet(shipment.id, pallet.id, { witnessSampleCount: parseCountInput(samples), notes }), 'Palet bilgileri kaydedildi')}>
                 {submitting === 'settings' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Bilgileri Kaydet
               </Button>
             </CardContent>

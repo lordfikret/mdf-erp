@@ -242,6 +242,7 @@ export type Shipment = {
   schemaVersion?: 2;
   workOrderId?: string;
   workOrderNumber: string;
+  workOrderMarking?: string;
   product?: string;
   productName?: string;
   customerName: string;

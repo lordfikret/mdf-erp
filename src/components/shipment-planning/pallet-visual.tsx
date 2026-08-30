@@ -38,6 +38,8 @@ export function PalletVisual({ pallet, className, compact = false }: { pallet: S
   }, [pallet.allocations, visibleLimit]);
   const totalBoxCount = getPalletBoxCount(pallet);
   const columns = Math.min(compact ? 7 : 9, Math.max(3, Math.ceil(Math.sqrt(Math.max(visibleBoxes.length, 1) * 1.4))));
+  const rowCount = Math.max(1, Math.ceil(Math.max(visibleBoxes.length, 1) / columns));
+  const emptySlots = Math.max(0, rowCount * columns - visibleBoxes.length);
 
   return (
     <div className={cn('relative overflow-hidden rounded-xl border bg-gradient-to-b from-slate-50 to-slate-100 p-3 dark:from-slate-900 dark:to-slate-950', compact ? 'min-h-40' : 'min-h-52', className)}>
@@ -45,6 +47,9 @@ export function PalletVisual({ pallet, className, compact = false }: { pallet: S
       <div className="relative flex min-h-[128px] items-end justify-center pb-6">
         {visibleBoxes.length ? (
           <div className="grid max-w-full items-end gap-1" style={{ gridTemplateColumns: `repeat(${columns}, minmax(18px, 32px))` }}>
+            {Array.from({ length: emptySlots }).map((_, index) => (
+              <div key={`empty-${index}`} className="aspect-[1.25/1]" aria-hidden="true" />
+            ))}
             {visibleBoxes.map(box => (
               <div
                 key={box.id}
