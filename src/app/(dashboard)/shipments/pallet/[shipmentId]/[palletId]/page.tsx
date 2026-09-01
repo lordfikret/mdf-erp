@@ -7,13 +7,18 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import {
   ArrowLeft,
   Boxes,
+  CheckCircle2,
+  Factory,
   Loader2,
   LockKeyhole,
   PackageMinus,
   PackagePlus,
   Save,
   ScanLine,
+  ShieldCheck,
   TestTube2,
+  Warehouse,
+  XCircle,
 } from 'lucide-react';
 
 import { PalletVisual } from '@/components/shipment-planning/pallet-visual';
@@ -31,7 +36,7 @@ import {
   getPalletQuantity,
   groupPalletAllocations,
 } from '@/lib/shipment-planning';
-import { type Shipment, type ShipmentPallet, useStore } from '@/lib/store';
+import { type Shipment, type ShipmentPallet, type ShipmentPalletStatus, useStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'Beklenmeyen bir hata oluştu.';
@@ -45,6 +50,7 @@ export default function ShipmentPalletQrPage() {
     allocateShipmentBoxes,
     removeShipmentBoxes,
     updateShipmentPallet,
+    updateShipmentPalletStatus,
   } = useStore();
   const { toast } = useToast();
   const [shipment, setShipment] = React.useState<Shipment | null>(null);
@@ -58,7 +64,8 @@ export default function ShipmentPalletQrPage() {
   const [removeCount, setRemoveCount] = React.useState('1');
   const [samples, setSamples] = React.useState('0');
   const [notes, setNotes] = React.useState('');
-  const [submitting, setSubmitting] = React.useState<'add' | 'remove' | 'settings' | null>(null);
+  const [qualityNotes, setQualityNotes] = React.useState('');
+  const [submitting, setSubmitting] = React.useState<'add' | 'remove' | 'settings' | 'workflow' | null>(null);
 
   React.useEffect(() => {
     setToken(new URLSearchParams(window.location.search).get('t') || '');
@@ -86,6 +93,7 @@ export default function ShipmentPalletQrPage() {
   const pallet = shipment?.pallets?.find(item => item.id === palletId) || null;
   const isTokenValid = Boolean(pallet && token && pallet.qrToken === token);
   const canManage = isTokenValid && hasPermission('manage_shipments');
+  const canReview = isTokenValid && hasPermission('review_shipments');
   const grouped = React.useMemo(() => pallet ? groupPalletAllocations(pallet.allocations) : [], [pallet]);
   const selectedLot = shipment?.lots?.find(item => item.id === lotId);
   const remaining = shipment && selectedLot ? getLotRemainingQuantity(shipment, selectedLot) : 0;
@@ -101,7 +109,7 @@ export default function ShipmentPalletQrPage() {
     setNotes(pallet.notes || '');
   }, [pallet?.id, pallet?.witnessSampleCount, pallet?.notes]);
 
-  const execute = async (kind: 'add' | 'remove' | 'settings', operation: () => Promise<void>, success: string) => {
+  const execute = async (kind: 'add' | 'remove' | 'settings' | 'workflow', operation: () => Promise<void>, success: string) => {
     setSubmitting(kind);
     try {
       await operation();
@@ -112,6 +120,8 @@ export default function ShipmentPalletQrPage() {
       setSubmitting(null);
     }
   };
+
+  const workflowStatus: ShipmentPalletStatus = pallet?.workflowStatus || 'Hazırlanıyor';
 
   if (loading) {
     return <div className="flex min-h-[55vh] items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
@@ -130,7 +140,7 @@ export default function ShipmentPalletQrPage() {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-primary"><ScanLine className="h-4 w-4" />Palet QR İşlemleri</div>
-          <h1 className="mt-1 truncate text-xl font-bold sm:text-3xl">{pallet.name}</h1>
+          <div className="mt-1 flex flex-wrap items-center gap-2"><h1 className="truncate text-xl font-bold sm:text-3xl">{pallet.name}</h1><span className={cn('rounded-full px-2 py-1 text-[10px] font-semibold sm:text-xs', workflowStatusClass(workflowStatus))}>{workflowStatus}</span></div>
           <p className="truncate font-mono text-xs text-muted-foreground">{pallet.code} · İE {shipment.workOrderNumber}</p>
         </div>
         <Button asChild variant="outline" size="sm" className="shrink-0"><Link href="/shipments"><ArrowLeft className="mr-1 h-4 w-4" />Geri</Link></Button>
@@ -164,6 +174,20 @@ export default function ShipmentPalletQrPage() {
                   <div className="text-right"><div className="text-sm font-bold">{item.boxCount} koli</div><div className="text-xs text-muted-foreground">{item.quantity.toLocaleString('tr-TR')} adet</div></div>
                 </div>
               )) : <div className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">Bu palete henüz koli yerleştirilmedi.</div>}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="p-3 pb-2 sm:p-4 sm:pb-2"><CardTitle className="text-base">Palet İşlem Durumu</CardTitle></CardHeader>
+            <CardContent className="space-y-3 p-3 pt-0 sm:p-4 sm:pt-0">
+              <MobileWorkflowTracker status={workflowStatus} />
+              {pallet.qualityNotes && <div className={cn('rounded-lg border p-2 text-xs', workflowStatus === 'Kalite Reddedildi' ? 'border-red-200 bg-red-50 text-red-800' : 'bg-muted/30 text-muted-foreground')}><strong>Kalite notu:</strong> {pallet.qualityNotes}</div>}
+              {workflowStatus === 'Hazırlanıyor' && canManage && <Button className="w-full" disabled={!pallet.allocations.length || submitting !== null} onClick={() => execute('workflow', () => updateShipmentPalletStatus(shipment.id, pallet.id, 'Üretim Tamamlandı'), 'Palet kalite kontrolüne gönderildi')}><CheckCircle2 className="mr-2 h-4 w-4" />Üretimi Tamamla</Button>}
+              {workflowStatus === 'Kalite Reddedildi' && canManage && <Button className="w-full" disabled={submitting !== null} onClick={() => execute('workflow', () => updateShipmentPalletStatus(shipment.id, pallet.id, 'Üretim Tamamlandı'), 'Palet yeniden kalite kontrolüne gönderildi')}><CheckCircle2 className="mr-2 h-4 w-4" />Düzeltme Sonrası Kaliteye Gönder</Button>}
+              {workflowStatus === 'Üretim Tamamlandı' && canReview && <div className="space-y-2"><Field label="Kalite kontrol notu"><Textarea rows={3} value={qualityNotes} onChange={event => setQualityNotes(event.target.value)} placeholder="Onay için isteğe bağlı, red için zorunlu" /></Field><div className="grid grid-cols-2 gap-2"><Button disabled={submitting !== null} onClick={() => execute('workflow', () => updateShipmentPalletStatus(shipment.id, pallet.id, 'Kalite Onaylandı', qualityNotes), 'Kalite kontrolü onaylandı')}><ShieldCheck className="mr-2 h-4 w-4" />Onayla</Button><Button variant="destructive" disabled={submitting !== null || !qualityNotes.trim()} onClick={() => execute('workflow', () => updateShipmentPalletStatus(shipment.id, pallet.id, 'Kalite Reddedildi', qualityNotes), 'Kalite reddi kaydedildi')}><XCircle className="mr-2 h-4 w-4" />Reddet</Button></div></div>}
+              {workflowStatus === 'Kalite Onaylandı' && canManage && <Button className="w-full" disabled={submitting !== null} onClick={() => execute('workflow', () => updateShipmentPalletStatus(shipment.id, pallet.id, 'Depoya Sevk Edildi'), 'Palet depoya sevk edildi')}><Warehouse className="mr-2 h-4 w-4" />Depoya Sevk Et</Button>}
+              {workflowStatus === 'Depoya Sevk Edildi' && canManage && <Button className="w-full" disabled={submitting !== null} onClick={() => execute('workflow', () => updateShipmentPalletStatus(shipment.id, pallet.id, 'Fabrikadan Çıkış Yapıldı'), 'Fabrika çıkışı tamamlandı')}><Factory className="mr-2 h-4 w-4" />Fabrika Çıkışını Tamamla</Button>}
+              {workflowStatus === 'Fabrikadan Çıkış Yapıldı' && <div className="flex items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-800"><CheckCircle2 className="mr-2 h-4 w-4" />Sevkiyat tamamlandı</div>}
             </CardContent>
           </Card>
         </div>
@@ -217,6 +241,26 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 function Metric({ label, value, icon }: { label: string; value: number; icon: React.ReactNode }) {
   return <div className="rounded-xl bg-muted/60 p-2 text-center"><div className="mx-auto flex h-6 w-6 items-center justify-center text-primary [&>svg]:h-4 [&>svg]:w-4">{icon}</div><div className="mt-1 text-sm font-bold sm:text-base">{value.toLocaleString('tr-TR')}</div><div className="text-[10px] text-muted-foreground">{label}</div></div>;
+}
+
+function workflowStatusClass(status: ShipmentPalletStatus) {
+  if (status === 'Kalite Reddedildi') return 'bg-red-100 text-red-800';
+  if (status === 'Fabrikadan Çıkış Yapıldı') return 'bg-violet-100 text-violet-800';
+  if (status === 'Depoya Sevk Edildi') return 'bg-amber-100 text-amber-800';
+  if (status === 'Kalite Onaylandı') return 'bg-emerald-100 text-emerald-800';
+  if (status === 'Üretim Tamamlandı') return 'bg-blue-100 text-blue-800';
+  return 'bg-slate-100 text-slate-700';
+}
+
+function MobileWorkflowTracker({ status }: { status: ShipmentPalletStatus }) {
+  const stages: Array<{ status: ShipmentPalletStatus; label: string }> = [
+    { status: 'Üretim Tamamlandı', label: 'Üretim' },
+    { status: 'Kalite Onaylandı', label: 'Kalite' },
+    { status: 'Depoya Sevk Edildi', label: 'Depo' },
+    { status: 'Fabrikadan Çıkış Yapıldı', label: 'Çıkış' },
+  ];
+  const currentIndex = status === 'Kalite Reddedildi' ? 0 : stages.findIndex(step => step.status === status);
+  return <div className="grid grid-cols-4 gap-1">{stages.map((step, index) => <div key={step.status}><div className={cn('h-1.5 rounded-full bg-muted', currentIndex >= index && 'bg-primary', status === 'Kalite Reddedildi' && index === 1 && 'bg-red-500')} /><div className={cn('mt-1 text-center text-[10px] text-muted-foreground', currentIndex >= index && 'font-semibold text-foreground')}>{step.label}</div></div>)}</div>;
 }
 
 function MessageCard({ title, text }: { title: string; text: string }) {

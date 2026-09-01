@@ -218,6 +218,14 @@ export type ShipmentPalletAllocation = {
   createdBy: string;
 };
 
+export type ShipmentPalletStatus =
+  | 'Hazırlanıyor'
+  | 'Üretim Tamamlandı'
+  | 'Kalite Onaylandı'
+  | 'Kalite Reddedildi'
+  | 'Depoya Sevk Edildi'
+  | 'Fabrikadan Çıkış Yapıldı';
+
 export type ShipmentPallet = {
   id: string;
   code: string;
@@ -227,11 +235,21 @@ export type ShipmentPallet = {
   notes?: string;
   allocations: ShipmentPalletAllocation[];
   createdAt: string;
+  workflowStatus?: ShipmentPalletStatus;
+  productionCompletedAt?: string | null;
+  productionCompletedBy?: string | null;
+  qualityCheckedAt?: string | null;
+  qualityCheckedBy?: string | null;
+  qualityNotes?: string | null;
+  warehouseDispatchedAt?: string | null;
+  warehouseDispatchedBy?: string | null;
+  factoryExitedAt?: string | null;
+  factoryExitedBy?: string | null;
 };
 
 export type ShipmentActivity = {
   id: string;
-  action: 'plan_created' | 'plan_initialized' | 'lot_added' | 'lot_removed' | 'pallet_added' | 'pallet_removed' | 'boxes_added' | 'boxes_removed' | 'pallet_updated' | 'shipment_updated';
+  action: 'plan_created' | 'plan_initialized' | 'lot_added' | 'lot_updated' | 'lot_removed' | 'pallet_added' | 'pallet_removed' | 'boxes_added' | 'boxes_removed' | 'pallet_updated' | 'pallet_workflow_updated' | 'shipment_updated';
   timestamp: string;
   userName: string;
   detail: string;
