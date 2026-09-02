@@ -1,845 +1,184 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useStore } from "@/lib/store";
-import { useToast } from "@/hooks/use-toast";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
+import { addDoc, collection, deleteDoc, doc, getDocs, limit, query, setDoc, where, writeBatch } from "firebase/firestore";
+import { ArrowDown, ArrowUp, ClipboardCheck, Copy, Eye, FileInput, Loader2, Plus, Save, Search, Settings2, Trash2 } from "lucide-react";
+
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { 
-  Loader2, 
-  Plus, 
-  Trash2, 
-  Save, 
-  Settings, 
-  ArrowLeft, 
-  PlusCircle, 
-  ClipboardList, 
-  Edit3,
-  Eye,
-  ArrowUp,
-  ArrowDown,
-  GripVertical,
-  Copy
-} from "lucide-react";
-import { collection, addDoc, doc, setDoc, getDocs, deleteDoc, query, orderBy, writeBatch } from "firebase/firestore";
+import { Label } from "@/components/ui/label";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Switch } from "@/components/ui/switch";
+import { useToast } from "@/hooks/use-toast";
 import { db } from "@/lib/firebase/config";
+import { type QCParameter, type QCTemplate, QC_SHIFTS, baseControlHours, compareQCTemplates, normalizeTemplate, shiftHours } from "@/lib/quality-control";
+import { useStore } from "@/lib/store";
+import { cn } from "@/lib/utils";
 
-interface QCParameter {
-  id: string;
-  name: string;
-  machineNo: string;
-  hatNo?: string;
-  tolerance: string;
-  equipment: string;
-  isMaster?: boolean;
-}
-
-interface QCTemplate {
-  id?: string;
-  name: string;
-  process: string;
-  controlHours: string[];
-  parameters: QCParameter[];
-  sortOrder?: number;
-  createdAt?: string;
-  updatedAt?: string;
-}
+const errorMessage = (error: unknown) => error instanceof Error ? error.message : "Beklenmeyen bir hata oluştu.";
+const newParameter = (): QCParameter => ({ id: `param_${Date.now()}_${crypto.getRandomValues(new Uint32Array(1))[0].toString(36)}`, name: "", machineNo: "", hatNo: "", tolerance: "", equipment: "", isMaster: false });
+const validHour = (value: string) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
 
 export default function QualityControlTemplateDefinition() {
   const { currentUser, hasPermission, dataLoaded } = useStore();
   const { toast } = useToast();
   const router = useRouter();
+  const [templates, setTemplates] = React.useState<QCTemplate[]>([]);
+  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [name, setName] = React.useState("");
+  const [process, setProcess] = React.useState("");
+  const [hours, setHours] = React.useState(["09:30", "11:30", "14:00", "15:30"]);
+  const [parameters, setParameters] = React.useState<QCParameter[]>([]);
+  const [isActive, setIsActive] = React.useState(true);
+  const [search, setSearch] = React.useState("");
+  const [loading, setLoading] = React.useState(true);
+  const [saving, setSaving] = React.useState(false);
+  const [previewOpen, setPreviewOpen] = React.useState(false);
+  const [deleteTarget, setDeleteTarget] = React.useState<QCTemplate | null>(null);
+  const [deleting, setDeleting] = React.useState(false);
 
-  // --- SECURE ROUTE CHECK ---
   React.useEffect(() => {
-    if (dataLoaded.users && !hasPermission('qc_define_template')) {
-      toast({
-        title: "Yetkisiz Erişim",
-        description: "Şablon tanımlama yetkiniz bulunmamaktadır.",
-        variant: "destructive"
-      });
+    if (dataLoaded.users && !hasPermission("qc_define_template")) {
+      toast({ title: "Yetkisiz Erişim", description: "Kalite form şablonlarını yönetme yetkiniz bulunmuyor.", variant: "destructive" });
       router.replace("/dashboard");
     }
-  }, [dataLoaded, hasPermission, router, toast]);
+  }, [dataLoaded.users, hasPermission, router, toast]);
 
-  // --- STATE ---
-  const [templates, setTemplates] = React.useState<QCTemplate[]>([]);
-  const [selectedTemplate, setSelectedTemplate] = React.useState<QCTemplate | null>(null);
-  
-  // Form State
-  const [templateName, setTemplateName] = React.useState<string>("");
-  const [controlHoursInput, setControlHoursInput] = React.useState<string>("09:30, 11:30, 14:00, 15:30");
-  const [parameters, setParameters] = React.useState<QCParameter[]>([]);
-  const [sortOrder, setSortOrder] = React.useState<string>("0");
-
-  // Preview State
-  const [previewTemplate, setPreviewTemplate] = React.useState<QCTemplate | null>(null);
-  const [isPreviewOpen, setIsPreviewOpen] = React.useState<boolean>(false);
-
-  const [isLoading, setIsLoading] = React.useState<boolean>(false);
-  const [isSaving, setIsSaving] = React.useState<boolean>(false);
-
-  // --- LOAD TEMPLATES FROM FIRESTORE ---
-  const loadTemplates = async () => {
-    setIsLoading(true);
+  const loadTemplates = React.useCallback(async (preferredId?: string) => {
+    setLoading(true);
     try {
-      const q = query(collection(db, "qualityControlTemplates"));
-      const snapshot = await getDocs(q);
-      const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as QCTemplate));
-      list.sort((a, b) => (a.sortOrder ?? 9999) - (b.sortOrder ?? 9999));
+      const snapshot = await getDocs(query(collection(db, "qualityControlTemplates")));
+      const list = snapshot.docs.map(item => normalizeTemplate({ id: item.id, ...item.data() } as QCTemplate)).sort(compareQCTemplates);
       setTemplates(list);
-    } catch (err: any) {
-      toast({
-        title: "Hata",
-        description: "Şablonlar yüklenirken hata oluştu: " + err.message,
-        variant: "destructive"
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  };
+      if (preferredId) setSelectedId(preferredId);
+    } catch (error) {
+      toast({ title: "Şablonlar yüklenemedi", description: errorMessage(error), variant: "destructive" });
+    } finally { setLoading(false); }
+  }, [toast]);
 
-  React.useEffect(() => {
-    loadTemplates();
+  React.useEffect(() => { loadTemplates(); }, [loadTemplates]);
+
+  const selected = templates.find(item => item.id === selectedId) || null;
+  const filteredTemplates = React.useMemo(() => {
+    const term = search.trim().toLocaleLowerCase("tr-TR");
+    return templates.filter(template => !term || [template.name, template.process].some(value => value?.toLocaleLowerCase("tr-TR").includes(term)));
+  }, [templates, search]);
+
+  const resetEditor = React.useCallback(() => {
+    setSelectedId(null); setName(""); setProcess(""); setHours(["09:30", "11:30", "14:00", "15:30"]); setParameters([]); setIsActive(true);
   }, []);
 
-  // --- SELECT TEMPLATE ---
-  const handleSelectTemplate = (tpl: QCTemplate | null) => {
-    setSelectedTemplate(tpl);
-    if (tpl) {
-      setTemplateName(tpl.name);
-      setControlHoursInput(tpl.controlHours.join(", "));
-      setParameters(tpl.parameters || []);
-      setSortOrder(String(tpl.sortOrder || 1));
-    } else {
-      // Yeni Şablon Modu
-      setTemplateName("");
-      setControlHoursInput("09:30, 11:30, 14:00, 15:30");
-      setParameters([]);
-      const nextOrder = templates.length > 0 ? Math.max(...templates.map(t => t.sortOrder || 0)) + 1 : 1;
-      setSortOrder(String(nextOrder));
-    }
+  const selectTemplate = (template: QCTemplate) => {
+    setSelectedId(template.id); setName(template.name); setProcess(template.process || ""); setHours(baseControlHours(template)); setParameters((template.parameters || []).map(parameter => ({ ...parameter }))); setIsActive(template.isActive !== false);
   };
 
-  // --- PARAMETER OPERATIONS ---
-  const moveParameterUp = (index: number) => {
-    if (index === 0) return;
-    setParameters(prev => {
-      const arr = [...prev];
-      const temp = arr[index];
-      arr[index] = arr[index - 1];
-      arr[index - 1] = temp;
-      return arr;
-    });
+  const updateParameter = (id: string, key: keyof QCParameter, value: string | boolean) => setParameters(previous => previous.map(parameter => parameter.id === id ? { ...parameter, [key]: value } : parameter));
+  const moveParameter = (index: number, direction: -1 | 1) => setParameters(previous => { const target = index + direction; if (target < 0 || target >= previous.length) return previous; const copy = [...previous]; [copy[index], copy[target]] = [copy[target], copy[index]]; return copy; });
+
+  const saveTemplate = async () => {
+    const cleanName = name.trim();
+    const cleanHours = [...new Set(hours.map(hour => hour.trim()).filter(Boolean))];
+    if (!cleanName) return toast({ title: "Şablon adı zorunludur", variant: "destructive" });
+    if (!cleanHours.length || cleanHours.some(hour => !validHour(hour))) return toast({ title: "Kontrol saatleri geçersiz", description: "Saatleri 09:30 biçiminde girin.", variant: "destructive" });
+    if (!parameters.length) return toast({ title: "En az bir kontrol noktası ekleyin", variant: "destructive" });
+    const invalidParameter = parameters.find(parameter => !parameter.name.trim() || (!parameter.isMaster && !parameter.tolerance.trim()));
+    if (invalidParameter) return toast({ title: "Eksik kontrol noktası bilgisi", description: "Her kontrol noktasının adı ve ölçüm tipleri için toleransı bulunmalıdır.", variant: "destructive" });
+
+    setSaving(true);
+    try {
+      const now = new Date().toISOString();
+      const cleanParameters = parameters.map(parameter => ({ ...parameter, name: parameter.name.trim(), machineNo: parameter.machineNo.trim(), hatNo: parameter.hatNo?.trim() || "", tolerance: parameter.isMaster ? "Mastar Kontrolü" : parameter.tolerance.trim(), equipment: parameter.isMaster ? "Mastar" : parameter.equipment.trim() }));
+      const templateData = { name: cleanName, process: process.trim(), controlHours: cleanHours, parameters: cleanParameters, isActive, sortOrder: selected?.sortOrder ?? templates.length + 1, updatedAt: now, updatedBy: currentUser?.email || "" };
+      let id = selectedId;
+      if (id) await setDoc(doc(db, "qualityControlTemplates", id), templateData, { merge: true });
+      else {
+        const created = await addDoc(collection(db, "qualityControlTemplates"), { ...templateData, createdAt: now, createdBy: currentUser?.email || "" });
+        id = created.id;
+      }
+      toast({ title: selected ? "Şablon güncellendi" : "Şablon oluşturuldu", description: cleanName });
+      await loadTemplates(id || undefined);
+    } catch (error) {
+      toast({ title: "Şablon kaydedilemedi", description: errorMessage(error), variant: "destructive" });
+    } finally { setSaving(false); }
   };
 
-  const moveParameterDown = (index: number) => {
-    if (index === parameters.length - 1) return;
-    setParameters(prev => {
-      const arr = [...prev];
-      const temp = arr[index];
-      arr[index] = arr[index + 1];
-      arr[index + 1] = temp;
-      return arr;
-    });
+  const duplicateTemplate = async (template: QCTemplate) => {
+    try {
+      const now = new Date().toISOString();
+      const { id: _sourceId, ...sourceData } = template;
+      const duplicateName = `${template.name} - Kopya`;
+      const duplicateParameters = template.parameters.map(parameter => ({ ...parameter, id: newParameter().id }));
+      const created = await addDoc(collection(db, "qualityControlTemplates"), { ...sourceData, name: duplicateName, controlHours: baseControlHours(template), parameters: duplicateParameters, sortOrder: templates.length + 1, isActive: false, createdAt: now, createdBy: currentUser?.email || "", updatedAt: now, updatedBy: currentUser?.email || "" });
+      toast({ title: "Şablon kopyalandı", description: "Kopya pasif olarak oluşturuldu." });
+      await loadTemplates(created.id);
+      setName(duplicateName); setProcess(template.process || ""); setHours(baseControlHours(template)); setParameters(duplicateParameters); setIsActive(false);
+    } catch (error) { toast({ title: "Şablon kopyalanamadı", description: errorMessage(error), variant: "destructive" }); }
   };
 
-  const moveTemplateUp = async (index: number) => {
-    if (index === 0) return;
-    const newList = [...templates];
-    const temp = newList[index];
-    newList[index] = newList[index - 1];
-    newList[index - 1] = temp;
-
-    const updatedList = newList.map((t, idx) => ({ ...t, sortOrder: idx + 1 }));
-    setTemplates(updatedList);
-
+  const moveTemplate = async (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= templates.length) return;
+    const ordered = [...templates];
+    [ordered[index], ordered[target]] = [ordered[target], ordered[index]];
+    const normalized = ordered.map((template, position) => ({ ...template, sortOrder: position + 1 }));
+    setTemplates(normalized);
     try {
       const batch = writeBatch(db);
-      updatedList.forEach(t => {
-        if (t.id) {
-          batch.set(doc(db, "qualityControlTemplates", t.id), { sortOrder: t.sortOrder }, { merge: true });
-        }
-      });
+      normalized.forEach(template => batch.set(doc(db, "qualityControlTemplates", template.id), { sortOrder: template.sortOrder }, { merge: true }));
       await batch.commit();
-      toast({ title: "Başarılı", description: "Şablon sıralaması güncellendi." });
-    } catch (err: any) {
-      toast({ title: "Hata", description: "Sıralama güncellenemedi: " + err.message, variant: "destructive" });
-    }
-  };
-
-  const moveTemplateDown = async (index: number) => {
-    if (index === templates.length - 1) return;
-    const newList = [...templates];
-    const temp = newList[index];
-    newList[index] = newList[index + 1];
-    newList[index + 1] = temp;
-
-    const updatedList = newList.map((t, idx) => ({ ...t, sortOrder: idx + 1 }));
-    setTemplates(updatedList);
-
-    try {
-      const batch = writeBatch(db);
-      updatedList.forEach(t => {
-        if (t.id) {
-          batch.set(doc(db, "qualityControlTemplates", t.id), { sortOrder: t.sortOrder }, { merge: true });
-        }
-      });
-      await batch.commit();
-      toast({ title: "Başarılı", description: "Şablon sıralaması güncellendi." });
-    } catch (err: any) {
-      toast({ title: "Hata", description: "Sıralama güncellenemedi: " + err.message, variant: "destructive" });
-    }
-  };
-
-  // --- DRAG AND DROP TEMPLATES ---
-  const dragTemplateIndex = React.useRef<number | null>(null);
-  const dragOverTemplateIndex = React.useRef<number | null>(null);
-
-  const handleTemplateDragStart = (index: number) => {
-    dragTemplateIndex.current = index;
-  };
-
-  const handleTemplateDragOver = (e: React.DragEvent, index: number) => {
-    e.preventDefault();
-    dragOverTemplateIndex.current = index;
-  };
-
-  const handleTemplateDragEnd = async () => {
-    if (dragTemplateIndex.current === null || dragOverTemplateIndex.current === null) return;
-    if (dragTemplateIndex.current === dragOverTemplateIndex.current) return;
-
-    const newList = [...templates];
-    const draggedItem = newList[dragTemplateIndex.current];
-    newList.splice(dragTemplateIndex.current, 1);
-    newList.splice(dragOverTemplateIndex.current, 0, draggedItem);
-
-    const updatedList = newList.map((t, idx) => ({ ...t, sortOrder: idx + 1 }));
-    setTemplates(updatedList);
-
-    dragTemplateIndex.current = null;
-    dragOverTemplateIndex.current = null;
-
-    try {
-      const batch = writeBatch(db);
-      updatedList.forEach(t => {
-        if (t.id) {
-          batch.set(doc(db, "qualityControlTemplates", t.id), { sortOrder: t.sortOrder }, { merge: true });
-        }
-      });
-      await batch.commit();
-      toast({ title: "Başarılı", description: "Şablon sıralaması güncellendi." });
-    } catch (err: any) {
-      toast({ title: "Hata", description: "Sıralama güncellenemedi: " + err.message, variant: "destructive" });
-    }
-  };
-
-  // --- DRAG AND DROP PARAMETERS ---
-  const dragParamIndex = React.useRef<number | null>(null);
-  const dragOverParamIndex = React.useRef<number | null>(null);
-
-  const handleParamDragStart = (index: number) => {
-    dragParamIndex.current = index;
-  };
-
-  const handleParamDragOver = (e: React.DragEvent, index: number) => {
-    e.preventDefault();
-    dragOverParamIndex.current = index;
-  };
-
-  const handleParamDragEnd = () => {
-    if (dragParamIndex.current === null || dragOverParamIndex.current === null) return;
-    if (dragParamIndex.current === dragOverParamIndex.current) return;
-
-    const newList = [...parameters];
-    const draggedItem = newList[dragParamIndex.current];
-    newList.splice(dragParamIndex.current, 1);
-    newList.splice(dragOverParamIndex.current, 0, draggedItem);
-
-    setParameters(newList);
-
-    dragParamIndex.current = null;
-    dragOverParamIndex.current = null;
-  };
-
-  const handleAddParameter = () => {
-    const newParam: QCParameter = {
-      id: `param_${Date.now()}`,
-      name: "",
-      machineNo: "1",
-      hatNo: "",
-      tolerance: "",
-      equipment: "",
-      isMaster: false
-    };
-    setParameters(prev => [...prev, newParam]);
-  };
-
-  const handleRemoveParameter = (id: string) => {
-    setParameters(prev => prev.filter(p => p.id !== id));
-  };
-
-  const handleParamChange = (id: string, field: keyof QCParameter, value: any) => {
-    setParameters(prev => prev.map(p => {
-      if (p.id === id) {
-        return { ...p, [field]: value };
-      }
-      return p;
-    }));
-  };
-
-  // --- SAVE TEMPLATE ---
-  const handleSaveTemplate = async () => {
-    if (!templateName.trim()) {
-      toast({
-        title: "Uyarı",
-        description: "Lütfen şablon adını girin.",
-        variant: "destructive"
-      });
-      return;
-    }
-
-    if (parameters.length === 0) {
-      toast({
-        title: "Uyarı",
-        description: "Lütfen en az 1 adet ölçüm parametresi ekleyin.",
-        variant: "destructive"
-      });
-      return;
-    }
-
-    // Boş parametre isimlerini engelle
-    const hasEmptyParam = parameters.some(p => !p.name.trim());
-    if (hasEmptyParam) {
-      toast({
-        title: "Uyarı",
-        description: "Lütfen tüm parametrelerin adını doldurun.",
-        variant: "destructive"
-      });
-      return;
-    }
-
-    setIsSaving(true);
-    try {
-      // Saat girdisini temizle ve diziye çevir
-      const hours = controlHoursInput
-        .split(",")
-        .map(h => h.trim())
-        .filter(h => h.length > 0);
-
-      const parsedOrder = parseInt(sortOrder, 10);
-      const calculatedSortOrder = !isNaN(parsedOrder) && parsedOrder > 0
-        ? parsedOrder
-        : (selectedTemplate?.sortOrder ?? (templates.length > 0 ? Math.max(...templates.map(t => t.sortOrder || 0)) + 1 : 1));
-
-      const templateData: Omit<QCTemplate, "id"> = {
-        name: templateName.trim(),
-        process: "",
-        controlHours: hours,
-        parameters: parameters,
-        sortOrder: calculatedSortOrder,
-        updatedAt: new Date().toISOString()
-      };
-
-      if (selectedTemplate?.id) {
-        // Güncelle
-        await setDoc(doc(db, "qualityControlTemplates", selectedTemplate.id), templateData, { merge: true });
-        toast({
-          title: "Başarılı",
-          description: `"${templateName}" şablonu başarıyla güncellendi.`,
-        });
-      } else {
-        // Yeni Ekle
-        await addDoc(collection(db, "qualityControlTemplates"), {
-          ...templateData,
-          createdAt: new Date().toISOString()
-        });
-        toast({
-          title: "Başarılı",
-          description: `"${templateName}" şablonu başarıyla oluşturuldu.`,
-        });
-      }
-
-      // Temizle ve yenile
-      handleSelectTemplate(null);
+    } catch (error) {
+      toast({ title: "Sıralama kaydedilemedi", description: errorMessage(error), variant: "destructive" });
       await loadTemplates();
-    } catch (err: any) {
-      toast({
-        title: "Hata",
-        description: "Şablon kaydedilirken hata oluştu: " + err.message,
-        variant: "destructive"
-      });
-    } finally {
-      setIsSaving(false);
     }
   };
 
-  // --- DELETE TEMPLATE ---
-  const handleDeleteTemplate = async (id: string, name: string) => {
-    if (!window.confirm(`"${name}" şablonunu tamamen silmek istediğinize emin misiniz?`)) {
-      return;
-    }
-
+  const deleteTemplate = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await deleteDoc(doc(db, "qualityControlTemplates", id));
-      toast({
-        title: "Başarılı",
-        description: "Şablon başarıyla silindi.",
-      });
-      if (selectedTemplate?.id === id) {
-        handleSelectTemplate(null);
+      const records = await getDocs(query(collection(db, "qualityControlRecords"), where("templateId", "==", deleteTarget.id), limit(1)));
+      if (!records.empty) {
+        toast({ title: "Şablon silinemez", description: "Bu şablonla oluşturulmuş kalite kayıtları var. Şablonu pasif duruma getirebilirsiniz.", variant: "destructive" });
+        setDeleteTarget(null);
+        return;
       }
+      await deleteDoc(doc(db, "qualityControlTemplates", deleteTarget.id));
+      if (selectedId === deleteTarget.id) resetEditor();
+      setDeleteTarget(null);
+      toast({ title: "Şablon silindi" });
       await loadTemplates();
-    } catch (err: any) {
-      toast({
-        title: "Hata",
-        description: "Şablon silinirken hata oluştu: " + err.message,
-        variant: "destructive"
-      });
-    }
+    } catch (error) { toast({ title: "Şablon silinemedi", description: errorMessage(error), variant: "destructive" }); }
+    finally { setDeleting(false); }
   };
 
-  // --- DUPLICATE TEMPLATE ---
-  const handleDuplicateTemplate = async (tpl: QCTemplate, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!window.confirm(`"${tpl.name}" şablonunu kopyalamak istediğinize emin misiniz?`)) {
-      return;
-    }
-
-    try {
-      const calculatedSortOrder = templates.length > 0 
-        ? Math.max(...templates.map(t => t.sortOrder || 0)) + 1 
-        : 1;
-
-      const templateData = {
-        name: `${tpl.name} - Kopya`,
-        process: tpl.process || "",
-        controlHours: [...tpl.controlHours],
-        parameters: tpl.parameters.map(p => ({
-          ...p,
-          id: `param_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
-        })),
-        sortOrder: calculatedSortOrder,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
-      };
-
-      await addDoc(collection(db, "qualityControlTemplates"), templateData);
-      toast({
-        title: "Başarılı",
-        description: `"${tpl.name}" şablonu başarıyla kopyalandı.`,
-      });
-      await loadTemplates();
-    } catch (err: any) {
-      toast({
-        title: "Hata",
-        description: "Şablon kopyalanırken hata oluştu: " + err.message,
-        variant: "destructive"
-      });
-    }
-  };
-
-  // --- RENDER ---
   return (
-    <div className="space-y-6 p-1">
-      <div>
-        <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-slate-50">
-          Kalite Form Şablon Tanımlama
-        </h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">
-          Kalite kontrol formlarının ürün bazlı şablonlarını, parametrelerini ve ölçüm saatlerini düzenleyin.
-        </p>
+    <div className="space-y-5">
+      <div className="flex flex-col gap-3 rounded-2xl border bg-card p-5 shadow-sm lg:flex-row lg:items-center lg:justify-between"><div><div className="flex items-center gap-2 text-sm font-semibold text-primary"><Settings2 className="h-4 w-4" />Kalite Kontrol Formları</div><h1 className="mt-1 text-2xl font-bold tracking-tight">Şablon Tanımlama</h1><p className="mt-1 text-sm text-muted-foreground">Kontrol saatlerini ve ölçüm noktalarını yönetin.</p></div><div className="flex gap-2"><Button asChild variant="outline"><Link href="/kalite-kontrol-formlari/giris"><FileInput className="mr-2 h-4 w-4" />Veri Girişine Git</Link></Button><Button onClick={resetEditor}><Plus className="mr-2 h-4 w-4" />Yeni Şablon</Button></div></div>
+
+      <div className="grid min-h-[700px] gap-4 xl:grid-cols-[340px_minmax(0,1fr)]">
+        <Card className="overflow-hidden shadow-sm"><CardHeader className="border-b bg-muted/20 p-4"><CardTitle className="text-sm">Kayıtlı Şablonlar · {templates.length}</CardTitle><div className="relative mt-3"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" value={search} onChange={event => setSearch(event.target.value)} placeholder="Şablon ara" /></div></CardHeader><ScrollArea className="h-[630px]"><div className="space-y-2 p-3">{loading ? <div className="flex h-40 items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div> : filteredTemplates.length === 0 ? <div className="py-12 text-center text-sm text-muted-foreground">Şablon bulunamadı</div> : filteredTemplates.map(template => { const actualIndex = templates.findIndex(item => item.id === template.id); return <div key={template.id} role="button" tabIndex={0} onClick={() => selectTemplate(template)} onKeyDown={event => { if (event.target !== event.currentTarget) return; if (event.key === "Enter" || event.key === " ") { event.preventDefault(); selectTemplate(template); } }} className={cn("w-full cursor-pointer rounded-xl border p-3 text-left transition hover:border-primary/40", selectedId === template.id && "border-primary bg-primary/5 shadow-sm")}><div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="truncate font-semibold">{template.name}</div><div className="mt-1 truncate text-xs text-muted-foreground">{template.process || "Proses belirtilmedi"}</div></div><Badge className={cn("shrink-0 border-0", template.isActive === false ? "bg-slate-100 text-slate-600" : "bg-emerald-100 text-emerald-800")}>{template.isActive === false ? "Pasif" : "Aktif"}</Badge></div><div className="mt-3 flex items-center justify-between border-t pt-2"><span className="text-[11px] text-muted-foreground">{template.parameters?.length || 0} nokta · {baseControlHours(template).length} saat</span><div className="flex" onClick={event => event.stopPropagation()}><Button size="icon" variant="ghost" className="h-7 w-7" disabled={actualIndex === 0} onClick={() => moveTemplate(actualIndex, -1)}><ArrowUp className="h-3.5 w-3.5" /></Button><Button size="icon" variant="ghost" className="h-7 w-7" disabled={actualIndex === templates.length - 1} onClick={() => moveTemplate(actualIndex, 1)}><ArrowDown className="h-3.5 w-3.5" /></Button><Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => duplicateTemplate(template)} title="Kopyala"><Copy className="h-3.5 w-3.5" /></Button></div></div></div>; })}</div></ScrollArea></Card>
+
+        <div className="min-w-0 space-y-4"><Card className="shadow-sm"><CardHeader className="border-b bg-muted/20 p-4"><div className="flex items-center justify-between"><div><CardTitle className="text-base">{selected ? "Şablonu Düzenle" : "Yeni Şablon"}</CardTitle>{selected && <p className="mt-1 text-xs text-muted-foreground">Son güncelleme: {selected.updatedAt ? new Date(selected.updatedAt).toLocaleString("tr-TR") : "—"}</p>}</div><div className="flex gap-2">{selected && <Button size="sm" variant="outline" onClick={() => setPreviewOpen(true)}><Eye className="mr-2 h-4 w-4" />Önizle</Button>}{selected && <Button size="sm" variant="destructive" onClick={() => setDeleteTarget(selected)}><Trash2 className="h-4 w-4" /></Button>}</div></div></CardHeader><CardContent className="grid gap-4 p-4 md:grid-cols-2"><Field label="Şablon Adı *"><Input value={name} onChange={event => setName(event.target.value)} placeholder="Örn. 9 mm Kovan Optik Kontrol" /></Field><Field label="Proses / Ürün Grubu"><Input value={process} onChange={event => setProcess(event.target.value)} placeholder="Örn. Kovan Optik" /></Field><div className="flex items-center justify-between rounded-xl border p-3 md:col-span-2"><div><div className="text-sm font-semibold">Veri girişinde kullanılsın</div><p className="mt-1 text-xs text-muted-foreground">Pasif şablonlar yeni veri girişinde görünmez; eski kayıtlar korunur.</p></div><Switch checked={isActive} onCheckedChange={setIsActive} /></div></CardContent></Card>
+
+          <Card className="shadow-sm"><CardHeader className="border-b bg-muted/20 p-4"><div className="flex items-center justify-between"><div><CardTitle className="text-base">Kontrol Saatleri</CardTitle><p className="mt-1 text-xs text-muted-foreground">1. vardiya saatlerini girin; diğer vardiyalar 8 saat kaydırılarak hesaplanır.</p></div><Button size="sm" variant="outline" onClick={() => setHours(previous => [...previous, ""])}><Plus className="mr-2 h-4 w-4" />Saat Ekle</Button></div></CardHeader><CardContent className="space-y-4 p-4"><div className="flex flex-wrap gap-2">{hours.map((hour, index) => <div key={index} className="flex items-center gap-1 rounded-lg border bg-muted/20 p-1"><Input className={cn("h-8 w-24 font-mono", hour && !validHour(hour) && "border-red-400")} value={hour} onChange={event => setHours(previous => previous.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder="09:30" /><Button size="icon" variant="ghost" className="h-8 w-8 text-destructive" disabled={hours.length === 1} onClick={() => setHours(previous => previous.filter((_, itemIndex) => itemIndex !== index))}><Trash2 className="h-3.5 w-3.5" /></Button></div>)}</div><div className="grid gap-2 sm:grid-cols-3">{QC_SHIFTS.map(shift => <div key={shift.value} className="rounded-lg bg-muted/40 p-3"><div className="text-xs font-semibold">{shift.label} · {shift.range}</div><div className="mt-1 font-mono text-xs text-muted-foreground">{shiftHours({ controlHours: hours.filter(validHour) }, shift.value).join(" · ") || "—"}</div></div>)}</div></CardContent></Card>
+
+          <Card className="shadow-sm"><CardHeader className="border-b bg-muted/20 p-4"><div className="flex items-center justify-between"><div><CardTitle className="text-base">Kontrol Noktaları · {parameters.length}</CardTitle><p className="mt-1 text-xs text-muted-foreground">Veri girişinde aşağıdaki sırayla gösterilir.</p></div><Button size="sm" onClick={() => setParameters(previous => [...previous, newParameter()])}><Plus className="mr-2 h-4 w-4" />Kontrol Noktası</Button></div></CardHeader><CardContent className="space-y-3 p-4">{parameters.length === 0 ? <div className="flex min-h-40 flex-col items-center justify-center rounded-xl border border-dashed text-center"><ClipboardCheck className="h-8 w-8 text-muted-foreground" /><div className="mt-2 text-sm font-semibold">Kontrol noktası eklenmedi</div></div> : parameters.map((parameter, index) => <div key={parameter.id} className="rounded-xl border bg-card p-3"><div className="mb-3 flex items-center justify-between"><div className="flex items-center gap-2"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">{index + 1}</span><span className="text-sm font-semibold">{parameter.name || "Yeni kontrol noktası"}</span></div><div className="flex"><Button size="icon" variant="ghost" className="h-8 w-8" disabled={index === 0} onClick={() => moveParameter(index, -1)}><ArrowUp className="h-4 w-4" /></Button><Button size="icon" variant="ghost" className="h-8 w-8" disabled={index === parameters.length - 1} onClick={() => moveParameter(index, 1)}><ArrowDown className="h-4 w-4" /></Button><Button size="icon" variant="ghost" className="h-8 w-8 text-destructive" onClick={() => setParameters(previous => previous.filter(item => item.id !== parameter.id))}><Trash2 className="h-4 w-4" /></Button></div></div><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[2fr_.7fr_.7fr_1.2fr_1.2fr_auto]"><Field label="Kontrol Noktası *"><Input value={parameter.name} onChange={event => updateParameter(parameter.id, "name", event.target.value)} placeholder="Örn. Çap" /></Field><Field label="Makine"><Input value={parameter.machineNo} onChange={event => updateParameter(parameter.id, "machineNo", event.target.value)} /></Field><Field label="Hat"><Input value={parameter.hatNo || ""} onChange={event => updateParameter(parameter.id, "hatNo", event.target.value)} /></Field><Field label="Tolerans *"><Input disabled={parameter.isMaster} className="font-mono" value={parameter.isMaster ? "Mastar Kontrolü" : parameter.tolerance} onChange={event => updateParameter(parameter.id, "tolerance", event.target.value)} placeholder="7,96 - 8,10" /></Field><Field label="Ölçüm Cihazı"><Input disabled={parameter.isMaster} value={parameter.isMaster ? "Mastar" : parameter.equipment} onChange={event => updateParameter(parameter.id, "equipment", event.target.value)} /></Field><div className="flex items-end"><label className="flex h-10 items-center gap-2 rounded-lg border px-3 text-xs font-semibold"><Switch checked={!!parameter.isMaster} onCheckedChange={checked => updateParameter(parameter.id, "isMaster", checked)} />Mastar</label></div></div></div>)}</CardContent></Card>
+
+          <div className="sticky bottom-3 z-20 flex items-center justify-between rounded-2xl border bg-background/95 p-3 shadow-xl backdrop-blur"><div className="text-sm text-muted-foreground">{selected ? "Mevcut şablonu güncelliyorsunuz" : "Yeni şablon oluşturuyorsunuz"}</div><Button size="lg" onClick={saveTemplate} disabled={saving}>{saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Şablonu Kaydet</Button></div>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Şablon Listesi */}
-        <Card className="shadow-md border-slate-100 dark:border-slate-800">
-          <CardHeader className="py-4 bg-slate-50/50 dark:bg-slate-900/30 border-b flex flex-row items-center justify-between">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
-              <ClipboardList className="h-4 w-4 text-primary" />
-              Aktif Şablonlar
-            </CardTitle>
-            <Button size="sm" onClick={() => handleSelectTemplate(null)} className="h-7 text-xs font-bold bg-primary text-white">
-              <Plus className="mr-1 h-3.5 w-3.5" />
-              Yeni Ekle
-            </Button>
-          </CardHeader>
-          <CardContent className="p-4 space-y-2 max-h-[500px] overflow-y-auto">
-            {isLoading ? (
-              <div className="flex h-40 w-full items-center justify-center">
-                <Loader2 className="h-6 w-6 animate-spin text-primary" />
-              </div>
-            ) : templates.length === 0 ? (
-              <div className="text-center py-8 text-xs text-slate-500">
-                Kayıtlı kalite şablonu bulunmamaktadır.
-              </div>
-            ) : (
-              templates.map((tpl, idx) => (
-                <div 
-                  key={tpl.id}
-                  draggable={true}
-                  onDragStart={() => handleTemplateDragStart(idx)}
-                  onDragOver={(e) => handleTemplateDragOver(e, idx)}
-                  onDragEnd={handleTemplateDragEnd}
-                  className={`p-2.5 rounded-lg border text-xs flex items-center justify-between transition-all cursor-pointer select-none active:opacity-60 ${
-                    selectedTemplate?.id === tpl.id 
-                      ? "border-primary bg-primary/5 dark:bg-primary/10 shadow-sm" 
-                      : "border-slate-100 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/20"
-                  }`}
-                  onClick={() => handleSelectTemplate(tpl)}
-                >
-                  <div className="flex items-center gap-1">
-                    <GripVertical className="h-3.5 w-3.5 text-slate-400 cursor-grab active:cursor-grabbing mr-0.5" />
-                    {/* Sıralama okları */}
-                    <div className="flex flex-col gap-0.5" onClick={e => e.stopPropagation()}>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => moveTemplateUp(idx)}
-                        disabled={idx === 0}
-                        className="h-5 w-5 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 disabled:opacity-20"
-                        title="Yukarı Taşı"
-                      >
-                        <ArrowUp className="h-3 w-3" />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => moveTemplateDown(idx)}
-                        disabled={idx === templates.length - 1}
-                        className="h-5 w-5 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 disabled:opacity-20"
-                        title="Aşağı Taşı"
-                      >
-                        <ArrowDown className="h-3 w-3" />
-                      </Button>
-                    </div>
+      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}><DialogContent className="max-w-4xl"><DialogHeader><DialogTitle>Şablon Önizleme</DialogTitle><DialogDescription>{name || "Adsız şablon"} veri girişinde bu sırayla gösterilir.</DialogDescription></DialogHeader><div className="max-h-[65vh] overflow-auto rounded-xl border"><table className="w-full text-sm"><thead className="sticky top-0 bg-muted"><tr><th className="p-3 text-left">Kontrol Noktası</th><th className="p-3">Makine</th><th className="p-3">Hat</th><th className="p-3">Tolerans</th><th className="p-3 text-left">Cihaz</th></tr></thead><tbody>{parameters.map(parameter => <tr key={parameter.id} className="border-t"><td className="p-3 font-semibold">{parameter.name || "—"}</td><td className="p-3 text-center">{parameter.machineNo || "—"}</td><td className="p-3 text-center">{parameter.hatNo || "—"}</td><td className="p-3 text-center font-mono">{parameter.isMaster ? "Uygun / Red" : parameter.tolerance || "—"}</td><td className="p-3">{parameter.isMaster ? "Mastar" : parameter.equipment || "—"}</td></tr>)}</tbody></table></div><DialogFooter><Button onClick={() => setPreviewOpen(false)}>Kapat</Button></DialogFooter></DialogContent></Dialog>
 
-                    <div className="space-y-0.5">
-                      <div className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1">
-                        {tpl.name}
-                        {tpl.sortOrder ? (
-                          <span className="text-[9px] text-indigo-600 bg-indigo-50 dark:bg-indigo-950/40 px-1 rounded font-extrabold">
-                            {tpl.sortOrder}
-                          </span>
-                        ) : null}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
-                    <Button 
-                      size="icon" 
-                      variant="ghost" 
-                      className="h-7 w-7 text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/30"
-                      onClick={() => {
-                        setPreviewTemplate(tpl);
-                        setIsPreviewOpen(true);
-                      }}
-                      title="Şablonu Önizle"
-                    >
-                      <Eye className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button 
-                      size="icon" 
-                      variant="ghost" 
-                      className="h-7 w-7 text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/30"
-                      onClick={(e) => handleDuplicateTemplate(tpl, e)}
-                      disabled={!hasPermission('qc_define_template')}
-                      title="Şablonu Kopyala"
-                    >
-                      <Copy className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button 
-                      size="icon" 
-                      variant="ghost" 
-                      className="h-7 w-7 text-destructive hover:bg-destructive/10"
-                      onClick={() => handleDeleteTemplate(tpl.id!, tpl.name)}
-                      disabled={!hasPermission('qc_define_template')}
-                      title="Şablonu Sil"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Şablon Oluşturma/Düzenleme Formu */}
-        <Card className="shadow-lg lg:col-span-2 border-slate-200 dark:border-slate-800">
-          <CardHeader className="py-4 bg-slate-50 dark:bg-slate-900/50 border-b">
-            <CardTitle className="text-base font-bold flex items-center gap-2">
-              <Settings className="h-4.5 w-4.5 text-primary" />
-              <span>{selectedTemplate ? `Şablonu Düzenle: ${selectedTemplate.name}` : "Yeni Kalite Şablonu Oluştur"}</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-5 space-y-6">
-            
-            {/* Temel Bilgiler Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1.5 md:col-span-1">
-                <Label className="text-xs font-semibold text-slate-600 dark:text-slate-400">Şablon İsmi (Ürün)</Label>
-                <Input 
-                  placeholder="Örn: FMJ Pres - 124 Grain" 
-                  value={templateName}
-                  onChange={(e) => setTemplateName(e.target.value)}
-                />
-              </div>
-
-              <div className="space-y-1.5 md:col-span-1">
-                <Label className="text-xs font-semibold text-slate-600 dark:text-slate-400">Sıra No (Listeleme Sırası)</Label>
-                <Input 
-                  type="number"
-                  min="1"
-                  placeholder="Örn: 1, 2, 3" 
-                  value={sortOrder}
-                  onChange={(e) => setSortOrder(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-                Kontrol Saatleri (Virgülle Ayırın)
-              </Label>
-              <Input 
-                placeholder="Örn: 09:30, 11:30, 14:00, 15:30" 
-                value={controlHoursInput}
-                onChange={(e) => setControlHoursInput(e.target.value)}
-              />
-              <span className="text-[10px] text-slate-500">
-                * Vardiyada hangi saatlerde ölçüm alınacağını virgülle ayırarak girin.
-              </span>
-            </div>
-
-            {/* Ölçüm Parametreleri Matrisi */}
-            <div className="space-y-3 pt-2">
-              <div className="flex items-center justify-between border-b pb-2">
-                <Label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                  ÖLÇÜM PARAMETRELERİ
-                </Label>
-                <Button 
-                  size="sm" 
-                  variant="outline" 
-                  onClick={handleAddParameter} 
-                  className="h-8 text-xs font-bold border-dashed border-primary text-primary hover:bg-primary/5"
-                >
-                  <PlusCircle className="mr-1.5 h-3.5 w-3.5" />
-                  Parametre Ekle
-                </Button>
-              </div>
-
-              {parameters.length === 0 ? (
-                <div className="text-center py-10 border border-dashed rounded-lg text-xs text-slate-500">
-                  Henüz bir ölçüm parametresi eklenmedi. Lütfen sağ üstteki butondan parametre ekleyin.
-                </div>
-              ) : (
-                <div className="space-y-3 max-h-[400px] overflow-y-auto pr-1">
-                  {parameters.map((param, idx) => (
-                    <div 
-                      key={param.id} 
-                      draggable={true}
-                      onDragStart={() => handleParamDragStart(idx)}
-                      onDragOver={(e) => handleParamDragOver(e, idx)}
-                      onDragEnd={handleParamDragEnd}
-                      className="p-3 bg-slate-50 dark:bg-slate-900/30 border rounded-lg grid grid-cols-1 md:grid-cols-12 gap-3 items-center select-none active:opacity-75"
-                    >
-                      <div className="md:col-span-1 flex items-center justify-center gap-1.5">
-                        <GripVertical className="h-4 w-4 text-slate-400 cursor-grab active:cursor-grabbing" />
-                        <div className="flex flex-col gap-0.5">
-                          <Button 
-                            type="button" 
-                            size="icon" 
-                            variant="ghost" 
-                            onClick={() => moveParameterUp(idx)}
-                            disabled={idx === 0}
-                            className="h-5 w-5 text-slate-500 hover:text-slate-900 disabled:opacity-25 hover:bg-slate-200 dark:hover:bg-slate-800 text-[9px] font-bold"
-                            title="Yukarı Taşı"
-                          >
-                            ▲
-                          </Button>
-                          <Button 
-                            type="button" 
-                            size="icon" 
-                            variant="ghost" 
-                            onClick={() => moveParameterDown(idx)}
-                            disabled={idx === parameters.length - 1}
-                            className="h-5 w-5 text-slate-500 hover:text-slate-900 disabled:opacity-25 hover:bg-slate-200 dark:hover:bg-slate-800 text-[9px] font-bold"
-                            title="Aşağı Taşı"
-                          >
-                            ▼
-                          </Button>
-                        </div>
-                      </div>
-
-                      <div className="md:col-span-3 space-y-1">
-                        <Label className="text-[10px] font-semibold text-slate-500">Parametre İsmi</Label>
-                        <Input 
-                          placeholder="Örn: Ağırlık (gr), Çap (mm)" 
-                          value={param.name}
-                          onChange={(e) => handleParamChange(param.id, 'name', e.target.value)}
-                          className="h-8 text-xs"
-                        />
-                      </div>
-
-                      <div className="md:col-span-1 space-y-1">
-                        <Label className="text-[10px] font-semibold text-slate-500 text-center block">Makine</Label>
-                        <Input 
-                          placeholder="No" 
-                          value={param.machineNo}
-                          onChange={(e) => handleParamChange(param.id, 'machineNo', e.target.value)}
-                          className="h-8 text-xs text-center"
-                        />
-                      </div>
-
-                      <div className="md:col-span-1.5 flex flex-col items-center justify-center space-y-1">
-                        <Label className="text-[10px] font-semibold text-slate-500">Mastar</Label>
-                        <input 
-                          type="checkbox"
-                          checked={!!param.isMaster}
-                          onChange={(e) => {
-                            const isChecked = e.target.checked;
-                            handleParamChange(param.id, 'isMaster', isChecked);
-                            if (isChecked) {
-                              handleParamChange(param.id, 'tolerance', "Mastar Kontrolü");
-                              handleParamChange(param.id, 'equipment', "Mastar");
-                            } else {
-                              handleParamChange(param.id, 'tolerance', "");
-                              handleParamChange(param.id, 'equipment', "");
-                            }
-                          }}
-                          className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
-                        />
-                      </div>
-
-                      <div className="md:col-span-2.5 space-y-1">
-                        <Label className="text-[10px] font-semibold text-slate-500">Tolerans Sınırları</Label>
-                        <Input 
-                          placeholder="Örn: 7.96 - 8.10" 
-                          value={param.tolerance}
-                          disabled={param.isMaster}
-                          onChange={(e) => handleParamChange(param.id, 'tolerance', e.target.value)}
-                          className="h-8 text-xs text-center font-mono font-bold text-blue-700 dark:text-blue-400 disabled:bg-slate-100 disabled:text-slate-500"
-                        />
-                      </div>
-
-                      <div className="md:col-span-2 space-y-1">
-                        <Label className="text-[10px] font-semibold text-slate-500">Ölçüm Cihazı</Label>
-                        <Input 
-                          placeholder="Örn: Terazi, Kumpas" 
-                          value={param.equipment}
-                          disabled={param.isMaster}
-                          onChange={(e) => handleParamChange(param.id, 'equipment', e.target.value)}
-                          className="h-8 text-xs disabled:bg-slate-100 disabled:text-slate-500"
-                        />
-                      </div>
-
-                      <div className="md:col-span-1 text-right pt-4 md:pt-0">
-                        <Button 
-                          size="icon" 
-                          variant="ghost" 
-                          onClick={() => handleRemoveParameter(param.id)} 
-                          className="h-8 w-8 text-destructive hover:bg-destructive/10"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-          </CardContent>
-          <CardFooter className="py-4 px-6 bg-slate-50 dark:bg-slate-900/30 border-t flex justify-end gap-3">
-            {selectedTemplate && (
-              <Button variant="outline" size="sm" onClick={() => handleSelectTemplate(null)} className="font-bold text-xs">
-                İptal Et
-              </Button>
-            )}
-            <Button 
-              onClick={handleSaveTemplate} 
-              disabled={isSaving} 
-              className="font-bold text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
-            >
-              {isSaving ? (
-                <>
-                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                  Kaydediliyor...
-                </>
-              ) : (
-                <>
-                  <Save className="mr-1.5 h-3.5 w-3.5" />
-                  Şablonu Kaydet
-                </>
-              )}
-            </Button>
-          </CardFooter>
-        </Card>
-      </div>
-
-      {/* Şablon Önizleme Modali */}
-      <Dialog open={isPreviewOpen} onOpenChange={setIsPreviewOpen}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="text-base font-bold flex items-center gap-2 text-indigo-700">
-              <Eye className="h-4.5 w-4.5" />
-              Şablon Önizleme: {previewTemplate?.name}
-            </DialogTitle>
-            <DialogDescription className="text-xs">
-              Bu şablonun veri giriş tablosunda nasıl listeleneceğini ve yapısını inceleyin.
-            </DialogDescription>
-          </DialogHeader>
-
-          {previewTemplate && (
-            <div className="space-y-4 py-2">
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-2 text-xs border p-3 rounded-lg bg-slate-50 dark:bg-slate-900/40">
-                <div><strong>Şablon Adı:</strong> <span className="text-slate-700 dark:text-slate-300">{previewTemplate.name}</span></div>
-                <div><strong>Sıra No:</strong> <span className="text-indigo-700 font-bold">{previewTemplate.sortOrder || 0}</span></div>
-                <div><strong>Kontrol Saatleri:</strong> <span className="text-slate-700 dark:text-slate-300">{previewTemplate.controlHours?.join(", ")}</span></div>
-              </div>
-
-              <div className="border rounded-lg overflow-hidden">
-                <table className="w-full text-xs text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-100 dark:bg-slate-800 border-b font-bold text-slate-700">
-                      <th className="py-2 px-3 border-r">Parametre / Ölçüm Noktası</th>
-                      <th className="py-2 px-2 text-center border-r">Makine No</th>
-                      <th className="py-2 px-2 text-center border-r">Tolerans</th>
-                      <th className="py-2 px-2 border-r">Ölçüm Cihazı</th>
-                      <th className="py-2 px-2 text-center">Ölçüm Saatleri Sütun Sayısı</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {previewTemplate.parameters?.map((p, idx) => (
-                      <tr key={p.id} className="border-b last:border-b-0 hover:bg-slate-50 dark:hover:bg-slate-800/10">
-                        <td className="py-2 px-3 border-r font-medium text-slate-800 dark:text-slate-200">{p.name}</td>
-                        <td className="py-2 px-2 text-center border-r text-slate-700 dark:text-slate-300">{p.machineNo}</td>
-                        <td className={`py-2 px-2 text-center border-r font-mono font-bold ${p.isMaster ? 'text-purple-600 dark:text-purple-400' : 'text-blue-700 dark:text-blue-400'}`}>
-                          {p.isMaster ? "Mastar (Tik)" : p.tolerance}
-                        </td>
-                        <td className="py-2 px-2 border-r text-slate-600 dark:text-slate-400">{p.equipment}</td>
-                        <td className="py-2 px-2 text-center font-bold text-emerald-600 dark:text-emerald-400">{previewTemplate.controlHours?.length} sütun ({previewTemplate.controlHours?.join(", ")})</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          <DialogFooter>
-            <Button size="sm" onClick={() => setIsPreviewOpen(false)} className="bg-slate-800 text-white font-bold text-xs">
-              Kapat
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AlertDialog open={!!deleteTarget} onOpenChange={open => !open && setDeleteTarget(null)}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Şablon silinsin mi?</AlertDialogTitle><AlertDialogDescription>“{deleteTarget?.name}” yalnızca bu şablona bağlı kalite kaydı yoksa silinebilir.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Vazgeç</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={deleting} onClick={event => { event.preventDefault(); deleteTemplate(); }}>{deleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Şablonu Sil</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     </div>
   );
 }
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) { return <div className="space-y-1.5"><Label className="text-xs font-semibold">{label}</Label>{children}</div>; }

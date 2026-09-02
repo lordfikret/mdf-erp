@@ -1,0 +1,192 @@
+export type QCParameter = {
+  id: string;
+  name: string;
+  machineNo: string;
+  hatNo?: string;
+  tolerance: string;
+  equipment: string;
+  isMaster?: boolean;
+};
+
+export type QCTemplate = {
+  id: string;
+  name: string;
+  process: string;
+  controlHours: string[];
+  parameters: QCParameter[];
+  sortOrder?: number;
+  isActive?: boolean;
+  createdAt?: string;
+  createdBy?: string;
+  updatedAt?: string;
+  updatedBy?: string;
+};
+
+export type QCMeasurement = { min: string; max: string };
+export type QCMeasurements = Record<string, Record<string, QCMeasurement>>;
+
+export type QCRecord = {
+  id: string;
+  templateId: string;
+  templateName: string;
+  sheetName?: string;
+  templateSnapshot?: Omit<QCTemplate, 'id'>;
+  date: string;
+  shift: string;
+  measurements: QCMeasurements;
+  inspectors: Record<string, string>;
+  paramNotes: Record<string, string>;
+  status?: 'Taslak' | 'Tamamlandı';
+  result?: 'Uygun' | 'Uygunsuzluk Var' | 'Eksik';
+  createdAt?: string;
+  createdBy?: string;
+  updatedAt?: string;
+  updatedBy?: string;
+  updatedByName?: string;
+  completedAt?: string | null;
+  completedBy?: string | null;
+};
+
+export const QC_SHIFTS = [
+  { value: 'Vardiya 1', label: 'Vardiya 1', range: '08:00–16:00', offset: 0 },
+  { value: 'Vardiya 2', label: 'Vardiya 2', range: '16:00–00:00', offset: 8 },
+  { value: 'Vardiya 3', label: 'Vardiya 3', range: '00:00–08:00', offset: 16 },
+] as const;
+
+export const localDateValue = (date = new Date()) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+export const isMasterParameter = (parameter: Pick<QCParameter, 'isMaster' | 'equipment' | 'tolerance'>) => parameter.isMaster === true
+  || /mastar/i.test(`${parameter.equipment || ''} ${parameter.tolerance || ''}`);
+
+export const normalizeTemplate = <T extends QCTemplate>(template: T): T => ({
+  ...template,
+  parameters: (template.parameters || []).map(parameter => ({ ...parameter, isMaster: isMasterParameter(parameter) })),
+});
+
+export const compareQCTemplates = (first: QCTemplate, second: QCTemplate) => (first.sortOrder ?? 9999) - (second.sortOrder ?? 9999)
+  || first.name.localeCompare(second.name, 'tr');
+
+export const baseControlHours = (template: Pick<QCTemplate, 'controlHours'> | null) => {
+  const configured = template?.controlHours?.length ? template.controlHours : ['09:30', '11:30', '14:00', '15:30'];
+  const valid = [...new Set(configured.filter(value => /^\d{1,2}:\d{2}$/.test(value)))];
+  const firstShift = valid.filter(value => {
+    const hour = Number(value.split(':')[0]);
+    return hour >= 8 && hour < 16;
+  });
+
+  // Eski Excel şablonlarının bazılarında birden fazla vardiyanın saatleri aynı
+  // listede tutuluyordu. İlk vardiya saatleri mevcutsa onları temel kabul ederiz.
+  return firstShift.length ? firstShift : valid;
+};
+
+export const shiftHours = (template: Pick<QCTemplate, 'controlHours'> | null, shift: string) => {
+  const baseHours = baseControlHours(template);
+  const offset = QC_SHIFTS.find(item => item.value === shift)?.offset || 0;
+  return baseHours.map(value => {
+    const match = value.match(/^(\d{1,2}):(\d{2})$/);
+    if (!match) return value;
+    const hour = (Number(match[1]) + offset) % 24;
+    return `${String(hour).padStart(2, '0')}:${match[2]}`;
+  });
+};
+
+export const normalizeMeasurementValue = (value: string) => value.trim().replace('.', ',').toUpperCase();
+
+export const parseTolerance = (value: string) => {
+  const tolerance = value.trim();
+  if (!tolerance) return null;
+  const range = tolerance.match(/(-?[0-9]+(?:[.,][0-9]+)?)\s*[-–]\s*(-?[0-9]+(?:[.,][0-9]+)?)/);
+  if (range) {
+    const first = Number(range[1].replace(',', '.'));
+    const second = Number(range[2].replace(',', '.'));
+    if (Number.isFinite(first) && Number.isFinite(second)) return { min: Math.min(first, second), max: Math.max(first, second) };
+  }
+  const plusMinus = tolerance.match(/(-?[0-9]+(?:[.,][0-9]+)?)\s*(?:±|\+\/-)\s*([0-9]+(?:[.,][0-9]+)?)/);
+  if (plusMinus) {
+    const nominal = Number(plusMinus[1].replace(',', '.'));
+    const deviation = Number(plusMinus[2].replace(',', '.'));
+    if (Number.isFinite(nominal) && Number.isFinite(deviation)) return { min: nominal - deviation, max: nominal + deviation };
+  }
+  const lowerBound = tolerance.match(/(?:min(?:imum)?\.?|en\s*az)\s*:?[ ]*(-?[0-9]+(?:[.,][0-9]+)?)/i);
+  if (lowerBound) {
+    const minimum = Number(lowerBound[1].replace(',', '.'));
+    if (Number.isFinite(minimum)) return { min: minimum, max: Number.POSITIVE_INFINITY };
+  }
+  const upperBound = tolerance.match(/(?:max(?:imum)?\.?|en\s*çok)\s*:?[ ]*(-?[0-9]+(?:[.,][0-9]+)?)/i);
+  if (upperBound) {
+    const maximum = Number(upperBound[1].replace(',', '.'));
+    if (Number.isFinite(maximum)) return { min: Number.NEGATIVE_INFINITY, max: maximum };
+  }
+  return null;
+};
+
+export const isValueWithinTolerance = (value: string, tolerance: string, isMaster = false) => {
+  const normalized = normalizeMeasurementValue(value);
+  if (!normalized) return true;
+  if (isMaster || normalized === 'OK' || normalized === 'UYGUN' || normalized === 'REJ') return normalized !== 'REJ';
+  const numeric = Number(normalized.replace(',', '.'));
+  if (!Number.isFinite(numeric)) return false;
+  const range = parseTolerance(tolerance);
+  return range ? numeric >= range.min && numeric <= range.max : true;
+};
+
+export const emptyMeasurements = (template: QCTemplate, hours: string[]): QCMeasurements => Object.fromEntries(
+  hours.map(hour => [hour, Object.fromEntries(template.parameters.map(parameter => [parameter.id, { min: '', max: '' }]))]),
+);
+
+export const mergeMeasurements = (template: QCTemplate, hours: string[], saved?: QCMeasurements): QCMeasurements => {
+  const result = emptyMeasurements(template, hours);
+  hours.forEach(hour => template.parameters.forEach(parameter => {
+    const value = saved?.[hour]?.[parameter.id];
+    if (value) result[hour][parameter.id] = { min: value.min || '', max: value.max || '' };
+  }));
+  return result;
+};
+
+export const qcRecordId = (templateId: string, date: string, shift: string) => [templateId, date, shift]
+  .join('_')
+  .replace(/[^a-zA-Z0-9_-]/g, '-');
+
+export const recordStats = (template: QCTemplate, hours: string[], measurements: QCMeasurements) => {
+  let expected = 0;
+  let filled = 0;
+  let nonconforming = 0;
+  const nonconformingParameterIds = new Set<string>();
+  hours.forEach(hour => template.parameters.forEach(parameter => {
+    const measurement = measurements[hour]?.[parameter.id] || { min: '', max: '' };
+    const master = isMasterParameter(parameter);
+    const values = master ? [measurement.min] : [measurement.min, measurement.max];
+    expected += values.length;
+    values.forEach(value => {
+      if (value.trim()) filled += 1;
+      if (value.trim() && !isValueWithinTolerance(value, parameter.tolerance, master)) {
+        nonconforming += 1;
+        nonconformingParameterIds.add(parameter.id);
+      }
+    });
+  }));
+  return {
+    expected,
+    filled,
+    missing: Math.max(0, expected - filled),
+    nonconforming,
+    nonconformingParameterIds: [...nonconformingParameterIds],
+    completionRate: expected ? Math.round((filled / expected) * 100) : 0,
+  };
+};
+
+export const templateForRecord = (record: QCRecord, current?: QCTemplate | null): QCTemplate | null => {
+  if (record.templateSnapshot) return normalizeTemplate({ id: record.templateId, ...record.templateSnapshot });
+  return current ? normalizeTemplate(current) : null;
+};
+
+export const formatQCDate = (value: string) => {
+  if (!value) return '—';
+  const [year, month, day] = value.split('-');
+  return year && month && day ? `${day}.${month}.${year}` : value;
+};

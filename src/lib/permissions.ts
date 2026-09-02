@@ -199,7 +199,6 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'view_qc_records', label: 'Kalite Kontrol Verileri Sayfasını Görüntüle' },
             { id: 'add_qc_record', label: 'Yeni Ölçüm Verisi Girişi Yap' },
             { id: 'delete_qc_record', label: 'Ölçüm Kayıtlarını Sil' },
-            { id: 'use_qc_autofill', label: 'Limitler Dahilinde Otomatik Doldurma Yetkisi' },
         ]
     },
     maintenance: {

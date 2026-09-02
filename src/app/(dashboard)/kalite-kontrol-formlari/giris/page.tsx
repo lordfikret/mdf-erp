@@ -1,582 +1,217 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useStore } from "@/lib/store";
-import { useToast } from "@/hooks/use-toast";
-import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
+import { collection, doc, getDocs, query, setDoc, where } from "firebase/firestore";
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, ClipboardCheck, Clock3, FileText, Loader2, Save, UserCheck } from "lucide-react";
+
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2, AlertTriangle, Wand2, CheckCircle2, Layers, Save } from "lucide-react";
-import { collection, addDoc, doc, setDoc, query, where, getDocs, orderBy } from "firebase/firestore";
+import { Textarea } from "@/components/ui/textarea";
+import { useToast } from "@/hooks/use-toast";
 import { db } from "@/lib/firebase/config";
+import { type QCMeasurements, type QCRecord, type QCTemplate, QC_SHIFTS, compareQCTemplates, isMasterParameter, isValueWithinTolerance, localDateValue, mergeMeasurements, normalizeMeasurementValue, normalizeTemplate, qcRecordId, recordStats, shiftHours } from "@/lib/quality-control";
+import { useStore } from "@/lib/store";
+import { cn } from "@/lib/utils";
 
-interface QCParameter {
-  id: string;
-  name: string;
-  machineNo: string;
-  hatNo?: string;
-  tolerance: string;
-  equipment: string;
-  isMaster?: boolean;
-}
-
-interface QCTemplate {
-  id: string;
-  name: string;
-  process: string;
-  controlHours: string[];
-  parameters: QCParameter[];
-  sortOrder?: number;
-}
+const errorMessage = (error: unknown) => error instanceof Error ? error.message : "Beklenmeyen bir hata oluştu.";
 
 export default function QualityControlDataEntry() {
   const { currentUser, hasPermission, dataLoaded } = useStore();
   const { toast } = useToast();
   const router = useRouter();
+  const [templates, setTemplates] = React.useState<QCTemplate[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = React.useState("");
+  const [selectedDate, setSelectedDate] = React.useState(localDateValue());
+  const [selectedShift, setSelectedShift] = React.useState("Vardiya 1");
+  const [activeHour, setActiveHour] = React.useState("");
+  const [measurements, setMeasurements] = React.useState<QCMeasurements>({});
+  const [inspectors, setInspectors] = React.useState<Record<string, string>>({});
+  const [paramNotes, setParamNotes] = React.useState<Record<string, string>>({});
+  const [existingDocId, setExistingDocId] = React.useState("");
+  const [recordStatus, setRecordStatus] = React.useState<QCRecord["status"]>("Taslak");
+  const [loading, setLoading] = React.useState(true);
+  const [saving, setSaving] = React.useState<"Taslak" | "Tamamlandı" | null>(null);
+  const [dirty, setDirty] = React.useState(false);
+  const [lastSavedAt, setLastSavedAt] = React.useState("");
+  const [recordCreatedAt, setRecordCreatedAt] = React.useState("");
+  const [recordCreatedBy, setRecordCreatedBy] = React.useState("");
+
+  const canEnter = hasPermission("add_qc_record");
+  const activeTemplate = React.useMemo(() => templates.find(item => item.id === selectedTemplateId) || null, [templates, selectedTemplateId]);
+  const hours = React.useMemo(() => shiftHours(activeTemplate, selectedShift), [activeTemplate, selectedShift]);
+  const stats = React.useMemo(() => activeTemplate ? recordStats(activeTemplate, hours, measurements) : { expected: 0, filled: 0, missing: 0, nonconforming: 0, nonconformingParameterIds: [], completionRate: 0 }, [activeTemplate, hours, measurements]);
+  const activeHourIndex = Math.max(0, hours.indexOf(activeHour));
 
   React.useEffect(() => {
-    if (dataLoaded.users && !hasPermission('view_qc_records')) {
-      toast({ title: "Yetkisiz Erişim", description: "Kalite Kontrol sayfasını görüntüleme yetkiniz yok.", variant: "destructive" });
+    if (dataLoaded.users && !hasPermission("view_qc_records") && !hasPermission("add_qc_record")) {
+      toast({ title: "Yetkisiz Erişim", description: "Kalite kontrol veri girişi yetkiniz bulunmuyor.", variant: "destructive" });
       router.replace("/dashboard");
     }
-  }, [dataLoaded, hasPermission, router, toast]);
+  }, [dataLoaded.users, hasPermission, router, toast]);
 
-  const [templates, setTemplates] = React.useState<QCTemplate[]>([]);
-  const [selectedTemplateId, setSelectedTemplateId] = React.useState<string>("");
-  const [activeTemplate, setActiveTemplate] = React.useState<QCTemplate | null>(null);
-  const [selectedDate, setSelectedDate] = React.useState<string>(new Date().toISOString().split('T')[0]);
-  const [selectedShift, setSelectedShift] = React.useState<string>("Vardiya 1");
-  const [measurements, setMeasurements] = React.useState<{ [hour: string]: { [paramId: string]: { min: string; max: string } } }>({});
-  const [inspectors, setInspectors] = React.useState<{ [hour: string]: string }>({});
-  const [paramNotes, setParamNotes] = React.useState<{ [paramId: string]: string }>({});
-  const [isLoading, setIsLoading] = React.useState(false);
-  const [isSaving, setIsSaving] = React.useState(false);
-  const [existingDocId, setExistingDocId] = React.useState<string>("");
-
-  const getShiftHours = (shift: string) => {
-    if (shift === "Vardiya 1") return ["09:30", "11:30", "14:00", "15:30"];
-    if (shift === "Vardiya 2") return ["17:30", "19:30", "22:00", "23:30"];
-    if (shift === "Vardiya 3") return ["01:30", "03:30", "06:00", "07:30"];
-    return [];
-  };
-  const hours = getShiftHours(selectedShift);
-
-  // Şablonları yükle
   React.useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => { if (dirty) event.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  React.useEffect(() => {
+    let cancelled = false;
     (async () => {
-      setIsLoading(true);
+      setLoading(true);
       try {
-        const q = query(collection(db, "qualityControlTemplates"));
-        const snap = await getDocs(q);
-        const list = snap.docs.map(d => ({ id: d.id, ...d.data() } as QCTemplate));
-        // Client-side sort: undefined sortOrder is treated as 0
-        list.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+        const snapshot = await getDocs(query(collection(db, "qualityControlTemplates")));
+        const list = snapshot.docs.map(item => normalizeTemplate({ id: item.id, ...item.data() } as QCTemplate)).filter(item => item.isActive !== false).sort(compareQCTemplates);
+        if (cancelled) return;
         setTemplates(list);
-        if (list.length > 0) setSelectedTemplateId(list[0].id);
-      } catch (err: any) {
-        toast({ title: "Hata", description: err.message, variant: "destructive" });
-      } finally { setIsLoading(false); }
+        const params = new URLSearchParams(window.location.search);
+        const requested = params.get("templateId");
+        setSelectedTemplateId(list.some(item => item.id === requested) ? requested! : list[0]?.id || "");
+        setSelectedDate(params.get("date") || localDateValue());
+        const requestedShift = params.get("shift");
+        if (QC_SHIFTS.some(item => item.value === requestedShift)) setSelectedShift(requestedShift!);
+      } catch (error) {
+        toast({ title: "Şablonlar yüklenemedi", description: errorMessage(error), variant: "destructive" });
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     })();
+    return () => { cancelled = true; };
   }, [toast]);
 
-  // Seçilen şablonu güncelle
-  React.useEffect(() => {
-    const t = templates.find(t => t.id === selectedTemplateId) || null;
-    setActiveTemplate(t);
-  }, [selectedTemplateId, templates]);
-
-  // Mevcut verileri yükle
   React.useEffect(() => {
     if (!activeTemplate) return;
+    let cancelled = false;
     (async () => {
-      setIsLoading(true);
+      setLoading(true);
       try {
-        const q = query(
-          collection(db, "qualityControlRecords"),
-          where("templateId", "==", activeTemplate.id),
-          where("date", "==", selectedDate),
-          where("shift", "==", selectedShift)
-        );
-        const snap = await getDocs(q);
-
-        const init: any = {};
-        const initInspectors: any = {};
-        const initNotes: any = {};
-
-        hours.forEach(h => {
-          init[h] = {};
-          initInspectors[h] = "";
-          activeTemplate.parameters.forEach(p => {
-            init[h][p.id] = { min: "", max: "" };
-          });
-        });
-
-        activeTemplate.parameters.forEach(p => {
-          initNotes[p.id] = "";
-        });
-
-        if (!snap.empty) {
-          const data = snap.docs[0].data();
-          setExistingDocId(snap.docs[0].id);
-          setInspectors(data.inspectors || initInspectors);
-          setParamNotes(data.paramNotes || initNotes);
-          if (data.measurements) {
-            hours.forEach(h => {
-              activeTemplate.parameters.forEach(p => {
-                const v = data.measurements[h]?.[p.id];
-                if (v) { init[h][p.id] = { min: v.min || "", max: v.max || "" }; }
-              });
-            });
-          }
-        } else {
-          setExistingDocId("");
-          setInspectors(initInspectors);
-          setParamNotes(initNotes);
-        }
-        setMeasurements(init);
-      } catch (err) { console.error(err); }
-      finally { setIsLoading(false); }
+        const snapshot = await getDocs(query(collection(db, "qualityControlRecords"), where("templateId", "==", activeTemplate.id), where("date", "==", selectedDate), where("shift", "==", selectedShift)));
+        if (cancelled) return;
+        const records = snapshot.docs.map(item => ({ id: item.id, ...item.data() } as QCRecord)).sort((a, b) => (b.updatedAt || b.createdAt || "").localeCompare(a.updatedAt || a.createdAt || ""));
+        const saved = records[0];
+        setMeasurements(mergeMeasurements(activeTemplate, hours, saved?.measurements));
+        setInspectors(Object.fromEntries(hours.map(hour => [hour, saved?.inspectors?.[hour] || ""])));
+        setParamNotes(Object.fromEntries(activeTemplate.parameters.map(parameter => [parameter.id, saved?.paramNotes?.[parameter.id] || ""])));
+        setExistingDocId(saved?.id || "");
+        setRecordStatus(saved?.status || (saved ? "Tamamlandı" : "Taslak"));
+        setLastSavedAt(saved?.updatedAt || saved?.createdAt || "");
+        setRecordCreatedAt(saved?.createdAt || "");
+        setRecordCreatedBy(saved?.createdBy || "");
+        setActiveHour(hours[0] || "");
+        setDirty(false);
+      } catch (error) {
+        toast({ title: "Kayıt yüklenemedi", description: errorMessage(error), variant: "destructive" });
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     })();
-  }, [activeTemplate, selectedDate, selectedShift]);
+    return () => { cancelled = true; };
+  }, [activeTemplate, selectedDate, selectedShift, hours, toast]);
 
-  // Gelişmiş Tolerans Ayrıştırıcı (Tüm Formatlar Desteklenir)
-  const parseTol = (t: string) => {
-    if (!t) return null;
-    const cleanStr = t.trim();
-
-    // Format 1: 12.30 - 12.50 veya 12,30 – 12,50
-    const rangeMatch = cleanStr.match(/([0-9.,]+)\s*[-–]\s*([0-9.,]+)/);
-    if (rangeMatch) {
-      const min = parseFloat(rangeMatch[1].replace(',', '.'));
-      const max = parseFloat(rangeMatch[2].replace(',', '.'));
-      if (!isNaN(min) && !isNaN(max)) return { min: Math.min(min, max), max: Math.max(min, max) };
-    }
-
-    // Format 2: 12.5 ± 0.1 veya 12,5 +/- 0,1
-    const plusMinusMatch = cleanStr.match(/([0-9.,]+)\s*(?:±|\+\/-|\+|-)\s*([0-9.,]+)/);
-    if (plusMinusMatch) {
-      const nominal = parseFloat(plusMinusMatch[1].replace(',', '.'));
-      const dev = parseFloat(plusMinusMatch[2].replace(',', '.'));
-      if (!isNaN(nominal) && !isNaN(dev)) return { min: nominal - dev, max: nominal + dev };
-    }
-
-    // Format 3: Tek sayı (Örn: 12.50)
-    const singleNumMatch = cleanStr.match(/^([0-9.,]+)$/);
-    if (singleNumMatch) {
-      const val = parseFloat(singleNumMatch[1].replace(',', '.'));
-      if (!isNaN(val)) return { min: val - 0.05, max: val + 0.05 };
-    }
-
-    return null;
+  const confirmContextChange = (change: () => void) => {
+    if (dirty && !window.confirm("Kaydedilmemiş değişiklikler var. Yine de başka forma geçilsin mi?")) return;
+    setDirty(false);
+    change();
   };
 
-  const checkTol = (val: string, tol: string) => {
-    if (val === "OK") return true;
-    if (val === "REJ") return false;
-    if (!val || !tol) return true;
-    const n = parseFloat(val.replace(',', '.'));
-    if (isNaN(n)) return true;
-    const r = parseTol(tol);
-    return r ? n >= r.min && n <= r.max : true;
+  const updateMeasurement = (parameterId: string, field: "min" | "max", value: string) => {
+    setMeasurements(previous => ({ ...previous, [activeHour]: { ...previous[activeHour], [parameterId]: { ...previous[activeHour]?.[parameterId], [field]: normalizeMeasurementValue(value) } } }));
+    setDirty(true);
   };
 
-  // Tolerans İçin Gerçekçi, Yakın & Sıkı Değer Üretici
-  const generateRealisticValue = (toleranceStr: string): { min: string; max: string } => {
-    const r = parseTol(toleranceStr);
-    if (!r) {
-      return { min: "OK", max: "OK" };
-    }
-
-    const range = r.max - r.min;
-    const center = (r.min + r.max) / 2;
-
-    // Sıkı bant: Tolerans açıklığının %15'i kadar dar bir bantta imalat ortası değer üret
-    const tightBand = range > 0 ? range * 0.15 : 0.02;
-    
-    const valMin = center - (Math.random() * tightBand * 0.4);
-    const valMax = valMin + (Math.random() * tightBand * 0.4);
-
-    const finalMin = Math.max(r.min, Math.min(r.max, valMin));
-    const finalMax = Math.max(finalMin, Math.min(r.max, valMax));
-
-    return {
-      min: finalMin.toFixed(2).replace('.', ','),
-      max: finalMax.toFixed(2).replace('.', ',')
-    };
+  const setMasterValue = (parameterId: string, value: "OK" | "REJ" | "") => {
+    setMeasurements(previous => ({ ...previous, [activeHour]: { ...previous[activeHour], [parameterId]: { min: value, max: value } } }));
+    setDirty(true);
   };
 
-  // Tüm saatleri otomatik doldur
-  const handleAutoFill = () => {
-    if (!hasPermission('use_qc_autofill') || !activeTemplate) return;
-    const upd = { ...measurements };
-    hours.forEach(h => {
-      if (!upd[h]) upd[h] = {};
-      activeTemplate.parameters.forEach(p => {
-        if (p.isMaster) {
-          upd[h][p.id] = { min: "OK", max: "OK" };
-        } else {
-          upd[h][p.id] = generateRealisticValue(p.tolerance);
-        }
-      });
-    });
-    setMeasurements(upd);
-    toast({ title: "Otomatik Dolduruldu", description: "Tüm saatler ideal ve yakın tolerans değerleriyle dolduruldu." });
-  };
+  const setInspector = (hour: string, name: string) => { setInspectors(previous => ({ ...previous, [hour]: name })); setDirty(true); };
 
-  // Saat bazlı tek bir kontrol saati için otomatik doldur
-  const handleAutoFillHour = (hour: string) => {
-    if (!hasPermission('use_qc_autofill') || !activeTemplate) return;
-    const upd = { ...measurements };
-    if (!upd[hour]) upd[hour] = {};
-
-    activeTemplate.parameters.forEach(p => {
-      if (p.isMaster) {
-        upd[hour][p.id] = { min: "OK", max: "OK" };
-      } else {
-        upd[hour][p.id] = generateRealisticValue(p.tolerance);
+  const saveRecord = async (status: "Taslak" | "Tamamlandı") => {
+    if (!activeTemplate || !canEnter || saving) return;
+    if (status === "Tamamlandı") {
+      const invalidMeasurement = hours.find(hour => activeTemplate.parameters.some(parameter => {
+        if (isMasterParameter(parameter)) return false;
+        const value = measurements[hour]?.[parameter.id] || { min: "", max: "" };
+        if (!value.min.trim() || !value.max.trim()) return false;
+        const minimum = Number(value.min.replace(',', '.'));
+        const maximum = Number(value.max.replace(',', '.'));
+        return !Number.isFinite(minimum) || !Number.isFinite(maximum) || minimum > maximum;
+      }));
+      if (invalidMeasurement) {
+        toast({ title: "Geçersiz ölçüm değeri", description: `${invalidMeasurement} kontrolünde sayısal olmayan veya minimumdan küçük bir maksimum değer var.`, variant: "destructive" });
+        setActiveHour(invalidMeasurement);
+        return;
       }
-    });
-    setMeasurements(upd);
-    toast({ title: "Otomatik Dolduruldu", description: `${hour} kontrol saati ideal tolerans değerleriyle dolduruldu.` });
-  };
+      if (stats.missing > 0) {
+        toast({ title: "Eksik ölçümler var", description: `${stats.missing} ölçüm alanı tamamlanmadan form kapatılamaz.`, variant: "destructive" });
+        return;
+      }
+      const missingInspector = hours.find(hour => !inspectors[hour]?.trim());
+      if (missingInspector) {
+        toast({ title: "Kontrol eden personel eksik", description: `${missingInspector} kontrol saati için personel adı seçilmelidir.`, variant: "destructive" });
+        setActiveHour(missingInspector);
+        return;
+      }
+      const missingNote = stats.nonconformingParameterIds.find(parameterId => !paramNotes[parameterId]?.trim());
+      if (missingNote) {
+        const parameter = activeTemplate.parameters.find(item => item.id === missingNote);
+        toast({ title: "Uygunsuzluk açıklaması gerekli", description: `${parameter?.name || "Parametre"} için açıklama yazılmalıdır.`, variant: "destructive" });
+        return;
+      }
+    }
 
-  const handleChange = (hour: string, pid: string, field: 'min' | 'max', val: string) => {
-    setMeasurements(prev => ({ ...prev, [hour]: { ...prev[hour], [pid]: { ...prev[hour]?.[pid], [field]: val } } }));
-  };
-
-  // Kaydet
-  const handleSave = async () => {
-    if (!hasPermission('add_qc_record') || !activeTemplate) return;
-    setIsSaving(true);
+    setSaving(status);
     try {
+      const now = new Date().toISOString();
+      const { id: _templateId, ...templateSnapshot } = activeTemplate;
+      const id = existingDocId || qcRecordId(activeTemplate.id, selectedDate, selectedShift);
       const data = {
-        templateId: activeTemplate.id,
-        templateName: activeTemplate.name,
-        sheetName: activeTemplate.process,
-        date: selectedDate,
-        shift: selectedShift,
-        measurements,
-        inspectors,
-        paramNotes,
-        updatedAt: new Date().toISOString(),
-        updatedBy: currentUser?.email || ""
-      };
-      if (existingDocId) {
-        await setDoc(doc(db, "qualityControlRecords", existingDocId), data, { merge: true });
-      } else {
-        const ref = await addDoc(collection(db, "qualityControlRecords"), { ...data, createdAt: new Date().toISOString(), createdBy: currentUser?.email || "" });
-        setExistingDocId(ref.id);
-      }
-      toast({ title: "Başarılı", description: "Ölçüm verileri kaydedildi." });
-    } catch (err: any) {
-      toast({ title: "Hata", description: err.message, variant: "destructive" });
-    } finally { setIsSaving(false); }
+        templateId: activeTemplate.id, templateName: activeTemplate.name, sheetName: activeTemplate.process || activeTemplate.name, templateSnapshot,
+        date: selectedDate, shift: selectedShift, measurements, inspectors, paramNotes, status,
+        result: stats.missing ? "Eksik" : stats.nonconforming ? "Uygunsuzluk Var" : "Uygun",
+        createdAt: recordCreatedAt || now, createdBy: recordCreatedBy || currentUser?.email || "", updatedAt: now, updatedBy: currentUser?.email || "", updatedByName: currentUser?.name || "",
+        completedAt: status === "Tamamlandı" ? now : null, completedBy: status === "Tamamlandı" ? currentUser?.name || currentUser?.email || "" : null,
+      } satisfies Omit<QCRecord, "id">;
+      await setDoc(doc(db, "qualityControlRecords", id), data, { merge: true });
+      setExistingDocId(id); setRecordStatus(status); setLastSavedAt(now); setRecordCreatedAt(previous => previous || now); setRecordCreatedBy(previous => previous || currentUser?.email || ""); setDirty(false);
+      toast({ title: status === "Tamamlandı" ? "Kontrol tamamlandı" : "Taslak kaydedildi", description: stats.nonconforming ? `${stats.nonconforming} tolerans dışı ölçüm kaydedildi.` : "Kalite formu güvenle kaydedildi." });
+    } catch (error) {
+      toast({ title: "Kayıt tamamlanamadı", description: errorMessage(error), variant: "destructive" });
+    } finally { setSaving(null); }
   };
 
-  // Parametreleri sırala: önce parametre adına göre, sonra makine no, sonra hat no
-  const sortedParams = React.useMemo(() => {
-    if (!activeTemplate) return [];
-    return [...activeTemplate.parameters].sort((a, b) => {
-      if (a.name !== b.name) return a.name.localeCompare(b.name, 'tr');
-      const mA = parseInt(a.machineNo) || 0, mB = parseInt(b.machineNo) || 0;
-      if (mA !== mB) return mA - mB;
-      const hA = parseInt(a.hatNo || '0') || 0, hB = parseInt(b.hatNo || '0') || 0;
-      return hA - hB;
-    });
-  }, [activeTemplate]);
-
-  // Parametreleri grupla (parametre adına göre)
-  const paramGroups = React.useMemo(() => {
-    const groups: { name: string; params: typeof sortedParams }[] = [];
-    let lastGroup = '';
-    sortedParams.forEach(p => {
-      if (p.name !== lastGroup) {
-        groups.push({ name: p.name, params: [p] });
-        lastGroup = p.name;
-      } else {
-        groups[groups.length - 1].params.push(p);
-      }
-    });
-    return groups;
-  }, [sortedParams]);
-
+  if (loading && !activeTemplate) return <div className="flex min-h-[55vh] items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
 
   return (
-    <div className="space-y-5 p-1">
-      {/* Başlık */}
-      <div>
-        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-50">Kalite Kontrol Veri Girişi</h1>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Şablon seçerek ölçüm sonuçlarını profesyonel matris üzerinden girin.</p>
-      </div>
+    <div className="space-y-5 pb-24">
+      <div className="flex flex-col gap-3 rounded-2xl border bg-card p-5 shadow-sm lg:flex-row lg:items-center lg:justify-between"><div><div className="flex items-center gap-2 text-sm font-semibold text-primary"><ClipboardCheck className="h-4 w-4" />Kalite Kontrol Formları</div><h1 className="mt-1 text-2xl font-bold tracking-tight">Kalite Veri Girişi</h1><p className="mt-1 text-sm text-muted-foreground">Ölçüm saatini seçin, sonuçları girin ve kontrolü kaydedin.</p></div><Button asChild variant="outline"><Link href="/kalite-kontrol-formlari/kayitlar"><FileText className="mr-2 h-4 w-4" />Form Kayıtları</Link></Button></div>
 
-      {/* Hızlı Şablon Seçim Butonları */}
-      {templates.length > 0 && (
-        <div className="bg-slate-50 dark:bg-slate-900/50 border rounded-xl p-3 shadow-sm flex flex-wrap gap-1.5 items-center">
-          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mr-2">Hızlı Seçim:</span>
-          {templates.map(t => (
-            <Button
-              key={t.id}
-              type="button"
-              variant={selectedTemplateId === t.id ? "default" : "outline"}
-              onClick={() => setSelectedTemplateId(t.id)}
-              className={`h-7 px-3 text-[11px] font-bold rounded-lg transition-all ${
-                selectedTemplateId === t.id
-                  ? "bg-indigo-600 hover:bg-indigo-700 text-white"
-                  : "bg-white text-slate-700 hover:bg-slate-50 dark:bg-slate-950 dark:text-slate-300"
-              }`}
-            >
-              {t.name}
-            </Button>
-          ))}
-        </div>
-      )}
+      {templates.length === 0 ? <Card className="border-dashed"><CardContent className="flex min-h-64 flex-col items-center justify-center text-center"><ClipboardCheck className="h-10 w-10 text-muted-foreground" /><h2 className="mt-3 font-semibold">Aktif kalite şablonu bulunmuyor</h2><p className="mt-1 text-sm text-muted-foreground">Veri girişi için önce bir kalite form şablonu oluşturulmalıdır.</p>{hasPermission("qc_define_template") && <Button asChild className="mt-4"><Link href="/kalite-kontrol-formlari/tanimlama">Şablon Tanımlama</Link></Button>}</CardContent></Card> : <>
+        <Card className="shadow-sm"><CardContent className="grid gap-4 p-4 md:grid-cols-2 xl:grid-cols-[minmax(220px,1.4fr)_180px_210px_auto] xl:items-end"><Field label="Form Şablonu"><Select value={selectedTemplateId} onValueChange={value => confirmContextChange(() => setSelectedTemplateId(value))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{templates.map(template => <SelectItem key={template.id} value={template.id}>{template.name}</SelectItem>)}</SelectContent></Select></Field><Field label="Tarih"><Input type="date" value={selectedDate} onChange={event => confirmContextChange(() => setSelectedDate(event.target.value))} /></Field><Field label="Vardiya"><Select value={selectedShift} onValueChange={value => confirmContextChange(() => setSelectedShift(value))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{QC_SHIFTS.map(shift => <SelectItem key={shift.value} value={shift.value}>{shift.label} · {shift.range}</SelectItem>)}</SelectContent></Select></Field><div className="flex items-center gap-2 pb-1"><Badge className={cn("border-0", recordStatus === "Tamamlandı" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800")}>{existingDocId ? recordStatus : "Yeni Form"}</Badge>{dirty && <Badge variant="outline">Kaydedilmedi</Badge>}</div></CardContent></Card>
 
-      {/* Seçimler */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-white dark:bg-slate-900 border rounded-xl p-4 shadow-sm">
-        <div className="space-y-1">
-          <Label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Form Şablonu</Label>
-          <Select value={selectedTemplateId} onValueChange={setSelectedTemplateId} disabled={isLoading}>
-            <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Şablon seçin..." /></SelectTrigger>
-            <SelectContent className="max-h-[300px]">
-              {templates.map(t => <SelectItem key={t.id} value={t.id} className="text-xs">{t.name}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="space-y-1">
-          <Label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Tarih</Label>
-          <Input type="date" value={selectedDate} onChange={e => setSelectedDate(e.target.value)} className="h-9 text-xs" disabled={isLoading} />
-        </div>
-        <div className="space-y-1">
-          <Label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Vardiya</Label>
-          <Select value={selectedShift} onValueChange={setSelectedShift} disabled={isLoading}>
-            <SelectTrigger className="h-9 text-xs"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="Vardiya 1" className="text-xs">Vardiya 1 (08:00–16:00)</SelectItem>
-              <SelectItem value="Vardiya 2" className="text-xs">Vardiya 2 (16:00–00:00)</SelectItem>
-              <SelectItem value="Vardiya 3" className="text-xs">Vardiya 3 (00:00–08:00)</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="flex items-end gap-2">
-          <Button onClick={handleSave} disabled={isSaving || isLoading || !activeTemplate} size="sm" className="h-9 text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white">
-            {isSaving ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Save className="mr-1 h-3.5 w-3.5" />}
-            {isSaving ? "Kaydediliyor..." : "Kaydet"}
-          </Button>
-        </div>
-      </div>
+        {activeTemplate && <><div className="grid gap-3 sm:grid-cols-3"><Summary label="Tamamlanan" value={`${stats.filled}/${stats.expected}`} detail={`%${stats.completionRate}`} tone="blue" /><Summary label="Eksik Ölçüm" value={String(stats.missing)} detail={stats.missing ? "Tamamlanmalı" : "Eksik yok"} tone={stats.missing ? "amber" : "green"} /><Summary label="Tolerans Dışı" value={String(stats.nonconforming)} detail={stats.nonconforming ? "Açıklama gerekli" : "Uygun"} tone={stats.nonconforming ? "red" : "green"} /></div>
 
-      {/* Ölçüm Matrisi */}
-      {isLoading ? (
-        <div className="flex h-60 items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
-      ) : activeTemplate && sortedParams.length > 0 ? (
-        <div className="bg-white dark:bg-slate-900 border rounded-xl shadow-sm overflow-hidden">
-          {/* Şablon bilgi şeridi */}
-          <div className="px-4 py-2.5 bg-slate-800 dark:bg-slate-950 text-white flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Layers className="h-4 w-4 text-emerald-400" />
-              <span className="text-xs font-bold">{activeTemplate.name}</span>
-              <span className="text-[10px] text-slate-400 ml-2">{sortedParams.length} parametre · {hours.length} kontrol</span>
-            </div>
-            <span className="text-[10px] text-slate-400">{selectedDate} · {selectedShift}</span>
-          </div>
+          <Card className="overflow-hidden shadow-sm"><CardHeader className="border-b bg-muted/20 p-4"><div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"><div><CardTitle className="text-base">{activeTemplate.name}</CardTitle><p className="mt-1 text-xs text-muted-foreground">{activeTemplate.parameters.length} kontrol noktası · {hours.length} kontrol saati</p></div><div className="flex flex-wrap gap-2">{hours.map(hour => { const hourStats = recordStats(activeTemplate, [hour], measurements); return <button key={hour} type="button" onClick={() => setActiveHour(hour)} className={cn("min-w-[92px] rounded-xl border px-3 py-2 text-left transition", activeHour === hour ? "border-primary bg-primary text-primary-foreground shadow-sm" : "bg-background hover:border-primary/50")}><div className="flex items-center justify-between"><span className="font-mono text-sm font-bold">{hour}</span>{inspectors[hour] && <UserCheck className="h-3.5 w-3.5" />}</div><div className={cn("mt-1 text-[10px]", activeHour === hour ? "text-primary-foreground/75" : "text-muted-foreground")}>{hourStats.filled}/{hourStats.expected} ölçüm</div></button>; })}</div></div></CardHeader>
+            <CardContent className="p-4"><div className="mb-4 flex flex-col gap-3 rounded-xl border bg-muted/20 p-3 sm:flex-row sm:items-center sm:justify-between"><div><div className="flex items-center gap-2 font-semibold"><Clock3 className="h-4 w-4 text-primary" />{activeHour} Kontrolü</div><div className="mt-1 text-xs text-muted-foreground">Kontrol eden: {inspectors[activeHour] || "Henüz seçilmedi"}</div></div><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => setInspector(activeHour, currentUser?.name || currentUser?.email || "")}><UserCheck className="mr-2 h-4 w-4" />Kontrol Eden Benim</Button><Button size="sm" variant="ghost" onClick={() => { const name = currentUser?.name || currentUser?.email || ""; setInspectors(Object.fromEntries(hours.map(hour => [hour, name]))); setDirty(true); }}>Tüm Saatlere Uygula</Button></div></div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse min-w-[900px]">
-              <thead>
-                {/* Saat başlıkları */}
-                <tr className="border-b-2 border-slate-200 dark:border-slate-700">
-                  <th className="sticky left-0 z-10 bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-300 py-2 px-3 text-left border-r-2 border-slate-200 dark:border-slate-700 w-[200px]" rowSpan={2}>
-                    ÖLÇÜM NOKTASI
-                  </th>
-                  <th className="bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-300 py-2 px-1 text-center border-r border-slate-200 dark:border-slate-700 w-[50px]" rowSpan={2}>MAK</th>
-                  <th className="bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-300 py-2 px-1 text-center border-r border-slate-200 dark:border-slate-700 w-[40px]" rowSpan={2}>HAT</th>
-                  <th className="bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-blue-600 dark:text-blue-400 py-2 px-1 text-center border-r border-slate-200 dark:border-slate-700 w-[90px]" rowSpan={2}>TOLERANS</th>
-                  <th className="bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-300 py-2 px-1 text-center border-r-2 border-slate-200 dark:border-slate-700 w-[90px]" rowSpan={2}>EKİPMAN</th>
-                  {hours.map(h => (
-                    <th key={h} colSpan={2} className="bg-emerald-50 dark:bg-emerald-950/30 text-[11px] font-extrabold text-emerald-800 dark:text-emerald-300 py-1.5 px-1 text-center border-r border-slate-200 dark:border-slate-700 last:border-r-0">
-                      <div className="flex items-center justify-center gap-1.5">
-                        <span>{h}</span>
-                        {hasPermission('use_qc_autofill') && (
-                          <Button
-                            type="button"
-                            size="icon"
-                            variant="ghost"
-                            onClick={() => handleAutoFillHour(h)}
-                            className="h-5 w-5 p-0 text-amber-600 hover:text-amber-700 hover:bg-amber-100/80 dark:text-amber-400 dark:hover:bg-amber-950/60 rounded"
-                            title={`${h} saati için verileri otomatik doldur`}
-                          >
-                            <Wand2 className="h-3 w-3" />
-                          </Button>
-                        )}
-                      </div>
-                    </th>
-                  ))}
-                  <th className="bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-300 py-2 px-3 text-center border-l-2 border-slate-200 dark:border-slate-700 w-[180px]" rowSpan={2}>
-                    AÇIKLAMA
-                  </th>
-                </tr>
-                <tr className="border-b border-slate-200 dark:border-slate-700">
-                  {hours.map(h => (
-                    <React.Fragment key={h}>
-                      <th className="bg-emerald-50/50 dark:bg-emerald-950/10 text-[9px] font-bold text-slate-500 py-1 text-center border-r border-slate-100 dark:border-slate-800 w-[70px]">MİN</th>
-                      <th className="bg-emerald-50/50 dark:bg-emerald-950/10 text-[9px] font-bold text-slate-500 py-1 text-center border-r border-slate-200 dark:border-slate-700 last:border-r-0 w-[70px]">MAX</th>
-                    </React.Fragment>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {paramGroups.map((group, gi) => (
-                  <React.Fragment key={gi}>
-                    {group.params.map((p, pi) => {
-                      const isFirst = pi === 0;
-                      const isLast = pi === group.params.length - 1;
-                      return (
-                        <tr key={p.id} className={`border-b ${isLast ? 'border-slate-200 dark:border-slate-700' : 'border-slate-100 dark:border-slate-800/50'} hover:bg-slate-50/50 dark:hover:bg-slate-800/10 transition-colors`}>
-                          {/* Parametre Adı - sadece grubun ilk satırında göster, rowSpan ile */}
-                          {isFirst && (
-                            <td
-                              rowSpan={group.params.length}
-                              className="sticky left-0 z-10 bg-white dark:bg-slate-900 py-1.5 px-3 text-[11px] font-bold text-slate-800 dark:text-slate-200 border-r-2 border-slate-200 dark:border-slate-700 align-middle"
-                            >
-                              <span className="block leading-tight">{p.name}</span>
-                            </td>
-                          )}
-                          <td className="py-1 px-1 text-center text-[11px] font-bold text-slate-700 dark:text-slate-300 border-r border-slate-100 dark:border-slate-800">{p.machineNo}</td>
-                          <td className="py-1 px-1 text-center text-[11px] font-medium text-slate-500 border-r border-slate-100 dark:border-slate-800">{p.hatNo || '–'}</td>
-                          <td className="py-1 px-1 text-center text-[10px] font-mono font-bold text-blue-600 dark:text-blue-400 border-r border-slate-100 dark:border-slate-800">{p.tolerance}</td>
-                          {isFirst ? (
-                            <td rowSpan={group.params.length} className="py-1 px-1 text-center text-[10px] text-slate-500 border-r-2 border-slate-200 dark:border-slate-700 align-middle">{p.equipment}</td>
-                          ) : null}
+              <div className="grid gap-3 xl:grid-cols-2">{activeTemplate.parameters.map((parameter, index) => { const value = measurements[activeHour]?.[parameter.id] || { min: "", max: "" }; const master = isMasterParameter(parameter); const minOk = isValueWithinTolerance(value.min, parameter.tolerance, master); const maxOk = master || isValueWithinTolerance(value.max, parameter.tolerance, false); const hasIssue = !minOk || !maxOk; return <div key={parameter.id} className={cn("rounded-xl border p-4", hasIssue && "border-red-300 bg-red-50/50 dark:bg-red-950/10")}><div className="flex items-start justify-between gap-3"><div className="min-w-0"><div className="flex items-center gap-2"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-bold">{index + 1}</span><h3 className="font-semibold">{parameter.name}</h3></div><div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"><span>Makine: <strong className="text-foreground">{parameter.machineNo || "—"}</strong></span>{parameter.hatNo && <span>Hat: <strong className="text-foreground">{parameter.hatNo}</strong></span>}<span>Tolerans: <strong className="font-mono text-primary">{parameter.tolerance || "—"}</strong></span><span>Cihaz: <strong className="text-foreground">{parameter.equipment || "—"}</strong></span></div></div>{hasIssue && <Badge className="shrink-0 border-0 bg-red-100 text-red-800"><AlertTriangle className="mr-1 h-3 w-3" />Uygunsuz</Badge>}</div>{master ? <div className="mt-4 grid grid-cols-3 gap-2"><Button type="button" variant={!value.min ? "secondary" : "outline"} onClick={() => setMasterValue(parameter.id, "")}>Seçilmedi</Button><Button type="button" className={cn(value.min === "OK" && "bg-emerald-600 hover:bg-emerald-700")} variant={value.min === "OK" ? "default" : "outline"} onClick={() => setMasterValue(parameter.id, "OK")}><CheckCircle2 className="mr-2 h-4 w-4" />Uygun</Button><Button type="button" variant={value.min === "REJ" ? "destructive" : "outline"} onClick={() => setMasterValue(parameter.id, "REJ")}><AlertTriangle className="mr-2 h-4 w-4" />Red</Button></div> : <div className="mt-4 grid grid-cols-2 gap-3"><MeasurementField label="Minimum" value={value.min} valid={minOk} onChange={next => updateMeasurement(parameter.id, "min", next)} /><MeasurementField label="Maksimum" value={value.max} valid={maxOk} onChange={next => updateMeasurement(parameter.id, "max", next)} /></div>}<div className="mt-3"><Label className={cn("text-xs", hasIssue && "font-semibold text-red-700")}>Açıklama {hasIssue && "*"}</Label><Textarea className="mt-1 min-h-16 resize-y" value={paramNotes[parameter.id] || ""} onChange={event => { setParamNotes(previous => ({ ...previous, [parameter.id]: event.target.value })); setDirty(true); }} placeholder={hasIssue ? "Uygunsuzluğu ve alınan aksiyonu yazın" : "İsteğe bağlı açıklama"} /></div></div>; })}</div>
 
-                          {hours.map(h => {
-                            const vMin = measurements[h]?.[p.id]?.min || "";
-                            const vMax = measurements[h]?.[p.id]?.max || "";
-                            const okMin = checkTol(vMin, p.tolerance);
-                            const okMax = checkTol(vMax, p.tolerance);
+              <div className="mt-5 flex items-center justify-between border-t pt-4"><Button variant="outline" disabled={activeHourIndex === 0} onClick={() => setActiveHour(hours[activeHourIndex - 1])}><ChevronLeft className="mr-2 h-4 w-4" />Önceki Saat</Button><span className="text-xs text-muted-foreground">{activeHourIndex + 1} / {hours.length}</span><Button variant="outline" disabled={activeHourIndex >= hours.length - 1} onClick={() => setActiveHour(hours[activeHourIndex + 1])}>Sonraki Saat<ChevronRight className="ml-2 h-4 w-4" /></Button></div>
+            </CardContent></Card></>}
+      </>}
 
-                            if (p.isMaster) {
-                              return (
-                                <td key={h} colSpan={2} className="p-0.5 border-r border-slate-200 dark:border-slate-700 text-center align-middle">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      let newVal = "";
-                                      if (vMin === "") newVal = "OK";
-                                      else if (vMin === "OK") newVal = "REJ";
-                                      else newVal = "";
-                                      handleChange(h, p.id, 'min', newVal);
-                                      handleChange(h, p.id, 'max', newVal);
-                                    }}
-                                    className={`w-[90%] py-1 text-[10px] font-bold rounded border transition-all cursor-pointer select-none inline-flex items-center justify-center gap-1
-                                      ${vMin === "OK" 
-                                        ? 'bg-emerald-100 border-emerald-300 text-emerald-800 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-400'
-                                        : vMin === "REJ"
-                                          ? 'bg-red-100 border-red-300 text-red-800 dark:bg-red-950/40 dark:border-red-800 dark:text-red-400'
-                                          : 'bg-slate-50 border-slate-200 text-slate-400 hover:bg-slate-100 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-500'
-                                      }`}
-                                  >
-                                    {vMin === "OK" ? "✓ UYGUN" : vMin === "REJ" ? "✗ REJ" : "Seçiniz"}
-                                  </button>
-                                </td>
-                              );
-                            }
-
-                            return (
-                              <React.Fragment key={h}>
-                                <td className={`p-0.5 border-r border-slate-100 dark:border-slate-800/50 ${vMin && !okMin ? 'bg-red-50 dark:bg-red-950/20' : ''}`}>
-                                  <input
-                                    value={vMin}
-                                    onChange={e => handleChange(h, p.id, 'min', e.target.value)}
-                                    placeholder="–"
-                                    className={`w-full h-7 text-center text-[11px] font-semibold rounded border bg-transparent outline-none focus:ring-1 transition-colors
-                                      ${vMin && !okMin
-                                        ? 'border-red-400 text-red-600 focus:ring-red-400 dark:text-red-400'
-                                        : vMin
-                                          ? 'border-emerald-300 text-emerald-700 focus:ring-emerald-400 dark:text-emerald-400 dark:border-emerald-700'
-                                          : 'border-slate-200 text-slate-700 focus:ring-primary dark:border-slate-700 dark:text-slate-300'
-                                      }`}
-                                  />
-                                </td>
-                                <td className={`p-0.5 border-r border-slate-200 dark:border-slate-700 last:border-r-0 ${vMax && !okMax ? 'bg-red-50 dark:bg-red-950/20' : ''}`}>
-                                  <input
-                                    value={vMax}
-                                    onChange={e => handleChange(h, p.id, 'max', e.target.value)}
-                                    placeholder="–"
-                                    className={`w-full h-7 text-center text-[11px] font-semibold rounded border bg-transparent outline-none focus:ring-1 transition-colors
-                                      ${vMax && !okMax
-                                        ? 'border-red-400 text-red-600 focus:ring-red-400 dark:text-red-400'
-                                        : vMax
-                                          ? 'border-emerald-300 text-emerald-700 focus:ring-emerald-400 dark:text-emerald-400 dark:border-emerald-700'
-                                          : 'border-slate-200 text-slate-700 focus:ring-primary dark:border-slate-700 dark:text-slate-300'
-                                      }`}
-                                  />
-                                </td>
-                              </React.Fragment>
-                            );
-                          })}
-                          <td className="p-1 border-l-2 border-slate-200 dark:border-slate-700">
-                            <input
-                              value={paramNotes[p.id] || ""}
-                              onChange={e => setParamNotes(prev => ({ ...prev, [p.id]: e.target.value }))}
-                              placeholder="Açıklama yazın..."
-                              className="w-full h-7 px-2 text-[11px] rounded border border-slate-200 focus:ring-primary dark:border-slate-700 bg-transparent text-slate-800 dark:text-slate-200"
-                            />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </React.Fragment>
-                ))}
-
-                {/* Kontrol Eden Kişiler Satırı */}
-                <tr className="border-t-2 border-slate-300 bg-slate-50 dark:bg-slate-800/40">
-                  <td colSpan={5} className="py-2 px-3 text-[10px] font-extrabold text-slate-700 dark:text-slate-300 text-left uppercase tracking-wider">
-                    KONTROL EDEN PERSONEL
-                  </td>
-                  {hours.map(h => (
-                    <td key={h} colSpan={2} className="p-1 text-center border-r border-slate-200 dark:border-slate-700 last:border-r-0">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setInspectors(prev => ({
-                            ...prev,
-                            [h]: prev[h] === (currentUser?.name || "") ? "" : (currentUser?.name || "")
-                          }));
-                        }}
-                        className={`w-full py-1 px-1 text-[9px] font-bold rounded border transition-all truncate max-w-[130px]
-                          ${inspectors[h] 
-                            ? 'bg-amber-50 border-amber-300 text-amber-800 dark:bg-amber-950/20 dark:border-amber-700 dark:text-amber-400' 
-                            : 'bg-white border-slate-200 text-slate-400 hover:bg-slate-50 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-500'
-                          }`}
-                      >
-                        {inspectors[h] || "İsim Doldur"}
-                      </button>
-                    </td>
-                  ))}
-                  <td className="border-l-2 border-slate-200 dark:border-slate-700 bg-slate-100/50"></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          {/* Alt bilgi */}
-          <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/50 border-t flex items-center justify-between text-[10px] text-slate-500">
-            <div className="flex items-center gap-4">
-              <span className="flex items-center gap-1"><span className="inline-block w-2.5 h-2.5 rounded-sm bg-emerald-100 border border-emerald-300" /> Tolerans dahilinde</span>
-              <span className="flex items-center gap-1"><span className="inline-block w-2.5 h-2.5 rounded-sm bg-red-100 border border-red-300" /> Tolerans dışı</span>
-            </div>
-            <Button onClick={handleSave} disabled={isSaving || isLoading} size="sm" className="h-8 text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white">
-              {isSaving ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <CheckCircle2 className="mr-1 h-3 w-3" />}
-              Ölçümleri Kaydet
-            </Button>
-          </div>
-        </div>
-      ) : activeTemplate ? (
-        <div className="text-center py-12 text-sm text-slate-500">Bu şablonda parametre tanımlanmamış.</div>
-      ) : null}
+      {activeTemplate && canEnter && <div className="fixed inset-x-3 bottom-3 z-30 mx-auto flex max-w-3xl flex-col gap-3 rounded-2xl border bg-background/95 p-3 shadow-2xl backdrop-blur sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><div className="text-sm font-semibold">{dirty ? "Kaydedilmemiş değişiklikler var" : lastSavedAt ? `Son kayıt: ${new Date(lastSavedAt).toLocaleString("tr-TR")}` : "Yeni kalite formu"}</div><Progress value={stats.completionRate} className="mt-2 h-1.5 w-full sm:w-56" /></div><div className="grid grid-cols-2 gap-2"><Button variant="outline" disabled={!!saving || loading} onClick={() => saveRecord("Taslak")}>{saving === "Taslak" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Taslağı Kaydet</Button><Button disabled={!!saving || loading} onClick={() => saveRecord("Tamamlandı")}>{saving === "Tamamlandı" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}Kontrolü Tamamla</Button></div></div>}
     </div>
   );
 }
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) { return <div className="space-y-1.5"><Label className="text-xs font-semibold">{label}</Label>{children}</div>; }
+function MeasurementField({ label, value, valid, onChange }: { label: string; value: string; valid: boolean; onChange: (value: string) => void }) { return <div><Label className="text-xs text-muted-foreground">{label}</Label><div className="relative mt-1"><Input inputMode="decimal" value={value} onChange={event => onChange(event.target.value)} className={cn("pr-9 text-center font-mono font-semibold", value && valid && "border-emerald-400 bg-emerald-50 text-emerald-800", value && !valid && "border-red-400 bg-red-50 text-red-800")} placeholder="Değer" />{value && (valid ? <CheckCircle2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-600" /> : <AlertTriangle className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-red-600" />)}</div></div>; }
+function Summary({ label, value, detail, tone }: { label: string; value: string; detail: string; tone: "blue" | "green" | "amber" | "red" }) { const colors = { blue: "bg-blue-50 text-blue-700", green: "bg-emerald-50 text-emerald-700", amber: "bg-amber-50 text-amber-700", red: "bg-red-50 text-red-700" }; return <Card className="shadow-sm"><CardContent className="flex items-center justify-between p-4"><div><div className="text-xs text-muted-foreground">{label}</div><div className="mt-1 text-2xl font-bold">{value}</div></div><Badge className={cn("border-0", colors[tone])}>{detail}</Badge></CardContent></Card>; }

@@ -3,6 +3,8 @@ import ExcelJS from 'exceljs';
 import path from 'path';
 import fs from 'fs';
 
+export const dynamic = 'force-dynamic';
+
 // Excel dosyasının konumu
 const EXCEL_FILE_PATH = path.join(process.cwd(), 'Quality Control Form.xlsx');
 
