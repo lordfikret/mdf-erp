@@ -298,20 +298,28 @@ export const GkkReportFormDialog = ({
 
     try {
       const pdf = new jsPDF("p", "pt", "a4");
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
       const canvas = await html2canvas(reportElement, {
         scale: 2,
         useCORS: true,
-        logging: false
+        logging: false,
+        backgroundColor: "#ffffff"
       });
 
       // Optimization: Using compressed JPEG (70% quality) instead of PNG reduces file size by ~90%
       const imgData = canvas.toDataURL("image/jpeg", 0.70);
-      const imgWidth = 595.28;
-      const imgHeight = (canvas.height * imgWidth) / canvas.width;
+      const widthRatio = pageWidth / canvas.width;
+      const heightRatio = pageHeight / canvas.height;
+      const fitRatio = Math.min(widthRatio, heightRatio);
+      const imgWidth = canvas.width * fitRatio;
+      const imgHeight = canvas.height * fitRatio;
+      const offsetX = (pageWidth - imgWidth) / 2;
+      const offsetY = (pageHeight - imgHeight) / 2;
 
-      pdf.addImage(imgData, "JPEG", 0, 0, imgWidth, imgHeight, undefined, "FAST");
+      pdf.addImage(imgData, "JPEG", offsetX, offsetY, imgWidth, imgHeight, undefined, "FAST");
       pdf.save(`GKK_Raporu_${item?.rawMaterialLot || "Urun"}.pdf`);
-      toast({ title: "Başarılı", description: "PDF rapor başarıyla indirildi (boyut optimize edildi)." });
+      toast({ title: "Başarılı", description: "PDF rapor tek sayfa olarak indirildi." });
     } catch (err: any) {
       toast({ title: "Hata", description: "PDF oluşturulamadı: " + err.message, variant: "destructive" });
     }
@@ -516,8 +524,9 @@ export const GkkReportFormDialog = ({
             id="gkk-pdf-print-area-takip"
             style={{
               width: "595px",
-              minHeight: "841px",
-              padding: "30px 40px",
+              minHeight: "842px",
+              boxSizing: "border-box",
+              padding: "22px 32px",
               backgroundColor: "#ffffff",
               color: "#000000",
               fontFamily: "sans-serif",
@@ -796,8 +805,8 @@ export const GkkReportFormDialog = ({
                </tbody>
              </table>
 
-            <div style={{ fontSize: "6.5px", color: "#666", marginTop: "15px", textAlign: "center", borderTop: "1px dashed #ccc", paddingTop: "5px" }}>
-              Bu belge MEDEF ERP sistemi tarafından otomatik olarak üretilmiştir.
+            <div style={{ fontSize: "6.5px", color: "#666", marginTop: "10px", textAlign: "center", borderTop: "1px dashed #ccc", paddingTop: "5px" }}>
+              Bu rapor MEDERP tarafından oluşturulmuştur.
             </div>
           </div>
         </div>
