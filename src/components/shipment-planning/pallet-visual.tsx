@@ -42,9 +42,9 @@ export function PalletVisual({ pallet, className, compact = false }: { pallet: S
   const emptySlots = Math.max(0, rowCount * columns - visibleBoxes.length);
 
   return (
-    <div className={cn('relative overflow-hidden rounded-xl border bg-gradient-to-b from-slate-50 to-slate-100 p-3 dark:from-slate-900 dark:to-slate-950', compact ? 'min-h-40' : 'min-h-52', className)}>
+    <div className={cn('relative overflow-hidden rounded-xl border bg-gradient-to-b from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-950', compact ? 'min-h-24 p-2' : 'min-h-52 p-3', className)}>
       <div className="absolute inset-x-0 top-0 h-16 bg-[radial-gradient(circle_at_top,_rgba(59,130,246,0.12),_transparent_70%)]" />
-      <div className="relative flex min-h-[128px] items-end justify-center pb-6">
+      <div className={cn('relative flex items-end justify-center', compact ? 'min-h-[64px] pb-4' : 'min-h-[128px] pb-6')}>
         {visibleBoxes.length ? (
           <div className="grid max-w-full items-end gap-1" style={{ gridTemplateColumns: `repeat(${columns}, minmax(18px, 32px))` }}>
             {Array.from({ length: emptySlots }).map((_, index) => (
@@ -64,7 +64,7 @@ export function PalletVisual({ pallet, className, compact = false }: { pallet: S
         ) : (
           <div className="mb-6 text-center text-xs text-muted-foreground"><div className="mx-auto mb-2 h-10 w-10 rounded-lg border-2 border-dashed" />Henüz koli yerleştirilmedi</div>
         )}
-        <div className="absolute bottom-2 h-4 w-[86%] rounded-sm border border-amber-900/50 bg-amber-700 shadow-md">
+        <div className={cn('absolute rounded-sm border border-amber-900/50 bg-amber-700 shadow-md', compact ? 'bottom-1 h-3 w-[86%]' : 'bottom-2 h-4 w-[86%]')}>
           <div className="absolute inset-x-2 top-1 h-1 rounded bg-amber-300/60" />
           <div className="absolute -bottom-2 left-3 h-2 w-5 rounded-b bg-amber-900" />
           <div className="absolute -bottom-2 left-1/2 h-2 w-5 -translate-x-1/2 rounded-b bg-amber-900" />
