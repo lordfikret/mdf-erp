@@ -233,11 +233,19 @@ const ForkliftSeparator = () => {
 
 
 export default function FactoryViewPage() {
-  const { machines, departments, hats, categories, users, dataLoaded, fetchRecentProductionEntries } = useStore()
+  const { machines, departments, hats, categories, users, dataLoaded, fetchMachines, fetchDepartments, fetchHats, fetchCategories, fetchUsers, fetchRecentProductionEntries } = useStore()
   
   const [selectedMachine, setSelectedMachine] = React.useState<Machine | null>(null);
 
   const userMap = React.useMemo(() => new Map(users.map(u => [u.id, u])), [users]);
+
+  React.useEffect(() => {
+    void fetchMachines();
+    void fetchDepartments();
+    void fetchHats();
+    void fetchCategories();
+    void fetchUsers();
+  }, [fetchMachines, fetchDepartments, fetchHats, fetchCategories, fetchUsers]);
 
   React.useEffect(() => {
     fetchRecentProductionEntries({ limit: 500 });

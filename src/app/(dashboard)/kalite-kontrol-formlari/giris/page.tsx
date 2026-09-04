@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : "Beklenmeyen bir hata oluştu.";
 
 export default function QualityControlDataEntry() {
-  const { currentUser, hasPermission, dataLoaded } = useStore();
+  const { currentUser, hasPermission, dataLoaded, fetchUsers } = useStore();
   const { toast } = useToast();
   const router = useRouter();
   const [templates, setTemplates] = React.useState<QCTemplate[]>([]);
@@ -49,6 +49,10 @@ export default function QualityControlDataEntry() {
   const hours = React.useMemo(() => shiftHours(activeTemplate, selectedShift), [activeTemplate, selectedShift]);
   const stats = React.useMemo(() => activeTemplate ? recordStats(activeTemplate, hours, measurements) : { expected: 0, filled: 0, missing: 0, nonconforming: 0, nonconformingParameterIds: [], completionRate: 0 }, [activeTemplate, hours, measurements]);
   const editable = canEnter && recordReady && !loading && !saving;
+
+  React.useEffect(() => {
+    void fetchUsers();
+  }, [fetchUsers]);
 
   React.useEffect(() => {
     if (dataLoaded.users && !hasPermission("view_qc_records") && !hasPermission("add_qc_record")) {

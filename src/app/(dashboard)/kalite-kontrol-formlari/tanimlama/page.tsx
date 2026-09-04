@@ -26,7 +26,7 @@ const newParameter = (): QCParameter => ({ id: `param_${Date.now()}_${crypto.get
 const validHour = (value: string) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
 
 export default function QualityControlTemplateDefinition() {
-  const { currentUser, hasPermission, dataLoaded } = useStore();
+  const { currentUser, hasPermission, dataLoaded, fetchUsers } = useStore();
   const { toast } = useToast();
   const router = useRouter();
   const [templates, setTemplates] = React.useState<QCTemplate[]>([]);
@@ -42,6 +42,10 @@ export default function QualityControlTemplateDefinition() {
   const [previewOpen, setPreviewOpen] = React.useState(false);
   const [deleteTarget, setDeleteTarget] = React.useState<QCTemplate | null>(null);
   const [deleting, setDeleting] = React.useState(false);
+
+  React.useEffect(() => {
+    void fetchUsers();
+  }, [fetchUsers]);
 
   React.useEffect(() => {
     if (dataLoaded.users && !hasPermission("qc_define_template")) {

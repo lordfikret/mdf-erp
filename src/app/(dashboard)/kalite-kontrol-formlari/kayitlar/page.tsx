@@ -24,7 +24,7 @@ const errorMessage = (error: unknown) => error instanceof Error ? error.message 
 const rangeStart = () => { const date = new Date(); date.setDate(date.getDate() - 7); return localDateValue(date); };
 
 export default function QualityControlRecords() {
-  const { hasPermission, dataLoaded } = useStore();
+  const { hasPermission, dataLoaded, fetchUsers } = useStore();
   const { toast } = useToast();
   const router = useRouter();
   const [templates, setTemplates] = React.useState<QCTemplate[]>([]);
@@ -39,6 +39,10 @@ export default function QualityControlRecords() {
   const [loading, setLoading] = React.useState(true);
   const [deleting, setDeleting] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    void fetchUsers();
+  }, [fetchUsers]);
 
   React.useEffect(() => {
     if (dataLoaded.users && !hasPermission("view_qc_records")) {
