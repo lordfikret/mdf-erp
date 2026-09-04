@@ -284,74 +284,31 @@ export default function ShipmentsPage() {
     }
 
     const marking = getShipmentMarking(selected, workOrders);
-    const getLotSampleCount = (lotId: string, lotNumber: string) => (
-      selected.lots?.find(lot => lot.lotNumber === lotNumber)?.witnessSampleCount
-      ?? selected.lots?.find(lot => lot.id === lotId)?.witnessSampleCount
-      ?? 0
-    );
     const details = pallets.flatMap(pallet => {
       const grouped = groupPalletAllocations(pallet.allocations);
       const rows = grouped.length ? grouped : [null];
       return rows.map(item => ({
         'PALET': pallet.name,
-        'PALET KODU': pallet.code,
-        'DURUM': getPalletStatus(pallet),
         'PRODUCT': item?.productName || selected.productName || selected.product || '—',
         'CASE HEADSTAMP / FMJ TYPE': marking || '—',
         'SKU': selected.sku || '—',
-        'LOT NUMARASI': item?.lotNumber || '—',
-        'KUTU ADEDİ': item?.boxCount || 0,
+        'LOT': item?.lotNumber || '—',
+        'BOX': item?.boxCount || 0,
         'PCS': item?.quantity || 0,
-        'TOPLAM KUTU': getPalletBoxCount(pallet),
-        'TOPLAM PCS': getPalletQuantity(pallet),
-        'ŞAHİT NUMUNE': item ? getLotSampleCount(item.lotId, item.lotNumber) : 0,
-        'ALICI': pallet.approvalForm?.receiver || '—',
-        'NET WEIGHT (kg)': pallet.approvalForm?.netWeightKg ?? '',
-        'GROSS WEIGHT (kg)': pallet.approvalForm?.grossWeightKg ?? '',
-        'KALİTE KONTROL': pallet.qualityCheckedBy || '—',
-        'KALİTE KONTROL TARİHİ': formatPrintDate(pallet.qualityCheckedAt),
-        'DEPO SEVK TARİHİ': formatPrintDate(pallet.warehouseDispatchedAt),
-        'FABRİKA ÇIKIŞ TARİHİ': formatPrintDate(pallet.factoryExitedAt),
+        'TOTAL BOX': getPalletBoxCount(pallet),
+        'TOTAL PCS': getPalletQuantity(pallet),
       }));
-    });
-
-    const summary = pallets.map(pallet => {
-      // Aynı lot palete birden fazla koli dağıtımıyla eklenebilir; şahit numunesi lot başına bir kez sayılır.
-      const witnessLotNumbers = new Set(pallet.allocations.map(allocation => allocation.lotNumber));
-      return {
-      'PALET': pallet.name,
-      'PALET KODU': pallet.code,
-      'DURUM': getPalletStatus(pallet),
-      'TOPLAM KUTU': getPalletBoxCount(pallet),
-      'TOPLAM PCS': getPalletQuantity(pallet),
-      'ŞAHİT NUMUNE': [...witnessLotNumbers].reduce((sum, lotNumber) => sum + getLotSampleCount('', lotNumber), 0),
-      'ALICI': pallet.approvalForm?.receiver || '—',
-      'NET WEIGHT (kg)': pallet.approvalForm?.netWeightKg ?? '',
-      'GROSS WEIGHT (kg)': pallet.approvalForm?.grossWeightKg ?? '',
-      'KALİTE KONTROL': pallet.qualityCheckedBy || '—',
-      'DEPO SEVK': pallet.warehouseDispatchedBy || '—',
-      'FABRİKA ÇIKIŞI': pallet.factoryExitedBy || '—',
-      };
     });
 
     const workbook = XLSX.utils.book_new();
     const detailsSheet = XLSX.utils.json_to_sheet(details);
-    const summarySheet = XLSX.utils.json_to_sheet(summary);
     detailsSheet['!cols'] = [
-      { wch: 12 }, { wch: 18 }, { wch: 24 }, { wch: 24 }, { wch: 28 }, { wch: 14 }, { wch: 18 },
-      { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 24 }, { wch: 17 },
-      { wch: 18 }, { wch: 24 }, { wch: 21 }, { wch: 21 }, { wch: 24 },
-    ];
-    summarySheet['!cols'] = [
-      { wch: 12 }, { wch: 18 }, { wch: 24 }, { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 24 },
-      { wch: 17 }, { wch: 18 }, { wch: 24 }, { wch: 24 }, { wch: 24 },
+      { wch: 12 }, { wch: 24 }, { wch: 28 }, { wch: 14 }, { wch: 18 },
+      { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 14 },
     ];
     detailsSheet['!freeze'] = { xSplit: 0, ySplit: 1 };
-    summarySheet['!freeze'] = { xSplit: 0, ySplit: 1 };
-    detailsSheet['!autofilter'] = { ref: `A1:S${details.length + 1}` };
-    summarySheet['!autofilter'] = { ref: `A1:L${summary.length + 1}` };
+    detailsSheet['!autofilter'] = { ref: `A1:I${details.length + 1}` };
     XLSX.utils.book_append_sheet(workbook, detailsSheet, 'Palet Bilgileri');
-    XLSX.utils.book_append_sheet(workbook, summarySheet, 'Palet Özeti');
     const safeWorkOrder = selected.workOrderNumber.replace(/[^a-zA-Z0-9_-]/g, '-');
     XLSX.writeFile(workbook, `PaletBilgileri_${safeWorkOrder}_${new Date().toISOString().slice(0, 10)}.xlsx`);
     toast({ title: 'Palet bilgileri Excel olarak indirildi', description: `${pallets.length} palet ve ${details.length} detay satırı aktarıldı.` });
