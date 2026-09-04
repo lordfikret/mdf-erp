@@ -48,7 +48,7 @@ export function PalletVisual({ pallet, className, compact = false }: { pallet: S
       <div className="absolute inset-x-0 top-0 h-16 bg-[radial-gradient(circle_at_top,_rgba(59,130,246,0.12),_transparent_70%)]" />
       <div className={cn('relative flex items-end justify-center [perspective:900px]', compact ? 'min-h-[64px] pb-4' : 'min-h-[128px] pb-6')}>
         {visibleBoxes.length ? (
-          <div className="grid max-w-full items-end gap-1 [transform:rotateX(7deg)_rotateY(-3deg)]" style={{ gridTemplateColumns: `repeat(${columns}, minmax(${compact ? '10px' : '18px'}, ${compact ? '20px' : '32px'}))` }}>
+          <div className="grid max-w-full items-end gap-1 [transform:rotateX(8deg)_rotateY(-12deg)_rotateZ(-1deg)] [transform-style:preserve-3d]" style={{ gridTemplateColumns: `repeat(${columns}, minmax(${compact ? '10px' : '18px'}, ${compact ? '20px' : '32px'}))` }}>
             {Array.from({ length: emptySlots }).map((_, index) => (
               <div key={`empty-${index}`} className="aspect-[1.25/1]" aria-hidden="true" />
             ))}
@@ -56,11 +56,12 @@ export function PalletVisual({ pallet, className, compact = false }: { pallet: S
               <div
                 key={box.id}
                 title={`${box.productName} · Lot ${box.lotNumber} · ${box.quantity.toLocaleString('tr-TR')} adet`}
-                className={cn('relative aspect-[1.25/1] rounded-[3px] border bg-gradient-to-br shadow-[2px_3px_0_rgba(15,23,42,0.28)]', box.color)}
+                className={cn('relative aspect-[1.25/1] rounded-[3px] border bg-gradient-to-br shadow-[2px_3px_0_rgba(15,23,42,0.28)] [transform-style:preserve-3d]', box.color)}
               >
+                <div className="absolute inset-x-0 -top-1 h-1 origin-bottom -skew-x-[42deg] rounded-t-[2px] bg-white/25" />
+                <div className="absolute -right-1 inset-y-0 w-1 origin-left skew-y-[42deg] rounded-r-[2px] bg-black/25" />
                 <div className="absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-white/30" />
                 <div className="absolute inset-x-0 top-1/2 h-px bg-black/15" />
-                <div className="absolute inset-y-0 -right-1 w-1 rounded-r-[2px] bg-black/20" />
                 <div className="absolute -bottom-1 inset-x-0 h-1 rounded-b bg-black/25" />
               </div>
             ))}
@@ -68,7 +69,7 @@ export function PalletVisual({ pallet, className, compact = false }: { pallet: S
         ) : (
           <div className="mb-6 text-center text-xs text-muted-foreground"><div className="mx-auto mb-2 h-10 w-10 rounded-lg border-2 border-dashed" />Henüz koli yerleştirilmedi</div>
         )}
-        <div className={cn('absolute rounded-sm border border-amber-900/50 bg-amber-700 shadow-[0_4px_0_rgba(120,53,15,0.45)] [transform:rotateX(5deg)]', compact ? 'bottom-1 h-3 w-[86%]' : 'bottom-2 h-4 w-[86%]')}>
+        <div className={cn('absolute rounded-sm border border-amber-900/50 bg-amber-700 shadow-[0_4px_0_rgba(120,53,15,0.45)] [transform:rotateX(8deg)_rotateY(-10deg)]', compact ? 'bottom-1 h-3 w-[86%]' : 'bottom-2 h-4 w-[86%]')}>
           <div className="absolute inset-x-2 top-1 h-1 rounded bg-amber-300/60" />
           <div className="absolute -bottom-2 left-3 h-2 w-5 rounded-b bg-amber-900" />
           <div className="absolute -bottom-2 left-1/2 h-2 w-5 -translate-x-1/2 rounded-b bg-amber-900" />
