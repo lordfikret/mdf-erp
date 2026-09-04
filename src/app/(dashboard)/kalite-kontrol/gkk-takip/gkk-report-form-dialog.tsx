@@ -100,7 +100,9 @@ export const GkkReportFormDialog = ({
       setRevNo(savedReport.revNo || matchedProduct?.template?.revNo || "00");
       setRevDate(savedReport.revDate || matchedProduct?.template?.revDate || "04.03.2025");
       setDrawingNo(savedReport.drawingNo || matchedProduct?.template?.drawingNo || "");
-      setSketch(savedReport.sketch || matchedProduct?.template?.sketch || "");
+      // Teknik resim ürün şablonundan gelir. Şablondan kaldırıldığında eski rapor
+      // kaydında kalan görselin PDF çıktısına yeniden eklenmesine izin verme.
+      setSketch(matchedProduct?.template?.sketch || "");
 
       // Load checklist
       if (savedReport.checklist && savedReport.checklist.length > 0) {
