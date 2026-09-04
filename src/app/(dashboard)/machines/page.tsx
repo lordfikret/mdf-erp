@@ -176,6 +176,13 @@ export default function MachinesPage() {
   const router = useRouter();
   const store = useStore();
   const { toast } = useToast();
+
+  React.useEffect(() => {
+    void store.fetchMachines();
+    void store.fetchDepartments();
+    void store.fetchHats();
+    void store.fetchCategories();
+  }, [store.fetchMachines, store.fetchDepartments, store.fetchHats, store.fetchCategories]);
   
   // Local state for ordering
   const [orderedCategories, setOrderedCategories] = React.useState<Category[]>([]);

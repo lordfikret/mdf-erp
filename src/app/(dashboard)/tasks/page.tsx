@@ -172,12 +172,13 @@ const TaskColumn = ({ id, title, tasks, onCardClick }: { id: ColumnId, title: st
 
 
 export default function TasksPage() {
-  const { tasks, fetchTasks, addTask, updateTaskStatus, deleteTask, addComment, dataLoaded, users, currentUser, hasPermission } = useStore();
+  const { tasks, fetchTasks, fetchUsers, addTask, updateTaskStatus, deleteTask, addComment, dataLoaded, users, currentUser, hasPermission } = useStore();
   const { toast } = useToast();
 
   React.useEffect(() => {
-    fetchTasks();
-  }, [fetchTasks]);
+    void fetchUsers();
+    void fetchTasks();
+  }, [fetchUsers, fetchTasks]);
 
   const [isNewTaskDialogOpen, setNewTaskDialogOpen] = React.useState(false);
   const [isTaskDetailOpen, setTaskDetailOpen] = React.useState(false);
