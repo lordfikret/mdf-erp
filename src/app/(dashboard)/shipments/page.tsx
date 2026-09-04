@@ -3,6 +3,7 @@
 import * as React from 'react';
 import QRCode from 'qrcode';
 import { renderToStaticMarkup } from 'react-dom/server';
+import * as XLSX from 'xlsx';
 import {
   ArrowRight,
   Boxes,
@@ -10,6 +11,7 @@ import {
   ChevronRight,
   CircleGauge,
   ClipboardList,
+  Download,
   Factory,
   FileCheck2,
   History,
@@ -273,6 +275,88 @@ export default function ShipmentsPage() {
     printWindow.document.close();
   };
 
+  const exportPalletInformation = () => {
+    if (!selected) return;
+    const pallets = selected.pallets || [];
+    if (!pallets.length) {
+      toast({ title: 'Aktarılacak palet bulunmuyor', description: 'Bu sevkiyat planında henüz palet oluşturulmamış.', variant: 'destructive' });
+      return;
+    }
+
+    const marking = getShipmentMarking(selected, workOrders);
+    const getLotSampleCount = (lotId: string, lotNumber: string) => (
+      selected.lots?.find(lot => lot.lotNumber === lotNumber)?.witnessSampleCount
+      ?? selected.lots?.find(lot => lot.id === lotId)?.witnessSampleCount
+      ?? 0
+    );
+    const details = pallets.flatMap(pallet => {
+      const grouped = groupPalletAllocations(pallet.allocations);
+      const rows = grouped.length ? grouped : [null];
+      return rows.map(item => ({
+        'PALET': pallet.name,
+        'PALET KODU': pallet.code,
+        'DURUM': getPalletStatus(pallet),
+        'PRODUCT': item?.productName || selected.productName || selected.product || '—',
+        'CASE HEADSTAMP / FMJ TYPE': marking || '—',
+        'SKU': selected.sku || '—',
+        'LOT NUMARASI': item?.lotNumber || '—',
+        'KUTU ADEDİ': item?.boxCount || 0,
+        'PCS': item?.quantity || 0,
+        'TOPLAM KUTU': getPalletBoxCount(pallet),
+        'TOPLAM PCS': getPalletQuantity(pallet),
+        'ŞAHİT NUMUNE': item ? getLotSampleCount(item.lotId, item.lotNumber) : 0,
+        'ALICI': pallet.approvalForm?.receiver || '—',
+        'NET WEIGHT (kg)': pallet.approvalForm?.netWeightKg ?? '',
+        'GROSS WEIGHT (kg)': pallet.approvalForm?.grossWeightKg ?? '',
+        'KALİTE KONTROL': pallet.qualityCheckedBy || '—',
+        'KALİTE KONTROL TARİHİ': formatPrintDate(pallet.qualityCheckedAt),
+        'DEPO SEVK TARİHİ': formatPrintDate(pallet.warehouseDispatchedAt),
+        'FABRİKA ÇIKIŞ TARİHİ': formatPrintDate(pallet.factoryExitedAt),
+      }));
+    });
+
+    const summary = pallets.map(pallet => {
+      // Aynı lot palete birden fazla koli dağıtımıyla eklenebilir; şahit numunesi lot başına bir kez sayılır.
+      const witnessLotNumbers = new Set(pallet.allocations.map(allocation => allocation.lotNumber));
+      return {
+      'PALET': pallet.name,
+      'PALET KODU': pallet.code,
+      'DURUM': getPalletStatus(pallet),
+      'TOPLAM KUTU': getPalletBoxCount(pallet),
+      'TOPLAM PCS': getPalletQuantity(pallet),
+      'ŞAHİT NUMUNE': [...witnessLotNumbers].reduce((sum, lotNumber) => sum + getLotSampleCount('', lotNumber), 0),
+      'ALICI': pallet.approvalForm?.receiver || '—',
+      'NET WEIGHT (kg)': pallet.approvalForm?.netWeightKg ?? '',
+      'GROSS WEIGHT (kg)': pallet.approvalForm?.grossWeightKg ?? '',
+      'KALİTE KONTROL': pallet.qualityCheckedBy || '—',
+      'DEPO SEVK': pallet.warehouseDispatchedBy || '—',
+      'FABRİKA ÇIKIŞI': pallet.factoryExitedBy || '—',
+      };
+    });
+
+    const workbook = XLSX.utils.book_new();
+    const detailsSheet = XLSX.utils.json_to_sheet(details);
+    const summarySheet = XLSX.utils.json_to_sheet(summary);
+    detailsSheet['!cols'] = [
+      { wch: 12 }, { wch: 18 }, { wch: 24 }, { wch: 24 }, { wch: 28 }, { wch: 14 }, { wch: 18 },
+      { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 24 }, { wch: 17 },
+      { wch: 18 }, { wch: 24 }, { wch: 21 }, { wch: 21 }, { wch: 24 },
+    ];
+    summarySheet['!cols'] = [
+      { wch: 12 }, { wch: 18 }, { wch: 24 }, { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 24 },
+      { wch: 17 }, { wch: 18 }, { wch: 24 }, { wch: 24 }, { wch: 24 },
+    ];
+    detailsSheet['!freeze'] = { xSplit: 0, ySplit: 1 };
+    summarySheet['!freeze'] = { xSplit: 0, ySplit: 1 };
+    detailsSheet['!autofilter'] = { ref: `A1:S${details.length + 1}` };
+    summarySheet['!autofilter'] = { ref: `A1:L${summary.length + 1}` };
+    XLSX.utils.book_append_sheet(workbook, detailsSheet, 'Palet Bilgileri');
+    XLSX.utils.book_append_sheet(workbook, summarySheet, 'Palet Özeti');
+    const safeWorkOrder = selected.workOrderNumber.replace(/[^a-zA-Z0-9_-]/g, '-');
+    XLSX.writeFile(workbook, `PaletBilgileri_${safeWorkOrder}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    toast({ title: 'Palet bilgileri Excel olarak indirildi', description: `${pallets.length} palet ve ${details.length} detay satırı aktarıldı.` });
+  };
+
   if (!canViewShipments) {
     return <Card className="mx-auto mt-10 max-w-xl"><CardContent className="p-8 text-center"><h1 className="text-xl font-bold">Sevkiyatlar sayfasına erişim yok</h1><p className="mt-2 text-sm text-muted-foreground">Bu sayfayı görüntülemek için sevkiyat görüntüleme yetkisi gerekir.</p></CardContent></Card>;
   }
@@ -349,6 +433,7 @@ export default function ShipmentsPage() {
             onApprovalForm={setApprovalPallet}
             onWorkflow={(pallet, status) => setWorkflowTarget({ pallet, status })}
             onPrintReport={printShipmentReport}
+            onExportPalletInformation={exportPalletInformation}
           />
         )}
       </div>
@@ -415,7 +500,7 @@ export default function ShipmentsPage() {
   );
 }
 
-function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompleteProduction, canDispatchWarehouse, canCompleteExit, onEdit, onDelete, onAddLot, onEditLot, onDeleteLot, onAddPallet, onDeletePallet, onAllocate, onRemoveBoxes, onSettings, onQr, onPrintQr, onPrintCard, onApprovalForm, onWorkflow, onPrintReport }: {
+function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompleteProduction, canDispatchWarehouse, canCompleteExit, onEdit, onDelete, onAddLot, onEditLot, onDeleteLot, onAddPallet, onDeletePallet, onAllocate, onRemoveBoxes, onSettings, onQr, onPrintQr, onPrintCard, onApprovalForm, onWorkflow, onPrintReport, onExportPalletInformation }: {
   shipment: Shipment;
   canManage: boolean;
   canDelete: boolean;
@@ -439,6 +524,7 @@ function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompl
   onApprovalForm: (pallet: ShipmentPallet) => void;
   onWorkflow: (pallet: ShipmentPallet, status: ShipmentPalletStatus) => void;
   onPrintReport: () => void;
+  onExportPalletInformation: () => void;
 }) {
   const totals = getShipmentPlanningTotals(shipment);
   const pallets = shipment.pallets || [];
@@ -454,7 +540,7 @@ function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompl
             <div className="flex flex-wrap gap-2">
               <Button variant={reportReady ? 'default' : 'outline'} disabled={!reportReady} onClick={onPrintReport} title={reportReady ? 'Nihai sevkiyat raporunu yazdır' : 'Tüm lotlar dağıtılıp palet çıkışları tamamlandığında açılır'}><FileCheck2 className="mr-2 h-4 w-4" />Sevkiyat Raporu</Button>
               {canManage && <ShipmentEditDialog shipment={shipment} onSave={onEdit} />}
-              {(canManage || canDelete) && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Plan İşlemleri</DropdownMenuLabel><DropdownMenuSeparator />{canDelete && <DropdownMenuItem className="text-destructive" onSelect={onDelete}><Trash2 className="mr-2 h-4 w-4" />Sevkiyat planını sil</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>}
+              <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="Plan işlemleri"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Plan İşlemleri</DropdownMenuLabel><DropdownMenuSeparator /><DropdownMenuItem onSelect={onExportPalletInformation}><Download className="mr-2 h-4 w-4" />Palet bilgilerini Excel'e aktar</DropdownMenuItem>{canDelete && <DropdownMenuItem className="text-destructive" onSelect={onDelete}><Trash2 className="mr-2 h-4 w-4" />Sevkiyat planını sil</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>
             </div>
           </div>
           <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-7">
