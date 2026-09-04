@@ -90,12 +90,12 @@ export function PalletVisual({ pallet, className, compact = false }: { pallet: S
 type IsometricPalette = { top: string; left: string; right: string; stroke: string };
 
 const isometricColors: IsometricPalette[] = [
-  { top: '#60a5fa', left: '#2563eb', right: '#1d4ed8', stroke: '#1e3a8a' },
-  { top: '#6ee7b7', left: '#10b981', right: '#047857', stroke: '#065f46' },
-  { top: '#c4b5fd', left: '#8b5cf6', right: '#6d28d9', stroke: '#4c1d95' },
-  { top: '#fde68a', left: '#f59e0b', right: '#d97706', stroke: '#92400e' },
-  { top: '#fda4af', left: '#f43f5e', right: '#be123c', stroke: '#881337' },
-  { top: '#67e8f9', left: '#06b6d4', right: '#0e7490', stroke: '#155e75' },
+  { top: '#e8c894', left: '#c48b4e', right: '#a96e35', stroke: '#6f4524' },
+  { top: '#dfbd86', left: '#b97c42', right: '#99602f', stroke: '#633d21' },
+  { top: '#edcf9d', left: '#cd9658', right: '#ae7439', stroke: '#744923' },
+  { top: '#d8b27a', left: '#b4773d', right: '#92592b', stroke: '#5c371e' },
+  { top: '#e4c18c', left: '#c18448', right: '#a06631', stroke: '#69401f' },
+  { top: '#efd5aa', left: '#ce9b61', right: '#ae7641', stroke: '#724b28' },
 ];
 
 const isoPolygon = (points: Array<[number, number]>) => points.map(([x, y]) => `${x},${y}`).join(' ');
@@ -104,16 +104,21 @@ function IsometricPallet({ pallet, className }: { pallet: ShipmentPallet; classN
   const width = 360;
   const height = 155;
   const originX = 180;
-  const baseY = 112;
-  const boxWidth = 30;
-  const boxDepth = 15;
-  const boxHeight = 14;
+  const baseY = 95;
   const columns = 9;
-  const maxLayers = 4;
+  const depthCount = 4;
+  const layerCapacity = columns * depthCount;
   const maxBoxes = 360;
   const totalBoxCount = getPalletBoxCount(pallet);
   const visibleCount = Math.min(totalBoxCount, maxBoxes);
-  const depthCount = Math.max(1, Math.ceil(Math.max(visibleCount, 1) / (columns * maxLayers)));
+  const layerCount = Math.max(1, Math.ceil(Math.max(visibleCount, 1) / layerCapacity));
+  const halfBoxWidth = 15;
+  const halfBoxDepth = 6.2;
+  const boxHeight = Math.min(13, Math.max(6.2, 64 / layerCount));
+  const project = (x: number, y: number, z = 0): [number, number] => [
+    originX + (x - y) * halfBoxWidth,
+    baseY + (x + y) * halfBoxDepth - z,
+  ];
   const visibleBoxes = React.useMemo(() => {
     const result: Array<{ id: string; productName: string; lotNumber: string; quantity: number; color: IsometricPalette }> = [];
     for (const allocation of pallet.allocations) {
@@ -130,24 +135,28 @@ function IsometricPallet({ pallet, className }: { pallet: ShipmentPallet; classN
       }
     }
     return result.map((box, index) => {
-      const depthLayerSize = columns * maxLayers;
-      const depth = Math.floor(index / depthLayerSize);
-      const slot = index % depthLayerSize;
-      return { ...box, column: slot % columns, depth, layer: Math.floor(slot / columns) };
-    }).sort((a, b) => a.layer - b.layer || a.depth - b.depth || a.column - b.column);
-  }, [maxLayers, pallet.allocations, visibleCount]);
+      const layer = Math.floor(index / layerCapacity);
+      const slot = index % layerCapacity;
+      return { ...box, column: slot % columns, depth: Math.floor(slot / columns), layer };
+    }).sort((a, b) => (a.column + a.depth) - (b.column + b.depth) || a.layer - b.layer || a.depth - b.depth);
+  }, [layerCapacity, pallet.allocations, visibleCount]);
 
-  const palletWidth = columns * boxWidth + 26;
-  const palletDepth = depthCount * boxDepth + 22;
-  const palletCenterY = baseY + 9;
-  const topPoint: [number, number] = [originX, palletCenterY - palletDepth / 2];
-  const rightPoint: [number, number] = [originX + palletWidth / 2, palletCenterY];
-  const bottomPoint: [number, number] = [originX, palletCenterY + palletDepth / 2];
-  const leftPoint: [number, number] = [originX - palletWidth / 2, palletCenterY];
-  const thickness = 8;
-  const baseBottomLeft: [number, number] = [leftPoint[0], leftPoint[1] + thickness];
-  const baseBottomCenter: [number, number] = [bottomPoint[0], bottomPoint[1] + thickness];
-  const baseBottomRight: [number, number] = [rightPoint[0], rightPoint[1] + thickness];
+  const palletPadding = 0.34;
+  const palletXMin = -columns / 2 - palletPadding;
+  const palletXMax = columns / 2 + palletPadding;
+  const palletYMin = -depthCount / 2 - palletPadding;
+  const palletYMax = depthCount / 2 + palletPadding;
+  const palletThickness = 7;
+  const palletTop = [
+    project(palletXMin, palletYMin),
+    project(palletXMax, palletYMin),
+    project(palletXMax, palletYMax),
+    project(palletXMin, palletYMax),
+  ];
+  const palletFront = [palletTop[3], palletTop[2], project(palletXMax, palletYMax, -palletThickness), project(palletXMin, palletYMax, -palletThickness)];
+  const palletSide = [palletTop[1], palletTop[2], project(palletXMax, palletYMax, -palletThickness), project(palletXMax, palletYMin, -palletThickness)];
+  const frontOpenings = [[-3.25, -1.05], [0.95, 3.15]];
+  const sideOpenings = [[-1.38, -0.42], [0.32, 1.28]];
 
   return (
     <div className={cn('relative overflow-hidden rounded-xl border bg-gradient-to-b from-slate-50 to-slate-100 p-2 dark:from-slate-900 dark:to-slate-950', className)}>
@@ -162,38 +171,67 @@ function IsometricPallet({ pallet, className }: { pallet: ShipmentPallet; classN
           </filter>
         </defs>
         <rect width={width} height={height} rx="14" fill={`url(#iso-bg-${pallet.id})`} />
-        <ellipse cx={originX} cy={bottomPoint[1] + thickness + 13} rx={palletWidth * 0.46} ry="6" fill="#0f172a" opacity="0.12" />
+        <ellipse cx={originX} cy="149" rx="111" ry="5" fill="#0f172a" opacity="0.13" />
         <g filter={`url(#iso-shadow-${pallet.id})`}>
-          <polygon points={isoPolygon([[originX - palletWidth * 0.34, bottomPoint[1] + thickness - 1], [originX - palletWidth * 0.34, bottomPoint[1] + thickness + 6], [originX - palletWidth * 0.22, bottomPoint[1] + thickness + 6], [originX - palletWidth * 0.22, bottomPoint[1] + thickness - 1]])} fill="#78350f" />
-          <polygon points={isoPolygon([[originX + palletWidth * 0.22, bottomPoint[1] + thickness - 1], [originX + palletWidth * 0.22, bottomPoint[1] + thickness + 6], [originX + palletWidth * 0.34, bottomPoint[1] + thickness + 6], [originX + palletWidth * 0.34, bottomPoint[1] + thickness - 1]])} fill="#78350f" />
-          <polygon points={isoPolygon([topPoint, rightPoint, bottomPoint, leftPoint])} fill="#b45309" stroke="#78350f" strokeWidth="1.5" />
-          <polygon points={isoPolygon([leftPoint, bottomPoint, baseBottomCenter, baseBottomLeft])} fill="#92400e" stroke="#78350f" strokeWidth="1" />
-          <polygon points={isoPolygon([bottomPoint, rightPoint, baseBottomRight, baseBottomCenter])} fill="#78350f" stroke="#451a03" strokeWidth="1" />
-          <path d={`M ${leftPoint[0] + 10} ${leftPoint[1] + 2} L ${rightPoint[0] - 10} ${rightPoint[1] + 2}`} stroke="#fbbf24" strokeWidth="2" strokeLinecap="round" opacity="0.7" />
+          <polygon points={isoPolygon(palletFront)} fill="#965b2f" stroke="#5f351c" strokeWidth="1.1" />
+          <polygon points={isoPolygon(palletSide)} fill="#7d4828" stroke="#4b2918" strokeWidth="1.1" />
+          <polygon points={isoPolygon(palletTop)} fill="#c58a50" stroke="#70401f" strokeWidth="1.2" />
+          {Array.from({ length: 5 }).map((_, index) => {
+            const y = palletYMin + ((index + 0.5) / 5) * (palletYMax - palletYMin);
+            const start = project(palletXMin + 0.08, y, 0.35);
+            const end = project(palletXMax - 0.08, y, 0.35);
+            return <path key={`slat-${index}`} d={`M ${start[0]} ${start[1]} L ${end[0]} ${end[1]}`} stroke="#754522" strokeWidth="1" strokeOpacity="0.62" />;
+          })}
+          {frontOpenings.map(([x0, x1], index) => (
+            <polygon
+              key={`front-opening-${index}`}
+              points={isoPolygon([project(x0, palletYMax, -1.6), project(x1, palletYMax, -1.6), project(x1, palletYMax, -6.2), project(x0, palletYMax, -6.2)])}
+              fill="#2f1a10"
+              opacity="0.9"
+            />
+          ))}
+          {sideOpenings.map(([y0, y1], index) => (
+            <polygon
+              key={`side-opening-${index}`}
+              points={isoPolygon([project(palletXMax, y0, -1.6), project(palletXMax, y1, -1.6), project(palletXMax, y1, -6.2), project(palletXMax, y0, -6.2)])}
+              fill="#26150d"
+              opacity="0.9"
+            />
+          ))}
+          <polygon points={isoPolygon([project(palletXMin + 0.1, palletYMax, -7.6), project(palletXMax - 0.1, palletYMax, -7.6), project(palletXMax - 0.1, palletYMax, -11.3), project(palletXMin + 0.1, palletYMax, -11.3)])} fill="#7a4527" stroke="#4b2918" strokeWidth="0.9" />
+          <polygon points={isoPolygon([project(palletXMax, palletYMin + 0.1, -7.6), project(palletXMax, palletYMax - 0.1, -7.6), project(palletXMax, palletYMax - 0.1, -11.3), project(palletXMax, palletYMin + 0.1, -11.3)])} fill="#64371f" stroke="#3c2115" strokeWidth="0.9" />
         </g>
         {visibleBoxes.map(box => {
-          const columnOffset = box.column - (columns - 1) / 2;
-          const depthOffset = box.depth - (depthCount - 1) / 2;
-          const centerX = originX + (columnOffset - depthOffset) * boxWidth / 2;
-          const bottomApexY = baseY + (columnOffset + depthOffset) * boxDepth / 2 - box.layer * boxHeight;
-          const topApexY = bottomApexY - boxHeight;
-          const halfWidth = boxWidth / 2;
-          const halfDepth = boxDepth / 2;
-          const top = [[centerX, topApexY], [centerX + halfWidth, topApexY + halfDepth], [centerX, topApexY + boxDepth], [centerX - halfWidth, topApexY + halfDepth]] as Array<[number, number]>;
-          const left = [top[3], top[2], [top[2][0], top[2][1] + boxHeight], [top[3][0], top[3][1] + boxHeight]] as Array<[number, number]>;
-          const right = [top[2], top[1], [top[1][0], top[1][1] + boxHeight], [top[2][0], top[2][1] + boxHeight]] as Array<[number, number]>;
-          const leftSeamTop: [number, number] = [(top[3][0] + top[2][0]) / 2, (top[3][1] + top[2][1]) / 2];
-          const rightSeamTop: [number, number] = [(top[2][0] + top[1][0]) / 2, (top[2][1] + top[1][1]) / 2];
+          const x0 = box.column - columns / 2;
+          const x1 = x0 + 1;
+          const y0 = box.depth - depthCount / 2;
+          const y1 = y0 + 1;
+          const bottomZ = box.layer * boxHeight;
+          const topZ = bottomZ + boxHeight;
+          const top = [project(x0, y0, topZ), project(x1, y0, topZ), project(x1, y1, topZ), project(x0, y1, topZ)];
+          const front = [top[3], top[2], project(x1, y1, bottomZ), project(x0, y1, bottomZ)];
+          const side = [top[1], top[2], project(x1, y1, bottomZ), project(x1, y0, bottomZ)];
+          const tape = [project((x0 + x1) / 2 - 0.055, y0, topZ + 0.05), project((x0 + x1) / 2 + 0.055, y0, topZ + 0.05), project((x0 + x1) / 2 + 0.055, y1, topZ + 0.05), project((x0 + x1) / 2 - 0.055, y1, topZ + 0.05)];
+          const frontSeamTop = project((x0 + x1) / 2, y1, topZ);
+          const frontSeamBottom = project((x0 + x1) / 2, y1, bottomZ);
+          const sideSeamTop = project(x1, (y0 + y1) / 2, topZ);
+          const sideSeamBottom = project(x1, (y0 + y1) / 2, bottomZ);
+          const label = [
+            project(x0 + 0.6, y1, bottomZ + boxHeight * 0.72),
+            project(x0 + 0.9, y1, bottomZ + boxHeight * 0.72),
+            project(x0 + 0.9, y1, bottomZ + boxHeight * 0.32),
+            project(x0 + 0.6, y1, bottomZ + boxHeight * 0.32),
+          ];
           return (
             <g key={box.id}>
               <title>{`${box.productName} · Lot ${box.lotNumber} · ${box.quantity.toLocaleString('tr-TR')} adet`}</title>
-              <polygon points={isoPolygon(left)} fill={box.color.left} stroke={box.color.stroke} strokeWidth="0.9" />
-              <polygon points={isoPolygon(right)} fill={box.color.right} stroke={box.color.stroke} strokeWidth="0.9" />
+              <polygon points={isoPolygon(front)} fill={box.color.left} stroke={box.color.stroke} strokeWidth="0.8" />
+              <polygon points={isoPolygon(side)} fill={box.color.right} stroke={box.color.stroke} strokeWidth="0.8" />
               <polygon points={isoPolygon(top)} fill={box.color.top} stroke={box.color.stroke} strokeWidth="0.9" />
-              <path d={`M ${top[0][0]} ${top[0][1]} L ${top[2][0]} ${top[2][1]}`} stroke="#ffffff" strokeOpacity="0.3" strokeWidth="1.6" />
-              <path d={`M ${leftSeamTop[0]} ${leftSeamTop[1]} L ${leftSeamTop[0]} ${leftSeamTop[1] + boxHeight}`} stroke="#0f172a" strokeOpacity="0.22" strokeWidth="0.8" />
-              <path d={`M ${rightSeamTop[0]} ${rightSeamTop[1]} L ${rightSeamTop[0]} ${rightSeamTop[1] + boxHeight}`} stroke="#0f172a" strokeOpacity="0.22" strokeWidth="0.8" />
-              <path d={`M ${top[3][0] + 3} ${top[3][1] + boxHeight * 0.55} L ${top[2][0] - 3} ${top[2][1] + boxHeight * 0.55}`} stroke="#0f172a" strokeOpacity="0.16" strokeWidth="0.7" />
+              <polygon points={isoPolygon(tape)} fill="#f2ddb8" opacity="0.72" />
+              <path d={`M ${frontSeamTop[0]} ${frontSeamTop[1]} L ${frontSeamBottom[0]} ${frontSeamBottom[1]}`} stroke="#5f3a20" strokeOpacity="0.38" strokeWidth="0.65" />
+              <path d={`M ${sideSeamTop[0]} ${sideSeamTop[1]} L ${sideSeamBottom[0]} ${sideSeamBottom[1]}`} stroke="#4a2c1a" strokeOpacity="0.32" strokeWidth="0.6" />
+              <polygon points={isoPolygon(label)} fill="#fff8e8" stroke="#7c5a35" strokeWidth="0.35" opacity="0.92" />
             </g>
           );
         })}
