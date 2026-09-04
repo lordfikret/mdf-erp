@@ -347,8 +347,8 @@ type StoreActions = {
   updateShipment: (shipmentId: string, updates: Partial<Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp'>>) => Promise<void>;
   deleteShipment: (shipmentId: string) => Promise<void>;
   initializeShipmentPalletPlan: (shipmentId: string) => Promise<void>;
-  addShipmentLot: (shipmentId: string, data: Pick<ShipmentLot, 'lotNumber' | 'productName' | 'quantity' | 'notes'>) => Promise<void>;
-  updateShipmentLot: (shipmentId: string, lotId: string, data: Pick<ShipmentLot, 'lotNumber' | 'productName' | 'quantity' | 'notes'>) => Promise<void>;
+  addShipmentLot: (shipmentId: string, data: Pick<ShipmentLot, 'lotNumber' | 'productName' | 'quantity' | 'witnessSampleCount' | 'notes'>) => Promise<void>;
+  updateShipmentLot: (shipmentId: string, lotId: string, data: Pick<ShipmentLot, 'lotNumber' | 'productName' | 'quantity' | 'witnessSampleCount' | 'notes'>) => Promise<void>;
   deleteShipmentLot: (shipmentId: string, lotId: string) => Promise<void>;
   addShipmentPallet: (shipmentId: string) => Promise<void>;
   deleteShipmentPallet: (shipmentId: string, palletId: string) => Promise<void>;
@@ -3117,13 +3117,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
   }, [state.currentUser, hasPermission]);
 
-  const addShipmentLot = React.useCallback(async (shipmentId: string, data: Pick<ShipmentLot, 'lotNumber' | 'productName' | 'quantity' | 'notes'>) => {
+  const addShipmentLot = React.useCallback(async (shipmentId: string, data: Pick<ShipmentLot, 'lotNumber' | 'productName' | 'quantity' | 'witnessSampleCount' | 'notes'>) => {
     const currentUser = state.currentUser;
     if (!currentUser || !hasPermission('manage_shipments')) throw new Error('Lot ekleme yetkiniz bulunmuyor.');
     const lotNumber = data.lotNumber.trim();
     const productName = data.productName.trim();
     if (!lotNumber || !productName) throw new Error('Lot numarası ve ürün adı zorunludur.');
     if (!Number.isFinite(data.quantity) || data.quantity <= 0) throw new Error('Lot miktarı sıfırdan büyük olmalıdır.');
+    if (!Number.isFinite(data.witnessSampleCount || 0) || (data.witnessSampleCount || 0) < 0) throw new Error('Şahit numune adedi sıfır veya daha büyük olmalıdır.');
+    if ((data.witnessSampleCount || 0) > data.quantity) throw new Error('Şahit numune adedi lot toplamından fazla olamaz.');
     await runTransaction(db, async transaction => {
       const shipmentRef = doc(db, 'shipments', shipmentId);
       const snapshot = await transaction.get(shipmentRef);
@@ -3136,11 +3138,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const now = new Date().toISOString();
       const lot: ShipmentLot = removeUndefinedFields({
         id: createShipmentEntityId('LOT'), lotNumber, productName,
-        quantity: Math.floor(data.quantity), notes: data.notes?.trim(), createdAt: now, createdBy: currentUser.name,
+        quantity: Math.floor(data.quantity), witnessSampleCount: Math.floor(data.witnessSampleCount || 0), notes: data.notes?.trim(), createdAt: now, createdBy: currentUser.name,
       }) as ShipmentLot;
       const activity: ShipmentActivity = {
         id: createShipmentEntityId('SHA'), action: 'lot_added', timestamp: now,
-        userName: currentUser.name, detail: `${lotNumber} lotu ${lot.quantity.toLocaleString('tr-TR')} adet olarak eklendi.`,
+        userName: currentUser.name, detail: `${lotNumber} lotu ${lot.quantity.toLocaleString('tr-TR')} adet ve ${(lot.witnessSampleCount || 0).toLocaleString('tr-TR')} şahit numune olarak eklendi.`,
       };
       transaction.update(shipmentRef, {
         lots: [...lots, lot],
@@ -3149,7 +3151,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
   }, [state.currentUser, hasPermission]);
 
-  const updateShipmentLot = React.useCallback(async (shipmentId: string, lotId: string, data: Pick<ShipmentLot, 'lotNumber' | 'productName' | 'quantity' | 'notes'>) => {
+  const updateShipmentLot = React.useCallback(async (shipmentId: string, lotId: string, data: Pick<ShipmentLot, 'lotNumber' | 'productName' | 'quantity' | 'witnessSampleCount' | 'notes'>) => {
     const currentUser = state.currentUser;
     if (!currentUser || !hasPermission('manage_shipments')) throw new Error('Lot düzenleme yetkiniz bulunmuyor.');
     const lotNumber = data.lotNumber.trim();
@@ -3157,6 +3159,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const quantity = Math.floor(data.quantity);
     if (!lotNumber || !productName) throw new Error('Lot numarası ve ürün adı zorunludur.');
     if (!Number.isFinite(quantity) || quantity <= 0) throw new Error('Lot miktarı sıfırdan büyük olmalıdır.');
+    if (!Number.isFinite(data.witnessSampleCount || 0) || (data.witnessSampleCount || 0) < 0) throw new Error('Şahit numune adedi sıfır veya daha büyük olmalıdır.');
+    if ((data.witnessSampleCount || 0) > quantity) throw new Error('Şahit numune adedi lot toplamından fazla olamaz.');
     await runTransaction(db, async transaction => {
       const shipmentRef = doc(db, 'shipments', shipmentId);
       const snapshot = await transaction.get(shipmentRef);
@@ -3180,6 +3184,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         lotNumber,
         productName,
         quantity,
+        witnessSampleCount: Math.floor(data.witnessSampleCount || 0),
         notes: data.notes?.trim(),
       }) as ShipmentLot;
       const affectedPallets = (shipment.pallets || []).map(pallet => {

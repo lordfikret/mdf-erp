@@ -47,14 +47,21 @@ export const getShipmentPlanningTotals = (shipment: Shipment) => {
   const totalLotQuantity = lots.reduce((sum, lot) => sum + lot.quantity, 0);
   const allocatedQuantity = pallets.reduce((sum, pallet) => sum + getPalletQuantity(pallet), 0);
   const boxCount = pallets.reduce((sum, pallet) => sum + getPalletBoxCount(pallet), 0);
-  const witnessSampleCount = pallets.reduce((sum, pallet) => sum + pallet.witnessSampleCount, 0);
+  // Eski sevkiyatlarda bazı lotlarda alan bulunmayabilir; tüm lotlar yeni alanı
+  // taşıyana kadar palet seviyesindeki eski toplamı göstermeye devam ederiz.
+  const hasCompleteLotBasedSamples = lots.length > 0 && lots.every(lot => typeof lot.witnessSampleCount === 'number');
+  const lotWitnessSampleCount = lots.reduce((sum, lot) => sum + Math.max(0, lot.witnessSampleCount || 0), 0);
+  // Önceki sürümde numune palet seviyesindeydi; eski sevkiyatlar için bu toplamı koruruz.
+  const legacyPalletWitnessSampleCount = pallets.reduce((sum, pallet) => sum + Math.max(0, pallet.witnessSampleCount || 0), 0);
+  const witnessSampleCount = hasCompleteLotBasedSamples ? lotWitnessSampleCount : legacyPalletWitnessSampleCount;
   return {
     totalLotQuantity,
     allocatedQuantity,
     unallocatedQuantity: Math.max(0, totalLotQuantity - allocatedQuantity),
     boxCount,
+    lotWitnessSampleCount,
+    legacyPalletWitnessSampleCount,
     witnessSampleCount,
     completionRate: totalLotQuantity > 0 ? Math.min(100, (allocatedQuantity / totalLotQuantity) * 100) : 0,
   };
 };
-

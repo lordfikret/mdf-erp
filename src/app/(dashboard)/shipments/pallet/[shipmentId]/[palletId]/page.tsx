@@ -13,7 +13,6 @@ import {
   LockKeyhole,
   PackageMinus,
   PackagePlus,
-  Save,
   ScanLine,
   ShieldCheck,
   TestTube2,
@@ -35,6 +34,7 @@ import {
   getPalletBoxCount,
   getPalletQuantity,
   groupPalletAllocations,
+  getShipmentPlanningTotals,
 } from '@/lib/shipment-planning';
 import { type Shipment, type ShipmentPallet, type ShipmentPalletStatus, useStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
@@ -62,7 +62,6 @@ export default function ShipmentPalletQrPage() {
   const [quantityPerBox, setQuantityPerBox] = React.useState('');
   const [removeLotId, setRemoveLotId] = React.useState('');
   const [removeCount, setRemoveCount] = React.useState('1');
-  const [samples, setSamples] = React.useState('0');
   const [notes, setNotes] = React.useState('');
   const [qualityNotes, setQualityNotes] = React.useState('');
   const [submitting, setSubmitting] = React.useState<'add' | 'remove' | 'settings' | 'workflow' | null>(null);
@@ -105,9 +104,8 @@ export default function ShipmentPalletQrPage() {
 
   React.useEffect(() => {
     if (!pallet) return;
-    setSamples(String(pallet.witnessSampleCount || 0));
     setNotes(pallet.notes || '');
-  }, [pallet?.id, pallet?.witnessSampleCount, pallet?.notes]);
+  }, [pallet?.id, pallet?.notes]);
 
   const execute = async (kind: 'add' | 'remove' | 'settings' | 'workflow', operation: () => Promise<void>, success: string) => {
     setSubmitting(kind);
@@ -160,7 +158,7 @@ export default function ShipmentPalletQrPage() {
               <div className="grid grid-cols-3 gap-2">
                 <Metric label="Koli" value={getPalletBoxCount(pallet)} icon={<Boxes />} />
                 <Metric label="Adet" value={getPalletQuantity(pallet)} icon={<PackagePlus />} />
-                <Metric label="Şahit" value={pallet.witnessSampleCount} icon={<TestTube2 />} />
+                <Metric label="Şahit Numune" value={getShipmentPlanningTotals(shipment).witnessSampleCount} icon={<TestTube2 />} />
               </div>
             </CardContent>
           </Card>
@@ -171,7 +169,7 @@ export default function ShipmentPalletQrPage() {
               {grouped.length ? grouped.map(item => (
                 <div key={item.lotId} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-xl border bg-muted/20 p-3">
                   <div className="min-w-0"><div className="truncate font-mono text-sm font-bold">{item.lotNumber}</div><div className="truncate text-xs text-muted-foreground">{item.productName}</div></div>
-                  <div className="text-right"><div className="text-sm font-bold">{item.boxCount} koli</div><div className="text-xs text-muted-foreground">{item.quantity.toLocaleString('tr-TR')} adet</div></div>
+                  <div className="text-right"><div className="text-sm font-bold">{item.boxCount} koli</div><div className="text-xs text-muted-foreground">{item.quantity.toLocaleString('tr-TR')} adet</div><div className="text-xs font-semibold text-violet-700">{(shipment.lots?.find(lot => lot.id === item.lotId)?.witnessSampleCount || 0).toLocaleString('tr-TR')} şahit</div></div>
                 </div>
               )) : <div className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">Bu palete henüz koli yerleştirilmedi.</div>}
             </CardContent>
@@ -220,13 +218,13 @@ export default function ShipmentPalletQrPage() {
           </Card>
 
           <Card className={cn(!canManage && 'opacity-70')}>
-            <CardHeader className="p-3 pb-2 sm:p-4 sm:pb-2"><CardTitle className="text-base">Palet Bilgileri</CardTitle></CardHeader>
+            <CardHeader className="p-3 pb-2 sm:p-4 sm:pb-2"><CardTitle className="text-base">Palet Notu</CardTitle></CardHeader>
             <CardContent className="space-y-3 p-3 pt-0 sm:p-4 sm:pt-0">
-              <Field label="Şahit numune sayısı"><CountInput disabled={!canManage} value={samples} onValueChange={setSamples} /></Field>
-              <Field label="Palet notu"><Textarea disabled={!canManage} rows={3} value={notes} onChange={event => setNotes(event.target.value)} /></Field>
-              <Button className="w-full" disabled={!canManage || submitting !== null} onClick={() => execute('settings', () => updateShipmentPallet(shipment.id, pallet.id, { witnessSampleCount: parseCountInput(samples), notes }), 'Palet bilgileri kaydedildi')}>
-                {submitting === 'settings' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Bilgileri Kaydet
+              <Textarea disabled={!canManage} rows={3} value={notes} onChange={event => setNotes(event.target.value)} placeholder="Palet için not ekleyin" />
+              <Button className="w-full" disabled={!canManage || submitting !== null} onClick={() => execute('settings', () => updateShipmentPallet(shipment.id, pallet.id, { witnessSampleCount: pallet.witnessSampleCount, notes }), 'Palet notu kaydedildi')}>
+                Palet Notunu Kaydet
               </Button>
+              <p className="text-[11px] text-muted-foreground">Şahit numune adedi lot kartından yönetilir.</p>
             </CardContent>
           </Card>
         </div>

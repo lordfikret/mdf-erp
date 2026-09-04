@@ -201,6 +201,8 @@ export type ShipmentLot = {
   lotNumber: string;
   productName: string;
   quantity: number;
+  /** Lot bazındaki şahit numune adedi. Eski kayıtlar için isteğe bağlı bırakılmıştır. */
+  witnessSampleCount?: number;
   notes?: string;
   createdAt: string;
   createdBy: string;
