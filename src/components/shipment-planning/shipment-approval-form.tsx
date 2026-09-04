@@ -112,16 +112,19 @@ export function PalletApprovalFormDialog({ shipment, pallet, open, canEdit, onOp
 export function ShipmentApprovalFormPrint({ shipment, pallet, marking }: { shipment: Shipment; pallet: ShipmentPallet; marking: string }) {
   const grouped = groupPalletAllocations(pallet.allocations);
   const rows = grouped.length ? grouped : [null];
-  const qualityApproved = ['Kalite Onaylandı', 'Depoya Sevk Edildi', 'Fabrikadan Çıkış Yapıldı'].includes(pallet.workflowStatus || '');
-  const qualityRejected = pallet.workflowStatus === 'Kalite Reddedildi';
   const qualityRows = ['Weight Check', 'Dimensional Check', 'Visual Check', 'Ballistic Check'];
   const form = pallet.approvalForm || {};
 
   return (
     <div className="mx-auto min-h-[277mm] w-[190mm] bg-white p-[4mm] font-sans text-[9pt] text-slate-950">
       <div className="border-2 border-slate-900">
-        <div className="border-b-2 border-slate-900 px-4 py-3 text-center text-sm font-black">MEDEF SAVUNMA SANAYİ VE DIŞ TİCARET A.Ş.</div>
-        <div className="border-b-2 border-slate-900 bg-slate-200 px-4 py-2 text-center text-base font-black">SHIPMENT APPROVAL FORM</div>
+        <div className="flex items-center gap-4 border-b-2 border-slate-900 px-4 py-3">
+          <img src="/MEDEF_LOGO.png" alt="MEDEF Logo" className="h-12 w-[120px] object-contain object-left" />
+          <div className="min-w-0">
+            <div className="text-xs font-black">MEDEF SAVUNMA SANAYİ VE DIŞ TİCARET A.Ş.</div>
+            <div className="mt-1 text-base font-black tracking-wide">SHIPMENT APPROVAL FORM</div>
+          </div>
+        </div>
         <table className="w-full table-fixed border-collapse">
           <tbody>
             <ApprovalInfoRow label="SENDER" value="MEDEF SAVUNMA SANAYİ VE DIŞ TİCARET A.Ş. - TÜRKİYE" />
@@ -133,11 +136,11 @@ export function ShipmentApprovalFormPrint({ shipment, pallet, marking }: { shipm
         </table>
         <table className="w-full table-fixed border-collapse border-t-2 border-slate-900 text-center">
           <thead><tr className="bg-slate-200 font-bold"><th className="w-[46%] border-r border-slate-900 px-2 py-2">QUALITY CHECK</th><th className="w-[16%] border-r border-slate-900 px-2 py-2">APPROVED</th><th className="w-[18%] border-r border-slate-900 px-2 py-2">NOT APPROVED</th><th className="w-[20%] px-2 py-2">SIGNATURE</th></tr></thead>
-          <tbody>{qualityRows.map((label, index) => <tr key={label} className="h-10 border-t border-slate-900"><td className="border-r border-slate-900 px-3 text-left">{label}</td><td className="border-r border-slate-900 text-lg font-black">{qualityApproved ? '✓' : ''}</td><td className="border-r border-slate-900 text-lg font-black">{qualityRejected ? '✓' : ''}</td>{index === 0 && <td rowSpan={qualityRows.length} className="px-2 align-middle"><div className="font-bold">{pallet.qualityCheckedBy || '—'}</div><div className="mt-1 text-[7pt] text-slate-500">{formatPrintDate(pallet.qualityCheckedAt)}</div></td>}</tr>)}</tbody>
+          <tbody>{qualityRows.map(label => <tr key={label} className="h-10 border-t border-slate-900"><td className="border-r border-slate-900 px-3 text-left">{label}</td><td className="border-r border-slate-900 text-lg font-black">&nbsp;</td><td className="border-r border-slate-900 text-lg font-black">&nbsp;</td><td className="px-2"><div className="mx-1 mt-2 h-5 border-b border-slate-900" /></td></tr>)}</tbody>
         </table>
         <table className="w-full table-fixed border-collapse border-t-2 border-slate-900 text-[7.5pt]">
           <thead><tr className="bg-slate-800 text-center font-bold text-white"><th className="w-[9%] border-r border-white/40 px-1 py-2">PALLET</th><th className="w-[18%] border-r border-white/40 px-1 py-2">PRODUCT</th><th className="w-[16%] border-r border-white/40 px-1 py-2">CASE HEADSTAMP / FMJ TYPE</th><th className="w-[11%] border-r border-white/40 px-1 py-2">SKU</th><th className="w-[12%] border-r border-white/40 px-1 py-2">LOT</th><th className="w-[8%] border-r border-white/40 px-1 py-2">BOX</th><th className="w-[10%] border-r border-white/40 px-1 py-2">PCS</th><th className="w-[8%] border-r border-white/40 px-1 py-2">TOTAL BOX</th><th className="w-[8%] px-1 py-2">TOTAL PCS</th></tr></thead>
-          <tbody>{rows.map((item, index) => <tr key={item?.lotId || 'empty'} className="min-h-12 border-t border-slate-900 align-middle">{index === 0 && <td rowSpan={rows.length} className="border-r border-slate-900 px-1 py-3 text-center font-bold"><div>{pallet.name}</div><div className="mt-1 font-mono text-[6.5pt]">{pallet.code}</div></td>}<td className="border-r border-slate-900 px-1 py-3">{item?.productName || shipment.productName || shipment.product || '—'}</td><td className="border-r border-slate-900 px-1 py-3 text-center">{marking || '—'}</td><td className="border-r border-slate-900 px-1 py-3 text-center font-mono font-bold">{shipment.sku || '—'}</td><td className="border-r border-slate-900 px-1 py-3 text-center font-mono font-bold">{item?.lotNumber || '—'}</td><td className="border-r border-slate-900 px-1 py-3 text-right font-semibold">{item?.boxCount.toLocaleString('tr-TR') || '0'}</td><td className="border-r border-slate-900 px-1 py-3 text-right font-semibold">{item?.quantity.toLocaleString('tr-TR') || '0'}</td>{index === 0 && <><td rowSpan={rows.length} className="border-r border-slate-900 px-1 py-3 text-center font-black">{getPalletBoxCount(pallet).toLocaleString('tr-TR')}</td><td rowSpan={rows.length} className="px-1 py-3 text-center font-black">{getPalletQuantity(pallet).toLocaleString('tr-TR')}</td></>}</tr>)}</tbody>
+          <tbody>{rows.map((item, index) => <tr key={item?.lotId || 'empty'} className="min-h-12 border-t border-slate-900 align-middle">{index === 0 && <td rowSpan={rows.length} className="border-r border-slate-900 px-1 py-3 text-center font-bold">{pallet.name}</td>}<td className="border-r border-slate-900 px-1 py-3">{item?.productName || shipment.productName || shipment.product || '—'}</td><td className="border-r border-slate-900 px-1 py-3 text-center">{marking || '—'}</td><td className="border-r border-slate-900 px-1 py-3 text-center font-mono font-bold">{shipment.sku || '—'}</td><td className="border-r border-slate-900 px-1 py-3 text-center font-mono font-bold">{item?.lotNumber || '—'}</td><td className="border-r border-slate-900 px-1 py-3 text-right font-semibold">{item?.boxCount.toLocaleString('tr-TR') || '0'}</td><td className="border-r border-slate-900 px-1 py-3 text-right font-semibold">{item?.quantity.toLocaleString('tr-TR') || '0'}</td>{index === 0 && <><td rowSpan={rows.length} className="border-r border-slate-900 px-1 py-3 text-center font-black">{getPalletBoxCount(pallet).toLocaleString('tr-TR')}</td><td rowSpan={rows.length} className="px-1 py-3 text-center font-black">{getPalletQuantity(pallet).toLocaleString('tr-TR')}</td></>}</tr>)}</tbody>
         </table>
         {(pallet.qualityNotes || pallet.notes) && <div className="border-t-2 border-slate-900 p-3 text-[8pt]"><div className="font-bold">NOTES</div>{pallet.qualityNotes && <div className="mt-1">Quality: {pallet.qualityNotes}</div>}{pallet.notes && <div className="mt-1">Pallet: {pallet.notes}</div>}</div>}
       </div>
@@ -152,5 +155,3 @@ function ApprovalInfoRow({ label, value }: { label: string; value: string }) {
 function Summary({ label, value }: { label: string; value: string }) {
   return <div><div className="text-xs text-muted-foreground">{label}</div><div className="mt-1 truncate font-semibold">{value}</div></div>;
 }
-
-const formatPrintDate = (value?: string | null) => value ? new Date(value).toLocaleString('tr-TR') : '—';
