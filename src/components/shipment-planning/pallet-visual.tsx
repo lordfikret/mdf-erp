@@ -105,17 +105,19 @@ function IsometricPallet({ pallet, className }: { pallet: ShipmentPallet; classN
   const height = 155;
   const originX = 180;
   const baseY = 112;
-  const boxWidth = 32;
-  const boxDepth = 16;
-  const boxHeight = 15;
-  const columns = 6;
-  const depthCount = 3;
-  const maxBoxes = 180;
+  const boxWidth = 30;
+  const boxDepth = 15;
+  const boxHeight = 14;
+  const columns = 9;
+  const maxLayers = 4;
+  const maxBoxes = 360;
   const totalBoxCount = getPalletBoxCount(pallet);
+  const visibleCount = Math.min(totalBoxCount, maxBoxes);
+  const depthCount = Math.max(1, Math.ceil(Math.max(visibleCount, 1) / (columns * maxLayers)));
   const visibleBoxes = React.useMemo(() => {
     const result: Array<{ id: string; productName: string; lotNumber: string; quantity: number; color: IsometricPalette }> = [];
     for (const allocation of pallet.allocations) {
-      const remaining = maxBoxes - result.length;
+      const remaining = visibleCount - result.length;
       if (remaining <= 0) break;
       for (let index = 0; index < Math.min(allocation.boxCount, remaining); index += 1) {
         result.push({
@@ -128,12 +130,12 @@ function IsometricPallet({ pallet, className }: { pallet: ShipmentPallet; classN
       }
     }
     return result.map((box, index) => {
-      const layerSize = columns * depthCount;
-      const layer = Math.floor(index / layerSize);
-      const slot = index % layerSize;
-      return { ...box, column: slot % columns, depth: Math.floor(slot / columns), layer };
-    }).sort((a, b) => a.layer - b.layer || (a.column + a.depth) - (b.column + b.depth));
-  }, [pallet.allocations]);
+      const depthLayerSize = columns * maxLayers;
+      const depth = Math.floor(index / depthLayerSize);
+      const slot = index % depthLayerSize;
+      return { ...box, column: slot % columns, depth, layer: Math.floor(slot / columns) };
+    }).sort((a, b) => a.layer - b.layer || a.depth - b.depth || a.column - b.column);
+  }, [maxLayers, pallet.allocations, visibleCount]);
 
   const palletWidth = columns * boxWidth + 26;
   const palletDepth = depthCount * boxDepth + 22;
@@ -180,12 +182,18 @@ function IsometricPallet({ pallet, className }: { pallet: ShipmentPallet; classN
           const top = [[centerX, topApexY], [centerX + halfWidth, topApexY + halfDepth], [centerX, topApexY + boxDepth], [centerX - halfWidth, topApexY + halfDepth]] as Array<[number, number]>;
           const left = [top[3], top[2], [top[2][0], top[2][1] + boxHeight], [top[3][0], top[3][1] + boxHeight]] as Array<[number, number]>;
           const right = [top[2], top[1], [top[1][0], top[1][1] + boxHeight], [top[2][0], top[2][1] + boxHeight]] as Array<[number, number]>;
+          const leftSeamTop: [number, number] = [(top[3][0] + top[2][0]) / 2, (top[3][1] + top[2][1]) / 2];
+          const rightSeamTop: [number, number] = [(top[2][0] + top[1][0]) / 2, (top[2][1] + top[1][1]) / 2];
           return (
             <g key={box.id}>
               <title>{`${box.productName} · Lot ${box.lotNumber} · ${box.quantity.toLocaleString('tr-TR')} adet`}</title>
               <polygon points={isoPolygon(left)} fill={box.color.left} stroke={box.color.stroke} strokeWidth="0.9" />
               <polygon points={isoPolygon(right)} fill={box.color.right} stroke={box.color.stroke} strokeWidth="0.9" />
               <polygon points={isoPolygon(top)} fill={box.color.top} stroke={box.color.stroke} strokeWidth="0.9" />
+              <path d={`M ${top[0][0]} ${top[0][1]} L ${top[2][0]} ${top[2][1]}`} stroke="#ffffff" strokeOpacity="0.3" strokeWidth="1.6" />
+              <path d={`M ${leftSeamTop[0]} ${leftSeamTop[1]} L ${leftSeamTop[0]} ${leftSeamTop[1] + boxHeight}`} stroke="#0f172a" strokeOpacity="0.22" strokeWidth="0.8" />
+              <path d={`M ${rightSeamTop[0]} ${rightSeamTop[1]} L ${rightSeamTop[0]} ${rightSeamTop[1] + boxHeight}`} stroke="#0f172a" strokeOpacity="0.22" strokeWidth="0.8" />
+              <path d={`M ${top[3][0] + 3} ${top[3][1] + boxHeight * 0.55} L ${top[2][0] - 3} ${top[2][1] + boxHeight * 0.55}`} stroke="#0f172a" strokeOpacity="0.16" strokeWidth="0.7" />
             </g>
           );
         })}
