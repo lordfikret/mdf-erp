@@ -142,7 +142,7 @@ export default function ShipmentsPage() {
 
   React.useEffect(() => {
     let unsubscribe: undefined | (() => void);
-    fetchAndSetShipments().then(value => { if (typeof value === 'function') unsubscribe = value; });
+    fetchAndSetShipments(undefined, 1000).then(value => { if (typeof value === 'function') unsubscribe = value; });
     fetchWorkOrders(undefined, 300);
     return () => unsubscribe?.();
   }, [fetchAndSetShipments, fetchWorkOrders]);
@@ -154,8 +154,14 @@ export default function ShipmentsPage() {
   }, [orderedShipments, selectedId]);
 
   const selected = orderedShipments.find(item => item.id === selectedId) || null;
-  const canManage = hasPermission('manage_shipments');
+  const canManage = hasPermission('edit_shipments') || hasPermission('manage_shipments');
+  const canCreate = hasPermission('create_shipments') || hasPermission('manage_shipments');
+  const canDelete = hasPermission('delete_shipments') || hasPermission('manage_shipments');
   const canReview = hasPermission('review_shipments');
+  const canCompleteProduction = hasPermission('complete_shipment_production') || hasPermission('manage_shipments');
+  const canDispatchWarehouse = hasPermission('dispatch_shipments_to_warehouse') || hasPermission('manage_shipments');
+  const canCompleteExit = hasPermission('complete_shipments_exit') || hasPermission('manage_shipments');
+  const canViewShipments = hasPermission('view_general_shipments') || hasPermission('manage_shipments');
   const overall = React.useMemo(() => orderedShipments.reduce((result, shipment) => {
     const totals = getShipmentPlanningTotals(shipment);
     result.pallets += shipment.pallets?.length || shipment.palletCount || 0;
@@ -250,6 +256,10 @@ export default function ShipmentsPage() {
     printWindow.document.close();
   };
 
+  if (!canViewShipments) {
+    return <Card className="mx-auto mt-10 max-w-xl"><CardContent className="p-8 text-center"><h1 className="text-xl font-bold">Sevkiyatlar sayfasına erişim yok</h1><p className="mt-2 text-sm text-muted-foreground">Bu sayfayı görüntülemek için sevkiyat görüntüleme yetkisi gerekir.</p></CardContent></Card>;
+  }
+
   if (!dataLoaded.shipments) {
     return <div className="flex min-h-[55vh] items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
   }
@@ -261,7 +271,7 @@ export default function ShipmentsPage() {
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Sevkiyat Yönetimi</h1>
           <p className="mt-1 text-sm text-muted-foreground">Palet hazırlama, kalite kontrol, depo transferi ve fabrika çıkışı</p>
         </div>
-        {canManage && <Button size="lg" onClick={() => setCreateOpen(true)}><Plus className="mr-2 h-5 w-5" />Yeni Sevkiyat Planı</Button>}
+        {canCreate && <Button size="lg" onClick={() => setCreateOpen(true)}><Plus className="mr-2 h-5 w-5" />Yeni Sevkiyat Planı</Button>}
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
@@ -296,12 +306,16 @@ export default function ShipmentsPage() {
         {!selected ? (
           <Card className="flex items-center justify-center"><EmptyState icon={<Warehouse />} title="Bir sevkiyat seçin" text="Palet çalışma alanı burada açılacaktır." /></Card>
         ) : selected.schemaVersion !== 2 || !selected.pallets ? (
-          <LegacyShipmentCard shipment={selected} canManage={canManage} onInitialize={() => run(() => initializeShipmentPalletPlan(selected.id), 'Palet planı başlatıldı')} />
+          <LegacyShipmentCard shipment={selected} canManage={canManage} canDelete={canDelete} onInitialize={() => run(() => initializeShipmentPalletPlan(selected.id), 'Palet planı başlatıldı')} onDelete={() => setDeleteTarget({ type: 'shipment', id: selected.id, label: `İE ${selected.workOrderNumber} sevkiyat planı` })} />
         ) : (
           <ShipmentWorkspace
             shipment={selected}
             canManage={canManage}
+            canDelete={canDelete}
             canReview={canReview}
+            canCompleteProduction={canCompleteProduction}
+            canDispatchWarehouse={canDispatchWarehouse}
+            canCompleteExit={canCompleteExit}
             onEdit={updates => run(() => updateShipment(selected.id, updates), 'Sevkiyat bilgileri güncellendi')}
             onDelete={() => setDeleteTarget({ type: 'shipment', id: selected.id, label: `İE ${selected.workOrderNumber} sevkiyat planı` })}
             onAddLot={() => setLotOpen(true)}
@@ -361,7 +375,7 @@ export default function ShipmentsPage() {
 
       <AlertDialog open={!!deleteTarget} onOpenChange={open => !open && setDeleteTarget(null)}>
         <AlertDialogContent>
-          <AlertDialogHeader><AlertDialogTitle>{deleteTarget?.label} kaldırılsın mı?</AlertDialogTitle><AlertDialogDescription>Bu işlem ilgili plan içeriğini güncelleyecektir. Palet kaldırılırsa üzerindeki koliler tekrar dağıtılabilir lot miktarına döner.</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogHeader><AlertDialogTitle>{deleteTarget?.label} kaldırılsın mı?</AlertDialogTitle><AlertDialogDescription>{deleteTarget?.type === 'shipment' ? 'Bu işlem sevkiyat planını ve içindeki lot/palet bilgilerini kalıcı olarak siler; geri alınamaz.' : 'Bu işlem ilgili plan içeriğini güncelleyecektir. Palet kaldırılırsa üzerindeki koliler tekrar dağıtılabilir lot miktarına döner.'}</AlertDialogDescription></AlertDialogHeader>
           <AlertDialogFooter><AlertDialogCancel>Vazgeç</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={async event => {
             event.preventDefault();
             if (!selected || !deleteTarget) return;
@@ -379,10 +393,14 @@ export default function ShipmentsPage() {
   );
 }
 
-function ShipmentWorkspace({ shipment, canManage, canReview, onEdit, onDelete, onAddLot, onEditLot, onDeleteLot, onAddPallet, onDeletePallet, onAllocate, onRemoveBoxes, onSettings, onQr, onPrintQr, onPrintCard, onWorkflow, onPrintReport }: {
+function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompleteProduction, canDispatchWarehouse, canCompleteExit, onEdit, onDelete, onAddLot, onEditLot, onDeleteLot, onAddPallet, onDeletePallet, onAllocate, onRemoveBoxes, onSettings, onQr, onPrintQr, onPrintCard, onWorkflow, onPrintReport }: {
   shipment: Shipment;
   canManage: boolean;
+  canDelete: boolean;
   canReview: boolean;
+  canCompleteProduction: boolean;
+  canDispatchWarehouse: boolean;
+  canCompleteExit: boolean;
   onEdit: (updates: Partial<Shipment>) => Promise<void>;
   onDelete: () => void;
   onAddLot: () => void;
@@ -413,7 +431,7 @@ function ShipmentWorkspace({ shipment, canManage, canReview, onEdit, onDelete, o
             <div className="flex flex-wrap gap-2">
               <Button variant={reportReady ? 'default' : 'outline'} disabled={!reportReady} onClick={onPrintReport} title={reportReady ? 'Nihai sevkiyat raporunu yazdır' : 'Tüm lotlar dağıtılıp palet çıkışları tamamlandığında açılır'}><FileCheck2 className="mr-2 h-4 w-4" />Sevkiyat Raporu</Button>
               {canManage && <ShipmentEditDialog shipment={shipment} onSave={onEdit} />}
-              {canManage && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Plan İşlemleri</DropdownMenuLabel><DropdownMenuSeparator /><DropdownMenuItem className="text-destructive" onSelect={onDelete}><Trash2 className="mr-2 h-4 w-4" />Sevkiyat planını sil</DropdownMenuItem></DropdownMenuContent></DropdownMenu>}
+              {(canManage || canDelete) && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Plan İşlemleri</DropdownMenuLabel><DropdownMenuSeparator />{canDelete && <DropdownMenuItem className="text-destructive" onSelect={onDelete}><Trash2 className="mr-2 h-4 w-4" />Sevkiyat planını sil</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>}
             </div>
           </div>
           <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-7">
@@ -438,14 +456,14 @@ function ShipmentWorkspace({ shipment, canManage, canReview, onEdit, onDelete, o
               const allocated = getLotAllocatedQuantity(shipment, lot.id);
               const remaining = getLotRemainingQuantity(shipment, lot);
               const rate = lot.quantity ? (allocated / lot.quantity) * 100 : 0;
-              return <div key={lot.id} className="rounded-xl border bg-card p-3"><div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="truncate font-mono text-sm font-semibold text-primary">{lot.lotNumber}</div><div className="truncate text-xs text-muted-foreground">{lot.productName}</div></div>{canManage && <div className="flex shrink-0"><Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onEditLot(lot)} title="Lotu düzenle"><Pencil className="h-3.5 w-3.5" /></Button><Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={() => onDeleteLot(lot)} title="Lotu kaldır"><Trash2 className="h-3.5 w-3.5" /></Button></div>}</div><div className="mt-3 grid grid-cols-3 gap-2 text-xs"><div><span className="text-muted-foreground">Toplam</span><div className="font-semibold">{lot.quantity.toLocaleString('tr-TR')}</div></div><div><span className="text-muted-foreground">Kalan</span><div className={cn('font-semibold', remaining === 0 && 'text-emerald-600')}>{remaining.toLocaleString('tr-TR')}</div></div><div><span className="text-muted-foreground">Şahit</span><div className="font-semibold text-violet-700">{(lot.witnessSampleCount || 0).toLocaleString('tr-TR')}</div></div></div><Progress value={rate} className="mt-2 h-1.5" /><div className="mt-2 text-[11px] text-muted-foreground">{getLotAllocatedBoxes(shipment, lot.id)} koliye dağıtıldı</div>{lot.notes && <p className="mt-2 line-clamp-2 border-t pt-2 text-[11px] text-muted-foreground">{lot.notes}</p>}</div>;
+              return <div key={lot.id} className="rounded-xl border bg-card p-3"><div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="truncate font-mono text-sm font-semibold text-primary">{lot.lotNumber}</div><div className="truncate text-xs text-muted-foreground">{lot.productName}</div></div>{(canManage || canDelete) && <div className="flex shrink-0">{canManage && <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onEditLot(lot)} title="Lotu düzenle"><Pencil className="h-3.5 w-3.5" /></Button>}{canDelete && <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={() => onDeleteLot(lot)} title="Lotu kaldır"><Trash2 className="h-3.5 w-3.5" /></Button>}</div>}</div><div className="mt-3 grid grid-cols-3 gap-2 text-xs"><div><span className="text-muted-foreground">Toplam</span><div className="font-semibold">{lot.quantity.toLocaleString('tr-TR')}</div></div><div><span className="text-muted-foreground">Kalan</span><div className={cn('font-semibold', remaining === 0 && 'text-emerald-600')}>{remaining.toLocaleString('tr-TR')}</div></div><div><span className="text-muted-foreground">Şahit</span><div className="font-semibold text-violet-700">{(lot.witnessSampleCount || 0).toLocaleString('tr-TR')}</div></div></div><Progress value={rate} className="mt-2 h-1.5" /><div className="mt-2 text-[11px] text-muted-foreground">{getLotAllocatedBoxes(shipment, lot.id)} koliye dağıtıldı</div>{lot.notes && <p className="mt-2 line-clamp-2 border-t pt-2 text-[11px] text-muted-foreground">{lot.notes}</p>}</div>;
             })}
           </CardContent>
         </Card>
 
         <div className="min-w-0 space-y-3">
           <div className="flex items-center justify-between"><div><h3 className="font-semibold">Paletler</h3><p className="text-xs text-muted-foreground">İçerik ve sevkiyat aşamaları palet bazında yönetilir.</p></div>{canManage && <Button variant="outline" onClick={onAddPallet}><Plus className="mr-2 h-4 w-4" />Palet Ekle</Button>}</div>
-          {pallets.length === 0 ? <Card><EmptyState icon={<Layers3 />} title="Palet bulunmuyor" text="Bu sevkiyata yeni bir palet ekleyin." /></Card> : <div className="grid gap-4 2xl:grid-cols-2">{pallets.map(pallet => <PalletCard key={pallet.id} pallet={pallet} canManage={canManage} canReview={canReview} onAllocate={() => onAllocate(pallet)} onRemove={() => onRemoveBoxes(pallet)} onSettings={() => onSettings(pallet)} onQr={() => onQr(pallet)} onPrintQr={() => onPrintQr(pallet)} onPrintCard={() => onPrintCard(pallet)} onDelete={() => onDeletePallet(pallet)} onWorkflow={status => onWorkflow(pallet, status)} />)}</div>}
+          {pallets.length === 0 ? <Card><EmptyState icon={<Layers3 />} title="Palet bulunmuyor" text="Bu sevkiyata yeni bir palet ekleyin." /></Card> : <div className="grid gap-4 2xl:grid-cols-2">{pallets.map(pallet => <PalletCard key={pallet.id} pallet={pallet} canManage={canManage} canDelete={canDelete} canReview={canReview} canCompleteProduction={canCompleteProduction} canDispatchWarehouse={canDispatchWarehouse} canCompleteExit={canCompleteExit} onAllocate={() => onAllocate(pallet)} onRemove={() => onRemoveBoxes(pallet)} onSettings={() => onSettings(pallet)} onQr={() => onQr(pallet)} onPrintQr={() => onPrintQr(pallet)} onPrintCard={() => onPrintCard(pallet)} onDelete={() => onDeletePallet(pallet)} onWorkflow={status => onWorkflow(pallet, status)} />)}</div>}
         </div>
       </div>
 
@@ -454,10 +472,10 @@ function ShipmentWorkspace({ shipment, canManage, canReview, onEdit, onDelete, o
   );
 }
 
-function PalletCard({ pallet, canManage, canReview, onAllocate, onRemove, onSettings, onQr, onPrintQr, onPrintCard, onDelete, onWorkflow }: { pallet: ShipmentPallet; canManage: boolean; canReview: boolean; onAllocate: () => void; onRemove: () => void; onSettings: () => void; onQr: () => void; onPrintQr: () => void; onPrintCard: () => void; onDelete: () => void; onWorkflow: (status: ShipmentPalletStatus) => void }) {
+function PalletCard({ pallet, canManage, canDelete, canReview, canCompleteProduction, canDispatchWarehouse, canCompleteExit, onAllocate, onRemove, onSettings, onQr, onPrintQr, onPrintCard, onDelete, onWorkflow }: { pallet: ShipmentPallet; canManage: boolean; canDelete: boolean; canReview: boolean; canCompleteProduction: boolean; canDispatchWarehouse: boolean; canCompleteExit: boolean; onAllocate: () => void; onRemove: () => void; onSettings: () => void; onQr: () => void; onPrintQr: () => void; onPrintCard: () => void; onDelete: () => void; onWorkflow: (status: ShipmentPalletStatus) => void }) {
   const grouped = groupPalletAllocations(pallet.allocations);
   const status = getPalletStatus(pallet);
-  return <Card className="overflow-hidden shadow-sm"><CardHeader className="border-b bg-muted/20 p-4"><div className="flex items-start justify-between gap-3"><div><div className="flex flex-wrap items-center gap-2"><CardTitle className="text-base">{pallet.name}</CardTitle><Badge className={palletStatusClass(status)}>{status}</Badge></div><div className="mt-1 font-mono text-xs text-muted-foreground">{pallet.code}</div></div><div className="flex gap-1"><Button variant="ghost" size="icon" className="h-8 w-8" onClick={onQr} title="QR kodu aç"><QrCode className="h-4 w-4" /></Button>{canManage && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onSelect={onSettings}><Settings2 className="mr-2 h-4 w-4" />Palet bilgileri</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuItem className="text-destructive" onSelect={onDelete}><Trash2 className="mr-2 h-4 w-4" />Paleti kaldır</DropdownMenuItem></DropdownMenuContent></DropdownMenu>}</div></div></CardHeader><CardContent className="space-y-4 p-4"><PalletWorkflowTracker pallet={pallet} /><PalletVisual pallet={pallet} /><div className="grid grid-cols-3 gap-2 text-center"><MiniMetric label="Koli" value={getPalletBoxCount(pallet).toLocaleString('tr-TR')} /><MiniMetric label="Adet" value={getPalletQuantity(pallet).toLocaleString('tr-TR')} /><MiniMetric label="Palet Şahit" value={pallet.witnessSampleCount.toLocaleString('tr-TR')} /></div><div className="rounded-xl border"><div className="flex items-center justify-between border-b px-3 py-2"><span className="text-xs font-semibold">Palet İçeriği</span>{canManage && <div className="flex gap-1"><Button size="sm" className="h-7 px-2 text-xs" onClick={onAllocate}><PackagePlus className="mr-1 h-3.5 w-3.5" />Koli Ekle</Button><Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={onRemove} disabled={!grouped.length}><PackageMinus className="mr-1 h-3.5 w-3.5" />Çıkar</Button></div>}</div><div className="space-y-1 p-2">{grouped.length === 0 ? <p className="py-3 text-center text-xs text-muted-foreground">Palet içeriği boş</p> : grouped.map(item => <div key={item.lotId} className="flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2 text-xs"><div className="min-w-0"><div className="truncate font-mono font-semibold">{item.lotNumber}</div><div className="truncate text-muted-foreground">{item.productName}</div></div><div className="shrink-0 text-right"><div className="font-semibold">{item.boxCount} koli</div><div className="text-muted-foreground">{item.quantity.toLocaleString('tr-TR')} adet</div></div></div>)}</div></div>{pallet.qualityNotes && <div className={cn('rounded-lg border p-2 text-xs', status === 'Kalite Reddedildi' ? 'border-red-200 bg-red-50 text-red-800' : 'bg-muted/30 text-muted-foreground')}><span className="font-semibold">Kalite notu: </span>{pallet.qualityNotes}</div>}{pallet.notes && <div className="rounded-lg border border-dashed p-2 text-xs text-muted-foreground">{pallet.notes}</div>}<PalletWorkflowActions pallet={pallet} canManage={canManage} canReview={canReview} onWorkflow={onWorkflow} /><div className="grid grid-cols-2 gap-2"><Button variant="outline" onClick={onPrintQr}><QrCode className="mr-2 h-4 w-4" />QR Yazdır</Button><Button variant="outline" onClick={onPrintCard}><Printer className="mr-2 h-4 w-4" />Palet Kartı</Button></div></CardContent></Card>;
+  return <Card className="overflow-hidden shadow-sm"><CardHeader className="border-b bg-muted/20 p-4"><div className="flex items-start justify-between gap-3"><div><div className="flex flex-wrap items-center gap-2"><CardTitle className="text-base">{pallet.name}</CardTitle><Badge className={palletStatusClass(status)}>{status}</Badge></div><div className="mt-1 font-mono text-xs text-muted-foreground">{pallet.code}</div></div><div className="flex gap-1"><Button variant="ghost" size="icon" className="h-8 w-8" onClick={onQr} title="QR kodu aç"><QrCode className="h-4 w-4" /></Button>{(canManage || canDelete) && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end">{canManage && <DropdownMenuItem onSelect={onSettings}><Settings2 className="mr-2 h-4 w-4" />Palet bilgileri</DropdownMenuItem>}{canManage && canDelete && <DropdownMenuSeparator />}{canDelete && <DropdownMenuItem className="text-destructive" onSelect={onDelete}><Trash2 className="mr-2 h-4 w-4" />Paleti kaldır</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>}</div></div></CardHeader><CardContent className="space-y-4 p-4"><PalletWorkflowTracker pallet={pallet} /><PalletVisual pallet={pallet} /><div className="grid grid-cols-3 gap-2 text-center"><MiniMetric label="Koli" value={getPalletBoxCount(pallet).toLocaleString('tr-TR')} /><MiniMetric label="Adet" value={getPalletQuantity(pallet).toLocaleString('tr-TR')} /><MiniMetric label="Palet Şahit" value={pallet.witnessSampleCount.toLocaleString('tr-TR')} /></div><div className="rounded-xl border"><div className="flex items-center justify-between border-b px-3 py-2"><span className="text-xs font-semibold">Palet İçeriği</span>{canManage && <div className="flex gap-1"><Button size="sm" className="h-7 px-2 text-xs" onClick={onAllocate}><PackagePlus className="mr-1 h-3.5 w-3.5" />Koli Ekle</Button><Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={onRemove} disabled={!grouped.length}><PackageMinus className="mr-1 h-3.5 w-3.5" />Çıkar</Button></div>}</div><div className="space-y-1 p-2">{grouped.length === 0 ? <p className="py-3 text-center text-xs text-muted-foreground">Palet içeriği boş</p> : grouped.map(item => <div key={item.lotId} className="flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2 text-xs"><div className="min-w-0"><div className="truncate font-mono font-semibold">{item.lotNumber}</div><div className="truncate text-muted-foreground">{item.productName}</div></div><div className="shrink-0 text-right"><div className="font-semibold">{item.boxCount} koli</div><div className="text-muted-foreground">{item.quantity.toLocaleString('tr-TR')} adet</div></div></div>)}</div></div>{pallet.qualityNotes && <div className={cn('rounded-lg border p-2 text-xs', status === 'Kalite Reddedildi' ? 'border-red-200 bg-red-50 text-red-800' : 'bg-muted/30 text-muted-foreground')}><span className="font-semibold">Kalite notu: </span>{pallet.qualityNotes}</div>}{pallet.notes && <div className="rounded-lg border border-dashed p-2 text-xs text-muted-foreground">{pallet.notes}</div>}<PalletWorkflowActions pallet={pallet} canManage={canManage} canReview={canReview} canCompleteProduction={canCompleteProduction} canDispatchWarehouse={canDispatchWarehouse} canCompleteExit={canCompleteExit} onWorkflow={onWorkflow} /><div className="grid grid-cols-2 gap-2"><Button variant="outline" onClick={onPrintQr}><QrCode className="mr-2 h-4 w-4" />QR Yazdır</Button><Button variant="outline" onClick={onPrintCard}><Printer className="mr-2 h-4 w-4" />Palet Kartı</Button></div></CardContent></Card>;
 }
 
 function PalletWorkflowTracker({ pallet }: { pallet: ShipmentPallet }) {
@@ -466,13 +484,13 @@ function PalletWorkflowTracker({ pallet }: { pallet: ShipmentPallet }) {
   return <div className="grid grid-cols-4 gap-1">{palletWorkflow.map((step, index) => { const completed = currentIndex >= index; const rejected = status === 'Kalite Reddedildi' && index === 1; return <div key={step.status} className="min-w-0"><div className={cn('h-1.5 rounded-full bg-muted', completed && 'bg-primary', rejected && 'bg-red-500')} /><div className={cn('mt-1 truncate text-center text-[10px] text-muted-foreground', completed && 'font-semibold text-foreground', rejected && 'text-red-700')}>{step.shortLabel}</div></div>; })}</div>;
 }
 
-function PalletWorkflowActions({ pallet, canManage, canReview, onWorkflow }: { pallet: ShipmentPallet; canManage: boolean; canReview: boolean; onWorkflow: (status: ShipmentPalletStatus) => void }) {
+function PalletWorkflowActions({ pallet, canManage, canReview, canCompleteProduction, canDispatchWarehouse, canCompleteExit, onWorkflow }: { pallet: ShipmentPallet; canManage: boolean; canReview: boolean; canCompleteProduction: boolean; canDispatchWarehouse: boolean; canCompleteExit: boolean; onWorkflow: (status: ShipmentPalletStatus) => void }) {
   const status = getPalletStatus(pallet);
-  if (status === 'Hazırlanıyor' && canManage) return <Button className="w-full" disabled={!pallet.allocations.length} onClick={() => onWorkflow('Üretim Tamamlandı')}><CheckCircle2 className="mr-2 h-4 w-4" />Üretimi Tamamla</Button>;
-  if (status === 'Kalite Reddedildi' && canManage) return <Button className="w-full" onClick={() => onWorkflow('Üretim Tamamlandı')}><ArrowRight className="mr-2 h-4 w-4" />Düzeltme Sonrası Kaliteye Gönder</Button>;
+  if (status === 'Hazırlanıyor' && canCompleteProduction) return <Button className="w-full" disabled={!pallet.allocations.length} onClick={() => onWorkflow('Üretim Tamamlandı')}><CheckCircle2 className="mr-2 h-4 w-4" />Üretimi Tamamla</Button>;
+  if (status === 'Kalite Reddedildi' && canCompleteProduction) return <Button className="w-full" onClick={() => onWorkflow('Üretim Tamamlandı')}><ArrowRight className="mr-2 h-4 w-4" />Düzeltme Sonrası Kaliteye Gönder</Button>;
   if (status === 'Üretim Tamamlandı' && canReview) return <div className="grid grid-cols-2 gap-2"><Button onClick={() => onWorkflow('Kalite Onaylandı')}><ShieldCheck className="mr-2 h-4 w-4" />Onayla</Button><Button variant="destructive" onClick={() => onWorkflow('Kalite Reddedildi')}><XCircle className="mr-2 h-4 w-4" />Reddet</Button></div>;
-  if (status === 'Kalite Onaylandı' && canManage) return <Button className="w-full" onClick={() => onWorkflow('Depoya Sevk Edildi')}><Warehouse className="mr-2 h-4 w-4" />Depoya Sevk Et</Button>;
-  if (status === 'Depoya Sevk Edildi' && canManage) return <Button className="w-full" onClick={() => onWorkflow('Fabrikadan Çıkış Yapıldı')}><Factory className="mr-2 h-4 w-4" />Fabrika Çıkışını Tamamla</Button>;
+  if (status === 'Kalite Onaylandı' && canDispatchWarehouse) return <Button className="w-full" onClick={() => onWorkflow('Depoya Sevk Edildi')}><Warehouse className="mr-2 h-4 w-4" />Depoya Sevk Et</Button>;
+  if (status === 'Depoya Sevk Edildi' && canCompleteExit) return <Button className="w-full" onClick={() => onWorkflow('Fabrikadan Çıkış Yapıldı')}><Factory className="mr-2 h-4 w-4" />Fabrika Çıkışını Tamamla</Button>;
   if (status === 'Fabrikadan Çıkış Yapıldı') return <div className="flex items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800"><CheckCircle2 className="mr-2 h-4 w-4" />Sevkiyat tamamlandı</div>;
   return null;
 }
@@ -576,4 +594,4 @@ function MiniMetric({ label, value }: { label: string; value: string }) { return
 function Metric({ label, value, icon }: { label: string; value: string; icon: React.ReactNode }) { return <div className="flex items-center gap-3 rounded-xl border bg-muted/20 p-3"><div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary [&>svg]:h-4 [&>svg]:w-4">{icon}</div><div><div className="text-xs text-muted-foreground">{label}</div><div className="font-bold">{value}</div></div></div>; }
 function SummaryCard({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: string; tone: 'blue' | 'violet' | 'amber' | 'emerald' | 'slate' }) { const colors = { blue: 'bg-blue-50 text-blue-700', violet: 'bg-violet-50 text-violet-700', amber: 'bg-amber-50 text-amber-700', emerald: 'bg-emerald-50 text-emerald-700', slate: 'bg-slate-100 text-slate-700' }; return <Card className="shadow-sm"><CardContent className="flex items-center gap-3 p-4"><div className={cn('flex h-10 w-10 items-center justify-center rounded-xl [&>svg]:h-5 [&>svg]:w-5', colors[tone])}>{icon}</div><div><p className="text-xs text-muted-foreground">{label}</p><p className="text-xl font-bold">{value}</p></div></CardContent></Card>; }
 function EmptyState({ icon, title, text, compact = false }: { icon: React.ReactNode; title: string; text: string; compact?: boolean }) { return <div className={cn('flex flex-col items-center justify-center px-5 text-center text-muted-foreground', compact ? 'min-h-40' : 'min-h-64')}><div className="mb-3 text-primary [&>svg]:h-9 [&>svg]:w-9">{icon}</div><div className="font-semibold text-foreground">{title}</div><p className="mt-1 max-w-sm text-xs">{text}</p></div>; }
-function LegacyShipmentCard({ shipment, canManage, onInitialize }: { shipment: Shipment; canManage: boolean; onInitialize: () => Promise<void> }) { const [loading, setLoading] = React.useState(false); return <Card className="flex items-center justify-center"><div className="max-w-lg p-8 text-center"><Warehouse className="mx-auto h-12 w-12 text-primary" /><h2 className="mt-4 text-xl font-bold">Eski sevkiyat kaydı</h2><p className="mt-2 text-sm text-muted-foreground">İE {shipment.workOrderNumber} kaydı korunuyor. Palet ve lot çalışma alanını kullanmak için mevcut {shipment.palletCount || 1} paletle planı başlatabilirsiniz.</p>{canManage && <Button className="mt-5" disabled={loading} onClick={async () => { setLoading(true); try { await onInitialize(); } finally { setLoading(false); } }}>{loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Palet Planını Başlat</Button>}</div></Card>; }
+function LegacyShipmentCard({ shipment, canManage, canDelete, onInitialize, onDelete }: { shipment: Shipment; canManage: boolean; canDelete: boolean; onInitialize: () => Promise<void>; onDelete: () => void }) { const [loading, setLoading] = React.useState(false); return <Card className="flex items-center justify-center"><div className="max-w-lg p-8 text-center"><Warehouse className="mx-auto h-12 w-12 text-primary" /><h2 className="mt-4 text-xl font-bold">Eski sevkiyat kaydı</h2><p className="mt-2 text-sm text-muted-foreground">İE {shipment.workOrderNumber} kaydı korunuyor. Palet ve lot çalışma alanını kullanmak için mevcut {shipment.palletCount || 1} paletle planı başlatabilirsiniz.</p><div className="mt-5 flex flex-wrap justify-center gap-2">{canManage && <Button disabled={loading} onClick={async () => { setLoading(true); try { await onInitialize(); } finally { setLoading(false); } }}>{loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Palet Planını Başlat</Button>}{canDelete && <Button variant="destructive" onClick={onDelete}><Trash2 className="mr-2 h-4 w-4" />Eski Planı Sil</Button>}</div></div></Card>; }

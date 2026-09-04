@@ -91,8 +91,11 @@ export default function ShipmentPalletQrPage() {
 
   const pallet = shipment?.pallets?.find(item => item.id === palletId) || null;
   const isTokenValid = Boolean(pallet && token && pallet.qrToken === token);
-  const canManage = isTokenValid && hasPermission('manage_shipments');
+  const canManage = isTokenValid && (hasPermission('edit_shipments') || hasPermission('manage_shipments'));
   const canReview = isTokenValid && hasPermission('review_shipments');
+  const canCompleteProduction = isTokenValid && (hasPermission('complete_shipment_production') || hasPermission('manage_shipments'));
+  const canDispatchWarehouse = isTokenValid && (hasPermission('dispatch_shipments_to_warehouse') || hasPermission('manage_shipments'));
+  const canCompleteExit = isTokenValid && (hasPermission('complete_shipments_exit') || hasPermission('manage_shipments'));
   const grouped = React.useMemo(() => pallet ? groupPalletAllocations(pallet.allocations) : [], [pallet]);
   const selectedLot = shipment?.lots?.find(item => item.id === lotId);
   const remaining = shipment && selectedLot ? getLotRemainingQuantity(shipment, selectedLot) : 0;
@@ -180,11 +183,11 @@ export default function ShipmentPalletQrPage() {
             <CardContent className="space-y-3 p-3 pt-0 sm:p-4 sm:pt-0">
               <MobileWorkflowTracker status={workflowStatus} />
               {pallet.qualityNotes && <div className={cn('rounded-lg border p-2 text-xs', workflowStatus === 'Kalite Reddedildi' ? 'border-red-200 bg-red-50 text-red-800' : 'bg-muted/30 text-muted-foreground')}><strong>Kalite notu:</strong> {pallet.qualityNotes}</div>}
-              {workflowStatus === 'Hazırlanıyor' && canManage && <Button className="w-full" disabled={!pallet.allocations.length || submitting !== null} onClick={() => execute('workflow', () => updateShipmentPalletStatus(shipment.id, pallet.id, 'Üretim Tamamlandı'), 'Palet kalite kontrolüne gönderildi')}><CheckCircle2 className="mr-2 h-4 w-4" />Üretimi Tamamla</Button>}
-              {workflowStatus === 'Kalite Reddedildi' && canManage && <Button className="w-full" disabled={submitting !== null} onClick={() => execute('workflow', () => updateShipmentPalletStatus(shipment.id, pallet.id, 'Üretim Tamamlandı'), 'Palet yeniden kalite kontrolüne gönderildi')}><CheckCircle2 className="mr-2 h-4 w-4" />Düzeltme Sonrası Kaliteye Gönder</Button>}
+              {workflowStatus === 'Hazırlanıyor' && canCompleteProduction && <Button className="w-full" disabled={!pallet.allocations.length || submitting !== null} onClick={() => execute('workflow', () => updateShipmentPalletStatus(shipment.id, pallet.id, 'Üretim Tamamlandı'), 'Palet kalite kontrolüne gönderildi')}><CheckCircle2 className="mr-2 h-4 w-4" />Üretimi Tamamla</Button>}
+              {workflowStatus === 'Kalite Reddedildi' && canCompleteProduction && <Button className="w-full" disabled={submitting !== null} onClick={() => execute('workflow', () => updateShipmentPalletStatus(shipment.id, pallet.id, 'Üretim Tamamlandı'), 'Palet yeniden kalite kontrolüne gönderildi')}><CheckCircle2 className="mr-2 h-4 w-4" />Düzeltme Sonrası Kaliteye Gönder</Button>}
               {workflowStatus === 'Üretim Tamamlandı' && canReview && <div className="space-y-2"><Field label="Kalite kontrol notu"><Textarea rows={3} value={qualityNotes} onChange={event => setQualityNotes(event.target.value)} placeholder="Onay için isteğe bağlı, red için zorunlu" /></Field><div className="grid grid-cols-2 gap-2"><Button disabled={submitting !== null} onClick={() => execute('workflow', () => updateShipmentPalletStatus(shipment.id, pallet.id, 'Kalite Onaylandı', qualityNotes), 'Kalite kontrolü onaylandı')}><ShieldCheck className="mr-2 h-4 w-4" />Onayla</Button><Button variant="destructive" disabled={submitting !== null || !qualityNotes.trim()} onClick={() => execute('workflow', () => updateShipmentPalletStatus(shipment.id, pallet.id, 'Kalite Reddedildi', qualityNotes), 'Kalite reddi kaydedildi')}><XCircle className="mr-2 h-4 w-4" />Reddet</Button></div></div>}
-              {workflowStatus === 'Kalite Onaylandı' && canManage && <Button className="w-full" disabled={submitting !== null} onClick={() => execute('workflow', () => updateShipmentPalletStatus(shipment.id, pallet.id, 'Depoya Sevk Edildi'), 'Palet depoya sevk edildi')}><Warehouse className="mr-2 h-4 w-4" />Depoya Sevk Et</Button>}
-              {workflowStatus === 'Depoya Sevk Edildi' && canManage && <Button className="w-full" disabled={submitting !== null} onClick={() => execute('workflow', () => updateShipmentPalletStatus(shipment.id, pallet.id, 'Fabrikadan Çıkış Yapıldı'), 'Fabrika çıkışı tamamlandı')}><Factory className="mr-2 h-4 w-4" />Fabrika Çıkışını Tamamla</Button>}
+              {workflowStatus === 'Kalite Onaylandı' && canDispatchWarehouse && <Button className="w-full" disabled={submitting !== null} onClick={() => execute('workflow', () => updateShipmentPalletStatus(shipment.id, pallet.id, 'Depoya Sevk Edildi'), 'Palet depoya sevk edildi')}><Warehouse className="mr-2 h-4 w-4" />Depoya Sevk Et</Button>}
+              {workflowStatus === 'Depoya Sevk Edildi' && canCompleteExit && <Button className="w-full" disabled={submitting !== null} onClick={() => execute('workflow', () => updateShipmentPalletStatus(shipment.id, pallet.id, 'Fabrikadan Çıkış Yapıldı'), 'Fabrika çıkışı tamamlandı')}><Factory className="mr-2 h-4 w-4" />Fabrika Çıkışını Tamamla</Button>}
               {workflowStatus === 'Fabrikadan Çıkış Yapıldı' && <div className="flex items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-800"><CheckCircle2 className="mr-2 h-4 w-4" />Sevkiyat tamamlandı</div>}
             </CardContent>
           </Card>

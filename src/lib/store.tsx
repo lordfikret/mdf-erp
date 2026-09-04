@@ -257,7 +257,7 @@ type StoreActions = {
   fetchCupShipments: () => Promise<void>;
   fetchAndSetMalfunctions: (dateRange: DateRange | undefined, machineName?: string) => Promise<any>;
   fetchAndSetDowntimes: (dateRange: DateRange | undefined, machineName?: string) => Promise<any>;
-  fetchAndSetShipments: () => Promise<any>;
+  fetchAndSetShipments: (dateRange?: DateRange, recordLimit?: number) => Promise<any>;
   fetchAndSetCupShipments: (dateRange: DateRange | undefined) => Promise<any>;
   fetchUsers: () => Promise<void>;
   fetchRoles: () => Promise<void>;
@@ -832,6 +832,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return (userRole.permissions || {})[permission] === true;
   }, [state.currentUser, state.roles]);
 
+  // Sevkiyatın eski tek parça yetkisi mevcut rollerde korunur. Yeni ayrıntılı
+  // bir izin açıkça tanımlanmışsa, o izin legacy yetkinin önüne geçer.
+  const hasShipmentPermission = React.useCallback((permission: Permission) => {
+    if (hasPermission(permission)) return true;
+    const currentUser = state.currentUser;
+    if (!currentUser) return false;
+    if (currentUser.customPermissions?.[permission] !== undefined) return false;
+    const role = state.roles.find(item => item.id === currentUser.role);
+    if (role?.permissions && Object.prototype.hasOwnProperty.call(role.permissions, permission)) return false;
+    return hasPermission('manage_shipments');
+  }, [hasPermission, state.currentUser, state.roles]);
+
   const fetchMachines = React.useCallback(async () => {
     if (state.dataLoaded.machines) return;
     const q = query(collection(db, 'machines'));
@@ -1168,11 +1180,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return unsubscribe;
   }, [state.dataLoaded.shipments]);
 
-  const fetchAndSetShipments = React.useCallback(async (dateRange?: DateRange) => {
+  const fetchAndSetShipments = React.useCallback(async (dateRange?: DateRange, recordLimit?: number) => {
     setState(prev => ({ ...prev, isFetchingShipments: true }));
     try {
         let constraints: QueryConstraint[] = [orderBy('submissionTimestamp', 'desc')];
-        constraints.push(limit(dateRange ? 1000 : 300));
+        constraints.push(limit(recordLimit ?? (dateRange ? 1000 : 300)));
 
         const q = query(collection(db, 'shipments'), ...constraints);
         const unsubscribe = onSnapshot(q, 
@@ -2989,7 +3001,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const addShipment = React.useCallback(async (data: Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp' | 'status' | 'qcTechnicianName' | 'qcTechnicianEmail' | 'qcTimestamp' | 'qcNotes' | 'capsuleFactoryApproverName' | 'capsuleFactoryApproverEmail' | 'capsuleFactoryApprovalTimestamp'>) => {
     const currentUser = state.currentUser;
-    if (!currentUser || !hasPermission('manage_shipments')) throw new Error('Sevkiyat planı oluşturma yetkiniz bulunmuyor.');
+    if (!currentUser || !hasShipmentPermission('create_shipments')) throw new Error('Sevkiyat planı oluşturma yetkiniz bulunmuyor.');
     const now = new Date().toISOString();
     const requestedPalletCount = Math.max(1, Math.floor(data.palletCount || 1));
     const pallets: ShipmentPallet[] = Array.from({ length: requestedPalletCount }, (_, index) => ({
@@ -3031,12 +3043,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     const createdShipment = await addItem<Shipment>('shipments', newShipmentData);
     return createdShipment.id;
-  }, [state.currentUser, hasPermission]);
+  }, [state.currentUser, hasShipmentPermission]);
   
   const reviewShipment = React.useCallback(async (shipmentId: string, decision: Shipment['status'], notes: string) => {
       const currentUser = state.currentUser;
       if (!currentUser) return;
-      if (!hasPermission('review_shipments')) return;
+    if (!hasPermission('review_shipments')) return;
       const updates = {
           status: decision,
           qcNotes: notes,
@@ -3049,7 +3061,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const updateShipment = React.useCallback(async (shipmentId: string, updates: Partial<Omit<Shipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp'>>) => {
     const currentUser = state.currentUser;
-    if (!currentUser || !hasPermission('manage_shipments')) throw new Error('Sevkiyat bilgilerini düzenleme yetkiniz bulunmuyor.');
+    if (!currentUser || !hasShipmentPermission('edit_shipments')) throw new Error('Sevkiyat bilgilerini düzenleme yetkiniz bulunmuyor.');
     await runTransaction(db, async transaction => {
       const shipmentRef = doc(db, 'shipments', shipmentId);
       const snapshot = await transaction.get(shipmentRef);
@@ -3074,16 +3086,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         activityHistory: appendShipmentActivity(shipment.activityHistory, activity),
       }));
     });
-  }, [state.currentUser, hasPermission]);
+  }, [state.currentUser, hasShipmentPermission]);
 
   const deleteShipment = React.useCallback(async (shipmentId: string) => {
-      if (!hasPermission('manage_shipments')) return;
+      if (!hasShipmentPermission('delete_shipments')) return;
       await deleteItem('shipments', shipmentId);
-  }, [hasPermission]);
+  }, [hasShipmentPermission]);
 
   const initializeShipmentPalletPlan = React.useCallback(async (shipmentId: string) => {
     const currentUser = state.currentUser;
-    if (!currentUser || !hasPermission('manage_shipments')) throw new Error('Sevkiyat planını başlatma yetkiniz bulunmuyor.');
+    if (!currentUser || !hasShipmentPermission('edit_shipments')) throw new Error('Sevkiyat planını başlatma yetkiniz bulunmuyor.');
     await runTransaction(db, async transaction => {
       const shipmentRef = doc(db, 'shipments', shipmentId);
       const snapshot = await transaction.get(shipmentRef);
@@ -3115,11 +3127,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         activityHistory: appendShipmentActivity(shipment.activityHistory, activity),
       });
     });
-  }, [state.currentUser, hasPermission]);
+  }, [state.currentUser, hasShipmentPermission]);
 
   const addShipmentLot = React.useCallback(async (shipmentId: string, data: Pick<ShipmentLot, 'lotNumber' | 'productName' | 'quantity' | 'witnessSampleCount' | 'notes'>) => {
     const currentUser = state.currentUser;
-    if (!currentUser || !hasPermission('manage_shipments')) throw new Error('Lot ekleme yetkiniz bulunmuyor.');
+    if (!currentUser || !hasShipmentPermission('edit_shipments')) throw new Error('Lot ekleme yetkiniz bulunmuyor.');
     const lotNumber = data.lotNumber.trim();
     const productName = data.productName.trim();
     if (!lotNumber || !productName) throw new Error('Lot numarası ve ürün adı zorunludur.');
@@ -3149,11 +3161,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         activityHistory: appendShipmentActivity(shipment.activityHistory, activity),
       });
     });
-  }, [state.currentUser, hasPermission]);
+  }, [state.currentUser, hasShipmentPermission]);
 
   const updateShipmentLot = React.useCallback(async (shipmentId: string, lotId: string, data: Pick<ShipmentLot, 'lotNumber' | 'productName' | 'quantity' | 'witnessSampleCount' | 'notes'>) => {
     const currentUser = state.currentUser;
-    if (!currentUser || !hasPermission('manage_shipments')) throw new Error('Lot düzenleme yetkiniz bulunmuyor.');
+    if (!currentUser || !hasShipmentPermission('edit_shipments')) throw new Error('Lot düzenleme yetkiniz bulunmuyor.');
     const lotNumber = data.lotNumber.trim();
     const productName = data.productName.trim();
     const quantity = Math.floor(data.quantity);
@@ -3209,11 +3221,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         activityHistory: appendShipmentActivity(shipment.activityHistory, activity),
       });
     });
-  }, [state.currentUser, hasPermission]);
+  }, [state.currentUser, hasShipmentPermission]);
 
   const deleteShipmentLot = React.useCallback(async (shipmentId: string, lotId: string) => {
     const currentUser = state.currentUser;
-    if (!currentUser || !hasPermission('manage_shipments')) throw new Error('Lot kaldırma yetkiniz bulunmuyor.');
+    if (!currentUser || !hasShipmentPermission('delete_shipments')) throw new Error('Lot kaldırma yetkiniz bulunmuyor.');
     await runTransaction(db, async transaction => {
       const shipmentRef = doc(db, 'shipments', shipmentId);
       const snapshot = await transaction.get(shipmentRef);
@@ -3233,11 +3245,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         activityHistory: appendShipmentActivity(shipment.activityHistory, activity),
       });
     });
-  }, [state.currentUser, hasPermission]);
+  }, [state.currentUser, hasShipmentPermission]);
 
   const addShipmentPallet = React.useCallback(async (shipmentId: string) => {
     const currentUser = state.currentUser;
-    if (!currentUser || !hasPermission('manage_shipments')) throw new Error('Palet ekleme yetkiniz bulunmuyor.');
+    if (!currentUser || !hasShipmentPermission('edit_shipments')) throw new Error('Palet ekleme yetkiniz bulunmuyor.');
     await runTransaction(db, async transaction => {
       const shipmentRef = doc(db, 'shipments', shipmentId);
       const snapshot = await transaction.get(shipmentRef);
@@ -3265,11 +3277,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         activityHistory: appendShipmentActivity(shipment.activityHistory, activity),
       });
     });
-  }, [state.currentUser, hasPermission]);
+  }, [state.currentUser, hasShipmentPermission]);
 
   const deleteShipmentPallet = React.useCallback(async (shipmentId: string, palletId: string) => {
     const currentUser = state.currentUser;
-    if (!currentUser || !hasPermission('manage_shipments')) throw new Error('Palet kaldırma yetkiniz bulunmuyor.');
+    if (!currentUser || !hasShipmentPermission('delete_shipments')) throw new Error('Palet kaldırma yetkiniz bulunmuyor.');
     await runTransaction(db, async transaction => {
       const shipmentRef = doc(db, 'shipments', shipmentId);
       const snapshot = await transaction.get(shipmentRef);
@@ -3289,11 +3301,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         activityHistory: appendShipmentActivity(shipment.activityHistory, activity),
       });
     });
-  }, [state.currentUser, hasPermission]);
+  }, [state.currentUser, hasShipmentPermission]);
 
   const updateShipmentPallet = React.useCallback(async (shipmentId: string, palletId: string, updates: Pick<ShipmentPallet, 'witnessSampleCount' | 'notes'>) => {
     const currentUser = state.currentUser;
-    if (!currentUser || !hasPermission('manage_shipments')) throw new Error('Palet bilgilerini düzenleme yetkiniz bulunmuyor.');
+    if (!currentUser || !hasShipmentPermission('edit_shipments')) throw new Error('Palet bilgilerini düzenleme yetkiniz bulunmuyor.');
     if (!Number.isFinite(updates.witnessSampleCount) || updates.witnessSampleCount < 0) throw new Error('Şahit numune sayısı geçerli değil.');
     await runTransaction(db, async transaction => {
       const shipmentRef = doc(db, 'shipments', shipmentId);
@@ -3316,14 +3328,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         activityHistory: appendShipmentActivity(shipment.activityHistory, activity),
       });
     });
-  }, [state.currentUser, hasPermission]);
+  }, [state.currentUser, hasShipmentPermission]);
 
   const updateShipmentPalletStatus = React.useCallback(async (shipmentId: string, palletId: string, status: ShipmentPalletStatus, notes?: string) => {
     const currentUser = state.currentUser;
     if (!currentUser) throw new Error('Oturum bilgisi bulunamadı.');
     const isQualityAction = status === 'Kalite Onaylandı' || status === 'Kalite Reddedildi';
-    if (isQualityAction ? !hasPermission('review_shipments') : !hasPermission('manage_shipments')) {
-      throw new Error(isQualityAction ? 'Kalite kontrol işlemi için yetkiniz bulunmuyor.' : 'Palet durumunu değiştirme yetkiniz bulunmuyor.');
+    const requiredPermission: Permission = status === 'Üretim Tamamlandı'
+      ? 'complete_shipment_production'
+      : status === 'Depoya Sevk Edildi'
+        ? 'dispatch_shipments_to_warehouse'
+        : status === 'Fabrikadan Çıkış Yapıldı'
+          ? 'complete_shipments_exit'
+          : 'edit_shipments';
+    if (isQualityAction ? !hasPermission('review_shipments') : !hasShipmentPermission(requiredPermission)) {
+      throw new Error(isQualityAction ? 'Kalite kontrol işlemi için yetkiniz bulunmuyor.' : 'Bu palet durumunu değiştirme yetkiniz bulunmuyor.');
     }
     const qualityNotes = notes?.trim() || '';
     if (status === 'Kalite Reddedildi' && !qualityNotes) throw new Error('Kalite reddi için açıklama zorunludur.');
@@ -3378,11 +3397,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         activityHistory: appendShipmentActivity(shipment.activityHistory, activity),
       });
     });
-  }, [state.currentUser, hasPermission]);
+  }, [state.currentUser, hasPermission, hasShipmentPermission]);
 
   const allocateShipmentBoxes = React.useCallback(async (shipmentId: string, palletId: string, lotId: string, boxCount: number, quantityPerBox: number) => {
     const currentUser = state.currentUser;
-    if (!currentUser || !hasPermission('manage_shipments')) throw new Error('Koli dağıtma yetkiniz bulunmuyor.');
+    if (!currentUser || !hasShipmentPermission('edit_shipments')) throw new Error('Koli dağıtma yetkiniz bulunmuyor.');
     const normalizedBoxCount = Math.floor(boxCount);
     const normalizedQuantityPerBox = Math.floor(quantityPerBox);
     if (normalizedBoxCount <= 0 || normalizedQuantityPerBox <= 0) throw new Error('Koli sayısı ve koli başı adet sıfırdan büyük olmalıdır.');
@@ -3415,11 +3434,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         activityHistory: appendShipmentActivity(shipment.activityHistory, activity),
       });
     });
-  }, [state.currentUser, hasPermission]);
+  }, [state.currentUser, hasShipmentPermission]);
 
   const removeShipmentBoxes = React.useCallback(async (shipmentId: string, palletId: string, lotId: string, boxCount: number) => {
     const currentUser = state.currentUser;
-    if (!currentUser || !hasPermission('manage_shipments')) throw new Error('Koli çıkarma yetkiniz bulunmuyor.');
+    if (!currentUser || !hasShipmentPermission('edit_shipments')) throw new Error('Koli çıkarma yetkiniz bulunmuyor.');
     const requestedCount = Math.floor(boxCount);
     if (requestedCount <= 0) throw new Error('Çıkarılacak koli sayısı sıfırdan büyük olmalıdır.');
     await runTransaction(db, async transaction => {
@@ -3460,7 +3479,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         activityHistory: appendShipmentActivity(shipment.activityHistory, activity),
       });
     });
-  }, [state.currentUser, hasPermission]);
+  }, [state.currentUser, hasShipmentPermission]);
 
   const addCupShipment = React.useCallback(async (data: Partial<Omit<CupShipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp'>>) => {
     const currentUser = state.currentUser;

@@ -40,8 +40,15 @@ export type Permission =
   | 'revert_cup_shipment_status'
   | 'override_cup_shipment_status'
   | 'delete_cup_shipment'
+  | 'view_general_shipments'
   | 'manage_shipments' // Manages the old shipment page
   | 'review_shipments'
+  | 'create_shipments'
+  | 'edit_shipments'
+  | 'delete_shipments'
+  | 'complete_shipment_production'
+  | 'dispatch_shipments_to_warehouse'
+  | 'complete_shipments_exit'
   // Quarantine
   | 'view_quarantine'
   | 'manage_quarantine'
@@ -172,8 +179,15 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'revert_cup_shipment_status', label: 'Cup/Örs İşlemini Geri Al' },
             { id: 'override_cup_shipment_status', label: 'Cup/Örs Ürün Onay Değiştirme Yetkisi' },
             { id: 'delete_cup_shipment', label: 'Cup/Örs Sevkiyatı Sil' },
-            { id: 'manage_shipments', label: 'Genel Sevkiyatları Yönet' },
-            { id: 'review_shipments', label: 'Sevkiyatları İncele' },
+            { id: 'view_general_shipments', label: 'Genel Sevkiyatlar Sayfasını Görüntüle' },
+            { id: 'manage_shipments', label: 'Genel Sevkiyatları Yönet (Eski Genel Yetki)' },
+            { id: 'create_shipments', label: 'Sevkiyat Planı Oluştur' },
+            { id: 'edit_shipments', label: 'Sevkiyat, Lot ve Palet Bilgilerini Düzenle' },
+            { id: 'delete_shipments', label: 'Sevkiyat, Lot ve Palet Sil' },
+            { id: 'complete_shipment_production', label: 'Palet Üretimini Tamamla' },
+            { id: 'review_shipments', label: 'Sevkiyat Kalite Kontrolü Yap' },
+            { id: 'dispatch_shipments_to_warehouse', label: 'Paleti Depoya Sevk Et' },
+            { id: 'complete_shipments_exit', label: 'Fabrika Çıkışını Tamamla' },
             { id: 'view_quarantine', label: 'Karantina Sayfasını Görüntüle'},
             { id: 'manage_quarantine', label: 'Karantinayı Yönet (Ekle/Çıkış Talebi)'},
             { id: 'approve_quarantine_release', label: 'Karantina Çıkışını Onayla (Üretim Direktörü)'},

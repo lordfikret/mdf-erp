@@ -60,6 +60,27 @@ import { type Permission, permissionGroups } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
 import _ from 'lodash';
 
+const legacyShipmentPermissionIds: Permission[] = [
+  'view_general_shipments',
+  'create_shipments',
+  'edit_shipments',
+  'delete_shipments',
+  'complete_shipment_production',
+  'review_shipments',
+  'dispatch_shipments_to_warehouse',
+  'complete_shipments_exit',
+];
+
+const normalizeShipmentPermissions = (permissions: Role['permissions']): Role['permissions'] => {
+  const normalized = { ...permissions };
+  if (permissions.manage_shipments === true) {
+    legacyShipmentPermissionIds.forEach(permission => {
+      if (normalized[permission] === undefined) normalized[permission] = true;
+    });
+  }
+  return normalized;
+};
+
 
 export default function PermissionsPage() {
   const { 
@@ -165,7 +186,7 @@ export default function PermissionsPage() {
       setOrderedRoles(sorted);
 
       const perms = roles.reduce((acc, role) => {
-        acc[role.id] = { ...(role.permissions || {}) };
+        acc[role.id] = normalizeShipmentPermissions(role.permissions || {});
         return acc;
       }, {} as Record<string, Role['permissions']>);
       setInitialPermissions(_.cloneDeep(perms));

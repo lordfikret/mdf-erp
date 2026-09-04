@@ -147,7 +147,7 @@ const mainFactoryLinks: NavLink[] = [
         { name: "Kalıp Zımba Ömürleri", href: "/kalip-zimba-takip/kalip-zimba-omurleri", icon: Dot },
     ]
   },
-   {
+  {
     name: "Cup-Örs Sevkiyat",
     href: "/cup-ors-sevkiyat",
     icon: Truck,
@@ -164,7 +164,7 @@ const mainFactoryLinks: NavLink[] = [
     name: "Sevkiyatlar",
     href: "/shipments",
     icon: Package,
-    permission: 'view_shipments',
+    permission: 'view_general_shipments',
   },
   {
     name: "Kalite Kontrol",
@@ -293,7 +293,10 @@ const NavContent = ({ links }: { links: NavLink[] }) => {
     return (
         <>
             {links.map((link) => {
-                if (!hasPermission(link.permission)) {
+                const canViewLink = link.permission === 'view_general_shipments'
+                    ? hasPermission('view_general_shipments') || hasPermission('manage_shipments')
+                    : hasPermission(link.permission);
+                if (!canViewLink) {
                     return null;
                 }
 
