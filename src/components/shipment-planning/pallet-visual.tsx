@@ -18,7 +18,7 @@ const colorIndex = (value: string) => [...value].reduce((sum, char) => sum + cha
 
 export function PalletVisual({ pallet, className, compact = false }: { pallet: ShipmentPallet; className?: string; compact?: boolean }) {
   const totalBoxCount = getPalletBoxCount(pallet);
-  const visibleLimit = compact ? Math.max(48, totalBoxCount) : 96;
+  const visibleLimit = compact ? 0 : Math.min(totalBoxCount, 96);
   const visibleBoxes = React.useMemo(() => {
     const result: Array<{ id: string; lotNumber: string; productName: string; quantity: number; color: string }> = [];
     for (const allocation of pallet.allocations) {
@@ -37,6 +37,8 @@ export function PalletVisual({ pallet, className, compact = false }: { pallet: S
     }
     return result;
   }, [pallet.allocations, visibleLimit]);
+  if (compact) return <IsometricPallet pallet={pallet} className={className} />;
+
   const columns = compact
     ? Math.min(18, Math.max(4, Math.ceil(Math.sqrt(Math.max(visibleBoxes.length, 1) * 2))))
     : Math.min(9, Math.max(3, Math.ceil(Math.sqrt(Math.max(visibleBoxes.length, 1) * 1.4))));
@@ -81,6 +83,119 @@ export function PalletVisual({ pallet, className, compact = false }: { pallet: S
         <span className="rounded-full bg-background/90 px-2 py-1 font-semibold shadow-sm">{totalBoxCount} koli</span>
       </div>
       {totalBoxCount > visibleBoxes.length && <div className="absolute right-3 top-3 rounded-full bg-slate-950 px-2 py-1 text-[10px] font-bold text-white">+{totalBoxCount - visibleBoxes.length} koli</div>}
+    </div>
+  );
+}
+
+type IsometricPalette = { top: string; left: string; right: string; stroke: string };
+
+const isometricColors: IsometricPalette[] = [
+  { top: '#60a5fa', left: '#2563eb', right: '#1d4ed8', stroke: '#1e3a8a' },
+  { top: '#6ee7b7', left: '#10b981', right: '#047857', stroke: '#065f46' },
+  { top: '#c4b5fd', left: '#8b5cf6', right: '#6d28d9', stroke: '#4c1d95' },
+  { top: '#fde68a', left: '#f59e0b', right: '#d97706', stroke: '#92400e' },
+  { top: '#fda4af', left: '#f43f5e', right: '#be123c', stroke: '#881337' },
+  { top: '#67e8f9', left: '#06b6d4', right: '#0e7490', stroke: '#155e75' },
+];
+
+const isoPolygon = (points: Array<[number, number]>) => points.map(([x, y]) => `${x},${y}`).join(' ');
+
+function IsometricPallet({ pallet, className }: { pallet: ShipmentPallet; className?: string }) {
+  const width = 360;
+  const height = 155;
+  const originX = 180;
+  const baseY = 112;
+  const boxWidth = 32;
+  const boxDepth = 16;
+  const boxHeight = 15;
+  const columns = 6;
+  const depthCount = 3;
+  const maxBoxes = 180;
+  const totalBoxCount = getPalletBoxCount(pallet);
+  const visibleBoxes = React.useMemo(() => {
+    const result: Array<{ id: string; productName: string; lotNumber: string; quantity: number; color: IsometricPalette }> = [];
+    for (const allocation of pallet.allocations) {
+      const remaining = maxBoxes - result.length;
+      if (remaining <= 0) break;
+      for (let index = 0; index < Math.min(allocation.boxCount, remaining); index += 1) {
+        result.push({
+          id: `${allocation.id}-${index}`,
+          productName: allocation.productName,
+          lotNumber: allocation.lotNumber,
+          quantity: allocation.quantityPerBox,
+          color: isometricColors[colorIndex(allocation.lotId)],
+        });
+      }
+    }
+    return result.map((box, index) => {
+      const layerSize = columns * depthCount;
+      const layer = Math.floor(index / layerSize);
+      const slot = index % layerSize;
+      return { ...box, column: slot % columns, depth: Math.floor(slot / columns), layer };
+    }).sort((a, b) => a.layer - b.layer || (a.column + a.depth) - (b.column + b.depth));
+  }, [pallet.allocations]);
+
+  const palletWidth = columns * boxWidth + 26;
+  const palletDepth = depthCount * boxDepth + 22;
+  const palletCenterY = baseY + 9;
+  const topPoint: [number, number] = [originX, palletCenterY - palletDepth / 2];
+  const rightPoint: [number, number] = [originX + palletWidth / 2, palletCenterY];
+  const bottomPoint: [number, number] = [originX, palletCenterY + palletDepth / 2];
+  const leftPoint: [number, number] = [originX - palletWidth / 2, palletCenterY];
+  const thickness = 8;
+  const baseBottomLeft: [number, number] = [leftPoint[0], leftPoint[1] + thickness];
+  const baseBottomCenter: [number, number] = [bottomPoint[0], bottomPoint[1] + thickness];
+  const baseBottomRight: [number, number] = [rightPoint[0], rightPoint[1] + thickness];
+
+  return (
+    <div className={cn('relative overflow-hidden rounded-xl border bg-gradient-to-b from-slate-50 to-slate-100 p-2 dark:from-slate-900 dark:to-slate-950', className)}>
+      <svg viewBox={`0 0 ${width} ${height}`} className="block h-[130px] w-full" role="img" aria-label={`${pallet.code} izometrik palet görünümü`}>
+        <defs>
+          <linearGradient id={`iso-bg-${pallet.id}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#dbeafe" stopOpacity="0.48" />
+            <stop offset="1" stopColor="#cbd5e1" stopOpacity="0.08" />
+          </linearGradient>
+          <filter id={`iso-shadow-${pallet.id}`} x="-30%" y="-30%" width="160%" height="180%">
+            <feDropShadow dx="0" dy="4" stdDeviation="4" floodColor="#0f172a" floodOpacity="0.18" />
+          </filter>
+        </defs>
+        <rect width={width} height={height} rx="14" fill={`url(#iso-bg-${pallet.id})`} />
+        <ellipse cx={originX} cy={bottomPoint[1] + thickness + 13} rx={palletWidth * 0.46} ry="6" fill="#0f172a" opacity="0.12" />
+        <g filter={`url(#iso-shadow-${pallet.id})`}>
+          <polygon points={isoPolygon([[originX - palletWidth * 0.34, bottomPoint[1] + thickness - 1], [originX - palletWidth * 0.34, bottomPoint[1] + thickness + 6], [originX - palletWidth * 0.22, bottomPoint[1] + thickness + 6], [originX - palletWidth * 0.22, bottomPoint[1] + thickness - 1]])} fill="#78350f" />
+          <polygon points={isoPolygon([[originX + palletWidth * 0.22, bottomPoint[1] + thickness - 1], [originX + palletWidth * 0.22, bottomPoint[1] + thickness + 6], [originX + palletWidth * 0.34, bottomPoint[1] + thickness + 6], [originX + palletWidth * 0.34, bottomPoint[1] + thickness - 1]])} fill="#78350f" />
+          <polygon points={isoPolygon([topPoint, rightPoint, bottomPoint, leftPoint])} fill="#b45309" stroke="#78350f" strokeWidth="1.5" />
+          <polygon points={isoPolygon([leftPoint, bottomPoint, baseBottomCenter, baseBottomLeft])} fill="#92400e" stroke="#78350f" strokeWidth="1" />
+          <polygon points={isoPolygon([bottomPoint, rightPoint, baseBottomRight, baseBottomCenter])} fill="#78350f" stroke="#451a03" strokeWidth="1" />
+          <path d={`M ${leftPoint[0] + 10} ${leftPoint[1] + 2} L ${rightPoint[0] - 10} ${rightPoint[1] + 2}`} stroke="#fbbf24" strokeWidth="2" strokeLinecap="round" opacity="0.7" />
+        </g>
+        {visibleBoxes.map(box => {
+          const columnOffset = box.column - (columns - 1) / 2;
+          const depthOffset = box.depth - (depthCount - 1) / 2;
+          const centerX = originX + (columnOffset - depthOffset) * boxWidth / 2;
+          const bottomApexY = baseY + (columnOffset + depthOffset) * boxDepth / 2 - box.layer * boxHeight;
+          const topApexY = bottomApexY - boxHeight;
+          const halfWidth = boxWidth / 2;
+          const halfDepth = boxDepth / 2;
+          const top = [[centerX, topApexY], [centerX + halfWidth, topApexY + halfDepth], [centerX, topApexY + boxDepth], [centerX - halfWidth, topApexY + halfDepth]] as Array<[number, number]>;
+          const left = [top[3], top[2], [top[2][0], top[2][1] + boxHeight], [top[3][0], top[3][1] + boxHeight]] as Array<[number, number]>;
+          const right = [top[2], top[1], [top[1][0], top[1][1] + boxHeight], [top[2][0], top[2][1] + boxHeight]] as Array<[number, number]>;
+          return (
+            <g key={box.id}>
+              <title>{`${box.productName} · Lot ${box.lotNumber} · ${box.quantity.toLocaleString('tr-TR')} adet`}</title>
+              <polygon points={isoPolygon(left)} fill={box.color.left} stroke={box.color.stroke} strokeWidth="0.9" />
+              <polygon points={isoPolygon(right)} fill={box.color.right} stroke={box.color.stroke} strokeWidth="0.9" />
+              <polygon points={isoPolygon(top)} fill={box.color.top} stroke={box.color.stroke} strokeWidth="0.9" />
+            </g>
+          );
+        })}
+        {!visibleBoxes.length && <text x={originX} y={baseY - 20} textAnchor="middle" fill="#64748b" fontSize="10">Henüz koli yerleştirilmedi</text>}
+        {totalBoxCount > visibleBoxes.length && <text x={width - 14} y="20" textAnchor="end" fill="#334155" fontSize="9" fontWeight="700">+{totalBoxCount - visibleBoxes.length} koli</text>}
+      </svg>
+      <div className="relative mt-1 flex items-center justify-between text-xs">
+        <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">{pallet.code}</span>
+        <span className="rounded-full bg-background/90 px-2 py-1 font-semibold shadow-sm">{totalBoxCount} koli</span>
+      </div>
     </div>
   );
 }
