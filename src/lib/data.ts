@@ -228,6 +228,14 @@ export type ShipmentPalletStatus =
   | 'Depoya Sevk Edildi'
   | 'Fabrikadan Çıkış Yapıldı';
 
+export type ShipmentPalletApprovalForm = {
+  receiver?: string;
+  netWeightKg?: number | null;
+  grossWeightKg?: number | null;
+  updatedAt?: string | null;
+  updatedBy?: string | null;
+};
+
 export type ShipmentPallet = {
   id: string;
   code: string;
@@ -235,6 +243,7 @@ export type ShipmentPallet = {
   qrToken: string;
   witnessSampleCount: number;
   notes?: string;
+  approvalForm?: ShipmentPalletApprovalForm;
   allocations: ShipmentPalletAllocation[];
   createdAt: string;
   workflowStatus?: ShipmentPalletStatus;
@@ -263,6 +272,7 @@ export type Shipment = {
   workOrderId?: string;
   workOrderNumber: string;
   workOrderMarking?: string;
+  sku?: string;
   product?: string;
   productName?: string;
   customerName: string;

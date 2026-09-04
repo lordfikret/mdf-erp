@@ -22,6 +22,7 @@ import {
   type Shipment as ShipmentType,
   type ShipmentLot as ShipmentLotType,
   type ShipmentPallet as ShipmentPalletType,
+  type ShipmentPalletApprovalForm as ShipmentPalletApprovalFormType,
   type ShipmentPalletStatus as ShipmentPalletStatusType,
   type ShipmentPalletAllocation as ShipmentPalletAllocationType,
   type ShipmentActivity,
@@ -118,6 +119,7 @@ export type Announcement = AnnouncementType;
 export type Shipment = ShipmentType;
 export type ShipmentLot = ShipmentLotType;
 export type ShipmentPallet = ShipmentPalletType;
+export type ShipmentPalletApprovalForm = ShipmentPalletApprovalFormType;
 export type ShipmentPalletAllocation = ShipmentPalletAllocationType;
 export type ShipmentPalletStatus = ShipmentPalletStatusType;
 export type CupShipment = CupShipmentType;
@@ -352,7 +354,7 @@ type StoreActions = {
   deleteShipmentLot: (shipmentId: string, lotId: string) => Promise<void>;
   addShipmentPallet: (shipmentId: string) => Promise<void>;
   deleteShipmentPallet: (shipmentId: string, palletId: string) => Promise<void>;
-  updateShipmentPallet: (shipmentId: string, palletId: string, updates: Pick<ShipmentPallet, 'witnessSampleCount' | 'notes'>) => Promise<void>;
+  updateShipmentPallet: (shipmentId: string, palletId: string, updates: Partial<Pick<ShipmentPallet, 'witnessSampleCount' | 'notes' | 'approvalForm'>>) => Promise<void>;
   updateShipmentPalletStatus: (shipmentId: string, palletId: string, status: ShipmentPalletStatus, notes?: string) => Promise<void>;
   allocateShipmentBoxes: (shipmentId: string, palletId: string, lotId: string, boxCount: number, quantityPerBox: number) => Promise<void>;
   removeShipmentBoxes: (shipmentId: string, palletId: string, lotId: string, boxCount: number) => Promise<void>;
@@ -3311,10 +3313,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
   }, [state.currentUser, hasShipmentPermission]);
 
-  const updateShipmentPallet = React.useCallback(async (shipmentId: string, palletId: string, updates: Pick<ShipmentPallet, 'witnessSampleCount' | 'notes'>) => {
+  const updateShipmentPallet = React.useCallback(async (shipmentId: string, palletId: string, updates: Partial<Pick<ShipmentPallet, 'witnessSampleCount' | 'notes' | 'approvalForm'>>) => {
     const currentUser = state.currentUser;
     if (!currentUser || !hasShipmentPermission('edit_shipments')) throw new Error('Palet bilgilerini düzenleme yetkiniz bulunmuyor.');
-    if (!Number.isFinite(updates.witnessSampleCount) || updates.witnessSampleCount < 0) throw new Error('Şahit numune sayısı geçerli değil.');
+    if (updates.witnessSampleCount !== undefined && (!Number.isFinite(updates.witnessSampleCount) || updates.witnessSampleCount < 0)) throw new Error('Şahit numune sayısı geçerli değil.');
+    if (updates.approvalForm?.netWeightKg != null && (!Number.isFinite(updates.approvalForm.netWeightKg) || updates.approvalForm.netWeightKg < 0)) throw new Error('Net ağırlık geçerli değil.');
+    if (updates.approvalForm?.grossWeightKg != null && (!Number.isFinite(updates.approvalForm.grossWeightKg) || updates.approvalForm.grossWeightKg < 0)) throw new Error('Brüt ağırlık geçerli değil.');
+    if (updates.approvalForm?.netWeightKg != null && updates.approvalForm?.grossWeightKg != null && updates.approvalForm.grossWeightKg < updates.approvalForm.netWeightKg) throw new Error('Brüt ağırlık net ağırlıktan küçük olamaz.');
     await runTransaction(db, async transaction => {
       const shipmentRef = doc(db, 'shipments', shipmentId);
       const snapshot = await transaction.get(shipmentRef);
@@ -3325,7 +3330,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!pallet) throw new Error('Palet bulunamadı.');
       const now = new Date().toISOString();
       const updatedPallet: ShipmentPallet = removeUndefinedFields({
-        ...pallet, witnessSampleCount: Math.floor(updates.witnessSampleCount), notes: updates.notes?.trim(),
+        ...pallet,
+        ...(updates.witnessSampleCount !== undefined ? { witnessSampleCount: Math.floor(updates.witnessSampleCount) } : {}),
+        ...(updates.notes !== undefined ? { notes: updates.notes.trim() } : {}),
+        ...(updates.approvalForm !== undefined ? {
+          approvalForm: {
+            receiver: updates.approvalForm.receiver?.trim() || '',
+            netWeightKg: updates.approvalForm.netWeightKg ?? null,
+            grossWeightKg: updates.approvalForm.grossWeightKg ?? null,
+            updatedAt: now,
+            updatedBy: currentUser.name,
+          },
+        } : {}),
       }) as ShipmentPallet;
       const activity: ShipmentActivity = {
         id: createShipmentEntityId('SHA'), action: 'pallet_updated', timestamp: now,
