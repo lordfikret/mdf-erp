@@ -26,7 +26,6 @@ import { Bar, BarChart, CartesianGrid, XAxis, Pie, PieChart, Cell } from "rechar
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { AlertTriangle, CheckCircle2, Wrench, Factory, Workflow, Hammer, Truck } from "lucide-react"
-import { Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 const CHART_COLORS = {
@@ -129,39 +128,7 @@ export default function DashboardPage() {
     };
   }, [machines, malfunctions, downtimes, workOrders, departments, shipments]);
 
-  const [showAnyway, setShowAnyway] = React.useState(false);
-  const [loadingTimeout, setLoadingTimeout] = React.useState(false);
-
-  React.useEffect(() => {
-    const timer = setTimeout(() => {
-        setLoadingTimeout(true);
-    }, 10000);
-    return () => clearTimeout(timer);
-  }, []);
-
-  const allDataLoaded = dataLoaded.machines && dataLoaded.malfunctions && dataLoaded.downtimes && dataLoaded.workOrders && dataLoaded.departments && dataLoaded.shipments;
-  
-  if (!allDataLoaded && !showAnyway) {
-    return (
-        <div className="flex flex-col h-[calc(100vh-200px)] w-full items-center justify-center gap-4">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            <div className="text-center">
-                <p className="text-muted-foreground animate-pulse">Gösterge paneli verileri hazırlanıyor...</p>
-                {loadingTimeout && (
-                    <div className="mt-4 space-y-4">
-                        <p className="text-xs text-orange-500">Bazı verilerin yüklenmesi beklenenden uzun sürüyor.</p>
-                        <button 
-                            onClick={() => setShowAnyway(true)}
-                            className="text-xs bg-secondary hover:bg-secondary/80 text-secondary-foreground px-3 py-1 rounded-md transition-colors"
-                        >
-                            Yine de Göster
-                        </button>
-                    </div>
-                )}
-            </div>
-        </div>
-    );
-  }
+  const machineStatusLoaded = dataLoaded.machines && dataLoaded.malfunctions && dataLoaded.downtimes;
 
   return (
     <div className="flex flex-col gap-8">
@@ -178,7 +145,7 @@ export default function DashboardPage() {
             <Factory className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{dashboardStats.totalMachines}</div>
+            <div className="text-2xl font-bold">{dataLoaded.machines ? dashboardStats.totalMachines : '—'}</div>
             <p className="text-xs text-muted-foreground">Sistemdeki toplam makine sayısı</p>
           </CardContent>
         </Card>
@@ -188,7 +155,7 @@ export default function DashboardPage() {
             <CheckCircle2 className="h-4 w-4 text-green-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{dashboardStats.activeMachines}</div>
+            <div className="text-2xl font-bold">{machineStatusLoaded ? dashboardStats.activeMachines : '—'}</div>
             <p className="text-xs text-muted-foreground">Anlık aktif makine sayısı</p>
           </CardContent>
         </Card>
@@ -198,7 +165,7 @@ export default function DashboardPage() {
             <Wrench className="h-4 w-4 text-red-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{dashboardStats.malfunctioningCount}</div>
+            <div className="text-2xl font-bold">{dataLoaded.malfunctions ? dashboardStats.malfunctioningCount : '—'}</div>
             <p className="text-xs text-muted-foreground">Anlık arızalı makine sayısı</p>
           </CardContent>
         </Card>
@@ -208,7 +175,7 @@ export default function DashboardPage() {
             <Hammer className="h-4 w-4 text-orange-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{dashboardStats.downtimeCount}</div>
+            <div className="text-2xl font-bold">{dataLoaded.downtimes ? dashboardStats.downtimeCount : '—'}</div>
             <p className="text-xs text-muted-foreground">Planlı duruş/bakımdaki makineler</p>
           </CardContent>
         </Card>
@@ -221,16 +188,18 @@ export default function DashboardPage() {
             <CardTitle>Makine Durum Dağılımı</CardTitle>
           </CardHeader>
           <CardContent className="pl-2">
-            <ChartContainer config={{}} className="mx-auto aspect-square h-[250px]">
-              <PieChart>
-                <ChartTooltip content={<ChartTooltipContent nameKey="name" hideLabel />} />
-                <Pie data={dashboardStats.machineStatusData} dataKey="value" nameKey="name" innerRadius={60} strokeWidth={5} label>
-                   {dashboardStats.machineStatusData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.fill} />
-                  ))}
-                </Pie>
-              </PieChart>
-            </ChartContainer>
+            {machineStatusLoaded ? (
+              <ChartContainer config={{}} className="mx-auto aspect-square h-[250px]">
+                <PieChart>
+                  <ChartTooltip content={<ChartTooltipContent nameKey="name" hideLabel />} />
+                  <Pie data={dashboardStats.machineStatusData} dataKey="value" nameKey="name" innerRadius={60} strokeWidth={5} label>
+                     {dashboardStats.machineStatusData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.fill} />
+                    ))}
+                  </Pie>
+                </PieChart>
+              </ChartContainer>
+            ) : <div className="flex h-[250px] items-center justify-center text-sm text-muted-foreground">Veriler yükleniyor…</div>}
           </CardContent>
         </Card>
         <Card className="lg:col-span-4">
@@ -252,7 +221,9 @@ export default function DashboardPage() {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {dashboardStats.preparingShipments.length > 0 ? (
+                        {!dataLoaded.shipments ? (
+                            <TableRow><TableCell colSpan={5} className="h-24 text-center text-muted-foreground">Sevkiyat verileri yükleniyor…</TableCell></TableRow>
+                        ) : dashboardStats.preparingShipments.length > 0 ? (
                             dashboardStats.preparingShipments.map(s => (
                             <TableRow key={s.id}>
                                 <TableCell className="font-medium">{s.workOrderNumber}</TableCell>
@@ -292,7 +263,9 @@ export default function DashboardPage() {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {dashboardStats.recentOpenMalfunctions.length > 0 ? (
+                        {!dataLoaded.malfunctions ? (
+                            <TableRow><TableCell colSpan={3} className="h-24 text-center text-muted-foreground">Arıza verileri yükleniyor…</TableCell></TableRow>
+                        ) : dashboardStats.recentOpenMalfunctions.length > 0 ? (
                             dashboardStats.recentOpenMalfunctions.map(m => (
                             <TableRow key={m.id}>
                                 <TableCell className="font-medium">{m.machine}</TableCell>
@@ -326,7 +299,9 @@ export default function DashboardPage() {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {dashboardStats.recentOpenDowntimes.length > 0 ? (
+                        {!dataLoaded.downtimes ? (
+                            <TableRow><TableCell colSpan={3} className="h-24 text-center text-muted-foreground">Duruş verileri yükleniyor…</TableCell></TableRow>
+                        ) : dashboardStats.recentOpenDowntimes.length > 0 ? (
                             dashboardStats.recentOpenDowntimes.map(d => (
                             <TableRow key={d.id}>
                                 <TableCell className="font-medium">{d.machine}</TableCell>
@@ -360,7 +335,9 @@ export default function DashboardPage() {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {dashboardStats.activeWorkOrders.length > 0 ? (
+                        {!dataLoaded.workOrders || !dataLoaded.departments ? (
+                            <TableRow><TableCell colSpan={3} className="h-24 text-center text-muted-foreground">İş emri verileri yükleniyor…</TableCell></TableRow>
+                        ) : dashboardStats.activeWorkOrders.length > 0 ? (
                             dashboardStats.activeWorkOrders.map(wo => (
                             <TableRow key={wo.id}>
                                 <TableCell className="font-medium">{wo.id_custom}</TableCell>

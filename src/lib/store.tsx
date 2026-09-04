@@ -688,22 +688,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           
           const newLoginTime = new Date().toLocaleString('tr-TR');
           userProfile.lastLogin = newLoginTime;
-          await updateDoc(doc(db, "users", authUser.uid), { lastLogin: newLoginTime }).catch(() => {});
-          
-          const allRoles = await getItems<Role>('roles');
-          allRoles.sort((a, b) => {
-            const orderA = Number.isFinite(Number(a.sortOrder)) ? Number(a.sortOrder) : 999;
-            const orderB = Number.isFinite(Number(b.sortOrder)) ? Number(b.sortOrder) : 999;
-            return orderA - orderB || a.id.localeCompare(b.id);
-          });
-          const allUsers = await getItems<User>('users');
+          void updateDoc(doc(db, "users", authUser.uid), { lastLogin: newLoginTime }).catch(() => {});
+
+          // Login only needs the current user's role. The full users/roles
+          // collections are loaded by the layout after the first paint.
+          let currentRole: Role | null = null;
+          if (userProfile.role !== 'Admin') {
+            const roleSnapshot = await getDoc(doc(db, 'roles', userProfile.role));
+            if (roleSnapshot.exists()) {
+              const roleData = roleSnapshot.data();
+              const sortOrder = Number(roleData.sortOrder);
+              currentRole = {
+                id: roleSnapshot.id,
+                ...roleData,
+                sortOrder: Number.isFinite(sortOrder) ? sortOrder : 999,
+              } as Role;
+            }
+          }
           
           setState(prevState => ({
             ...prevState,
             currentUser: userProfile,
             loggedInUserEmail: authUser.email,
-            roles: allRoles,
-            users: allUsers,
+            roles: currentRole ? [currentRole] : [],
+            users: [],
             isLoading: false,
             dataLoaded: {
               ...prevState.dataLoaded,

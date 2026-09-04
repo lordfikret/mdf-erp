@@ -1,105 +1,57 @@
 "use client"
 
 import * as React from "react"
+import { usePathname } from "next/navigation"
 import { useStore } from "@/lib/store"
-import { db } from "@/lib/firebase/config"
-import { collection, getDocs, query, limit, writeBatch } from "firebase/firestore"
-import { parseTurkishDate } from "@/lib/utils"
 
 // This component is responsible for triggering all the initial data fetches.
 // It should be placed in a layout component that wraps all pages
 // requiring this global data. It renders nothing to the DOM.
 
 export function GlobalDataLoader() {
+  const pathname = usePathname()
   const {
-    fetchMachines,
-    fetchUsers,
-    fetchRoles,
-    fetchDepartments,
-    fetchHats,
-    fetchCategories,
     fetchAnnouncements,
-    fetchMalfunctions,
-    fetchDowntimes,
     fetchCupShipments
   } = useStore()
 
+  const isQrFlow = pathname === '/cup-ors-sevkiyat/qr-tara'
+    || pathname.startsWith('/cup-ors-sevkiyat/qr/')
+    || pathname.startsWith('/shipments/pallet/')
+
   React.useEffect(() => {
-    // Only load essential data needed for the layout or sidebar status.
-    // The store prevents re-fetching if data is already loaded.
-    fetchMachines()
-    fetchUsers()
-    fetchRoles()
-    fetchDepartments()
-    fetchHats()
-    fetchCategories()
-    fetchAnnouncements()
-    fetchMalfunctions() // Needed for machine status on layout
-    fetchDowntimes()    // Needed for machine status on layout
-    fetchCupShipments() // Needed for layout badges (sidebar)
+    // QR and camera screens only need their token/document. They must not
+    // wait for dashboard data or start badge listeners.
+    if (isQrFlow) return
 
-    // TEMPORARY MIGRATION: Add queryTimestamp to old entries
-    const runMigration = async () => {
-        const flag = localStorage.getItem('migration_done_v4');
-        if (flag === 'complete') return;
-        
-        console.log("Checking for data migration needs (v4)...");
-        try {
-            const batch = writeBatch(db);
-            let count = 0;
+    // Sidebar badges are non-critical. Defer them until the first paint so
+    // the dashboard and data-entry screens become interactive first.
+    let cancelled = false
+    const loadBadges = () => {
+      if (cancelled) return
+      void fetchAnnouncements()
+      void fetchCupShipments()
+    }
 
-            // 1. Production Entries Migration
-            const prodRef = collection(db, 'productionEntries');
-            const prodSnapshot = await getDocs(query(prodRef, limit(500)));
-            
-            prodSnapshot.docs.forEach(fireDoc => {
-                const data = fireDoc.data();
-                if (!data.queryTimestamp && data.timestamp) {
-                    const date = parseTurkishDate(data.timestamp);
-                    if (date && !isNaN(date.getTime())) {
-                        batch.update(fireDoc.ref, { queryTimestamp: date.toISOString() });
-                        count++;
-                    }
-                }
-            });
+    let idleCallback: number | undefined
+    let timeoutId: ReturnType<typeof setTimeout> | undefined
+    if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+      idleCallback = window.requestIdleCallback(loadBadges, { timeout: 1500 })
+    } else {
+      timeoutId = setTimeout(loadBadges, 900)
+    }
 
-            // 2. Cup Shipments Migration
-            const shipRef = collection(db, 'cupShipments');
-            const shipSnapshot = await getDocs(query(shipRef, limit(500)));
-            
-            shipSnapshot.docs.forEach(fireDoc => {
-                const data = fireDoc.data();
-                if (!data.queryTimestamp && data.submissionTimestamp) {
-                    batch.update(fireDoc.ref, { queryTimestamp: data.submissionTimestamp });
-                    count++;
-                }
-            });
-            
-            if (count > 0) {
-                await batch.commit();
-                console.log(`Migration: Updated ${count} total entries.`);
-                setTimeout(runMigration, 5000); 
-            } else {
-                console.log("Migration: No more entries to update.");
-                localStorage.setItem('migration_done_v4', 'complete');
-            }
-        } catch (e) {
-            console.error("Migration error:", e);
-        }
-    };
-    
-    runMigration();
+    return () => {
+      cancelled = true
+      if (idleCallback !== undefined && typeof window !== 'undefined' && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleCallback)
+      }
+      if (timeoutId !== undefined) clearTimeout(timeoutId)
+    }
   }, [
-    fetchMachines,
-    fetchUsers,
-    fetchRoles,
-    fetchDepartments,
-    fetchHats,
-    fetchCategories,
     fetchAnnouncements,
-    fetchMalfunctions,
-    fetchDowntimes,
-    fetchCupShipments
+    fetchCupShipments,
+    isQrFlow,
   ])
 
   return null
