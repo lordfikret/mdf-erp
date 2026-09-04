@@ -17,7 +17,8 @@ const boxColors = [
 const colorIndex = (value: string) => [...value].reduce((sum, char) => sum + char.charCodeAt(0), 0) % boxColors.length;
 
 export function PalletVisual({ pallet, className, compact = false }: { pallet: ShipmentPallet; className?: string; compact?: boolean }) {
-  const visibleLimit = compact ? 48 : 96;
+  const totalBoxCount = getPalletBoxCount(pallet);
+  const visibleLimit = compact ? Math.max(48, totalBoxCount) : 96;
   const visibleBoxes = React.useMemo(() => {
     const result: Array<{ id: string; lotNumber: string; productName: string; quantity: number; color: string }> = [];
     for (const allocation of pallet.allocations) {
@@ -36,8 +37,9 @@ export function PalletVisual({ pallet, className, compact = false }: { pallet: S
     }
     return result;
   }, [pallet.allocations, visibleLimit]);
-  const totalBoxCount = getPalletBoxCount(pallet);
-  const columns = Math.min(compact ? 7 : 9, Math.max(3, Math.ceil(Math.sqrt(Math.max(visibleBoxes.length, 1) * 1.4))));
+  const columns = compact
+    ? Math.min(18, Math.max(4, Math.ceil(Math.sqrt(Math.max(visibleBoxes.length, 1) * 2))))
+    : Math.min(9, Math.max(3, Math.ceil(Math.sqrt(Math.max(visibleBoxes.length, 1) * 1.4))));
   const rowCount = Math.max(1, Math.ceil(Math.max(visibleBoxes.length, 1) / columns));
   const emptySlots = Math.max(0, rowCount * columns - visibleBoxes.length);
 
@@ -46,7 +48,7 @@ export function PalletVisual({ pallet, className, compact = false }: { pallet: S
       <div className="absolute inset-x-0 top-0 h-16 bg-[radial-gradient(circle_at_top,_rgba(59,130,246,0.12),_transparent_70%)]" />
       <div className={cn('relative flex items-end justify-center', compact ? 'min-h-[64px] pb-4' : 'min-h-[128px] pb-6')}>
         {visibleBoxes.length ? (
-          <div className="grid max-w-full items-end gap-1" style={{ gridTemplateColumns: `repeat(${columns}, minmax(18px, 32px))` }}>
+          <div className="grid max-w-full items-end gap-1" style={{ gridTemplateColumns: `repeat(${columns}, minmax(${compact ? '10px' : '18px'}, ${compact ? '20px' : '32px'}))` }}>
             {Array.from({ length: emptySlots }).map((_, index) => (
               <div key={`empty-${index}`} className="aspect-[1.25/1]" aria-hidden="true" />
             ))}
