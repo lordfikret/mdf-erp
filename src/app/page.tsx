@@ -47,6 +47,11 @@ export default function LoginPage() {
   const [isSendingReset, setIsSendingReset] = React.useState(false)
   
   const idInputRef = React.useRef<HTMLInputElement>(null);
+  const [returnTo] = React.useState<string | null>(() => {
+    if (typeof window === "undefined") return null
+    const candidate = new URLSearchParams(window.location.search).get("returnTo")
+    return candidate && candidate.startsWith("/") && !candidate.startsWith("//") ? candidate : null
+  });
 
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,13 +80,15 @@ export default function LoginPage() {
 
   React.useEffect(() => {
     if (loggedInUserEmail && !isLoading && currentUser) {
-      if (currentUser.role === 'Operatör') {
+      if (returnTo) {
+        router.replace(returnTo);
+      } else if (currentUser.role === 'Operatör') {
         router.replace("/operator-view");
       } else {
         router.replace("/dashboard");
       }
     }
-  }, [loggedInUserEmail, isLoading, router, currentUser]);
+  }, [loggedInUserEmail, isLoading, router, currentUser, returnTo]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();

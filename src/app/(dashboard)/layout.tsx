@@ -3,7 +3,7 @@
 
 import * as React from "react";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { MainNav } from "@/components/main-nav";
 import { ThemeToggle } from "@/components/theme-toggle";
 import {
@@ -48,12 +48,15 @@ export default function DashboardLayout({
 }) {
   const { loggedInUserEmail, currentUser, isLoading } = useStore();
   const router = useRouter();
+  const pathname = usePathname();
 
   React.useEffect(() => {
     if (!isLoading && !loggedInUserEmail) {
-      router.replace("/");
+      const query = window.location.search.replace(/^\?/, '');
+      const returnTo = `${pathname}${query ? `?${query}` : ''}`;
+      router.replace(`/?returnTo=${encodeURIComponent(returnTo)}`);
     }
-  }, [loggedInUserEmail, isLoading, router]);
+  }, [loggedInUserEmail, isLoading, pathname, router]);
 
   if (isLoading || !currentUser) {
     return (
