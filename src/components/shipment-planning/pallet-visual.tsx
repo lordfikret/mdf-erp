@@ -65,8 +65,21 @@ function IsometricPallet({ pallet, className, compact }: { pallet: ShipmentPalle
     return result.map((box, index) => {
       const layer = Math.floor(index / layerCapacity);
       const slot = index % layerCapacity;
-      return { ...box, column: slot % columns, depth: depthCount - 1 - Math.floor(slot / columns), layer };
-    }).sort((a, b) => (a.column + a.depth) - (b.column + b.depth) || a.layer - b.layer || a.depth - b.depth);
+      const layerPosition = layer % 4;
+      const isSideways = layerPosition === 1 || layerPosition === 2;
+      const layerColumns = isSideways ? depthCount : columns;
+      const layerDepthCount = isSideways ? columns : depthCount;
+      return {
+        ...box,
+        column: slot % layerColumns,
+        depth: layerDepthCount - 1 - Math.floor(slot / layerColumns),
+        layer,
+        layerColumns,
+        layerDepthCount,
+        boxWidth: isSideways ? cartonDepth : cartonWidth,
+        boxDepth: isSideways ? cartonWidth : cartonDepth,
+      };
+    }).sort((a, b) => a.layer - b.layer || (a.column + a.depth) - (b.column + b.depth) || a.depth - b.depth);
   }, [layerCapacity, pallet.allocations, visibleCount]);
 
   const palletPadding = 0.34;
@@ -156,10 +169,10 @@ function IsometricPallet({ pallet, className, compact }: { pallet: ShipmentPalle
               {sheetFront && <polygon points={isoPolygon(sheetFront)} fill="#c58b4f" stroke="#704522" strokeWidth="0.55" />}
               {sheetSide && <polygon points={isoPolygon(sheetSide)} fill="#a96f39" stroke="#643b20" strokeWidth="0.55" />}
               {layerBoxes.map(box => {
-          const x0 = (box.column - columns / 2) * cartonWidth;
-          const x1 = x0 + cartonWidth;
-          const y0 = (box.depth - depthCount / 2) * cartonDepth;
-          const y1 = y0 + cartonDepth;
+          const x0 = (box.column - box.layerColumns / 2) * box.boxWidth;
+          const x1 = x0 + box.boxWidth;
+          const y0 = (box.depth - box.layerDepthCount / 2) * box.boxDepth;
+          const y1 = y0 + box.boxDepth;
           const bottomZ = box.layer * boxHeight;
           const topZ = bottomZ + boxHeight;
           const top = [project(x0, y0, topZ), project(x1, y0, topZ), project(x1, y1, topZ), project(x0, y1, topZ)];
@@ -171,16 +184,16 @@ function IsometricPallet({ pallet, className, compact }: { pallet: ShipmentPalle
           const sideSeamTop = project(x1, (y0 + y1) / 2, topZ);
           const sideSeamBottom = project(x1, (y0 + y1) / 2, bottomZ);
           const frontTape = [
-            project(x0 + cartonWidth * 0.78, y1, topZ),
-            project(x0 + cartonWidth * 0.88, y1, topZ),
-            project(x0 + cartonWidth * 0.88, y1, bottomZ),
-            project(x0 + cartonWidth * 0.78, y1, bottomZ),
+            project(x0 + box.boxWidth * 0.78, y1, topZ),
+            project(x0 + box.boxWidth * 0.88, y1, topZ),
+            project(x0 + box.boxWidth * 0.88, y1, bottomZ),
+            project(x0 + box.boxWidth * 0.78, y1, bottomZ),
           ];
           const label = [
-            project(x0 + cartonWidth * 0.12, y1, bottomZ + boxHeight * 0.76),
-            project(x0 + cartonWidth * 0.46, y1, bottomZ + boxHeight * 0.76),
-            project(x0 + cartonWidth * 0.46, y1, bottomZ + boxHeight * 0.25),
-            project(x0 + cartonWidth * 0.12, y1, bottomZ + boxHeight * 0.25),
+            project(x0 + box.boxWidth * 0.12, y1, bottomZ + boxHeight * 0.76),
+            project(x0 + box.boxWidth * 0.46, y1, bottomZ + boxHeight * 0.76),
+            project(x0 + box.boxWidth * 0.46, y1, bottomZ + boxHeight * 0.25),
+            project(x0 + box.boxWidth * 0.12, y1, bottomZ + boxHeight * 0.25),
           ];
           return (
             <g key={box.id}>
