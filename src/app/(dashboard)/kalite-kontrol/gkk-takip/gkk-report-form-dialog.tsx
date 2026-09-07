@@ -595,8 +595,8 @@ export const GkkReportFormDialog = ({
                   <td style={{ border: "1px solid #000000", padding: "4px", fontWeight: "bold" }}>{drawingNo || "-"}</td>
                 </tr>
                 <tr style={{ backgroundColor: "#f2f2f2", fontWeight: "bold", textAlign: "center" }}>
-                  <td colSpan={2} style={{ border: "1px solid #000000", padding: "4px" }}>Tedarikçi Lot Numarası</td>
-                  <td style={{ border: "1px solid #000000", padding: "4px" }}>Kovan Kase Lot Numarası</td>
+                  <td colSpan={2} style={{ border: "1px solid #000000", padding: "4px" }}>Fatura No</td>
+                  <td style={{ border: "1px solid #000000", padding: "4px" }}>GKK Lot Numarası</td>
                   <td style={{ border: "1px solid #000000", padding: "4px" }}>Miktar (Adet)</td>
                 </tr>
                 <tr style={{ textAlign: "center" }}>
@@ -763,7 +763,7 @@ export const GkkReportFormDialog = ({
              <div style={{ fontWeight: "bold", fontSize: "8px", marginBottom: "3px", backgroundColor: "#d8d8d8", padding: "3px", border: "1px solid #000000" }}>*Kalite Kontrol Red Kararı Onayı:</div>
              <table style={{ width: "100%", borderCollapse: "collapse", border: "1px solid #000000", marginBottom: "12px", fontSize: "7.5px" }}>
                <tbody>
-                 <tr>
+                 <tr style={{ height: "42px" }}>
                    <td style={{ border: "1px solid #000000", padding: "4px", width: "22%", fontWeight: "bold" }}>
                      *Üretim Direktörü Kararı:<br/>
                      <span style={{ color: "#888", fontWeight: "normal" }}>…./..../….....</span>
@@ -776,7 +776,7 @@ export const GkkReportFormDialog = ({
                      <strong style={{ fontSize: "4.5px", lineHeight: "1", display: "block", marginBottom: "2px" }}>Red/Şartlı Kabul Açıklaması:</strong>
                    </td>
                  </tr>
-                 <tr>
+                 <tr style={{ height: "42px" }}>
                    <td style={{ border: "1px solid #000000", padding: "4px", fontWeight: "bold" }}>
                      **Genel Müdür Kararı:<br/>
                      <span style={{ color: "#888", fontWeight: "normal" }}>…./..../….....</span>
