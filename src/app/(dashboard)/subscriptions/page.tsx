@@ -66,7 +66,10 @@ export default function SubscriptionsPage() {
     dataLoaded,
     productionEntries,
     departments,
-    machines
+    machines,
+    fetchDepartments,
+    fetchMachines,
+    fetchAndSetProductionEntries
   } = useStore();
   
   const [activeTab, setActiveTab] = React.useState("subscriptions");
@@ -77,13 +80,45 @@ export default function SubscriptionsPage() {
   const [isMailingListDialogOpen, setMailingListDialogOpen] = React.useState(false);
   const [editingSubscription, setEditingSubscription] = React.useState<Subscription | null>(null);
   const [editingList, setEditingList] = React.useState<MailingList | null>(null);
+  const [reportDataLoaded, setReportDataLoaded] = React.useState(false);
 
   React.useEffect(() => {
-    fetchSubscriptions();
-    fetchMailingLists();
-  }, [fetchSubscriptions, fetchMailingLists]);
+    let active = true;
+    const today = new Date();
+    const monthStart = startOfMonth(today);
+    const monthEnd = endOfMonth(today);
+    const weekStart = startOfWeek(today, { locale: tr });
+    const weekEnd = endOfWeek(today, { locale: tr });
+
+    void fetchSubscriptions();
+    void fetchMailingLists();
+    void fetchDepartments();
+    void fetchMachines();
+
+    void fetchAndSetProductionEntries({
+      date: {
+        from: weekStart < monthStart ? weekStart : monthStart,
+        to: weekEnd > monthEnd ? weekEnd : monthEnd,
+      },
+      selectedCategory: 'all',
+      selectedHat: 'all',
+      selectedDepartment: 'all',
+      selectedMachine: 'all',
+      selectedWorkOrder: 'all',
+    }).finally(() => {
+      if (active) setReportDataLoaded(true);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [fetchSubscriptions, fetchMailingLists, fetchDepartments, fetchMachines, fetchAndSetProductionEntries]);
   
-  if (!dataLoaded.subscriptions || !dataLoaded.mailingLists) {
+  if (!dataLoaded.subscriptions
+    || !dataLoaded.mailingLists
+    || !dataLoaded.departments
+    || !dataLoaded.machines
+    || !reportDataLoaded) {
     return (
       <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin" />

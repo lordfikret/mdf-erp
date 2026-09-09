@@ -182,7 +182,8 @@ export default function MachinesPage() {
     void store.fetchDepartments();
     void store.fetchHats();
     void store.fetchCategories();
-  }, [store.fetchMachines, store.fetchDepartments, store.fetchHats, store.fetchCategories]);
+    void store.fetchUsers();
+  }, [store.fetchMachines, store.fetchDepartments, store.fetchHats, store.fetchCategories, store.fetchUsers]);
   
   // Local state for ordering
   const [orderedCategories, setOrderedCategories] = React.useState<Category[]>([]);
@@ -550,7 +551,12 @@ export default function MachinesPage() {
         }
     };
 
-  const allDataLoaded = store.dataLoaded.machines && store.dataLoaded.departments && store.dataLoaded.hats && store.dataLoaded.categories && store.currentUser;
+  const allDataLoaded = store.dataLoaded.machines
+    && store.dataLoaded.departments
+    && store.dataLoaded.hats
+    && store.dataLoaded.categories
+    && store.dataLoaded.users
+    && store.currentUser;
 
   if (!allDataLoaded) {
     return (

@@ -15,7 +15,8 @@ import {
   Download,
   Calendar as CalendarIcon,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Loader2
 } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { Button } from '@/components/ui/button';
@@ -71,6 +72,10 @@ export default function AutomationMaintenancePage() {
     departments,
     machines,
     users,
+    dataLoaded,
+    fetchDepartments,
+    fetchMachines,
+    fetchUsers,
     hasPermission 
   } = useStore();
 
@@ -104,7 +109,10 @@ export default function AutomationMaintenancePage() {
 
   useEffect(() => {
     fetchAutomationFaults();
-  }, [fetchAutomationFaults]);
+    fetchDepartments();
+    fetchMachines();
+    fetchUsers();
+  }, [fetchAutomationFaults, fetchDepartments, fetchMachines, fetchUsers]);
 
   const handleExportExcel = () => {
     const dataToExport = automationFaults.map(fault => ({
@@ -250,6 +258,19 @@ export default function AutomationMaintenancePage() {
 
   if (!hasPermission('view_automation_faults')) {
     return <div className="p-8 text-center">Bu sayfayı görüntülemek için yetkiniz bulunmamaktadır.</div>;
+  }
+
+  const allDataLoaded = dataLoaded.automationFaults
+    && dataLoaded.departments
+    && dataLoaded.machines
+    && dataLoaded.users;
+
+  if (!allDataLoaded) {
+    return (
+      <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
+    );
   }
 
   return (

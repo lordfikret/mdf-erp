@@ -608,7 +608,7 @@ export default function FisekFabrikasiPage() {
     machines, malfunctions, downtimes,
     departments, hats, categories, users, dataLoaded, machineLayouts, floorElements,
     fetchMachines, fetchWorkOrders, fetchMachineLayouts, fetchFloorElements,
-    fetchMalfunctions, fetchDowntimes,
+    fetchMalfunctions, fetchDowntimes, fetchDepartments, fetchHats, fetchCategories, fetchUsers,
     fetchProductionEntriesForMachine, updateMachineLayout, updateFloorElement,
     hasPermission, addMachine,
     addFloorElement, deleteFloorElement
@@ -703,7 +703,11 @@ export default function FisekFabrikasiPage() {
     fetchDowntimes();
     fetchMachineLayouts();
     fetchFloorElements();
-  }, [fetchMachines, fetchWorkOrders, fetchMalfunctions, fetchDowntimes, fetchMachineLayouts, fetchFloorElements]);
+    fetchDepartments();
+    fetchHats();
+    fetchCategories();
+    fetchUsers();
+  }, [fetchMachines, fetchWorkOrders, fetchMalfunctions, fetchDowntimes, fetchMachineLayouts, fetchFloorElements, fetchDepartments, fetchHats, fetchCategories, fetchUsers]);
 
   // Sync machine layouts
   React.useEffect(() => {
@@ -1162,7 +1166,11 @@ export default function FisekFabrikasiPage() {
   const selectedFactoryElement = selectedFloorElementId ? localFactoryElements[selectedFloorElementId] : undefined;
   const placedMachineCount = filteredMachines.filter(machine => !!localLayouts[machine.id] && localLayouts[machine.id].visible !== false).length;
 
-  const loaded = dataLoaded.machines;
+  const loaded = dataLoaded.machines
+    && dataLoaded.departments
+    && dataLoaded.hats
+    && dataLoaded.categories
+    && dataLoaded.users;
 
   if (!loaded) return (
     <div className="flex h-screen w-full items-center justify-center bg-[#1a2332]">
