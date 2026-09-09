@@ -595,6 +595,9 @@ export default function FmjPresTakipPage() {
         workOrders,
         fetchFmjPresLogs,
         fetchMachines,
+        fetchCategories,
+        fetchHats,
+        fetchDepartments,
         fetchPartMappings,
         fetchWorkOrders,
         hasPermission,
@@ -634,9 +637,12 @@ export default function FmjPresTakipPage() {
     React.useEffect(() => {
         fetchFmjPresLogs()
         fetchMachines()
+        fetchCategories()
+        fetchHats()
+        fetchDepartments()
         fetchPartMappings()
         fetchWorkOrders()
-    }, [fetchFmjPresLogs, fetchMachines, fetchPartMappings, fetchWorkOrders])
+    }, [fetchFmjPresLogs, fetchMachines, fetchCategories, fetchHats, fetchDepartments, fetchPartMappings, fetchWorkOrders])
     
     const filteredLogs = React.useMemo(() => {
         let logs = fmjPresLogs.filter(log => {
@@ -733,7 +739,7 @@ export default function FmjPresTakipPage() {
         XLSX.writeFile(workbook, `FmjPresTakip_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
     };
 
-    if (!dataLoaded.fmjPresLogs || !dataLoaded.machines) {
+    if (!dataLoaded.fmjPresLogs || !dataLoaded.machines || !dataLoaded.categories || !dataLoaded.hats || !dataLoaded.departments) {
         return (
             <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin" />

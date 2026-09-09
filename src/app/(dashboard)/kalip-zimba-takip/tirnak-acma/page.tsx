@@ -596,6 +596,9 @@ export default function TirnakAcmaTakipPage() {
         workOrders,
         fetchTirnakAcmaLogs,
         fetchMachines,
+        fetchCategories,
+        fetchHats,
+        fetchDepartments,
         fetchPartMappings,
         fetchWorkOrders,
         hasPermission,
@@ -635,9 +638,12 @@ export default function TirnakAcmaTakipPage() {
     React.useEffect(() => {
         fetchTirnakAcmaLogs()
         fetchMachines()
+        fetchCategories()
+        fetchHats()
+        fetchDepartments()
         fetchPartMappings()
         fetchWorkOrders()
-    }, [fetchTirnakAcmaLogs, fetchMachines, fetchPartMappings, fetchWorkOrders])
+    }, [fetchTirnakAcmaLogs, fetchMachines, fetchCategories, fetchHats, fetchDepartments, fetchPartMappings, fetchWorkOrders])
     
     const filteredLogs = React.useMemo(() => {
         let logs = tirnakAcmaLogs.filter(log => {
@@ -734,7 +740,7 @@ export default function TirnakAcmaTakipPage() {
         XLSX.writeFile(workbook, `TirnakAcmaTakip_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
     };
 
-    if (!dataLoaded.tirnakAcmaLogs || !dataLoaded.machines) {
+    if (!dataLoaded.tirnakAcmaLogs || !dataLoaded.machines || !dataLoaded.categories || !dataLoaded.hats || !dataLoaded.departments) {
         return (
             <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin" />

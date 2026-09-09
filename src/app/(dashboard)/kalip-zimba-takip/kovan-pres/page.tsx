@@ -578,6 +578,9 @@ export default function KovanPresTakipPage() {
         workOrders,
         fetchMoldLogs,
         fetchMachines,
+        fetchCategories,
+        fetchHats,
+        fetchDepartments,
         fetchPartMappings,
         fetchWorkOrders,
         hasPermission,
@@ -620,9 +623,12 @@ export default function KovanPresTakipPage() {
     React.useEffect(() => {
         fetchMoldLogs()
         fetchMachines()
+        fetchCategories()
+        fetchHats()
+        fetchDepartments()
         fetchPartMappings()
         fetchWorkOrders()
-    }, [fetchMoldLogs, fetchMachines, fetchPartMappings, fetchWorkOrders])
+    }, [fetchMoldLogs, fetchMachines, fetchCategories, fetchHats, fetchDepartments, fetchPartMappings, fetchWorkOrders])
     
     const filteredLogs = React.useMemo(() => {
         let logs = moldLogs.filter(log => {
@@ -738,7 +744,7 @@ export default function KovanPresTakipPage() {
         XLSX.writeFile(workbook, `KovanPresTakip_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
     };
 
-    if (!dataLoaded.moldLogs || !dataLoaded.machines) {
+    if (!dataLoaded.moldLogs || !dataLoaded.machines || !dataLoaded.categories || !dataLoaded.hats || !dataLoaded.departments) {
         return (
             <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin" />

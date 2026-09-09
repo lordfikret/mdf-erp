@@ -596,6 +596,9 @@ export default function CupTakipPage() {
         workOrders,
         fetchCupLogs,
         fetchMachines,
+        fetchCategories,
+        fetchHats,
+        fetchDepartments,
         fetchPartMappings,
         fetchWorkOrders,
         hasPermission,
@@ -635,9 +638,12 @@ export default function CupTakipPage() {
     React.useEffect(() => {
         fetchCupLogs()
         fetchMachines()
+        fetchCategories()
+        fetchHats()
+        fetchDepartments()
         fetchPartMappings()
         fetchWorkOrders()
-    }, [fetchCupLogs, fetchMachines, fetchPartMappings, fetchWorkOrders])
+    }, [fetchCupLogs, fetchMachines, fetchCategories, fetchHats, fetchDepartments, fetchPartMappings, fetchWorkOrders])
     
     const filteredLogs = React.useMemo(() => {
         let logs = cupLogs.filter(log => {
@@ -734,7 +740,7 @@ export default function CupTakipPage() {
         XLSX.writeFile(workbook, `CupTakip_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
     };
 
-    if (!dataLoaded.cupLogs || !dataLoaded.machines) {
+    if (!dataLoaded.cupLogs || !dataLoaded.machines || !dataLoaded.categories || !dataLoaded.hats || !dataLoaded.departments) {
         return (
             <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin" />

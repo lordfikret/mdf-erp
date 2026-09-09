@@ -594,6 +594,9 @@ export default function LeadcoreTakipPage() {
         workOrders,
         fetchLeadcoreLogs,
         fetchMachines,
+        fetchCategories,
+        fetchHats,
+        fetchDepartments,
         fetchPartMappings,
         fetchWorkOrders,
         hasPermission,
@@ -633,9 +636,12 @@ export default function LeadcoreTakipPage() {
     React.useEffect(() => {
         fetchLeadcoreLogs()
         fetchMachines()
+        fetchCategories()
+        fetchHats()
+        fetchDepartments()
         fetchPartMappings()
         fetchWorkOrders()
-    }, [fetchLeadcoreLogs, fetchMachines, fetchPartMappings, fetchWorkOrders])
+    }, [fetchLeadcoreLogs, fetchMachines, fetchCategories, fetchHats, fetchDepartments, fetchPartMappings, fetchWorkOrders])
     
     const filteredLogs = React.useMemo(() => {
         let logs = leadcoreLogs.filter(log => {
@@ -733,7 +739,7 @@ export default function LeadcoreTakipPage() {
         XLSX.writeFile(workbook, `LeadcoreTakip_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
     };
 
-    if (!dataLoaded.leadcoreLogs || !dataLoaded.machines) {
+    if (!dataLoaded.leadcoreLogs || !dataLoaded.machines || !dataLoaded.categories || !dataLoaded.hats || !dataLoaded.departments) {
         return (
             <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin" />

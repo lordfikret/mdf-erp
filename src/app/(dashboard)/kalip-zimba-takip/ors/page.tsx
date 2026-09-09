@@ -595,6 +595,9 @@ export default function OrsTakipPage() {
         workOrders,
         fetchOrsLogs,
         fetchMachines,
+        fetchCategories,
+        fetchHats,
+        fetchDepartments,
         fetchPartMappings,
         fetchWorkOrders,
         hasPermission,
@@ -634,9 +637,12 @@ export default function OrsTakipPage() {
     React.useEffect(() => {
         fetchOrsLogs()
         fetchMachines()
+        fetchCategories()
+        fetchHats()
+        fetchDepartments()
         fetchPartMappings()
         fetchWorkOrders()
-    }, [fetchOrsLogs, fetchMachines, fetchPartMappings, fetchWorkOrders])
+    }, [fetchOrsLogs, fetchMachines, fetchCategories, fetchHats, fetchDepartments, fetchPartMappings, fetchWorkOrders])
     
     const filteredLogs = React.useMemo(() => {
         let logs = orsLogs.filter(log => {
@@ -734,7 +740,7 @@ export default function OrsTakipPage() {
         XLSX.writeFile(workbook, `OrsTakip_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
     };
 
-    if (!dataLoaded.orsLogs || !dataLoaded.machines) {
+    if (!dataLoaded.orsLogs || !dataLoaded.machines || !dataLoaded.categories || !dataLoaded.hats || !dataLoaded.departments) {
         return (
             <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin" />
