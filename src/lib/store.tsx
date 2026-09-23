@@ -5,7 +5,6 @@ import * as React from 'react';
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
-  signInWithCustomToken,
   createUserWithEmailAndPassword,
   signOut,
   updatePassword as firebaseUpdatePassword,
@@ -712,7 +711,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           setState(prevState => ({
             ...prevState,
             currentUser: userProfile,
-            loggedInUserEmail: authUser.email || userProfile.email || authUser.uid,
+            loggedInUserEmail: authUser.email,
             roles: currentRole ? [currentRole] : [],
             users: [],
             isLoading: false,
@@ -771,25 +770,36 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const loginWithId = React.useCallback(async (loginId: string) => {
     try {
-      const response = await fetch('/api/auth/login-id', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ loginId: loginId.trim() }),
-        cache: 'no-store',
-      });
-      const result = await response.json().catch(() => ({})) as { customToken?: string; error?: string };
+      const q = query(collection(db, "users"), where("loginId", "==", loginId.trim()), limit(1));
+      const querySnapshot = await getDocs(q);
 
-      if (!response.ok || !result.customToken) {
-        return { success: false, error: result.error || 'ID ile giriş sırasında bir hata oluştu.' };
+      if (querySnapshot.empty) {
+        return { success: false, error: "Bu ID'ye sahip kullanıcı bulunamadı." };
       }
 
-      await signInWithCustomToken(auth, result.customToken);
+      const userDoc = querySnapshot.docs[0];
+      const userProfile = { id: userDoc.id, ...userDoc.data() } as User;
+
+      // Manually set the user as logged in
+      setState(prev => ({
+        ...prev,
+        currentUser: userProfile,
+        loggedInUserEmail: userProfile.email,
+        isLoading: false,
+      }));
+
+      // Update last login time asynchronously
+      const newLoginTime = new Date().toLocaleString('tr-TR');
+      await updateDoc(doc(db, "users", userProfile.id), { lastLogin: newLoginTime });
+
       return { success: true };
+
     } catch (error: any) {
-      console.error('ID login error:', error?.code || 'unknown');
-      return { success: false, error: 'ID ile giriş sırasında bir hata oluştu.' };
+        console.error("ID login error:", error);
+        if (error.code === 'permission-denied') {
+             return { success: false, error: "Veritabanı erişim yetkiniz bulunmuyor. Lütfen yöneticinize başvurun." };
+        }
+        return { success: false, error: "ID ile giriş sırasında bir hata oluştu." };
     }
   }, []);
 
