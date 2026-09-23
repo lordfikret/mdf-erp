@@ -780,11 +780,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const userDoc = querySnapshot.docs[0];
       const userProfile = { id: userDoc.id, ...userDoc.data() } as User;
 
+      let currentRole: Role | null = null;
+      if (userProfile.role !== 'Admin') {
+        const roleSnapshot = await getDoc(doc(db, 'roles', userProfile.role));
+        if (roleSnapshot.exists()) {
+          currentRole = { id: roleSnapshot.id, ...roleSnapshot.data() } as Role;
+        }
+      }
+
       // Manually set the user as logged in
       setState(prev => ({
         ...prev,
         currentUser: userProfile,
         loggedInUserEmail: userProfile.email,
+        roles: currentRole ? [currentRole] : [],
         isLoading: false,
       }));
 
