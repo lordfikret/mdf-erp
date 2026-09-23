@@ -4,7 +4,8 @@ import { applicationDefault, cert, getApp, getApps, initializeApp } from 'fireba
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 
-const ADMIN_APP_NAME = 'medef-erp-admin';
+const DATABASE_APP_NAME = 'medef-erp-admin-db';
+const AUTH_APP_NAME = 'medef-erp-admin-auth';
 const projectId = process.env.GOOGLE_CLOUD_PROJECT
   || process.env.GCLOUD_PROJECT
   || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID
@@ -39,12 +40,19 @@ const getAdminCredential = () => {
   return applicationDefault();
 };
 
-const adminApp = getApps().some(app => app.name === ADMIN_APP_NAME)
-  ? getApp(ADMIN_APP_NAME)
+const databaseApp = getApps().some(app => app.name === DATABASE_APP_NAME)
+  ? getApp(DATABASE_APP_NAME)
+  : initializeApp({
+      credential: applicationDefault(),
+      projectId,
+    }, DATABASE_APP_NAME);
+
+const authApp = getApps().some(app => app.name === AUTH_APP_NAME)
+  ? getApp(AUTH_APP_NAME)
   : initializeApp({
       credential: getAdminCredential(),
       projectId,
-    }, ADMIN_APP_NAME);
+    }, AUTH_APP_NAME);
 
-export const adminAuth = getAuth(adminApp);
-export const adminDb = getFirestore(adminApp);
+export const adminAuth = getAuth(authApp);
+export const adminDb = getFirestore(databaseApp);
