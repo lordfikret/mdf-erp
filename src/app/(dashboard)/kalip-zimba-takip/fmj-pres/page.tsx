@@ -60,6 +60,7 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { useToast } from "@/hooks/use-toast"
+import { useMoldBrands } from "@/hooks/use-mold-brands"
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as XLSX from "xlsx"
 import { format } from "date-fns"
@@ -72,7 +73,7 @@ import { type DateRange } from "react-day-picker"
 // import { runMoldUsageAnalysis } from "../actions" 
 // import { type MoldAnalysisOutput from "@/ai/flows/analyze-mold-usage-flow"
 
-const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }: { log?: MoldLog | null, machines: Machine[], partMappings: PartMapping[], workOrders: WorkOrder[], onSave: (data: any) => Promise<void>, onCancel: () => void }) => {
+const LogDialog = ({ log, machines, partMappings, workOrders, brands, onSave, onCancel }: { log?: MoldLog | null, machines: Machine[], partMappings: PartMapping[], workOrders: WorkOrder[], brands: string[], onSave: (data: any) => Promise<void>, onCancel: () => void }) => {
     const { toast } = useToast();
     const { categories, hats, departments, currentUser } = useStore();
     const isEditing = !!log;
@@ -269,9 +270,9 @@ const LogDialog = ({ log, machines, partMappings, workOrders, onSave, onCancel }
                             <Select value={brandSelect} onValueChange={setBrandSelect}>
                                 <SelectTrigger id="brandSelect"><SelectValue placeholder="Marka Seçin" /></SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="ARDA">ARDA</SelectItem>
-                                    <SelectItem value="AKS">AKS</SelectItem>
-                                    <SelectItem value="Diğer">Diğer</SelectItem>
+                                    {brands.map(brand => (
+                                        <SelectItem key={brand} value={brand}>{brand}</SelectItem>
+                                    ))}
                                 </SelectContent>
                             </Select>
                             {brandSelect === "Diğer" && (
@@ -633,6 +634,9 @@ export default function FmjPresTakipPage() {
     };
 
     const canManage = hasPermission('manage_mold_logs');
+    const { brands, addBrand } = useMoldBrands(fmjPresLogs.map(log => log.brand), {
+        migrateLegacy: canManage,
+    });
 
     React.useEffect(() => {
         fetchFmjPresLogs()
@@ -700,6 +704,7 @@ export default function FmjPresTakipPage() {
             await addFmjPresLog(data);
             toast({ title: "Başarılı", description: "Yeni kayıt oluşturuldu." });
         }
+        if (data.brand) void addBrand(data.brand).catch(() => {});
     };
 
     const handleExport = () => {
@@ -918,6 +923,7 @@ export default function FmjPresTakipPage() {
                 machines={machines}
                 partMappings={partMappings}
                 workOrders={workOrders}
+                brands={brands}
                 onSave={handleSaveLog}
                 onCancel={() => setDialogOpen(false)}
             />

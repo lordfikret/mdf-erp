@@ -68,6 +68,7 @@ import {
 } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useToast } from "@/hooks/use-toast"
+import { useMoldBrands } from "@/hooks/use-mold-brands"
 import _ from "lodash"
 
 const SECTIONS = [
@@ -78,8 +79,6 @@ const SECTIONS = [
   "Kovan Pres",
   "Tırnak Açma",
 ];
-
-const DEFAULT_BRANDS = ["ARDA", "AKS", "Diğer"];
 
 const PartDialog = ({
   part,
@@ -167,16 +166,6 @@ export default function ParcaTanimlamaPage() {
   const [searchTerm, setSearchTerm] = React.useState("");
   const [selectedSectionFilter, setSelectedSectionFilter] = React.useState<string>("all");
 
-  // Local Brand State (Markalar Yönetimi)
-  const [brands, setBrands] = React.useState<string[]>(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("mold_brands");
-      if (saved) {
-        try { return JSON.parse(saved); } catch (e) { }
-      }
-    }
-    return DEFAULT_BRANDS;
-  });
   const [newBrandName, setNewBrandName] = React.useState("");
 
   // Dialog States
@@ -186,38 +175,41 @@ export default function ParcaTanimlamaPage() {
   const [partToDelete, setPartToDelete] = React.useState<string | null>(null);
   
   const canManage = hasPermission('manage_mold_logs');
+  const { brands, addBrand, deleteBrand, isProtectedBrand } = useMoldBrands([], {
+    migrateLegacy: canManage,
+  });
 
   React.useEffect(() => {
     fetchPartMappings()
   }, [fetchPartMappings])
 
-  const handleAddBrand = () => {
+  const handleAddBrand = async () => {
     if (!newBrandName.trim()) return;
     const trimmed = newBrandName.trim();
-    if (brands.includes(trimmed)) {
+    if (brands.some(brand => brand.localeCompare(trimmed, 'tr-TR', { sensitivity: 'base' }) === 0)) {
       toast({ title: "Zaten Var", description: "Bu marka zaten listede mevcut.", variant: "destructive" });
       return;
     }
-    const updated = [...brands, trimmed];
-    setBrands(updated);
-    if (typeof window !== "undefined") {
-      localStorage.setItem("mold_brands", JSON.stringify(updated));
+    try {
+      await addBrand(trimmed);
+      setNewBrandName("");
+      toast({ title: "Başarılı", description: "Yeni marka tüm kalıp/zımba kayıt ekranlarına eklendi." });
+    } catch {
+      toast({ title: "Hata", description: "Marka kaydedilemedi. Lütfen tekrar deneyin.", variant: "destructive" });
     }
-    setNewBrandName("");
-    toast({ title: "Başarılı", description: "Yeni marka listeye eklendi." });
   };
 
-  const handleDeleteBrand = (brandToDelete: string) => {
-    if (brandToDelete === "Diğer") {
-      toast({ title: "Silinemez", description: "'Diğer' seçeneği sistem varsayılanıdır, silinemez.", variant: "destructive" });
+  const handleDeleteBrand = async (brandToDelete: string) => {
+    if (isProtectedBrand(brandToDelete)) {
+      toast({ title: "Silinemez", description: "Bu marka sistem varsayılanıdır.", variant: "destructive" });
       return;
     }
-    const updated = brands.filter(b => b !== brandToDelete);
-    setBrands(updated);
-    if (typeof window !== "undefined") {
-      localStorage.setItem("mold_brands", JSON.stringify(updated));
+    try {
+      await deleteBrand(brandToDelete);
+      toast({ title: "Başarılı", description: "Marka listeden çıkarıldı." });
+    } catch {
+      toast({ title: "Hata", description: "Marka silinemedi. Lütfen tekrar deneyin.", variant: "destructive" });
     }
-    toast({ title: "Başarılı", description: "Marka listeden çıkarıldı." });
   };
   
   // Arama & filtreli veriler
@@ -498,7 +490,7 @@ export default function ParcaTanimlamaPage() {
                       </div>
                     </div>
 
-                    {canManage && brand !== "Diğer" && (
+                    {canManage && !isProtectedBrand(brand) && (
                       <Button
                         size="icon"
                         variant="ghost"
