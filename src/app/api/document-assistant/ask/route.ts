@@ -8,8 +8,8 @@ import { ai } from '@/ai/genkit';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const MAX_FILE_BYTES = 15 * 1024 * 1024;
-const MAX_TOTAL_BYTES = 25 * 1024 * 1024;
+const MAX_FILE_BYTES = 50 * 1024 * 1024;
+const MAX_TOTAL_BYTES = 50 * 1024 * 1024;
 const MAX_TEXT_CHARS = 60_000;
 
 type InputDocument = { name: string; type: string; url: string };

@@ -35,7 +35,7 @@ type ChatMessage = {
 }
 
 const ACCEPTED_EXTENSIONS = ["pdf", "docx", "xlsx", "xls", "txt", "csv", "png", "jpg", "jpeg"]
-const MAX_UPLOAD_BYTES = 15 * 1024 * 1024
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 
 const fileIcon = (type: string, name: string) => {
   if (type.startsWith("image/")) return ImageIcon
@@ -107,7 +107,7 @@ export default function DocumentAssistantPage() {
       return !ACCEPTED_EXTENSIONS.includes(extension) || file.size > MAX_UPLOAD_BYTES
     })
     if (invalidFile) {
-      toast({ title: "Dosya yüklenemedi", description: "PDF, Word, Excel, metin veya görsel dosyaları en fazla 15 MB olabilir.", variant: "destructive" })
+      toast({ title: "Dosya yüklenemedi", description: "PDF, Word, Excel, metin veya görsel dosyaları en fazla 50 MB olabilir.", variant: "destructive" })
       return
     }
 
