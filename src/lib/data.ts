@@ -260,7 +260,7 @@ export type ShipmentPallet = {
 
 export type ShipmentActivity = {
   id: string;
-  action: 'plan_created' | 'plan_initialized' | 'lot_added' | 'lot_updated' | 'lot_removed' | 'pallet_added' | 'pallet_removed' | 'boxes_added' | 'boxes_removed' | 'pallet_updated' | 'pallet_workflow_updated' | 'shipment_updated';
+  action: 'plan_created' | 'plan_initialized' | 'lot_added' | 'lot_updated' | 'lot_removed' | 'pallet_added' | 'pallet_removed' | 'boxes_added' | 'boxes_removed' | 'pallet_updated' | 'pallet_workflow_updated' | 'pallet_workflow_reverted' | 'shipment_updated';
   timestamp: string;
   userName: string;
   detail: string;

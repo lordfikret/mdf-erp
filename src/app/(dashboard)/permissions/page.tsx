@@ -69,6 +69,7 @@ const legacyShipmentPermissionIds: Permission[] = [
   'review_shipments',
   'dispatch_shipments_to_warehouse',
   'complete_shipments_exit',
+  'revert_shipment_workflow',
 ];
 
 const normalizeShipmentPermissions = (permissions: Role['permissions']): Role['permissions'] => {

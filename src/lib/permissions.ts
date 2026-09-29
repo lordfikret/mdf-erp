@@ -49,6 +49,7 @@ export type Permission =
   | 'complete_shipment_production'
   | 'dispatch_shipments_to_warehouse'
   | 'complete_shipments_exit'
+  | 'revert_shipment_workflow'
   // Quarantine
   | 'view_quarantine'
   | 'manage_quarantine'
@@ -193,6 +194,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'review_shipments', label: 'Sevkiyat Kalite Kontrolü Yap' },
             { id: 'dispatch_shipments_to_warehouse', label: 'Paleti Depoya Sevk Et' },
             { id: 'complete_shipments_exit', label: 'Fabrika Çıkışını Tamamla' },
+            { id: 'revert_shipment_workflow', label: 'Palet Sevkiyat İşlemini Geri Al' },
             { id: 'view_quarantine', label: 'Karantina Sayfasını Görüntüle'},
             { id: 'manage_quarantine', label: 'Karantinayı Yönet (Ekle/Çıkış Talebi)'},
             { id: 'approve_quarantine_release', label: 'Karantina Çıkışını Onayla (Üretim Direktörü)'},
