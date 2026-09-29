@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, updateDoc } from "firebase/firestore"
-import { deleteObject, getDownloadURL, ref, uploadBytes } from "firebase/storage"
+import { deleteObject, getDownloadURL, ref, uploadBytesResumable, type UploadTask } from "firebase/storage"
 import { Bot, Check, File, FileSpreadsheet, FileText, Folder, FolderOpen, FolderPlus, Image as ImageIcon, Loader2, Send, Trash2, Upload, X } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -41,6 +41,13 @@ type ChatMessage = {
   sources?: Array<{ fileName: string; reference: string }>
 }
 
+type UploadProgress = {
+  fileName: string
+  fileIndex: number
+  totalFiles: number
+  percent: number
+}
+
 const ACCEPTED_EXTENSIONS = ["pdf", "docx", "xlsx", "xls", "txt", "csv", "png", "jpg", "jpeg"]
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 
@@ -60,6 +67,7 @@ export default function DocumentAssistantPage() {
   const { toast } = useToast()
   const fileInputRef = React.useRef<HTMLInputElement>(null)
   const chatEndRef = React.useRef<HTMLDivElement>(null)
+  const uploadTaskRef = React.useRef<UploadTask | null>(null)
   const [documents, setDocuments] = React.useState<AssistantDocument[]>([])
   const [folders, setFolders] = React.useState<AssistantFolder[]>([])
   const [activeFolderId, setActiveFolderId] = React.useState("all")
@@ -71,6 +79,8 @@ export default function DocumentAssistantPage() {
   const [question, setQuestion] = React.useState("")
   const [messages, setMessages] = React.useState<ChatMessage[]>([])
   const [uploading, setUploading] = React.useState(false)
+  const [uploadProgress, setUploadProgress] = React.useState<UploadProgress | null>(null)
+  const [failedFiles, setFailedFiles] = React.useState<File[]>([])
   const [asking, setAsking] = React.useState(false)
   const [loadingDocuments, setLoadingDocuments] = React.useState(true)
 
@@ -128,9 +138,7 @@ export default function DocumentAssistantPage() {
     return next
   })
 
-  const handleUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(event.target.files || [])
-    event.target.value = ""
+  const uploadFiles = async (files: File[]) => {
     if (!files.length || !currentUser || !canUpload) return
 
     const invalidFile = files.find(file => {
@@ -143,32 +151,63 @@ export default function DocumentAssistantPage() {
     }
 
     setUploading(true)
+    setFailedFiles([])
     try {
-      for (const file of files) {
+      for (let index = 0; index < files.length; index += 1) {
+        const file = files[index]
         const safeName = file.name.replace(/[^a-zA-Z0-9ğüşöçıİĞÜŞÖÇ._-]/g, "-")
         const targetFolderId = activeFolderId !== "all" && activeFolderId !== "root" ? activeFolderId : null
         const storagePath = `document-assistant/${targetFolderId || "root"}/${Date.now()}-${crypto.randomUUID()}-${safeName}`
         const storageRef = ref(storage, storagePath)
-        await uploadBytes(storageRef, file, { contentType: file.type || "application/octet-stream" })
-        const downloadUrl = await getDownloadURL(storageRef)
-        await addDoc(collection(db, "aiDocuments"), {
-          name: file.name,
-          type: file.type || "application/octet-stream",
-          size: file.size,
-          storagePath,
-          downloadUrl,
-          uploadedAt: new Date().toISOString(),
-          uploadedBy: currentUser.name,
-          uploadedById: currentUser.id,
-          folderId: targetFolderId,
-        })
+        const task = uploadBytesResumable(storageRef, file, { contentType: file.type || "application/octet-stream" })
+        uploadTaskRef.current = task
+        try {
+          await new Promise<void>((resolve, reject) => task.on(
+            "state_changed",
+            snapshot => setUploadProgress({
+              fileName: file.name,
+              fileIndex: index + 1,
+              totalFiles: files.length,
+              percent: Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100),
+            }),
+            reject,
+            resolve,
+          ))
+          const downloadUrl = await getDownloadURL(task.snapshot.ref)
+          await addDoc(collection(db, "aiDocuments"), {
+            name: file.name,
+            type: file.type || "application/octet-stream",
+            size: file.size,
+            storagePath,
+            downloadUrl,
+            uploadedAt: new Date().toISOString(),
+            uploadedBy: currentUser.name,
+            uploadedById: currentUser.id,
+            folderId: targetFolderId,
+          })
+        } catch (error) {
+          const canceled = typeof error === "object" && error !== null && "code" in error && error.code === "storage/canceled"
+          if (!canceled) setFailedFiles(files.slice(index))
+          throw error
+        }
       }
       toast({ title: "Yükleme tamamlandı", description: `${files.length} dosya doküman arşivine eklendi.` })
-    } catch {
-      toast({ title: "Yükleme başarısız", description: "Dosya Firebase Storage'a yüklenemedi.", variant: "destructive" })
+    } catch (error) {
+      const canceled = typeof error === "object" && error !== null && "code" in error && error.code === "storage/canceled"
+      toast(canceled
+        ? { title: "Yükleme iptal edildi" }
+        : { title: "Yükleme başarısız", description: "Bağlantıyı kontrol edip başarısız dosyaları yeniden deneyebilirsiniz.", variant: "destructive" })
     } finally {
+      uploadTaskRef.current = null
       setUploading(false)
+      setUploadProgress(null)
     }
+  }
+
+  const handleUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files || [])
+    event.target.value = ""
+    void uploadFiles(files)
   }
 
   const createFolder = async () => {
@@ -270,13 +309,23 @@ export default function DocumentAssistantPage() {
           </div>
         </div>
         {canUpload && (
-          <>
+          <div className="flex flex-col items-stretch gap-2 sm:items-end">
             <input ref={fileInputRef} type="file" multiple className="hidden" accept=".pdf,.docx,.xlsx,.xls,.txt,.csv,.png,.jpg,.jpeg" onChange={handleUpload} />
-            <Button onClick={() => fileInputRef.current?.click()} disabled={uploading}>
-              {uploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
-              Dosya Yükle
-            </Button>
-          </>
+            <div className="flex gap-2">
+              <Button onClick={() => fileInputRef.current?.click()} disabled={uploading}>
+                {uploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
+                {uploadProgress ? `%${uploadProgress.percent}` : "Dosya Yükle"}
+              </Button>
+              {uploading && <Button variant="outline" onClick={() => uploadTaskRef.current?.cancel()}>İptal</Button>}
+              {!uploading && failedFiles.length > 0 && <Button variant="outline" onClick={() => void uploadFiles(failedFiles)}>Yeniden Dene</Button>}
+            </div>
+            {uploadProgress && (
+              <div className="w-full min-w-64 sm:w-72">
+                <div className="mb-1 flex justify-between gap-3 text-[11px] text-slate-600"><span className="truncate">{uploadProgress.fileName}</span><span>{uploadProgress.fileIndex}/{uploadProgress.totalFiles}</span></div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-blue-600 transition-all" style={{ width: `${uploadProgress.percent}%` }} /></div>
+              </div>
+            )}
+          </div>
         )}
       </div>
 
