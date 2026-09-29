@@ -85,6 +85,8 @@ export type Permission =
   | 'view_issue_tickets'
   | 'create_issue_ticket'
   | 'manage_issue_tickets'
+  | 'view_document_assistant'
+  | 'manage_document_assistant'
   // Tasks
   | 'view_tasks'
   | 'manage_tasks' // Includes assigning to anyone and deleting
@@ -241,6 +243,8 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'view_issue_tickets', label: 'Sorun Bildirimlerini Görüntüle' },
             { id: 'create_issue_ticket', label: 'Yeni Sorun Bildirimi Oluştur' },
             { id: 'manage_issue_tickets', label: 'Sorun Bildirimlerini Yönet ve Sonuçlandır' },
+            { id: 'view_document_assistant', label: 'Doküman Asistanını Kullan' },
+            { id: 'manage_document_assistant', label: 'Doküman Asistanına Dosya Ekle/Sil' },
         ]
     },
     admin: {

@@ -35,6 +35,7 @@ import {
   Calendar,
   MessageSquareWarning,
   Bug,
+  Bot,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarSeparator } from "@/components/ui/sidebar";
@@ -233,6 +234,12 @@ const mainFactoryLinks: NavLink[] = [
     href: "/issue-tickets",
     icon: Bug,
     permission: 'view_issue_tickets',
+  },
+  {
+    name: "Doküman Asistanı",
+    href: "/document-assistant",
+    icon: Bot,
+    permission: 'view_document_assistant',
   },
 ];
 
