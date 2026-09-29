@@ -3,7 +3,7 @@
 import * as React from "react"
 import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, updateDoc } from "firebase/firestore"
 import { deleteObject, getDownloadURL, ref, uploadBytesResumable, type UploadTask } from "firebase/storage"
-import { Bot, Check, File, FileSpreadsheet, FileText, Folder, FolderOpen, FolderPlus, Image as ImageIcon, Loader2, Send, Trash2, Upload, X } from "lucide-react"
+import { Bot, Check, File, FileSpreadsheet, FileText, Folder, FolderOpen, FolderPlus, Loader2, Send, Trash2, Upload, X } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -48,11 +48,10 @@ type UploadProgress = {
   percent: number
 }
 
-const ACCEPTED_EXTENSIONS = ["pdf", "docx", "xlsx", "xls", "txt", "csv", "png", "jpg", "jpeg"]
+const ACCEPTED_EXTENSIONS = ["pdf", "docx", "xlsx", "xls", "txt", "csv"]
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 
 const fileIcon = (type: string, name: string) => {
-  if (type.startsWith("image/")) return ImageIcon
   if (/\.(xlsx|xls|csv)$/i.test(name)) return FileSpreadsheet
   if (/\.(pdf|docx|txt)$/i.test(name)) return FileText
   return File
@@ -146,7 +145,7 @@ export default function DocumentAssistantPage() {
       return !ACCEPTED_EXTENSIONS.includes(extension) || file.size > MAX_UPLOAD_BYTES
     })
     if (invalidFile) {
-      toast({ title: "Dosya yüklenemedi", description: "PDF, Word, Excel, metin veya görsel dosyaları en fazla 50 MB olabilir.", variant: "destructive" })
+      toast({ title: "Dosya yüklenemedi", description: "PDF, Word, Excel veya metin dosyaları en fazla 50 MB olabilir. Görsel dosyalar desteklenmez.", variant: "destructive" })
       return
     }
 
@@ -310,7 +309,7 @@ export default function DocumentAssistantPage() {
         </div>
         {canUpload && (
           <div className="flex flex-col items-stretch gap-2 sm:items-end">
-            <input ref={fileInputRef} type="file" multiple className="hidden" accept=".pdf,.docx,.xlsx,.xls,.txt,.csv,.png,.jpg,.jpeg" onChange={handleUpload} />
+            <input ref={fileInputRef} type="file" multiple className="hidden" accept=".pdf,.docx,.xlsx,.xls,.txt,.csv" onChange={handleUpload} />
             <div className="flex gap-2">
               <Button onClick={() => fileInputRef.current?.click()} disabled={uploading}>
                 {uploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
