@@ -9,7 +9,7 @@ const firebaseConfig = {
   apiKey: "AIzaSyBDgh27atN6Yghy99lTEjvtK7zND1glyeo",
   authDomain: "retim-takip.firebaseapp.com",
   projectId: "retim-takip",
-  storageBucket: "retim-takip.appspot.com",
+  storageBucket: "retim-takip.firebasestorage.app",
   messagingSenderId: "153276903098",
   appId: "1:153276903098:web:86256468fc29a4d0a0dc83"
 };
@@ -22,5 +22,3 @@ const auth = getAuth(app);
 const storage = getStorage(app);
 
 export { app, db, auth, storage };
-
-    

@@ -27,9 +27,9 @@ const isAllowedStorageUrl = (value: string) => {
     const url = new URL(value);
     if (url.protocol !== 'https:') return false;
     return (url.hostname === 'firebasestorage.googleapis.com'
-      && url.pathname.startsWith('/v0/b/retim-takip.appspot.com/o/'))
+      && url.pathname.startsWith('/v0/b/retim-takip.firebasestorage.app/o/'))
       || (url.hostname === 'storage.googleapis.com'
-        && url.pathname.startsWith('/retim-takip.appspot.com/'));
+        && url.pathname.startsWith('/retim-takip.firebasestorage.app/'));
   } catch {
     return false;
   }
