@@ -83,6 +83,7 @@ export default function DocumentAssistantPage() {
   const [uploadProgress, setUploadProgress] = React.useState<UploadProgress | null>(null)
   const [failedFiles, setFailedFiles] = React.useState<File[]>([])
   const [movingDocuments, setMovingDocuments] = React.useState(false)
+  const [deletingDocumentId, setDeletingDocumentId] = React.useState<string | null>(null)
   const [asking, setAsking] = React.useState(false)
   const [loadingDocuments, setLoadingDocuments] = React.useState(true)
 
@@ -272,9 +273,15 @@ export default function DocumentAssistantPage() {
   }
 
   const handleDelete = async (document: AssistantDocument) => {
-    if (!canDelete || !window.confirm(`“${document.name}” dosyası silinsin mi?`)) return
+    if (!canDelete || deletingDocumentId || !window.confirm(`“${document.name}” dosyası kalıcı olarak silinsin mi?`)) return
+    setDeletingDocumentId(document.id)
     try {
-      await deleteObject(ref(storage, document.storagePath))
+      try {
+        await deleteObject(ref(storage, document.storagePath))
+      } catch (error) {
+        const storageCode = typeof error === "object" && error !== null && "code" in error ? String(error.code) : ""
+        if (storageCode !== "storage/object-not-found") throw error
+      }
       await deleteDoc(doc(db, "aiDocuments", document.id))
       setSelectedIds(previous => {
         const next = new Set(previous)
@@ -284,6 +291,8 @@ export default function DocumentAssistantPage() {
       toast({ title: "Dosya silindi" })
     } catch {
       toast({ title: "Silme başarısız", description: "Dosya silinemedi.", variant: "destructive" })
+    } finally {
+      setDeletingDocumentId(null)
     }
   }
 
@@ -428,7 +437,18 @@ export default function DocumentAssistantPage() {
                         {folders.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
                       </select>
                     )}
-                    {canDelete && <button type="button" aria-label={`${document.name} dosyasını sil`} onClick={() => void handleDelete(document)} className="rounded p-2 text-slate-400 opacity-0 hover:bg-red-50 hover:text-red-600 focus:opacity-100 group-hover:opacity-100"><Trash2 className="h-4 w-4" /></button>}
+                    {canDelete && (
+                      <button
+                        type="button"
+                        title="Dosyayı sil"
+                        aria-label={`${document.name} dosyasını sil`}
+                        onClick={() => void handleDelete(document)}
+                        disabled={deletingDocumentId !== null}
+                        className="shrink-0 rounded-md p-2 text-red-500 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {deletingDocumentId === document.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                      </button>
+                    )}
                   </div>
                 )
               })}
