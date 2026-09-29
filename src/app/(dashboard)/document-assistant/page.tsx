@@ -1,9 +1,9 @@
 "use client"
 
 import * as React from "react"
-import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query } from "firebase/firestore"
+import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, updateDoc } from "firebase/firestore"
 import { deleteObject, getDownloadURL, ref, uploadBytes } from "firebase/storage"
-import { Bot, Check, File, FileSpreadsheet, FileText, Image as ImageIcon, Loader2, Send, Trash2, Upload, X } from "lucide-react"
+import { Bot, Check, File, FileSpreadsheet, FileText, Folder, FolderOpen, FolderPlus, Image as ImageIcon, Loader2, Send, Trash2, Upload, X } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -25,6 +25,13 @@ type AssistantDocument = {
   downloadUrl: string
   uploadedAt: string
   uploadedBy: string
+  folderId?: string | null
+}
+
+type AssistantFolder = {
+  id: string
+  name: string
+  createdAt: string
 }
 
 type ChatMessage = {
@@ -54,6 +61,11 @@ export default function DocumentAssistantPage() {
   const fileInputRef = React.useRef<HTMLInputElement>(null)
   const chatEndRef = React.useRef<HTMLDivElement>(null)
   const [documents, setDocuments] = React.useState<AssistantDocument[]>([])
+  const [folders, setFolders] = React.useState<AssistantFolder[]>([])
+  const [activeFolderId, setActiveFolderId] = React.useState("all")
+  const [newFolderName, setNewFolderName] = React.useState("")
+  const [showFolderInput, setShowFolderInput] = React.useState(false)
+  const [creatingFolder, setCreatingFolder] = React.useState(false)
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set())
   const [search, setSearch] = React.useState("")
   const [question, setQuestion] = React.useState("")
@@ -62,8 +74,11 @@ export default function DocumentAssistantPage() {
   const [asking, setAsking] = React.useState(false)
   const [loadingDocuments, setLoadingDocuments] = React.useState(true)
 
-  const canView = hasPermission("view_document_assistant")
-  const canManage = hasPermission("manage_document_assistant")
+  const hasLegacyManage = hasPermission("manage_document_assistant")
+  const canAsk = hasLegacyManage || hasPermission("ask_document_assistant")
+  const canUpload = hasLegacyManage || hasPermission("upload_document_assistant")
+  const canDelete = hasLegacyManage || hasPermission("delete_document_assistant")
+  const canView = hasPermission("view_document_assistant") || canAsk || canUpload || canDelete
 
   React.useEffect(() => {
     if (!canView) return
@@ -82,12 +97,28 @@ export default function DocumentAssistantPage() {
   }, [canView, toast])
 
   React.useEffect(() => {
+    if (!canView) return
+    const unsubscribe = onSnapshot(
+      query(collection(db, "aiDocumentFolders"), orderBy("name", "asc"), limit(100)),
+      snapshot => setFolders(snapshot.docs.map(item => ({ id: item.id, ...item.data() } as AssistantFolder))),
+      () => toast({ title: "Hata", description: "Klasörler yüklenemedi.", variant: "destructive" }),
+    )
+    return unsubscribe
+  }, [canView, toast])
+
+  React.useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" })
   }, [messages, asking])
 
-  const filteredDocuments = React.useMemo(() => documents.filter(document =>
-    document.name.toLocaleLowerCase("tr-TR").includes(search.toLocaleLowerCase("tr-TR")),
-  ), [documents, search])
+  const filteredDocuments = React.useMemo(() => documents.filter(document => {
+    const matchesFolder = activeFolderId === "all"
+      || (activeFolderId === "root" ? !document.folderId : document.folderId === activeFolderId)
+    return matchesFolder && document.name.toLocaleLowerCase("tr-TR").includes(search.toLocaleLowerCase("tr-TR"))
+  }), [activeFolderId, documents, search])
+
+  const folderCount = (folderId: string) => documents.filter(document =>
+    folderId === "all" ? true : folderId === "root" ? !document.folderId : document.folderId === folderId,
+  ).length
 
   const toggleDocument = (id: string) => setSelectedIds(previous => {
     const next = new Set(previous)
@@ -100,7 +131,7 @@ export default function DocumentAssistantPage() {
   const handleUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files || [])
     event.target.value = ""
-    if (!files.length || !currentUser || !canManage) return
+    if (!files.length || !currentUser || !canUpload) return
 
     const invalidFile = files.find(file => {
       const extension = file.name.split(".").pop()?.toLocaleLowerCase("tr-TR") || ""
@@ -115,7 +146,8 @@ export default function DocumentAssistantPage() {
     try {
       for (const file of files) {
         const safeName = file.name.replace(/[^a-zA-Z0-9ğüşöçıİĞÜŞÖÇ._-]/g, "-")
-        const storagePath = `document-assistant/${Date.now()}-${crypto.randomUUID()}-${safeName}`
+        const targetFolderId = activeFolderId !== "all" && activeFolderId !== "root" ? activeFolderId : null
+        const storagePath = `document-assistant/${targetFolderId || "root"}/${Date.now()}-${crypto.randomUUID()}-${safeName}`
         const storageRef = ref(storage, storagePath)
         await uploadBytes(storageRef, file, { contentType: file.type || "application/octet-stream" })
         const downloadUrl = await getDownloadURL(storageRef)
@@ -128,6 +160,7 @@ export default function DocumentAssistantPage() {
           uploadedAt: new Date().toISOString(),
           uploadedBy: currentUser.name,
           uploadedById: currentUser.id,
+          folderId: targetFolderId,
         })
       }
       toast({ title: "Yükleme tamamlandı", description: `${files.length} dosya doküman arşivine eklendi.` })
@@ -138,8 +171,44 @@ export default function DocumentAssistantPage() {
     }
   }
 
+  const createFolder = async () => {
+    const name = newFolderName.trim()
+    if (!name || !currentUser || !canUpload || creatingFolder) return
+    if (folders.some(folder => folder.name.toLocaleLowerCase("tr-TR") === name.toLocaleLowerCase("tr-TR"))) {
+      toast({ title: "Klasör mevcut", description: "Aynı isimde bir klasör zaten bulunuyor." })
+      return
+    }
+    setCreatingFolder(true)
+    try {
+      const created = await addDoc(collection(db, "aiDocumentFolders"), {
+        name,
+        createdAt: new Date().toISOString(),
+        createdBy: currentUser.name,
+        createdById: currentUser.id,
+      })
+      setActiveFolderId(created.id)
+      setNewFolderName("")
+      setShowFolderInput(false)
+      toast({ title: "Klasör oluşturuldu" })
+    } catch {
+      toast({ title: "Klasör oluşturulamadı", variant: "destructive" })
+    } finally {
+      setCreatingFolder(false)
+    }
+  }
+
+  const moveDocument = async (documentId: string, folderId: string) => {
+    if (!canUpload) return
+    try {
+      await updateDoc(doc(db, "aiDocuments", documentId), { folderId: folderId === "root" ? null : folderId })
+      toast({ title: "Dosya taşındı" })
+    } catch {
+      toast({ title: "Dosya taşınamadı", variant: "destructive" })
+    }
+  }
+
   const handleDelete = async (document: AssistantDocument) => {
-    if (!canManage || !window.confirm(`“${document.name}” dosyası silinsin mi?`)) return
+    if (!canDelete || !window.confirm(`“${document.name}” dosyası silinsin mi?`)) return
     try {
       await deleteObject(ref(storage, document.storagePath))
       await deleteDoc(doc(db, "aiDocuments", document.id))
@@ -157,7 +226,7 @@ export default function DocumentAssistantPage() {
   const askQuestion = async () => {
     const trimmedQuestion = question.trim()
     const selectedDocuments = documents.filter(document => selectedIds.has(document.id))
-    if (!trimmedQuestion || selectedDocuments.length === 0 || asking) return
+    if (!canAsk || !trimmedQuestion || selectedDocuments.length === 0 || asking) return
 
     setMessages(previous => [...previous, { id: crypto.randomUUID(), role: "user", text: trimmedQuestion }])
     setQuestion("")
@@ -200,7 +269,7 @@ export default function DocumentAssistantPage() {
             <p className="text-xs text-slate-500">Belgelerinizi seçin ve içeriği hakkında kısa, kaynaklı cevaplar alın.</p>
           </div>
         </div>
-        {canManage && (
+        {canUpload && (
           <>
             <input ref={fileInputRef} type="file" multiple className="hidden" accept=".pdf,.docx,.xlsx,.xls,.txt,.csv,.png,.jpg,.jpeg" onChange={handleUpload} />
             <Button onClick={() => fileInputRef.current?.click()} disabled={uploading}>
@@ -213,11 +282,26 @@ export default function DocumentAssistantPage() {
 
       <div className="grid min-h-[calc(100vh-190px)] gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
         <Card className="overflow-hidden">
-          <CardHeader className="border-b p-4">
-            <div className="flex items-center justify-between"><CardTitle className="text-sm">Dokümanlar</CardTitle><Badge variant="secondary">{selectedIds.size}/5 seçili</Badge></div>
-            <Input value={search} onChange={event => setSearch(event.target.value)} placeholder="Dosya ara..." className="mt-3 h-9" />
+          <CardHeader className="space-y-3 border-b p-4">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-sm">Klasörler</CardTitle>
+              {canUpload && <Button variant="ghost" size="sm" className="h-8 px-2" onClick={() => setShowFolderInput(previous => !previous)}><FolderPlus className="mr-1.5 h-4 w-4" />Yeni</Button>}
+            </div>
+            {showFolderInput && (
+              <div className="flex gap-2">
+                <Input value={newFolderName} onChange={event => setNewFolderName(event.target.value)} onKeyDown={event => { if (event.key === "Enter") void createFolder() }} placeholder="Klasör adı" className="h-8" maxLength={60} autoFocus />
+                <Button size="sm" className="h-8" onClick={() => void createFolder()} disabled={!newFolderName.trim() || creatingFolder}>{creatingFolder ? <Loader2 className="h-4 w-4 animate-spin" /> : "Ekle"}</Button>
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setActiveFolderId("all")} className={cn("flex items-center gap-2 rounded-md border px-3 py-2 text-left text-xs font-medium", activeFolderId === "all" ? "border-blue-500 bg-blue-50 text-blue-700" : "hover:bg-slate-50")}><FolderOpen className="h-4 w-4" /><span className="min-w-0 flex-1 truncate">Tümü</span><span>{folderCount("all")}</span></button>
+              <button type="button" onClick={() => setActiveFolderId("root")} className={cn("flex items-center gap-2 rounded-md border px-3 py-2 text-left text-xs font-medium", activeFolderId === "root" ? "border-blue-500 bg-blue-50 text-blue-700" : "hover:bg-slate-50")}><Folder className="h-4 w-4" /><span className="min-w-0 flex-1 truncate">Klasörsüz</span><span>{folderCount("root")}</span></button>
+            </div>
+            {folders.length > 0 && <div className="flex gap-2 overflow-x-auto pb-1">{folders.map(folder => <button key={folder.id} type="button" onClick={() => setActiveFolderId(folder.id)} className={cn("flex shrink-0 items-center gap-2 rounded-md border px-3 py-2 text-xs font-medium", activeFolderId === folder.id ? "border-blue-500 bg-blue-50 text-blue-700" : "hover:bg-slate-50")}><Folder className="h-4 w-4" /><span className="max-w-32 truncate">{folder.name}</span><span>{folderCount(folder.id)}</span></button>)}</div>}
+            <div className="flex items-center justify-between border-t pt-3"><CardTitle className="text-sm">Dokümanlar</CardTitle><Badge variant="secondary">{selectedIds.size}/5 seçili</Badge></div>
+            <Input value={search} onChange={event => setSearch(event.target.value)} placeholder="Dosya ara..." className="h-9" />
           </CardHeader>
-          <ScrollArea className="h-[calc(100vh-300px)] min-h-[420px]">
+          <ScrollArea className="h-[calc(100vh-430px)] min-h-[330px]">
             <CardContent className="space-y-2 p-3">
               {loadingDocuments && <div className="flex justify-center p-8"><Loader2 className="h-5 w-5 animate-spin" /></div>}
               {!loadingDocuments && filteredDocuments.length === 0 && <p className="p-8 text-center text-xs text-slate-500">Henüz doküman yüklenmedi.</p>}
@@ -231,7 +315,13 @@ export default function DocumentAssistantPage() {
                       <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{document.name}</p><p className="text-[11px] text-slate-500">{formatBytes(document.size)} · {document.uploadedBy}</p></div>
                       {selected && <Check className="h-4 w-4 text-blue-600" />}
                     </button>
-                    {canManage && <button type="button" aria-label={`${document.name} dosyasını sil`} onClick={() => void handleDelete(document)} className="rounded p-2 text-slate-400 opacity-0 hover:bg-red-50 hover:text-red-600 focus:opacity-100 group-hover:opacity-100"><Trash2 className="h-4 w-4" /></button>}
+                    {canUpload && (
+                      <select aria-label={`${document.name} klasörü`} value={document.folderId || "root"} onChange={event => void moveDocument(document.id, event.target.value)} className="max-w-20 rounded border bg-white px-1 py-1 text-[10px] text-slate-600">
+                        <option value="root">Klasörsüz</option>
+                        {folders.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+                      </select>
+                    )}
+                    {canDelete && <button type="button" aria-label={`${document.name} dosyasını sil`} onClick={() => void handleDelete(document)} className="rounded p-2 text-slate-400 opacity-0 hover:bg-red-50 hover:text-red-600 focus:opacity-100 group-hover:opacity-100"><Trash2 className="h-4 w-4" /></button>}
                   </div>
                 )
               })}
@@ -256,8 +346,8 @@ export default function DocumentAssistantPage() {
           </ScrollArea>
           <div className="border-t bg-white p-4">
             <div className="flex gap-2">
-              <Textarea value={question} onChange={event => setQuestion(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void askQuestion() } }} placeholder={selectedIds.size ? "Sorunuzu yazın..." : "Önce soldan belge seçin"} disabled={!selectedIds.size || asking} className="min-h-[48px] resize-none" />
-              <Button size="icon" className="h-12 w-12 shrink-0" onClick={() => void askQuestion()} disabled={!question.trim() || !selectedIds.size || asking}><Send className="h-4 w-4" /></Button>
+              <Textarea value={question} onChange={event => setQuestion(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void askQuestion() } }} placeholder={!canAsk ? "Soru sorma yetkiniz bulunmuyor" : selectedIds.size ? "Sorunuzu yazın..." : "Önce soldan belge seçin"} disabled={!canAsk || !selectedIds.size || asking} className="min-h-[48px] resize-none" />
+              <Button size="icon" className="h-12 w-12 shrink-0" onClick={() => void askQuestion()} disabled={!canAsk || !question.trim() || !selectedIds.size || asking}><Send className="h-4 w-4" /></Button>
             </div>
           </div>
         </Card>
