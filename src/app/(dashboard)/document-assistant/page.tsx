@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, updateDoc } from "firebase/firestore"
+import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, updateDoc, writeBatch } from "firebase/firestore"
 import { deleteObject, getDownloadURL, ref, uploadBytesResumable, type UploadTask } from "firebase/storage"
 import { Bot, Check, File, FileSpreadsheet, FileText, Folder, FolderOpen, FolderPlus, Loader2, Send, Trash2, Upload, X } from "lucide-react"
 
@@ -70,6 +70,8 @@ export default function DocumentAssistantPage() {
   const [documents, setDocuments] = React.useState<AssistantDocument[]>([])
   const [folders, setFolders] = React.useState<AssistantFolder[]>([])
   const [activeFolderId, setActiveFolderId] = React.useState("all")
+  const [uploadFolderId, setUploadFolderId] = React.useState("root")
+  const [bulkFolderId, setBulkFolderId] = React.useState("root")
   const [newFolderName, setNewFolderName] = React.useState("")
   const [showFolderInput, setShowFolderInput] = React.useState(false)
   const [creatingFolder, setCreatingFolder] = React.useState(false)
@@ -80,6 +82,7 @@ export default function DocumentAssistantPage() {
   const [uploading, setUploading] = React.useState(false)
   const [uploadProgress, setUploadProgress] = React.useState<UploadProgress | null>(null)
   const [failedFiles, setFailedFiles] = React.useState<File[]>([])
+  const [movingDocuments, setMovingDocuments] = React.useState(false)
   const [asking, setAsking] = React.useState(false)
   const [loadingDocuments, setLoadingDocuments] = React.useState(true)
 
@@ -155,7 +158,7 @@ export default function DocumentAssistantPage() {
       for (let index = 0; index < files.length; index += 1) {
         const file = files[index]
         const safeName = file.name.replace(/[^a-zA-Z0-9ğüşöçıİĞÜŞÖÇ._-]/g, "-")
-        const targetFolderId = activeFolderId !== "all" && activeFolderId !== "root" ? activeFolderId : null
+        const targetFolderId = uploadFolderId === "root" ? null : uploadFolderId
         const storagePath = `document-assistant/${targetFolderId || "root"}/${Date.now()}-${crypto.randomUUID()}-${safeName}`
         const storageRef = ref(storage, storagePath)
         const task = uploadBytesResumable(storageRef, file, { contentType: file.type || "application/octet-stream" })
@@ -225,6 +228,8 @@ export default function DocumentAssistantPage() {
         createdById: currentUser.id,
       })
       setActiveFolderId(created.id)
+      setUploadFolderId(created.id)
+      setBulkFolderId(created.id)
       setNewFolderName("")
       setShowFolderInput(false)
       toast({ title: "Klasör oluşturuldu" })
@@ -242,6 +247,27 @@ export default function DocumentAssistantPage() {
       toast({ title: "Dosya taşındı" })
     } catch {
       toast({ title: "Dosya taşınamadı", variant: "destructive" })
+    }
+  }
+
+  const moveSelectedDocuments = async () => {
+    if (!canUpload || selectedIds.size === 0 || movingDocuments) return
+    setMovingDocuments(true)
+    try {
+      const batch = writeBatch(db)
+      selectedIds.forEach(documentId => {
+        batch.update(doc(db, "aiDocuments", documentId), {
+          folderId: bulkFolderId === "root" ? null : bulkFolderId,
+        })
+      })
+      await batch.commit()
+      const movedCount = selectedIds.size
+      setSelectedIds(new Set())
+      toast({ title: "Dosyalar taşındı", description: `${movedCount} dosya seçilen klasöre taşındı.` })
+    } catch {
+      toast({ title: "Dosyalar taşınamadı", variant: "destructive" })
+    } finally {
+      setMovingDocuments(false)
     }
   }
 
@@ -310,6 +336,19 @@ export default function DocumentAssistantPage() {
         {canUpload && (
           <div className="flex flex-col items-stretch gap-2 sm:items-end">
             <input ref={fileInputRef} type="file" multiple className="hidden" accept=".pdf,.docx,.xlsx,.xls,.txt,.csv" onChange={handleUpload} />
+            <div className="flex flex-col gap-1 sm:items-end">
+              <label htmlFor="upload-folder" className="text-[11px] font-medium text-slate-500">Yüklenecek klasör</label>
+              <select
+                id="upload-folder"
+                value={uploadFolderId}
+                onChange={event => setUploadFolderId(event.target.value)}
+                disabled={uploading}
+                className="h-9 min-w-48 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:opacity-60"
+              >
+                <option value="root">Klasörsüz</option>
+                {folders.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+              </select>
+            </div>
             <div className="flex gap-2">
               <Button onClick={() => fileInputRef.current?.click()} disabled={uploading}>
                 {uploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
@@ -347,6 +386,26 @@ export default function DocumentAssistantPage() {
             </div>
             {folders.length > 0 && <div className="flex gap-2 overflow-x-auto pb-1">{folders.map(folder => <button key={folder.id} type="button" onClick={() => setActiveFolderId(folder.id)} className={cn("flex shrink-0 items-center gap-2 rounded-md border px-3 py-2 text-xs font-medium", activeFolderId === folder.id ? "border-blue-500 bg-blue-50 text-blue-700" : "hover:bg-slate-50")}><Folder className="h-4 w-4" /><span className="max-w-32 truncate">{folder.name}</span><span>{folderCount(folder.id)}</span></button>)}</div>}
             <div className="flex items-center justify-between border-t pt-3"><CardTitle className="text-sm">Dokümanlar</CardTitle><Badge variant="secondary">{selectedIds.size}/5 seçili</Badge></div>
+            {canUpload && selectedIds.size > 0 && (
+              <div className="rounded-lg border border-blue-200 bg-blue-50 p-2">
+                <p className="mb-2 text-[11px] font-medium text-blue-800">Seçili dosyaları klasöre taşı</p>
+                <div className="flex gap-2">
+                  <select
+                    aria-label="Taşınacak klasör"
+                    value={bulkFolderId}
+                    onChange={event => setBulkFolderId(event.target.value)}
+                    disabled={movingDocuments}
+                    className="min-w-0 flex-1 rounded-md border border-blue-200 bg-white px-2 text-xs text-slate-700"
+                  >
+                    <option value="root">Klasörsüz</option>
+                    {folders.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+                  </select>
+                  <Button size="sm" className="h-8 shrink-0" onClick={() => void moveSelectedDocuments()} disabled={movingDocuments}>
+                    {movingDocuments ? <Loader2 className="h-4 w-4 animate-spin" /> : "Taşı"}
+                  </Button>
+                </div>
+              </div>
+            )}
             <Input value={search} onChange={event => setSearch(event.target.value)} placeholder="Dosya ara..." className="h-9" />
           </CardHeader>
           <ScrollArea className="h-[calc(100vh-430px)] min-h-[330px]">
@@ -364,7 +423,7 @@ export default function DocumentAssistantPage() {
                       {selected && <Check className="h-4 w-4 text-blue-600" />}
                     </button>
                     {canUpload && (
-                      <select aria-label={`${document.name} klasörü`} value={document.folderId || "root"} onChange={event => void moveDocument(document.id, event.target.value)} className="max-w-20 rounded border bg-white px-1 py-1 text-[10px] text-slate-600">
+                      <select title="Dosyanın klasörü" aria-label={`${document.name} klasörü`} value={document.folderId || "root"} onChange={event => void moveDocument(document.id, event.target.value)} className="w-24 rounded border bg-white px-1.5 py-1 text-[10px] text-slate-600">
                         <option value="root">Klasörsüz</option>
                         {folders.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
                       </select>
