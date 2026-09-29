@@ -313,7 +313,13 @@ export default function DocumentAssistantPage() {
           documents: selectedDocuments.map(({ name, type, downloadUrl }) => ({ name, type, url: downloadUrl })),
         }),
       })
-      const result = await response.json() as { answer?: string; sources?: ChatMessage["sources"]; error?: string }
+      const responseText = await response.text()
+      let result: { answer?: string; sources?: ChatMessage["sources"]; error?: string }
+      try {
+        result = JSON.parse(responseText) as typeof result
+      } catch {
+        throw new Error("Doküman analiz servisi geçerli bir yanıt vermedi. Lütfen sayfayı yenileyip tekrar deneyin.")
+      }
       if (!response.ok || !result.answer) throw new Error(result.error || "Yanıt alınamadı.")
       setMessages(previous => [...previous, {
         id: crypto.randomUUID(), role: "assistant", text: result.answer!, sources: result.sources,

@@ -81,7 +81,11 @@ const nextConfig = {
       '@genkit-ai/firebase',
       '@genkit-ai/next',
       '@google-cloud/vertexai',
-      'firebase-admin'
+      'firebase-admin',
+      // pdf-parse/pdfjs ESM paketi Next.js 14 sunucu paketleyicisinde çalışma
+      // zamanında hata veriyor. Node.js'in CJS girişinden yüklenmesi için dışarıda tut.
+      'pdf-parse',
+      'pdfjs-dist'
     );
 
     if (!isServer) {
