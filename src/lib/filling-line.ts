@@ -1,5 +1,5 @@
-export type FillingLineProcess = 'packaging' | 'primer' | 'filling' | 'sorting' | 'optical';
-export type FillingLineLine = '9mm' | '5.56';
+export type FillingLineProcess = string;
+export type FillingLineLine = string;
 
 export type FillingLineField = {
   key: string;
@@ -33,7 +33,11 @@ export type FillingLineRecord = {
 export type FillingLineConfiguration = {
   processType: FillingLineProcess;
   line: FillingLineLine;
+  processName: string;
+  shortLabel: string;
+  description?: string;
   fields: FillingLineField[];
+  departmentName?: string;
   productionMachineName?: string;
   updatedAt?: string;
   updatedBy?: string;
@@ -107,7 +111,7 @@ const common556Fields: FillingLineField[] = [
   { key: 'note', label: 'Açıklama', width: 220 },
 ];
 
-export const fillingLineProcessConfigs: Record<FillingLineProcess, FillingLineProcessConfig> = {
+export const fillingLineProcessConfigs: Record<string, FillingLineProcessConfig> = {
   packaging: {
     label: '9mm Paketleme',
     shortLabel: 'Paketleme',
@@ -140,7 +144,7 @@ export const fillingLineProcessConfigs: Record<FillingLineProcess, FillingLinePr
   },
 };
 
-export const fillingLineProcessesByLine: Record<FillingLineLine, FillingLineProcess[]> = {
+export const fillingLineProcessesByLine: Record<string, FillingLineProcess[]> = {
   '9mm': ['packaging', 'primer', 'filling'],
   '5.56': ['sorting', 'optical'],
 };
@@ -150,12 +154,16 @@ export const fillingLineForProcess = (processType: FillingLineProcess): FillingL
 export const defaultFillingLineConfiguration = (processType: FillingLineProcess): FillingLineConfiguration => ({
   processType,
   line: fillingLineForProcess(processType),
-  fields: fillingLineProcessConfigs[processType].fields.map(field => ({ ...field })),
+  processName: fillingLineProcessConfigs[processType]?.label || 'Yeni Üretim Bölümü',
+  shortLabel: fillingLineProcessConfigs[processType]?.shortLabel || 'Yeni Bölüm',
+  description: fillingLineProcessConfigs[processType]?.description || '',
+  fields: (fillingLineProcessConfigs[processType]?.fields || common556Fields).map(field => ({ ...field })),
+  departmentName: '',
   productionMachineName: '',
 });
 
 export const emptyFillingLineValues = (processType: FillingLineProcess) => Object.fromEntries(
-  fillingLineProcessConfigs[processType].fields
+  (fillingLineProcessConfigs[processType]?.fields || common556Fields)
     .filter(field => !field.computed)
     .map(field => [field.key, '']),
 );
@@ -169,7 +177,7 @@ export const computedFillingLineValue = (
   processType: FillingLineProcess,
   field: FillingLineField,
   values: Record<string, string>,
-  fields: FillingLineField[] = fillingLineProcessConfigs[processType].fields,
+  fields: FillingLineField[] = fillingLineProcessConfigs[processType]?.fields || common556Fields,
 ) => {
   if (!field.computed) return values[field.key] || '';
   const group = field.key === 'scrapTotal' ? 'scrap' : 'secondQuality';
