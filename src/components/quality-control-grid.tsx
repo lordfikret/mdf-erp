@@ -1,12 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { MessageSquare, UserCheck } from "lucide-react";
+import { MessageSquare, Sparkles, UserCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { isMasterParameter, isValueWithinTolerance, recordStats, type QCMeasurements, type QCTemplate } from "@/lib/quality-control";
+import { isMasterParameter, isValueWithinTolerance, type QCMeasurements, type QCTemplate } from "@/lib/quality-control";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -21,11 +21,12 @@ type Props = {
   onHourChange: (hour: string) => void;
   onMeasurementChange: (hour: string, parameterId: string, field: "min" | "max", value: string) => void;
   onMasterChange: (hour: string, parameterId: string, value: "OK" | "REJ" | "") => void;
-  onConfirmInspection: (hour: string) => void;
+  onAssignInspector: (hour: string) => void;
+  onAutofillMeasurements: (hour: string) => void;
   onNoteChange: (parameterId: string, note: string) => void;
 };
 
-export function QualityControlGrid({ template, hours, measurements, inspectors, notes, activeHour, disabled, canEnter, onHourChange, onMeasurementChange, onMasterChange, onConfirmInspection, onNoteChange }: Props) {
+export function QualityControlGrid({ template, hours, measurements, inspectors, notes, activeHour, disabled, canEnter, onHourChange, onMeasurementChange, onMasterChange, onAssignInspector, onAutofillMeasurements, onNoteChange }: Props) {
   const [noteId, setNoteId] = React.useState<string | null>(null);
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const hourRefs = React.useRef<Record<string, HTMLTableCellElement | null>>({});
@@ -66,14 +67,14 @@ export function QualityControlGrid({ template, hours, measurements, inspectors, 
           <tr>
             <th scope="col" className="sticky left-0 z-30 border-b border-r bg-muted px-2 py-2 text-left font-semibold">Kontrol Noktası<div className="mt-1 text-[10px] font-normal text-muted-foreground">Tolerans / Makine · Hat</div></th>
             {hours.map(hour => {
-              const stats = recordStats(template, [hour], measurements);
               const inspector = inspectors[hour];
               return <th key={hour} ref={element => { hourRefs.current[hour] = element; }} scope="col" className={cn("border-b border-r bg-muted px-1 py-1 font-normal", activeHour === hour && "bg-blue-100 dark:bg-blue-950")}>
                 <div className="flex items-center justify-center gap-1">
                   <button type="button" onClick={() => onHourChange(hour)} className="min-h-9 px-1 font-mono text-sm font-bold" aria-pressed={hour === activeHour} aria-label={`${hour} sütununa git`}>{hour}</button>
-                  {canEnter && <Button type="button" size="icon" variant="ghost" disabled={disabled} aria-label={`${hour} · Kontrol eden benim; boş Min, Maks ve mastar alanlarını doldur`} title={`${hour} · Kontrol eden benim. Boş Min/Maks değerlerini toleransın orta aralığından, boş mastarları OK olarak doldurur; mevcut değerleri değiştirmez.`} className={cn("h-9 w-9 shrink-0", inspector && "text-emerald-700 dark:text-emerald-400")} onClick={() => onConfirmInspection(hour)}><UserCheck className="h-4 w-4" /></Button>}
+                  {canEnter && <Button type="button" size="icon" variant="ghost" disabled={disabled} aria-label={`${hour} · Kontrol eden benim`} title={`${hour} · Kontrol eden benim`} className={cn("h-9 w-9 shrink-0", inspector && "text-emerald-700 dark:text-emerald-400")} onClick={() => onAssignInspector(hour)}><UserCheck className="h-4 w-4" /></Button>}
+                  {canEnter && <Button type="button" size="icon" variant="ghost" disabled={disabled} aria-label={`${hour} · Değerleri otomatik doldur`} title={`${hour} · Tolerans içinde farklı Min/Maks değerleri üret ve mastarları OK işaretle`} className="h-9 w-9 shrink-0 text-blue-700 dark:text-blue-400" onClick={() => onAutofillMeasurements(hour)}><Sparkles className="h-4 w-4" /></Button>}
                 </div>
-                <div title={inspector || "Kontrol eden atanmadı"} className="truncate px-1 text-[10px] text-muted-foreground">{inspector || `${stats.filled}/${stats.expected}`}</div>
+                <div title={inspector || "Kontrol eden atanmadı"} className="truncate px-1 text-[10px] text-muted-foreground">{inspector || "—"}</div>
                 <div className="mt-1 grid grid-cols-2 text-[10px] text-muted-foreground"><span>Min</span><span>Maks</span></div>
               </th>;
             })}

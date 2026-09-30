@@ -15,7 +15,7 @@ import { QualityControlGrid } from "@/components/quality-control-grid";
 import { useToast } from "@/hooks/use-toast";
 import { db } from "@/lib/firebase/config";
 import { type QCMeasurements, type QCRecord, type QCTemplate, QC_SHIFTS, compareQCTemplates, isMasterParameter, localDateValue, mergeMeasurements, normalizeMeasurementValue, normalizeTemplate, qcRecordId, recordStats, shiftHours } from "@/lib/quality-control";
-import { confirmQCInspection } from "@/lib/quality-control-entry";
+import { assignQCInspector, autofillQCMeasurements } from "@/lib/quality-control-entry";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -142,21 +142,33 @@ export default function QualityControlDataEntry() {
     setDirty(true);
   };
 
-  const confirmInspection = (hour: string) => {
+  const assignInspector = (hour: string) => {
     if (!editable || !activeTemplate || !hours.includes(hour)) return;
     try {
-      const confirmed = confirmQCInspection(activeTemplate, measurements, inspectors, hour, currentUser?.name || currentUser?.email || "");
+      const nextInspectors = assignQCInspector(inspectors, hour, currentUser?.name || currentUser?.email || "");
       setActiveHour(hour);
-      setMeasurements(confirmed.measurements);
-      setInspectors(confirmed.inspectors);
+      setInspectors(nextInspectors);
       setDirty(true);
-      const actions = [
-        confirmed.generatedMeasurements ? `${confirmed.generatedMeasurements} ölçüm Min/Maks olarak dolduruldu` : "",
-        confirmed.confirmedMasters ? `${confirmed.confirmedMasters} mastar OK işaretlendi` : "",
-      ].filter(Boolean);
-      toast({ title: `${hour} · Kontrol eden atandı`, description: actions.length ? `${actions.join(" · ")}. Mevcut değerler korunmuştur.` : "Doldurulacak boş ölçüm bulunamadı; mevcut değerler korunmuştur." });
+      toast({ title: `${hour} · Kontrol eden`, description: nextInspectors[hour] });
     } catch (error) {
       toast({ title: "Kontrol eden atanamadı", description: errorMessage(error), variant: "destructive" });
+    }
+  };
+
+  const autofillMeasurements = (hour: string) => {
+    if (!editable || !activeTemplate || !hours.includes(hour)) return;
+    try {
+      const generated = autofillQCMeasurements(activeTemplate, measurements, hour);
+      setActiveHour(hour);
+      setMeasurements(generated.measurements);
+      setDirty(true);
+      const actions = [
+        generated.generatedMeasurements ? `${generated.generatedMeasurements} ölçüm yenilendi` : "",
+        generated.confirmedMasters ? `${generated.confirmedMasters} mastar OK işaretlendi` : "",
+      ].filter(Boolean);
+      toast({ title: `${hour} · Otomatik doldurma`, description: actions.join(" · ") || "Korunması gereken uygunsuz değerler değiştirilmedi." });
+    } catch (error) {
+      toast({ title: "Değerler doldurulamadı", description: errorMessage(error), variant: "destructive" });
     }
   };
 
@@ -265,7 +277,7 @@ export default function QualityControlDataEntry() {
           </CardHeader>
           {loading && <div role="status" className="flex items-center gap-2 px-3 pb-3 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Kayıt yükleniyor</div>}
           {!loading && !recordReady && <div role="alert" className="m-3 rounded-lg border border-destructive p-3 text-sm">Kayıt yüklenemedi. Verileri korumak için düzenleme kapalı.<Button type="button" variant="outline" className="ml-2 min-h-11" onClick={() => window.location.reload()}>Yeniden Dene</Button></div>}
-          <QualityControlGrid key={`${selectedTemplateId}-${selectedDate}-${selectedShift}`} template={activeTemplate} hours={hours} measurements={measurements} inspectors={inspectors} notes={paramNotes} activeHour={activeHour} disabled={!editable} canEnter={canEnter} onHourChange={setActiveHour} onMeasurementChange={updateMeasurement} onMasterChange={setMasterValue} onConfirmInspection={confirmInspection} onNoteChange={updateNote} />
+          <QualityControlGrid key={`${selectedTemplateId}-${selectedDate}-${selectedShift}`} template={activeTemplate} hours={hours} measurements={measurements} inspectors={inspectors} notes={paramNotes} activeHour={activeHour} disabled={!editable} canEnter={canEnter} onHourChange={setActiveHour} onMeasurementChange={updateMeasurement} onMasterChange={setMasterValue} onAssignInspector={assignInspector} onAutofillMeasurements={autofillMeasurements} onNoteChange={updateNote} />
         </Card>}
       </>}
 

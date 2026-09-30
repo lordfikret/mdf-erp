@@ -60,7 +60,17 @@ export default function QualityControlTemplateDefinition() {
       const snapshot = await getDocs(query(collection(db, "qualityControlTemplates")));
       const list = snapshot.docs.map(item => normalizeTemplate({ id: item.id, ...item.data() } as QCTemplate)).sort(compareQCTemplates);
       setTemplates(list);
-      if (preferredId) setSelectedId(preferredId);
+      if (preferredId) {
+        const saved = list.find(item => item.id === preferredId);
+        if (saved) {
+          setSelectedId(saved.id);
+          setName(saved.name);
+          setProcess(saved.process || "");
+          setHours(baseControlHours(saved));
+          setParameters((saved.parameters || []).map(parameter => ({ ...parameter })));
+          setIsActive(saved.isActive !== false);
+        }
+      }
     } catch (error) {
       toast({ title: "Şablonlar yüklenemedi", description: errorMessage(error), variant: "destructive" });
     } finally { setLoading(false); }
@@ -98,11 +108,11 @@ export default function QualityControlTemplateDefinition() {
     try {
       const now = new Date().toISOString();
       const cleanParameters = parameters.map(parameter => ({ ...parameter, name: parameter.name.trim(), machineNo: parameter.machineNo.trim(), hatNo: parameter.hatNo?.trim() || "", tolerance: parameter.isMaster ? "Mastar Kontrolü" : parameter.tolerance.trim(), equipment: parameter.isMaster ? "Mastar" : parameter.equipment.trim() }));
-      const templateData = { name: cleanName, process: process.trim(), controlHours: cleanHours, parameters: cleanParameters, isActive, sortOrder: selected?.sortOrder ?? templates.length + 1, updatedAt: now, updatedBy: currentUser?.email || "" };
+      const templateData = { name: cleanName, process: process.trim(), controlHours: cleanHours, parameters: cleanParameters, isActive, sortOrder: selected?.sortOrder ?? templates.length + 1, createdAt: selected?.createdAt || now, createdBy: selected?.createdBy || currentUser?.email || "", updatedAt: now, updatedBy: currentUser?.email || "" };
       let id = selectedId;
-      if (id) await setDoc(doc(db, "qualityControlTemplates", id), templateData, { merge: true });
+      if (id) await setDoc(doc(db, "qualityControlTemplates", id), templateData);
       else {
-        const created = await addDoc(collection(db, "qualityControlTemplates"), { ...templateData, createdAt: now, createdBy: currentUser?.email || "" });
+        const created = await addDoc(collection(db, "qualityControlTemplates"), templateData);
         id = created.id;
       }
       toast({ title: selected ? "Şablon güncellendi" : "Şablon oluşturuldu", description: cleanName });

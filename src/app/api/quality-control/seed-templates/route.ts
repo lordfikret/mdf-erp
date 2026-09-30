@@ -54,6 +54,20 @@ function isSectionHeaderRow(row: any): boolean {
 }
 
 export async function GET() {
+  return NextResponse.json(
+    { error: 'Şablon sıfırlama işlemi tarayıcıdan çalıştırılamaz.' },
+    { status: 405, headers: { Allow: 'POST' } },
+  );
+}
+
+export async function POST() {
+  if (process.env.ALLOW_QC_TEMPLATE_SEED !== 'true') {
+    return NextResponse.json(
+      { error: 'Şablon sıfırlama işlemi kapalı. Yalnızca kontrollü bakım sırasında etkinleştirilebilir.' },
+      { status: 403 },
+    );
+  }
+
   try {
     if (!fs.existsSync(EXCEL_FILE_PATH)) {
       return NextResponse.json({ error: 'Quality Control Form.xlsx bulunamadı.' }, { status: 404 });
