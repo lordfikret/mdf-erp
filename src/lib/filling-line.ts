@@ -49,6 +49,7 @@ export type FillingLineProcessConfig = {
   shortLabel: string;
   description: string;
   fields: FillingLineField[];
+  departmentName?: string;
 };
 
 const packagingFields: FillingLineField[] = [
@@ -110,6 +111,47 @@ const common556Fields: FillingLineField[] = [
   { key: 'note', label: 'Açıklama', width: 220 },
 ];
 
+const primer556Fields: FillingLineField[] = [
+  { key: 'caseTrackingNo', label: 'Kovan Takip Numarası', width: 175, required: true },
+  { key: 'primerTrackingNo', label: 'Kapsül Takip Numarası', width: 175, required: true },
+  { key: 'primedCaseTrackingNo', label: 'Kapsüllü Kovan Takip No', width: 190, required: true },
+  { key: 'productionQuantity', label: 'Üretim Adedi', type: 'number', width: 125, required: true, group: 'production' },
+  { key: 'scrapQuantity', label: 'Hurda Adedi', type: 'number', width: 110, group: 'scrap' },
+  { key: 'notes', label: 'Açıklamalar', width: 220 },
+];
+
+const filling556Fields: FillingLineField[] = [
+  { key: 'primedCaseTrackingNo', label: 'Kapsüllü Kovan Takip No', width: 190, required: true },
+  { key: 'powderLotNo', label: 'Barut Lot No', width: 150, required: true },
+  { key: 'powderWeight', label: 'Barut Gramaj', width: 130, required: true },
+  { key: 'fmjTrackingNo', label: 'FMJ Takip No', width: 155, required: true },
+  { key: 'cartridgeTrackingNo', label: 'Fişek Takip No', width: 155, required: true },
+  { key: 'productionQuantity', label: 'Üretim Adedi', type: 'number', width: 125, required: true, group: 'production' },
+  { key: 'scrapQuantity', label: 'Hurda Adedi', type: 'number', width: 110, group: 'scrap' },
+  { key: 'notes', label: 'Açıklamalar', width: 220 },
+];
+
+const packaging556Fields: FillingLineField[] = [
+  { key: 'cartridgeTrackingNo', label: 'Fişek Takip No', width: 155, required: true },
+  { key: 'lotNo', label: 'Lot No', width: 135, required: true },
+  { key: 'caseTipDeformed', label: 'Kovan Uç Formu Deforme', type: 'number', width: 145, group: 'scrap' },
+  { key: 'caseCracked', label: 'Kovan Çatlak', type: 'number', width: 115, group: 'scrap' },
+  { key: 'thinClaw', label: 'Tırnak İnce', type: 'number', width: 105, group: 'scrap' },
+  { key: 'primerIncorrect', label: 'Kapsül Hatalı Çakılmış', type: 'number', width: 150, group: 'scrap' },
+  { key: 'minnak', label: 'Minnak', type: 'number', width: 90, group: 'scrap' },
+  { key: 'scrapTotal', label: 'Hurda Toplam', type: 'number', width: 115, computed: true },
+  { key: 'shortCartridge', label: 'Fişek Boyu Kısa', type: 'number', width: 125, group: 'secondQuality' },
+  { key: 'caseSurfaceScratch', label: 'Kovan Yüzeyi Çizik', type: 'number', width: 135, group: 'secondQuality' },
+  { key: 'coreSurfaceScratch', label: 'Çekirdek Yüzeyi Çizik', type: 'number', width: 145, group: 'secondQuality' },
+  { key: 'primerDeformed', label: 'Kapsül Deforme', type: 'number', width: 120, group: 'secondQuality' },
+  { key: 'clawScratch', label: 'Tırnak Çizik', type: 'number', width: 105, group: 'secondQuality' },
+  { key: 'primerLacquerError', label: 'Kapsül Laklama Hatası', type: 'number', width: 150, group: 'secondQuality' },
+  { key: 'brandScratch', label: 'Marka Çizik', type: 'number', width: 105, group: 'secondQuality' },
+  { key: 'secondQualityTotal', label: 'B Kalite Toplam', type: 'number', width: 130, computed: true },
+  { key: 'packagingQuantity', label: 'Paketleme Adedi', type: 'number', width: 135, required: true, group: 'production' },
+  { key: 'notes', label: 'Açıklamalar', width: 220 },
+];
+
 export const fillingLineProcessConfigs: Record<string, FillingLineProcessConfig> = {
   packaging: {
     label: '9mm Paketleme',
@@ -141,14 +183,37 @@ export const fillingLineProcessConfigs: Record<string, FillingLineProcessConfig>
     description: 'Geçici temel alanlar; gerçek form örneğiyle ayrıntılandırılabilir',
     fields: common556Fields,
   },
+  primer556: {
+    label: '5.56 Kapsül Çakma',
+    shortLabel: 'Kapsül Çakma',
+    description: 'Kovan, kapsül ve kapsüllü kovan takip bilgileri',
+    fields: primer556Fields,
+    departmentName: 'Kapsül Çakma (5.56mm)',
+  },
+  filling556: {
+    label: '5.56 Dolum',
+    shortLabel: 'Dolum',
+    description: 'Barut, FMJ, kapsüllü kovan ve fişek takip bilgileri',
+    fields: filling556Fields,
+    departmentName: 'Dolum Bölümü (5.56mm)',
+  },
+  packaging556: {
+    label: '5.56 Paketleme',
+    shortLabel: 'Paketleme',
+    description: 'Hurda, B kalite ve paketleme adetleri',
+    fields: packaging556Fields,
+    departmentName: 'Paketleme Bölümü (5.56mm)',
+  },
 };
 
 export const fillingLineProcessesByLine: Record<string, FillingLineProcess[]> = {
   '9mm': ['packaging', 'primer', 'filling'],
-  '5.56': ['sorting', 'optical'],
+  '5.56': ['primer556', 'filling556', 'sorting', 'optical', 'packaging556'],
 };
 
-export const fillingLineForProcess = (processType: FillingLineProcess): FillingLineLine => processType === 'sorting' || processType === 'optical' ? '5.56' : '9mm';
+const processes556 = new Set(fillingLineProcessesByLine['5.56']);
+
+export const fillingLineForProcess = (processType: FillingLineProcess): FillingLineLine => processes556.has(processType) ? '5.56' : '9mm';
 
 export const defaultFillingLineConfiguration = (processType: FillingLineProcess): FillingLineConfiguration => ({
   processType,
@@ -157,7 +222,7 @@ export const defaultFillingLineConfiguration = (processType: FillingLineProcess)
   shortLabel: fillingLineProcessConfigs[processType]?.shortLabel || 'Yeni Bölüm',
   description: fillingLineProcessConfigs[processType]?.description || '',
   fields: (fillingLineProcessConfigs[processType]?.fields || common556Fields).map(field => ({ ...field })),
-  departmentName: '',
+  departmentName: fillingLineProcessConfigs[processType]?.departmentName || '',
   productionMachineName: '',
 });
 

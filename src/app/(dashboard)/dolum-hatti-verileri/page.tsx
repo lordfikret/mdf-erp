@@ -18,6 +18,7 @@ import { db } from "@/lib/firebase/config";
 import {
   computedFillingLineValue,
   defaultFillingLineConfiguration,
+  fillingLineForProcess,
   fillingLineProcessConfigs,
   fillingLineValuesTotal,
   type FillingLineConfiguration,
@@ -113,7 +114,7 @@ export default function FillingLineDataPage() {
 
   React.useEffect(() => { void fetchUsers(); void fetchWorkOrders(undefined, 300); void fetchMachines(); void fetchDepartments(); void fetchHats(); }, [fetchDepartments, fetchHats, fetchMachines, fetchUsers, fetchWorkOrders]);
   React.useEffect(() => { if (dataLoaded.users && !canView) { toast({ title: "Yetkisiz Erişim", description: "Dolum hattı verilerini görüntüleme yetkiniz bulunmuyor.", variant: "destructive" }); router.replace("/dashboard"); } }, [canView, dataLoaded.users, router, toast]);
-  React.useEffect(() => { const params = new URLSearchParams(window.location.search); const requestedWorkOrder = params.get("workOrderId"); const requestedProcess = params.get("process") as FillingLineProcess | null; if (requestedWorkOrder) setSelectedWorkOrderId(requestedWorkOrder); if (requestedProcess && fillingLineProcessConfigs[requestedProcess]) { setProcessType(requestedProcess); setLine(requestedProcess === "sorting" || requestedProcess === "optical" ? "5.56" : "9mm"); } }, []);
+  React.useEffect(() => { const params = new URLSearchParams(window.location.search); const requestedWorkOrder = params.get("workOrderId"); const requestedProcess = params.get("process") as FillingLineProcess | null; if (requestedWorkOrder) setSelectedWorkOrderId(requestedWorkOrder); if (requestedProcess && fillingLineProcessConfigs[requestedProcess]) { setProcessType(requestedProcess); setLine(fillingLineForProcess(requestedProcess)); } }, []);
 
   React.useEffect(() => onSnapshot(collection(db, "fillingLineConfigurations"), snapshot => {
     const configurationMap = new Map<string, FillingLineConfiguration>(Object.keys(fillingLineProcessConfigs).map(process => [process, defaultFillingLineConfiguration(process)]));
