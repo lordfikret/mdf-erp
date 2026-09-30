@@ -1,4 +1,5 @@
 export type FillingLineProcess = 'packaging' | 'primer' | 'filling' | 'sorting' | 'optical';
+export type FillingLineLine = '9mm' | '5.56';
 
 export type FillingLineField = {
   key: string;
@@ -24,6 +25,18 @@ export type FillingLineRecord = {
   updatedAt: string;
   updatedBy: string;
   updatedByName?: string;
+  productionEntryId?: string;
+  syncStatus?: 'synced' | 'failed';
+  syncError?: string;
+};
+
+export type FillingLineConfiguration = {
+  processType: FillingLineProcess;
+  line: FillingLineLine;
+  fields: FillingLineField[];
+  productionMachineName?: string;
+  updatedAt?: string;
+  updatedBy?: string;
 };
 
 export type FillingLineProcessConfig = {
@@ -127,6 +140,20 @@ export const fillingLineProcessConfigs: Record<FillingLineProcess, FillingLinePr
   },
 };
 
+export const fillingLineProcessesByLine: Record<FillingLineLine, FillingLineProcess[]> = {
+  '9mm': ['packaging', 'primer', 'filling'],
+  '5.56': ['sorting', 'optical'],
+};
+
+export const fillingLineForProcess = (processType: FillingLineProcess): FillingLineLine => processType === 'sorting' || processType === 'optical' ? '5.56' : '9mm';
+
+export const defaultFillingLineConfiguration = (processType: FillingLineProcess): FillingLineConfiguration => ({
+  processType,
+  line: fillingLineForProcess(processType),
+  fields: fillingLineProcessConfigs[processType].fields.map(field => ({ ...field })),
+  productionMachineName: '',
+});
+
 export const emptyFillingLineValues = (processType: FillingLineProcess) => Object.fromEntries(
   fillingLineProcessConfigs[processType].fields
     .filter(field => !field.computed)
@@ -142,10 +169,11 @@ export const computedFillingLineValue = (
   processType: FillingLineProcess,
   field: FillingLineField,
   values: Record<string, string>,
+  fields: FillingLineField[] = fillingLineProcessConfigs[processType].fields,
 ) => {
   if (!field.computed) return values[field.key] || '';
   const group = field.key === 'scrapTotal' ? 'scrap' : 'secondQuality';
-  const total = fillingLineProcessConfigs[processType].fields
+  const total = fields
     .filter(item => item.group === group)
     .reduce((sum, item) => sum + numericValue(values[item.key]), 0);
   return total ? String(total) : '';
@@ -159,3 +187,9 @@ export const fillingLineRecordTotal = (
   .filter(field => field.group === group)
   .reduce((sum, field) => sum + numericValue(record.values[field.key]), 0), 0);
 
+export const fillingLineValuesTotal = (
+  fields: FillingLineField[],
+  values: Record<string, string>,
+  group: 'scrap' | 'secondQuality' | 'production',
+) => fields.filter(field => field.group === group)
+  .reduce((sum, field) => sum + numericValue(values[field.key]), 0);

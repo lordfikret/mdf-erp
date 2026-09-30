@@ -2379,7 +2379,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [hasPermission]);
   
   const addProductionEntry = React.useCallback(async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'> & { entryDateString?: string; entryQueryTimestamp?: string; submissionId?: string }) => {
-    if (!hasPermission('enter_direct_production')) return;
+    if (!hasPermission('enter_direct_production') && !hasPermission('manage_filling_line_records')) return;
     const { machines, departments, hats, currentUser } = state;
     if (!currentUser || !data.workOrderId) return;
     
@@ -2545,7 +2545,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [state, hasPermission, fetchWorkOrders, fetchRecentProductionEntries, _recalculateAndSaveWorkOrder]);
 
   const updateProductionEntry = React.useCallback(async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {
-    if (!hasPermission('manage_production_entries')) throw new Error("Üretim girişlerini düzenleme yetkiniz yok.");
+    if (!hasPermission('manage_production_entries') && !hasPermission('manage_filling_line_records')) throw new Error("Üretim girişlerini düzenleme yetkiniz yok.");
     const entryDoc = await getDoc(doc(db, 'productionEntries', entryId));
     if (!entryDoc.exists()) return;
 
@@ -2573,7 +2573,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [state, hasPermission, fetchRecentProductionEntries, _recalculateAndSaveWorkOrder]);
 
   const deleteProductionEntry = React.useCallback(async (entryId: string) => {
-      if (!hasPermission('manage_production_entries')) throw new Error("Üretim girişlerini silme yetkiniz yok.");
+      if (!hasPermission('manage_production_entries') && !hasPermission('manage_filling_line_records')) throw new Error("Üretim girişlerini silme yetkiniz yok.");
 
       const entryToDeleteDoc = await getDoc(doc(db, 'productionEntries', entryId));
       if (!entryToDeleteDoc.exists()) return;

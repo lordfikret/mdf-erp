@@ -21,6 +21,7 @@ export type Permission =
   | 'view_filling_line_records'
   | 'manage_filling_line_records'
   | 'delete_filling_line_records'
+  | 'manage_filling_line_settings'
   // Mold/Punch Tracking
   | 'view_mold_logs'
   | 'manage_mold_logs'
@@ -150,6 +151,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'view_filling_line_records', label: 'Dolum Hattı Kayıtlarını Görüntüle' },
             { id: 'manage_filling_line_records', label: 'Dolum Hattı Verisi Ekle ve Düzenle' },
             { id: 'delete_filling_line_records', label: 'Dolum Hattı Verisi Sil' },
+            { id: 'manage_filling_line_settings', label: 'Dolum Hattı Tablo ve Makine Yapılandırmasını Yönet' },
         ]
     },
     mold: {
