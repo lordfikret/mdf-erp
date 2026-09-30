@@ -150,7 +150,11 @@ export default function QualityControlDataEntry() {
       setMeasurements(confirmed.measurements);
       setInspectors(confirmed.inspectors);
       setDirty(true);
-      toast({ title: `${hour} · Kontrol eden atandı`, description: confirmed.confirmedMasters ? `${confirmed.confirmedMasters} boş mastar OK işaretlendi. Sayısal ölçümler ve mevcut sonuçlar değiştirilmedi.` : "Mevcut ölçümler ve mastar sonuçları değiştirilmedi." });
+      const actions = [
+        confirmed.generatedMeasurements ? `${confirmed.generatedMeasurements} ölçüm Min/Maks olarak dolduruldu` : "",
+        confirmed.confirmedMasters ? `${confirmed.confirmedMasters} mastar OK işaretlendi` : "",
+      ].filter(Boolean);
+      toast({ title: `${hour} · Kontrol eden atandı`, description: actions.length ? `${actions.join(" · ")}. Mevcut değerler korunmuştur.` : "Doldurulacak boş ölçüm bulunamadı; mevcut değerler korunmuştur." });
     } catch (error) {
       toast({ title: "Kontrol eden atanamadı", description: errorMessage(error), variant: "destructive" });
     }
