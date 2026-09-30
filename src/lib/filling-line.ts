@@ -18,6 +18,7 @@ export type FillingLineRecord = {
   shift: string;
   workOrderId: string;
   workOrderNumber: string;
+  machineName?: string;
   values: Record<string, string>;
   createdAt: string;
   createdBy: string;
@@ -71,13 +72,12 @@ const packagingFields: FillingLineField[] = [
   { key: 'clawScratch', label: 'Tırnak Çizik', type: 'number', width: 105, group: 'secondQuality' },
   { key: 'primerLacquerError', label: 'Kapsül Laklama Hatası', type: 'number', width: 145, group: 'secondQuality' },
   { key: 'brandScratch', label: 'Marka Çizik', type: 'number', width: 105, group: 'secondQuality' },
-  { key: 'secondQualityTotal', label: '2. Kalite Toplam', type: 'number', width: 125, computed: true },
+  { key: 'secondQualityTotal', label: 'B Kalite Toplam', type: 'number', width: 125, computed: true },
   { key: 'packagingQuantity', label: 'Paketleme Adedi', type: 'number', width: 135, required: true, group: 'production' },
 ];
 
 const primerFields: FillingLineField[] = [
   { key: 'primedCaseTrackingNo', label: 'Kapsüllü Kovan Takip Numarası', width: 190, required: true },
-  { key: 'machine', label: 'Makine', width: 90, required: true },
   { key: 'revision', label: 'Revizyon', width: 90 },
   { key: 'caseTrackingNo', label: 'Kovan Takip Numarası', width: 165, required: true },
   { key: 'primerLotNo', label: 'Kapsül Lot No', width: 160, required: true },
@@ -104,7 +104,6 @@ const fillingFields: FillingLineField[] = [
 const common556Fields: FillingLineField[] = [
   { key: 'trackingNo', label: 'Takip Numarası', width: 155, required: true },
   { key: 'lotNo', label: 'Lot No', width: 140, required: true },
-  { key: 'machine', label: 'Makine', width: 110 },
   { key: 'productionQuantity', label: 'Üretim Adedi', type: 'number', width: 125, required: true, group: 'production' },
   { key: 'scrapQuantity', label: 'Hurda', type: 'number', width: 105, group: 'scrap' },
   { key: 'operator', label: 'Operatör', width: 145, required: true },
@@ -115,7 +114,7 @@ export const fillingLineProcessConfigs: Record<string, FillingLineProcessConfig>
   packaging: {
     label: '9mm Paketleme',
     shortLabel: 'Paketleme',
-    description: '%100 ürün kontrolü, hurda, ikinci kalite ve paketleme adetleri',
+    description: '%100 ürün kontrolü, hurda, B kalite ve paketleme adetleri',
     fields: packagingFields,
   },
   primer: {
