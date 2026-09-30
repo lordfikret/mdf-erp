@@ -18,12 +18,16 @@ import { db } from "@/lib/firebase/config";
 import {
   computedFillingLineValue,
   defaultFillingLineConfiguration,
+  ensurePackagingReportFields,
   fillingLineForProcess,
   fillingLineProcessConfigs,
   fillingLineValuesTotal,
+  isPackagingProcess,
+  packagingReportSummary,
   type FillingLineConfiguration,
   type FillingLineField,
   type FillingLineLine,
+  type PackagingReportSummary,
   type FillingLineProcess,
   type FillingLineRecord,
 } from "@/lib/filling-line";
@@ -44,7 +48,8 @@ const bQualityLabel = (value: string) => value.replace(/2\.\s*kalite/gi, "B Kali
 const normalizeConfiguration = (configuration: FillingLineConfiguration): FillingLineConfiguration => ({
   ...configuration,
   description: bQualityLabel(configuration.description || ""),
-  fields: configuration.fields.filter(field => field.key !== "machine").map(field => ({ ...field, label: bQualityLabel(field.label) })),
+  fields: ensurePackagingReportFields(configuration.processType, configuration.fields.filter(field => field.key !== "machine"))
+    .map(field => ({ ...field, label: bQualityLabel(field.label) })),
 });
 const productionTimestamp = (date: string) => { const [year, month, day] = date.split("-"); return `${day}.${month}.${year} ${new Date().toLocaleTimeString("tr-TR", { hour12: false })}`; };
 const productionQueryTimestamp = (date: string) => { const now = new Date(); const [year, month, day] = date.split("-").map(Number); return new Date(year, month - 1, day, now.getHours(), now.getMinutes(), now.getSeconds()).toISOString(); };
@@ -148,6 +153,10 @@ export default function FillingLineDataPage() {
   const productionTotal = visibleRecords.reduce((sum, record) => sum + fillingLineValuesTotal(fields, record.values || {}, "production"), 0);
   const scrapTotal = visibleRecords.reduce((sum, record) => sum + fillingLineValuesTotal(fields, record.values || {}, "scrap"), 0);
   const secondQualityTotal = visibleRecords.reduce((sum, record) => sum + fillingLineValuesTotal(fields, record.values || {}, "secondQuality"), 0);
+  const packagingSummary = React.useMemo(
+    () => isPackagingProcess(processType) ? packagingReportSummary(fields, visibleRecords) : null,
+    [fields, processType, visibleRecords],
+  );
 
   const availableLines = React.useMemo(() => [...new Set(availableConfigurations.map(item => item.line))], [availableConfigurations]);
   const processesForLine = React.useMemo(() => availableConfigurations.filter(item => item.line === line), [availableConfigurations, line]);
@@ -201,7 +210,33 @@ export default function FillingLineDataPage() {
     if (!visibleRecords.length) return toast({ title: "Aktarılacak kayıt yok" });
     const XLSX = await import("xlsx");
     const rows = visibleRecords.map(record => Object.fromEntries([["Tarih", record.date], ["Vardiya", record.shift], ["İş Emri", record.workOrderNumber], ["Makine", record.machineName || configuration.productionMachineName || record.values?.machine || ""], ...fields.map(field => [field.label, computedFillingLineValue(processType, field, record.values || {}, fields)])]));
-    const worksheet = XLSX.utils.json_to_sheet(rows); worksheet["!cols"] = [{ wch: 12 }, { wch: 10 }, { wch: 14 }, { wch: 20 }, ...fields.map(field => ({ wch: Math.max(12, Math.min(28, Math.round((field.width || 140) / 7))) }))];
+    const worksheet = XLSX.utils.json_to_sheet(rows);
+    const baseWidths = [{ wch: 12 }, { wch: 10 }, { wch: 14 }, { wch: 20 }, ...fields.map(field => ({ wch: Math.max(12, Math.min(28, Math.round((field.width || 140) / 7))) }))];
+    if (packagingSummary) {
+      const summaryColumn = fields.length + 5;
+      const percentage = (value: number) => value / 100;
+      const summaryRows: (string | number)[][] = [
+        ["PAKETLEME ÖZETİ", "ADET", "ORAN"],
+        ["B KALİTE", packagingSummary.secondQuality, percentage(packagingSummary.secondQualityRate)],
+        ["HURDA", packagingSummary.scrap, percentage(packagingSummary.scrapRate)],
+        ["A KALİTE", packagingSummary.aQuality, percentage(packagingSummary.aQualityRate)],
+        ["ŞAHİT NUMUNE", packagingSummary.witnessSample, percentage(packagingSummary.witnessSampleRate)],
+        ["TOPLAM ÜRETİM", packagingSummary.totalProduction, packagingSummary.totalProduction ? 1 : 0],
+        [],
+        ["B KALİTE DETAYI", "ADET", "ORAN"],
+        ...packagingSummary.secondQualityDetails.map(item => [item.label, item.quantity, percentage(item.rate)]),
+        [],
+        ["HURDA DETAYI", "ADET", "ORAN"],
+        ...packagingSummary.scrapDetails.map(item => [item.label, item.quantity, percentage(item.rate)]),
+      ];
+      XLSX.utils.sheet_add_aoa(worksheet, summaryRows, { origin: { r: 0, c: summaryColumn } });
+      for (let row = 1; row < summaryRows.length; row += 1) {
+        if (summaryRows[row].length < 3) continue;
+        const cell = worksheet[XLSX.utils.encode_cell({ r: row, c: summaryColumn + 2 })];
+        if (cell) cell.z = "0.00%";
+      }
+      worksheet["!cols"] = [...baseWidths, { wch: 3 }, { wch: 30 }, { wch: 14 }, { wch: 12 }];
+    } else worksheet["!cols"] = baseWidths;
     const workbook = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(workbook, worksheet, baseConfig.shortLabel.slice(0, 31)); XLSX.writeFile(workbook, `${selectedWorkOrder?.id_custom}_${baseConfig.shortLabel.replace(/\s/g, "-")}.xlsx`);
   };
   const printRecords = () => {
@@ -214,7 +249,7 @@ export default function FillingLineDataPage() {
   return <div className="min-w-0 space-y-4 pb-12">
     <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-xl font-bold tracking-tight sm:text-2xl">Dolum Hattı Veri Girişi</h1><div className="flex flex-wrap gap-2">{canConfigure && <Button type="button" variant="outline" className="h-10" onClick={() => setSettingsOpen(true)}><Settings2 className="mr-2 h-4 w-4" />Tablo Yapılandırması</Button>}<Button type="button" variant="outline" className="h-10" disabled={!visibleRecords.length} onClick={printRecords}><Printer className="mr-2 h-4 w-4" />Yazdır</Button><Badge variant="outline" className="h-10 px-3"><FileSpreadsheet className="mr-2 h-4 w-4" />{visibleRecords.length} kayıt</Badge></div></div>
     <Card><CardContent className="space-y-4 p-3 sm:p-4"><div className="flex flex-wrap gap-2">{availableLines.map(item => <Button key={item} type="button" className="h-12 min-w-36 text-base" variant={line === item ? "default" : "outline"} onClick={() => changeLine(item)}>{item}</Button>)}</div><div className="flex gap-2 overflow-x-auto pb-1">{processesForLine.map(process => <Button key={process.processType} type="button" variant={processType === process.processType ? "secondary" : "ghost"} className="h-10 shrink-0" onClick={() => setProcessType(process.processType)}>{process.shortLabel}</Button>)}</div><div className="grid gap-3 lg:grid-cols-[minmax(280px,1fr)_160px_120px]"><Field label="İş Emri *"><Select value={selectedWorkOrderId} onValueChange={setSelectedWorkOrderId}><SelectTrigger className={cn("h-11", !selectedWorkOrderId && "border-amber-500")}><SelectValue placeholder="İş emri seçmeden devam edilemez" /></SelectTrigger><SelectContent>{fillingWorkOrders.map(order => <SelectItem key={order.id} value={order.id}>{order.id_custom} · {order.description || order.urun || order.hat}</SelectItem>)}</SelectContent></Select></Field><Field label="Yeni Kayıt Tarihi"><Input type="date" className="h-11" disabled={!selectedWorkOrderId} value={entryDate} onChange={event => setEntryDate(event.target.value)} /></Field><Field label="Vardiya"><Input className="h-11" disabled={!selectedWorkOrderId} value={entryShift} onChange={event => setEntryShift(event.target.value)} placeholder="X / Y" /></Field></div></CardContent></Card>
-    {!selectedWorkOrderId ? <Card className="border-dashed"><CardContent className="flex min-h-52 flex-col items-center justify-center text-center"><FileSpreadsheet className="h-10 w-10 text-muted-foreground" /><h2 className="mt-3 font-semibold">İş emri seçin</h2><p className="mt-1 text-sm text-muted-foreground">Kayıt girişi ve geçmiş veriler iş emri seçildikten sonra açılır.</p></CardContent></Card> : <><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><SummaryCard label="Kayıt" value={numberFormat.format(visibleRecords.length)} /><SummaryCard label="Üretim / Paketleme" value={numberFormat.format(productionTotal)} tone="blue" /><SummaryCard label="Hurda" value={numberFormat.format(scrapTotal)} tone="red" /><SummaryCard label="B Kalite" value={numberFormat.format(secondQualityTotal)} tone="amber" /></div><RecordGrid baseConfig={baseConfig} fields={fields} processType={processType} records={visibleRecords} draftValues={draftValues} setDraftValues={setDraftValues} draftMachineName={draftMachineName} setDraftMachineName={setDraftMachineName} entryMachines={entryMachines} editedRows={editedRows} loading={loading} queryError={queryError} savingId={savingId} entryDate={entryDate} entryShift={entryShift} workOrderNumber={selectedWorkOrder?.id_custom || ""} canManage={canManage} canDelete={canDelete} onCreate={createRecord} onEdit={updateRowValue} onSave={saveRow} onDelete={removeRow} onRetry={() => setQueryRevision(previous => previous + 1)} onExport={exportExcel} /></>}
+    {!selectedWorkOrderId ? <Card className="border-dashed"><CardContent className="flex min-h-52 flex-col items-center justify-center text-center"><FileSpreadsheet className="h-10 w-10 text-muted-foreground" /><h2 className="mt-3 font-semibold">İş emri seçin</h2><p className="mt-1 text-sm text-muted-foreground">Kayıt girişi ve geçmiş veriler iş emri seçildikten sonra açılır.</p></CardContent></Card> : <><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><SummaryCard label="Kayıt" value={numberFormat.format(visibleRecords.length)} /><SummaryCard label="Üretim / Paketleme" value={numberFormat.format(productionTotal)} tone="blue" /><SummaryCard label="Hurda" value={numberFormat.format(scrapTotal)} tone="red" /><SummaryCard label="B Kalite" value={numberFormat.format(secondQualityTotal)} tone="amber" /></div>{packagingSummary && <PackagingSummary summary={packagingSummary} />}<RecordGrid baseConfig={baseConfig} fields={fields} processType={processType} records={visibleRecords} draftValues={draftValues} setDraftValues={setDraftValues} draftMachineName={draftMachineName} setDraftMachineName={setDraftMachineName} entryMachines={entryMachines} editedRows={editedRows} loading={loading} queryError={queryError} savingId={savingId} entryDate={entryDate} entryShift={entryShift} workOrderNumber={selectedWorkOrder?.id_custom || ""} canManage={canManage} canDelete={canDelete} onCreate={createRecord} onEdit={updateRowValue} onSave={saveRow} onDelete={removeRow} onRetry={() => setQueryRevision(previous => previous + 1)} onExport={exportExcel} /></>}
     <ColumnSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} configuration={configuration} configurations={availableConfigurations} departments={departments.map(item => item.name)} currentUserEmail={currentUser?.email || ""} onSaved={next => { setConfiguration(next); setLine(next.line); setProcessType(next.processType); }} />
   </div>;
 }
@@ -226,6 +261,18 @@ function RecordGrid({ baseConfig, fields, processType, records, draftValues, set
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) { return <div className="min-w-0 space-y-1.5"><Label className="text-xs">{label}</Label>{children}</div>; }
 function SummaryCard({ label, value, tone = "default" }: { label: string; value: string; tone?: "default" | "blue" | "red" | "amber" }) { return <Card className={cn(tone === "blue" && "border-blue-200", tone === "red" && "border-red-200", tone === "amber" && "border-amber-200")}><CardContent className="p-4"><div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</div><div className={cn("mt-1 text-2xl font-bold tabular-nums", tone === "blue" && "text-blue-700", tone === "red" && "text-red-700", tone === "amber" && "text-amber-700")}>{value}</div></CardContent></Card>; }
+const percentageFormat = new Intl.NumberFormat("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function PackagingSummary({ summary }: { summary: PackagingReportSummary }) {
+  const totals = [
+    { label: "B Kalite", value: summary.secondQuality, rate: summary.secondQualityRate, tone: "text-amber-700" },
+    { label: "Hurda", value: summary.scrap, rate: summary.scrapRate, tone: "text-red-700" },
+    { label: "A Kalite", value: summary.aQuality, rate: summary.aQualityRate, tone: "text-emerald-700" },
+    { label: "Şahit Numune", value: summary.witnessSample, rate: summary.witnessSampleRate, tone: "text-violet-700" },
+    { label: "Toplam Üretim", value: summary.totalProduction, rate: summary.totalProduction ? 100 : 0, tone: "text-blue-700" },
+  ];
+  const detailTable = (title: string, details: PackagingReportSummary["scrapDetails"], tone: string) => <div className="overflow-hidden rounded-lg border"><div className={cn("border-b px-3 py-2 text-sm font-bold", tone)}>{title}</div><table className="w-full text-sm"><thead className="bg-muted/60 text-xs uppercase text-muted-foreground"><tr><th className="px-3 py-2 text-left">Kontrol sonucu</th><th className="px-3 py-2 text-right">Adet</th><th className="px-3 py-2 text-right">Oran</th></tr></thead><tbody>{details.map(item => <tr key={item.key} className="border-t"><td className="px-3 py-2">{item.label}</td><td className="px-3 py-2 text-right font-semibold tabular-nums">{numberFormat.format(item.quantity)}</td><td className="px-3 py-2 text-right tabular-nums text-muted-foreground">%{percentageFormat.format(item.rate)}</td></tr>)}</tbody></table></div>;
+  return <Card><CardHeader className="border-b p-4"><CardTitle className="text-base">Paketleme Sonuçları</CardTitle></CardHeader><CardContent className="space-y-4 p-4"><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">{totals.map(item => <div key={item.label} className="rounded-lg border bg-muted/20 p-3"><div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{item.label}</div><div className={cn("mt-1 text-xl font-bold tabular-nums", item.tone)}>{numberFormat.format(item.value)}</div><div className="text-xs tabular-nums text-muted-foreground">%{percentageFormat.format(item.rate)}</div></div>)}</div><div className="grid gap-4 xl:grid-cols-2">{detailTable("B Kalite", summary.secondQualityDetails, "bg-amber-50 text-amber-900")}{detailTable("Hurda", summary.scrapDetails, "bg-red-50 text-red-900")}</div></CardContent></Card>;
+}
 function EditableCell({ field, allFields, processType, values, disabled, onChange }: { field: FillingLineField; allFields: FillingLineField[]; processType: FillingLineProcess; values: Record<string, string>; disabled: boolean; onChange: (value: string) => void }) { const value = computedFillingLineValue(processType, field, values, allFields); if (field.computed) return <td className="border-b border-r bg-muted/50 px-2 text-right font-bold tabular-nums">{value ? numberFormat.format(parseNumericValue(value)) : "—"}</td>; return <td className="border-b border-r p-0"><Input aria-label={field.label} disabled={disabled} inputMode={field.type === "number" ? "numeric" : "text"} autoComplete="off" value={values[field.key] || ""} onChange={event => onChange(event.target.value)} className={cn("h-10 rounded-none border-0 bg-transparent px-2 text-xs shadow-none focus-visible:ring-inset", field.type === "number" && "text-right font-mono tabular-nums")} /></td>; }
 
 function ColumnSettingsDialog({ open, onOpenChange, configuration, configurations, departments, currentUserEmail, onSaved }: { open: boolean; onOpenChange: (open: boolean) => void; configuration: FillingLineConfiguration; configurations: FillingLineConfiguration[]; departments: string[]; currentUserEmail: string; onSaved: (configuration: FillingLineConfiguration) => void }) {

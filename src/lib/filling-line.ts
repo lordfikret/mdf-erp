@@ -73,8 +73,10 @@ const packagingFields: FillingLineField[] = [
   { key: 'clawScratch', label: 'Tırnak Çizik', type: 'number', width: 105, group: 'secondQuality' },
   { key: 'primerLacquerError', label: 'Kapsül Laklama Hatası', type: 'number', width: 145, group: 'secondQuality' },
   { key: 'brandScratch', label: 'Marka Çizik', type: 'number', width: 105, group: 'secondQuality' },
+  { key: 'stainedProduct', label: 'Lekeli Ürün', type: 'number', width: 105, group: 'secondQuality' },
   { key: 'secondQualityTotal', label: 'B Kalite Toplam', type: 'number', width: 125, computed: true },
   { key: 'packagingQuantity', label: 'Paketleme Adedi', type: 'number', width: 135, required: true, group: 'production' },
+  { key: 'witnessSampleQuantity', label: 'Şahit Numune', type: 'number', width: 115 },
 ];
 
 const primerFields: FillingLineField[] = [
@@ -136,6 +138,7 @@ const packaging556Fields: FillingLineField[] = [
   { key: 'lotNo', label: 'Lot No', width: 135, required: true },
   { key: 'caseTipDeformed', label: 'Kovan Uç Formu Deforme', type: 'number', width: 145, group: 'scrap' },
   { key: 'caseCracked', label: 'Kovan Çatlak', type: 'number', width: 115, group: 'scrap' },
+  { key: 'coreScrap', label: 'Çekirdek Hurda', type: 'number', width: 120, group: 'scrap' },
   { key: 'thinClaw', label: 'Tırnak İnce', type: 'number', width: 105, group: 'scrap' },
   { key: 'primerIncorrect', label: 'Kapsül Hatalı Çakılmış', type: 'number', width: 150, group: 'scrap' },
   { key: 'minnak', label: 'Minnak', type: 'number', width: 90, group: 'scrap' },
@@ -147,8 +150,10 @@ const packaging556Fields: FillingLineField[] = [
   { key: 'clawScratch', label: 'Tırnak Çizik', type: 'number', width: 105, group: 'secondQuality' },
   { key: 'primerLacquerError', label: 'Kapsül Laklama Hatası', type: 'number', width: 150, group: 'secondQuality' },
   { key: 'brandScratch', label: 'Marka Çizik', type: 'number', width: 105, group: 'secondQuality' },
+  { key: 'stainedProduct', label: 'Lekeli Ürün', type: 'number', width: 105, group: 'secondQuality' },
   { key: 'secondQualityTotal', label: 'B Kalite Toplam', type: 'number', width: 130, computed: true },
   { key: 'packagingQuantity', label: 'Paketleme Adedi', type: 'number', width: 135, required: true, group: 'production' },
+  { key: 'witnessSampleQuantity', label: 'Şahit Numune', type: 'number', width: 115 },
   { key: 'notes', label: 'Açıklamalar', width: 220 },
 ];
 
@@ -265,3 +270,78 @@ export const fillingLineValuesTotal = (
   group: 'scrap' | 'secondQuality' | 'production',
 ) => fields.filter(field => field.group === group)
   .reduce((sum, field) => sum + numericValue(values[field.key]), 0);
+
+export const isPackagingProcess = (processType: FillingLineProcess) => processType === 'packaging' || processType === 'packaging556';
+
+const mandatoryPackagingFields: FillingLineField[] = [
+  { key: 'coreScrap', label: 'Çekirdek Hurda', type: 'number', width: 120, group: 'scrap' },
+  { key: 'stainedProduct', label: 'Lekeli Ürün', type: 'number', width: 105, group: 'secondQuality' },
+  { key: 'witnessSampleQuantity', label: 'Şahit Numune', type: 'number', width: 115 },
+];
+
+export const ensurePackagingReportFields = (
+  processType: FillingLineProcess,
+  fields: FillingLineField[],
+) => {
+  if (!isPackagingProcess(processType)) return fields;
+  const existingKeys = new Set(fields.map(field => field.key));
+  return [...fields, ...mandatoryPackagingFields.filter(field => !existingKeys.has(field.key)).map(field => ({ ...field }))];
+};
+
+export type PackagingReportDetail = {
+  key: string;
+  label: string;
+  quantity: number;
+  rate: number;
+};
+
+export type PackagingReportSummary = {
+  aQuality: number;
+  secondQuality: number;
+  scrap: number;
+  witnessSample: number;
+  totalProduction: number;
+  aQualityRate: number;
+  secondQualityRate: number;
+  scrapRate: number;
+  witnessSampleRate: number;
+  secondQualityDetails: PackagingReportDetail[];
+  scrapDetails: PackagingReportDetail[];
+};
+
+export const packagingReportSummary = (
+  fields: FillingLineField[],
+  records: FillingLineRecord[],
+): PackagingReportSummary => {
+  const sumGroup = (group: 'scrap' | 'secondQuality' | 'production') => records.reduce(
+    (total, record) => total + fillingLineValuesTotal(fields, record.values || {}, group),
+    0,
+  );
+  const details = (group: 'scrap' | 'secondQuality') => fields
+    .filter(field => field.group === group && !field.computed)
+    .map(field => ({
+      key: field.key,
+      label: field.key === 'primerDeformed' ? 'Kapsül Çizik' : field.label,
+      quantity: records.reduce((total, record) => total + numericValue(record.values?.[field.key]), 0),
+      rate: 0,
+    }));
+  const aQuality = sumGroup('production');
+  const secondQuality = sumGroup('secondQuality');
+  const scrap = sumGroup('scrap');
+  const witnessSample = records.reduce((total, record) => total + numericValue(record.values?.witnessSampleQuantity), 0);
+  const totalProduction = aQuality + secondQuality + scrap + witnessSample;
+  const rate = (quantity: number) => totalProduction > 0 ? (quantity / totalProduction) * 100 : 0;
+  return {
+    aQuality,
+    secondQuality,
+    scrap,
+    witnessSample,
+    totalProduction,
+    aQualityRate: rate(aQuality),
+    secondQualityRate: rate(secondQuality),
+    scrapRate: rate(scrap),
+    witnessSampleRate: rate(witnessSample),
+    secondQualityDetails: details('secondQuality').map(item => ({ ...item, rate: rate(item.quantity) })),
+    scrapDetails: details('scrap').map(item => ({ ...item, rate: rate(item.quantity) })),
+  };
+};
