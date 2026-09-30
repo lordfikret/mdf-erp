@@ -65,6 +65,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { type DateRange } from "react-day-picker"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import Link from "next/link"
 
 
 const MetricInput = ({ metric, value, onChange }: { metric: Machine['metricDefinitions'][0], value: string, onChange: (value: string) => void }) => {
@@ -863,6 +864,11 @@ export default function WorkOrdersPage() {
                                 <DropdownMenuContent align="end">
                                     <DropdownMenuLabel>Eylemler</DropdownMenuLabel>
                                     <DropdownMenuItem onSelect={() => handleEnterCountClick(order)} disabled={order.status === 'Tamamlandı'}>Adet Gir</DropdownMenuItem>
+                                    {hasPermission('view_filling_line_records') && (
+                                      <DropdownMenuItem asChild>
+                                        <Link href={`/dolum-hatti-verileri?workOrderId=${encodeURIComponent(order.id)}`}>Dolum Hattı Kayıtları</Link>
+                                      </DropdownMenuItem>
+                                    )}
                                      <DropdownMenuItem onSelect={() => handleAnalyzeWorkOrder(order)}>
                                         <BrainCircuit className="mr-2 h-4 w-4" /> Yapay Zeka ile Analiz Et
                                     </DropdownMenuItem>

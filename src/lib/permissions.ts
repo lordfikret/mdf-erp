@@ -18,6 +18,9 @@ export type Permission =
   // Production Entry
   | 'enter_direct_production' // From the uretim-girisi page
   | 'manage_production_entries' // Edit/delete production entries
+  | 'view_filling_line_records'
+  | 'manage_filling_line_records'
+  | 'delete_filling_line_records'
   // Mold/Punch Tracking
   | 'view_mold_logs'
   | 'manage_mold_logs'
@@ -144,6 +147,9 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'recalculate_work_order_totals', label: 'İş Emri Toplamlarını Yeniden Hesapla' },
             { id: 'enter_direct_production', label: 'Doğrudan Üretim Girişi' },
             { id: 'manage_production_entries', label: 'Üretim Girişlerini Yönet' },
+            { id: 'view_filling_line_records', label: 'Dolum Hattı Kayıtlarını Görüntüle' },
+            { id: 'manage_filling_line_records', label: 'Dolum Hattı Verisi Ekle ve Düzenle' },
+            { id: 'delete_filling_line_records', label: 'Dolum Hattı Verisi Sil' },
         ]
     },
     mold: {

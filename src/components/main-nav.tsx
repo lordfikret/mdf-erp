@@ -111,6 +111,12 @@ const mainFactoryLinks: NavLink[] = [
     permission: 'enter_direct_production',
   },
   {
+    name: "Dolum Hattı Verileri",
+    href: "/dolum-hatti-verileri",
+    icon: FileSpreadsheet,
+    permission: 'view_filling_line_records',
+  },
+  {
     name: "Üretim Kontrol Formları",
     href: "/uretim-kontrol-formlari/e-tablo",
     icon: ClipboardList,

@@ -1,0 +1,161 @@
+export type FillingLineProcess = 'packaging' | 'primer' | 'filling' | 'sorting' | 'optical';
+
+export type FillingLineField = {
+  key: string;
+  label: string;
+  type?: 'text' | 'number';
+  width?: number;
+  required?: boolean;
+  group?: 'scrap' | 'secondQuality' | 'production';
+  computed?: boolean;
+};
+
+export type FillingLineRecord = {
+  id: string;
+  processType: FillingLineProcess;
+  date: string;
+  shift: string;
+  workOrderId: string;
+  workOrderNumber: string;
+  values: Record<string, string>;
+  createdAt: string;
+  createdBy: string;
+  createdByName?: string;
+  updatedAt: string;
+  updatedBy: string;
+  updatedByName?: string;
+};
+
+export type FillingLineProcessConfig = {
+  label: string;
+  shortLabel: string;
+  description: string;
+  fields: FillingLineField[];
+};
+
+const packagingFields: FillingLineField[] = [
+  { key: 'operator', label: 'Operatör', width: 160, required: true },
+  { key: 'cartridgeTrackingNo', label: 'Fişek Takip Numarası', width: 160, required: true },
+  { key: 'lotNo', label: 'Lot No', width: 130, required: true },
+  { key: 'caseTipDeformed', label: 'Kovan Uç Formu Deforme', type: 'number', width: 135, group: 'scrap' },
+  { key: 'caseCracked', label: 'Kovan Çatlak', type: 'number', width: 115, group: 'scrap' },
+  { key: 'coreScrap', label: 'Çekirdek Hurda', type: 'number', width: 120, group: 'scrap' },
+  { key: 'caseScrap', label: 'Kovan Hurda', type: 'number', width: 110, group: 'scrap' },
+  { key: 'fullForm', label: 'Full Form', type: 'number', width: 100, group: 'scrap' },
+  { key: 'thinClaw', label: 'Tırnak İnce', type: 'number', width: 100, group: 'scrap' },
+  { key: 'primerIncorrect', label: 'Kapsül Hatalı Çakılmış', type: 'number', width: 145, group: 'scrap' },
+  { key: 'feeding', label: 'Besleme', type: 'number', width: 90, group: 'scrap' },
+  { key: 'minnak', label: 'Minnak', type: 'number', width: 85, group: 'scrap' },
+  { key: 'scrapTotal', label: 'Hurda Toplam', type: 'number', width: 115, computed: true },
+  { key: 'shortCartridge', label: 'Fişek Boyu Kısa', type: 'number', width: 120, group: 'secondQuality' },
+  { key: 'caseSurfaceScratch', label: 'Kovan Yüzeyi Çizik', type: 'number', width: 130, group: 'secondQuality' },
+  { key: 'coreSurfaceScratch', label: 'Çekirdek Yüzeyi Çizik', type: 'number', width: 140, group: 'secondQuality' },
+  { key: 'primerDeformed', label: 'Kapsül Deforme / Çizik', type: 'number', width: 145, group: 'secondQuality' },
+  { key: 'clawScratch', label: 'Tırnak Çizik', type: 'number', width: 105, group: 'secondQuality' },
+  { key: 'primerLacquerError', label: 'Kapsül Laklama Hatası', type: 'number', width: 145, group: 'secondQuality' },
+  { key: 'brandScratch', label: 'Marka Çizik', type: 'number', width: 105, group: 'secondQuality' },
+  { key: 'secondQualityTotal', label: '2. Kalite Toplam', type: 'number', width: 125, computed: true },
+  { key: 'packagingQuantity', label: 'Paketleme Adedi', type: 'number', width: 135, required: true, group: 'production' },
+];
+
+const primerFields: FillingLineField[] = [
+  { key: 'primedCaseTrackingNo', label: 'Kapsüllü Kovan Takip Numarası', width: 190, required: true },
+  { key: 'machine', label: 'Makine', width: 90, required: true },
+  { key: 'revision', label: 'Revizyon', width: 90 },
+  { key: 'caseTrackingNo', label: 'Kovan Takip Numarası', width: 165, required: true },
+  { key: 'primerLotNo', label: 'Kapsül Lot No', width: 160, required: true },
+  { key: 'productionQuantity', label: 'Üretim Adedi', type: 'number', width: 125, required: true, group: 'production' },
+  { key: 'primedCaseScrap', label: 'Kapsüllü Kovan Hurda', type: 'number', width: 150, group: 'scrap' },
+  { key: 'primerScrap', label: 'Kapsül Hurda', type: 'number', width: 115, group: 'scrap' },
+  { key: 'operator', label: 'Operatör', width: 145, required: true },
+];
+
+const fillingFields: FillingLineField[] = [
+  { key: 'trackingNo', label: 'Takip Numarası', width: 150, required: true },
+  { key: 'primedCaseTrackingNo', label: 'Kapsüllü Kovan Takip Numarası', width: 195, required: true },
+  { key: 'powderLot', label: 'Barut Lot', width: 150, required: true },
+  { key: 'powderWeight', label: 'Barut Gramajı', width: 135, required: true },
+  { key: 'fmjTrackingNo', label: 'FMJ Takip Numarası', width: 165, required: true },
+  { key: 'productionQuantity', label: 'Üretim Adedi', type: 'number', width: 125, required: true, group: 'production' },
+  { key: 'coreScrap', label: 'Çekirdek Hurda', type: 'number', width: 120, group: 'scrap' },
+  { key: 'caseScrap', label: 'Kovan Hurda', type: 'number', width: 110, group: 'scrap' },
+  { key: 'cartridgeScrap', label: 'Fişek Hurda', type: 'number', width: 110, group: 'scrap' },
+  { key: 'operator', label: 'Operatör', width: 145, required: true },
+  { key: 'brand', label: 'Marka', width: 145 },
+];
+
+const common556Fields: FillingLineField[] = [
+  { key: 'trackingNo', label: 'Takip Numarası', width: 155, required: true },
+  { key: 'lotNo', label: 'Lot No', width: 140, required: true },
+  { key: 'machine', label: 'Makine', width: 110 },
+  { key: 'productionQuantity', label: 'Üretim Adedi', type: 'number', width: 125, required: true, group: 'production' },
+  { key: 'scrapQuantity', label: 'Hurda', type: 'number', width: 105, group: 'scrap' },
+  { key: 'operator', label: 'Operatör', width: 145, required: true },
+  { key: 'note', label: 'Açıklama', width: 220 },
+];
+
+export const fillingLineProcessConfigs: Record<FillingLineProcess, FillingLineProcessConfig> = {
+  packaging: {
+    label: '9mm Paketleme',
+    shortLabel: 'Paketleme',
+    description: '%100 ürün kontrolü, hurda, ikinci kalite ve paketleme adetleri',
+    fields: packagingFields,
+  },
+  primer: {
+    label: '9mm Kapsül Çakma',
+    shortLabel: 'Kapsül Çakma',
+    description: 'Kapsüllü kovan üretimi, kapsül ve kovan hurda takibi',
+    fields: primerFields,
+  },
+  filling: {
+    label: '9mm Dolum',
+    shortLabel: 'Dolum',
+    description: 'Barut, kapsüllü kovan ve FMJ takip bilgileri',
+    fields: fillingFields,
+  },
+  sorting: {
+    label: '5.56 Tarım',
+    shortLabel: '5.56 Tarım',
+    description: 'Geçici temel alanlar; gerçek form örneğiyle ayrıntılandırılabilir',
+    fields: common556Fields,
+  },
+  optical: {
+    label: '5.56 Optik',
+    shortLabel: '5.56 Optik',
+    description: 'Geçici temel alanlar; gerçek form örneğiyle ayrıntılandırılabilir',
+    fields: common556Fields,
+  },
+};
+
+export const emptyFillingLineValues = (processType: FillingLineProcess) => Object.fromEntries(
+  fillingLineProcessConfigs[processType].fields
+    .filter(field => !field.computed)
+    .map(field => [field.key, '']),
+);
+
+const numericValue = (value: string | undefined) => {
+  const number = Number(String(value || '').replace(/\s/g, '').replace(',', '.'));
+  return Number.isFinite(number) ? number : 0;
+};
+
+export const computedFillingLineValue = (
+  processType: FillingLineProcess,
+  field: FillingLineField,
+  values: Record<string, string>,
+) => {
+  if (!field.computed) return values[field.key] || '';
+  const group = field.key === 'scrapTotal' ? 'scrap' : 'secondQuality';
+  const total = fillingLineProcessConfigs[processType].fields
+    .filter(item => item.group === group)
+    .reduce((sum, item) => sum + numericValue(values[item.key]), 0);
+  return total ? String(total) : '';
+};
+
+export const fillingLineRecordTotal = (
+  processType: FillingLineProcess,
+  records: FillingLineRecord[],
+  group: 'scrap' | 'secondQuality' | 'production',
+) => records.reduce((recordTotal, record) => recordTotal + fillingLineProcessConfigs[processType].fields
+  .filter(field => field.group === group)
+  .reduce((sum, field) => sum + numericValue(record.values[field.key]), 0), 0);
+
