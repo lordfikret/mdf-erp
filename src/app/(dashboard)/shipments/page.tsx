@@ -343,6 +343,30 @@ export default function ShipmentsPage() {
     toast({ title: 'Palet bilgileri Excel olarak indirildi', description: `${pallets.length} palet ve ${details.length} detay satırı aktarıldı.` });
   };
 
+  const exportApprovalForms = async () => {
+    if (!selected) return;
+    if (!selected.pallets?.length) return toast({ title: 'Aktarılacak palet bulunmuyor' });
+    try {
+      const { buildShipmentApprovalWorkbook } = await import('@/lib/shipment-approval-excel');
+      const logoResponse = await fetch('/MEDEF_LOGO.png');
+      if (!logoResponse.ok) throw new Error('Form logosu yüklenemedi.');
+      const workbook = await buildShipmentApprovalWorkbook(selected, getShipmentMarking(selected, workOrders), await logoResponse.arrayBuffer());
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `SevkiyatOnayFormlari_${selected.workOrderNumber.replace(/[^a-zA-Z0-9_-]/g, '-')}.xlsx`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast({ title: 'Sevkiyat formları indirildi', description: `${selected.pallets.length} palet ayrı Excel sayfalarına aktarıldı.` });
+    } catch (error) {
+      toast({ title: 'Excel oluşturulamadı', description: messageOf(error), variant: 'destructive' });
+    }
+  };
+
   const applyHistoryFilter = () => {
     if (!historyFrom || !historyTo) {
       toast({ title: 'Tarih aralığı eksik', description: 'Başlangıç ve bitiş tarihini seçin.', variant: 'destructive' });
@@ -447,6 +471,7 @@ export default function ShipmentsPage() {
             onRevert={setRevertTarget}
             onPrintReport={printShipmentReport}
             onExportPalletInformation={exportPalletInformation}
+            onExportApprovalForms={exportApprovalForms}
           />
         )}
       </div>
@@ -518,7 +543,7 @@ export default function ShipmentsPage() {
   );
 }
 
-function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompleteProduction, canDispatchWarehouse, canCompleteExit, canRevertWorkflow, onEdit, onDelete, onAddLot, onEditLot, onDeleteLot, onAddPallet, onDeletePallet, onAllocate, onRemoveBoxes, onSettings, onQr, onPrintQr, onPrintCard, onApprovalForm, onWorkflow, onRevert, onPrintReport, onExportPalletInformation }: {
+function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompleteProduction, canDispatchWarehouse, canCompleteExit, canRevertWorkflow, onEdit, onDelete, onAddLot, onEditLot, onDeleteLot, onAddPallet, onDeletePallet, onAllocate, onRemoveBoxes, onSettings, onQr, onPrintQr, onPrintCard, onApprovalForm, onWorkflow, onRevert, onPrintReport, onExportPalletInformation, onExportApprovalForms }: {
   shipment: Shipment;
   canManage: boolean;
   canDelete: boolean;
@@ -545,6 +570,7 @@ function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompl
   onRevert: (pallet: ShipmentPallet) => void;
   onPrintReport: () => void;
   onExportPalletInformation: () => void;
+  onExportApprovalForms: () => void;
 }) {
   const totals = getShipmentPlanningTotals(shipment);
   const pallets = shipment.pallets || [];
@@ -563,7 +589,7 @@ function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompl
             <div className="flex flex-wrap gap-2">
               <Button variant={reportReady ? 'default' : 'outline'} disabled={!reportReady} onClick={onPrintReport} title={reportReady ? 'Nihai sevkiyat raporunu yazdır' : 'Tüm lotlar dağıtılıp palet çıkışları tamamlandığında açılır'}><FileCheck2 className="mr-2 h-4 w-4" />Sevkiyat Raporu</Button>
               {canManage && <ShipmentEditDialog shipment={shipment} onSave={onEdit} />}
-              <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="Plan işlemleri"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Plan İşlemleri</DropdownMenuLabel><DropdownMenuSeparator /><DropdownMenuItem onSelect={onExportPalletInformation}><Download className="mr-2 h-4 w-4" />Palet bilgilerini Excel'e aktar</DropdownMenuItem>{canDelete && <DropdownMenuItem className="text-destructive" onSelect={onDelete}><Trash2 className="mr-2 h-4 w-4" />Sevkiyat planını sil</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>
+              <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="Plan işlemleri"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Plan İşlemleri</DropdownMenuLabel><DropdownMenuSeparator /><DropdownMenuItem onSelect={onExportPalletInformation}><Download className="mr-2 h-4 w-4" />Palet bilgilerini Excel'e aktar</DropdownMenuItem><DropdownMenuItem onSelect={onExportApprovalForms}><FileCheck2 className="mr-2 h-4 w-4" />Sevkiyat formlarını Excel'e aktar</DropdownMenuItem>{canDelete && <DropdownMenuItem className="text-destructive" onSelect={onDelete}><Trash2 className="mr-2 h-4 w-4" />Sevkiyat planını sil</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>
             </div>
           </div>
           <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-7">
