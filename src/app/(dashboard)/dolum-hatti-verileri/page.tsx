@@ -43,7 +43,7 @@ const parseNumericValue = (value: string) => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
-const defaultShifts = ["X", "Y", "Z", "08:00-16:00", "08:00-20:00", "08:00-00:00", "16:00-00:00", "20:00-08:00"];
+const defaultShifts = ["08:00-16:00", "08:00-20:00", "08:00-00:00", "16:00-00:00", "20:00-08:00"];
 const automaticShift = (date = new Date()) => {
   const hour = date.getHours();
   if (hour >= 8 && hour < 16) return "08:00-16:00";
