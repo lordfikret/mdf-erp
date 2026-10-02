@@ -124,10 +124,17 @@ export default function FillingLineDataPage() {
       return;
     }
     const nextShift = `${start}-${end}`;
-    setExtraShifts(previous => [...new Set([...previous, nextShift])]);
+    if (!defaultShifts.includes(nextShift)) setExtraShifts(previous => [...new Set([...previous, nextShift])]);
     setEntryShift(nextShift);
     setShiftManuallyEdited(true);
     setShiftDialogOpen(false);
+  };
+  const removeShift = (shift: string) => {
+    setExtraShifts(previous => previous.filter(item => item !== shift));
+    if (entryShift === shift) {
+      setEntryShift(automaticShift());
+      setShiftManuallyEdited(false);
+    }
   };
   const baseConfig = { label: configuration.processName, shortLabel: configuration.shortLabel, description: configuration.description || "" };
   const fields = configuration.fields;
@@ -284,8 +291,9 @@ export default function FillingLineDataPage() {
   return <div className="min-w-0 space-y-4 pb-12">
     <Dialog open={shiftDialogOpen} onOpenChange={setShiftDialogOpen}>
       <DialogContent className="max-w-sm">
-        <DialogHeader><DialogTitle>Vardiya Ekle</DialogTitle><DialogDescription>Başlangıç ve bitiş saatlerini girin.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>Vardiya Seçenekleri</DialogTitle><DialogDescription>Yeni saat aralığı ekleyin veya eklediklerinizi kaldırın.</DialogDescription></DialogHeader>
         <div className="grid grid-cols-2 gap-3"><Field label="Başlangıç"><Input value={newShiftStart} maxLength={5} inputMode="numeric" placeholder="08:00" onChange={event => setNewShiftStart(event.target.value)} /></Field><Field label="Bitiş"><Input value={newShiftEnd} maxLength={5} inputMode="numeric" placeholder="20:00" onChange={event => setNewShiftEnd(event.target.value)} /></Field></div>
+        {extraShifts.length > 0 && <div className="max-h-60 space-y-2 overflow-y-auto border-t pt-3"><Label>Eklenen Vardiyalar</Label>{extraShifts.map(shift => <div key={shift} className="flex items-center justify-between rounded-lg border px-3 py-1"><span className="text-sm font-medium tabular-nums">{shift}</span><Button type="button" variant="ghost" size="icon" className="h-10 w-10 text-destructive" title={`${shift} vardiyasını sil`} aria-label={`${shift} vardiyasını sil`} onClick={() => removeShift(shift)}><Trash2 className="h-4 w-4" /></Button></div>)}</div>}
         <DialogFooter><Button variant="outline" onClick={() => setShiftDialogOpen(false)}>Vazgeç</Button><Button onClick={addShift}>Ekle</Button></DialogFooter>
       </DialogContent>
     </Dialog>
