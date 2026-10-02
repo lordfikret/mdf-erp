@@ -43,11 +43,12 @@ const parseNumericValue = (value: string) => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
+const defaultShifts = ["08:00-16:00", "08:00-20:00", "08:00-00:00", "16:00-00:00", "20:00-08:00"];
 const automaticShift = (date = new Date()) => {
   const hour = date.getHours();
-  if (hour >= 8 && hour < 16) return "X";
-  if (hour >= 16) return "Y";
-  return "Z";
+  if (hour >= 8 && hour < 16) return "08:00-16:00";
+  if (hour >= 16) return "16:00-00:00";
+  return "20:00-08:00";
 };
 
 const normalizedName = (value: string) => value.toLocaleLowerCase("tr-TR").replace(/[^a-z0-9çğıöşü]/g, "");
@@ -95,6 +96,10 @@ export default function FillingLineDataPage() {
   const [entryDate, setEntryDate] = React.useState(localDateValue());
   const [entryShift, setEntryShift] = React.useState(() => automaticShift());
   const [shiftManuallyEdited, setShiftManuallyEdited] = React.useState(false);
+  const [extraShifts, setExtraShifts] = React.useState<string[]>([]);
+  const [shiftDialogOpen, setShiftDialogOpen] = React.useState(false);
+  const [newShiftStart, setNewShiftStart] = React.useState("08:00");
+  const [newShiftEnd, setNewShiftEnd] = React.useState("16:00");
   const [draftMachineName, setDraftMachineName] = React.useState("");
   const [queryRevision, setQueryRevision] = React.useState(0);
   const [records, setRecords] = React.useState<FillingLineRecord[]>([]);
@@ -109,6 +114,21 @@ export default function FillingLineDataPage() {
   const canManage = hasPermission("manage_filling_line_records");
   const canDelete = hasPermission("delete_filling_line_records");
   const canConfigure = hasPermission("manage_filling_line_settings");
+  const shiftOptions = [...new Set([...defaultShifts, ...extraShifts, entryShift])];
+  const addShift = () => {
+    const end = newShiftEnd === "24:00" ? "00:00" : newShiftEnd.trim();
+    const start = newShiftStart.trim();
+    const validTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+    if (!validTime.test(start) || !validTime.test(end) || start === end) {
+      toast({ title: "Geçerli saat aralığı girin", description: "Saatleri 08:00 gibi yazın. Başlangıç ve bitiş farklı olmalıdır.", variant: "destructive" });
+      return;
+    }
+    const nextShift = `${start}-${end}`;
+    setExtraShifts(previous => [...new Set([...previous, nextShift])]);
+    setEntryShift(nextShift);
+    setShiftManuallyEdited(true);
+    setShiftDialogOpen(false);
+  };
   const baseConfig = { label: configuration.processName, shortLabel: configuration.shortLabel, description: configuration.description || "" };
   const fields = configuration.fields;
   const selectedWorkOrder = workOrders.find(order => order.id === selectedWorkOrderId);
@@ -262,8 +282,15 @@ export default function FillingLineDataPage() {
   };
 
   return <div className="min-w-0 space-y-4 pb-12">
+    <Dialog open={shiftDialogOpen} onOpenChange={setShiftDialogOpen}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader><DialogTitle>Vardiya Ekle</DialogTitle><DialogDescription>Başlangıç ve bitiş saatlerini girin.</DialogDescription></DialogHeader>
+        <div className="grid grid-cols-2 gap-3"><Field label="Başlangıç"><Input value={newShiftStart} maxLength={5} inputMode="numeric" placeholder="08:00" onChange={event => setNewShiftStart(event.target.value)} /></Field><Field label="Bitiş"><Input value={newShiftEnd} maxLength={5} inputMode="numeric" placeholder="20:00" onChange={event => setNewShiftEnd(event.target.value)} /></Field></div>
+        <DialogFooter><Button variant="outline" onClick={() => setShiftDialogOpen(false)}>Vazgeç</Button><Button onClick={addShift}>Ekle</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
     <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-xl font-bold tracking-tight sm:text-2xl">Dolum Hattı Veri Girişi</h1><div className="flex flex-wrap gap-2">{canConfigure && <Button type="button" variant="outline" className="h-10" onClick={() => setSettingsOpen(true)}><Settings2 className="mr-2 h-4 w-4" />Tablo Yapılandırması</Button>}<Button type="button" variant="outline" className="h-10" disabled={!visibleRecords.length} onClick={printRecords}><Printer className="mr-2 h-4 w-4" />Yazdır</Button><Badge variant="outline" className="h-10 px-3"><FileSpreadsheet className="mr-2 h-4 w-4" />{visibleRecords.length} kayıt</Badge></div></div>
-    <Card className="overflow-hidden border-slate-200 shadow-sm"><CardContent className="space-y-4 p-3 sm:p-4"><div className="flex flex-col gap-3 border-b pb-4 lg:flex-row lg:items-center"><div className="flex w-fit items-center gap-1 rounded-xl bg-slate-100 p-1"><Factory className="mx-2 h-4 w-4 text-slate-500" />{availableLines.map(item => <button key={item} type="button" className={cn("min-w-24 rounded-lg px-4 py-2 text-sm font-bold transition-all", line === item ? "bg-white text-blue-700 shadow-sm ring-1 ring-slate-200" : "text-slate-600 hover:bg-white/70 hover:text-slate-900")} onClick={() => changeLine(item)}>{item}</button>)}</div><div className="flex min-w-0 gap-1 overflow-x-auto rounded-xl border bg-background p-1">{processesForLine.map(process => <button key={process.processType} type="button" className={cn("shrink-0 rounded-lg px-4 py-2 text-sm font-semibold transition-colors", processType === process.processType ? "bg-blue-600 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 hover:text-slate-950")} onClick={() => setProcessType(process.processType)}>{process.shortLabel}</button>)}</div></div><div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[170px_140px_minmax(280px,560px)]"><Field label="Yeni Kayıt Tarihi"><div className="relative"><CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input type="date" className="h-11 pl-9" disabled={!selectedWorkOrderId} value={entryDate} onChange={event => setEntryDate(event.target.value)} /></div></Field><Field label="Vardiya"><div className="relative"><Clock3 className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Select disabled={!selectedWorkOrderId} value={entryShift} onValueChange={value => { setEntryShift(value); setShiftManuallyEdited(true); }}><SelectTrigger className="h-11 pl-9"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="X">X · 08:00–16:00</SelectItem><SelectItem value="Y">Y · 16:00–24:00</SelectItem><SelectItem value="Z">Z · 00:00–08:00</SelectItem></SelectContent></Select></div></Field><Field label="İş Emri *"><Select value={selectedWorkOrderId} onValueChange={setSelectedWorkOrderId}><SelectTrigger className={cn("h-11", !selectedWorkOrderId && "border-amber-500")}><SelectValue placeholder="İş emri seçin" /></SelectTrigger><SelectContent>{fillingWorkOrders.map(order => <SelectItem key={order.id} value={order.id}>{order.id_custom} · {order.description || order.urun || order.hat}</SelectItem>)}</SelectContent></Select></Field></div></CardContent></Card>
+<Card className="overflow-hidden border-slate-200 shadow-sm"><CardContent className="space-y-4 p-3 sm:p-4"><div className="flex flex-col gap-3 border-b pb-4 lg:flex-row lg:items-center"><div className="flex w-fit items-center gap-1 rounded-xl bg-slate-100 p-1"><Factory className="mx-2 h-4 w-4 text-slate-500" />{availableLines.map(item => <button key={item} type="button" className={cn("min-w-24 rounded-lg px-4 py-2 text-sm font-bold transition-all", line === item ? "bg-white text-blue-700 shadow-sm ring-1 ring-slate-200" : "text-slate-600 hover:bg-white/70 hover:text-slate-900")} onClick={() => changeLine(item)}>{item}</button>)}</div><div className="flex min-w-0 gap-1 overflow-x-auto rounded-xl border bg-background p-1">{processesForLine.map(process => <button key={process.processType} type="button" className={cn("shrink-0 rounded-lg px-4 py-2 text-sm font-semibold transition-colors", processType === process.processType ? "bg-blue-600 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 hover:text-slate-950")} onClick={() => setProcessType(process.processType)}>{process.shortLabel}</button>)}</div></div><div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[170px_240px_minmax(280px,560px)]"><Field label="Yeni Kayıt Tarihi"><div className="relative"><CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input type="date" className="h-11 pl-9" disabled={!selectedWorkOrderId} value={entryDate} onChange={event => setEntryDate(event.target.value)} /></div></Field><Field label="Vardiya"><div className="flex gap-2"><div className="relative min-w-0 flex-1"><Clock3 className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Select disabled={!selectedWorkOrderId} value={entryShift} onValueChange={value => { setEntryShift(value); setShiftManuallyEdited(true); }}><SelectTrigger className="h-11 pl-9"><SelectValue /></SelectTrigger><SelectContent>{shiftOptions.map(shift => <SelectItem key={shift} value={shift}>{shift}</SelectItem>)}</SelectContent></Select></div><Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0" disabled={!selectedWorkOrderId} title="Vardiya ekle" aria-label="Vardiya ekle" onClick={() => setShiftDialogOpen(true)}><Plus className="h-4 w-4" /></Button></div></Field><Field label="İş Emri *"><Select value={selectedWorkOrderId} onValueChange={setSelectedWorkOrderId}><SelectTrigger className={cn("h-11", !selectedWorkOrderId && "border-amber-500")}><SelectValue placeholder="İş emri seçin" /></SelectTrigger><SelectContent>{fillingWorkOrders.map(order => <SelectItem key={order.id} value={order.id}>{order.id_custom} · {order.description || order.urun || order.hat}</SelectItem>)}</SelectContent></Select></Field></div></CardContent></Card>
     {!selectedWorkOrderId ? <Card className="border-dashed"><CardContent className="flex min-h-52 flex-col items-center justify-center text-center"><FileSpreadsheet className="h-10 w-10 text-muted-foreground" /><h2 className="mt-3 font-semibold">İş emri seçin</h2><p className="mt-1 text-sm text-muted-foreground">Kayıt girişi ve geçmiş veriler iş emri seçildikten sonra açılır.</p></CardContent></Card> : <><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><SummaryCard label="Kayıt" value={numberFormat.format(visibleRecords.length)} /><SummaryCard label="Üretim / Paketleme" value={numberFormat.format(productionTotal)} tone="blue" /><SummaryCard label="Hurda" value={numberFormat.format(scrapTotal)} tone="red" /><SummaryCard label="B Kalite" value={numberFormat.format(secondQualityTotal)} tone="amber" /></div>{packagingSummary && <PackagingSummary summary={packagingSummary} />}<RecordGrid baseConfig={baseConfig} fields={fields} processType={processType} records={visibleRecords} draftValues={draftValues} setDraftValues={setDraftValues} draftMachineName={draftMachineName} setDraftMachineName={setDraftMachineName} entryMachines={entryMachines} editedRows={editedRows} loading={loading} queryError={queryError} savingId={savingId} entryDate={entryDate} entryShift={entryShift} workOrderNumber={selectedWorkOrder?.id_custom || ""} canManage={canManage} canDelete={canDelete} onCreate={createRecord} onEdit={updateRowValue} onSave={saveRow} onDelete={removeRow} onRetry={() => setQueryRevision(previous => previous + 1)} onExport={exportExcel} /></>}
     <ColumnSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} configuration={configuration} configurations={availableConfigurations} departments={departments.map(item => item.name)} currentUserEmail={currentUser?.email || ""} onSaved={next => { setConfiguration(next); setLine(next.line); setProcessType(next.processType); }} />
   </div>;
