@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { collection, deleteDoc, doc, getDocs, query, where } from "firebase/firestore";
-import { AlertTriangle, CheckCircle2, ClipboardList, Download, FileText, Loader2, Pencil, Printer, RefreshCw, Search, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ClipboardList, CloudUpload, Download, FileText, Loader2, Pencil, Printer, RefreshCw, Search, Trash2 } from "lucide-react";
 
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -15,7 +15,8 @@ import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { db } from "@/lib/firebase/config";
+import { auth, db } from "@/lib/firebase/config";
+import { QC_BACKUP_PDF_LIMIT, qcBackupSnapshot, qcReportEntries } from "@/lib/quality-control-backup";
 import { type QCRecord, type QCTemplate, QC_SHIFTS, compareQCTemplates, formatQCDate, isMasterParameter, isValueWithinTolerance, localDateValue, normalizeQCRecord, normalizeTemplate, recordStats, shiftHours, templateForRecord } from "@/lib/quality-control";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -31,6 +32,9 @@ export default function QualityControlRecords() {
   const [selectedId, setSelectedId] = React.useState("");
   const [selectedDate, setSelectedDate] = React.useState(localDateValue());
   const [exportingPdf, setExportingPdf] = React.useState(false);
+  const [bulkAction, setBulkAction] = React.useState<"pdf" | "backup" | null>(null);
+  const bulkLock = React.useRef(false);
+  const [backupUrl, setBackupUrl] = React.useState("");
   const loadSequence = React.useRef(0);
   const [templateFilter, setTemplateFilter] = React.useState("all");
   const [shiftFilter, setShiftFilter] = React.useState("all");
@@ -72,6 +76,7 @@ export default function QualityControlRecords() {
   }, [selectedDate, toast]);
 
   React.useEffect(() => { loadData(); }, [loadData]);
+  React.useEffect(() => { setBackupUrl(""); }, [selectedDate]);
 
   const filteredRecords = React.useMemo(() => records.filter(record => {
     if (templateFilter !== "all" && record.templateId !== templateFilter) return false;
@@ -138,11 +143,49 @@ export default function QualityControlRecords() {
   };
 
   const exportPdf = async () => {
-    if (!selected || !detailTemplate || exportingPdf) return;
+    if (!selected || !detailTemplate || exportingPdf || bulkLock.current) return;
     setExportingPdf(true);
     try { const { downloadQCReport } = await import("@/lib/quality-control-pdf"); const { warnings } = await downloadQCReport(selected, detailTemplate, detailHours); if (warnings.length) toast({ title: "PDF indirildi; bazı görseller okunamadı", description: warnings.join(", "), variant: "destructive" }); }
     catch (error) { toast({ title: "PDF oluşturulamadı", description: errorMessage(error), variant: "destructive" }); }
     finally { setExportingPdf(false); }
+  };
+
+  const exportAll = async (mode: "pdf" | "backup") => {
+    if (bulkLock.current || loading || exportingPdf || !hasPermission("view_qc_records")) return;
+    bulkLock.current = true; setBulkAction(mode); setBackupUrl("");
+    const date = selectedDate;
+    try {
+      const [recordSnapshot, templateSnapshot] = await Promise.all([
+        getDocs(query(collection(db, "qualityControlRecords"), where("date", "==", date))),
+        getDocs(collection(db, "qualityControlTemplates")),
+      ]);
+      const allRecords = recordSnapshot.docs.map(item => normalizeQCRecord({ ...item.data(), id: item.id } as QCRecord));
+      const allTemplates = templateSnapshot.docs.map(item => normalizeTemplate({ ...item.data(), id: item.id } as QCTemplate));
+      const entries = qcReportEntries(allRecords, allTemplates);
+      if (!entries.length) throw new Error("Seçilen tarihte kalite formu bulunamadı.");
+      const { createQCReportsPdf } = await import("@/lib/quality-control-pdf");
+      const { pdf, warnings } = await createQCReportsPdf(entries);
+      if (mode === "pdf") {
+        pdf.save(`Tum-Hatlar-Kalite-${date}.pdf`);
+        toast({ title: `${entries.length} form tek PDF olarak indirildi`, ...(warnings.length ? { description: `Okunamayan görseller: ${warnings.join(", ")}`, variant: "destructive" as const } : {}) });
+        return;
+      }
+      if (warnings.length) throw new Error(`Eksik görseller nedeniyle yedekleme yapılmadı: ${warnings.join(", ")}`);
+      const user = auth.currentUser;
+      if (!user) throw new Error("Yedekleme için tekrar giriş yapın.");
+      const blob = pdf.output("blob");
+      if (blob.size > QC_BACKUP_PDF_LIMIT) throw new Error("Toplu PDF 50 MB sınırını aşıyor.");
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(qcBackupSnapshot(allRecords, allTemplates)));
+      const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+      const form = new FormData(); form.set("date", date); form.set("signature", signature); form.set("pdf", blob, `Tum-Hatlar-${date}.pdf`);
+      const response = await fetch("/api/quality-control/backup", { method: "POST", headers: { Authorization: `Bearer ${await user.getIdToken()}` }, body: form, signal: AbortSignal.timeout(300000) });
+      if (!response.headers.get("content-type")?.includes("application/json")) throw new Error("Yedekleme servisine ulaşılamadı. PDF dosyası sunucu sınırını aşmış olabilir.");
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.error || "Yedekleme tamamlanamadı.");
+      setBackupUrl(result.folderUrl);
+      toast({ title: "Drive yedeklemesi tamamlandı", description: `${result.count} formun toplu PDF ve veri yedeği kaydedildi.` });
+    } catch (error) { toast({ title: mode === "backup" ? "Yedekleme tamamlanamadı" : "Toplu PDF oluşturulamadı", description: errorMessage(error), variant: "destructive" }); }
+    finally { bulkLock.current = false; setBulkAction(null); }
   };
 
   return (
@@ -153,6 +196,13 @@ export default function QualityControlRecords() {
       <div className="qc-no-print grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><Summary label="Kayıt" value={totals.all} tone="blue" /><Summary label="Tamamlandı" value={totals.completed} tone="green" /><Summary label="Taslak" value={totals.drafts} tone="amber" /><Summary label="Uygunsuzluk" value={totals.issues} tone="red" /></div>
 
       <Card className="qc-no-print shadow-sm"><CardContent className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-[160px_1fr_190px_180px_1fr_auto]"><Field label="Kontrol Tarihi"><Input type="date" value={selectedDate} onChange={event => { if (event.target.value) setSelectedDate(event.target.value); }} /></Field><Field label="Şablon"><Select value={templateFilter} onValueChange={setTemplateFilter}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Tüm şablonlar</SelectItem>{templates.map(template => <SelectItem key={template.id} value={template.id}>{template.name}</SelectItem>)}</SelectContent></Select></Field><Field label="Vardiya"><Select value={shiftFilter} onValueChange={setShiftFilter}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Tüm vardiyalar</SelectItem>{QC_SHIFTS.map(shift => <SelectItem key={shift.value} value={shift.value}>{shift.label}</SelectItem>)}</SelectContent></Select></Field><Field label="Durum / Sonuç"><Select value={statusFilter} onValueChange={setStatusFilter}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Tümü</SelectItem><SelectItem value="Tamamlandı">Tamamlandı</SelectItem><SelectItem value="Taslak">Taslak</SelectItem><SelectItem value="Uygunsuzluk Var">Uygunsuzluk Var</SelectItem><SelectItem value="Uygun">Uygun</SelectItem></SelectContent></Select></Field><Field label="Ara"><div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" value={search} onChange={event => setSearch(event.target.value)} placeholder="Şablon veya personel" /></div></Field><div className="flex items-end"><Button variant="outline" size="icon" onClick={loadData} title="Yenile"><RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} /></Button></div></CardContent></Card>
+
+      {hasPermission("view_qc_records") && <div className="qc-no-print flex flex-wrap items-center gap-3 rounded-xl border bg-card p-3">
+        <span className="mr-auto text-sm font-semibold">{formatQCDate(selectedDate)} · Tüm hatlar ve vardiyalar</span>
+        <Button variant="outline" disabled={loading || exportingPdf || !!bulkAction || !records.length} onClick={() => exportAll("pdf")}>{bulkAction === "pdf" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-4 w-4" />}Tüm Hatlar · PDF</Button>
+        <Button disabled={loading || exportingPdf || !!bulkAction || !records.length} onClick={() => exportAll("backup")}>{bulkAction === "backup" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CloudUpload className="mr-2 h-4 w-4" />}Drive’a Yedekle</Button>
+        {backupUrl && <a className="text-sm font-medium text-primary underline" href={backupUrl} target="_blank" rel="noreferrer">Yedeği aç</a>}
+      </div>}
 
       <div className="grid min-h-[620px] gap-4 xl:grid-cols-[340px_minmax(0,1fr)]">
         <Card className="qc-no-print overflow-hidden shadow-sm"><CardHeader className="border-b bg-muted/20 p-4"><CardTitle className="text-sm">Bulunan Kayıtlar · {filteredRecords.length}</CardTitle></CardHeader><ScrollArea className="h-[620px]"><div className="space-y-2 p-3">{loading ? <div className="flex h-40 items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div> : filteredRecords.length === 0 ? <Empty /> : filteredRecords.map(record => <button key={record.id} type="button" onClick={() => setSelectedId(record.id)} className={cn("w-full rounded-xl border p-3 text-left transition hover:border-primary/40", selectedId === record.id && "border-primary bg-primary/5 shadow-sm")}><div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="truncate font-semibold">{record.templateName}</div><div className="mt-1 text-xs text-muted-foreground">{formatQCDate(record.date)} · {record.shift}</div></div><StatusBadge record={record} /></div><div className="mt-3 flex items-center justify-between border-t pt-2 text-[11px] text-muted-foreground"><span className="truncate">{record.updatedByName || record.updatedBy || record.createdBy || "—"}</span><span>{record.updatedAt ? new Date(record.updatedAt).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) : "—"}</span></div></button>)}</div></ScrollArea></Card>

@@ -1,6 +1,7 @@
 import { google } from 'googleapis';
 import path from 'path';
 import fs from 'fs';
+import { Readable } from 'stream';
 
 function getDriveClient() {
   let credentials;
@@ -36,6 +37,18 @@ function getDriveClient() {
   });
 
   return google.drive({ version: 'v3', auth });
+}
+
+/** Private backup files inherit the destination folder's sharing; never publish them. */
+export async function uploadDriveBackup(parentId: string, name: string, mimeType: string, content: Buffer) {
+  const drive = getDriveClient();
+  const escaped = name.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  const existing = await drive.files.list({ q: `'${parentId}' in parents and name = '${escaped}' and trashed = false`, fields: 'files(id)', supportsAllDrives: true, includeItemsFromAllDrives: true });
+  const media = { mimeType, body: Readable.from(content) };
+  if (existing.data.files?.[0]?.id) {
+    return (await drive.files.update({ fileId: existing.data.files[0].id, supportsAllDrives: true, media, fields: 'id,webViewLink' })).data;
+  }
+  return (await drive.files.create({ supportsAllDrives: true, requestBody: { name, mimeType, parents: [parentId] }, media, fields: 'id,webViewLink' })).data;
 }
 
 /**
