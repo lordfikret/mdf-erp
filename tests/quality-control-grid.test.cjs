@@ -26,6 +26,7 @@ function loadSource(relative) {
 }
 
 const { QualityControlGrid } = loadSource('components/quality-control-grid');
+const { QCTemplateTree } = loadSource('components/qc-template-tree');
 const noop = () => {};
 const base = {
   template: {
@@ -36,6 +37,7 @@ const base = {
     ],
   },
   hours: ['09:30', '11:30'], measurements: {}, inspectors: {}, notes: {}, activeHour: '09:30', disabled: false, canEnter: true,
+  canAutofill: false, autoFilledHours: [], currentUserName: 'Test Personeli', onInspectorChange: noop,
   onHourChange: noop, onMeasurementChange: noop, onMasterChange: noop, onConfirmInspection: noop, onNoteChange: noop,
 };
 const render = extra => renderToStaticMarkup(React.createElement(QualityControlGrid, { ...base, ...extra }));
@@ -44,7 +46,7 @@ test('all machines and hours render in a single compact table', () => {
   const html = render();
   assert.equal((html.match(/<table /g) || []).length, 1);
   assert.equal((html.match(/scope="row"/g) || []).length, 2);
-  assert.equal((html.match(/<input /g) || []).length, 4);
+  assert.equal((html.match(/<input /g) || []).length, 6);
   assert.match(html, /Makine A/);
   assert.match(html, /Makine B/);
   assert.match(html, /09:30/);
@@ -54,7 +56,7 @@ test('all machines and hours render in a single compact table', () => {
 
 test('inspector actions are compact icon buttons scoped to each hour', () => {
   const html = render();
-  const actions = [...html.matchAll(/<button[^>]*aria-label="([^"]*Kontrol eden benim[^"]*)"[^>]*>(.*?)<\/button>/g)];
+  const actions = [...html.matchAll(/<button[^>]*aria-label="([^"]*hesabımı kontrole ekle[^"]*)"[^>]*>(.*?)<\/button>/g)];
   assert.equal(actions.length, 2);
   assert.match(actions[0][1], /09:30/);
   assert.match(actions[1][1], /11:30/);
@@ -81,4 +83,19 @@ test('read-only users cannot edit or confirm, but can view note icons', () => {
   assert.doesNotMatch(html, /Kontrol eden benim/);
   for (const input of html.match(/<input[^>]*>/g) || []) assert.match(input, /disabled=""/);
   assert.match(html, /title="Existing note"/);
+});
+
+test('autofill is hidden without permission and offers undo when generated values exist', () => {
+  assert.doesNotMatch(render(), /Değerleri otomatik doldur/);
+  const html = render({ canAutofill: true, autoFilledHours: ['09:30'] });
+  assert.match(html, /09:30 · Otomatik değerleri geri al/);
+  assert.match(html, /11:30 · Değerleri otomatik doldur/);
+});
+
+test('form selector renders product branches with wrapped buttons, not horizontal tabs', () => {
+  const html = renderToStaticMarkup(React.createElement(QCTemplateTree, { templates: [{ ...base.template, productGroup: '9 mm' }, { ...base.template, id: 'other', productGroup: '5.56 mm' }], onSelect: noop }));
+  assert.equal((html.match(/<details /g) || []).length, 2);
+  assert.equal((html.match(/<button /g) || []).length, 2);
+  assert.match(html, /break-words/);
+  assert.doesNotMatch(html, /overflow-x|tablist/);
 });

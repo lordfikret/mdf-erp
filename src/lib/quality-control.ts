@@ -12,6 +12,9 @@ export type QCTemplate = {
   id: string;
   name: string;
   process: string;
+  productGroup?: string;
+  groupOrder?: number;
+  controlHoursMode?: 'explicit';
   controlHours: string[];
   parameters: QCParameter[];
   sortOrder?: number;
@@ -36,6 +39,8 @@ export type QCRecord = {
   measurements: QCMeasurements;
   inspectors: Record<string, string>;
   paramNotes: Record<string, string>;
+  attachments?: QCAttachment[];
+  autoFilled?: Record<string, Record<string, { previous: QCMeasurement; generated: QCMeasurement }>>;
   status?: 'Taslak' | 'Tamamlandı';
   result?: 'Uygun' | 'Uygunsuzluk Var' | 'Eksik';
   createdAt?: string;
@@ -45,6 +50,25 @@ export type QCRecord = {
   updatedByName?: string;
   completedAt?: string | null;
   completedBy?: string | null;
+};
+
+export type QCAttachment = { id: string; name: string; url: string; storagePath: string; uploadedAt: string; uploadedBy: string };
+
+export const qcProductGroup = (template: QCTemplate) => {
+  if (template.productGroup?.trim()) return template.productGroup.trim();
+  const name = `${template.name} ${template.process}`;
+  if (/5[.,]56/i.test(name)) return '5.56 mm';
+  if (/9\s*mm/i.test(name)) return '9 mm';
+  return template.process?.trim() || 'Diğer Ürünler';
+};
+
+export const groupQCTemplates = (templates: QCTemplate[]) => {
+  const groups = new Map<string, QCTemplate[]>();
+  [...templates].sort(compareQCTemplates).forEach(template => {
+    const name = qcProductGroup(template);
+    groups.set(name, [...(groups.get(name) || []), template]);
+  });
+  return [...groups].map(([name, items]) => ({ name, templates: items }));
 };
 
 export const QC_SHIFTS = [
@@ -68,12 +92,13 @@ export const normalizeTemplate = <T extends QCTemplate>(template: T): T => ({
   parameters: (template.parameters || []).map(parameter => ({ ...parameter, isMaster: isMasterParameter(parameter) })),
 });
 
-export const compareQCTemplates = (first: QCTemplate, second: QCTemplate) => (first.sortOrder ?? 9999) - (second.sortOrder ?? 9999)
+export const compareQCTemplates = (first: QCTemplate, second: QCTemplate) => (first.groupOrder ?? 9999) - (second.groupOrder ?? 9999) || (first.sortOrder ?? 9999) - (second.sortOrder ?? 9999)
   || first.name.localeCompare(second.name, 'tr');
 
-export const baseControlHours = (template: Pick<QCTemplate, 'controlHours'> | null) => {
+export const baseControlHours = (template: Pick<QCTemplate, 'controlHours' | 'controlHoursMode'> | null) => {
   const configured = template?.controlHours?.length ? template.controlHours : ['09:30', '11:30', '14:00', '15:30'];
   const valid = [...new Set(configured.filter(value => /^\d{1,2}:\d{2}$/.test(value)))];
+  if (template?.controlHoursMode === 'explicit') return valid;
   const firstShift = valid.filter(value => {
     const hour = Number(value.split(':')[0]);
     return hour >= 8 && hour < 16;
@@ -84,7 +109,7 @@ export const baseControlHours = (template: Pick<QCTemplate, 'controlHours'> | nu
   return firstShift.length ? firstShift : valid;
 };
 
-export const shiftHours = (template: Pick<QCTemplate, 'controlHours'> | null, shift: string) => {
+export const shiftHours = (template: Pick<QCTemplate, 'controlHours' | 'controlHoursMode'> | null, shift: string) => {
   const baseHours = baseControlHours(template);
   const offset = QC_SHIFTS.find(item => item.value === shift)?.offset || 0;
   return baseHours.map(value => {

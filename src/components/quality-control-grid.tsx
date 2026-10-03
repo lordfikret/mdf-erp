@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { MessageSquare, Sparkles, UserCheck } from "lucide-react";
+import { MessageSquare, Sparkles, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,6 +18,10 @@ type Props = {
   activeHour: string;
   disabled: boolean;
   canEnter: boolean;
+  canAutofill: boolean;
+  autoFilledHours: string[];
+  currentUserName: string;
+  onInspectorChange: (hour: string, value: string) => void;
   onHourChange: (hour: string) => void;
   onMeasurementChange: (hour: string, parameterId: string, field: "min" | "max", value: string) => void;
   onMasterChange: (hour: string, parameterId: string, value: "OK" | "REJ" | "") => void;
@@ -26,7 +30,7 @@ type Props = {
   onNoteChange: (parameterId: string, note: string) => void;
 };
 
-export function QualityControlGrid({ template, hours, measurements, inspectors, notes, activeHour, disabled, canEnter, onHourChange, onMeasurementChange, onMasterChange, onAssignInspector, onAutofillMeasurements, onNoteChange }: Props) {
+export function QualityControlGrid({ template, hours, measurements, inspectors, notes, activeHour, disabled, canEnter, canAutofill, autoFilledHours, currentUserName, onInspectorChange, onHourChange, onMeasurementChange, onMasterChange, onAssignInspector, onAutofillMeasurements, onNoteChange }: Props) {
   const [noteId, setNoteId] = React.useState<string | null>(null);
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const hourRefs = React.useRef<Record<string, HTMLTableCellElement | null>>({});
@@ -71,10 +75,9 @@ export function QualityControlGrid({ template, hours, measurements, inspectors, 
               return <th key={hour} ref={element => { hourRefs.current[hour] = element; }} scope="col" className={cn("border-b border-r bg-muted px-1 py-1 font-normal", activeHour === hour && "bg-blue-100 dark:bg-blue-950")}>
                 <div className="flex items-center justify-center gap-1">
                   <button type="button" onClick={() => onHourChange(hour)} className="min-h-9 px-1 font-mono text-sm font-bold" aria-pressed={hour === activeHour} aria-label={`${hour} sütununa git`}>{hour}</button>
-                  {canEnter && <Button type="button" size="icon" variant="ghost" disabled={disabled} aria-label={`${hour} · Kontrol eden benim`} title={`${hour} · Kontrol eden benim`} className={cn("h-9 w-9 shrink-0", inspector && "text-emerald-700 dark:text-emerald-400")} onClick={() => onAssignInspector(hour)}><UserCheck className="h-4 w-4" /></Button>}
-                  {canEnter && <Button type="button" size="icon" variant="ghost" disabled={disabled} aria-label={`${hour} · Değerleri otomatik doldur`} title={`${hour} · Tolerans içinde farklı Min/Maks değerleri üret ve mastarları OK işaretle`} className="h-9 w-9 shrink-0 text-blue-700 dark:text-blue-400" onClick={() => onAutofillMeasurements(hour)}><Sparkles className="h-4 w-4" /></Button>}
+                  {canAutofill && <Button type="button" size="icon" variant={autoFilledHours.includes(hour) ? "secondary" : "ghost"} disabled={disabled} aria-pressed={autoFilledHours.includes(hour)} aria-label={`${hour} · ${autoFilledHours.includes(hour) ? "Otomatik değerleri geri al" : "Değerleri otomatik doldur"}`} title={autoFilledHours.includes(hour) ? "Otomatik değerleri geri al; elle değiştirilenler korunur" : "Değerleri otomatik doldur"} className="h-9 w-9 shrink-0 text-blue-700 dark:text-blue-400" onClick={() => onAutofillMeasurements(hour)}><Sparkles className="h-4 w-4" /></Button>}
                 </div>
-                <div title={inspector || "Kontrol eden atanmadı"} className="truncate px-1 text-[10px] text-muted-foreground">{inspector || "—"}</div>
+                <div className="flex items-center gap-1"><Input aria-label={`${hour} kontrol eden personel`} value={inspector ?? currentUserName} disabled={disabled} onChange={event => onInspectorChange(hour, event.target.value)} className="h-9 min-w-0 px-1 text-xs" />{canEnter && <Button type="button" size="icon" variant="ghost" disabled={disabled} className="h-9 w-8 shrink-0" title="Hesap sahibini kontrole ekle" aria-label={`${hour} hesabımı kontrole ekle`} onClick={() => onAssignInspector(hour)}><UserPlus className="h-4 w-4" /></Button>}</div>
                 <div className="mt-1 grid grid-cols-2 text-[10px] text-muted-foreground"><span>Min</span><span>Maks</span></div>
               </th>;
             })}

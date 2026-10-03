@@ -1,0 +1,37 @@
+import { mergeMeasurements, recordStats, type QCMeasurements, type QCRecord, type QCTemplate } from './quality-control';
+
+/** Expand queued leaf fields for the first set; update() cannot target a missing document. */
+export function expandQCChanges(changes: Record<string, unknown>) {
+  const result: Record<string, any> = {};
+  for (const [path, value] of Object.entries(changes)) {
+    const parts = path.split('.');
+    let cursor = result;
+    parts.slice(0, -1).forEach(part => { cursor = cursor[part] ??= {}; });
+    cursor[parts[parts.length - 1]] = value;
+  }
+  return result;
+}
+
+/** Recalculate from the server document plus this batch, not a stale local copy. */
+export function qcStateAfterChanges(template: QCTemplate, hours: string[], saved: QCMeasurements | undefined, changes: Record<string, unknown>) {
+  const measurements = mergeMeasurements(template, hours, saved);
+  Object.entries(changes).forEach(([path, value]) => {
+    const [root, hour, id, field] = path.split('.');
+    if (root === 'measurements' && (field === 'min' || field === 'max') && measurements[hour]?.[id]) measurements[hour][id][field] = String(value);
+  });
+  const stats = recordStats(template, hours, measurements);
+  const complete = stats.expected > 0 && stats.missing === 0;
+  return { status: complete ? 'Tamamlandı' : 'Taslak', result: stats.nonconforming ? 'Uygunsuzluk Var' : complete ? 'Uygun' : 'Eksik' };
+}
+
+export function undoQCAutofill(measurements: QCMeasurements, hour: string, tracked: NonNullable<QCRecord['autoFilled']>[string]) {
+  const values = { ...measurements[hour] };
+  const changes: Record<string, unknown> = {};
+  Object.entries(tracked).forEach(([id, item]) => {
+    for (const field of ['min', 'max'] as const) if (values[id]?.[field] === item.generated[field]) {
+      values[id] = { ...values[id], [field]: item.previous[field] };
+      changes[`measurements.${hour}.${id}.${field}`] = item.previous[field];
+    }
+  });
+  return { measurements: { ...measurements, [hour]: values }, changes };
+}

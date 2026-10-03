@@ -1,297 +1,193 @@
 "use client";
 
-import * as React from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { collection, doc, getDocs, query, setDoc, where } from "firebase/firestore";
-import { CheckCircle2, ClipboardCheck, FileText, Loader2, Save } from "lucide-react";
+import * as React from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { arrayRemove, arrayUnion, collection, deleteField, doc, getDocs, query, runTransaction, where } from 'firebase/firestore';
+import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import { ClipboardCheck, FileText, Loader2, Paperclip, Trash2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { QualityControlGrid } from '@/components/quality-control-grid';
+import { QCTemplateTree } from '@/components/qc-template-tree';
+import { useToast } from '@/hooks/use-toast';
+import { db, storage } from '@/lib/firebase/config';
+import { type QCAttachment, type QCMeasurements, type QCRecord, type QCTemplate, QC_SHIFTS, compareQCTemplates, localDateValue, mergeMeasurements, normalizeMeasurementValue, normalizeTemplate, qcRecordId, recordStats, shiftHours } from '@/lib/quality-control';
+import { autofillQCMeasurements } from '@/lib/quality-control-entry';
+import { expandQCChanges, qcStateAfterChanges, undoQCAutofill } from '@/lib/quality-control-autosave';
+import { useStore } from '@/lib/store';
 
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
-import { QualityControlGrid } from "@/components/quality-control-grid";
-import { useToast } from "@/hooks/use-toast";
-import { db } from "@/lib/firebase/config";
-import { type QCMeasurements, type QCRecord, type QCTemplate, QC_SHIFTS, compareQCTemplates, isMasterParameter, localDateValue, mergeMeasurements, normalizeMeasurementValue, normalizeTemplate, qcRecordId, recordStats, shiftHours } from "@/lib/quality-control";
-import { assignQCInspector, autofillQCMeasurements } from "@/lib/quality-control-entry";
-import { useStore } from "@/lib/store";
-import { cn } from "@/lib/utils";
-
-const errorMessage = (error: unknown) => error instanceof Error ? error.message : "Beklenmeyen bir hata oluştu.";
+const message = (error: unknown) => error instanceof Error ? error.message : 'Kayıt tamamlanamadı.';
 
 export default function QualityControlDataEntry() {
   const { currentUser, hasPermission, dataLoaded, fetchUsers } = useStore();
   const { toast } = useToast();
   const router = useRouter();
   const [templates, setTemplates] = React.useState<QCTemplate[]>([]);
-  const [selectedTemplateId, setSelectedTemplateId] = React.useState("");
-  const [selectedDate, setSelectedDate] = React.useState(localDateValue());
-  const [selectedShift, setSelectedShift] = React.useState("Vardiya 1");
-  const [activeHour, setActiveHour] = React.useState("");
+  const [templateId, setTemplateId] = React.useState('');
+  const [date, setDate] = React.useState(localDateValue());
+  const [shift, setShift] = React.useState('Vardiya 1');
+  const [activeHour, setActiveHour] = React.useState('');
   const [measurements, setMeasurements] = React.useState<QCMeasurements>({});
   const [inspectors, setInspectors] = React.useState<Record<string, string>>({});
-  const [paramNotes, setParamNotes] = React.useState<Record<string, string>>({});
-  const [existingDocId, setExistingDocId] = React.useState("");
-  const [recordStatus, setRecordStatus] = React.useState<QCRecord["status"]>("Taslak");
+  const [notes, setNotes] = React.useState<Record<string, string>>({});
+  const [attachments, setAttachments] = React.useState<QCAttachment[]>([]);
+  const [autoFilled, setAutoFilled] = React.useState<NonNullable<QCRecord['autoFilled']>>({});
+  const [recordId, setRecordId] = React.useState('');
   const [loading, setLoading] = React.useState(true);
-  const [saving, setSaving] = React.useState<"Taslak" | "Tamamlandı" | null>(null);
+  const [ready, setReady] = React.useState(false);
+  const [saving, setSaving] = React.useState(false);
   const [dirty, setDirty] = React.useState(false);
-  const [lastSavedAt, setLastSavedAt] = React.useState("");
-  const [recordCreatedAt, setRecordCreatedAt] = React.useState("");
-  const [recordCreatedBy, setRecordCreatedBy] = React.useState("");
-  const [recordReady, setRecordReady] = React.useState(false);
-  const saveLock = React.useRef(false);
+  const [saveError, setSaveError] = React.useState('');
+  const [uploading, setUploading] = React.useState(false);
+  const [lastSaved, setLastSaved] = React.useState('');
+  const pending = React.useRef<Record<string, unknown>>({});
+  const timer = React.useRef<ReturnType<typeof setTimeout>>();
+  const inFlight = React.useRef<Promise<void> | null>(null);
+  const flushRef = React.useRef<() => Promise<void>>(async () => {});
+  const active = templates.find(item => item.id === templateId) || null;
+  const hours = React.useMemo(() => shiftHours(active, shift), [active, shift]);
+  const stats = React.useMemo(() => active ? recordStats(active, hours, measurements) : null, [active, hours, measurements]);
+  const canEnter = hasPermission('add_qc_record');
+  const canAutofill = canEnter && hasPermission('use_qc_autofill');
+  const editable = canEnter && ready && !loading;
+  const userName = currentUser?.name || currentUser?.email || '';
 
-  const canEnter = hasPermission("add_qc_record");
-  const activeTemplate = React.useMemo(() => templates.find(item => item.id === selectedTemplateId) || null, [templates, selectedTemplateId]);
-  const hours = React.useMemo(() => shiftHours(activeTemplate, selectedShift), [activeTemplate, selectedShift]);
-  const stats = React.useMemo(() => activeTemplate ? recordStats(activeTemplate, hours, measurements) : { expected: 0, filled: 0, missing: 0, nonconforming: 0, nonconformingParameterIds: [], completionRate: 0 }, [activeTemplate, hours, measurements]);
-  const editable = canEnter && recordReady && !loading && !saving;
-
-  React.useEffect(() => {
-    void fetchUsers();
-  }, [fetchUsers]);
-
-  React.useEffect(() => {
-    if (dataLoaded.users && !hasPermission("view_qc_records") && !hasPermission("add_qc_record")) {
-      toast({ title: "Yetkisiz Erişim", description: "Kalite kontrol veri girişi yetkiniz bulunmuyor.", variant: "destructive" });
-      router.replace("/dashboard");
-    }
-  }, [dataLoaded.users, hasPermission, router, toast]);
-
-  React.useEffect(() => {
-    const warn = (event: BeforeUnloadEvent) => { if (dirty) event.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
-
+  React.useEffect(() => { void fetchUsers(); }, [fetchUsers]);
+  React.useEffect(() => { if (dataLoaded.users && !canEnter && !hasPermission('view_qc_records')) router.replace('/dashboard'); }, [dataLoaded.users, canEnter, hasPermission, router]);
   React.useEffect(() => {
     let cancelled = false;
-    (async () => {
-      setLoading(true);
-      try {
-        const snapshot = await getDocs(query(collection(db, "qualityControlTemplates")));
-        const list = snapshot.docs.map(item => normalizeTemplate({ id: item.id, ...item.data() } as QCTemplate)).filter(item => item.isActive !== false).sort(compareQCTemplates);
-        if (cancelled) return;
-        setTemplates(list);
-        const params = new URLSearchParams(window.location.search);
-        const requested = params.get("templateId");
-        setSelectedTemplateId(list.some(item => item.id === requested) ? requested! : list[0]?.id || "");
-        setSelectedDate(params.get("date") || localDateValue());
-        const requestedShift = params.get("shift");
-        if (QC_SHIFTS.some(item => item.value === requestedShift)) setSelectedShift(requestedShift!);
-      } catch (error) {
-        toast({ title: "Şablonlar yüklenemedi", description: errorMessage(error), variant: "destructive" });
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
+    void getDocs(collection(db, 'qualityControlTemplates')).then(snapshot => {
+      if (cancelled) return;
+      const list = snapshot.docs.map(item => normalizeTemplate({ id: item.id, ...item.data() } as QCTemplate)).filter(item => item.isActive !== false).sort(compareQCTemplates);
+      setTemplates(list);
+      const params = new URLSearchParams(window.location.search);
+      setTemplateId(list.find(item => item.id === params.get('templateId'))?.id || list[0]?.id || '');
+      if (params.get('date')) setDate(params.get('date')!);
+      if (QC_SHIFTS.some(item => item.value === params.get('shift'))) setShift(params.get('shift')!);
+    }).catch(error => toast({ title: 'Şablonlar yüklenemedi', description: message(error), variant: 'destructive' })).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [toast]);
-
   React.useEffect(() => {
-    if (!activeTemplate) return;
+    if (!active) return;
     let cancelled = false;
-    (async () => {
-      setLoading(true);
-      setRecordReady(false);
+    setLoading(true); setReady(false);
+    void getDocs(query(collection(db, 'qualityControlRecords'), where('templateId', '==', active.id), where('date', '==', date), where('shift', '==', shift))).then(snapshot => {
+      if (cancelled) return;
+      const saved = snapshot.docs.map(item => ({ id: item.id, ...item.data() } as QCRecord)).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))[0];
+      setMeasurements(mergeMeasurements(active, hours, saved?.measurements));
+      setInspectors(saved?.inspectors || {}); setNotes(saved?.paramNotes || {}); setAttachments(saved?.attachments || []); setAutoFilled(saved?.autoFilled || {});
+      setRecordId(saved?.id || qcRecordId(active.id, date, shift)); setActiveHour(hours[0] || ''); setLastSaved(saved?.updatedAt || '');
+      pending.current = {}; setDirty(false); setSaveError(''); setReady(true);
+    }).catch(error => toast({ title: 'Form yüklenemedi', description: message(error), variant: 'destructive' })).finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [active, date, shift, hours, toast]);
+
+  const flush = async (): Promise<void> => {
+    if (inFlight.current) { await inFlight.current; if (Object.keys(pending.current).length) await flushRef.current(); return; }
+    if (!active || !recordId || !Object.keys(pending.current).length) return;
+    if (timer.current) clearTimeout(timer.current);
+    const changes = pending.current; pending.current = {};
+    const target = doc(db, 'qualityControlRecords', recordId);
+    const { id: ignored, ...templateSnapshot } = active;
+    setSaving(true); setSaveError('');
+    const task = (async () => {
       try {
-        const snapshot = await getDocs(query(collection(db, "qualityControlRecords"), where("templateId", "==", activeTemplate.id), where("date", "==", selectedDate), where("shift", "==", selectedShift)));
-        if (cancelled) return;
-        const records = snapshot.docs.map(item => ({ id: item.id, ...item.data() } as QCRecord)).sort((a, b) => (b.updatedAt || b.createdAt || "").localeCompare(a.updatedAt || a.createdAt || ""));
-        const saved = records[0];
-        setMeasurements(mergeMeasurements(activeTemplate, hours, saved?.measurements));
-        setInspectors(Object.fromEntries(hours.map(hour => [hour, saved?.inspectors?.[hour] || ""])));
-        setParamNotes(Object.fromEntries(activeTemplate.parameters.map(parameter => [parameter.id, saved?.paramNotes?.[parameter.id] || ""])));
-        setExistingDocId(saved?.id || "");
-        setRecordStatus(saved?.status || (saved ? "Tamamlandı" : "Taslak"));
-        setLastSavedAt(saved?.updatedAt || saved?.createdAt || "");
-        setRecordCreatedAt(saved?.createdAt || "");
-        setRecordCreatedBy(saved?.createdBy || "");
-        setActiveHour(hours[0] || "");
-        setRecordReady(true);
-        setDirty(false);
+        await runTransaction(db, async transaction => {
+          const existing = await transaction.get(target);
+          const now = new Date().toISOString();
+          const state = qcStateAfterChanges(active, hours, existing.data()?.measurements, changes);
+          const metadata = { templateId: active.id, templateName: active.name, sheetName: active.process || active.name, templateSnapshot, date, shift, ...state, createdAt: existing.data()?.createdAt || now, createdBy: existing.data()?.createdBy || currentUser?.email || '', updatedAt: now, updatedBy: currentUser?.email || '', updatedByName: userName };
+          if (existing.exists()) { transaction.set(target, metadata, { merge: true }); transaction.update(target, changes); }
+          else transaction.set(target, { ...metadata, ...expandQCChanges(changes) }, { merge: true });
+        });
+        setLastSaved(new Date().toISOString());
       } catch (error) {
-        toast({ title: "Kayıt yüklenemedi", description: errorMessage(error), variant: "destructive" });
+        pending.current = { ...changes, ...pending.current };
+        setSaveError(message(error));
+        throw error;
       } finally {
-        if (!cancelled) setLoading(false);
+        inFlight.current = null; setSaving(false); setDirty(!!Object.keys(pending.current).length);
       }
     })();
-    return () => { cancelled = true; };
-  }, [activeTemplate, selectedDate, selectedShift, hours, toast]);
-
-  const confirmContextChange = (change: () => void) => {
-    if (saveLock.current || loading) return;
-    if (dirty && !window.confirm("Kaydedilmemiş değişiklikler var. Yine de başka forma geçilsin mi?")) return;
-    setDirty(false);
-    setRecordReady(false);
-    change();
+    inFlight.current = task;
+    await task;
+    if (Object.keys(pending.current).length) await flushRef.current();
   };
-
-  const updateMeasurement = (hour: string, parameterId: string, field: "min" | "max", value: string) => {
-    if (!editable || !hours.includes(hour)) return;
-    setMeasurements(previous => ({ ...previous, [hour]: { ...previous[hour], [parameterId]: { ...previous[hour]?.[parameterId], [field]: normalizeMeasurementValue(value) } } }));
-    setDirty(true);
+  flushRef.current = flush;
+  const queue = (changes: Record<string, unknown>) => {
+    pending.current = { ...pending.current, ...changes }; setDirty(true);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => { void flushRef.current().catch(() => {}); }, 600);
   };
-
-  const setMasterValue = (hour: string, parameterId: string, value: "OK" | "REJ" | "") => {
-    if (!editable || !hours.includes(hour)) return;
-    setMeasurements(previous => ({ ...previous, [hour]: { ...previous[hour], [parameterId]: { min: value, max: value } } }));
-    setDirty(true);
+  React.useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => { if (Object.keys(pending.current).length || inFlight.current) { event.preventDefault(); event.returnValue = ''; } };
+    window.addEventListener('beforeunload', warn);
+    return () => { window.removeEventListener('beforeunload', warn); if (timer.current) clearTimeout(timer.current); void flushRef.current().catch(() => {}); };
+  }, []);
+  const changeContext = async (change: () => void) => {
+    if (loading || uploading) return;
+    try { await flush(); setReady(false); change(); } catch { toast({ title: 'Önce kayıt tamamlanmalı', description: 'Değişiklikler kaydedilemedi. Form değiştirilmedi.', variant: 'destructive' }); }
   };
-
-  const assignInspector = (hour: string) => {
-    if (!editable || !activeTemplate || !hours.includes(hour)) return;
-    try {
-      const nextInspectors = assignQCInspector(inspectors, hour, currentUser?.name || currentUser?.email || "");
-      setActiveHour(hour);
-      setInspectors(nextInspectors);
-      setDirty(true);
-      toast({ title: `${hour} · Kontrol eden`, description: nextInspectors[hour] });
-    } catch (error) {
-      toast({ title: "Kontrol eden atanamadı", description: errorMessage(error), variant: "destructive" });
-    }
+  const ensureInspector = (hour: string, changes: Record<string, unknown>) => {
+    if (!inspectors[hour]?.trim()) { changes[`inspectors.${hour}`] = userName; setInspectors(previous => ({ ...previous, [hour]: userName })); }
   };
-
-  const autofillMeasurements = (hour: string) => {
-    if (!editable || !activeTemplate || !hours.includes(hour)) return;
-    try {
-      const generated = autofillQCMeasurements(activeTemplate, measurements, hour);
-      setActiveHour(hour);
-      setMeasurements(generated.measurements);
-      setDirty(true);
-      const actions = [
-        generated.generatedMeasurements ? `${generated.generatedMeasurements} ölçüm yenilendi` : "",
-        generated.confirmedMasters ? `${generated.confirmedMasters} mastar OK işaretlendi` : "",
-      ].filter(Boolean);
-      toast({ title: `${hour} · Otomatik doldurma`, description: actions.join(" · ") || "Korunması gereken uygunsuz değerler değiştirilmedi." });
-    } catch (error) {
-      toast({ title: "Değerler doldurulamadı", description: errorMessage(error), variant: "destructive" });
-    }
-  };
-
-  const updateNote = (parameterId: string, note: string) => {
+  const updateMeasurement = (hour: string, id: string, field: 'min' | 'max', value: string) => {
     if (!editable) return;
-    setParamNotes(previous => ({ ...previous, [parameterId]: note }));
-    setDirty(true);
+    const normalized = normalizeMeasurementValue(value);
+    setMeasurements(previous => ({ ...previous, [hour]: { ...previous[hour], [id]: { ...previous[hour]?.[id], [field]: normalized } } }));
+    const changes = { [`measurements.${hour}.${id}.${field}`]: normalized }; ensureInspector(hour, changes); queue(changes);
   };
-
-  const saveRecord = async (status: "Taslak" | "Tamamlandı") => {
-    if (!activeTemplate || !editable || saveLock.current) return;
-    if (status === "Tamamlandı") {
-      const invalidMeasurement = hours.find(hour => activeTemplate.parameters.some(parameter => {
-        if (isMasterParameter(parameter)) return false;
-        const value = measurements[hour]?.[parameter.id] || { min: "", max: "" };
-        if (!value.min.trim() || !value.max.trim()) return false;
-        const minimum = Number(value.min.replace(',', '.'));
-        const maximum = Number(value.max.replace(',', '.'));
-        return !Number.isFinite(minimum) || !Number.isFinite(maximum) || minimum > maximum;
-      }));
-      if (invalidMeasurement) {
-        toast({ title: "Geçersiz ölçüm değeri", description: `${invalidMeasurement} kontrolünde sayısal olmayan veya minimumdan küçük bir maksimum değer var.`, variant: "destructive" });
-        setActiveHour(invalidMeasurement);
-        return;
-      }
-      if (stats.missing > 0) {
-        toast({ title: "Eksik ölçümler var", description: `${stats.missing} ölçüm alanı tamamlanmadan form kapatılamaz.`, variant: "destructive" });
-        const missingHour = hours.find(hour => recordStats(activeTemplate, [hour], measurements).missing > 0);
-        if (missingHour) setActiveHour(missingHour);
-        return;
-      }
-      const missingInspector = hours.find(hour => !inspectors[hour]?.trim());
-      if (missingInspector) {
-        toast({ title: "Kontrol eden personel eksik", description: `${missingInspector} başlığındaki kontrol eden simgesine dokunun.`, variant: "destructive" });
-        setActiveHour(missingInspector);
-        return;
-      }
+  const masterChange = (hour: string, id: string, value: 'OK' | 'REJ' | '') => {
+    if (!editable) return;
+    setMeasurements(previous => ({ ...previous, [hour]: { ...previous[hour], [id]: { min: value, max: value } } }));
+    const changes = { [`measurements.${hour}.${id}.min`]: value, [`measurements.${hour}.${id}.max`]: value }; ensureInspector(hour, changes); queue(changes);
+  };
+  const autofill = (hour: string) => {
+    if (!editable || !active || !canAutofill) return;
+    const tracked = autoFilled[hour];
+    const changes: Record<string, unknown> = {};
+    let next = measurements;
+    if (tracked) {
+      const undone = undoQCAutofill(measurements, hour, tracked);
+      next = undone.measurements; Object.assign(changes, undone.changes);
+      setAutoFilled(previous => { const result = { ...previous }; delete result[hour]; return result; }); changes[`autoFilled.${hour}`] = deleteField();
+    } else {
+      next = autofillQCMeasurements(active, measurements, hour).measurements;
+      const history: NonNullable<QCRecord['autoFilled']>[string] = {};
+      active.parameters.forEach(parameter => {
+        const before = measurements[hour]?.[parameter.id] || { min: '', max: '' };
+        const after = next[hour]?.[parameter.id];
+        if (after && (after.min !== before.min || after.max !== before.max)) { history[parameter.id] = { previous: before, generated: after }; changes[`measurements.${hour}.${parameter.id}.min`] = after.min; changes[`measurements.${hour}.${parameter.id}.max`] = after.max; }
+      });
+      if (!Object.keys(history).length) return;
+      setAutoFilled(previous => ({ ...previous, [hour]: history })); changes[`autoFilled.${hour}`] = history;
     }
-
-    saveLock.current = true;
-    setSaving(status);
+    setMeasurements(next); ensureInspector(hour, changes); queue(changes);
+  };
+  const uploadImages = async (files: File[]) => {
+    if (!editable || uploading) return;
+    setUploading(true);
     try {
-      const now = new Date().toISOString();
-      const { id: _templateId, ...templateSnapshot } = activeTemplate;
-      const id = existingDocId || qcRecordId(activeTemplate.id, selectedDate, selectedShift);
-      const data = {
-        templateId: activeTemplate.id, templateName: activeTemplate.name, sheetName: activeTemplate.process || activeTemplate.name, templateSnapshot,
-        date: selectedDate, shift: selectedShift, measurements, inspectors, paramNotes, status,
-        result: stats.missing ? "Eksik" : stats.nonconforming ? "Uygunsuzluk Var" : "Uygun",
-        createdAt: recordCreatedAt || now, createdBy: recordCreatedBy || currentUser?.email || "", updatedAt: now, updatedBy: currentUser?.email || "", updatedByName: currentUser?.name || "",
-        completedAt: status === "Tamamlandı" ? now : null, completedBy: status === "Tamamlandı" ? currentUser?.name || currentUser?.email || "" : null,
-      } satisfies Omit<QCRecord, "id">;
-      await setDoc(doc(db, "qualityControlRecords", id), data, { merge: true });
-      setExistingDocId(id); setRecordStatus(status); setLastSavedAt(now); setRecordCreatedAt(previous => previous || now); setRecordCreatedBy(previous => previous || currentUser?.email || ""); setDirty(false);
-      toast({ title: status === "Tamamlandı" ? "Kontrol tamamlandı" : "Taslak kaydedildi", description: stats.nonconforming ? `${stats.nonconforming} tolerans dışı ölçüm kaydedildi.` : "Kalite formu güvenle kaydedildi." });
-    } catch (error) {
-      toast({ title: "Kayıt tamamlanamadı", description: errorMessage(error), variant: "destructive" });
-    } finally { saveLock.current = false; setSaving(null); }
+      await flush();
+      for (const file of files) {
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) throw new Error('JPG, PNG veya WEBP görsel seçin; dosya başına en fazla 10 MB.');
+        const id = crypto.randomUUID();
+        const storagePath = `quality-control/${recordId}/${id}`;
+        await uploadBytes(ref(storage, storagePath), file, { contentType: file.type });
+        const attachment: QCAttachment = { id, name: file.name, storagePath, url: await getDownloadURL(ref(storage, storagePath)), uploadedAt: new Date().toISOString(), uploadedBy: userName };
+        queue({ attachments: arrayUnion(attachment) }); await flush();
+        setAttachments(previous => [...previous, attachment]);
+      }
+    } catch (error) { toast({ title: 'Görsel eklenemedi', description: message(error), variant: 'destructive' }); }
+    finally { setUploading(false); }
+  };
+  const removeAttachment = async (attachment: QCAttachment) => {
+    if (!editable || uploading) return;
+    try { await flush(); queue({ attachments: arrayRemove(attachment) }); await flush(); setAttachments(previous => previous.filter(item => item.id !== attachment.id)); }
+    catch (error) { toast({ title: 'Ek kaldırılamadı', description: message(error), variant: 'destructive' }); }
   };
 
-  if (loading && !activeTemplate) return <div className="flex min-h-[55vh] items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
-
-  return (
-    <div className="min-w-0 space-y-4 pb-40 sm:pb-28">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Kalite Veri Girişi</h1>
-        <Button asChild variant="outline" className="min-h-11"><Link href="/kalite-kontrol-formlari/kayitlar"><FileText className="mr-2 h-4 w-4" />Form Kayıtları</Link></Button>
-      </div>
-
-      {templates.length === 0 ? (
-        <Card className="border-dashed"><CardContent className="flex min-h-64 flex-col items-center justify-center text-center">
-          <ClipboardCheck className="h-10 w-10 text-muted-foreground" /><h2 className="mt-3 font-semibold">Aktif kalite şablonu bulunmuyor</h2>
-          {hasPermission("qc_define_template") && <Button asChild className="mt-4"><Link href="/kalite-kontrol-formlari/tanimlama">Şablon Tanımlama</Link></Button>}
-        </CardContent></Card>
-      ) : <>
-        <Card className="shadow-sm"><CardContent className="space-y-3 p-3 sm:p-4">
-          <Field label="Form">
-            <div role="group" aria-label="Form seçimi" className="flex gap-2 overflow-x-auto pb-1 xl:flex-wrap xl:overflow-visible">
-              {templates.map(template => <Button key={template.id} type="button" aria-pressed={template.id === selectedTemplateId} variant={template.id === selectedTemplateId ? "default" : "outline"} disabled={loading || !!saving} className="h-11 shrink-0 px-3 text-left leading-snug" onClick={() => { if (template.id !== selectedTemplateId) confirmContextChange(() => setSelectedTemplateId(template.id)); }}>{template.name}</Button>)}
-            </div>
-          </Field>
-          <div className="grid grid-cols-[minmax(130px,1fr)_minmax(0,1fr)] gap-3 sm:grid-cols-[180px_minmax(0,1fr)]">
-            <Field label="Tarih"><Input aria-label="Kontrol tarihi" type="date" className="h-11 min-w-0 px-2 text-base" disabled={loading || !!saving} value={selectedDate} onChange={event => { if (event.target.value && event.target.value !== selectedDate) confirmContextChange(() => setSelectedDate(event.target.value)); }} /></Field>
-            <Field label="Vardiya">
-              <div role="group" aria-label="Vardiya seçimi" className="grid grid-cols-3 gap-2">
-                {QC_SHIFTS.map((shift, index) => <Button key={shift.value} type="button" aria-label={`${shift.label} ${shift.range}`} title={`${shift.label} ${shift.range}`} aria-pressed={selectedShift === shift.value} variant={selectedShift === shift.value ? "default" : "outline"} disabled={loading || !!saving} className="h-11 flex-col gap-0.5 px-1 py-1" onClick={() => { if (selectedShift !== shift.value) confirmContextChange(() => setSelectedShift(shift.value)); }}><span className="sm:hidden">{index + 1}</span><span className="hidden sm:inline">{shift.label}</span><span className="hidden text-[10px] font-normal opacity-80 sm:inline">{shift.range}</span></Button>)}
-              </div>
-            </Field>
-          </div>
-        </CardContent></Card>
-
-        {activeTemplate && <Card className="min-w-0 overflow-hidden shadow-sm">
-          <CardHeader className="gap-2 p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle className="text-sm">{activeTemplate.name}</CardTitle>
-              <Badge className={cn("border-0", recordStatus === "Tamamlandı" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800")}>{existingDocId ? recordStatus : "Yeni Form"}</Badge>
-            </div>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums">
-              <span>Tamamlanan <strong>{stats.filled}/{stats.expected}</strong></span>
-              <span className="text-amber-700">Eksik <strong>{stats.missing}</strong></span>
-              <span className={stats.nonconforming ? "text-red-700" : "text-muted-foreground"}>Tolerans dışı <strong>{stats.nonconforming}</strong></span>
-            </div>
-            <div role="group" aria-label="Saat sütununa git" className="flex flex-wrap gap-1 sm:hidden">
-              {hours.map(hour => <Button key={hour} type="button" size="sm" className="h-9 px-3 font-mono text-xs" variant={activeHour === hour ? "secondary" : "ghost"} onClick={() => setActiveHour(hour)}>{hour}</Button>)}
-            </div>
-          </CardHeader>
-          {loading && <div role="status" className="flex items-center gap-2 px-3 pb-3 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Kayıt yükleniyor</div>}
-          {!loading && !recordReady && <div role="alert" className="m-3 rounded-lg border border-destructive p-3 text-sm">Kayıt yüklenemedi. Verileri korumak için düzenleme kapalı.<Button type="button" variant="outline" className="ml-2 min-h-11" onClick={() => window.location.reload()}>Yeniden Dene</Button></div>}
-          <QualityControlGrid key={`${selectedTemplateId}-${selectedDate}-${selectedShift}`} template={activeTemplate} hours={hours} measurements={measurements} inspectors={inspectors} notes={paramNotes} activeHour={activeHour} disabled={!editable} canEnter={canEnter} onHourChange={setActiveHour} onMeasurementChange={updateMeasurement} onMasterChange={setMasterValue} onAssignInspector={assignInspector} onAutofillMeasurements={autofillMeasurements} onNoteChange={updateNote} />
-        </Card>}
-      </>}
-
-      {activeTemplate && canEnter && <div className="fixed inset-x-2 bottom-2 z-30 mx-auto flex max-w-3xl flex-col gap-2 rounded-2xl border bg-background/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-2xl backdrop-blur sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0"><div className="text-xs font-semibold">{dirty ? "Kaydedilmemiş değişiklikler var" : lastSavedAt ? `Son kayıt: ${new Date(lastSavedAt).toLocaleString("tr-TR")}` : "Yeni kalite formu"}</div><Progress value={stats.completionRate} className="mt-2 h-1.5 w-full sm:w-56" /></div>
-        <div className="grid grid-cols-2 gap-2">
-          <Button type="button" className="min-h-12 px-2 sm:px-4" variant="outline" disabled={!editable} onClick={() => saveRecord("Taslak")}>{saving === "Taslak" ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Save className="mr-1.5 h-4 w-4" />}Taslağı Kaydet</Button>
-          <Button type="button" className="min-h-12 px-2 sm:px-4" disabled={!editable} onClick={() => saveRecord("Tamamlandı")}>{saving === "Tamamlandı" ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1.5 h-4 w-4" />}Kontrolü Tamamla</Button>
-        </div>
-      </div>}
-    </div>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div className="min-w-0 space-y-1.5"><div className="text-xs font-semibold">{label}</div>{children}</div>;
+  return <div className="min-w-0 space-y-4 pb-6"><div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-xl font-bold">Kalite Veri Girişi</h1><Button asChild variant="outline"><Link href="/kalite-kontrol-formlari/kayitlar"><FileText className="mr-2 h-4 w-4" />Form Kayıtları</Link></Button></div>{!templates.length ? <Card><CardContent className="p-8 text-center">{loading ? <Loader2 className="mx-auto animate-spin" /> : <><ClipboardCheck className="mx-auto" /><p>Aktif şablon bulunmuyor.</p></>}</CardContent></Card> : <><Card><CardContent className="space-y-4 p-3"><QCTemplateTree templates={templates} selectedId={templateId} disabled={loading || saving || uploading} onSelect={template => { if (template.id !== templateId) void changeContext(() => setTemplateId(template.id)); }} /><div className="grid gap-3 sm:grid-cols-[180px_1fr]"><Input type="date" aria-label="Kontrol tarihi" value={date} disabled={loading || saving || uploading} onChange={event => { if (event.target.value) void changeContext(() => setDate(event.target.value)); }} /><div className="grid grid-cols-3 gap-2">{QC_SHIFTS.map(item => <Button key={item.value} variant={shift === item.value ? 'default' : 'outline'} disabled={loading || saving || uploading} onClick={() => { if (item.value !== shift) void changeContext(() => setShift(item.value)); }} className="h-auto min-h-11 flex-col px-1"><span>{item.label}</span><span className="text-[10px]">{item.range}</span></Button>)}</div></div></CardContent></Card>{active && <Card className="min-w-0 overflow-hidden"><CardHeader className="p-3"><CardTitle className="text-sm">{active.name}</CardTitle><div role="status" className="text-xs text-muted-foreground">{saving ? 'Kaydediliyor…' : saveError ? 'Kayıt başarısız' : dirty ? 'Kaydediliyor…' : lastSaved ? `Kaydedildi · ${new Date(lastSaved).toLocaleTimeString('tr-TR')}` : 'Yeni form'} · {stats?.filled}/{stats?.expected} ölçüm</div>{saveError && <div className="text-sm text-destructive">{saveError}<Button size="sm" variant="outline" className="ml-2" onClick={() => { void flush().catch(() => {}); }}>Tekrar Dene</Button></div>}{loading && <Loader2 className="h-4 w-4 animate-spin" />}</CardHeader><QualityControlGrid template={active} hours={hours} measurements={measurements} inspectors={inspectors} notes={notes} activeHour={activeHour} disabled={!editable} canEnter={canEnter} canAutofill={canAutofill} autoFilledHours={Object.keys(autoFilled)} currentUserName={userName} onHourChange={setActiveHour} onMeasurementChange={updateMeasurement} onMasterChange={masterChange} onAssignInspector={hour => { if (editable) { const names = (inspectors[hour] || '').split(' / ').filter(Boolean); if (!names.includes(userName)) names.push(userName); const value = names.join(' / '); setInspectors(previous => ({ ...previous, [hour]: value })); queue({ [`inspectors.${hour}`]: value }); } }} onInspectorChange={(hour, value) => { setInspectors(previous => ({ ...previous, [hour]: value })); queue({ [`inspectors.${hour}`]: value }); }} onAutofillMeasurements={autofill} onNoteChange={(id, value) => { if (editable) { setNotes(previous => ({ ...previous, [id]: value })); queue({ [`paramNotes.${id}`]: value }); } }} /><CardContent className="space-y-3 p-3"><div className="flex items-center gap-3"><Paperclip className="h-4 w-4" /><label className="text-sm font-semibold" htmlFor="qc-images">Hata Görselleri</label><Input id="qc-images" type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={!editable || uploading} onChange={event => { void uploadImages(Array.from(event.target.files || [])); event.target.value = ''; }} /></div>{uploading && <p className="text-sm">Görsel yükleniyor…</p>}<div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{attachments.map(attachment => <div key={attachment.id} className="overflow-hidden rounded-lg border"><a href={attachment.url} target="_blank" rel="noreferrer"><img src={attachment.url} alt={attachment.name} className="h-32 w-full object-contain" /></a><div className="flex items-center gap-1 p-2"><span className="min-w-0 flex-1 truncate text-xs">{attachment.name}</span>{canEnter && <Button size="icon" variant="ghost" disabled={!editable || uploading} aria-label={`${attachment.name} ekini kaldır`} onClick={() => { void removeAttachment(attachment); }}><Trash2 className="h-4 w-4" /></Button>}</div></div>)}</div></CardContent></Card>}</>}</div>;
 }
