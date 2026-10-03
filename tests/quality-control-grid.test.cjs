@@ -106,3 +106,12 @@ test('inspector names appear on the specific measured point and stay absent on e
   assert.match(html, /aria-label="Test measurement kontrol eden"[^>]*>Birinci Personel \/ İkinci Personel/);
   assert.doesNotMatch(html, /Boş Nokta/);
 });
+
+test('entry mode uses large grouped buttons with an explicit selected state', () => {
+  const html = renderToStaticMarkup(React.createElement(QCTemplateTree, { templates: [base.template], selectedId: 'test', onSelect: noop, buttonMode: true }));
+  assert.match(html, /aria-pressed="true"/);
+  assert.match(html, /min-h-14/);
+  assert.match(html, /sm:text-lg/);
+  assert.match(html, /bg-primary text-primary-foreground/);
+  assert.doesNotMatch(html, /lucide-file-text|<details/);
+});

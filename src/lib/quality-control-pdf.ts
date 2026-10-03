@@ -1,14 +1,32 @@
 import { formatQCDate, isMasterParameter, isValueWithinTolerance, type QCRecord, type QCTemplate } from './quality-control';
+import { auth } from './firebase/config';
+import { QC_REPORT_PHOTO_FRAME, qcReportImageSize, readQCReportImage } from './quality-control-report-images';
 
 // Render each sheet separately: Turkish characters, repeated headers and photos
 // remain readable without cutting a measurement row across pages.
 export async function downloadQCReport(record: QCRecord, template: QCTemplate, hours: string[]) {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')]);
-  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;left:-10000px;top:0;width:1120px;background:white;color:#172033;font:14px Arial,sans-serif;';
   document.body.appendChild(host);
   let pageNumber = 0;
+  const warnings: string[] = [];
+  const objectUrls: string[] = [];
+  const loadImage = async (response: Response) => {
+    const blob = await readQCReportImage(response);
+    const source = URL.createObjectURL(blob); objectUrls.push(source);
+    const image = document.createElement('img');
+    await new Promise<void>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error('Görsel okunamadı.')), 15000);
+      image.onload = () => { clearTimeout(timeout); image.naturalWidth ? resolve() : reject(new Error('Görsel okunamadı.')); };
+      image.onerror = () => { clearTimeout(timeout); reject(new Error('Görsel okunamadı.')); };
+      image.src = source;
+    });
+    image.onload = null; image.onerror = null;
+    return image;
+  };
+  let logo: HTMLImageElement | null = null;
   const node = (tag: string, text = '', css = '') => {
     const element = document.createElement(tag); element.textContent = text; element.style.cssText = css; return element;
   };
@@ -16,21 +34,19 @@ export async function downloadQCReport(record: QCRecord, template: QCTemplate, h
     host.replaceChildren();
     const sheet = node('section', '', 'padding:24px;background:white;box-sizing:border-box;width:1120px;');
     const header = node('header', '', 'display:flex;align-items:center;gap:24px;border-bottom:2px solid #172033;padding-bottom:14px;margin-bottom:18px;');
-    const logo = document.createElement('img'); logo.src = '/MEDEF_LOGO.png'; logo.style.cssText = 'width:130px;height:58px;object-fit:contain;'; header.append(logo);
+    if (logo) { logo.style.cssText = `width:130px;height:${Math.round(130 * logo.naturalHeight / logo.naturalWidth)}px;`; header.append(logo); }
+    else header.append(node('div', 'MEDEF', 'font-size:22px;font-weight:bold;'));
     const block = node('div'); block.append(node('h1', title, 'font-size:22px;font-weight:bold;margin:0 0 8px;'), node('div', `${template.name} · ${formatQCDate(record.date)} · ${record.shift}`, 'font-size:15px;')); header.append(block); sheet.append(header); host.append(sheet); return sheet;
   };
-  const capture = async () => {
-    await Promise.all(Array.from(host.querySelectorAll('img')).map(image => new Promise<void>((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error('Rapor görseli yüklenemedi. Tekrar deneyin.')), 20000);
-      const done = () => { clearTimeout(timeout); image.naturalWidth ? resolve() : reject(new Error('Rapor görseli okunamadı.')); };
-      if (image.complete) done(); else { image.onload = done; image.onerror = () => { clearTimeout(timeout); reject(new Error('Rapor görseli yüklenemedi.')); }; }
-    })));
-    const canvas = await html2canvas(host, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false, width: 1120, windowWidth: 1400 });
+  const capture = async (photos = false) => {
+    const canvas = await html2canvas(host, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false, width: 1120, windowWidth: 1400, imageTimeout: 15000 });
     if (pageNumber++) pdf.addPage();
     const ratio = Math.min(281 / canvas.width, 194 / canvas.height);
-    pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 8, 8, canvas.width * ratio, canvas.height * ratio);
+    pdf.addImage(canvas.toDataURL(photos ? 'image/jpeg' : 'image/png', 0.94), photos ? 'JPEG' : 'PNG', 8, 8, canvas.width * ratio, canvas.height * ratio, undefined, 'FAST');
   };
   try {
+    try { logo = await loadImage(await fetch('/MEDEF_LOGO.png', { signal: AbortSignal.timeout(15000) })); }
+    catch { warnings.push('Firma logosu'); }
     for (let offset = 0; offset < Math.max(1, template.parameters.length); offset += 12) {
       const sheet = startSheet('KALİTE KONTROL FORMU');
       const table = document.createElement('table'); table.style.cssText = 'width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px;';
@@ -53,11 +69,25 @@ export async function downloadQCReport(record: QCRecord, template: QCTemplate, h
       hours.forEach(hour => { const item = cell(inspectors, record.inspectors?.[hour] || '—'); item.setAttribute('colspan', '2'); }); cell(inspectors, '');
       sheet.append(table); await capture();
     }
-    for (const attachment of record.attachments || []) {
+    const attachments = record.attachments || [];
+    for (let offset = 0; offset < attachments.length; offset += QC_REPORT_PHOTO_FRAME.perPage) {
       const sheet = startSheet('KONTROL GÖRSELLERİ');
-      sheet.append(node('div', attachment.name, 'font-size:16px;font-weight:bold;margin-bottom:12px;overflow-wrap:anywhere;'));
-      const image = document.createElement('img'); image.crossOrigin = 'anonymous'; image.src = attachment.url; image.style.cssText = 'display:block;width:100%;height:570px;object-fit:contain;'; sheet.append(image); await capture();
+      sheet.style.height = `${QC_REPORT_PHOTO_FRAME.sheetHeight}px`;
+      const grid = node('div', '', 'display:grid;grid-template-columns:500px 500px;gap:16px 28px;');
+      for (const attachment of attachments.slice(offset, offset + QC_REPORT_PHOTO_FRAME.perPage)) {
+        const figure = node('figure', '', 'margin:0;width:500px;border:1px solid #cbd5e1;padding:10px;box-sizing:border-box;');
+        const frame = node('div', '', `width:100%;height:${QC_REPORT_PHOTO_FRAME.height}px;display:flex;align-items:center;justify-content:center;background:#f8fafc;overflow:hidden;`);
+        try {
+          const user = auth.currentUser;
+          const response = user ? await fetch('/api/quality-control/report-image', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await user.getIdToken()}` }, body: JSON.stringify({ recordId: record.id, attachmentId: attachment.id }), signal: AbortSignal.timeout(35000) }) : await fetch(attachment.url, { signal: AbortSignal.timeout(15000) });
+          const image = await loadImage(response); const size = qcReportImageSize(image.naturalWidth, image.naturalHeight); image.style.cssText = `display:block;flex-shrink:0;width:${size.width}px;height:${size.height}px;`; frame.append(image);
+        } catch { warnings.push(attachment.name); frame.append(node('div', 'Görsel yüklenemedi', 'font-size:16px;color:#991b1b;')); }
+        figure.append(frame, node('figcaption', `${offset + grid.childElementCount + 1}. ${attachment.name}`, 'height:42px;padding-top:8px;font-size:14px;line-height:18px;overflow:hidden;overflow-wrap:anywhere;'));
+        grid.append(figure);
+      }
+      sheet.append(grid); await capture(true);
     }
     pdf.save(`${template.name}-${record.date}-${record.shift}.pdf`.replace(/[/\\?%*:|"<>]/g, '-'));
-  } finally { host.remove(); }
+    return { warnings };
+  } finally { host.remove(); objectUrls.forEach(url => URL.revokeObjectURL(url)); }
 }
