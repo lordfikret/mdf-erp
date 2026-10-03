@@ -75,7 +75,7 @@ export function autofillQCMeasurements(
     if (isMasterParameter(parameter)) {
       if (value?.min === 'REJ' || value?.max === 'REJ') continue;
       if (value?.min === 'OK' && value?.max === 'OK') continue;
-      entries[parameter.id] = { min: 'OK', max: 'OK' };
+      entries[parameter.id] = { ...value, min: 'OK', max: 'OK' };
       confirmedMasters += 1;
       continue;
     }
@@ -84,7 +84,7 @@ export function autofillQCMeasurements(
     if (hasNonconformingValue) continue;
     const generated = automaticMeasurementFromTolerance(parameter.tolerance, value);
     if (!generated) continue;
-    entries[parameter.id] = generated;
+    entries[parameter.id] = { ...value, ...generated };
     generatedMeasurements += 1;
   }
 

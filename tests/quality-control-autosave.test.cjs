@@ -13,7 +13,7 @@ function load(name) {
   return compiled.exports;
 }
 const { expandQCChanges, qcStateAfterChanges, undoQCAutofill } = load('quality-control-autosave');
-const { groupQCTemplates, baseControlHours, shiftHours } = load('quality-control');
+const { groupQCTemplates, baseControlHours, shiftHours, recordStats, isValueWithinTolerance, mergeMeasurements, normalizeQCRecord } = load('quality-control');
 const template = { id: 't', name: '9 mm', process: '', controlHours: ['09:30'], parameters: [{ id: 'p', name: 'Ölçü', tolerance: '10 - 12', equipment: '', machineNo: '' }] };
 
 test('first save expands leaf paths without treating dots as literal field names', () => {
@@ -42,4 +42,15 @@ test('explicit edited control hours survive legacy first-shift filtering', () =>
   const form = { ...template, controlHoursMode: 'explicit', controlHours: ['09:30', '16:15'] };
   assert.deepEqual(baseControlHours(form), ['09:30', '16:15']);
   assert.deepEqual(shiftHours(form, 'Vardiya 2'), ['17:30', '00:15']);
+});
+
+test('partial first-save documents never crash statistics or tolerance checks', () => {
+  const partial = { '09:30': { p: { min: '11', inspector: 'Personel' } } };
+  assert.equal(recordStats(template, ['09:30'], partial).missing, 1);
+  assert.equal(isValueWithinTolerance(undefined, '10 - 12'), true);
+  assert.equal(isValueWithinTolerance(null, '10 - 12'), true);
+  assert.equal(recordStats(template, ['09:30'], { '09:30': { p: { min: 0, max: null } } }).filled, 1);
+  assert.deepEqual(mergeMeasurements(template, ['09:30'], partial)['09:30'].p, { min: '11', max: '', inspector: 'Personel' });
+  assert.deepEqual(normalizeQCRecord({ measurements: partial }).measurements['09:30'].p, { min: '11', max: '', inspector: 'Personel' });
+  assert.deepEqual(normalizeQCRecord({ measurements: { '09:30': { p: { min: 0 } } } }).measurements['09:30'].p, { min: '0', max: '' });
 });

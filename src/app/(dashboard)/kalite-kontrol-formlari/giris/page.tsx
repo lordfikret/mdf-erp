@@ -136,13 +136,17 @@ export default function QualityControlDataEntry() {
   const updateMeasurement = (hour: string, id: string, field: 'min' | 'max', value: string) => {
     if (!editable) return;
     const normalized = normalizeMeasurementValue(value);
-    setMeasurements(previous => ({ ...previous, [hour]: { ...previous[hour], [id]: { ...previous[hour]?.[id], [field]: normalized } } }));
-    const changes = { [`measurements.${hour}.${id}.${field}`]: normalized }; ensureInspector(hour, changes); queue(changes);
+    setMeasurements(previous => ({ ...previous, [hour]: { ...previous[hour], [id]: { ...previous[hour]?.[id], [field]: normalized, ...(normalized ? { inspector: userName } : {}) } } }));
+    const changes: Record<string, unknown> = { [`measurements.${hour}.${id}.${field}`]: normalized };
+    if (normalized) changes[`measurements.${hour}.${id}.inspector`] = userName;
+    ensureInspector(hour, changes); queue(changes);
   };
   const masterChange = (hour: string, id: string, value: 'OK' | 'REJ' | '') => {
     if (!editable) return;
-    setMeasurements(previous => ({ ...previous, [hour]: { ...previous[hour], [id]: { min: value, max: value } } }));
-    const changes = { [`measurements.${hour}.${id}.min`]: value, [`measurements.${hour}.${id}.max`]: value }; ensureInspector(hour, changes); queue(changes);
+    setMeasurements(previous => ({ ...previous, [hour]: { ...previous[hour], [id]: { ...previous[hour]?.[id], min: value, max: value, ...(value ? { inspector: userName } : {}) } } }));
+    const changes: Record<string, unknown> = { [`measurements.${hour}.${id}.min`]: value, [`measurements.${hour}.${id}.max`]: value };
+    if (value) changes[`measurements.${hour}.${id}.inspector`] = userName;
+    ensureInspector(hour, changes); queue(changes);
   };
   const autofill = (hour: string) => {
     if (!editable || !active || !canAutofill) return;

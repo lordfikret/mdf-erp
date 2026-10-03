@@ -25,7 +25,7 @@ export type QCTemplate = {
   updatedBy?: string;
 };
 
-export type QCMeasurement = { min: string; max: string };
+export type QCMeasurement = { min: string; max: string; inspector?: string };
 export type QCMeasurements = Record<string, Record<string, QCMeasurement>>;
 
 export type QCRecord = {
@@ -120,10 +120,10 @@ export const shiftHours = (template: Pick<QCTemplate, 'controlHours' | 'controlH
   });
 };
 
-export const normalizeMeasurementValue = (value: string) => value.trim().replace('.', ',').toUpperCase();
+export const normalizeMeasurementValue = (value: string | number | null | undefined) => String(value ?? '').trim().replace('.', ',').toUpperCase();
 
 export const parseTolerance = (value: string) => {
-  const tolerance = value.trim();
+  const tolerance = String(value ?? '').trim();
   if (!tolerance) return null;
   const range = tolerance.match(/(-?[0-9]+(?:[.,][0-9]+)?)\s*[-–]\s*(-?[0-9]+(?:[.,][0-9]+)?)/);
   if (range) {
@@ -150,7 +150,7 @@ export const parseTolerance = (value: string) => {
   return null;
 };
 
-export const isValueWithinTolerance = (value: string, tolerance: string, isMaster = false) => {
+export const isValueWithinTolerance = (value: string | number | null | undefined, tolerance: string, isMaster = false) => {
   const normalized = normalizeMeasurementValue(value);
   if (!normalized) return true;
   if (isMaster || normalized === 'OK' || normalized === 'UYGUN' || normalized === 'REJ') return normalized !== 'REJ';
@@ -168,10 +168,18 @@ export const mergeMeasurements = (template: QCTemplate, hours: string[], saved?:
   const result = emptyMeasurements(template, hours);
   hours.forEach(hour => template.parameters.forEach(parameter => {
     const value = saved?.[hour]?.[parameter.id];
-    if (value) result[hour][parameter.id] = { min: value.min || '', max: value.max || '' };
+    if (value) result[hour][parameter.id] = { ...value, min: String(value.min ?? ''), max: String(value.max ?? '') };
   }));
   return result;
 };
+
+/** Legacy and first autosave records may omit one side of a Min/Maks pair. */
+export const normalizeQCRecord = (record: QCRecord): QCRecord => ({
+  ...record,
+  measurements: Object.fromEntries(Object.entries(record.measurements || {}).map(([hour, values]) => [hour,
+    Object.fromEntries(Object.entries(values || {}).map(([id, value]) => [id, { ...value, min: String(value?.min ?? ''), max: String(value?.max ?? '') }])),
+  ])),
+});
 
 export const qcRecordId = (templateId: string, date: string, shift: string) => [templateId, date, shift]
   .join('_')
@@ -188,8 +196,9 @@ export const recordStats = (template: QCTemplate, hours: string[], measurements:
     const values = master ? [measurement.min] : [measurement.min, measurement.max];
     expected += values.length;
     values.forEach(value => {
-      if (value.trim()) filled += 1;
-      if (value.trim() && !isValueWithinTolerance(value, parameter.tolerance, master)) {
+      const normalized = normalizeMeasurementValue(value);
+      if (normalized) filled += 1;
+      if (normalized && !isValueWithinTolerance(normalized, parameter.tolerance, master)) {
         nonconforming += 1;
         nonconformingParameterIds.add(parameter.id);
       }

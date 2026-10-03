@@ -16,7 +16,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { db } from "@/lib/firebase/config";
-import { type QCRecord, type QCTemplate, QC_SHIFTS, compareQCTemplates, formatQCDate, isMasterParameter, isValueWithinTolerance, localDateValue, normalizeTemplate, recordStats, shiftHours, templateForRecord } from "@/lib/quality-control";
+import { type QCRecord, type QCTemplate, QC_SHIFTS, compareQCTemplates, formatQCDate, isMasterParameter, isValueWithinTolerance, localDateValue, normalizeQCRecord, normalizeTemplate, recordStats, shiftHours, templateForRecord } from "@/lib/quality-control";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -62,7 +62,7 @@ export default function QualityControlRecords() {
       ]);
       if (sequence !== loadSequence.current) return;
       const loadedTemplates = templateSnapshot.docs.map(item => normalizeTemplate({ id: item.id, ...item.data() } as QCTemplate)).sort(compareQCTemplates);
-      const loadedRecords = recordSnapshot.docs.map(item => ({ id: item.id, ...item.data() } as QCRecord)).sort((a, b) => `${b.date}${b.updatedAt || b.createdAt || ""}`.localeCompare(`${a.date}${a.updatedAt || a.createdAt || ""}`));
+      const loadedRecords = recordSnapshot.docs.map(item => normalizeQCRecord({ id: item.id, ...item.data() } as QCRecord)).sort((a, b) => `${b.date}${b.updatedAt || b.createdAt || ""}`.localeCompare(`${a.date}${a.updatedAt || a.createdAt || ""}`));
       setTemplates(loadedTemplates);
       setRecords(loadedRecords);
       setSelectedId(previous => loadedRecords.some(item => item.id === previous) ? previous : loadedRecords[0]?.id || "");

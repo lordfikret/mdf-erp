@@ -97,3 +97,9 @@ test('uygun mevcut sayısal ölçüm yeni bir değerle yenilenir', () => {
 test('tek değerli tolerans aynı kesin değeri verir', () => {
   assert.deepEqual(automaticMeasurementFromTolerance('5,25 - 5,25'), { min: '5,25', max: '5,25' });
 });
+
+test('otomatik doldurma mevcut kontrol noktası personel bilgisini kaybetmez', () => {
+  const measurements = { '09:30': { numeric: { min: '9,6', max: '10,4', inspector: 'Test Personeli' } } };
+  const result = autofillQCMeasurements(template, measurements, '09:30');
+  assert.equal(result.measurements['09:30'].numeric.inspector, 'Test Personeli');
+});

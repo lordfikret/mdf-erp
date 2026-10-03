@@ -94,8 +94,15 @@ test('autofill is hidden without permission and offers undo when generated value
 
 test('form selector renders product branches with wrapped buttons, not horizontal tabs', () => {
   const html = renderToStaticMarkup(React.createElement(QCTemplateTree, { templates: [{ ...base.template, productGroup: '9 mm' }, { ...base.template, id: 'other', productGroup: '5.56 mm' }], onSelect: noop }));
-  assert.equal((html.match(/<details /g) || []).length, 2);
+  assert.equal((html.match(/<section /g) || []).length, 2);
   assert.equal((html.match(/<button /g) || []).length, 2);
   assert.match(html, /break-words/);
-  assert.doesNotMatch(html, /overflow-x|tablist/);
+  assert.match(html, /grid-cols-2/);
+  assert.doesNotMatch(html, /overflow-x|tablist|<details|<summary/);
+});
+
+test('inspector names appear on the specific measured point and stay absent on empty points', () => {
+  const html = render({ measurements: { '09:30': { a: { min: '10', max: '10,5', inspector: 'Birinci Personel' } }, '11:30': { a: { min: '10', max: '11', inspector: 'İkinci Personel' }, b: { min: '', max: '', inspector: 'Boş Nokta' } } } });
+  assert.match(html, /aria-label="Test measurement kontrol eden"[^>]*>Birinci Personel \/ İkinci Personel/);
+  assert.doesNotMatch(html, /Boş Nokta/);
 });

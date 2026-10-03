@@ -60,16 +60,16 @@ export function QualityControlGrid({ template, hours, measurements, inspectors, 
 
   return <>
     <div ref={scrollRef} role="region" aria-label="Kalite ölçüm tablosu" tabIndex={0} className="max-h-[65dvh] min-h-48 w-full overflow-auto overscroll-contain border-t focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
-      <table className="w-full table-fixed border-separate border-spacing-0 text-xs">
+      <table className="w-full table-fixed border-separate border-spacing-0 text-sm">
         <caption className="sr-only">{template.name} — satırlarda kontrol noktaları, sütunlarda saatlere göre minimum ve maksimum ölçümler</caption>
         <colgroup>
-          <col className="w-[140px] sm:w-[210px]" />
+          <col className="w-[170px] sm:w-[240px]" />
           {hours.map(hour => <col key={hour} className="w-[152px] sm:w-[170px]" />)}
           <col className="w-12" />
         </colgroup>
         <thead className="sticky top-0 z-20">
           <tr>
-            <th scope="col" className="sticky left-0 z-30 border-b border-r bg-muted px-2 py-2 text-left font-semibold">Kontrol Noktası<div className="mt-1 text-[10px] font-normal text-muted-foreground">Tolerans / Makine · Hat</div></th>
+            <th scope="col" className="sticky left-0 z-30 border-b border-r bg-muted px-2 py-2 text-left font-semibold">Kontrol Noktası<div className="mt-1 text-xs font-normal text-muted-foreground">Tolerans / Makine · Hat</div></th>
             {hours.map(hour => {
               const inspector = inspectors[hour];
               return <th key={hour} ref={element => { hourRefs.current[hour] = element; }} scope="col" className={cn("border-b border-r bg-muted px-1 py-1 font-normal", activeHour === hour && "bg-blue-100 dark:bg-blue-950")}>
@@ -77,8 +77,8 @@ export function QualityControlGrid({ template, hours, measurements, inspectors, 
                   <button type="button" onClick={() => onHourChange(hour)} className="min-h-9 px-1 font-mono text-sm font-bold" aria-pressed={hour === activeHour} aria-label={`${hour} sütununa git`}>{hour}</button>
                   {canAutofill && <Button type="button" size="icon" variant={autoFilledHours.includes(hour) ? "secondary" : "ghost"} disabled={disabled} aria-pressed={autoFilledHours.includes(hour)} aria-label={`${hour} · ${autoFilledHours.includes(hour) ? "Otomatik değerleri geri al" : "Değerleri otomatik doldur"}`} title={autoFilledHours.includes(hour) ? "Otomatik değerleri geri al; elle değiştirilenler korunur" : "Değerleri otomatik doldur"} className="h-9 w-9 shrink-0 text-blue-700 dark:text-blue-400" onClick={() => onAutofillMeasurements(hour)}><Sparkles className="h-4 w-4" /></Button>}
                 </div>
-                <div className="flex items-center gap-1"><Input aria-label={`${hour} kontrol eden personel`} value={inspector ?? currentUserName} disabled={disabled} onChange={event => onInspectorChange(hour, event.target.value)} className="h-9 min-w-0 px-1 text-xs" />{canEnter && <Button type="button" size="icon" variant="ghost" disabled={disabled} className="h-9 w-8 shrink-0" title="Hesap sahibini kontrole ekle" aria-label={`${hour} hesabımı kontrole ekle`} onClick={() => onAssignInspector(hour)}><UserPlus className="h-4 w-4" /></Button>}</div>
-                <div className="mt-1 grid grid-cols-2 text-[10px] text-muted-foreground"><span>Min</span><span>Maks</span></div>
+                <div className="flex items-center gap-1"><Input aria-label={`${hour} kontrol eden personel`} value={inspector ?? currentUserName} disabled={disabled} onChange={event => onInspectorChange(hour, event.target.value)} className="h-10 min-w-0 px-1 text-sm" />{canEnter && <Button type="button" size="icon" variant="ghost" disabled={disabled} className="h-9 w-8 shrink-0" title="Hesap sahibini kontrole ekle" aria-label={`${hour} hesabımı kontrole ekle`} onClick={() => onAssignInspector(hour)}><UserPlus className="h-4 w-4" /></Button>}</div>
+                <div className="mt-1 grid grid-cols-2 text-xs text-muted-foreground"><span>Min</span><span>Maks</span></div>
               </th>;
             })}
             <th scope="col" className="border-b bg-muted text-center">Not</th>
@@ -91,11 +91,16 @@ export function QualityControlGrid({ template, hours, measurements, inspectors, 
             const line = parameter.hatNo?.trim() || "";
             const context = [machine && (/^(makine|machine)\b/i.test(machine) ? machine : `Makine ${machine}`), line && (/^hat\b/i.test(line) ? line : `Hat ${line}`)].filter(Boolean).join(" · ");
             const stripe = row % 2 ? "bg-slate-50 dark:bg-slate-900" : "bg-background";
+            const pointInspectors = [...new Set(hours.map(hour => {
+              const value = measurements[hour]?.[parameter.id];
+              return value && (value.min || value.max) ? value.inspector : undefined;
+            }).filter(Boolean))].join(" / ");
             return <tr key={parameter.id} className={stripe}>
               <th scope="row" title={[parameter.name, parameter.tolerance, context, parameter.equipment].filter(Boolean).join(" · ")} className={cn("sticky left-0 z-10 border-b border-r px-2 py-1.5 text-left font-normal", stripe)}>
-                <div className="flex items-start gap-1.5"><span className="pt-0.5 text-[10px] tabular-nums text-muted-foreground">{row + 1}</span><span className="break-words font-semibold leading-4">{parameter.name}</span></div>
-                <div className="mt-0.5 break-words font-mono text-[10px] leading-3 text-primary">{parameter.tolerance || "—"}</div>
-                {context && <div className="mt-0.5 break-words text-[10px] leading-3 text-muted-foreground">{context}</div>}
+                <div className="flex items-start gap-1.5"><span className="pt-0.5 text-xs tabular-nums text-muted-foreground">{row + 1}</span><span className="break-words text-sm font-semibold leading-5 sm:text-base">{parameter.name}</span></div>
+                <div className="mt-1 break-words font-mono text-xs leading-4 text-primary">{parameter.tolerance || "—"}</div>
+                {context && <div className="mt-1 break-words text-xs leading-4 text-muted-foreground">{context}</div>}
+                {pointInspectors && <div aria-label={`${parameter.name} kontrol eden`} className="mt-1 break-words text-xs font-medium leading-4 text-emerald-700 dark:text-emerald-400">{pointInspectors}</div>}
               </th>
               {hours.map((hour, column) => {
                 const value = measurements[hour]?.[parameter.id] || { min: "", max: "" };
@@ -107,9 +112,10 @@ export function QualityControlGrid({ template, hours, measurements, inspectors, 
                     {(["min", "max"] as const).map((field, fieldIndex) => {
                       const valid = isValueWithinTolerance(value[field], parameter.tolerance, false);
                       const label = `${parameter.name} · ${context} · ${hour} · ${field === "min" ? "Minimum" : "Maksimum"}`;
-                      return <Input key={field} data-row={row} data-column={column * 2 + fieldIndex} aria-label={label} aria-invalid={!!value[field] && !valid} title={`${label} | Tolerans: ${parameter.tolerance || "—"}`} disabled={disabled} inputMode="decimal" autoComplete="off" value={value[field]} placeholder="—" onFocus={() => onHourChange(hour)} onChange={event => onMeasurementChange(hour, parameter.id, field, event.target.value)} onKeyDown={event => moveCell(event, row, column * 2 + fieldIndex)} className={cn("h-11 min-w-0 rounded-none border-0 bg-transparent px-1 text-center font-mono text-base shadow-none focus-visible:ring-inset sm:h-9 sm:text-sm", value[field] && valid && "bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200", value[field] && !valid && "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200")} />;
+                      return <Input key={field} data-row={row} data-column={column * 2 + fieldIndex} aria-label={label} aria-invalid={!!value[field] && !valid} title={`${label} | Tolerans: ${parameter.tolerance || "—"}`} disabled={disabled} inputMode="decimal" autoComplete="off" value={value[field] ?? ""} placeholder="—" onFocus={() => onHourChange(hour)} onChange={event => onMeasurementChange(hour, parameter.id, field, event.target.value)} onKeyDown={event => moveCell(event, row, column * 2 + fieldIndex)} className={cn("h-11 min-w-0 rounded-none border-0 bg-transparent px-1 text-center font-mono text-base shadow-none focus-visible:ring-inset", value[field] && valid && "bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200", value[field] && !valid && "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200")} />;
                     })}
                   </div>}
+                  {value.inspector && (value.min || value.max) && <div className="break-words px-1 pb-1 text-center text-[11px] text-muted-foreground">{value.inspector}</div>}
                 </td>;
               })}
               <td className="border-b text-center"><Button type="button" variant="ghost" size="icon" className={cn("h-11 w-11 sm:h-9 sm:w-9", notes[parameter.id] && "text-primary")} title={notes[parameter.id] || "Not ekle"} aria-label={`${parameter.name} · Açıklama${notes[parameter.id] ? " (kayıtlı not var)" : ""}`} onClick={() => setNoteId(parameter.id)}><MessageSquare className="h-3.5 w-3.5" /></Button></td>
