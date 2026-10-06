@@ -31,6 +31,8 @@ test('scheduler checks Google OIDC identity, expected audience and named job, ne
   assert.match(source, /verifyIdToken/); assert.match(source, /audience: QC_SCHEDULE_URL/);
   assert.match(source, /claims\?\.email !== QC_SCHEDULE_ACCOUNT/); assert.match(source, /claims.email_verified !== true/);
   assert.match(source, /qcScheduledDates\(scheduleTime\)/);
+  assert.match(source, /if \(jobName && jobName !== QC_SCHEDULE_NAME\)/);
+  assert.match(source, /get\('x-cloudscheduler-scheduletime'\) \|\| new Date\(\).toISOString\(\)/);
 });
 test('GKK report photos are saved with the report and appended after the main page', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/kalite-kontrol/gkk-takip/gkk-report-form-dialog.tsx'), 'utf8');

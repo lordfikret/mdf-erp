@@ -20,9 +20,11 @@ export async function POST(request: NextRequest) {
     const claims = ticket.getPayload();
     if (claims?.email !== QC_SCHEDULE_ACCOUNT || claims.email_verified !== true || !['accounts.google.com', 'https://accounts.google.com'].includes(claims.iss)) throw new Error('AUTH');
   } catch { return NextResponse.json({ error: 'Yetkisiz zamanlayıcı.' }, { status: 403 }); }
-  if (request.headers.get('x-cloudscheduler-jobname') !== QC_SCHEDULE_NAME) return NextResponse.json({ error: 'Geçersiz görev.' }, { status: 403 });
-  const scheduleTime = request.headers.get('x-cloudscheduler-scheduletime');
-  if (!scheduleTime) return NextResponse.json({ error: 'Görev tarihi bulunamadı.' }, { status: 400 });
+  // App Hosting's proxy can remove Google-reserved headers. The verified
+  // service-account identity and exact audience remain mandatory above.
+  const jobName = request.headers.get('x-cloudscheduler-jobname');
+  if (jobName && jobName !== QC_SCHEDULE_NAME) return NextResponse.json({ error: 'Geçersiz görev.' }, { status: 403 });
+  const scheduleTime = request.headers.get('x-cloudscheduler-scheduletime') || new Date().toISOString();
   if (busy) return NextResponse.json({ error: 'Yedekleme devam ediyor.' }, { status: 503 });
   busy = true;
   try {
