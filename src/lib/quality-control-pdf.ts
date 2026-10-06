@@ -53,7 +53,8 @@ export async function createQCReportsPdf(entries: QCReportEntry[]) {
     catch { warnings.push('Firma logosu'); }
     for (const entry of entries) {
     ({ record, template, hours } = entry);
-    for (let offset = 0; offset < Math.max(1, template.parameters.length); offset += 12) {
+    // A form is always one page; only photographs start additional pages.
+    {
       const sheet = startSheet('KALİTE KONTROL FORMU');
       const table = document.createElement('table'); table.style.cssText = 'width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px;';
       const cell = (row: HTMLTableRowElement, text: string, header = false, css = '') => {
@@ -62,7 +63,7 @@ export async function createQCReportsPdf(entries: QCReportEntry[]) {
       const thead = table.createTHead(); const headings = thead.insertRow();
       ['Kontrol Noktası', 'Tolerans', 'Makine / Hat', 'Cihaz', ...hours.flatMap(hour => [`${hour} Min`, `${hour} Maks`]), 'Açıklama'].forEach((text, index) => cell(headings, text, true, `background:#e2e8f0;font-weight:bold;${index === 0 ? 'width:170px;' : index === 1 ? 'width:95px;' : index === 2 || index === 3 ? 'width:70px;' : ''}`));
       const body = table.createTBody();
-      template.parameters.slice(offset, offset + 12).forEach(parameter => {
+      template.parameters.forEach(parameter => {
         const row = body.insertRow(); cell(row, parameter.name, false, 'text-align:left;font-weight:bold;'); cell(row, parameter.tolerance); cell(row, [parameter.machineNo, parameter.hatNo].filter(Boolean).join(' / ')); cell(row, parameter.equipment || '—');
         hours.forEach(hour => {
           const value = record.measurements?.[hour]?.[parameter.id] || { min: '', max: '' };

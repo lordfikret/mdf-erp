@@ -3,6 +3,13 @@ import path from 'path';
 import fs from 'fs';
 import { Readable } from 'stream';
 
+export function getBackupGoogleAuth() {
+  return new google.auth.GoogleAuth({
+    ...(process.env.GOOGLE_SERVICE_ACCOUNT_JSON ? { credentials: JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_JSON) } : { keyFile: path.join(process.cwd(), 'google-service-account.json') }),
+    scopes: ['https://www.googleapis.com/auth/datastore'],
+  });
+}
+
 function getDriveClient() {
   let credentials;
 
@@ -49,6 +56,13 @@ export async function uploadDriveBackup(parentId: string, name: string, mimeType
     return (await drive.files.update({ fileId: existing.data.files[0].id, supportsAllDrives: true, media, fields: 'id,webViewLink' })).data;
   }
   return (await drive.files.create({ supportsAllDrives: true, requestBody: { name, mimeType, parents: [parentId] }, media, fields: 'id,webViewLink' })).data;
+}
+
+export async function hasDriveBackupFile(parentId: string, name: string) {
+  const drive = getDriveClient();
+  const escaped = name.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  const result = await drive.files.list({ q: `'${parentId}' in parents and name = '${escaped}' and trashed = false`, fields: 'files(id,size)', supportsAllDrives: true, includeItemsFromAllDrives: true });
+  return result.data.files?.some(file => Number(file.size) > 0) || false;
 }
 
 /**

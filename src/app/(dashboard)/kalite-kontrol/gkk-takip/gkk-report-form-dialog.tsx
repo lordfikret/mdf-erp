@@ -13,6 +13,9 @@ import { useStore } from "@/lib/store";
 import { FileDown, Plus, Trash2 } from "lucide-react";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { storage } from '@/lib/firebase/config';
+import { appendGkkReportPhotos, type GkkReportPhoto } from '@/lib/gkk-report-photos';
 
 interface MeasurementRow {
   id: string;
@@ -54,6 +57,9 @@ export const GkkReportFormDialog = ({
   const [revDate, setRevDate] = React.useState("04.03.2025");
   const [drawingNo, setDrawingNo] = React.useState("");
   const [sketch, setSketch] = React.useState("");
+  const [photos, setPhotos] = React.useState<GkkReportPhoto[]>([]);
+  const [uploadingPhotos, setUploadingPhotos] = React.useState(false);
+  const photoUploadLock = React.useRef(false);
 
   // Checklist states
   const [ambalajYeterli, setAmbalajYeterli] = React.useState<boolean>(true);
@@ -84,6 +90,7 @@ export const GkkReportFormDialog = ({
   React.useEffect(() => {
     if (isOpen && item) {
       const savedReport = item.report || {};
+      setPhotos(savedReport.photos || []);
       setKontrolEden(savedReport.kontrolEden || currentUser?.name || "");
       setOnaylayan(savedReport.onaylayan || "Kalite Sorumlusu");
       setKontrolTarihi(savedReport.kontrolTarihi || new Date().toISOString().split('T')[0]);
@@ -255,7 +262,25 @@ export const GkkReportFormDialog = ({
     return "normal";
   };
 
+  const uploadPhotos = async (files: FileList | null) => {
+    if (!files || !item || photoUploadLock.current) return;
+    const selectedFiles = Array.from(files);
+    if (photos.length + selectedFiles.length > 6) { toast({ title: 'En fazla 6 görsel ekleyebilirsiniz.', variant: 'destructive' }); return; }
+    if (selectedFiles.some(file => !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024)) { toast({ title: 'JPG, PNG veya WEBP görselleri seçin. Görsel başına sınır 10 MB.', variant: 'destructive' }); return; }
+    photoUploadLock.current = true; setUploadingPhotos(true);
+    try {
+      for (const file of selectedFiles) {
+        const id = crypto.randomUUID(); const storagePath = `gkk-reports/${item.id}/${id}`;
+        const target = ref(storage, storagePath); await uploadBytes(target, file, { contentType: file.type });
+        const photo = { id, name: file.name, url: await getDownloadURL(target), storagePath, note: '' };
+        setPhotos(previous => [...previous, photo]);
+      }
+    } catch { toast({ title: 'Görsel yüklenemedi', description: 'Yüklenen görseller korunmuştur. Eksik dosyayı tekrar seçebilirsiniz.', variant: 'destructive' }); }
+    finally { photoUploadLock.current = false; setUploadingPhotos(false); }
+  };
+
   const handleSave = async () => {
+    if (photoUploadLock.current) return;
     if (!item) return;
     try {
       const reportPayload = {
@@ -279,7 +304,8 @@ export const GkkReportFormDialog = ({
         kontrolEdenGorev,
         onaylayanGorev,
         redDegerlendirme,
-        karar
+        karar,
+        photos
       };
 
       await updateGkkItem(item.id, {
@@ -320,15 +346,16 @@ export const GkkReportFormDialog = ({
       const offsetY = (pageHeight - imgHeight) / 2;
 
       pdf.addImage(imgData, "JPEG", offsetX, offsetY, imgWidth, imgHeight, undefined, "FAST");
+      if (photos.length) await appendGkkReportPhotos(pdf, photos, item?.product || '', item?.rawMaterialLot || '');
       pdf.save(`GKK_Raporu_${item?.rawMaterialLot || "Urun"}.pdf`);
-      toast({ title: "Başarılı", description: "PDF rapor tek sayfa olarak indirildi." });
+      toast({ title: "Başarılı", description: photos.length ? "Rapor ve ikinci sayfadaki görseller indirildi." : "PDF rapor tek sayfa olarak indirildi." });
     } catch (err: any) {
       toast({ title: "Hata", description: "PDF oluşturulamadı: " + err.message, variant: "destructive" });
     }
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={setOpen}>
+    <Dialog open={isOpen} onOpenChange={open => { if (!photoUploadLock.current) setOpen(open); }}>
       <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Giriş Kalite Raporu Düzenleme: {item?.product}</DialogTitle>
@@ -510,12 +537,20 @@ export const GkkReportFormDialog = ({
           </Table>
         </div>
 
+        <section className="space-y-3 rounded-xl border p-4">
+          <Label className="text-base font-semibold">Ürün / Uygunsuzluk Görselleri</Label>
+          <Input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={uploadingPhotos} onChange={event => { void uploadPhotos(event.target.files); event.target.value = ''; }} />
+          <p className="text-xs text-muted-foreground">En fazla 6 görsel · Görsel başına 10 MB · Raporda ikinci sayfada gösterilir.</p>
+          {uploadingPhotos && <p className="text-sm">Görseller yükleniyor…</p>}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{photos.map(photo => <div key={photo.id} className="space-y-2 rounded-lg border p-2"><img src={photo.url} alt={photo.name} className="h-32 w-full object-contain" /><Input placeholder="Görsel açıklaması" maxLength={150} value={photo.note || ''} onChange={event => setPhotos(previous => previous.map(item => item.id === photo.id ? { ...item, note: event.target.value } : item))} /><Button variant="outline" size="sm" disabled={uploadingPhotos} onClick={() => setPhotos(previous => previous.filter(item => item.id !== photo.id))}><Trash2 className="mr-1 h-3 w-3" />Kaldır</Button></div>)}</div>
+        </section>
+
         <div className="flex justify-between items-center mb-6">
           <Button variant="outline" size="sm" onClick={handleAddNumune} disabled={criteriaList.length === 0} className="text-indigo-600 border-indigo-200 hover:bg-indigo-50">
             <Plus className="h-4 w-4 mr-1" /> Numune Satırı Ekle
           </Button>
 
-          <Button variant="outline" size="sm" onClick={handleDownloadPDF} disabled={criteriaList.length === 0} className="text-emerald-600 border-emerald-200 hover:bg-emerald-50">
+          <Button variant="outline" size="sm" onClick={handleDownloadPDF} disabled={uploadingPhotos || criteriaList.length === 0} className="text-emerald-600 border-emerald-200 hover:bg-emerald-50">
             <FileDown className="h-4 w-4 mr-1" /> Resmi Rapor PDF İndir
           </Button>
         </div>
@@ -814,8 +849,8 @@ export const GkkReportFormDialog = ({
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)}>Vazgeç</Button>
-          <Button onClick={handleSave} className="bg-indigo-600 hover:bg-indigo-700 text-white">Raporu Kaydet</Button>
+          <Button variant="outline" disabled={uploadingPhotos} onClick={() => setOpen(false)}>Vazgeç</Button>
+          <Button onClick={handleSave} disabled={uploadingPhotos} className="bg-indigo-600 hover:bg-indigo-700 text-white">Raporu Kaydet</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
