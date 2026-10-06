@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { arrayRemove, arrayUnion, collection, deleteField, doc, getDocs, query, runTransaction, where } from 'firebase/firestore';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import { compressQCUploadImage } from '@/lib/quality-control-image-upload';
 import { ClipboardCheck, FileText, Loader2, Paperclip, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -179,7 +180,8 @@ export default function QualityControlDataEntry() {
         if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) throw new Error('JPG, PNG veya WEBP görsel seçin; dosya başına en fazla 10 MB.');
         const id = crypto.randomUUID();
         const storagePath = `quality-control/${recordId}/${id}`;
-        await uploadBytes(ref(storage, storagePath), file, { contentType: file.type });
+        const compressed = await compressQCUploadImage(file);
+        await uploadBytes(ref(storage, storagePath), compressed, { contentType: compressed.type });
         const attachment: QCAttachment = { id, name: file.name, storagePath, url: await getDownloadURL(ref(storage, storagePath)), uploadedAt: new Date().toISOString(), uploadedBy: userName };
         queue({ attachments: arrayUnion(attachment) }); await flush();
         setAttachments(previous => [...previous, attachment]);

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { app } from '@/lib/firebase/config';
 import { qcReportStorageUrl, readQCReportImage } from '@/lib/quality-control-report-images';
+import sharp from 'sharp';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -27,7 +28,9 @@ export async function POST(request: NextRequest) {
     if (!url) return NextResponse.json({ error: 'Geçersiz ek kaynağı.' }, { status: 400 });
     const upstream = await fetch(url, { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(20000) });
     const blob = await readQCReportImage(upstream);
-    return new NextResponse(blob, { headers: { 'Content-Type': blob.type, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } });
+    const optimized = await sharp(Buffer.from(await blob.arrayBuffer()), { limitInputPixels: 40000000 })
+      .rotate().flatten({ background: '#ffffff' }).resize(1200, 900, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer();
+    return new NextResponse(new Uint8Array(optimized), { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } });
   } catch {
     return NextResponse.json({ error: 'Ek şu anda indirilemiyor.' }, { status: 502 });
   }
