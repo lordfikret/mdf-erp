@@ -16,6 +16,7 @@ import jsPDF from "jspdf";
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { storage } from '@/lib/firebase/config';
 import { appendGkkReportPhotos, type GkkReportPhoto } from '@/lib/gkk-report-photos';
+import { compressQCUploadImage } from '@/lib/quality-control-image-upload';
 
 interface MeasurementRow {
   id: string;
@@ -271,7 +272,8 @@ export const GkkReportFormDialog = ({
     try {
       for (const file of selectedFiles) {
         const id = crypto.randomUUID(); const storagePath = `gkk-reports/${item.id}/${id}`;
-        const target = ref(storage, storagePath); await uploadBytes(target, file, { contentType: file.type });
+        const compressed = await compressQCUploadImage(file);
+        const target = ref(storage, storagePath); await uploadBytes(target, compressed, { contentType: compressed.type });
         const photo = { id, name: file.name, url: await getDownloadURL(target), storagePath, note: '' };
         setPhotos(previous => [...previous, photo]);
       }
@@ -346,7 +348,7 @@ export const GkkReportFormDialog = ({
       const offsetY = (pageHeight - imgHeight) / 2;
 
       pdf.addImage(imgData, "JPEG", offsetX, offsetY, imgWidth, imgHeight, undefined, "FAST");
-      if (photos.length) await appendGkkReportPhotos(pdf, photos, item?.product || '', item?.rawMaterialLot || '');
+      if (photos.length && item) await appendGkkReportPhotos(pdf, photos, item.product || '', item.rawMaterialLot || '', item.id);
       pdf.save(`GKK_Raporu_${item?.rawMaterialLot || "Urun"}.pdf`);
       toast({ title: "Başarılı", description: photos.length ? "Rapor ve ikinci sayfadaki görseller indirildi." : "PDF rapor tek sayfa olarak indirildi." });
     } catch (err: any) {

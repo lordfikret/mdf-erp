@@ -38,5 +38,5 @@ test('GKK report photos are saved with the report and appended after the main pa
   const source = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/kalite-kontrol/gkk-takip/gkk-report-form-dialog.tsx'), 'utf8');
   assert.match(source, /setPhotos\(savedReport.photos/);
   assert.match(source, /karar,\s+photos/);
-  assert.match(source, /if \(photos.length\) await appendGkkReportPhotos/);
+  assert.match(source, /if \(photos.length && item\) await appendGkkReportPhotos/);
 });
