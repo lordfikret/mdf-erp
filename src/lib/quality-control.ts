@@ -40,6 +40,7 @@ export type QCRecord = {
   inspectors: Record<string, string>;
   paramNotes: Record<string, string>;
   attachments?: QCAttachment[];
+  attachmentNotes?: Record<string, string>;
   autoFilled?: Record<string, Record<string, { previous: QCMeasurement; generated: QCMeasurement }>>;
   status?: 'Taslak' | 'Tamamlandı';
   result?: 'Uygun' | 'Uygunsuzluk Var' | 'Eksik';

@@ -4,6 +4,7 @@ import * as React from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -544,7 +545,7 @@ export const GkkReportFormDialog = ({
           <Input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={uploadingPhotos} onChange={event => { void uploadPhotos(event.target.files); event.target.value = ''; }} />
           <p className="text-xs text-muted-foreground">En fazla 6 görsel · Görsel başına 10 MB · Raporda ikinci sayfada gösterilir.</p>
           {uploadingPhotos && <p className="text-sm">Görseller yükleniyor…</p>}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{photos.map(photo => <div key={photo.id} className="space-y-2 rounded-lg border p-2"><img src={photo.url} alt={photo.name} className="h-32 w-full object-contain" /><Input placeholder="Görsel açıklaması" maxLength={150} value={photo.note || ''} onChange={event => setPhotos(previous => previous.map(item => item.id === photo.id ? { ...item, note: event.target.value } : item))} /><Button variant="outline" size="sm" disabled={uploadingPhotos} onClick={() => setPhotos(previous => previous.filter(item => item.id !== photo.id))}><Trash2 className="mr-1 h-3 w-3" />Kaldır</Button></div>)}</div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">{photos.map(photo => <div key={photo.id} className="space-y-2 rounded-lg border p-2"><img src={photo.url} alt={photo.note || photo.name} className="h-32 w-full object-contain" /><Label htmlFor={`gkk-photo-note-${photo.id}`}>Görsel açıklaması</Label><Textarea id={`gkk-photo-note-${photo.id}`} rows={3} className="min-h-20 resize-y text-base" placeholder="Görsele ilişkin açıklama yazın" maxLength={150} value={photo.note || ''} onChange={event => setPhotos(previous => previous.map(item => item.id === photo.id ? { ...item, note: event.target.value } : item))} /><Button variant="outline" size="sm" disabled={uploadingPhotos} onClick={() => setPhotos(previous => previous.filter(item => item.id !== photo.id))}><Trash2 className="mr-1 h-3 w-3" />Kaldır</Button></div>)}</div>
         </section>
 
         <div className="flex justify-between items-center mb-6">

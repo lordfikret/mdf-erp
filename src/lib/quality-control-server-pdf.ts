@@ -56,7 +56,7 @@ export async function createServerQCReport(records: QCRecord[], templates: QCTem
         const x = 8 + index % 2 * 143, y = 29 + Math.floor(index / 2) * 84;
         const ratio = Math.min(133 / image.info.width, 68 / image.info.height);
         pdf.addImage(image.data, 'JPEG', x + (133 - image.info.width * ratio) / 2, y, image.info.width * ratio, image.info.height * ratio);
-        pdf.setFontSize(8); pdf.text(pdf.splitTextToSize(photo.name, 133).slice(0, 2), x, y + 73);
+        pdf.setFontSize(8); pdf.text(pdf.splitTextToSize(record.attachmentNotes?.[photo.id]?.trim() || photo.name, 133).slice(0, 3), x, y + 73);
       }
     }
   }

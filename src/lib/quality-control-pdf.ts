@@ -89,7 +89,7 @@ export async function createQCReportsPdf(entries: QCReportEntry[]) {
           const response = user ? await fetch('/api/quality-control/report-image', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await user.getIdToken()}` }, body: JSON.stringify({ recordId: record.id, attachmentId: attachment.id }), signal: AbortSignal.timeout(35000) }) : await fetch(attachment.url, { signal: AbortSignal.timeout(15000) });
           const image = await loadImage(response); const size = qcReportImageSize(image.naturalWidth, image.naturalHeight); image.style.cssText = `display:block;flex-shrink:0;width:${size.width}px;height:${size.height}px;`; frame.append(image);
         } catch { warnings.push(`${template.name}: ${attachment.name}`); frame.append(node('div', 'Görsel yüklenemedi', 'font-size:16px;color:#991b1b;')); }
-        figure.append(frame, node('figcaption', `${offset + grid.childElementCount + 1}. ${attachment.name}`, 'height:42px;padding-top:8px;font-size:14px;line-height:18px;overflow:hidden;overflow-wrap:anywhere;'));
+        figure.append(frame, node('figcaption', `${offset + grid.childElementCount + 1}. ${record.attachmentNotes?.[attachment.id]?.trim() || attachment.name}`, 'height:62px;padding-top:8px;font-size:14px;line-height:18px;white-space:pre-wrap;overflow:hidden;overflow-wrap:anywhere;'));
         grid.append(figure);
       }
       sheet.append(grid); await capture(true);

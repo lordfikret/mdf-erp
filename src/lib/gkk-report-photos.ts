@@ -46,9 +46,9 @@ export async function appendGkkReportPhotos(pdf: jsPDF, photos: GkkReportPhoto[]
       context.fillStyle = '#172033'; context.font = '19px Arial';
       const characters = Array.from(`${index + 1}. ${photo.note || photo.name}`); let line = '', lineIndex = 0;
       for (const character of characters) {
-        if (context.measureText(line + character).width > 490 && line) {
+        if (character === '\n' || (context.measureText(line + character).width > 490 && line)) {
           if (lineIndex === 2) { context.fillText(line + '…', x + 12, y + 459); line = ''; break; }
-          context.fillText(line, x + 12, y + 413 + lineIndex++ * 23); line = character;
+          context.fillText(line, x + 12, y + 413 + lineIndex++ * 23); line = character === '\n' ? '' : character;
         } else line += character;
       }
       if (line) context.fillText(line, x + 12, y + 413 + lineIndex * 23);
