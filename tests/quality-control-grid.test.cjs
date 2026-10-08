@@ -51,7 +51,9 @@ test('record point names come from measured cells and do not infer names for emp
   assert.equal(renderToStaticMarkup(React.createElement(QCMeasurementInspector, { measurement: { min: '10', max: '11' } })), '');
   assert.equal(renderToStaticMarkup(React.createElement(QCMeasurementInspector, { measurement: { min: '', max: '', inspector: 'Ali' } })), '');
   assert.match(renderToStaticMarkup(React.createElement(QCMeasurementInspector, { measurement: { min: 'OK', max: 'OK', inspector: 'Ayşe' } })), /Ayşe/);
-  assert.match(renderToStaticMarkup(React.createElement(QCMeasurementInspector, { measurement: { min: '10', max: '' }, fallbackInspector: 'Ali' })), /Ali \(saat kaydı\)/);
+  const legacyName = renderToStaticMarkup(React.createElement(QCMeasurementInspector, { measurement: { min: '10', max: '' }, fallbackInspector: 'Ali' }));
+  assert.match(legacyName, />Ali<\/div>/);
+  assert.doesNotMatch(legacyName, /saat kaydı/);
   assert.doesNotMatch(renderToStaticMarkup(React.createElement(QCMeasurementInspector, { measurement: { min: '10', max: '', inspector: 'Ayşe' }, fallbackInspector: 'Ali' })), /Ali|saat kaydı/);
   const page = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/kalite-kontrol-formlari/kayitlar/page.tsx'), 'utf8');
   assert.match(page, /QCPointInspectors measurements=\{record.measurements/);
