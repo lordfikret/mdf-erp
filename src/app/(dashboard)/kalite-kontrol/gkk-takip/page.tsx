@@ -409,6 +409,20 @@ const PrintPreviewDialog = ({
                         {totalLabels} adet etiket yazdırılacak. Her etiket ayrı bir sayfada basılacaktır.
                     </DialogDescription>
                 </DialogHeader>
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Etiket boyutu hızlı seçimi">
+                    {[{ width: 70, height: 100 }, { width: 100, height: 70 }].map((size) => (
+                        <Button
+                            key={`${size.width}x${size.height}`}
+                            type="button"
+                            size="sm"
+                            variant={width === size.width && height === size.height ? 'default' : 'outline'}
+                            aria-pressed={width === size.width && height === size.height}
+                            onClick={() => { setWidth(size.width); setHeight(size.height); }}
+                        >
+                            {size.width}×{size.height} mm
+                        </Button>
+                    ))}
+                </div>
                 <div className="grid grid-cols-4 gap-4 items-end">
                      <div className="space-y-2">
                         <Label htmlFor="width">Genişlik (mm)</Label>
