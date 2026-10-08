@@ -42,6 +42,16 @@ const base = {
 };
 const render = extra => renderToStaticMarkup(React.createElement(QualityControlGrid, { ...base, ...extra }));
 
+test('vertical scrolling can continue to the page at grid boundaries while horizontal scrolling stays contained', () => {
+  const html = render();
+  const region = html.match(/<div[^>]*aria-label="Kalite ölçüm tablosu"[^>]*>/)?.[0];
+  assert.ok(region);
+  assert.match(region, /overflow-auto/);
+  assert.match(region, /overscroll-y-auto/);
+  assert.match(region, /overscroll-x-contain/);
+  assert.doesNotMatch(region, /\boverscroll-contain\b|overscroll-y-contain|overscroll-y-none/);
+});
+
 test('all machines and hours render in a single compact table', () => {
   const html = render();
   assert.equal((html.match(/<table /g) || []).length, 1);

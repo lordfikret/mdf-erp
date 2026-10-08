@@ -59,7 +59,7 @@ export function QualityControlGrid({ template, hours, measurements, inspectors, 
   };
 
   return <>
-    <div ref={scrollRef} role="region" aria-label="Kalite ölçüm tablosu" tabIndex={0} className="max-h-[65dvh] min-h-48 w-full overflow-auto overscroll-contain border-t focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
+    <div ref={scrollRef} role="region" aria-label="Kalite ölçüm tablosu" tabIndex={0} className="max-h-[65dvh] min-h-48 w-full overflow-auto overscroll-x-contain overscroll-y-auto border-t focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
       <table className="w-full table-fixed border-separate border-spacing-0 text-sm">
         <caption className="sr-only">{template.name} — satırlarda kontrol noktaları, sütunlarda saatlere göre minimum ve maksimum ölçümler</caption>
         <colgroup>
