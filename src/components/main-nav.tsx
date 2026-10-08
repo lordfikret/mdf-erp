@@ -135,6 +135,7 @@ const mainFactoryLinks: NavLink[] = [
     subItems: [
         { name: "Kalite Veri Girişi", href: "/kalite-kontrol-formlari/giris", icon: Dot, permission: 'add_qc_record' },
         { name: "Kalite Form Kayıtları", href: "/kalite-kontrol-formlari/kayitlar", icon: Dot, permission: 'view_qc_records' },
+        { name: "İstatistikler", href: "/kalite-kontrol-formlari/istatistikler", icon: Dot, permission: 'view_qc_statistics' },
         { name: "Şablon Tanımlama", href: "/kalite-kontrol-formlari/tanimlama", icon: Dot, permission: 'qc_define_template' },
     ]
   },
@@ -306,7 +307,9 @@ const NavContent = ({ links }: { links: NavLink[] }) => {
     return (
         <>
             {links.map((link) => {
-                const canViewLink = link.permission === 'view_general_shipments'
+                const canViewLink = link.name === 'Kalite Kontrol Formları'
+                    ? !!link.subItems?.some(item => !item.permission || hasPermission(item.permission))
+                    : link.permission === 'view_general_shipments'
                     ? hasPermission('view_general_shipments') || hasPermission('manage_shipments')
                     : hasPermission(link.permission);
                 if (!canViewLink) {
