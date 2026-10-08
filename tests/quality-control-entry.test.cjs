@@ -25,6 +25,25 @@ const {
   automaticMeasurementFromTolerance,
 } = loadHelper('quality-control-entry');
 const { isValueWithinTolerance, recordStats } = loadHelper('quality-control');
+const { undoQCAutofill } = loadHelper('quality-control-autosave');
+
+test('undo restores the former measurement actor but preserves a later manual editor', () => {
+  const previous = { min: '10', max: '11', inspector: 'İlk Personel' };
+  const generated = { min: '10.1', max: '10.9', inspector: 'Yeni Personel' };
+  const tracked = { a: { previous, generated } };
+  const undone = undoQCAutofill({ '09:30': { a: generated } }, '09:30', tracked);
+  assert.equal(undone.measurements['09:30'].a.inspector, 'İlk Personel');
+  assert.equal(undone.changes['measurements.09:30.a.inspector'], 'İlk Personel');
+  const edited = undoQCAutofill({ '09:30': { a: { ...generated, min: '10.2', inspector: 'Elle Düzenleyen' } } }, '09:30', tracked);
+  assert.equal(edited.measurements['09:30'].a.inspector, 'Elle Düzenleyen');
+});
+
+test('automatic entry tracks the actor on modified measurements without reassigning rejected values', () => {
+  const simple = { parameters: [{ id: 'ok', isMaster: true }, { id: 'red', isMaster: true }] };
+  const result = autofillQCMeasurements(simple, { '09:30': { red: { min: 'REJ', max: 'REJ', inspector: 'İlk Personel' } } }, '09:30', 'Yeni Personel');
+  assert.equal(result.measurements['09:30'].ok.inspector, 'Yeni Personel');
+  assert.equal(result.measurements['09:30'].red.inspector, 'İlk Personel');
+});
 const parameter = (id, extra = {}) => ({ id, name: id, machineNo: '', tolerance: '', equipment: '', ...extra });
 const template = {
   id: 'test', name: 'Test form', process: 'Test', controlHours: ['09:30', '11:30'],

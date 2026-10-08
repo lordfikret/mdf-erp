@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { MessageSquare, Sparkles, UserPlus } from "lucide-react";
+import { MessageSquare, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -71,13 +71,11 @@ export function QualityControlGrid({ template, hours, measurements, inspectors, 
           <tr>
             <th scope="col" className="sticky left-0 z-30 border-b border-r bg-muted px-2 py-2 text-left font-semibold">Kontrol Noktası<div className="mt-1 text-xs font-normal text-muted-foreground">Tolerans / Makine · Hat</div></th>
             {hours.map(hour => {
-              const inspector = inspectors[hour];
               return <th key={hour} ref={element => { hourRefs.current[hour] = element; }} scope="col" className={cn("border-b border-r bg-muted px-1 py-1 font-normal", activeHour === hour && "bg-blue-100 dark:bg-blue-950")}>
                 <div className="flex items-center justify-center gap-1">
                   <button type="button" onClick={() => onHourChange(hour)} className="min-h-9 px-1 font-mono text-sm font-bold" aria-pressed={hour === activeHour} aria-label={`${hour} sütununa git`}>{hour}</button>
                   {canAutofill && <Button type="button" size="icon" variant={autoFilledHours.includes(hour) ? "secondary" : "ghost"} disabled={disabled} aria-pressed={autoFilledHours.includes(hour)} aria-label={`${hour} · ${autoFilledHours.includes(hour) ? "Otomatik değerleri geri al" : "Değerleri otomatik doldur"}`} title={autoFilledHours.includes(hour) ? "Otomatik değerleri geri al; elle değiştirilenler korunur" : "Değerleri otomatik doldur"} className="h-9 w-9 shrink-0 text-blue-700 dark:text-blue-400" onClick={() => onAutofillMeasurements(hour)}><Sparkles className="h-4 w-4" /></Button>}
                 </div>
-                <div className="flex items-center gap-1"><Input aria-label={`${hour} kontrol eden personel`} value={inspector ?? currentUserName} disabled={disabled} onChange={event => onInspectorChange(hour, event.target.value)} className="h-10 min-w-0 px-1 text-sm" />{canEnter && <Button type="button" size="icon" variant="ghost" disabled={disabled} className="h-9 w-8 shrink-0" title="Hesap sahibini kontrole ekle" aria-label={`${hour} hesabımı kontrole ekle`} onClick={() => onAssignInspector(hour)}><UserPlus className="h-4 w-4" /></Button>}</div>
                 <div className="mt-1 grid grid-cols-2 text-xs text-muted-foreground"><span>Min</span><span>Maks</span></div>
               </th>;
             })}

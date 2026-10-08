@@ -161,12 +161,12 @@ export default function QualityControlDataEntry() {
       next = undone.measurements; Object.assign(changes, undone.changes);
       setAutoFilled(previous => { const result = { ...previous }; delete result[hour]; return result; }); changes[`autoFilled.${hour}`] = deleteField();
     } else {
-      next = autofillQCMeasurements(active, measurements, hour).measurements;
+      next = autofillQCMeasurements(active, measurements, hour, userName).measurements;
       const history: NonNullable<QCRecord['autoFilled']>[string] = {};
       active.parameters.forEach(parameter => {
         const before = measurements[hour]?.[parameter.id] || { min: '', max: '' };
         const after = next[hour]?.[parameter.id];
-        if (after && (after.min !== before.min || after.max !== before.max)) { history[parameter.id] = { previous: before, generated: after }; changes[`measurements.${hour}.${parameter.id}.min`] = after.min; changes[`measurements.${hour}.${parameter.id}.max`] = after.max; }
+        if (after && (after.min !== before.min || after.max !== before.max)) { history[parameter.id] = { previous: before, generated: after }; changes[`measurements.${hour}.${parameter.id}.min`] = after.min; changes[`measurements.${hour}.${parameter.id}.max`] = after.max; changes[`measurements.${hour}.${parameter.id}.inspector`] = after.inspector || userName; }
       });
       if (!Object.keys(history).length) return;
       setAutoFilled(previous => ({ ...previous, [hour]: history })); changes[`autoFilled.${hour}`] = history;

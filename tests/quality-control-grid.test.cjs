@@ -51,9 +51,12 @@ test('record point names come from measured cells and do not infer names for emp
   assert.equal(renderToStaticMarkup(React.createElement(QCMeasurementInspector, { measurement: { min: '10', max: '11' } })), '');
   assert.equal(renderToStaticMarkup(React.createElement(QCMeasurementInspector, { measurement: { min: '', max: '', inspector: 'Ali' } })), '');
   assert.match(renderToStaticMarkup(React.createElement(QCMeasurementInspector, { measurement: { min: 'OK', max: 'OK', inspector: 'Ayşe' } })), /Ayşe/);
+  assert.match(renderToStaticMarkup(React.createElement(QCMeasurementInspector, { measurement: { min: '10', max: '' }, fallbackInspector: 'Ali' })), /Ali \(saat kaydı\)/);
+  assert.doesNotMatch(renderToStaticMarkup(React.createElement(QCMeasurementInspector, { measurement: { min: '10', max: '', inspector: 'Ayşe' }, fallbackInspector: 'Ali' })), /Ali|saat kaydı/);
   const page = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/kalite-kontrol-formlari/kayitlar/page.tsx'), 'utf8');
   assert.match(page, /QCPointInspectors measurements=\{record.measurements/);
   assert.match(page, /QCMeasurementInspector measurement=\{value\}/);
+  assert.doesNotMatch(page, /<td colSpan=\{5\} className="border-r p-2">Kontrol Eden Personel/);
   assert.match(page, /inspector=\{value.inspector\}/);
 });
 
@@ -71,7 +74,7 @@ test('all machines and hours render in a single compact table', () => {
   const html = render();
   assert.equal((html.match(/<table /g) || []).length, 1);
   assert.equal((html.match(/scope="row"/g) || []).length, 2);
-  assert.equal((html.match(/<input /g) || []).length, 6);
+  assert.equal((html.match(/<input /g) || []).length, 4);
   assert.match(html, /Makine A/);
   assert.match(html, /Makine B/);
   assert.match(html, /09:30/);
@@ -79,16 +82,11 @@ test('all machines and hours render in a single compact table', () => {
   assert.doesNotMatch(html, /<select|<textarea/);
 });
 
-test('inspector actions are compact icon buttons scoped to each hour', () => {
+test('hour headings no longer show inspector inputs or assignment buttons', () => {
   const html = render();
   const actions = [...html.matchAll(/<button[^>]*aria-label="([^"]*hesabımı kontrole ekle[^"]*)"[^>]*>(.*?)<\/button>/g)];
-  assert.equal(actions.length, 2);
-  assert.match(actions[0][1], /09:30/);
-  assert.match(actions[1][1], /11:30/);
-  for (const action of actions) {
-    assert.match(action[2], /<svg/);
-    assert.doesNotMatch(action[2], /Kontrol eden benim/);
-  }
+  assert.equal(actions.length, 0);
+  assert.doesNotMatch(html, /kontrol eden personel/);
 });
 
 test('each hour retains its own measurements and validation state', () => {

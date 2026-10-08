@@ -64,6 +64,7 @@ export function autofillQCMeasurements(
   template: QCTemplate,
   measurements: QCMeasurements,
   hour: string,
+  inspector?: string,
 ) {
   if (!hour) throw new Error('Kontrol saati gerekli.');
   const entries = { ...(measurements[hour] || {}) };
@@ -75,7 +76,7 @@ export function autofillQCMeasurements(
     if (isMasterParameter(parameter)) {
       if (value?.min === 'REJ' || value?.max === 'REJ') continue;
       if (value?.min === 'OK' && value?.max === 'OK') continue;
-      entries[parameter.id] = { ...value, min: 'OK', max: 'OK' };
+      entries[parameter.id] = { ...value, min: 'OK', max: 'OK', ...(inspector?.trim() ? { inspector: inspector.trim() } : {}) };
       confirmedMasters += 1;
       continue;
     }
@@ -84,7 +85,7 @@ export function autofillQCMeasurements(
     if (hasNonconformingValue) continue;
     const generated = automaticMeasurementFromTolerance(parameter.tolerance, value);
     if (!generated) continue;
-    entries[parameter.id] = { ...value, ...generated };
+    entries[parameter.id] = { ...value, ...generated, ...(inspector?.trim() ? { inspector: inspector.trim() } : {}) };
     generatedMeasurements += 1;
   }
 
