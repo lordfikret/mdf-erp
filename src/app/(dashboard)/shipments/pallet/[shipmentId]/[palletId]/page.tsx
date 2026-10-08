@@ -38,7 +38,6 @@ import {
 } from '@/lib/shipment-planning';
 import { type Shipment, type ShipmentPallet, type ShipmentPalletStatus, useStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
-import { PalletWitnessSampleEditor, WitnessSamplePrintButton } from '@/components/shipment-planning/witness-samples';
 
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'Beklenmeyen bir hata oluştu.';
 
@@ -162,18 +161,18 @@ export default function ShipmentPalletQrPage() {
               <div className="grid grid-cols-3 gap-2">
                 <Metric label="Koli" value={getPalletBoxCount(pallet)} icon={<Boxes />} />
                 <Metric label="Adet" value={getPalletQuantity(pallet)} icon={<PackagePlus />} />
-                <Metric label="Şahit Numune" value={!pallet.witnessSamplesByLot && !pallet.witnessSampleCount && grouped.length ? 'Girilmedi' : getPalletWitnessSampleCount(shipment, pallet)} icon={<TestTube2 />} />
+                <Metric label="Şahit Numune" value={getPalletWitnessSampleCount(shipment, pallet)} icon={<TestTube2 />} />
               </div>
             </CardContent>
           </Card>
 
           <Card>
-            <CardHeader className="p-3 pb-2 sm:p-4 sm:pb-2"><CardTitle className="text-base">Palet İçeriği</CardTitle><PalletWitnessSampleEditor shipment={shipment} pallet={pallet} canEdit={canManage} /><WitnessSamplePrintButton shipment={shipment} pallet={pallet} /></CardHeader>
+            <CardHeader className="p-3 pb-2 sm:p-4 sm:pb-2"><CardTitle className="text-base">Palet İçeriği</CardTitle></CardHeader>
             <CardContent className="space-y-2 p-3 pt-0 sm:p-4 sm:pt-0">
               {grouped.length ? grouped.map(item => (
                 <div key={item.lotId} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-xl border bg-muted/20 p-3">
                   <div className="min-w-0"><div className="truncate font-mono text-sm font-bold">{item.lotNumber}</div><div className="truncate text-xs text-muted-foreground">{item.productName}</div></div>
-                  <div className="text-right"><div className="text-sm font-bold">{item.boxCount} koli</div><div className="text-xs text-muted-foreground">{item.quantity.toLocaleString('tr-TR')} adet</div><div className="text-xs font-semibold text-violet-700">{(pallet.witnessSamplesByLot?.[item.lotId] || 0).toLocaleString('tr-TR')} şahit numune</div></div>
+                  <div className="text-right"><div className="text-sm font-bold">{item.boxCount} koli</div><div className="text-xs text-muted-foreground">{item.quantity.toLocaleString('tr-TR')} adet</div><div className="text-xs font-semibold text-violet-700">{(shipment.lots?.find(lot => lot.id === item.lotId)?.witnessSampleCount || 0).toLocaleString('tr-TR')} şahit</div></div>
                 </div>
               )) : <div className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">Bu palete henüz koli yerleştirilmedi.</div>}
             </CardContent>
@@ -241,7 +240,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   return <div className="space-y-1.5"><Label className="text-xs">{label}</Label>{children}</div>;
 }
 
-function Metric({ label, value, icon }: { label: string; value: number | string; icon: React.ReactNode }) {
+function Metric({ label, value, icon }: { label: string; value: number; icon: React.ReactNode }) {
   return <div className="rounded-xl bg-muted/60 p-2 text-center"><div className="mx-auto flex h-6 w-6 items-center justify-center text-primary [&>svg]:h-4 [&>svg]:w-4">{icon}</div><div className="mt-1 text-sm font-bold sm:text-base">{value.toLocaleString('tr-TR')}</div><div className="text-[10px] text-muted-foreground">{label}</div></div>;
 }
 

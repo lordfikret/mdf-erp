@@ -2,7 +2,6 @@
 "use client";
 
 import * as React from 'react';
-import { getLotAllocatedWitnessSamples, validatePalletWitnessSamples } from '@/lib/shipment-planning';
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
@@ -356,7 +355,7 @@ type StoreActions = {
   deleteShipmentLot: (shipmentId: string, lotId: string) => Promise<void>;
   addShipmentPallet: (shipmentId: string) => Promise<void>;
   deleteShipmentPallet: (shipmentId: string, palletId: string) => Promise<void>;
-  updateShipmentPallet: (shipmentId: string, palletId: string, updates: Partial<Pick<ShipmentPallet, 'witnessSampleCount' | 'witnessSamplesByLot' | 'notes' | 'approvalForm'>>) => Promise<void>;
+  updateShipmentPallet: (shipmentId: string, palletId: string, updates: Partial<Pick<ShipmentPallet, 'witnessSampleCount' | 'notes' | 'approvalForm'>>) => Promise<void>;
   updateShipmentPalletStatus: (shipmentId: string, palletId: string, status: ShipmentPalletStatus, notes?: string) => Promise<void>;
   revertShipmentPalletStatus: (shipmentId: string, palletId: string, reason: string) => Promise<void>;
   allocateShipmentBoxes: (shipmentId: string, palletId: string, lotId: string, boxCount: number, quantityPerBox: number) => Promise<void>;
@@ -3219,7 +3218,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const lots = shipment.lots || [];
       const currentLot = lots.find(item => item.id === lotId);
       if (!currentLot) throw new Error('Lot kaydı bulunamadı.');
-      if ((data.witnessSampleCount || 0) < getLotAllocatedWitnessSamples(shipment, lotId)) throw new Error('Lot numune adedi paletlere ayrılmış numune toplamından küçük olamaz.');
       if (lots.some(lot => lot.id !== lotId && lot.lotNumber.toLocaleLowerCase('tr-TR') === lotNumber.toLocaleLowerCase('tr-TR'))) {
         throw new Error('Bu lot numarası sevkiyat planında zaten bulunuyor.');
       }
@@ -3342,7 +3340,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
   }, [state.currentUser, hasShipmentPermission]);
 
-  const updateShipmentPallet = React.useCallback(async (shipmentId: string, palletId: string, updates: Partial<Pick<ShipmentPallet, 'witnessSampleCount' | 'witnessSamplesByLot' | 'notes' | 'approvalForm'>>) => {
+  const updateShipmentPallet = React.useCallback(async (shipmentId: string, palletId: string, updates: Partial<Pick<ShipmentPallet, 'witnessSampleCount' | 'notes' | 'approvalForm'>>) => {
     const currentUser = state.currentUser;
     if (!currentUser || !hasShipmentPermission('edit_shipments')) throw new Error('Palet bilgilerini düzenleme yetkiniz bulunmuyor.');
     if (updates.witnessSampleCount !== undefined && (!Number.isFinite(updates.witnessSampleCount) || updates.witnessSampleCount < 0)) throw new Error('Şahit numune sayısı geçerli değil.');
@@ -3360,10 +3358,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const now = new Date().toISOString();
       const updatedPallet: ShipmentPallet = removeUndefinedFields({
         ...pallet,
-        ...(updates.witnessSamplesByLot !== undefined ? {
-          witnessSamplesByLot: validatePalletWitnessSamples(shipment, pallet, updates.witnessSamplesByLot),
-          witnessSampleCount: Object.values(updates.witnessSamplesByLot).reduce((sum, count) => sum + count, 0),
-        } : updates.witnessSampleCount !== undefined && !pallet.witnessSamplesByLot ? { witnessSampleCount: Math.floor(updates.witnessSampleCount) } : {}),
+        ...(updates.witnessSampleCount !== undefined ? { witnessSampleCount: Math.floor(updates.witnessSampleCount) } : {}),
         ...(updates.notes !== undefined ? { notes: updates.notes.trim() } : {}),
         ...(updates.approvalForm !== undefined ? {
           approvalForm: {
@@ -3562,7 +3557,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!pallet) throw new Error('Palet bulunamadı.');
       const availableCount = pallet.allocations.filter(item => item.lotId === lotId).reduce((sum, item) => sum + item.boxCount, 0);
       if (requestedCount > availableCount) throw new Error('Çıkarılacak koli sayısı paletteki koli sayısından büyük.');
-      if (requestedCount === availableCount && (pallet.witnessSamplesByLot?.[lotId] || 0) > 0) throw new Error('Lotun tüm kolilerini çıkarmadan önce bu paletteki şahit numunelerini kaldırın veya başka palete aktarın.');
       let remaining = requestedCount;
       let removedQuantity = 0;
       const allocations = [...pallet.allocations];

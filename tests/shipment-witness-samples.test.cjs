@@ -23,44 +23,39 @@ const helpers = load('lib/shipment-planning.ts');
 const components = load('components/shipment-planning/witness-samples.tsx');
 const allocation = (lotId, count = 1) => ({ id: lotId, lotId, lotNumber: lotId, productName: '9 mm', boxCount: count, quantityPerBox: 1000, totalQuantity: count * 1000 });
 const pallet = (id, samples) => ({ id, name: `Palet ${id}`, code: `PLT-${id}`, witnessSampleCount: 0, allocations: [allocation('a')], ...(samples ? { witnessSamplesByLot: samples } : {}) });
-const fixture = { id: 's', workOrderNumber: '2610176', sku: '919001', productName: '9 mm', lots: [{ id: 'a', lotNumber: '11160701', productName: '9 mm', quantity: 10000, witnessSampleCount: 200 }, { id: 'b', lotNumber: '11160702', productName: '9 mm', quantity: 10000 }], pallets: [pallet('1', { a: 80 }), pallet('2', { a: 120 })] };
-test('known lot count is no longer lost when another legacy lot has no sample field', () => {
+const fixture = { id: 's', workOrderNumber: '2610176', sku: '919001', productName: '9 mm', lots: [{ id: 'a', lotNumber: '11160701', productName: '9 mm', quantity: 10000, witnessSampleCount: 200 }, { id: 'b', lotNumber: '11160702', productName: '9 mm', quantity: 10000 }], pallets: [pallet('1'), pallet('2')] };
+test('known lot samples remain visible when another old lot has no sample field', () => {
   assert.equal(helpers.getShipmentPlanningTotals(fixture).witnessSampleCount, 200);
 });
-test('physical pallet counts use explicit distribution, not the whole lot or shipment total', () => {
-  assert.equal(helpers.getPalletWitnessSampleCount(fixture, fixture.pallets[0]), 80);
-  assert.equal(helpers.getPalletWitnessSampleCount(fixture, fixture.pallets[1]), 120);
-  assert.equal(helpers.getLotAllocatedWitnessSamples(fixture, 'a'), 200);
-  assert.equal(helpers.getLotAllocatedWitnessSamples(fixture, 'a', '1'), 120);
-  assert.equal(helpers.getShipmentWitnessLots(fixture, fixture.pallets[0])[0].count, 80);
+test('pallet shows its related lot total once, not its empty old field', () => {
+  const p = { ...fixture.pallets[0], allocations: [allocation('a'), allocation('a')] };
+  assert.equal(helpers.getPalletWitnessSampleCount(fixture, p), 200);
+  assert.equal(helpers.getShipmentWitnessLots(fixture, p).length, 1);
+  assert.equal(helpers.getShipmentPlanningTotals(fixture).witnessSampleCount, 200);
 });
-test('legacy pallet totals are preserved but never assigned to a made-up lot', () => {
+test('legacy total is used only where no lot sample values exist', () => {
   const old = { ...pallet('old'), witnessSampleCount: 40 };
-  assert.equal(helpers.getPalletWitnessSampleCount(fixture, old), 40);
-  assert.equal(helpers.getShipmentWitnessLots(fixture, old)[0].count, null);
+  assert.equal(helpers.getPalletWitnessSampleCount({ lots: [], pallets: [old] }, old), 40);
   assert.equal(helpers.getShipmentPlanningTotals({ lots: [], pallets: [old] }).witnessSampleCount, 40);
+  assert.equal(helpers.getShipmentPlanningTotals({ lots: [{ ...fixture.lots[0], witnessSampleCount: 0 }], pallets: [old] }).witnessSampleCount, 0);
 });
-test('distribution enforces per-lot remaining allowance and rejects foreign lots or invalid counts', () => {
-  const p = fixture.pallets[0];
-  assert.deepEqual(helpers.validatePalletWitnessSamples(fixture, p, { a: 80 }), { a: 80 });
-  assert.throws(() => helpers.validatePalletWitnessSamples(fixture, p, { a: 81 }), /en fazla 80/);
-  assert.throws(() => helpers.validatePalletWitnessSamples(fixture, p, { b: 1 }), /palet içeriğinde/);
-  for (const count of [-1, 1.5, NaN, Infinity]) assert.throws(() => helpers.validatePalletWitnessSamples(fixture, p, { a: count }), /tam sayı/);
-  assert.deepEqual(helpers.validatePalletWitnessSamples(fixture, p, { a: 0 }), { a: 0 });
-});
-test('one-page pallet label contains only its lot/sample allocation and escapes user text', () => {
+test('label reads lot-created counts, filters related pallet lots and escapes user text', () => {
   const html = renderToStaticMarkup(React.createElement(components.WitnessSampleLabel, { shipment: fixture, pallet: fixture.pallets[0] }));
-  assert.match(html, /ŞAHİT NUMUNE/); assert.match(html, /11160701/); assert.match(html, /Toplam: 80 adet/);
-  assert.doesNotMatch(html, /11160702/); assert.doesNotMatch(html, /Toplam: 200 adet/);
+  assert.match(html, /ŞAHİT NUMUNE/); assert.match(html, /11160701/); assert.match(html, /Toplam: 200 adet/);
+  assert.doesNotMatch(html, /11160702/);
   const escaped = renderToStaticMarkup(React.createElement(components.WitnessSampleLabel, { shipment: { ...fixture, productName: '<script>alert(1)</script>' } }));
   assert.match(escaped, /&lt;script&gt;/);
   assert.match(components.witnessSamplePrintCss, /height:280mm/);
   assert.match(components.witnessSamplePrintScript, /page.clientHeight-2\)\/label.getBoundingClientRect\(\).height/);
 });
-test('store validates distribution inside transaction and prevents dropping allocated sample totals', () => {
-  const source = fs.readFileSync(path.resolve(__dirname, '../src/lib/store.tsx'), 'utf8');
-  assert.match(source, /validatePalletWitnessSamples\(shipment, pallet, updates.witnessSamplesByLot\)/);
-  assert.match(source, /data.witnessSampleCount \|\| 0\) < getLotAllocatedWitnessSamples/);
-  assert.match(source, /requestedCount === availableCount && \(pallet.witnessSamplesByLot/);
+test('sample details open from three-dot menus without extra data-entry buttons or visible tables', () => {
+  const page = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/shipments/page.tsx'), 'utf8');
+  const component = fs.readFileSync(path.resolve(__dirname, '../src/components/shipment-planning/witness-samples.tsx'), 'utf8');
+  const store = fs.readFileSync(path.resolve(__dirname, '../src/lib/store.tsx'), 'utf8');
+  assert.equal((page.match(/Şahit Numune Bilgileri<\/DropdownMenuItem>/g) || []).length, 2);
+  assert.doesNotMatch(page, /ShipmentWitnessSamples|PalletWitnessSampleEditor|Şahit Numune Gir/);
+  assert.doesNotMatch(component, /useStore|CountInput|Şahit Numune Gir/);
+  assert.doesNotMatch(store, /validatePalletWitnessSamples|witnessSamplesByLot/);
+  assert.match(component, /WitnessSampleDialog/);
 });
 module.exports = { components, fixture };
