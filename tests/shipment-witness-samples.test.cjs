@@ -46,7 +46,8 @@ test('label reads lot-created counts, filters related pallet lots and escapes us
   const escaped = renderToStaticMarkup(React.createElement(components.WitnessSampleLabel, { shipment: { ...fixture, productName: '<script>alert(1)</script>' } }));
   assert.match(escaped, /&lt;script&gt;/);
   assert.match(components.witnessSamplePrintCss, /height:280mm/);
-  assert.match(components.witnessSamplePrintScript, /page.clientHeight-2\)\/label.getBoundingClientRect\(\).height/);
+  assert.match(components.witnessSamplePrintScript, /beforeprint/);
+  assert.match(components.witnessSamplePrintScript, /document.fonts.ready/);
 });
 test('sample details open from three-dot menus without extra data-entry buttons or visible tables', () => {
   const page = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/shipments/page.tsx'), 'utf8');
@@ -59,3 +60,15 @@ test('sample details open from three-dot menus without extra data-entry buttons 
   assert.match(component, /WitnessSampleDialog/);
 });
 module.exports = { components, fixture };
+
+test('any finite long or wide label is proportionally fitted within one page without enlarging it', () => {
+  const scale = components.witnessSampleFitScale;
+  for (const [width, height] of [[400, 300], [730, 6000], [1200, 1050], [3000, 25000]]) {
+    const ratio = scale(733, 1058, width, height);
+    assert.ok(ratio > 0 && ratio <= 1);
+    assert.ok(width * ratio <= 731 + 0.000001);
+    assert.ok(height * ratio <= 1056 + 0.000001);
+  }
+  assert.equal(scale(733, 1058, 400, 300), 1);
+  assert.throws(() => scale(733, 1058, 0, 300));
+});

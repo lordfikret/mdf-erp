@@ -22,8 +22,17 @@ export function WitnessSampleLabel({ shipment, pallet }: { shipment: Shipment; p
   </section>;
 }
 
-export const witnessSamplePrintCss = '@page{size:A4 portrait;margin:8mm}html,body{margin:0;background:white;color:black}.sample-print-page{width:194mm;height:280mm;box-sizing:border-box;overflow:hidden}.sample-label{transform-origin:top left;break-inside:avoid}';
-export const witnessSamplePrintScript = `window.onload=()=>{const page=document.querySelector('.sample-print-page');const label=document.querySelector('.sample-label');const ratio=Math.min(1,(page.clientHeight-2)/label.getBoundingClientRect().height);const left=(page.clientWidth-label.offsetWidth*ratio)/2;label.style.transform='translateX('+left+'px) scale('+ratio+')';window.onafterprint=()=>window.close();window.print()}`;
+export const witnessSamplePrintCss = '@page{size:A4 portrait;margin:8mm}html,body{margin:0;background:white;color:black}.sample-print-page{width:194mm;height:280mm;box-sizing:border-box;overflow:hidden;break-inside:avoid}.sample-label{transform-origin:top left;break-inside:avoid}.sample-label th,.sample-label td{overflow-wrap:anywhere}';
+
+export function witnessSampleFitScale(pageWidth: number, pageHeight: number, labelWidth: number, labelHeight: number) {
+  if (![pageWidth, pageHeight, labelWidth, labelHeight].every(value => Number.isFinite(value) && value > 2)) throw new Error('Etiket ölçüleri geçersiz.');
+  return Math.min(1, (pageWidth - 2) / labelWidth, (pageHeight - 2) / labelHeight);
+}
+
+export const witnessSamplePrintScript = `const scaleForLabel=${witnessSampleFitScale.toString()};
+const fitLabel=()=>{const page=document.querySelector('.sample-print-page');const label=document.querySelector('.sample-label');label.style.transform='none';const rect=label.getBoundingClientRect();const ratio=scaleForLabel(page.clientWidth,page.clientHeight,Math.max(rect.width,label.scrollWidth),Math.max(rect.height,label.scrollHeight));const left=Math.max(0,(page.clientWidth-rect.width*ratio)/2);label.style.transform='translateX('+left+'px) scale('+ratio+')'};
+window.addEventListener('beforeprint',fitLabel);
+window.onload=async()=>{if(document.fonts)await document.fonts.ready;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));fitLabel();window.onafterprint=()=>window.close();window.print()}`;
 
 export function WitnessSamplePrintButton({ shipment, pallet }: { shipment: Shipment; pallet?: ShipmentPallet }) {
   const { toast } = useToast();
