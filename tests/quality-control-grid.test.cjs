@@ -27,6 +27,7 @@ function loadSource(relative) {
 
 const { QualityControlGrid } = loadSource('components/quality-control-grid');
 const { QCTemplateTree } = loadSource('components/qc-template-tree');
+const { QCMeasurementInspector, QCPointInspectors } = loadSource('components/qc-measurement-inspector');
 const noop = () => {};
 const base = {
   template: {
@@ -41,6 +42,20 @@ const base = {
   onHourChange: noop, onMeasurementChange: noop, onMasterChange: noop, onConfirmInspection: noop, onNoteChange: noop,
 };
 const render = extra => renderToStaticMarkup(React.createElement(QualityControlGrid, { ...base, ...extra }));
+
+test('record point names come from measured cells and do not infer names for empty or legacy cells', () => {
+  const measurements = { '09:30': { a: { min: '10', max: '11', inspector: 'Ali' } }, '11:30': { a: { min: '10', max: '11', inspector: 'Ayşe' } }, '13:30': { a: { min: '', max: '', inspector: 'Boş' } } };
+  const html = renderToStaticMarkup(React.createElement(QCPointInspectors, { measurements, hours: Object.keys(measurements), parameterId: 'a' }));
+  assert.match(html, /Ali \/ Ayşe/);
+  assert.doesNotMatch(html, /Boş/);
+  assert.equal(renderToStaticMarkup(React.createElement(QCMeasurementInspector, { measurement: { min: '10', max: '11' } })), '');
+  assert.equal(renderToStaticMarkup(React.createElement(QCMeasurementInspector, { measurement: { min: '', max: '', inspector: 'Ali' } })), '');
+  assert.match(renderToStaticMarkup(React.createElement(QCMeasurementInspector, { measurement: { min: 'OK', max: 'OK', inspector: 'Ayşe' } })), /Ayşe/);
+  const page = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/kalite-kontrol-formlari/kayitlar/page.tsx'), 'utf8');
+  assert.match(page, /QCPointInspectors measurements=\{record.measurements/);
+  assert.match(page, /QCMeasurementInspector measurement=\{value\}/);
+  assert.match(page, /inspector=\{value.inspector\}/);
+});
 
 test('vertical scrolling can continue to the page at grid boundaries while horizontal scrolling stays contained', () => {
   const html = render();
