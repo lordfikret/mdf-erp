@@ -20,11 +20,13 @@ test('daily backup is based on the scheduled Turkey date, independent of retry/h
 test('scheduled backup faithfully reads nested legacy Firestore values', () => {
   assert.deepEqual(firestoreBackupValue({ mapValue: { fields: { value: { doubleValue: 3.14 }, note: { stringValue: 'Kontrol' }, photos: { arrayValue: { values: [{ booleanValue: true }, { nullValue: null }] } } } } }), { value: 3.14, note: 'Kontrol', photos: [true, null] });
 });
-test('all form parameters are rendered on one page and only attachments use pagination', () => {
+test('all form parameters use one page and all attachments share one photo page', () => {
   const browser = fs.readFileSync(path.resolve(__dirname, '../src/lib/quality-control-pdf.ts'), 'utf8');
   assert.doesNotMatch(browser, /parameters\.slice\(/);
   assert.match(browser, /template\.parameters\.forEach/);
-  assert.match(browser, /offset < attachments.length/);
+  assert.doesNotMatch(browser, /offset < attachments.length/);
+  assert.match(browser, /if \(attachments.length\)/);
+  assert.match(browser, /qcPhotoGrid\(attachments.length\)/);
 });
 test('scheduler checks Google OIDC identity, expected audience and named job, never accepts a plain cron header', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../src/app/api/quality-control/scheduled-backup/route.ts'), 'utf8');

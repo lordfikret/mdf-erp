@@ -1,6 +1,6 @@
 import { formatQCDate, isMasterParameter, isValueWithinTolerance, type QCRecord, type QCTemplate } from './quality-control';
 import { auth } from './firebase/config';
-import { QC_REPORT_PHOTO_FRAME, qcReportImageSize, readQCReportImage } from './quality-control-report-images';
+import { QC_REPORT_PHOTO_FRAME, qcPhotoGrid, qcReportImageSize, readQCReportImage } from './quality-control-report-images';
 
 // Render each sheet separately: Turkish characters, repeated headers and photos
 // remain readable without cutting a measurement row across pages.
@@ -77,22 +77,32 @@ export async function createQCReportsPdf(entries: QCReportEntry[]) {
       sheet.append(table); await capture();
     }
     const attachments = record.attachments || [];
-    for (let offset = 0; offset < attachments.length; offset += QC_REPORT_PHOTO_FRAME.perPage) {
+    if (attachments.length) {
       const sheet = startSheet('KONTROL GÖRSELLERİ');
       sheet.style.height = `${QC_REPORT_PHOTO_FRAME.sheetHeight}px`;
-      const grid = node('div', '', 'display:grid;grid-template-columns:500px 500px;gap:16px 28px;');
-      for (const attachment of attachments.slice(offset, offset + QC_REPORT_PHOTO_FRAME.perPage)) {
-        const figure = node('figure', '', 'margin:0;width:500px;border:1px solid #cbd5e1;padding:10px;box-sizing:border-box;');
-        const frame = node('div', '', `width:100%;height:${QC_REPORT_PHOTO_FRAME.height}px;display:flex;align-items:center;justify-content:center;background:#f8fafc;overflow:hidden;`);
+      const layout = qcPhotoGrid(attachments.length);
+      const captionHeight = layout.cellHeight * 0.3;
+      const padding = Math.min(5, layout.cellHeight * 0.04, layout.cellWidth * 0.04);
+      const photoHeight = layout.cellHeight - captionHeight - padding * 2 - 2;
+      const grid = node('div', '', `display:grid;grid-template-columns:repeat(${layout.columns},${layout.cellWidth}px);gap:${layout.gap}px;`);
+      for (const attachment of attachments) {
+        const figure = node('figure', '', `margin:0;height:${layout.cellHeight}px;border:1px solid #cbd5e1;padding:${padding}px;box-sizing:border-box;`);
+        const frame = node('div', '', `width:100%;height:${photoHeight}px;display:flex;align-items:center;justify-content:center;background:#f8fafc;overflow:hidden;`);
         try {
           const user = auth.currentUser;
           const response = user ? await fetch('/api/quality-control/report-image', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await user.getIdToken()}` }, body: JSON.stringify({ recordId: record.id, attachmentId: attachment.id }), signal: AbortSignal.timeout(35000) }) : await fetch(attachment.url, { signal: AbortSignal.timeout(15000) });
-          const image = await loadImage(response); const size = qcReportImageSize(image.naturalWidth, image.naturalHeight); image.style.cssText = `display:block;flex-shrink:0;width:${size.width}px;height:${size.height}px;`; frame.append(image);
+          const image = await loadImage(response); const size = qcReportImageSize(image.naturalWidth, image.naturalHeight, layout.cellWidth - padding * 2 - 2, photoHeight); image.style.cssText = `display:block;flex-shrink:0;width:${size.width}px;height:${size.height}px;`; frame.append(image);
         } catch { warnings.push(`${template.name}: ${attachment.name}`); frame.append(node('div', 'Görsel yüklenemedi', 'font-size:16px;color:#991b1b;')); }
-        figure.append(frame, node('figcaption', `${offset + grid.childElementCount + 1}. ${record.attachmentNotes?.[attachment.id]?.trim() || attachment.name}`, 'height:62px;padding-top:8px;font-size:14px;line-height:18px;white-space:pre-wrap;overflow:hidden;overflow-wrap:anywhere;'));
+        const caption = node('figcaption', `${grid.childElementCount + 1}. ${record.attachmentNotes?.[attachment.id]?.trim() || attachment.name}\nEkleyen: ${attachment.uploadedBy || 'Belirtilmemiş'}`, `height:${captionHeight}px;padding-top:3px;font-size:${Math.min(14, captionHeight / 6, layout.cellWidth / 35)}px;line-height:1.15;white-space:pre-wrap;overflow-wrap:anywhere;`);
+        figure.append(frame, caption);
         grid.append(figure);
       }
-      sheet.append(grid); await capture(true);
+      sheet.append(grid);
+      grid.querySelectorAll('figcaption').forEach(caption => {
+        let size = parseFloat(caption.style.fontSize);
+        while (caption.scrollHeight > caption.clientHeight + 1 && size > 0.5) { size *= 0.9; caption.style.fontSize = `${size}px`; }
+      });
+      await capture(true);
     }
     }
     for (let page = 1; page <= pageNumber; page++) {

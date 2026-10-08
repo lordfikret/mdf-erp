@@ -4,7 +4,7 @@ import path from 'path';
 import sharp from 'sharp';
 import { qcReportEntries } from './quality-control-backup';
 import { formatQCDate, isMasterParameter, isValueWithinTolerance, type QCRecord, type QCTemplate } from './quality-control';
-import { qcReportStorageUrl, readQCReportImage } from './quality-control-report-images';
+import { qcPhotoGrid, qcReportStorageUrl, readQCReportImage } from './quality-control-report-images';
 
 /** Server-only renderer. All measurements of each form occupy one page. */
 export async function createServerQCReport(records: QCRecord[], templates: QCTemplate[]) {
@@ -45,18 +45,25 @@ export async function createServerQCReport(records: QCRecord[], templates: QCTem
       }); y += height;
     });
     const photos = record.attachments || [];
-    for (let offset = 0; offset < photos.length; offset += 4) {
+    if (photos.length) {
       header('KONTROL GÖRSELLERİ', record);
-      for (const [index, photo] of photos.slice(offset, offset + 4).entries()) {
+      const layout = qcPhotoGrid(photos.length, 281, 168, 4);
+      for (const [index, photo] of photos.entries()) {
         if (photo.storagePath !== `quality-control/${record.id}/${photo.id}`) throw new Error('Görsel kaynağı geçersiz.');
         const url = qcReportStorageUrl(photo.url, 'retim-takip.firebasestorage.app', photo.storagePath);
         if (!url) throw new Error('Görsel kaynağı geçersiz.');
         const blob = await readQCReportImage(await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(20000) }));
         const image = await sharp(Buffer.from(await blob.arrayBuffer()), { limitInputPixels: 40000000 }).rotate().resize(1200, 650, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer({ resolveWithObject: true });
-        const x = 8 + index % 2 * 143, y = 29 + Math.floor(index / 2) * 84;
-        const ratio = Math.min(133 / image.info.width, 68 / image.info.height);
-        pdf.addImage(image.data, 'JPEG', x + (133 - image.info.width * ratio) / 2, y, image.info.width * ratio, image.info.height * ratio);
-        pdf.setFontSize(8); pdf.text(pdf.splitTextToSize(record.attachmentNotes?.[photo.id]?.trim() || photo.name, 133).slice(0, 3), x, y + 73);
+        const x = 8 + index % layout.columns * (layout.cellWidth + layout.gap), y = 29 + Math.floor(index / layout.columns) * (layout.cellHeight + layout.gap);
+        const photoHeight = layout.cellHeight * 0.7;
+        const ratio = Math.min(layout.cellWidth / image.info.width, photoHeight / image.info.height);
+        pdf.addImage(image.data, 'JPEG', x + (layout.cellWidth - image.info.width * ratio) / 2, y, image.info.width * ratio, image.info.height * ratio);
+        const caption = `${index + 1}. ${record.attachmentNotes?.[photo.id]?.trim() || photo.name}\nEkleyen: ${photo.uploadedBy || 'Belirtilmemiş'}`;
+        let fontSize = Math.min(8, layout.cellWidth / 4);
+        pdf.setFontSize(fontSize);
+        let lines = pdf.splitTextToSize(caption, layout.cellWidth) as string[];
+        while (lines.length * fontSize * 0.4 > layout.cellHeight * 0.28) { fontSize *= 0.9; pdf.setFontSize(fontSize); lines = pdf.splitTextToSize(caption, layout.cellWidth) as string[]; }
+        pdf.text(lines, x, y + photoHeight + fontSize * 0.4, { lineHeightFactor: 1.08 });
       }
     }
   }

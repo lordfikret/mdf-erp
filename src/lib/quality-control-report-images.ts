@@ -13,10 +13,20 @@ export function qcReportStorageUrl(value: unknown, bucket: string, expectedPath:
 /** Keep all photos at the same physical size in the landscape report. */
 export const QC_REPORT_PHOTO_FRAME = { width: 500, height: 240, perPage: 4, sheetHeight: 770 } as const;
 
-export function qcReportImageSize(width: number, height: number) {
+export function qcPhotoGrid(count: number, width = 1030, height = 610, gap = 12) {
+  if (!Number.isInteger(count) || count < 1) throw new Error('Görsel sayısı geçersiz.');
+  const columns = Math.min(count, Math.ceil(Math.sqrt(count * width / height)));
+  const rows = Math.ceil(count / columns);
+  gap = Math.min(gap, width / (columns * 2), height / (rows * 2));
+  const cellWidth = (width - gap * (columns - 1)) / columns;
+  const cellHeight = (height - gap * (rows - 1)) / rows;
+  return { columns, rows, cellWidth, cellHeight, gap };
+}
+
+export function qcReportImageSize(width: number, height: number, frameWidth: number = QC_REPORT_PHOTO_FRAME.width - 22, frameHeight: number = QC_REPORT_PHOTO_FRAME.height) {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) throw new Error('Görsel ölçüsü geçersiz.');
   // html2canvas doesn't reliably render object-fit: calculate the actual size.
-  const ratio = Math.min((QC_REPORT_PHOTO_FRAME.width - 22) / width, QC_REPORT_PHOTO_FRAME.height / height);
+  const ratio = Math.min(frameWidth / width, frameHeight / height);
   return { width: Math.floor(width * ratio), height: Math.floor(height * ratio) };
 }
 
