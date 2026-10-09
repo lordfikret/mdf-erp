@@ -7,6 +7,19 @@ export function productionScopeEntries(entries: ProductionEntry[], department: s
   return department === "all" ? entries : entries.filter(entry => entry.department === department);
 }
 
+export function sortProductionEntryRows<T extends Record<string, any>>(rows: T[], column: string, direction: "asc" | "desc") {
+  const key = column === "Tarih / Saat" ? "_timestamp" : column === "Hata %" ? "_errorRate" : column;
+  const missing = (value: unknown) => value == null || value === "" || value === "—";
+  return [...rows].sort((a, b) => {
+    const left = a[key], right = b[key];
+    if (missing(left) || missing(right)) return Number(missing(left)) - Number(missing(right));
+    const difference = typeof left === "number" && typeof right === "number"
+      ? left - right
+      : String(left).localeCompare(String(right), "tr", { numeric: true, sensitivity: "base" });
+    return direction === "asc" ? difference : -difference;
+  });
+}
+
 export function productionReportColumns(machines: Machine[]) {
   const columns = [
     { id: "tarih", label: "Tarih", type: "column" as const },

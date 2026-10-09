@@ -11,6 +11,21 @@ helper._compile(ts.transpileModule(fs.readFileSync(filename, "utf8"), {
 }).outputText, filename);
 const { productionPercent, productionScopeEntries, productionActiveMachines, productionMachineSummary, productionDepartmentSummary } = helper.exports;
 
+test("girişler tarih ve oranlarda sayısal sıralanır, kaynak değiştirilmez ve eksikler sonda kalır", () => {
+  const rows = [
+    { id: "a", _timestamp: 100, _errorRate: 10, Üretim: 100, Makine: "Makine 10" },
+    { id: "b", _timestamp: 200, _errorRate: 2, Üretim: 20, Makine: "Makine 2" },
+    { id: "c", _timestamp: 200, _errorRate: null, Üretim: "—", Makine: "Makine 3" },
+  ];
+  const sort = (column, direction) => helper.exports.sortProductionEntryRows(rows, column, direction).map(row => row.id);
+  assert.deepEqual(sort("Tarih / Saat", "desc"), ["b", "c", "a"]);
+  assert.deepEqual(sort("Hata %", "asc"), ["b", "a", "c"]);
+  assert.deepEqual(sort("Hata %", "desc"), ["a", "b", "c"]);
+  assert.deepEqual(sort("Üretim", "asc"), ["b", "a", "c"]);
+  assert.deepEqual(sort("Makine", "asc"), ["b", "c", "a"]);
+  assert.deepEqual(rows.map(row => row.id), ["a", "b", "c"]);
+});
+
 test("yüzdeler sıfır dahil iki ondalık basamakla gösterilir", () => {
   assert.equal(productionPercent(0), "0,00%");
   assert.equal(productionPercent(1.234), "1,23%");
@@ -47,7 +62,7 @@ test("tek görünüm ve makine özeti vardır, birleşik işlem kartları kaldı
   assert.doesNotMatch(source, /Rahat görünüm|Sık görünüm|setCompact|Üretim İşlem Toplamı/);
   assert.match(source, /productionMachineSummary\(reportMachines, displayData\)/);
   assert.match(source, /group.name\} Toplamı/);
-  assert.match(source, /table-fixed/);
+  assert.match(source, /aria-sort=/);
   assert.match(source, /\[&_th\]:text-center/);
 });
 
@@ -57,9 +72,10 @@ test("rapor iş emrinde tarih sınırı kullanmaz ve ortak liste yerine sorgu so
   assert.match(source, /setReportEntries\(entries\)/);
   assert.match(source, /selectedDepartment: "all"/);
   assert.doesNotMatch(source, /toFixed\(1\)/);
-  assert.match(source, /resultView === "entries" \? rawRows : displayData/);
+  assert.match(source, /data=\{rawRows\}/);
+  assert.doesNotMatch(source, /resultView|setResultView|Tarih ve Vardiya/);
   assert.doesNotMatch(source, /closeColumnConfig|uretimAdetleriRaporuConfig|Sütunları Düzenle|Sütunları Seç/);
-  assert.match(source, /productionReportColumns\(reportMachines\)/);
+  assert.match(source, /productionScopeEntries\(reportEntries, selectedDepartment\)/);
 });
 
 test("sütunlar seçili bölümün bütün makinelerinden üretilir, eski kişisel seçim gerekmez", () => {

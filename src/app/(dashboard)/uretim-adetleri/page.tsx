@@ -4,12 +4,11 @@ import * as React from "react"
 import { useStore, type ProductionEntry } from "@/lib/store"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { productionPercent, productionScopeEntries, productionMachineSummary, productionDepartmentSummary, productionReportColumns } from "@/lib/production-report-view"
+import { productionPercent, productionScopeEntries, productionMachineSummary, productionDepartmentSummary, sortProductionEntryRows } from "@/lib/production-report-view"
 import { Badge } from "@/components/ui/badge"
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
@@ -43,22 +42,15 @@ import {
   Download, 
   FileType,
   Printer,
-  AlertTriangle,
   FileSpreadsheet,
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
-  Filter,
-  ChevronDown,
   PieChart as PieChartIcon,
-  Activity,
-  Boxes,
-  ShieldCheck,
   TableProperties,
-  Info,
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
-import { format, startOfWeek, startOfMonth, endOfMonth, endOfDay, startOfDay, subDays } from "date-fns"
+import { format, startOfWeek, startOfMonth, endOfMonth, subDays } from "date-fns"
 import { tr } from "date-fns/locale"
 import { type DateRange } from "react-day-picker"
 import { cn, parseTurkishDate } from "@/lib/utils"
@@ -75,39 +67,6 @@ import {
   Tooltip,
 } from "recharts"
 
-const metricTheme = (columnId: string) => {
-  if (columnId.endsWith('__Hurda')) {
-    return {
-      label: 'Hurda',
-      header: 'bg-rose-50 text-rose-700',
-      cell: 'text-rose-700',
-      total: 'text-rose-800',
-    };
-  }
-  if (columnId.endsWith('__OK')) {
-    return {
-      label: 'Net OK',
-      header: 'bg-emerald-50 text-emerald-700',
-      cell: 'text-emerald-700',
-      total: 'text-emerald-800',
-    };
-  }
-  if (columnId.endsWith('__HataOrani')) {
-    return {
-      label: 'Hata %',
-      header: 'bg-amber-50 text-amber-700',
-      cell: 'text-amber-700',
-      total: 'text-amber-800',
-    };
-  }
-  return {
-    label: 'Üretim',
-    header: 'bg-indigo-50 text-indigo-700',
-    cell: 'text-slate-800',
-    total: 'text-indigo-900',
-  };
-};
-
 type Column = {
   id: string
   label: string
@@ -116,17 +75,40 @@ type Column = {
 
 const entryColumns: Column[] = ["Tarih / Saat", "Vardiya", "İş Emri", "Bölüm", "Makine", "Operatör", "Üretim", "Hurda", "OK", "Hata %"].map(label => ({ id: label, label, type: "column" }));
 
-const ProductionEntryList = ({ rows }: { rows: Record<string, any>[] }) => {
+const ProductionEntryList = ({ rows, sortColumn, sortDirection, onSort }: {
+    rows: Record<string, any>[]; sortColumn: string; sortDirection: "asc" | "desc"; onSort: (column: string) => void;
+}) => {
     const [page, setPage] = React.useState(0);
     React.useEffect(() => setPage(0), [rows]);
     const lastPage = Math.max(0, Math.ceil(rows.length / 100) - 1);
     const currentPage = Math.min(page, lastPage);
     return <><div className="max-h-[65vh] overflow-auto">
-        <table className="w-max border-separate border-spacing-0 text-xs">
-            <thead className="sticky top-0 z-10 bg-slate-900 text-sm text-white"><tr>{entryColumns.map(col => <th key={col.id} className="whitespace-nowrap px-2 py-2 text-center">{col.label}</th>)}</tr></thead>
-            <tbody>{rows.slice(currentPage * 100, (currentPage + 1) * 100).map(row => <tr key={row.id} className="odd:bg-white even:bg-slate-50 hover:bg-indigo-50 transition-colors">{entryColumns.map(col => <td key={col.id} className={cn("whitespace-nowrap border-b px-3 tabular-nums", "py-1.5", ["Üretim", "Hurda", "OK", "Hata %"].includes(col.id) && "text-right")}>{typeof row[col.id] === "number" ? row[col.id].toLocaleString("tr-TR") : row[col.id] || "—"}</td>)}</tr>)}</tbody>
+        <table className="w-full border-separate border-spacing-0 text-sm [&_th]:text-center">
+            <thead className="sticky top-0 z-20 bg-slate-900 text-white"><tr>{entryColumns.map((col, index) =>
+                <th key={col.id} aria-sort={sortColumn === col.id ? sortDirection === "asc" ? "ascending" : "descending" : "none"}
+                    className={cn("whitespace-nowrap border-r border-slate-700 px-2 py-2", index === 0 && "sticky left-0 z-30 bg-slate-900")}>
+                    <button type="button" onClick={() => onSort(col.id)} className="flex w-full items-center justify-center gap-1.5 rounded py-1 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
+                        {col.label}{sortColumn === col.id ? sortDirection === "asc" ? <ArrowUp className="h-3.5 w-3.5" /> : <ArrowDown className="h-3.5 w-3.5" /> : <ArrowUpDown className="h-3 w-3 opacity-50" />}
+                    </button>
+                </th>)}</tr></thead>
+            <tbody>{rows.slice(currentPage * 100, (currentPage + 1) * 100).map(row =>
+                <tr key={row.id} className="group odd:bg-white even:bg-slate-50 hover:bg-indigo-50 transition-colors">{entryColumns.map((col, index) =>
+                    <td key={col.id} className={cn("whitespace-nowrap border-b border-slate-200 px-3 py-2 tabular-nums",
+                        index === 0 && "sticky left-0 z-10 bg-inherit font-medium group-hover:bg-indigo-50",
+                        ["Üretim", "Hurda", "OK", "Hata %"].includes(col.id) ? "text-right font-semibold" : "text-center",
+                        col.id === "OK" && "text-emerald-700", col.id === "Hurda" && "text-rose-700")}>
+                        {col.id === "Vardiya" ? <Badge variant="outline" className="bg-white">{row[col.id]}</Badge> :
+                            col.id === "Hata %" ? <span className={cn("rounded-md px-2 py-1", row._errorRate > 0 ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700")}>{row[col.id]}</span> :
+                            typeof row[col.id] === "number" ? row[col.id].toLocaleString("tr-TR") : row[col.id] || "—"}
+                    </td>)}</tr>)}
+                {!rows.length && <tr><td colSpan={entryColumns.length} className="py-12 text-center text-muted-foreground">Eşleşen giriş bulunamadı.</td></tr>}
+            </tbody>
         </table>
-    </div><div className="flex items-center justify-end gap-2 border-t p-2 text-xs"><span>{rows.length} kayıt · {currentPage + 1}/{lastPage + 1}</span><Button size="sm" variant="outline" disabled={!currentPage} onClick={() => setPage(value => value - 1)}>Önceki</Button><Button size="sm" variant="outline" disabled={currentPage >= lastPage} onClick={() => setPage(value => value + 1)}>Sonraki</Button></div></>;
+    </div><div className="flex flex-wrap items-center justify-between gap-2 border-t bg-slate-50 px-3 py-2 text-xs">
+        <span>{rows.length ? currentPage * 100 + 1 : 0}–{Math.min((currentPage + 1) * 100, rows.length)} / {rows.length.toLocaleString("tr-TR")} kayıt</span>
+        <div className="flex items-center gap-2"><Button size="sm" variant="outline" disabled={!currentPage} onClick={() => setPage(value => value - 1)}>Önceki</Button>
+        <span>{currentPage + 1} / {lastPage + 1}</span><Button size="sm" variant="outline" disabled={currentPage >= lastPage} onClick={() => setPage(value => value + 1)}>Sonraki</Button></div>
+    </div></>;
 };
 
 // Printable Layout for PDF
@@ -290,7 +272,6 @@ export default function UretimAdetleriPage() {
     const [reportEntries, setReportEntries] = React.useState<ProductionEntry[]>([]);
     const [selectedWorkOrder, setSelectedWorkOrder] = React.useState("all");
     const [workOrderSearch, setWorkOrderSearch] = React.useState("");
-    const [resultView, setResultView] = React.useState<"summary" | "entries">("summary");
     const [qualityMachine, setQualityMachine] = React.useState("");
     const requestLock = React.useRef(false);
     const [selectedDepartment, setSelectedDepartment] = React.useState("all");
@@ -298,14 +279,13 @@ export default function UretimAdetleriPage() {
     
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
 
-    // Excel-like sorting & filtering state
-    const [sortColumn, setSortColumn] = React.useState<string | null>(null);
-    const [sortDirection, setSortDirection] = React.useState<'asc' | 'desc' | null>(null);
-    const [tarihFilter, setTarihFilter] = React.useState<Set<string>>(new Set());
-    const [vardiyaFilter, setVardiyaFilter] = React.useState<Set<string>>(new Set());
-    const [activeFilterCol, setActiveFilterCol] = React.useState<string | null>(null);
-    const filterDropdownRef = React.useRef<HTMLDivElement>(null);
-
+    const [sortColumn, setSortColumn] = React.useState("Tarih / Saat");
+    const [sortDirection, setSortDirection] = React.useState<"asc" | "desc">("desc");
+    const [entrySearch, setEntrySearch] = React.useState("");
+    const [entryDate, setEntryDate] = React.useState("all");
+    const [entryShift, setEntryShift] = React.useState("all");
+    const [entryMachine, setEntryMachine] = React.useState("all");
+    const clearEntryFilters = () => { setEntrySearch(""); setEntryDate("all"); setEntryShift("all"); setEntryMachine("all"); };
 
     const orderedDepartmentNames = React.useMemo(() => {
         return [...new Set(machines.map(machine => machine.department).filter(Boolean))]
@@ -325,11 +305,21 @@ export default function UretimAdetleriPage() {
         [orderedMachines, selectedDepartment],
     );
 
-    const visibleColumns = React.useMemo(() => productionReportColumns(reportMachines), [reportMachines]);
-
-    const resetReport = () => { setWasReportGenerated(false); setReportEntries([]); setFullReportData([]); setTarihFilter(new Set()); setVardiyaFilter(new Set()); };
+    const resetReport = () => { setWasReportGenerated(false); setReportEntries([]); setFullReportData([]); clearEntryFilters(); };
     const matchingWorkOrders = workOrders.filter(order => (order.id_custom + " " + order.description).toLocaleLowerCase("tr").includes(workOrderSearch.toLocaleLowerCase("tr")));
-    const productionEntries = React.useMemo(() => productionScopeEntries(reportEntries, selectedDepartment), [reportEntries, selectedDepartment]);
+    const scopedEntries = React.useMemo(() => productionScopeEntries(reportEntries, selectedDepartment), [reportEntries, selectedDepartment]);
+    const entryDateOf = (entry: ProductionEntry) => parseTurkishDate(entry.timestamp)?.toLocaleDateString("tr-TR") || entry.timestamp.split(" ")[0];
+    const uniqueTarihler = [...new Set(scopedEntries.map(entryDateOf))].sort((a, b) => (parseTurkishDate(b)?.getTime() || 0) - (parseTurkishDate(a)?.getTime() || 0));
+    const uniqueVardiyalar = [...new Set(scopedEntries.map(entry => String(entry.metrics.Vardiya || "Bilinmiyor")))].sort((a, b) => a.localeCompare(b, "tr"));
+    const uniqueMachines = [...new Set(scopedEntries.map(entry => entry.machine))].sort((a, b) => a.localeCompare(b, "tr"));
+    const productionEntries = React.useMemo(() => scopedEntries.filter(entry => {
+        const order = workOrders.find(order => order.id === entry.workOrderId);
+        const searchText = [entry.timestamp, entry.machine, entry.department, entry.operator, order?.id_custom, entry.workOrderId].join(" ").toLocaleLowerCase("tr");
+        return (entryDate === "all" || entryDateOf(entry) === entryDate)
+            && (entryShift === "all" || String(entry.metrics.Vardiya || "Bilinmiyor") === entryShift)
+            && (entryMachine === "all" || entry.machine === entryMachine)
+            && searchText.includes(entrySearch.trim().toLocaleLowerCase("tr"));
+    }), [scopedEntries, entryDate, entryShift, entryMachine, entrySearch, workOrders]);
 
     const canExportReports = hasPermission('export_reports');
 
@@ -425,76 +415,11 @@ export default function UretimAdetleriPage() {
 
     }, [productionEntries, machines]);
 
-    // Extract unique values for filters
-    const uniqueTarihler = React.useMemo(() => 
-        [...new Set(fullReportData.map(r => r.tarih))].sort(), [fullReportData]);
-    const uniqueVardiyalar = React.useMemo(() => 
-        [...new Set(fullReportData.map(r => r.vardiya))].sort(), [fullReportData]);
-
-    // Close filter dropdown on outside click
-    React.useEffect(() => {
-        const handler = (e: MouseEvent) => {
-            if (filterDropdownRef.current && !filterDropdownRef.current.contains(e.target as Node)) {
-                setActiveFilterCol(null);
-            }
-        };
-        if (activeFilterCol) document.addEventListener('mousedown', handler);
-        return () => document.removeEventListener('mousedown', handler);
-    }, [activeFilterCol]);
-
-    // Filtered + sorted data
-    const displayData = React.useMemo(() => {
-        let data = [...fullReportData];
-        // Apply filters
-        if (tarihFilter.size > 0) data = data.filter(r => tarihFilter.has(r.tarih));
-        if (vardiyaFilter.size > 0) data = data.filter(r => vardiyaFilter.has(r.vardiya));
-        // Apply sorting
-        if (sortColumn && sortDirection) {
-            data.sort((a, b) => {
-                const va = a[sortColumn];
-                const vb = b[sortColumn];
-                if (typeof va === 'number' && typeof vb === 'number') {
-                    return sortDirection === 'asc' ? va - vb : vb - va;
-                }
-                const sa = String(va || '');
-                const sb = String(vb || '');
-                return sortDirection === 'asc' ? sa.localeCompare(sb, 'tr') : sb.localeCompare(sa, 'tr');
-            });
-        }
-        return data;
-    }, [fullReportData, tarihFilter, vardiyaFilter, sortColumn, sortDirection]);
-
-    // Sort handler
-    const handleSort = (colId: string) => {
-        if (sortColumn === colId) {
-            if (sortDirection === 'asc') setSortDirection('desc');
-            else if (sortDirection === 'desc') { setSortColumn(null); setSortDirection(null); }
-        } else {
-            setSortColumn(colId);
-            setSortDirection('asc');
-        }
+    const displayData = fullReportData;
+    const handleSort = (column: string) => {
+        setSortDirection(sortColumn === column && sortDirection === "asc" ? "desc" : "asc");
+        setSortColumn(column);
     };
-
-    // Calculate sum totals for the active columns (uses displayData so totals reflect filters)
-    const reportTotals = React.useMemo(() => {
-        if (!displayData || displayData.length === 0) return null;
-        const totals: Record<string, number> = {};
-        
-        visibleColumns
-            .filter(col => ['tarih', 'vardiya'].includes(col.id) || reportMachines.some(machine => col.id.startsWith(`${machine.name}__`)))
-            .forEach(col => {
-            if (['tarih', 'vardiya'].includes(col.id)) return;
-            if (col.id.includes('HataOrani')) {
-                const machineName = col.id.split('__')[0];
-                const production = _.sumBy(displayData, `${machineName}__Uretim`) || 0;
-                const scrap = _.sumBy(displayData, `${machineName}__Hurda`) || 0;
-                totals[col.id] = production > 0 ? (scrap / production) * 100 : 0;
-                return;
-            }
-            totals[col.id] = _.sumBy(displayData, col.id) || 0;
-            });
-        return totals;
-    }, [displayData, reportMachines, visibleColumns]);
 
     const machineSummary = React.useMemo(() => productionMachineSummary(reportMachines, displayData), [reportMachines, displayData]);
     const departmentSummary = React.useMemo(() => productionDepartmentSummary(machineSummary), [machineSummary]);
@@ -508,46 +433,20 @@ export default function UretimAdetleriPage() {
     const qualityOkRate = qualityTotal > 0 ? (reportSummary.ok / qualityTotal) * 100 : 0;
     // Prepare table grouping & columns structure
     const departmentChart = machineSummary.map(machine => ({ name: machine.name, Üretim: machine.production, Hurda: machine.scrap }));
-    const relevantColumns = visibleColumns;
-
-    const machineGroups = React.useMemo(() => {
-        const groups: { machineName: string; shortName: string; cols: Column[] }[] = [];
-        const seen = new Set<string>();
-        relevantColumns.forEach(col => {
-            if (['tarih', 'vardiya'].includes(col.id)) return;
-            const dblIdx = col.id.indexOf('__');
-            if (dblIdx === -1) return;
-            const machineName = col.id.substring(0, dblIdx);
-            if (!seen.has(machineName)) {
-                seen.add(machineName);
-                groups.push({
-                    machineName,
-                    shortName: machineName,
-                    cols: relevantColumns.filter(c => c.id.startsWith(`${machineName}__`))
-                });
-            }
-        });
-        return groups;
-    }, [relevantColumns]);
-
-    const baseCols = relevantColumns.filter(c => ['tarih', 'vardiya'].includes(c.id));
-
-    const rawRows = React.useMemo(() => productionEntries.filter(entry => {
-        const date = parseTurkishDate(entry.timestamp)?.toLocaleDateString("tr-TR") || entry.timestamp.split(" ")[0];
-        const shift = String(entry.metrics.Vardiya || "Bilinmiyor");
-        return (!tarihFilter.size || tarihFilter.has(date)) && (!vardiyaFilter.size || vardiyaFilter.has(shift));
-    }).map(entry => {
+    const rawRows = React.useMemo(() => sortProductionEntryRows(productionEntries.map(entry => {
         const machine = machines.find(item => item.name === entry.machine);
         const totals = machine ? calculateProductionEntryTotals(machine, entry) : null;
+        const errorRate = totals ? (totals.production > 0 ? totals.scrap / totals.production * 100 : 0) : null;
         return {
-            id: entry.id, "Tarih / Saat": entry.timestamp, Vardiya: entry.metrics.Vardiya || "Bilinmiyor",
+            id: entry.id, _timestamp: parseTurkishDate(entry.timestamp)?.getTime() || 0, _errorRate: errorRate,
+            "Tarih / Saat": entry.timestamp, Vardiya: entry.metrics.Vardiya || "Bilinmiyor",
             "İş Emri": workOrders.find(order => order.id === entry.workOrderId)?.id_custom || entry.workOrderId || "—",
             Bölüm: entry.department, Makine: entry.machine, Operatör: entry.operator,
             Üretim: totals?.production ?? "—", Hurda: totals?.scrap ?? "—",
             OK: totals ? Math.max(0, totals.production - totals.scrap + totals.salvaged + totals.tertiarySalvaged) : "—",
-            "Hata %": totals ? productionPercent(totals.production > 0 ? totals.scrap / totals.production * 100 : 0) : "—",
+            "Hata %": errorRate !== null ? productionPercent(errorRate) : "—",
         };
-    }), [productionEntries, machines, workOrders, tarihFilter, vardiyaFilter]);
+    }), sortColumn, sortDirection), [productionEntries, machines, workOrders, sortColumn, sortDirection]);
 
     // Export to Excel
     const handleExportExcel = () => {
@@ -555,90 +454,17 @@ export default function UretimAdetleriPage() {
             toast({ title: "Yetkisiz İşlem", description: "Raporları dışa aktarma yetkiniz bulunmamaktadır.", variant: "destructive" });
             return;
         }
-        if (displayData.length === 0) {
+        if (rawRows.length === 0) {
             toast({ title: "Hata", description: "Dışa aktarılacak veri bulunamadı." });
             return;
         }
 
-        if (resultView === "entries") {
-            const workbook = XLSX.utils.book_new();
-            const sheet = XLSX.utils.aoa_to_sheet([entryColumns.map(col => col.label), ...rawRows.map(row => entryColumns.map(col => row[col.id as keyof typeof row]))]);
-            sheet["!cols"] = entryColumns.map(col => ({ wch: ["Tarih / Saat", "Makine", "Operatör"].includes(col.id) ? 26 : 18 }));
-            XLSX.utils.book_append_sheet(workbook, sheet, "Üretim Girişleri");
-            XLSX.writeFile(workbook, "Uretim_Girisleri.xlsx");
-            return;
-        }
-
-        const row1 = [...baseCols.map(() => ""), ...machineGroups.flatMap(g => g.cols.map((_, i) => i === 0 ? g.shortName : ""))];
-        const row2 = [
-            ...baseCols.map(c => c.label), 
-            ...machineGroups.flatMap(g => g.cols.map(c => {
-                const parts = c.label.split(' - ');
-                return parts.length > 1 ? parts[parts.length - 1] : c.label;
-            }))
-        ];
-
-        const excelData: any[][] = [
-            row1,
-            row2
-        ];
-
-        if (reportTotals) {
-            const totalsRow = [
-                "GENEL TOPLAM",
-                ...baseCols.slice(1).map(() => ""),
-                ...machineGroups.flatMap(g => g.cols.map(col => {
-                    if (col.id.includes('HataOrani')) {
-                        const totalValue = reportTotals[col.id] || 0;
-                        return `${totalValue.toFixed(2).replace('.', ',')}%`;
-                    }
-                    return reportTotals[col.id] || 0;
-                }))
-            ];
-            excelData.push(totalsRow);
-        }
-
-        displayData.forEach(row => {
-            const excelRow = [
-                ...baseCols.map(c => row[c.id] || ""),
-                ...machineGroups.flatMap(g => g.cols.map(col => {
-                    const val = row[col.id];
-                    if (col.id.includes('HataOrani') && typeof val === 'number') {
-                        return `${val.toFixed(2).replace('.', ',')}%`;
-                    }
-                    return val !== undefined ? val : "";
-                }))
-            ];
-            excelData.push(excelRow);
-        });
-
-        const worksheet = XLSX.utils.aoa_to_sheet(excelData);
-        
-        const merges: XLSX.Range[] = [];
-        let colIndex = baseCols.length;
-        machineGroups.forEach(g => {
-            if (g.cols.length > 1) {
-                merges.push({
-                    s: { r: 0, c: colIndex },
-                    e: { r: 0, c: colIndex + g.cols.length - 1 }
-                });
-            }
-            colIndex += g.cols.length;
-        });
-
-        baseCols.forEach((_, i) => {
-            merges.push({
-                s: { r: 0, c: i },
-                e: { r: 1, c: i }
-            });
-        });
-
-        worksheet["!merges"] = merges;
-
         const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, worksheet, "Üretim Adetleri");
-        
-        XLSX.writeFile(workbook, `UretimAdetleri_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
+        const sheet = XLSX.utils.aoa_to_sheet([entryColumns.map(col => col.label), ...rawRows.map(row => entryColumns.map(col => row[col.id as keyof typeof row]))]);
+        sheet["!cols"] = entryColumns.map(col => ({ wch: ["Tarih / Saat", "Makine", "Operatör"].includes(col.id) ? 26 : 18 }));
+        sheet["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rawRows.length, c: entryColumns.length - 1 } }) };
+        XLSX.utils.book_append_sheet(workbook, sheet, "Üretim Girişleri");
+        XLSX.writeFile(workbook, "Uretim_Girisleri.xlsx");
     };
 
     const reportTitle = selectedWorkOrder !== "all" ? `İş Emri ${workOrders.find(order => order.id === selectedWorkOrder)?.id_custom || selectedWorkOrder} · Tüm tarihler${selectedDepartment !== "all" ? " · " + selectedDepartment : ""}` : dateRange?.from ? `${dateRange.to ? `${format(dateRange.from, "dd/MM/yyyy")} - ${format(dateRange.to, "dd/MM/yyyy")}` : format(dateRange.from, "dd/MM/yyyy")}${selectedDepartment !== 'all' ? ` · ${selectedDepartment}` : ''}` : "";
@@ -657,8 +483,7 @@ export default function UretimAdetleriPage() {
 
     const handleDepartmentChange = (department: string) => {
         setSelectedDepartment(department);
-        setTarihFilter(new Set());
-        setVardiyaFilter(new Set());
+        clearEntryFilters();
     };
 
     if (!hasPermission('view_detailed_reports')) {
@@ -728,10 +553,10 @@ export default function UretimAdetleriPage() {
 
                             <div className="flex flex-wrap items-center gap-2 border-t pt-3">
                                 <p className="mr-1 text-[11px] font-bold uppercase tracking-wide text-slate-500">Rapor İşlemleri</p>
-                                <Button onClick={handleExportExcel} variant="outline" size="sm" className="h-8" disabled={!canExportReports || displayData.length === 0}>
+                                <Button onClick={handleExportExcel} variant="outline" size="sm" className="h-8" disabled={!canExportReports || rawRows.length === 0}>
                                     <FileSpreadsheet className="mr-1.5 h-4 w-4 text-green-600" /> Excel'e Aktar
                                 </Button>
-                                <Button variant="outline" size="sm" className="h-8" onClick={() => setIsPrintDialogOpen(true)} disabled={!canExportReports || displayData.length === 0}>
+                                <Button variant="outline" size="sm" className="h-8" onClick={() => setIsPrintDialogOpen(true)} disabled={!canExportReports || rawRows.length === 0}>
                                     <FileType className="mr-1.5 h-4 w-4 text-rose-600" /> PDF / Yazdır
                                 </Button>
                             </div>
@@ -835,316 +660,39 @@ export default function UretimAdetleriPage() {
             </Card>}
 
             </div>
-            {/* Dynamic Grid Table */}
             {isLoading ? (
-                 <div className="flex justify-center items-center h-64"><Loader2 className="h-8 w-8 animate-spin text-slate-800" /></div>
+                <div className="flex justify-center items-center h-64"><Loader2 className="h-8 w-8 animate-spin" /></div>
             ) : wasReportGenerated ? (
-                displayData.length > 0 || fullReportData.length > 0 ? (
-                    <Card className="w-full min-w-0 max-w-full overflow-hidden border-slate-200 shadow-md shadow-slate-100/70">
-                        <CardHeader className="border-b bg-gradient-to-r from-slate-50 to-white px-5 py-4">
-                            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                                <div className="flex items-start gap-3">
-                                    <div className="rounded-xl bg-slate-900 p-2.5 text-white shadow-sm">
-                                        <TableProperties className="h-5 w-5" />
-                                    </div>
-                                    <div>
-                                        <CardTitle className="text-base font-bold text-slate-900">Rapor Sonuçları</CardTitle>
-                                    </div>
-                                </div>
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <Badge variant="outline" className="h-8 border-slate-200 bg-white px-3 text-[11px] font-semibold text-slate-600">
-                                        {resultView === "entries" ? `${rawRows.length} kayıt` : `${displayData.length}/${fullReportData.length} satır`}
-                                    </Badge>
-                                    {(tarihFilter.size > 0 || vardiyaFilter.size > 0) && (
-                                        <Button variant="outline" size="sm" className="h-8 border-amber-200 bg-amber-50 px-3 text-[11px] text-amber-700 hover:bg-amber-100" onClick={() => { setTarihFilter(new Set()); setVardiyaFilter(new Set()); }}>
-                                            <X className="mr-1.5 h-3.5 w-3.5" /> Filtreleri Temizle
-                                        </Button>
-                                    )}
-                                </div>
-                            </div>
-                        </CardHeader>
-                        <CardContent className="p-0 overflow-hidden">
-                            <div className="flex flex-wrap items-center gap-2 border-b p-2">
-                                <Button size="sm" aria-pressed={resultView === "summary"} variant={resultView === "summary" ? "default" : "outline"} onClick={() => setResultView("summary")}>Tarih / Vardiya</Button>
-                                <Button size="sm" aria-pressed={resultView === "entries"} variant={resultView === "entries" ? "default" : "outline"} onClick={() => setResultView("entries")}>Tüm Girişler · {productionEntries.length}</Button>
-                            </div>
-                            {resultView === "entries" && <ProductionEntryList rows={rawRows} />}
-                            <div className={cn(resultView === "entries" && "hidden")}>
-                            <div className="relative max-h-[70vh] overflow-auto bg-white">
-                            <table style={{ width: baseCols.reduce((sum, col) => sum + (col.id === "tarih" ? 100 : 76), 0) + machineGroups.reduce((sum, group) => sum + group.cols.length * 82, 0) }} className="table-fixed border-separate border-spacing-0 text-xs [&_th]:text-center [&_th]:text-sm [&_th]:normal-case [&_th]:tracking-normal [&_td]:whitespace-nowrap [&_td]:py-1.5 [&_th]:py-2 [&_td]:px-2 [&_th]:px-2">
-                                <colgroup>{baseCols.map(col => <col key={col.id} style={{ width: col.id === "tarih" ? 100 : 76 }} />)}{machineGroups.flatMap(group => group.cols.map(col => <col key={col.id} style={{ width: 82 }} />))}</colgroup>
-                                <thead className="sticky top-0 z-40 shadow-[0_2px_8px_rgba(15,23,42,0.08)]">
-                                    {/* Layer 1: Machine / Group Spanning Headers */}
-                                    <tr className="bg-slate-900 text-[10px] font-bold uppercase tracking-wider text-white">
-                                        {baseCols.length > 0 && (
-                                            <th 
-                                                colSpan={baseCols.length} 
-                                                className="sticky left-0 z-50 border-r border-slate-700 bg-slate-900 px-4 py-2.5 text-left"
-                                            >
-                                                Tarih ve Vardiya
-                                            </th>
-                                        )}
-                                        {machineGroups.map((g, gIdx) => (
-                                            <th 
-                                                key={g.machineName} 
-                                                colSpan={g.cols.length} 
-                                                className={cn(
-                                                    "break-words whitespace-normal border-r border-slate-700 px-2 py-2 text-center",
-                                                    gIdx % 2 === 0 ? "bg-slate-900" : "bg-slate-800"
-                                                )}
-                                            >
-                                                {g.shortName}
-                                            </th>
-                                        ))}
-                                    </tr>
-                                    {/* Layer 2: Metric Names with sort + filter */}
-                                    <tr className="bg-white text-[10px] font-bold text-slate-700">
-                                        {baseCols.map((col, idx) => {
-                                            // Calculate proper left offset for sticky columns
-                                            const leftOffset = idx === 0 ? 0 : 100;
-                                            const isFilterable = col.id === 'tarih' || col.id === 'vardiya';
-                                            const filterSet = col.id === 'tarih' ? tarihFilter : vardiyaFilter;
-                                            const hasActiveFilter = filterSet.size > 0;
-                                            return (
-                                                <th 
-                                                    key={col.id} 
-                                                    className={cn(
-                                                        "relative sticky z-30 whitespace-nowrap border-b px-3 py-3 text-left select-none",
-                                                        "bg-slate-50",
-                                                        idx === baseCols.length - 1 ? "border-r-2 border-slate-300" : "border-r border-slate-200"
-                                                    )}
-                                                    style={{ left: `${leftOffset}px`, width: col.id === 'tarih' ? '100px' : '76px', minWidth: col.id === 'tarih' ? '100px' : '76px' }}
-                                                >
-                                                    <div className="flex items-center justify-center gap-1">
-                                                        <span 
-                                                            className="cursor-pointer hover:text-indigo-600 transition-colors"
-                                                            onClick={() => handleSort(col.id)}
-                                                        >
-                                                            {col.label}
-                                                        </span>
-                                                        {/* Sort icon */}
-                                                        <span className="cursor-pointer" onClick={() => handleSort(col.id)}>
-                                                            {sortColumn === col.id ? (
-                                                                sortDirection === 'asc' ? <ArrowUp className="h-3 w-3 text-indigo-600" /> : <ArrowDown className="h-3 w-3 text-indigo-600" />
-                                                            ) : (
-                                                                <ArrowUpDown className="h-2.5 w-2.5 text-slate-400" />
-                                                            )}
-                                                        </span>
-                                                        {/* Filter button */}
-                                                        {isFilterable && (
-                                                            <span 
-                                                                className={cn("cursor-pointer rounded p-0.5 hover:bg-slate-200 transition-colors", hasActiveFilter && "text-orange-500")}
-                                                                onClick={(e) => { e.stopPropagation(); setActiveFilterCol(activeFilterCol === col.id ? null : col.id); }}
-                                                            >
-                                                                <Filter className="h-2.5 w-2.5" />
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                    {/* Filter dropdown */}
-                                                    {activeFilterCol === col.id && (
-                                                        <div 
-                                                            ref={filterDropdownRef}
-                                                            className="absolute top-full left-0 mt-1 bg-white border border-slate-200 rounded-md shadow-lg z-[100] w-40 max-h-48 overflow-y-auto text-left"
-                                                            onClick={(e) => e.stopPropagation()}
-                                                        >
-                                                            <div className="p-1.5 border-b border-slate-100">
-                                                                <button 
-                                                                    className="text-[10px] text-indigo-600 hover:underline font-medium"
-                                                                    onClick={() => { col.id === 'tarih' ? setTarihFilter(new Set()) : setVardiyaFilter(new Set()); }}
-                                                                >
-                                                                    Tümünü Göster
-                                                                </button>
-                                                            </div>
-                                                            {(col.id === 'tarih' ? uniqueTarihler : uniqueVardiyalar).map(val => {
-                                                                const isChecked = filterSet.has(val);
-                                                                return (
-                                                                    <label key={val} className="flex items-center gap-1.5 px-2 py-1 hover:bg-slate-50 cursor-pointer text-[10px]">
-                                                                        <input 
-                                                                            type="checkbox" 
-                                                                            checked={isChecked}
-                                                                            className="h-3 w-3 rounded border-slate-300"
-                                                                            onChange={() => {
-                                                                                const setter = col.id === 'tarih' ? setTarihFilter : setVardiyaFilter;
-                                                                                setter(prev => {
-                                                                                    const next = new Set(prev);
-                                                                                    if (next.has(val)) next.delete(val); else next.add(val);
-                                                                                    return next;
-                                                                                });
-                                                                            }}
-                                                                        />
-                                                                        {val}
-                                                                    </label>
-                                                                );
-                                                            })}
-                                                        </div>
-                                                    )}
-                                                </th>
-                                            );
-                                        })}
-                                        {machineGroups.map((g, gIdx) => g.cols.map((col, colIdx) => {
-                                            const theme = metricTheme(col.id);
-                                            return (
-                                                <th 
-                                                    key={col.id} 
-                                                    className={cn(
-                                                        "w-[82px] min-w-[82px] cursor-pointer select-none whitespace-nowrap border-b px-2 py-2 text-center transition-colors hover:brightness-95",
-                                                        theme.header,
-                                                        colIdx === g.cols.length - 1 && gIdx < machineGroups.length - 1 
-                                                            ? "border-r-2 border-slate-300" 
-                                                            : "border-r border-slate-200"
-                                                    )}
-                                                    onClick={() => handleSort(col.id)}
-                                                >
-                                                    <div className="flex items-center justify-center gap-1">
-                                                        {theme.label}
-                                                        {sortColumn === col.id ? (
-                                                            sortDirection === 'asc' ? <ArrowUp className="h-2.5 w-2.5 text-indigo-600 ml-0.5" /> : <ArrowDown className="h-2.5 w-2.5 text-indigo-600 ml-0.5" />
-                                                        ) : (
-                                                            <ArrowUpDown className="h-2 w-2 text-slate-300 ml-0.5" />
-                                                        )}
-                                                    </div>
-                                                </th>
-                                            );
-                                        }))}
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {/* Aggregate Totals Row */}
-                                    {reportTotals && (
-                                        <tr className="bg-slate-100 font-bold text-slate-800">
-                                            {baseCols.map((col, idx) => {
-                                                const leftOffset = idx === 0 ? 0 : 100;
-                                                return (
-                                                    <td 
-                                                        key={`total-${col.id}`} 
-                                                        className={cn(
-                                                            "sticky z-20 border-b border-slate-200 bg-slate-100 px-3 py-3 text-left font-extrabold",
-                                                            idx === baseCols.length - 1 ? "border-r-2 border-r-slate-300" : "border-r border-r-slate-200"
-                                                        )}
-                                                        style={{ left: `${leftOffset}px`, width: col.id === 'tarih' ? '100px' : '76px', minWidth: col.id === 'tarih' ? '100px' : '76px' }}
-                                                    >
-                                                        {idx === 0 ? (
-                                                            <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-900">
-                                                                <Activity className="h-3.5 w-3.5 text-indigo-600" /> TOPLAM
-                                                            </span>
-                                                        ) : ''}
-                                                    </td>
-                                                );
-                                            })}
-                                            {machineGroups.map((g, gIdx) => g.cols.map((col, colIdx) => {
-                                                const isHata = col.id.includes('HataOrani');
-                                                const totalValue = reportTotals?.[col.id] || 0;
-                                                const theme = metricTheme(col.id);
-                                                return (
-                                                    <td 
-                                                        key={`total-${col.id}`} 
-                                                        className={cn(
-                                                            "border-b border-slate-200 px-3 py-3 text-right font-extrabold tabular-nums",
-                                                            theme.total,
-                                                            colIdx === g.cols.length - 1 && gIdx < machineGroups.length - 1
-                                                                ? "border-r-2 border-r-slate-300"
-                                                                : "border-r border-r-slate-200"
-                                                        )}
-                                                    >
-                                                        {isHata
-                                                            ? `%${totalValue.toFixed(2).replace('.', ',')}`
-                                                            : (totalValue > 0 ? totalValue.toLocaleString('tr-TR') : '—')}
-                                                    </td>
-                                                );
-                                            }))}
-                                        </tr>
-                                    )}
-                                    {/* Data Rows */}
-                                    {displayData.map((row, idx) => (
-                                        <tr key={idx} className="group transition-colors hover:bg-indigo-50/40">
-                                            {baseCols.map((col, colIdx) => {
-                                                const leftOffset = colIdx === 0 ? 0 : 100;
-                                                return (
-                                                    <td 
-                                                        key={`${col.id}-${idx}`} 
-                                                        className={cn(
-                                                            "sticky z-10 border-b border-slate-100 px-3 py-3 text-left font-semibold text-slate-700 group-hover:bg-indigo-50",
-                                                            idx % 2 === 0 ? "bg-white" : "bg-slate-50",
-                                                            colIdx === baseCols.length - 1 ? "border-r-2 border-slate-200" : "border-r border-slate-100"
-                                                        )}
-                                                        style={{ left: `${leftOffset}px`, width: col.id === 'tarih' ? '100px' : '76px', minWidth: col.id === 'tarih' ? '100px' : '76px' }}
-                                                    >
-                                                        {col.id === 'vardiya' ? (
-                                                            <Badge variant="outline" className="border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600">
-                                                                {row[col.id] || '—'}
-                                                            </Badge>
-                                                        ) : (row[col.id] || '—')}
-                                                    </td>
-                                                );
-                                            })}
-                                            {machineGroups.map((g, gIdx) => g.cols.map((col, colIdx) => {
-                                                const cellValue = row[col.id];
-                                                let displayValue = '-';
-                                                const theme = metricTheme(col.id);
-                                                let cellColor = theme.cell;
-                                                if (typeof cellValue === 'number') {
-                                                    if (col.id.includes('HataOrani')) {
-                                                        displayValue = `${cellValue.toFixed(2).replace('.', ',')}%`;
-                                                        if (cellValue > 5) cellColor = 'text-rose-700 font-bold';
-                                                        else if (cellValue > 2) cellColor = 'text-amber-700 font-bold';
-                                                        else if (cellValue > 0) cellColor = 'text-emerald-700 font-semibold';
-                                                    } else {
-                                                        displayValue = cellValue !== 0 ? cellValue.toLocaleString('tr-TR') : '-';
-                                                    }
-                                                }
-                                                return (
-                                                    <td 
-                                                        key={`${col.id}-${idx}`} 
-                                                        className={cn(
-                                                            "border-b border-slate-100 px-3 py-3 text-right font-medium tabular-nums",
-                                                            cellColor,
-                                                            colIdx === g.cols.length - 1 && gIdx < machineGroups.length - 1 
-                                                                ? "border-r-2 border-slate-200" 
-                                                                : "border-r border-slate-100"
-                                                        )}
-                                                    >
-                                                        {col.id.includes('HataOrani') && cellValue > 0 ? (
-                                                            <span className={cn(
-                                                                "inline-flex min-w-[58px] justify-center rounded-full px-2 py-1 text-[10px]",
-                                                                cellValue > 5 ? "bg-rose-100" : cellValue > 2 ? "bg-amber-100" : "bg-emerald-100"
-                                                            )}>
-                                                                {displayValue}
-                                                            </span>
-                                                        ) : displayValue}
-                                                    </td>
-                                                );
-                                            }))}
-                                        </tr>
-                                    ))}
-                                    {displayData.length === 0 && fullReportData.length > 0 && (
-                                        <tr>
-                                            <td colSpan={baseCols.length + machineGroups.reduce((sum, g) => sum + g.cols.length, 0)} className="py-8 text-center text-sm text-slate-400">
-                                                Aktif filtrelerle eşleşen kayıt bulunamadı. Filtreleri temizleyip tekrar deneyin.
-                                            </td>
-                                        </tr>
-                                    )}
-                                </tbody>
-                            </table>
-                            </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-                ) : (
-                    <div className="text-center py-16 text-muted-foreground bg-white border border-dashed rounded-lg shadow-sm">Seçilen kriterlere uygun üretim kaydı bulunamadı.</div>
-                )
+                <Card className="w-full min-w-0 overflow-hidden border-slate-200 shadow-sm">
+                    <CardHeader className="flex flex-row items-center justify-between border-b bg-slate-50 px-4 py-3">
+                        <CardTitle className="flex items-center gap-2 text-base"><TableProperties className="h-5 w-5" /> Üretim Girişleri</CardTitle>
+                        <Badge variant="outline" className="bg-white">{rawRows.length.toLocaleString("tr-TR")} kayıt</Badge>
+                    </CardHeader>
+                    <CardContent className="p-0">
+                        <div className="grid gap-2 border-b p-3 sm:grid-cols-2 xl:grid-cols-[minmax(200px,1fr)_160px_160px_200px_auto]">
+                            <div className="relative"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                                <Input aria-label="Girişlerde ara" placeholder="Makine, operatör, iş emri ara" value={entrySearch} onChange={event => setEntrySearch(event.target.value)} className="pl-9" /></div>
+                            <Select value={entryDate} onValueChange={setEntryDate}><SelectTrigger aria-label="Giriş tarihi"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Tüm tarihler</SelectItem>{uniqueTarihler.map(date => <SelectItem key={date} value={date}>{date}</SelectItem>)}</SelectContent></Select>
+                            <Select value={entryShift} onValueChange={setEntryShift}><SelectTrigger aria-label="Giriş vardiyası"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Tüm vardiyalar</SelectItem>{uniqueVardiyalar.map(shift => <SelectItem key={shift} value={shift}>{shift}</SelectItem>)}</SelectContent></Select>
+                            <Select value={entryMachine} onValueChange={setEntryMachine}><SelectTrigger aria-label="Giriş makinesi"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Tüm makineler</SelectItem>{uniqueMachines.map(machine => <SelectItem key={machine} value={machine}>{machine}</SelectItem>)}</SelectContent></Select>
+                            <Button variant="outline" onClick={clearEntryFilters} disabled={!entrySearch && entryDate === "all" && entryShift === "all" && entryMachine === "all"}><X className="mr-1 h-4 w-4" /> Temizle</Button>
+                        </div>
+                        <ProductionEntryList rows={rawRows} sortColumn={sortColumn} sortDirection={sortDirection} onSort={handleSort} />
+                    </CardContent>
+                </Card>
             ) : (
-               <div className="text-center py-10 text-muted-foreground bg-white border border-dashed rounded-lg shadow-sm">Tarih veya iş emri seçip raporu oluşturun.</div>
+                <div className="text-center py-10 text-muted-foreground bg-white border border-dashed rounded-lg">Tarih veya iş emri seçip raporu oluşturun.</div>
             )}
         </div>
 
         {/* PDF Printing Modal */}
         <PrintDialog open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen}>
             <PrintableReportTable 
-                data={resultView === "entries" ? rawRows : displayData}
+                data={rawRows}
                 reportTitle={reportTitle}
-                totals={resultView === "entries" ? null : reportTotals}
-                machineGroups={resultView === "entries" ? [] : machineGroups}
-                baseCols={resultView === "entries" ? entryColumns : baseCols}
+                totals={null}
+                machineGroups={[]}
+                baseCols={entryColumns}
             />
         </PrintDialog>
         </>
