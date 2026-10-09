@@ -18,6 +18,7 @@ import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { storage } from '@/lib/firebase/config';
 import { appendGkkReportPhotos, type GkkReportPhoto } from '@/lib/gkk-report-photos';
 import { compressQCUploadImage } from '@/lib/quality-control-image-upload';
+import { GKK_REPORT_LOGO, prepareGkkReportLogo } from '@/lib/gkk-report-logo';
 
 interface MeasurementRow {
   id: string;
@@ -328,6 +329,7 @@ export const GkkReportFormDialog = ({
     if (!reportElement) return;
 
     try {
+      await prepareGkkReportLogo(reportElement);
       const pdf = new jsPDF("p", "pt", "a4");
       const pageWidth = pdf.internal.pageSize.getWidth();
       const pageHeight = pdf.internal.pageSize.getHeight();
@@ -576,7 +578,7 @@ export const GkkReportFormDialog = ({
             {/* Header */}
             <div style={{ display: "flex", border: "1px solid #000000", marginBottom: sketch ? "0px" : "15px" }}>
               <div style={{ width: "110px", borderRight: "1px solid #000000", padding: "6px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                <img src="/MusteriSikayet/logo-medefence-light.png" alt="Logo" style={{ maxWidth: "100%", maxHeight: "35px" }} />
+                <img data-gkk-report-logo src={GKK_REPORT_LOGO} alt="MEDEF Logo" width={96} height={35} loading="eager" style={{ width: "96px", height: "35px", objectFit: "contain", display: "block", flexShrink: 0 }} />
               </div>
               <div style={{ flex: 1, padding: "6px", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", borderRight: "1px solid #000000" }}>
                 <div style={{ fontSize: "11px", fontWeight: "bold", marginTop: "3px", textAlign: "center" }}>
