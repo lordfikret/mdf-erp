@@ -7,6 +7,19 @@ export function productionScopeEntries(entries: ProductionEntry[], department: s
   return department === "all" ? entries : entries.filter(entry => entry.department === department);
 }
 
+export function productionReportColumns(machines: Machine[]) {
+  const columns = [
+    { id: "tarih", label: "Tarih", type: "column" as const },
+    { id: "vardiya", label: "Vardiya", type: "column" as const },
+  ];
+  machines.forEach(machine => {
+    [["Uretim", "Üretim"], ["OK", "OK Ürün"], ["Hurda", "Hurda"], ["HataOrani", "Hata Oranı (%)"]].forEach(([metric, label]) => {
+      columns.push({ id: `${machine.name}__${metric}`, label: `${machine.name} - ${label}`, type: "column" });
+    });
+  });
+  return columns;
+}
+
 export function productionActiveMachines(machines: Machine[], rows: Record<string, any>[]) {
   return machines.filter(machine => rows.some(row =>
     ["Uretim", "Hurda", "OK"].some(metric => Number(row[`${machine.name}__${metric}`] || 0) !== 0)

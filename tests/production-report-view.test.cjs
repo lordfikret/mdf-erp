@@ -58,5 +58,14 @@ test("rapor iş emrinde tarih sınırı kullanmaz ve ortak liste yerine sorgu so
   assert.match(source, /selectedDepartment: "all"/);
   assert.doesNotMatch(source, /toFixed\(1\)/);
   assert.match(source, /resultView === "entries" \? rawRows : displayData/);
-  assert.match(source, /onClick=\{closeColumnConfig\}/);
+  assert.doesNotMatch(source, /closeColumnConfig|uretimAdetleriRaporuConfig|Sütunları Düzenle|Sütunları Seç/);
+  assert.match(source, /productionReportColumns\(reportMachines\)/);
+});
+
+test("sütunlar seçili bölümün bütün makinelerinden üretilir, eski kişisel seçim gerekmez", () => {
+  const all = [{ name: "Kovan Pres 1", department: "Pres" }, { name: "Dolum 1", department: "Dolum" }];
+  const columns = helper.exports.productionReportColumns(all.filter(machine => machine.department === "Dolum"));
+  assert.deepEqual(columns.map(column => column.id), ["tarih", "vardiya", "Dolum 1__Uretim", "Dolum 1__OK", "Dolum 1__Hurda", "Dolum 1__HataOrani"]);
+  assert.equal(helper.exports.productionReportColumns(all).length, 10);
+  assert.equal(helper.exports.productionReportColumns([]).length, 2);
 });

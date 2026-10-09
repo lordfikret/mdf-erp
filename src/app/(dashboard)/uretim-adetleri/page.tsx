@@ -1,10 +1,10 @@
 "use client"
 
 import * as React from "react"
-import { useStore, type ProductionEntry, type Machine, type User } from "@/lib/store"
+import { useStore, type ProductionEntry } from "@/lib/store"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { productionPercent, productionScopeEntries, productionActiveMachines, productionMachineSummary, productionDepartmentSummary } from "@/lib/production-report-view"
+import { productionPercent, productionScopeEntries, productionMachineSummary, productionDepartmentSummary, productionReportColumns } from "@/lib/production-report-view"
 import { Badge } from "@/components/ui/badge"
 import {
   Card,
@@ -37,16 +37,12 @@ import {
 } from "@/components/ui/dialog"
 import {
   Loader2, 
-  Settings2, 
   Calendar as CalendarIcon, 
-  Save, 
   Search, 
-  GripVertical, 
   X, 
   Download, 
   FileType,
   Printer,
-  Check,
   AlertTriangle,
   FileSpreadsheet,
   ArrowUpDown,
@@ -59,7 +55,6 @@ import {
   Boxes,
   ShieldCheck,
   TableProperties,
-  SlidersHorizontal,
   Info,
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
@@ -68,10 +63,6 @@ import { tr } from "date-fns/locale"
 import { type DateRange } from "react-day-picker"
 import { cn, parseTurkishDate } from "@/lib/utils"
 import _ from "lodash"
-import { DndContext, closestCenter, useSensor, useSensors, PointerSensor, DragEndEvent, KeyboardSensor } from '@dnd-kit/core';
-import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
-import { Checkbox } from "@/components/ui/checkbox"
 import * as XLSX from "xlsx"
 import { renderToStaticMarkup } from "react-dom/server"
 import { calculateProductionEntryTotals } from "@/lib/production-calculations"
@@ -122,27 +113,6 @@ type Column = {
   label: string
   type: 'column'
 }
-
-const SortableColumnItem: React.FC<{ column: Column; onRemove: (column: Column) => void; }> = ({ column, onRemove }) => {
-  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: column.id });
-  
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-  };
-
-  return (
-    <div ref={setNodeRef} style={style} className="flex items-center gap-2 p-2.5 bg-background rounded-md border shadow-sm">
-        <Button variant="ghost" size="icon" className="cursor-grab h-8 w-8 text-slate-400" {...listeners} {...attributes}>
-             <GripVertical className="h-4 w-4" />
-        </Button>
-        <span className="flex-grow text-xs font-medium text-slate-700">{column.label}</span>
-        <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:bg-destructive/10" onClick={() => onRemove(column)}>
-            <X className="h-4 w-4" />
-        </Button>
-    </div>
-  );
-};
 
 const entryColumns: Column[] = ["Tarih / Saat", "Vardiya", "İş Emri", "Bölüm", "Makine", "Operatör", "Üretim", "Hurda", "OK", "Hata %"].map(label => ({ id: label, label, type: "column" }));
 
@@ -308,7 +278,7 @@ const PrintDialog = ({ open, onOpenChange, children }: { open: boolean, onOpenCh
 };
 
 export default function UretimAdetleriPage() {
-    const { machines, fetchMachines, fetchAndSetProductionEntries, workOrders, fetchWorkOrders, currentUser, updateUserReportConfig, hasPermission } = useStore();
+    const { machines, fetchMachines, fetchAndSetProductionEntries, workOrders, fetchWorkOrders, hasPermission } = useStore();
     const { toast } = useToast();
 
     const [isLoading, setIsLoading] = React.useState(false);
@@ -320,22 +290,12 @@ export default function UretimAdetleriPage() {
     const [reportEntries, setReportEntries] = React.useState<ProductionEntry[]>([]);
     const [selectedWorkOrder, setSelectedWorkOrder] = React.useState("all");
     const [workOrderSearch, setWorkOrderSearch] = React.useState("");
-    const [columnSearch, setColumnSearch] = React.useState("");
-    const [columnDepartment, setColumnDepartment] = React.useState("all");
-    const [hideEmptyMachines, setHideEmptyMachines] = React.useState(false);
     const [resultView, setResultView] = React.useState<"summary" | "entries">("summary");
     const [qualityMachine, setQualityMachine] = React.useState("");
     const requestLock = React.useRef(false);
-    const configDraft = React.useRef<Column[]>([]);
     const [selectedDepartment, setSelectedDepartment] = React.useState("all");
     const [fullReportData, setFullReportData] = React.useState<any[]>([]);
     
-    // Column configuration state
-    const [allPossibleColumns, setAllPossibleColumns] = React.useState<Column[]>([]);
-    const [visibleColumns, setVisibleColumns] = React.useState<Column[]>([]);
-    const [initialVisibleColumns, setInitialVisibleColumns] = React.useState<Column[]>([]);
-    const [isConfigOpen, setConfigOpen] = React.useState(false);
-    const [isSavingConfig, setIsSavingConfig] = React.useState(false);
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
 
     // Excel-like sorting & filtering state
@@ -345,9 +305,7 @@ export default function UretimAdetleriPage() {
     const [vardiyaFilter, setVardiyaFilter] = React.useState<Set<string>>(new Set());
     const [activeFilterCol, setActiveFilterCol] = React.useState<string | null>(null);
     const filterDropdownRef = React.useRef<HTMLDivElement>(null);
-    const initializedColumnsKeyRef = React.useRef<string | null>(null);
 
-    const configId = "uretimAdetleriRaporuConfig";
 
     const orderedDepartmentNames = React.useMemo(() => {
         return [...new Set(machines.map(machine => machine.department).filter(Boolean))]
@@ -367,99 +325,18 @@ export default function UretimAdetleriPage() {
         [orderedMachines, selectedDepartment],
     );
 
-    const columnSelectionGroups = React.useMemo(() => {
-        const search = columnSearch.toLocaleLowerCase("tr").trim();
-        return orderedDepartmentNames
-            .filter(name => columnDepartment === "all" || name === columnDepartment)
-            .map(departmentName => ({
-                departmentName,
-                machines: reportMachines.filter(machine => machine.department === departmentName && (!search || (machine.name + " " + departmentName).toLocaleLowerCase("tr").includes(search))),
-            })).filter(group => group.machines.length);
-    }, [orderedDepartmentNames, reportMachines, columnDepartment, columnSearch]);
+    const visibleColumns = React.useMemo(() => productionReportColumns(reportMachines), [reportMachines]);
 
-    const openColumnConfig = () => { configDraft.current = [...visibleColumns]; setConfigOpen(true); };
-    const closeColumnConfig = () => { setVisibleColumns(configDraft.current); setConfigOpen(false); };
-    const selectColumnGroup = (selected: boolean) => {
-        const names = new Set(columnSelectionGroups.flatMap(group => group.machines.map(machine => machine.name)));
-        const columns = allPossibleColumns.filter(column => names.has(column.id.split("__")[0]));
-        const ids = new Set(columns.map(column => column.id));
-        setVisibleColumns(previous => selected ? [...previous, ...columns.filter(column => !previous.some(item => item.id === column.id))] : previous.filter(column => !ids.has(column.id)));
-    };
     const resetReport = () => { setWasReportGenerated(false); setReportEntries([]); setFullReportData([]); setTarihFilter(new Set()); setVardiyaFilter(new Set()); };
     const matchingWorkOrders = workOrders.filter(order => (order.id_custom + " " + order.description).toLocaleLowerCase("tr").includes(workOrderSearch.toLocaleLowerCase("tr")));
     const productionEntries = React.useMemo(() => productionScopeEntries(reportEntries, selectedDepartment), [reportEntries, selectedDepartment]);
 
-    const hasConfigChanged = React.useMemo(() => !_.isEqual(initialVisibleColumns, visibleColumns), [initialVisibleColumns, visibleColumns]);
     const canExportReports = hasPermission('export_reports');
 
     React.useEffect(() => {
         fetchMachines();
         fetchWorkOrders();
     }, [fetchMachines, fetchWorkOrders]);
-
-    // Build the master list of possible columns based on machines in the system
-    React.useEffect(() => {
-        if (machines.length > 0) {
-            const baseCols = [
-                { id: 'tarih', label: 'Tarih', type: 'column' as const },
-                { id: 'vardiya', label: 'Vardiya', type: 'column' as const },
-            ];
-
-            const metricCols: Column[] = [];
-            
-            // Use the same department/machine order as the Machines page.
-            orderedMachines.forEach(m => {
-                metricCols.push({ id: `${m.name}__Uretim`, label: `${m.name} - Üretim Adedi`, type: 'column' });
-                metricCols.push({ id: `${m.name}__Hurda`, label: `${m.name} - Hurda`, type: 'column' });
-                metricCols.push({ id: `${m.name}__OK`, label: `${m.name} - OK Ürün`, type: 'column' });
-                metricCols.push({ id: `${m.name}__HataOrani`, label: `${m.name} - Hata Oranı (%)`, type: 'column' });
-            });
-            
-            const allCols = [...baseCols, ...metricCols];
-            setAllPossibleColumns(allCols);
-
-            const userId = currentUser?.id || 'anonymous';
-            const profileColumns = currentUser?.reportConfigs?.[configId]?.visibleColumns;
-            const configSource = profileColumns ? 'profile' : 'fallback';
-            const initializationKey = `${userId}:${configSource}`;
-            if (initializedColumnsKeyRef.current === initializationKey) return;
-            initializedColumnsKeyRef.current = initializationKey;
-            
-            // Restore the current user's configuration first. A user-scoped
-            // local key prevents one operator's layout from leaking to another.
-            let savedConfig: any = null;
-            if (profileColumns) {
-                savedConfig = profileColumns;
-            } else {
-                try {
-                    const localKey = `${configId}:${userId}`;
-                    const local = localStorage.getItem(localKey);
-                    if (local) savedConfig = JSON.parse(local);
-                } catch (e) {}
-            }
-
-            if (savedConfig) {
-                const restoredColumns = savedConfig
-                    .map((item: any) => {
-                        const itemId = typeof item === 'string' ? item : item.id;
-                        return allCols.find(c => c.id === itemId);
-                    })
-                    .filter(Boolean) as Column[];
-                setVisibleColumns(restoredColumns);
-                setInitialVisibleColumns(_.cloneDeep(restoredColumns));
-            } else {
-                // Default view: Show Kovan Pres, Tırnak Açma, Kovan Optik, FMJ Pres, FMJ Optik OK columns
-                const defaultKeywords = ['kovan pres', 'tırnak açma', 'kovan optik', 'fmj pres', 'fmj optik', 'lead core pres', 'örs pres', 'cup pres'];
-                const defaultMetricCols = metricCols.filter(c => {
-                    const colLower = c.label.toLowerCase();
-                    return defaultKeywords.some(kw => colLower.includes(kw)) && (c.id.endsWith('__OK') || c.id.endsWith('__Uretim'));
-                });
-                const defaultCols = [...baseCols, ...defaultMetricCols];
-                setVisibleColumns(defaultCols);
-                setInitialVisibleColumns(_.cloneDeep(defaultCols));
-            }
-        }
-    }, [orderedMachines, currentUser?.id, currentUser?.reportConfigs?.[configId]?.visibleColumns?.length]);
 
     // Query data
     const handleGenerateReport = async () => {
@@ -629,73 +506,9 @@ export default function UretimAdetleriPage() {
 
     const qualityTotal = reportSummary.ok + reportSummary.scrap;
     const qualityOkRate = qualityTotal > 0 ? (reportSummary.ok / qualityTotal) * 100 : 0;
-    // Column Config Handlers
-    const handleColumnSelectionChange = (col: Column, checked: boolean) => {
-        setVisibleColumns(prev => {
-            const filtered = prev.filter(c => c.id !== col.id);
-            if (checked) {
-                return [...filtered, col];
-            }
-            return filtered;
-        });
-    };
-
-    const handleRemoveSortableItem = (columnToRemove: Column) => {
-        setVisibleColumns(prev => prev.filter(p => p.id !== columnToRemove.id));
-    };
-
-    const handleSaveConfiguration = async () => {
-        setIsSavingConfig(true);
-        try {
-            const savedFormat = visibleColumns.map(vc => ({ id: vc.id, label: vc.label, type: vc.type }));
-            
-            // Save to profile if user is logged in
-            if (currentUser) {
-                const newConfig = {
-                    ...currentUser.reportConfigs,
-                    [configId]: {
-                        visibleColumns: savedFormat
-                    }
-                };
-                await updateUserReportConfig(newConfig);
-            }
-            
-            // Keep a user-scoped browser fallback as well as the Firestore profile.
-            const localKey = `${configId}:${currentUser?.id || 'anonymous'}`;
-            localStorage.setItem(localKey, JSON.stringify(savedFormat));
-            
-            setInitialVisibleColumns(_.cloneDeep(visibleColumns));
-            toast({ title: "Başarılı", description: "Rapor görünüm yapılandırması kaydedildi." });
-            setConfigOpen(false);
-        } catch (error) {
-            toast({ title: "Hata", description: "Yapılandırma kaydedilemedi.", variant: "destructive" });
-        } finally {
-            setIsSavingConfig(false);
-        }
-    };
-
-    const sensors = useSensors(useSensor(PointerSensor), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
-    
-    const handleDragEnd = (event: DragEndEvent) => {
-        const { active, over } = event;
-        if (over && active.id !== over.id) {
-            setVisibleColumns((items) => {
-                const oldIndex = items.findIndex(item => item.id === active.id);
-                const newIndex = items.findIndex(item => item.id === over.id);
-                return arrayMove(items, oldIndex, newIndex);
-            });
-        }
-    };
-
     // Prepare table grouping & columns structure
-    const activeReportMachines = React.useMemo(() => hideEmptyMachines ? productionActiveMachines(reportMachines, displayData) : reportMachines, [hideEmptyMachines, reportMachines, displayData]);
     const departmentChart = machineSummary.map(machine => ({ name: machine.name, Üretim: machine.production, Hurda: machine.scrap }));
-    const relevantColumns = React.useMemo(() => {
-        return visibleColumns.filter(col => 
-            ['tarih', 'vardiya'].includes(col.id) || 
-            activeReportMachines.some(m => col.id.startsWith(`${m.name}__`))
-        );
-    }, [visibleColumns, activeReportMachines]);
+    const relevantColumns = visibleColumns;
 
     const machineGroups = React.useMemo(() => {
         const groups: { machineName: string; shortName: string; cols: Column[] }[] = [];
@@ -915,16 +728,12 @@ export default function UretimAdetleriPage() {
 
                             <div className="flex flex-wrap items-center gap-2 border-t pt-3">
                                 <p className="mr-1 text-[11px] font-bold uppercase tracking-wide text-slate-500">Rapor İşlemleri</p>
-                                <Button variant="outline" size="sm" className="h-8" onClick={openColumnConfig}>
-                                    <Settings2 className="mr-1.5 h-4 w-4 text-indigo-600" /> Sütunları Seç
-                                </Button>
                                 <Button onClick={handleExportExcel} variant="outline" size="sm" className="h-8" disabled={!canExportReports || displayData.length === 0}>
                                     <FileSpreadsheet className="mr-1.5 h-4 w-4 text-green-600" /> Excel'e Aktar
                                 </Button>
                                 <Button variant="outline" size="sm" className="h-8" onClick={() => setIsPrintDialogOpen(true)} disabled={!canExportReports || displayData.length === 0}>
                                     <FileType className="mr-1.5 h-4 w-4 text-rose-600" /> PDF / Yazdır
                                 </Button>
-                                {hasConfigChanged && <Badge variant="destructive" className="h-7">Kaydedilmemiş sütunlar</Badge>}
                             </div>
                         </div>
 
@@ -1051,9 +860,6 @@ export default function UretimAdetleriPage() {
                                             <X className="mr-1.5 h-3.5 w-3.5" /> Filtreleri Temizle
                                         </Button>
                                     )}
-                                    <Button variant="outline" size="sm" className="h-8 border-slate-200 bg-white px-3 text-[11px]" onClick={openColumnConfig}>
-                                        <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5 text-indigo-600" /> Sütunları Düzenle
-                                    </Button>
                                 </div>
                             </div>
                         </CardHeader>
@@ -1061,7 +867,6 @@ export default function UretimAdetleriPage() {
                             <div className="flex flex-wrap items-center gap-2 border-b p-2">
                                 <Button size="sm" aria-pressed={resultView === "summary"} variant={resultView === "summary" ? "default" : "outline"} onClick={() => setResultView("summary")}>Tarih / Vardiya</Button>
                                 <Button size="sm" aria-pressed={resultView === "entries"} variant={resultView === "entries" ? "default" : "outline"} onClick={() => setResultView("entries")}>Tüm Girişler · {productionEntries.length}</Button>
-                                {resultView === "summary" && <label className="ml-auto flex items-center gap-2 text-xs"><Checkbox checked={hideEmptyMachines} onCheckedChange={value => setHideEmptyMachines(!!value)} />Boş makineleri gizle</label>}
                             </div>
                             {resultView === "entries" && <ProductionEntryList rows={rawRows} />}
                             <div className={cn(resultView === "entries" && "hidden")}>
@@ -1331,77 +1136,6 @@ export default function UretimAdetleriPage() {
                <div className="text-center py-10 text-muted-foreground bg-white border border-dashed rounded-lg shadow-sm">Tarih veya iş emri seçip raporu oluşturun.</div>
             )}
         </div>
-
-        {/* Dynamic Column Customization Dialog with scrollable native containers */}
-        <Dialog open={isConfigOpen} onOpenChange={open => { if (!open) closeColumnConfig(); }}>
-            <DialogContent className="max-w-6xl h-[85dvh] max-h-[90vh] flex flex-col p-6 overflow-hidden">
-                <DialogHeader className="pb-3 border-b">
-                    <DialogTitle className="text-lg font-bold text-slate-800">Sütun Yapılandırması</DialogTitle>
-                    <DialogDescription className="text-xs">
-                        {visibleColumns.length} sütun seçili
-                    </DialogDescription>
-                </DialogHeader>
-                
-                {/* Scrollable native containers to completely fix the scroll bug */}
-                <div className="flex-1 py-4 grid grid-cols-1 md:grid-cols-[minmax(0,1.5fr)_minmax(220px,1fr)] gap-4 overflow-hidden min-h-0">
-                    
-                    <div className="flex min-h-0 flex-col gap-3">
-                        <Input placeholder="Makine veya bölüm ara…" aria-label="Sütun ara" value={columnSearch} onChange={event => setColumnSearch(event.target.value)} />
-                        <Select value={columnDepartment} onValueChange={setColumnDepartment}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Tüm bölümler</SelectItem>{orderedDepartmentNames.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select>
-                        <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => selectColumnGroup(true)}>Listelenenleri seç</Button><Button size="sm" variant="outline" onClick={() => selectColumnGroup(false)}>Seçimi temizle</Button></div>
-                        <div className="min-h-0 flex-1 overflow-auto rounded-lg border">
-                            <table className="w-full text-xs"><thead className="sticky top-0 z-10 bg-slate-100"><tr><th className="p-2 text-left">Makine</th>{["Üretim", "Hurda", "OK", "Hata %"].map(label => <th key={label} className="p-2">{label}</th>)}</tr></thead><tbody>
-                                {columnSelectionGroups.map(group => <React.Fragment key={group.departmentName}>
-                                    <tr className="bg-slate-50"><th colSpan={5} className="p-2 text-left">{group.departmentName}</th></tr>
-                                    {group.machines.map(machine => <tr key={machine.id} className="border-t hover:bg-indigo-50/50"><td className="p-2 font-medium">{machine.name}</td>{["Uretim", "Hurda", "OK", "HataOrani"].map(metric => {
-                                        const col = allPossibleColumns.find(item => item.id === machine.name + "__" + metric);
-                                        if (!col) return <td key={metric} />;
-                                        const checked = visibleColumns.some(item => item.id === col.id);
-                                        return <td key={metric} className="text-center"><Button type="button" size="icon" variant={checked ? "default" : "ghost"} className="h-10 w-10" aria-label={col.label} aria-pressed={checked} onClick={() => handleColumnSelectionChange(col, !checked)}>{checked ? <Check className="h-4 w-4" /> : <span className="text-slate-300">—</span>}</Button></td>;
-                                    })}</tr>)}
-                                </React.Fragment>)}
-                                {!columnSelectionGroups.length && <tr><td colSpan={5} className="p-6 text-center text-muted-foreground">Makine bulunamadı.</td></tr>}
-                            </tbody></table>
-                        </div>
-                    </div>
-                    
-                    {/* Right Column: Sorting */}
-                    <div className="flex flex-col h-full overflow-hidden">
-                        <h4 className="font-semibold text-slate-700 text-xs mb-2">Seçili Rapor Sütun Sıralaması</h4>
-                        <div className="flex-1 overflow-y-auto pr-2 border rounded-md p-2 bg-slate-50/30 custom-scrollbar">
-                            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-                                <SortableContext items={visibleColumns.map(c => c.id as string)} strategy={verticalListSortingStrategy}>
-                                    <div className="space-y-2">
-                                        {visibleColumns.map((col, index) => {
-                                            if (['tarih', 'vardiya'].includes(col.id)) {
-                                                return (
-                                                    <div key={col.id} className="flex items-center gap-2 p-2.5 bg-slate-100 rounded-md border text-slate-500 text-xs">
-                                                        <span className="font-bold w-6 text-center text-slate-400">⚓</span>
-                                                        <span className="flex-grow text-xs font-semibold">{col.label} (Sabit Başlık)</span>
-                                                    </div>
-                                                );
-                                            }
-                                            return (
-                                                <SortableColumnItem key={`${col.id}-${index}`} column={col} onRemove={handleRemoveSortableItem} />
-                                            );
-                                        })}
-                                    </div>
-                                </SortableContext>
-                            </DndContext>
-                        </div>
-                    </div>
-                    
-                </div>
-                
-                <DialogFooter className="pt-3 border-t flex justify-end gap-2 shrink-0">
-                    <Button variant="outline" size="sm" onClick={closeColumnConfig}>İptal</Button>
-                    <Button onClick={handleSaveConfiguration} disabled={isSavingConfig || !hasConfigChanged} size="sm" className="bg-slate-800 text-white hover:bg-slate-700 px-4">
-                        {isSavingConfig ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                        Sütunları Kaydet
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
 
         {/* PDF Printing Modal */}
         <PrintDialog open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen}>
