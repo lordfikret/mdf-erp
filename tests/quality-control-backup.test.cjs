@@ -10,7 +10,7 @@ function load(relative) {
   const filename = path.resolve(__dirname, '../src', relative);
   const compiled = new Module(filename, module); compiled.paths = module.paths;
   const original = compiled.require.bind(compiled);
-  compiled.require = id => id === './quality-control' ? load('lib/quality-control.ts')
+  compiled.require = id => id === './quality-control' || id === '@/lib/quality-control' ? load('lib/quality-control.ts')
     : id === '@/lib/quality-control-backup' ? helpers
     : id === '@/lib/firebase/config' ? { app: { options: { projectId: 'test-project' } } }
     : id === '@/lib/google-drive' ? {
@@ -61,7 +61,7 @@ test('backup enforces caller access and rejects stale snapshots before Drive wri
 test('manual backup saves the complete PDF and JSON into the date folder, using caller token', async () => {
   const originalFetch = global.fetch;
   try {
-    global.fetch = async (url, options) => { assert.equal(options.headers.Authorization, 'Bearer caller'); assert.equal(JSON.parse(options.body).structuredQuery.where.fieldFilter.value.stringValue, '2026-10-03'); return Response.json([{ document: { name: 'documents/record', fields: field(record).mapValue.fields } }]); };
+    global.fetch = async (url, options) => { assert.equal(options.headers.Authorization, 'Bearer caller'); assert.deepEqual(JSON.parse(options.body).structuredQuery.where.fieldFilter.value.arrayValue.values, [{ stringValue: '2026-10-03' }, { stringValue: '2026-10-04' }]); return Response.json([{ document: { name: 'documents/record', fields: field(record).mapValue.fields } }]); };
     driveCalls = [];
     const result = await POST(request()); assert.equal(result.status, 200); assert.equal((await result.json()).count, 1);
     assert.equal(driveCalls.length, 2); assert.equal(driveCalls[0][0], 'date-folder');

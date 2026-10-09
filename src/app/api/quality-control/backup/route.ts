@@ -3,7 +3,7 @@ import { createHash } from 'crypto';
 import { app } from '@/lib/firebase/config';
 import { createDriveFolder, listDriveFolders, uploadDriveBackup } from '@/lib/google-drive';
 import { QC_BACKUP_FOLDER, QC_BACKUP_PDF_LIMIT, qcBackupSnapshot, validQCBackupDate } from '@/lib/quality-control-backup';
-import type { QCRecord, QCTemplate } from '@/lib/quality-control';
+import { qcProductionDateFilter, qcRecordsForProductionDate, type QCRecord, type QCTemplate } from '@/lib/quality-control';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -54,10 +54,10 @@ export async function POST(request: NextRequest) {
     activeDates.add(date); lockedDate = date;
     // The caller's token, not the privileged service account, controls record access.
     const base = `https://firestore.googleapis.com/v1/projects/${app.options.projectId}/databases/(default)/documents`;
-    const response = await fetch(`${base}:runQuery`, { method: 'POST', headers: { Authorization: authorization, 'Content-Type': 'application/json' }, body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'qualityControlRecords' }], where: { fieldFilter: { field: { fieldPath: 'date' }, op: 'EQUAL', value: { stringValue: date } } } } }), cache: 'no-store', signal: AbortSignal.timeout(30000) });
+    const response = await fetch(`${base}:runQuery`, { method: 'POST', headers: { Authorization: authorization, 'Content-Type': 'application/json' }, body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'qualityControlRecords' }], where: qcProductionDateFilter(date) } }), cache: 'no-store', signal: AbortSignal.timeout(30000) });
     if (!response.ok) return NextResponse.json({ error: 'Kalite kayıtlarını okuma yetkiniz doğrulanamadı.' }, { status: response.status === 401 ? 401 : 403 });
     const result = await response.json();
-    const records: QCRecord[] = result.filter((row: any) => row.document).map(({ document }: any) => ({ ...fieldValue({ mapValue: { fields: document.fields } }), id: document.name.split('/').pop() }));
+    const records: QCRecord[] = qcRecordsForProductionDate(result.filter((row: any) => row.document).map(({ document }: any) => ({ ...fieldValue({ mapValue: { fields: document.fields } }), id: document.name.split('/').pop() })), date);
     if (!records.length) return NextResponse.json({ error: 'Bu tarihte kayıt bulunamadı.' }, { status: 400 });
     const templates: QCTemplate[] = [];
     for (const id of new Set(records.filter(record => !record.templateSnapshot).map(record => record.templateId))) {

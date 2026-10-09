@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { db } from '@/lib/firebase/config';
-import { formatQCDate, localDateValue, normalizeQCRecord, normalizeTemplate, type QCRecord, type QCTemplate } from '@/lib/quality-control';
+import { formatQCDate, localDateValue, normalizeQCRecord, shiftQCDate, normalizeTemplate, type QCRecord, type QCTemplate } from '@/lib/quality-control';
 import { QC_STATS_CACHE_MS, QC_STATS_RECORD_LIMIT, qcStatistics, validateQCStatisticsDates, type QCStatistics } from '@/lib/quality-control-statistics';
 import { useStore } from '@/lib/store';
 
@@ -40,9 +40,9 @@ export default function QualityControlStatistics() {
       if (!refresh && cache.current?.key === key && Date.now() - cache.current.report.loadedAt < QC_STATS_CACHE_MS) {
         setReport(cache.current.report); setCached(true); return;
       }
-      const snapshot = await getDocs(query(collection(db, 'qualityControlRecords'), where('date', '>=', start), where('date', '<=', end), orderBy('date', 'desc'), limit(QC_STATS_RECORD_LIMIT + 1)));
+      const snapshot = await getDocs(query(collection(db, 'qualityControlRecords'), where('date', '>=', start), where('date', '<=', shiftQCDate(end, 1)), orderBy('date', 'desc'), limit(QC_STATS_RECORD_LIMIT + 1)));
       if (snapshot.size > QC_STATS_RECORD_LIMIT) throw new Error('Bu aralıkta 500’den fazla form var. Eksik istatistik göstermemek için tarih aralığını daraltın.');
-      const records = snapshot.docs.map(item => normalizeQCRecord({ ...item.data(), id: item.id } as QCRecord));
+      const records = snapshot.docs.map(item => normalizeQCRecord({ ...item.data(), id: item.id } as QCRecord)).filter(item => item.date >= start && item.date <= end);
       // Use the form's saved template; only legacy forms need an extra template read.
       const missing = [...new Set(records.filter(item => !item.templateSnapshot).map(item => item.templateId).filter(Boolean))];
       const templates: QCTemplate[] = [];

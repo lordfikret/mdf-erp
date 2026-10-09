@@ -24,7 +24,7 @@ type Props = {
   onInspectorChange: (hour: string, value: string) => void;
   onHourChange: (hour: string) => void;
   onMeasurementChange: (hour: string, parameterId: string, field: "min" | "max", value: string) => void;
-  onMasterChange: (hour: string, parameterId: string, value: "OK" | "REJ" | "") => void;
+  onMasterChange: (hour: string, parameterId: string, value: "OK" | "RED" | "") => void;
   onAssignInspector: (hour: string) => void;
   onAutofillMeasurements: (hour: string) => void;
   onNoteChange: (parameterId: string, note: string) => void;
@@ -105,7 +105,7 @@ export function QualityControlGrid({ template, hours, measurements, inspectors, 
                 return <td key={hour} className={cn("border-b border-r p-0 align-middle", activeHour === hour && "bg-blue-50/50 dark:bg-blue-950/20")}>
                   {master ? <div className="grid grid-cols-2 gap-1 px-1">
                     <Button type="button" data-row={row} data-column={column * 2} disabled={disabled} aria-label={`${parameter.name} · ${context} · ${hour} · OK`} aria-pressed={value.min === "OK"} variant={value.min === "OK" ? "default" : "outline"} className={cn("h-11 rounded px-1 text-xs sm:h-8", value.min === "OK" && "bg-emerald-600 hover:bg-emerald-700")} onFocus={() => onHourChange(hour)} onClick={() => onMasterChange(hour, parameter.id, value.min === "OK" ? "" : "OK")}>OK</Button>
-                    <Button type="button" data-row={row} data-column={column * 2 + 1} disabled={disabled} aria-label={`${parameter.name} · ${context} · ${hour} · Red`} aria-pressed={value.min === "REJ"} variant={value.min === "REJ" ? "destructive" : "outline"} className="h-11 rounded px-1 text-xs sm:h-8" onFocus={() => onHourChange(hour)} onClick={() => onMasterChange(hour, parameter.id, value.min === "REJ" ? "" : "REJ")}>Red</Button>
+                    <Button type="button" data-row={row} data-column={column * 2 + 1} disabled={disabled} aria-label={`${parameter.name} · ${context} · ${hour} · Red`} aria-pressed={value.min === "RED"} variant={value.min === "RED" ? "destructive" : "outline"} className="h-11 rounded px-1 text-xs sm:h-8" onFocus={() => onHourChange(hour)} onClick={() => onMasterChange(hour, parameter.id, value.min === "RED" ? "" : "RED")}>RED</Button>
                   </div> : <div className="grid grid-cols-2 divide-x">
                     {(["min", "max"] as const).map((field, fieldIndex) => {
                       const valid = isValueWithinTolerance(value[field], parameter.tolerance, false);

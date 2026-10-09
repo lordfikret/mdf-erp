@@ -47,7 +47,7 @@ test('statistics query is permission guarded, limited, date filtered and manuall
   const source = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/kalite-kontrol-formlari/istatistikler/page.tsx'), 'utf8');
   assert.match(source, /hasPermission\('view_qc_statistics'\)/);
   assert.match(source, /limit\(QC_STATS_RECORD_LIMIT \+ 1\)/);
-  assert.match(source, /where\('date', '>=', start\)/); assert.match(source, /where\('date', '<=', end\)/);
+  assert.match(source, /where\('date', '>=', start\)/); assert.match(source, /where\('date', '<=', shiftQCDate\(end, 1\)\)/);
   assert.match(source, /snapshot.size > QC_STATS_RECORD_LIMIT/);
   assert.doesNotMatch(source, /onSnapshot|attachment.url|fetch\(.*photo/);
   assert.match(source, /QC_STATS_CACHE_MS/);

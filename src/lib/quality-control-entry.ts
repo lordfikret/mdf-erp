@@ -74,7 +74,7 @@ export function autofillQCMeasurements(
     const value = entries[parameter.id];
 
     if (isMasterParameter(parameter)) {
-      if (value?.min === 'REJ' || value?.max === 'REJ') continue;
+      if ([value?.min, value?.max].some(item => item === 'REJ' || item === 'RED')) continue;
       if (value?.min === 'OK' && value?.max === 'OK') continue;
       entries[parameter.id] = { ...value, min: 'OK', max: 'OK', ...(inspector?.trim() ? { inspector: inspector.trim() } : {}) };
       confirmedMasters += 1;

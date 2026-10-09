@@ -5,7 +5,7 @@ import { createDriveFolder, getBackupGoogleAuth, hasDriveBackupFile, listDriveFo
 import { QC_BACKUP_FOLDER, qcBackupSnapshot } from '@/lib/quality-control-backup';
 import { QC_SCHEDULE_ACCOUNT, QC_SCHEDULE_NAME, QC_SCHEDULE_URL, firestoreBackupValue, qcScheduledDates } from '@/lib/quality-control-schedule';
 import { createServerQCReport } from '@/lib/quality-control-server-pdf';
-import type { QCRecord, QCTemplate } from '@/lib/quality-control';
+import { qcProductionDateFilter, qcRecordsForProductionDate, type QCRecord, type QCTemplate } from '@/lib/quality-control';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -33,8 +33,8 @@ export async function POST(request: NextRequest) {
     const base = 'https://firestore.googleapis.com/v1/projects/retim-takip/databases/(default)/documents';
     const results: { date: string; count: number }[] = [];
     for (const date of qcScheduledDates(scheduleTime)) {
-    const response = await client.request<any[]>({ url: `${base}:runQuery`, method: 'POST', data: { structuredQuery: { from: [{ collectionId: 'qualityControlRecords' }], where: { fieldFilter: { field: { fieldPath: 'date' }, op: 'EQUAL', value: { stringValue: date } } } } }, timeout: 30000 });
-    const records: QCRecord[] = response.data.filter(row => row.document).map(({ document }) => ({ ...firestoreBackupValue({ mapValue: { fields: document.fields } }), id: document.name.split('/').pop() }));
+    const response = await client.request<any[]>({ url: `${base}:runQuery`, method: 'POST', data: { structuredQuery: { from: [{ collectionId: 'qualityControlRecords' }], where: qcProductionDateFilter(date) } }, timeout: 30000 });
+    const records: QCRecord[] = qcRecordsForProductionDate(response.data.filter(row => row.document).map(({ document }) => ({ ...firestoreBackupValue({ mapValue: { fields: document.fields } }), id: document.name.split('/').pop() })), date);
     if (!records.length) { results.push({ date, count: 0 }); continue; }
     const templates: QCTemplate[] = [];
     for (const id of new Set(records.filter(record => !record.templateSnapshot).map(record => record.templateId))) {

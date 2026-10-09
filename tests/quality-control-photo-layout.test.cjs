@@ -29,8 +29,8 @@ test('server PDF keeps twelve photos with uploader names on one additional page'
   const previous = global.fetch;
   global.fetch = async () => new Response(image, { headers: { 'Content-Type': 'image/png' } });
   try {
-    const template = { id: 'template', name: '9 mm Kontrol', process: 'Test', controlHours: ['09:30'], parameters: [{ id: 'a', name: 'Boy ölçümü', tolerance: '10 ± 1', machineNo: '1', equipment: 'Kumpas' }] };
-    const record = { id: 'record', templateId: template.id, templateName: template.name, date: '2026-10-08', shift: 'Vardiya 1', measurements: { '09:30': { a: { min: '10', max: '10.1' } } }, inspectors: {}, paramNotes: {}, attachments: Array.from({ length: 12 }, (_, index) => ({ id: `image${index}`, name: `Görsel ${index + 1}`, storagePath: `quality-control/record/image${index}`, url: `https://firebasestorage.googleapis.com/v0/b/retim-takip.firebasestorage.app/o/${encodeURIComponent(`quality-control/record/image${index}`)}?alt=media&token=test`, uploadedBy: `Personel ${index + 1}` })), attachmentNotes: {} };
+    const template = { id: 'template', name: '9 mm Kontrol', process: 'Test', controlHours: ['09:30'], parameters: [{ id: 'a', name: 'Boy ölçümü', tolerance: 'Mastar', machineNo: '1', equipment: 'Mastar' }] };
+    const record = { id: 'record', templateId: template.id, templateName: template.name, date: '2026-10-10', shift: 'Vardiya 3', measurements: { '01:30': { a: { min: 'REJ', max: 'REJ' } } }, inspectors: {}, paramNotes: {}, attachments: Array.from({ length: 12 }, (_, index) => ({ id: `image${index}`, name: `Görsel ${index + 1}`, storagePath: `quality-control/record/image${index}`, url: `https://firebasestorage.googleapis.com/v0/b/retim-takip.firebasestorage.app/o/${encodeURIComponent(`quality-control/record/image${index}`)}?alt=media&token=test`, uploadedBy: `Personel ${index + 1}` })), attachmentNotes: {} };
     const pdf = await createServerQCReport([record], [template]);
     assert.equal((pdf.toString('latin1').match(/\/Type \/Page\b/g) || []).length, 2);
     if (process.env.QC_PHOTO_QA_OUTPUT) fs.writeFileSync(process.env.QC_PHOTO_QA_OUTPUT, pdf);

@@ -38,7 +38,7 @@ export function qcStatistics(records: QCRecord[], templates: QCTemplate[]) {
         const entered = [value?.min, value?.max].map(item => String(item ?? '').trim()).filter(Boolean);
         if (!entered.length) continue;
         const parameter = parameters.get(id);
-        const master = parameter ? isMasterParameter(parameter) : entered.every(item => ['OK', 'REJ', 'UYGUN'].includes(item.toUpperCase()));
+        const master = parameter ? isMasterParameter(parameter) : entered.every(item => ['OK', 'RED', 'UYGUN'].includes(item.toUpperCase()));
         if (!parameter || (!master && !parseTolerance(parameter.tolerance))) { unresolved++; continue; }
         const actor = person(value.inspector || record.inspectors?.[hour]);
         if (!value.inspector?.trim()) legacyChecks++;

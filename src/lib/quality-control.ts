@@ -35,6 +35,7 @@ export type QCRecord = {
   sheetName?: string;
   templateSnapshot?: Omit<QCTemplate, 'id'>;
   date: string;
+  dateBasis?: 'production-day';
   shift: string;
   measurements: QCMeasurements;
   inspectors: Record<string, string>;
@@ -134,7 +135,10 @@ export const shiftHours = (template: Pick<QCTemplate, 'controlHours' | 'controlH
   });
 };
 
-export const normalizeMeasurementValue = (value: string | number | null | undefined) => String(value ?? '').trim().replace('.', ',').toUpperCase();
+export const normalizeMeasurementValue = (value: string | number | null | undefined) => {
+  const normalized = String(value ?? '').trim().replace('.', ',').toUpperCase();
+  return normalized === 'REJ' ? 'RED' : normalized;
+};
 
 export const parseTolerance = (value: string) => {
   const tolerance = String(value ?? '').trim();
@@ -167,7 +171,7 @@ export const parseTolerance = (value: string) => {
 export const isValueWithinTolerance = (value: string | number | null | undefined, tolerance: string, isMaster = false) => {
   const normalized = normalizeMeasurementValue(value);
   if (!normalized) return true;
-  if (isMaster || normalized === 'OK' || normalized === 'UYGUN' || normalized === 'REJ') return normalized !== 'REJ';
+  if (isMaster || normalized === 'OK' || normalized === 'UYGUN' || normalized === 'RED') return normalized !== 'RED';
   const numeric = Number(normalized.replace(',', '.'));
   if (!Number.isFinite(numeric)) return false;
   const range = parseTolerance(tolerance);
@@ -182,7 +186,7 @@ export const mergeMeasurements = (template: QCTemplate, hours: string[], saved?:
   const result = emptyMeasurements(template, hours);
   hours.forEach(hour => template.parameters.forEach(parameter => {
     const value = saved?.[hour]?.[parameter.id];
-    if (value) result[hour][parameter.id] = { ...value, min: String(value.min ?? ''), max: String(value.max ?? '') };
+    if (value) result[hour][parameter.id] = { ...value, min: normalizeMeasurementValue(value.min), max: normalizeMeasurementValue(value.max) };
   }));
   return result;
 };
@@ -190,12 +194,29 @@ export const mergeMeasurements = (template: QCTemplate, hours: string[], saved?:
 /** Legacy and first autosave records may omit one side of a Min/Maks pair. */
 export const normalizeQCRecord = (record: QCRecord): QCRecord => ({
   ...record,
+  date: record.dateBasis === 'production-day' || record.shift !== 'Vardiya 3' ? record.date : shiftQCDate(record.date, -1),
+  dateBasis: 'production-day',
   measurements: Object.fromEntries(Object.entries(record.measurements || {}).map(([hour, values]) => [hour,
-    Object.fromEntries(Object.entries(values || {}).map(([id, value]) => [id, { ...value, min: String(value?.min ?? ''), max: String(value?.max ?? '') }])),
+    Object.fromEntries(Object.entries(values || {}).map(([id, value]) => [id, { ...value, min: normalizeMeasurementValue(value?.min), max: normalizeMeasurementValue(value?.max) }])),
   ])),
 });
 
-export const qcRecordId = (templateId: string, date: string, shift: string) => [templateId, date, shift]
+export function shiftQCDate(value: string, days: number) {
+  const date = new Date(`${value}T00:00:00Z`);
+  if (!Number.isFinite(date.getTime())) return value;
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+export function qcRecordsForProductionDate(records: QCRecord[], date: string) {
+  return records.map(normalizeQCRecord).filter(record => record.date === date);
+}
+
+export function qcProductionDateFilter(date: string) {
+  return { fieldFilter: { field: { fieldPath: 'date' }, op: 'IN', value: { arrayValue: { values: [date, shiftQCDate(date, 1)].map(stringValue => ({ stringValue })) } } } };
+}
+
+export const qcRecordId = (templateId: string, date: string, shift: string) => [templateId, date, shift, ...(shift === 'Vardiya 3' ? ['production'] : [])]
   .join('_')
   .replace(/[^a-zA-Z0-9_-]/g, '-');
 

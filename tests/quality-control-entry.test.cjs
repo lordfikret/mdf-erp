@@ -27,6 +27,33 @@ const {
 const { isValueWithinTolerance, recordStats } = loadHelper('quality-control');
 const { undoQCAutofill } = loadHelper('quality-control-autosave');
 const { qcProductionContext } = loadHelper('quality-control');
+const { normalizeQCRecord, qcRecordsForProductionDate, qcRecordId, normalizeMeasurementValue, isValueWithinTolerance: within } = loadHelper('quality-control');
+
+test('legacy third shift moves back one day while new production dates never shift twice', () => {
+  const records = [
+    { id: 'first', date: '2026-10-09', shift: 'Vardiya 1' },
+    { id: 'second', date: '2026-10-09', shift: 'Vardiya 2' },
+    { id: 'third', date: '2026-10-10', shift: 'Vardiya 3', measurements: { '01:30': { a: { min: 'REJ', max: 'REJ' } } } },
+    { id: 'previous', date: '2026-10-09', shift: 'Vardiya 3' },
+  ];
+  const day = qcRecordsForProductionDate(records, '2026-10-09');
+  assert.deepEqual(day.map(item => item.id), ['first', 'second', 'third']);
+  assert.equal(day[2].measurements['01:30'].a.min, 'RED');
+  assert.deepEqual(normalizeQCRecord(day[2]), day[2]);
+  assert.equal(qcRecordsForProductionDate(records, '2026-10-10').length, 0);
+  const modern = { ...records[2], date: '2026-10-09', dateBasis: 'production-day' };
+  assert.equal(normalizeQCRecord(modern).date, '2026-10-09');
+  assert.equal(normalizeQCRecord({ ...records[2], date: '2027-01-01' }).date, '2026-12-31');
+  assert.ok(qcRecordId('t', '2026-10-09', 'Vardiya 3').endsWith('_production'));
+});
+
+test('both legacy REJ and new RED remain rejections, and visible values are RED', () => {
+  assert.equal(normalizeMeasurementValue('REJ'), 'RED');
+  assert.equal(normalizeMeasurementValue('red'), 'RED');
+  assert.equal(within('REJ', 'Mastar', true), false);
+  assert.equal(within('RED', 'Mastar', true), false);
+  assert.equal(within('OK', 'Mastar', true), true);
+});
 
 test('production date keeps the next morning on the preceding three-shift day', () => {
   for (const [time, date, shift] of [

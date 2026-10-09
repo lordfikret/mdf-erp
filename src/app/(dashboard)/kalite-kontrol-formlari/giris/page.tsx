@@ -15,7 +15,7 @@ import { QualityControlGrid } from '@/components/quality-control-grid';
 import { QCTemplateTree } from '@/components/qc-template-tree';
 import { useToast } from '@/hooks/use-toast';
 import { db, storage } from '@/lib/firebase/config';
-import { type QCAttachment, type QCMeasurements, type QCRecord, type QCTemplate, QC_SHIFTS, compareQCTemplates, qcProductionContext, mergeMeasurements, normalizeMeasurementValue, normalizeTemplate, qcRecordId, recordStats, shiftHours } from '@/lib/quality-control';
+import { type QCAttachment, type QCMeasurements, type QCRecord, type QCTemplate, QC_SHIFTS, compareQCTemplates, qcProductionContext, normalizeQCRecord, shiftQCDate, mergeMeasurements, normalizeMeasurementValue, normalizeTemplate, qcRecordId, recordStats, shiftHours } from '@/lib/quality-control';
 import { autofillQCMeasurements } from '@/lib/quality-control-entry';
 import { expandQCChanges, qcStateAfterChanges, undoQCAutofill } from '@/lib/quality-control-autosave';
 import { useStore } from '@/lib/store';
@@ -77,9 +77,9 @@ export default function QualityControlDataEntry() {
     if (!active) return;
     let cancelled = false;
     setLoading(true); setReady(false);
-    void getDocs(query(collection(db, 'qualityControlRecords'), where('templateId', '==', active.id), where('date', '==', date), where('shift', '==', shift))).then(snapshot => {
+    void getDocs(query(collection(db, 'qualityControlRecords'), where('templateId', '==', active.id), where('date', 'in', shift === 'Vardiya 3' ? [date, shiftQCDate(date, 1)] : [date]), where('shift', '==', shift))).then(snapshot => {
       if (cancelled) return;
-      const saved = snapshot.docs.map(item => ({ id: item.id, ...item.data() } as QCRecord)).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))[0];
+      const saved = snapshot.docs.map(item => normalizeQCRecord({ ...item.data(), id: item.id } as QCRecord)).filter(item => item.date === date).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))[0];
       setMeasurements(mergeMeasurements(active, hours, saved?.measurements));
       setInspectors(saved?.inspectors || {}); setNotes(saved?.paramNotes || {}); setAttachments(saved?.attachments || []); setAttachmentNotes(saved?.attachmentNotes || {}); setAutoFilled(saved?.autoFilled || {});
       setRecordId(saved?.id || qcRecordId(active.id, date, shift)); setActiveHour(hours[0] || ''); setLastSaved(saved?.updatedAt || '');
@@ -102,7 +102,7 @@ export default function QualityControlDataEntry() {
           const existing = await transaction.get(target);
           const now = new Date().toISOString();
           const state = qcStateAfterChanges(active, hours, existing.data()?.measurements, changes);
-          const metadata = { templateId: active.id, templateName: active.name, sheetName: active.process || active.name, templateSnapshot, date, shift, ...state, createdAt: existing.data()?.createdAt || now, createdBy: existing.data()?.createdBy || currentUser?.email || '', updatedAt: now, updatedBy: currentUser?.email || '', updatedByName: userName };
+          const metadata = { templateId: active.id, templateName: active.name, sheetName: active.process || active.name, templateSnapshot, date, dateBasis: 'production-day', shift, ...state, createdAt: existing.data()?.createdAt || now, createdBy: existing.data()?.createdBy || currentUser?.email || '', updatedAt: now, updatedBy: currentUser?.email || '', updatedByName: userName };
           if (existing.exists()) { transaction.set(target, metadata, { merge: true }); transaction.update(target, changes); }
           else transaction.set(target, { ...metadata, ...expandQCChanges(changes) }, { merge: true });
         });
@@ -145,7 +145,7 @@ export default function QualityControlDataEntry() {
     if (normalized) changes[`measurements.${hour}.${id}.inspector`] = userName;
     ensureInspector(hour, changes); queue(changes);
   };
-  const masterChange = (hour: string, id: string, value: 'OK' | 'REJ' | '') => {
+  const masterChange = (hour: string, id: string, value: 'OK' | 'RED' | '') => {
     if (!editable) return;
     setMeasurements(previous => ({ ...previous, [hour]: { ...previous[hour], [id]: { ...previous[hour]?.[id], min: value, max: value, ...(value ? { inspector: userName } : {}) } } }));
     const changes: Record<string, unknown> = { [`measurements.${hour}.${id}.min`]: value, [`measurements.${hour}.${id}.max`]: value };
