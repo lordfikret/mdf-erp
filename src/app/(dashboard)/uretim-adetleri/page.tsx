@@ -3,6 +3,8 @@
 import * as React from "react"
 import { useStore, type ProductionEntry, type Machine, type User } from "@/lib/store"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { productionPercent, productionScopeEntries, productionActiveMachines } from "@/lib/production-report-view"
 import { Badge } from "@/components/ui/badge"
 import {
   Card,
@@ -74,6 +76,7 @@ import * as XLSX from "xlsx"
 import { renderToStaticMarkup } from "react-dom/server"
 import { calculateProductionEntryTotals } from "@/lib/production-calculations"
 import {
+  Bar, BarChart, CartesianGrid, XAxis, YAxis,
   Cell,
   Pie,
   PieChart,
@@ -141,6 +144,21 @@ const SortableColumnItem: React.FC<{ column: Column; onRemove: (column: Column) 
   );
 };
 
+const entryColumns: Column[] = ["Tarih / Saat", "Vardiya", "İş Emri", "Bölüm", "Makine", "Operatör", "Üretim", "Hurda", "OK", "Hata %"].map(label => ({ id: label, label, type: "column" }));
+
+const ProductionEntryList = ({ rows, compact }: { rows: Record<string, any>[]; compact: boolean }) => {
+    const [page, setPage] = React.useState(0);
+    React.useEffect(() => setPage(0), [rows]);
+    const lastPage = Math.max(0, Math.ceil(rows.length / 100) - 1);
+    const currentPage = Math.min(page, lastPage);
+    return <><div className="max-h-[65vh] overflow-auto">
+        <table className="w-max min-w-full border-separate border-spacing-0 text-xs">
+            <thead className="sticky top-0 z-10 bg-slate-900 text-white"><tr>{entryColumns.map(col => <th key={col.id} className="whitespace-nowrap px-3 py-2 text-left">{col.label}</th>)}</tr></thead>
+            <tbody>{rows.slice(currentPage * 100, (currentPage + 1) * 100).map(row => <tr key={row.id} className="odd:bg-white even:bg-slate-50 hover:bg-indigo-50 transition-colors">{entryColumns.map(col => <td key={col.id} className={cn("whitespace-nowrap border-b px-3 tabular-nums", compact ? "py-1.5" : "py-3", ["Üretim", "Hurda", "OK", "Hata %"].includes(col.id) && "text-right")}>{typeof row[col.id] === "number" ? row[col.id].toLocaleString("tr-TR") : row[col.id] || "—"}</td>)}</tr>)}</tbody>
+        </table>
+    </div><div className="flex items-center justify-end gap-2 border-t p-2 text-xs"><span>{rows.length} kayıt · {currentPage + 1}/{lastPage + 1}</span><Button size="sm" variant="outline" disabled={!currentPage} onClick={() => setPage(value => value - 1)}>Önceki</Button><Button size="sm" variant="outline" disabled={currentPage >= lastPage} onClick={() => setPage(value => value + 1)}>Sonraki</Button></div></>;
+};
+
 // Printable Layout for PDF
 const PrintableReportTable = ({ 
     data, 
@@ -198,7 +216,7 @@ const PrintableReportTable = ({
                         {machineGroups.map(g => g.cols.map((col: Column) => {
                             if (col.id.includes('HataOrani')) {
                                 const totalValue = totals?.[col.id] || 0;
-                                return <td key={`total-${col.id}`} className="border border-black p-1 text-right font-bold">{totalValue.toFixed(1).replace('.', ',')}%</td>;
+                                return <td key={`total-${col.id}`} className="border border-black p-1 text-right font-bold">{totalValue.toFixed(2).replace('.', ',')}%</td>;
                             }
                             const totalValue = totals?.[col.id] || 0;
                             return <td key={`total-${col.id}`} className="border border-black p-1 text-right font-bold">{totalValue > 0 ? totalValue.toLocaleString('tr-TR') : '-'}</td>
@@ -208,14 +226,14 @@ const PrintableReportTable = ({
                 {data.map((row, index) => (
                     <tr key={index} className="border-b border-black">
                         {baseCols.map(col => (
-                            <td key={`${col.id}-${index}`} className="border border-black p-1 text-center">{row[col.id] || '-'}</td>
+                            <td key={`${col.id}-${index}`} className="border border-black p-1 text-center">{row[col.id] ?? '-'}</td>
                         ))}
                         {machineGroups.map(g => g.cols.map((col: Column) => {
                             const cellValue = row[col.id];
                             let displayValue = '-';
                             if (typeof cellValue === 'number') {
                                 if (col.id.includes('HataOrani')) {
-                                    displayValue = `${cellValue.toFixed(1).replace('.', ',')}%`;
+                                    displayValue = `${cellValue.toFixed(2).replace('.', ',')}%`;
                                 } else {
                                     displayValue = cellValue !== 0 ? cellValue.toLocaleString('tr-TR') : '-';
                                 }
@@ -290,7 +308,7 @@ const PrintDialog = ({ open, onOpenChange, children }: { open: boolean, onOpenCh
 };
 
 export default function UretimAdetleriPage() {
-    const { machines, departments, fetchMachines, fetchDepartments, fetchAndSetProductionEntries, productionEntries, currentUser, updateUserReportConfig, hasPermission } = useStore();
+    const { machines, fetchMachines, fetchAndSetProductionEntries, workOrders, fetchWorkOrders, currentUser, updateUserReportConfig, hasPermission } = useStore();
     const { toast } = useToast();
 
     const [isLoading, setIsLoading] = React.useState(false);
@@ -299,6 +317,16 @@ export default function UretimAdetleriPage() {
         from: subDays(new Date(), 30),
         to: new Date()
     });
+    const [reportEntries, setReportEntries] = React.useState<ProductionEntry[]>([]);
+    const [selectedWorkOrder, setSelectedWorkOrder] = React.useState("all");
+    const [workOrderSearch, setWorkOrderSearch] = React.useState("");
+    const [columnSearch, setColumnSearch] = React.useState("");
+    const [columnDepartment, setColumnDepartment] = React.useState("all");
+    const [hideEmptyMachines, setHideEmptyMachines] = React.useState(false);
+    const [resultView, setResultView] = React.useState<"summary" | "entries">("summary");
+    const [compact, setCompact] = React.useState(true);
+    const requestLock = React.useRef(false);
+    const configDraft = React.useRef<Column[]>([]);
     const [selectedDepartment, setSelectedDepartment] = React.useState("all");
     const [fullReportData, setFullReportData] = React.useState<any[]>([]);
     
@@ -309,7 +337,6 @@ export default function UretimAdetleriPage() {
     const [isConfigOpen, setConfigOpen] = React.useState(false);
     const [isSavingConfig, setIsSavingConfig] = React.useState(false);
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
-    const [showAllColumnOptions, setShowAllColumnOptions] = React.useState(false);
 
     // Excel-like sorting & filtering state
     const [sortColumn, setSortColumn] = React.useState<string | null>(null);
@@ -323,17 +350,9 @@ export default function UretimAdetleriPage() {
     const configId = "uretimAdetleriRaporuConfig";
 
     const orderedDepartmentNames = React.useMemo(() => {
-        const machineDepartmentNames = new Set(machines.map(machine => machine.department).filter(Boolean));
-        const configuredDepartments = departments
-            .filter(department => machineDepartmentNames.has(department.name))
-            .sort((a, b) => Number(a.sortOrder || 999) - Number(b.sortOrder || 999) || a.name.localeCompare(b.name, 'tr'))
-            .map(department => department.name);
-        const configuredSet = new Set(configuredDepartments);
-        const unconfiguredDepartments = [...machineDepartmentNames]
-            .filter(name => !configuredSet.has(name))
-            .sort((a, b) => a.localeCompare(b, 'tr'));
-        return [...configuredDepartments, ...unconfiguredDepartments];
-    }, [departments, machines]);
+        return [...new Set(machines.map(machine => machine.department).filter(Boolean))]
+            .sort((a, b) => a.localeCompare(b, "tr", { sensitivity: "base" }));
+    }, [machines]);
 
     const orderedMachines = React.useMemo(() => {
         const departmentOrder = new Map(orderedDepartmentNames.map((name, index) => [name, index]));
@@ -349,32 +368,34 @@ export default function UretimAdetleriPage() {
     );
 
     const columnSelectionGroups = React.useMemo(() => {
-        const personalMachineNames = new Set(
-            visibleColumns
-                .map(column => column.id.split('__')[0])
-                .filter(machineName => machineName && machineName !== 'tarih' && machineName !== 'vardiya'),
-        );
-        const sourceMachines = selectedDepartment === 'all' && !showAllColumnOptions
-            ? orderedMachines.filter(machine => personalMachineNames.has(machine.name))
-            : selectedDepartment === 'all'
-                ? orderedMachines
-                : reportMachines;
-
+        const search = columnSearch.toLocaleLowerCase("tr").trim();
         return orderedDepartmentNames
+            .filter(name => columnDepartment === "all" || name === columnDepartment)
             .map(departmentName => ({
                 departmentName,
-                machines: sourceMachines.filter(machine => machine.department === departmentName),
-            }))
-            .filter(group => group.machines.length > 0);
-    }, [orderedDepartmentNames, orderedMachines, reportMachines, selectedDepartment, showAllColumnOptions, visibleColumns]);
+                machines: reportMachines.filter(machine => machine.department === departmentName && (!search || (machine.name + " " + departmentName).toLocaleLowerCase("tr").includes(search))),
+            })).filter(group => group.machines.length);
+    }, [orderedDepartmentNames, reportMachines, columnDepartment, columnSearch]);
+
+    const openColumnConfig = () => { configDraft.current = [...visibleColumns]; setConfigOpen(true); };
+    const closeColumnConfig = () => { setVisibleColumns(configDraft.current); setConfigOpen(false); };
+    const selectColumnGroup = (selected: boolean) => {
+        const names = new Set(columnSelectionGroups.flatMap(group => group.machines.map(machine => machine.name)));
+        const columns = allPossibleColumns.filter(column => names.has(column.id.split("__")[0]));
+        const ids = new Set(columns.map(column => column.id));
+        setVisibleColumns(previous => selected ? [...previous, ...columns.filter(column => !previous.some(item => item.id === column.id))] : previous.filter(column => !ids.has(column.id)));
+    };
+    const resetReport = () => { setWasReportGenerated(false); setReportEntries([]); setFullReportData([]); setTarihFilter(new Set()); setVardiyaFilter(new Set()); };
+    const matchingWorkOrders = workOrders.filter(order => (order.id_custom + " " + order.description).toLocaleLowerCase("tr").includes(workOrderSearch.toLocaleLowerCase("tr")));
+    const productionEntries = React.useMemo(() => productionScopeEntries(reportEntries, selectedDepartment), [reportEntries, selectedDepartment]);
 
     const hasConfigChanged = React.useMemo(() => !_.isEqual(initialVisibleColumns, visibleColumns), [initialVisibleColumns, visibleColumns]);
     const canExportReports = hasPermission('export_reports');
 
     React.useEffect(() => {
         fetchMachines();
-        fetchDepartments();
-    }, [fetchMachines, fetchDepartments]);
+        fetchWorkOrders();
+    }, [fetchMachines, fetchWorkOrders]);
 
     // Build the master list of possible columns based on machines in the system
     React.useEffect(() => {
@@ -442,25 +463,31 @@ export default function UretimAdetleriPage() {
 
     // Query data
     const handleGenerateReport = async () => {
-        if (!dateRange || !dateRange.from) {
+        if (requestLock.current) return;
+        if (selectedWorkOrder === "all" && (!dateRange || !dateRange.from)) {
             toast({ title: "Hata", description: "Lütfen bir tarih aralığı seçin.", variant: "destructive" });
             return;
         }
+        requestLock.current = true;
         setIsLoading(true);
-        setWasReportGenerated(true);
+        resetReport();
 
         try {
-            await fetchAndSetProductionEntries({
-                date: dateRange,
+            const entries = await fetchAndSetProductionEntries({
+                date: selectedWorkOrder === "all" ? dateRange : undefined,
                 selectedCategory: 'all',
                 selectedHat: 'all',
-                selectedDepartment,
+                selectedDepartment: "all",
                 selectedMachine: 'all',
-                selectedWorkOrder: 'all'
+                selectedWorkOrder
             });
+            if (!entries) throw new Error('Üretim verileri yüklenemedi');
+            setReportEntries(entries);
+            setWasReportGenerated(true);
         } catch (error) {
             toast({ title: "Hata", description: "Veriler yüklenirken hata oluştu.", variant: "destructive" });
         } finally {
+            requestLock.current = false;
             setIsLoading(false);
         }
     };
@@ -682,12 +709,17 @@ export default function UretimAdetleriPage() {
     };
 
     // Prepare table grouping & columns structure
+    const activeReportMachines = React.useMemo(() => hideEmptyMachines ? productionActiveMachines(reportMachines, displayData) : reportMachines, [hideEmptyMachines, reportMachines, displayData]);
+    const departmentChart = React.useMemo(() => orderedDepartmentNames.map(name => {
+        const departmentMachines = reportMachines.filter(machine => machine.department === name);
+        return { name, OK: _.sumBy(departmentMachines, machine => _.sumBy(displayData, `${machine.name}__OK`)), Hurda: _.sumBy(departmentMachines, machine => _.sumBy(displayData, `${machine.name}__Hurda`)) };
+    }).filter(item => item.OK || item.Hurda), [orderedDepartmentNames, reportMachines, displayData]);
     const relevantColumns = React.useMemo(() => {
         return visibleColumns.filter(col => 
             ['tarih', 'vardiya'].includes(col.id) || 
-            reportMachines.some(m => col.id.startsWith(`${m.name}__`))
+            activeReportMachines.some(m => col.id.startsWith(`${m.name}__`))
         );
-    }, [visibleColumns, reportMachines]);
+    }, [visibleColumns, activeReportMachines]);
 
     const machineGroups = React.useMemo(() => {
         const groups: { machineName: string; shortName: string; cols: Column[] }[] = [];
@@ -711,6 +743,23 @@ export default function UretimAdetleriPage() {
 
     const baseCols = relevantColumns.filter(c => ['tarih', 'vardiya'].includes(c.id));
 
+    const rawRows = React.useMemo(() => productionEntries.filter(entry => {
+        const date = parseTurkishDate(entry.timestamp)?.toLocaleDateString("tr-TR") || entry.timestamp.split(" ")[0];
+        const shift = String(entry.metrics.Vardiya || "Bilinmiyor");
+        return (!tarihFilter.size || tarihFilter.has(date)) && (!vardiyaFilter.size || vardiyaFilter.has(shift));
+    }).map(entry => {
+        const machine = machines.find(item => item.name === entry.machine);
+        const totals = machine ? calculateProductionEntryTotals(machine, entry) : null;
+        return {
+            id: entry.id, "Tarih / Saat": entry.timestamp, Vardiya: entry.metrics.Vardiya || "Bilinmiyor",
+            "İş Emri": workOrders.find(order => order.id === entry.workOrderId)?.id_custom || entry.workOrderId || "—",
+            Bölüm: entry.department, Makine: entry.machine, Operatör: entry.operator,
+            Üretim: totals?.production ?? "—", Hurda: totals?.scrap ?? "—",
+            OK: totals ? Math.max(0, totals.production - totals.scrap + totals.salvaged + totals.tertiarySalvaged) : "—",
+            "Hata %": totals ? productionPercent(totals.production > 0 ? totals.scrap / totals.production * 100 : 0) : "—",
+        };
+    }), [productionEntries, machines, workOrders, tarihFilter, vardiyaFilter]);
+
     // Export to Excel
     const handleExportExcel = () => {
         if (!canExportReports) {
@@ -719,6 +768,15 @@ export default function UretimAdetleriPage() {
         }
         if (displayData.length === 0) {
             toast({ title: "Hata", description: "Dışa aktarılacak veri bulunamadı." });
+            return;
+        }
+
+        if (resultView === "entries") {
+            const workbook = XLSX.utils.book_new();
+            const sheet = XLSX.utils.aoa_to_sheet([entryColumns.map(col => col.label), ...rawRows.map(row => entryColumns.map(col => row[col.id as keyof typeof row]))]);
+            sheet["!cols"] = entryColumns.map(col => ({ wch: ["Tarih / Saat", "Makine", "Operatör"].includes(col.id) ? 26 : 18 }));
+            XLSX.utils.book_append_sheet(workbook, sheet, "Üretim Girişleri");
+            XLSX.writeFile(workbook, "Uretim_Girisleri.xlsx");
             return;
         }
 
@@ -743,7 +801,7 @@ export default function UretimAdetleriPage() {
                 ...machineGroups.flatMap(g => g.cols.map(col => {
                     if (col.id.includes('HataOrani')) {
                         const totalValue = reportTotals[col.id] || 0;
-                        return `${totalValue.toFixed(1).replace('.', ',')}%`;
+                        return `${totalValue.toFixed(2).replace('.', ',')}%`;
                     }
                     return reportTotals[col.id] || 0;
                 }))
@@ -757,7 +815,7 @@ export default function UretimAdetleriPage() {
                 ...machineGroups.flatMap(g => g.cols.map(col => {
                     const val = row[col.id];
                     if (col.id.includes('HataOrani') && typeof val === 'number') {
-                        return `${val.toFixed(1).replace('.', ',')}%`;
+                        return `${val.toFixed(2).replace('.', ',')}%`;
                     }
                     return val !== undefined ? val : "";
                 }))
@@ -794,9 +852,10 @@ export default function UretimAdetleriPage() {
         XLSX.writeFile(workbook, `UretimAdetleri_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
     };
 
-    const reportTitle = dateRange?.from ? `${dateRange.to ? `${format(dateRange.from, "dd/MM/yyyy")} - ${format(dateRange.to, "dd/MM/yyyy")}` : format(dateRange.from, "dd/MM/yyyy")}${selectedDepartment !== 'all' ? ` · ${selectedDepartment}` : ''}` : "";
+    const reportTitle = selectedWorkOrder !== "all" ? `İş Emri ${workOrders.find(order => order.id === selectedWorkOrder)?.id_custom || selectedWorkOrder} · Tüm tarihler${selectedDepartment !== "all" ? " · " + selectedDepartment : ""}` : dateRange?.from ? `${dateRange.to ? `${format(dateRange.from, "dd/MM/yyyy")} - ${format(dateRange.to, "dd/MM/yyyy")}` : format(dateRange.from, "dd/MM/yyyy")}${selectedDepartment !== 'all' ? ` · ${selectedDepartment}` : ''}` : "";
 
     const setQuickDateRange = (range: 'today' | 'yesterday' | 'this_week' | 'this_month') => {
+        resetReport();
         const today = new Date();
         if (range === 'today') setDateRange({ from: today, to: today });
         else if (range === 'yesterday') {
@@ -809,8 +868,6 @@ export default function UretimAdetleriPage() {
 
     const handleDepartmentChange = (department: string) => {
         setSelectedDepartment(department);
-        setWasReportGenerated(false);
-        setFullReportData([]);
         setTarihFilter(new Set());
         setVardiyaFilter(new Set());
     };
@@ -821,13 +878,11 @@ export default function UretimAdetleriPage() {
 
     return (
         <>
-        <div className="flex min-w-0 max-w-full flex-col gap-8 overflow-hidden">
+        <div className="flex min-w-0 max-w-full flex-col gap-4 overflow-hidden">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
                     <h1 className="text-3xl font-extrabold tracking-tight">Üretim Adetleri</h1>
-                    <p className="text-muted-foreground text-sm">
-                        Makinelerin presleme ve optik kontrol verilerini vardiya ve tarih bazında dinamik olarak yapılandırıp inceleyin.
-                    </p>
+
                 </div>
                 <Badge variant="outline" className="w-fit px-3 py-1.5 text-xs font-semibold text-slate-600">
                     {selectedDepartment === 'all' ? 'Tüm Bölümler' : selectedDepartment}
@@ -842,24 +897,25 @@ export default function UretimAdetleriPage() {
                 <CardContent className="p-4">
                     <div className="grid gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(300px,0.75fr)]">
                         <div className="space-y-4">
+                            <div className="space-y-2"><Label>İş Emri</Label><Select value={selectedWorkOrder} disabled={isLoading} onValueChange={value => { setSelectedWorkOrder(value); resetReport(); }}><SelectTrigger className="h-10"><SelectValue placeholder="İş emri seçin" /></SelectTrigger><SelectContent><div className="p-2"><Input aria-label="İş emri ara" placeholder="İş emri ara…" value={workOrderSearch} onChange={event => setWorkOrderSearch(event.target.value)} onKeyDown={event => event.stopPropagation()} /></div><SelectItem value="all">Tüm iş emirleri · Tarih aralığı</SelectItem>{matchingWorkOrders.map(order => <SelectItem key={order.id} value={order.id}>{order.id_custom} · {order.description}</SelectItem>)}</SelectContent></Select></div>
                             <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
                                 <div className="space-y-2">
                                     <Label className="text-xs font-semibold text-slate-600">Tarih Aralığı</Label>
                                     <Popover>
                                         <PopoverTrigger asChild>
-                                            <Button id="date" variant="outline" className={cn("h-10 w-full justify-start text-left font-normal bg-background border-slate-300", !dateRange && "text-muted-foreground")}>
+                                            <Button id="date" disabled={selectedWorkOrder !== "all" || isLoading} variant="outline" className={cn("h-10 w-full justify-start text-left font-normal bg-background border-slate-300", !dateRange && "text-muted-foreground")}>
                                                 <CalendarIcon className="mr-2 h-4 w-4 text-slate-500" />
-                                                {dateRange?.from ? (dateRange.to ? <>{format(dateRange.from, "d MMM, yyyy", { locale: tr })} - {format(dateRange.to, "d MMM, yyyy", { locale: tr })}</> : format(dateRange.from, "d MMM, yyyy", { locale: tr })) : <span>Tarih aralığı seçin</span>}
+                                                {selectedWorkOrder !== "all" ? "Tüm tarihler" : dateRange?.from ? (dateRange.to ? <>{format(dateRange.from, "d MMM, yyyy", { locale: tr })} - {format(dateRange.to, "d MMM, yyyy", { locale: tr })}</> : format(dateRange.from, "d MMM, yyyy", { locale: tr })) : <span>Tarih aralığı seçin</span>}
                                             </Button>
                                         </PopoverTrigger>
                                         <PopoverContent className="w-auto p-0" align="start">
-                                            <Calendar initialFocus mode="range" defaultMonth={dateRange?.from} selected={dateRange} onSelect={setDateRange} numberOfMonths={2} locale={tr}/>
+                                            <Calendar initialFocus mode="range" defaultMonth={dateRange?.from} selected={dateRange} onSelect={value => { setDateRange(value); resetReport(); }} numberOfMonths={2} locale={tr}/>
                                         </PopoverContent>
                                     </Popover>
                                 </div>
                                 <div className="space-y-2">
                                     <Label className="text-xs font-semibold text-slate-600">Bölüm</Label>
-                                    <Select value={selectedDepartment} onValueChange={handleDepartmentChange}>
+                                    <Select value={selectedDepartment} disabled={isLoading} onValueChange={handleDepartmentChange}>
                                         <SelectTrigger className="h-10"><SelectValue placeholder="Bölüm seçin" /></SelectTrigger>
                                         <SelectContent>
                                             <SelectItem value="all">Tüm Bölümler</SelectItem>
@@ -873,17 +929,17 @@ export default function UretimAdetleriPage() {
                                 </Button>
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-1.5">
+                            <div className={cn("flex flex-wrap items-center gap-1.5", selectedWorkOrder !== "all" && "hidden")}>
                                 <span className="mr-1 text-[11px] font-semibold text-slate-500">Hızlı tarih:</span>
-                                <Button variant="ghost" size="sm" className="h-7 px-2.5 text-xs" onClick={() => setQuickDateRange('today')}>Bugün</Button>
-                                <Button variant="ghost" size="sm" className="h-7 px-2.5 text-xs" onClick={() => setQuickDateRange('yesterday')}>Dün</Button>
-                                <Button variant="ghost" size="sm" className="h-7 px-2.5 text-xs" onClick={() => setQuickDateRange('this_week')}>Bu Hafta</Button>
-                                <Button variant="ghost" size="sm" className="h-7 px-2.5 text-xs" onClick={() => setQuickDateRange('this_month')}>Bu Ay</Button>
+                                <Button disabled={isLoading} variant="ghost" size="sm" className="h-7 px-2.5 text-xs" onClick={() => setQuickDateRange('today')}>Bugün</Button>
+                                <Button disabled={isLoading} variant="ghost" size="sm" className="h-7 px-2.5 text-xs" onClick={() => setQuickDateRange('yesterday')}>Dün</Button>
+                                <Button disabled={isLoading} variant="ghost" size="sm" className="h-7 px-2.5 text-xs" onClick={() => setQuickDateRange('this_week')}>Bu Hafta</Button>
+                                <Button disabled={isLoading} variant="ghost" size="sm" className="h-7 px-2.5 text-xs" onClick={() => setQuickDateRange('this_month')}>Bu Ay</Button>
                             </div>
 
                             <div className="flex flex-wrap items-center gap-2 border-t pt-3">
                                 <p className="mr-1 text-[11px] font-bold uppercase tracking-wide text-slate-500">Rapor İşlemleri</p>
-                                <Button variant="outline" size="sm" className="h-8" onClick={() => setConfigOpen(true)}>
+                                <Button variant="outline" size="sm" className="h-8" onClick={openColumnConfig}>
                                     <Settings2 className="mr-1.5 h-4 w-4 text-indigo-600" /> Sütunları Seç
                                 </Button>
                                 <Button onClick={handleExportExcel} variant="outline" size="sm" className="h-8" disabled={!canExportReports || displayData.length === 0}>
@@ -896,11 +952,11 @@ export default function UretimAdetleriPage() {
                             </div>
                         </div>
 
-                        <div className="flex min-h-[180px] flex-col justify-center rounded-lg border border-indigo-100 bg-indigo-50/40 p-5">
+                        <div className="flex min-h-[120px] flex-col justify-center rounded-lg border border-indigo-100 bg-indigo-50/40 p-5">
                             <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">Seçili rapor kapsamı</p>
                             <h3 className="mt-2 text-xl font-bold text-slate-800">{selectedDepartment === 'all' ? 'Tüm Bölümler' : selectedDepartment}</h3>
                             <p className="mt-2 max-w-2xl text-sm text-slate-500">{reportMachines.length} makine · {dateRange?.from ? reportTitle : 'Tarih aralığı seçilmedi'}</p>
-                            <p className="mt-4 text-xs leading-5 text-slate-500">Rapor yalnızca seçilen tarih ve bölüm kapsamındaki üretim adetlerini içerir. Sütun düzeniniz kişisel hesabınıza kaydedilir.</p>
+
                         </div>
                     </div>
                 </CardContent>
@@ -912,7 +968,7 @@ export default function UretimAdetleriPage() {
                         <CardContent className="p-5">
                             <div className="flex items-start justify-between gap-3">
                                 <div>
-                                    <p className="text-xs font-semibold text-indigo-100">Toplam Üretim</p>
+                                    <p className="text-xs font-semibold text-indigo-100">{selectedDepartment === "all" ? "Üretim İşlem Toplamı" : "Toplam Üretim"}</p>
                                     <p className="mt-2 text-2xl font-black tabular-nums">{reportSummary.production.toLocaleString('tr-TR')}</p>
                                     <p className="mt-1 text-[11px] text-indigo-200">{activeMachineCount} aktif makineden</p>
                                 </div>
@@ -924,7 +980,7 @@ export default function UretimAdetleriPage() {
                         <CardContent className="p-5">
                             <div className="flex items-start justify-between gap-3">
                                 <div>
-                                    <p className="text-xs font-semibold text-slate-500">Net OK Ürün</p>
+                                    <p className="text-xs font-semibold text-slate-500">{selectedDepartment === "all" ? "OK İşlem Toplamı" : "Net OK Ürün"}</p>
                                     <p className="mt-2 text-2xl font-black tabular-nums text-slate-900">{reportSummary.ok.toLocaleString('tr-TR')}</p>
                                     <p className="mt-1 text-[11px] font-semibold text-emerald-600">Kalite payı %{qualityOkRate.toFixed(2).replace('.', ',')}</p>
                                 </div>
@@ -959,6 +1015,7 @@ export default function UretimAdetleriPage() {
                 </div>
             )}
 
+            <div className="grid gap-4 xl:grid-cols-2">
             {wasReportGenerated && displayData.length > 0 && (
                 <Card className="min-w-0 overflow-hidden border-slate-200 shadow-sm">
                             <CardHeader className="border-b bg-white px-5 py-4">
@@ -979,7 +1036,7 @@ export default function UretimAdetleriPage() {
                                                 </PieChart>
                                             </ResponsiveContainer>
                                             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                                                <span className="text-2xl font-black tabular-nums text-slate-900">%{qualityOkRate.toFixed(1).replace('.', ',')}</span>
+                                                <span className="text-2xl font-black tabular-nums text-slate-900">%{qualityOkRate.toFixed(2).replace('.', ',')}</span>
                                                 <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">Kalite</span>
                                             </div>
                                         </div>
@@ -1008,6 +1065,26 @@ export default function UretimAdetleriPage() {
                 </Card>
             )}
 
+            {wasReportGenerated && departmentChart.length > 0 && <Card className="overflow-hidden">
+                <CardHeader className="py-3"><CardTitle className="text-sm">Bölüm İşlem Toplamları</CardTitle></CardHeader>
+                <CardContent className="pb-3">
+                    <div className="max-h-80 overflow-y-auto"><div style={{ height: Math.max(160, departmentChart.length * 34) }}>
+                        <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={departmentChart} layout="vertical" margin={{ left: 0, right: 16 }}>
+                                <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+                                <XAxis type="number" tickFormatter={value => Number(value).toLocaleString("tr-TR")} tick={{ fontSize: 11 }} />
+                                <YAxis type="category" dataKey="name" width={150} tick={{ fontSize: 11 }} />
+                                <Tooltip formatter={(value: number) => value.toLocaleString("tr-TR")} />
+                                <Bar dataKey="OK" stackId="quality" fill="#10b981" maxBarSize={18} />
+                                <Bar dataKey="Hurda" stackId="quality" fill="#f43f5e" maxBarSize={18} radius={[0, 3, 3, 0]} />
+                            </BarChart>
+                        </ResponsiveContainer>
+                    </div>
+                    </div><div className="flex justify-end gap-4 text-xs"><span className="text-emerald-700">● OK</span><span className="text-rose-700">● Hurda</span></div>
+                </CardContent>
+            </Card>}
+
+            </div>
             {/* Dynamic Grid Table */}
             {isLoading ? (
                  <div className="flex justify-center items-center h-64"><Loader2 className="h-8 w-8 animate-spin text-slate-800" /></div>
@@ -1026,26 +1103,30 @@ export default function UretimAdetleriPage() {
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
                                     <Badge variant="outline" className="h-8 border-slate-200 bg-white px-3 text-[11px] font-semibold text-slate-600">
-                                        {displayData.length}/{fullReportData.length} satır
+                                        {resultView === "entries" ? `${rawRows.length} kayıt` : `${displayData.length}/${fullReportData.length} satır`}
                                     </Badge>
                                     {(tarihFilter.size > 0 || vardiyaFilter.size > 0) && (
                                         <Button variant="outline" size="sm" className="h-8 border-amber-200 bg-amber-50 px-3 text-[11px] text-amber-700 hover:bg-amber-100" onClick={() => { setTarihFilter(new Set()); setVardiyaFilter(new Set()); }}>
                                             <X className="mr-1.5 h-3.5 w-3.5" /> Filtreleri Temizle
                                         </Button>
                                     )}
-                                    <Button variant="outline" size="sm" className="h-8 border-slate-200 bg-white px-3 text-[11px]" onClick={() => setConfigOpen(true)}>
+                                    <Button variant="outline" size="sm" className="h-8 border-slate-200 bg-white px-3 text-[11px]" onClick={openColumnConfig}>
                                         <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5 text-indigo-600" /> Sütunları Düzenle
                                     </Button>
                                 </div>
                             </div>
                         </CardHeader>
                         <CardContent className="p-0 overflow-hidden">
-                            <div className="flex items-center gap-2 border-b bg-indigo-50/50 px-5 py-2 text-[11px] text-indigo-700">
-                                <Info className="h-3.5 w-3.5 shrink-0" />
-                                <span>Başlığa tıklayarak sıralayın; tarih ve vardiya filtrelerini başlıktaki filtre simgesinden yönetin. Geniş raporlarda tabloyu yatay kaydırabilirsiniz.</span>
+                            <div className="flex flex-wrap items-center gap-2 border-b p-2">
+                                <Button size="sm" aria-pressed={resultView === "summary"} variant={resultView === "summary" ? "default" : "outline"} onClick={() => setResultView("summary")}>Tarih / Vardiya</Button>
+                                <Button size="sm" aria-pressed={resultView === "entries"} variant={resultView === "entries" ? "default" : "outline"} onClick={() => setResultView("entries")}>Tüm Girişler · {productionEntries.length}</Button>
+                                <Button size="sm" variant="outline" onClick={() => setCompact(value => !value)}>{compact ? "Rahat görünüm" : "Sık görünüm"}</Button>
+                                {resultView === "summary" && <label className="ml-auto flex items-center gap-2 text-xs"><Checkbox checked={hideEmptyMachines} onCheckedChange={value => setHideEmptyMachines(!!value)} />Boş makineleri gizle</label>}
                             </div>
+                            {resultView === "entries" && <ProductionEntryList rows={rawRows} compact={compact} />}
+                            <div className={cn(resultView === "entries" && "hidden")}>
                             <div className="relative max-h-[70vh] overflow-auto bg-white">
-                            <table className="min-w-max w-full border-separate border-spacing-0 text-xs">
+                            <table className={cn("w-max min-w-0 border-separate border-spacing-0 text-xs [&_th]:max-w-[240px] [&_td]:whitespace-nowrap", compact ? "[&_td]:py-1.5 [&_th]:py-2 [&_td]:px-2 [&_th]:px-2" : "[&_td]:py-3")}>
                                 <thead className="sticky top-0 z-40 shadow-[0_2px_8px_rgba(15,23,42,0.08)]">
                                     {/* Layer 1: Machine / Group Spanning Headers */}
                                     <tr className="bg-slate-900 text-[10px] font-bold uppercase tracking-wider text-white">
@@ -1160,7 +1241,7 @@ export default function UretimAdetleriPage() {
                                                 <th 
                                                     key={col.id} 
                                                     className={cn(
-                                                        "min-w-[112px] cursor-pointer select-none whitespace-nowrap border-b px-3 py-3 text-center transition-colors hover:brightness-95",
+                                                        "min-w-[86px] cursor-pointer select-none whitespace-nowrap border-b px-3 py-3 text-center transition-colors hover:brightness-95",
                                                         theme.header,
                                                         colIdx === g.cols.length - 1 && gIdx < machineGroups.length - 1 
                                                             ? "border-r-2 border-slate-300" 
@@ -1257,7 +1338,7 @@ export default function UretimAdetleriPage() {
                                                 let cellColor = theme.cell;
                                                 if (typeof cellValue === 'number') {
                                                     if (col.id.includes('HataOrani')) {
-                                                        displayValue = `${cellValue.toFixed(1).replace('.', ',')}%`;
+                                                        displayValue = `${cellValue.toFixed(2).replace('.', ',')}%`;
                                                         if (cellValue > 5) cellColor = 'text-rose-700 font-bold';
                                                         else if (cellValue > 2) cellColor = 'text-amber-700 font-bold';
                                                         else if (cellValue > 0) cellColor = 'text-emerald-700 font-semibold';
@@ -1299,76 +1380,47 @@ export default function UretimAdetleriPage() {
                                 </tbody>
                             </table>
                             </div>
+                            </div>
                         </CardContent>
                     </Card>
                 ) : (
                     <div className="text-center py-16 text-muted-foreground bg-white border border-dashed rounded-lg shadow-sm">Seçilen kriterlere uygun üretim kaydı bulunamadı.</div>
                 )
             ) : (
-               <div className="text-center py-16 text-muted-foreground bg-white border border-dashed rounded-lg shadow-sm">Rapor oluşturmak için lütfen yukarıdan tarih aralığını seçip "Raporu Oluştur" butonuna basın.</div>
+               <div className="text-center py-10 text-muted-foreground bg-white border border-dashed rounded-lg shadow-sm">Tarih veya iş emri seçip raporu oluşturun.</div>
             )}
         </div>
 
         {/* Dynamic Column Customization Dialog with scrollable native containers */}
-        <Dialog open={isConfigOpen} onOpenChange={setConfigOpen}>
-            <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col p-6 overflow-hidden">
+        <Dialog open={isConfigOpen} onOpenChange={open => { if (!open) closeColumnConfig(); }}>
+            <DialogContent className="max-w-6xl h-[85dvh] max-h-[90vh] flex flex-col p-6 overflow-hidden">
                 <DialogHeader className="pb-3 border-b">
                     <DialogTitle className="text-lg font-bold text-slate-800">Sütun Yapılandırması</DialogTitle>
                     <DialogDescription className="text-xs">
-                        Raporda ayrı ayrı görmek istediğiniz makineleri, üretim/hurda/OK/hata yüzdesi sütunlarını seçin ve sıralayın.
+                        {visibleColumns.length} sütun seçili
                     </DialogDescription>
                 </DialogHeader>
                 
                 {/* Scrollable native containers to completely fix the scroll bug */}
-                <div className="flex-1 py-4 grid grid-cols-1 md:grid-cols-2 gap-6 overflow-hidden min-h-0">
+                <div className="flex-1 py-4 grid grid-cols-1 md:grid-cols-[minmax(0,1.5fr)_minmax(220px,1fr)] gap-4 overflow-hidden min-h-0">
                     
-                    {/* Left Column: Selection */}
-                    <div className="flex flex-col h-full overflow-hidden">
-                        <div className="mb-2 flex items-center justify-between gap-2">
-                            <h4 className="font-semibold text-slate-700 text-xs">
-                                {selectedDepartment === 'all' && !showAllColumnOptions ? 'Kişisel Sütunlarınız' : 'Bölümler ve Sütunlar'}
-                            </h4>
-                            {selectedDepartment === 'all' && (
-                                <Button variant="ghost" size="sm" className="h-7 px-2 text-[10px] text-indigo-600" onClick={() => setShowAllColumnOptions(prev => !prev)}>
-                                    {showAllColumnOptions ? 'Kişisel görünümü göster' : 'Yeni sütun ekle'}
-                                </Button>
-                            )}
-                        </div>
-                        <div className="flex-1 overflow-y-auto pr-2 border rounded-md p-3.5 bg-slate-50 space-y-5 custom-scrollbar">
-                            {columnSelectionGroups.map(({ departmentName, machines: departmentMachines }) => (
-                                <div key={departmentName} className="bg-white p-3 rounded-lg border border-slate-200 shadow-sm space-y-3">
-                                    <h5 className="font-bold text-xs text-indigo-700 border-b pb-1.5">{departmentName}</h5>
-                                    <div className="space-y-4">
-                                        {departmentMachines.map(m => (
-                                            <div key={m.id} className="space-y-1.5 bg-slate-50/50 p-2.5 rounded border border-slate-100">
-                                                <div className="text-xs font-bold text-slate-800">{m.name}</div>
-                                                <div className="grid grid-cols-2 gap-2 pt-1 pl-1">
-                                                    {allPossibleColumns.filter(c => c.id.startsWith(`${m.name}__`) && (selectedDepartment !== 'all' || showAllColumnOptions || visibleColumns.some(visibleColumn => visibleColumn.id === c.id))).map(col => {
-                                                        const isSelected = visibleColumns.some(vc => vc.id === col.id);
-                                                        const labelParts = col.label.split(' - ');
-                                                        const metricLabel = labelParts.length > 1 ? labelParts[labelParts.length - 1] : col.label;
-                                                        return (
-                                                            <div key={col.id} className="flex items-center space-x-1.5">
-                                                                <Checkbox 
-                                                                    id={`check-${col.id}`} 
-                                                                    checked={isSelected} 
-                                                                    onCheckedChange={(checked) => handleColumnSelectionChange(col, !!checked)} 
-                                                                />
-                                                                <label htmlFor={`check-${col.id}`} className="text-[11px] font-medium text-slate-600 cursor-pointer select-none">{metricLabel}</label>
-                                                            </div>
-                                                        );
-                                                    })}
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            ))}
-                            {columnSelectionGroups.length === 0 && (
-                                <div className="flex h-full min-h-32 items-center justify-center rounded-md border border-dashed bg-white p-4 text-center text-xs text-slate-500">
-                                    Bu kullanıcının henüz makine sütunu seçimi yok. Yeni sütun eklemek için yukarıdaki seçeneği kullanın.
-                                </div>
-                            )}
+                    <div className="flex min-h-0 flex-col gap-3">
+                        <Input placeholder="Makine veya bölüm ara…" aria-label="Sütun ara" value={columnSearch} onChange={event => setColumnSearch(event.target.value)} />
+                        <Select value={columnDepartment} onValueChange={setColumnDepartment}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Tüm bölümler</SelectItem>{orderedDepartmentNames.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select>
+                        <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => selectColumnGroup(true)}>Listelenenleri seç</Button><Button size="sm" variant="outline" onClick={() => selectColumnGroup(false)}>Seçimi temizle</Button></div>
+                        <div className="min-h-0 flex-1 overflow-auto rounded-lg border">
+                            <table className="w-full text-xs"><thead className="sticky top-0 z-10 bg-slate-100"><tr><th className="p-2 text-left">Makine</th>{["Üretim", "Hurda", "OK", "Hata %"].map(label => <th key={label} className="p-2">{label}</th>)}</tr></thead><tbody>
+                                {columnSelectionGroups.map(group => <React.Fragment key={group.departmentName}>
+                                    <tr className="bg-slate-50"><th colSpan={5} className="p-2 text-left">{group.departmentName}</th></tr>
+                                    {group.machines.map(machine => <tr key={machine.id} className="border-t hover:bg-indigo-50/50"><td className="p-2 font-medium">{machine.name}</td>{["Uretim", "Hurda", "OK", "HataOrani"].map(metric => {
+                                        const col = allPossibleColumns.find(item => item.id === machine.name + "__" + metric);
+                                        if (!col) return <td key={metric} />;
+                                        const checked = visibleColumns.some(item => item.id === col.id);
+                                        return <td key={metric} className="text-center"><Button type="button" size="icon" variant={checked ? "default" : "ghost"} className="h-10 w-10" aria-label={col.label} aria-pressed={checked} onClick={() => handleColumnSelectionChange(col, !checked)}>{checked ? <Check className="h-4 w-4" /> : <span className="text-slate-300">—</span>}</Button></td>;
+                                    })}</tr>)}
+                                </React.Fragment>)}
+                                {!columnSelectionGroups.length && <tr><td colSpan={5} className="p-6 text-center text-muted-foreground">Makine bulunamadı.</td></tr>}
+                            </tbody></table>
                         </div>
                     </div>
                     
@@ -1401,7 +1453,7 @@ export default function UretimAdetleriPage() {
                 </div>
                 
                 <DialogFooter className="pt-3 border-t flex justify-end gap-2 shrink-0">
-                    <Button variant="outline" size="sm" onClick={() => setConfigOpen(false)}>İptal</Button>
+                    <Button variant="outline" size="sm" onClick={closeColumnConfig}>İptal</Button>
                     <Button onClick={handleSaveConfiguration} disabled={isSavingConfig || !hasConfigChanged} size="sm" className="bg-slate-800 text-white hover:bg-slate-700 px-4">
                         {isSavingConfig ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                         Sütunları Kaydet
@@ -1413,11 +1465,11 @@ export default function UretimAdetleriPage() {
         {/* PDF Printing Modal */}
         <PrintDialog open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen}>
             <PrintableReportTable 
-                data={displayData}
+                data={resultView === "entries" ? rawRows : displayData}
                 reportTitle={reportTitle}
-                totals={reportTotals}
-                machineGroups={machineGroups}
-                baseCols={baseCols}
+                totals={resultView === "entries" ? null : reportTotals}
+                machineGroups={resultView === "entries" ? [] : machineGroups}
+                baseCols={resultView === "entries" ? entryColumns : baseCols}
             />
         </PrintDialog>
         </>

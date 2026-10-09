@@ -290,7 +290,7 @@ type StoreActions = {
     selectedDepartment: string;
     selectedMachine: string;
     selectedWorkOrder: string;
-  }) => Promise<void>;
+  }) => Promise<ProductionEntry[] | undefined>;
   fetchRecentProductionEntries: (filters?: { category?: string; hat?: string; department?: string; machine?: string; limit?: number; days?: number; }) => Promise<void>;
   fetchProductionEntriesForMachine: (machineName: string, days: number) => Promise<ProductionEntry[]>;
   recalculateAllWorkOrderTotals: () => Promise<void>;
@@ -2043,6 +2043,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           });
           
           setState(prev => ({...prev, productionEntries: entries, isFetchingProductionEntries: false}));
+          return entries;
 
       } catch (error: any) {
           console.error("Error fetching production entries:", error);
