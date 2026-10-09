@@ -26,6 +26,20 @@ const {
 } = loadHelper('quality-control-entry');
 const { isValueWithinTolerance, recordStats } = loadHelper('quality-control');
 const { undoQCAutofill } = loadHelper('quality-control-autosave');
+const { qcProductionContext } = loadHelper('quality-control');
+
+test('production date keeps the next morning on the preceding three-shift day', () => {
+  for (const [time, date, shift] of [
+    ['2026-10-09T08:00:00+03:00', '2026-10-09', 'Vardiya 1'],
+    ['2026-10-09T15:59:59+03:00', '2026-10-09', 'Vardiya 1'],
+    ['2026-10-09T16:00:00+03:00', '2026-10-09', 'Vardiya 2'],
+    ['2026-10-09T23:59:59+03:00', '2026-10-09', 'Vardiya 2'],
+    ['2026-10-10T00:00:00+03:00', '2026-10-09', 'Vardiya 3'],
+    ['2026-10-10T07:59:59+03:00', '2026-10-09', 'Vardiya 3'],
+    ['2026-10-10T08:00:00+03:00', '2026-10-10', 'Vardiya 1'],
+    ['2027-01-01T01:00:00+03:00', '2026-12-31', 'Vardiya 3'],
+  ]) assert.deepEqual(qcProductionContext(new Date(time)), { date, shift });
+});
 
 test('undo restores the former measurement actor but preserves a later manual editor', () => {
   const previous = { min: '10', max: '11', inspector: 'İlk Personel' };

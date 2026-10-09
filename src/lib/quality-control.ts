@@ -78,6 +78,19 @@ export const QC_SHIFTS = [
   { value: 'Vardiya 3', label: 'Vardiya 3', range: '00:00–08:00', offset: 16 },
 ] as const;
 
+/** Production day runs from 08:00 to the next morning at 08:00 in factory time. */
+export function qcProductionContext(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', hourCycle: 'h23',
+  }).formatToParts(now);
+  const part = (type: string) => parts.find(item => item.type === type)!.value;
+  const hour = Number(part('hour'));
+  const day = new Date(`${part('year')}-${part('month')}-${part('day')}T00:00:00Z`);
+  if (hour < 8) day.setUTCDate(day.getUTCDate() - 1);
+  return { date: day.toISOString().slice(0, 10), shift: hour < 8 ? 'Vardiya 3' : hour < 16 ? 'Vardiya 1' : 'Vardiya 2' };
+}
+
 export const localDateValue = (date = new Date()) => {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
