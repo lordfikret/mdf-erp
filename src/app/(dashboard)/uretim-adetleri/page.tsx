@@ -4,7 +4,7 @@ import * as React from "react"
 import { useStore, type ProductionEntry, type Machine, type User } from "@/lib/store"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { productionPercent, productionScopeEntries, productionActiveMachines } from "@/lib/production-report-view"
+import { productionPercent, productionScopeEntries, productionActiveMachines, productionMachineSummary, productionDepartmentSummary } from "@/lib/production-report-view"
 import { Badge } from "@/components/ui/badge"
 import {
   Card,
@@ -146,15 +146,15 @@ const SortableColumnItem: React.FC<{ column: Column; onRemove: (column: Column) 
 
 const entryColumns: Column[] = ["Tarih / Saat", "Vardiya", "İş Emri", "Bölüm", "Makine", "Operatör", "Üretim", "Hurda", "OK", "Hata %"].map(label => ({ id: label, label, type: "column" }));
 
-const ProductionEntryList = ({ rows, compact }: { rows: Record<string, any>[]; compact: boolean }) => {
+const ProductionEntryList = ({ rows }: { rows: Record<string, any>[] }) => {
     const [page, setPage] = React.useState(0);
     React.useEffect(() => setPage(0), [rows]);
     const lastPage = Math.max(0, Math.ceil(rows.length / 100) - 1);
     const currentPage = Math.min(page, lastPage);
     return <><div className="max-h-[65vh] overflow-auto">
-        <table className="w-max min-w-full border-separate border-spacing-0 text-xs">
-            <thead className="sticky top-0 z-10 bg-slate-900 text-white"><tr>{entryColumns.map(col => <th key={col.id} className="whitespace-nowrap px-3 py-2 text-left">{col.label}</th>)}</tr></thead>
-            <tbody>{rows.slice(currentPage * 100, (currentPage + 1) * 100).map(row => <tr key={row.id} className="odd:bg-white even:bg-slate-50 hover:bg-indigo-50 transition-colors">{entryColumns.map(col => <td key={col.id} className={cn("whitespace-nowrap border-b px-3 tabular-nums", compact ? "py-1.5" : "py-3", ["Üretim", "Hurda", "OK", "Hata %"].includes(col.id) && "text-right")}>{typeof row[col.id] === "number" ? row[col.id].toLocaleString("tr-TR") : row[col.id] || "—"}</td>)}</tr>)}</tbody>
+        <table className="w-max border-separate border-spacing-0 text-xs">
+            <thead className="sticky top-0 z-10 bg-slate-900 text-sm text-white"><tr>{entryColumns.map(col => <th key={col.id} className="whitespace-nowrap px-2 py-2 text-center">{col.label}</th>)}</tr></thead>
+            <tbody>{rows.slice(currentPage * 100, (currentPage + 1) * 100).map(row => <tr key={row.id} className="odd:bg-white even:bg-slate-50 hover:bg-indigo-50 transition-colors">{entryColumns.map(col => <td key={col.id} className={cn("whitespace-nowrap border-b px-3 tabular-nums", "py-1.5", ["Üretim", "Hurda", "OK", "Hata %"].includes(col.id) && "text-right")}>{typeof row[col.id] === "number" ? row[col.id].toLocaleString("tr-TR") : row[col.id] || "—"}</td>)}</tr>)}</tbody>
         </table>
     </div><div className="flex items-center justify-end gap-2 border-t p-2 text-xs"><span>{rows.length} kayıt · {currentPage + 1}/{lastPage + 1}</span><Button size="sm" variant="outline" disabled={!currentPage} onClick={() => setPage(value => value - 1)}>Önceki</Button><Button size="sm" variant="outline" disabled={currentPage >= lastPage} onClick={() => setPage(value => value + 1)}>Sonraki</Button></div></>;
 };
@@ -324,7 +324,7 @@ export default function UretimAdetleriPage() {
     const [columnDepartment, setColumnDepartment] = React.useState("all");
     const [hideEmptyMachines, setHideEmptyMachines] = React.useState(false);
     const [resultView, setResultView] = React.useState<"summary" | "entries">("summary");
-    const [compact, setCompact] = React.useState(true);
+    const [qualityMachine, setQualityMachine] = React.useState("");
     const requestLock = React.useRef(false);
     const configDraft = React.useRef<Column[]>([]);
     const [selectedDepartment, setSelectedDepartment] = React.useState("all");
@@ -619,24 +619,9 @@ export default function UretimAdetleriPage() {
         return totals;
     }, [displayData, reportMachines, visibleColumns]);
 
-    const reportSummary = React.useMemo(() => {
-        let production = 0;
-        let scrap = 0;
-        let ok = 0;
-        reportMachines.forEach(machine => {
-            production += _.sumBy(displayData, `${machine.name}__Uretim`) || 0;
-            scrap += _.sumBy(displayData, `${machine.name}__Hurda`) || 0;
-            ok += _.sumBy(displayData, `${machine.name}__OK`) || 0;
-        });
-        return {
-            production,
-            scrap,
-            ok,
-            okRate: production > 0 ? (ok / production) * 100 : 0,
-            errorRate: production > 0 ? (scrap / production) * 100 : 0,
-        };
-    }, [displayData, reportMachines]);
-
+    const machineSummary = React.useMemo(() => productionMachineSummary(reportMachines, displayData), [reportMachines, displayData]);
+    const departmentSummary = React.useMemo(() => productionDepartmentSummary(machineSummary), [machineSummary]);
+    const reportSummary = machineSummary.find(machine => machine.name === qualityMachine) || machineSummary[0] || { name: "", production: 0, scrap: 0, ok: 0 };
     const qualityMix = React.useMemo(() => [
         { name: 'OK Ürün', value: reportSummary.ok, color: '#10b981' },
         { name: 'Hurda', value: reportSummary.scrap, color: '#ef4444' },
@@ -644,12 +629,6 @@ export default function UretimAdetleriPage() {
 
     const qualityTotal = reportSummary.ok + reportSummary.scrap;
     const qualityOkRate = qualityTotal > 0 ? (reportSummary.ok / qualityTotal) * 100 : 0;
-    const activeMachineCount = React.useMemo(() => reportMachines.filter(machine => (
-        (_.sumBy(displayData, `${machine.name}__Uretim`) || 0) > 0
-        || (_.sumBy(displayData, `${machine.name}__OK`) || 0) > 0
-        || (_.sumBy(displayData, `${machine.name}__Hurda`) || 0) > 0
-    )).length, [displayData, reportMachines]);
-
     // Column Config Handlers
     const handleColumnSelectionChange = (col: Column, checked: boolean) => {
         setVisibleColumns(prev => {
@@ -710,10 +689,7 @@ export default function UretimAdetleriPage() {
 
     // Prepare table grouping & columns structure
     const activeReportMachines = React.useMemo(() => hideEmptyMachines ? productionActiveMachines(reportMachines, displayData) : reportMachines, [hideEmptyMachines, reportMachines, displayData]);
-    const departmentChart = React.useMemo(() => orderedDepartmentNames.map(name => {
-        const departmentMachines = reportMachines.filter(machine => machine.department === name);
-        return { name, OK: _.sumBy(departmentMachines, machine => _.sumBy(displayData, `${machine.name}__OK`)), Hurda: _.sumBy(departmentMachines, machine => _.sumBy(displayData, `${machine.name}__Hurda`)) };
-    }).filter(item => item.OK || item.Hurda), [orderedDepartmentNames, reportMachines, displayData]);
+    const departmentChart = machineSummary.map(machine => ({ name: machine.name, Üretim: machine.production, Hurda: machine.scrap }));
     const relevantColumns = React.useMemo(() => {
         return visibleColumns.filter(col => 
             ['tarih', 'vardiya'].includes(col.id) || 
@@ -962,68 +938,33 @@ export default function UretimAdetleriPage() {
                 </CardContent>
             </Card>
 
-            {wasReportGenerated && (displayData.length > 0 || fullReportData.length > 0) && (
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                    <Card className="overflow-hidden border-0 bg-gradient-to-br from-indigo-600 to-indigo-700 text-white shadow-md shadow-indigo-100">
-                        <CardContent className="p-5">
-                            <div className="flex items-start justify-between gap-3">
-                                <div>
-                                    <p className="text-xs font-semibold text-indigo-100">{selectedDepartment === "all" ? "Üretim İşlem Toplamı" : "Toplam Üretim"}</p>
-                                    <p className="mt-2 text-2xl font-black tabular-nums">{reportSummary.production.toLocaleString('tr-TR')}</p>
-                                    <p className="mt-1 text-[11px] text-indigo-200">{activeMachineCount} aktif makineden</p>
-                                </div>
-                                <div className="rounded-xl bg-white/15 p-2.5"><Boxes className="h-5 w-5" /></div>
-                            </div>
-                        </CardContent>
-                    </Card>
-                    <Card className="border-emerald-100 bg-white shadow-sm">
-                        <CardContent className="p-5">
-                            <div className="flex items-start justify-between gap-3">
-                                <div>
-                                    <p className="text-xs font-semibold text-slate-500">{selectedDepartment === "all" ? "OK İşlem Toplamı" : "Net OK Ürün"}</p>
-                                    <p className="mt-2 text-2xl font-black tabular-nums text-slate-900">{reportSummary.ok.toLocaleString('tr-TR')}</p>
-                                    <p className="mt-1 text-[11px] font-semibold text-emerald-600">Kalite payı %{qualityOkRate.toFixed(2).replace('.', ',')}</p>
-                                </div>
-                                <div className="rounded-xl bg-emerald-50 p-2.5 text-emerald-600"><ShieldCheck className="h-5 w-5" /></div>
-                            </div>
-                        </CardContent>
-                    </Card>
-                    <Card className="border-rose-100 bg-white shadow-sm">
-                        <CardContent className="p-5">
-                            <div className="flex items-start justify-between gap-3">
-                                <div>
-                                    <p className="text-xs font-semibold text-slate-500">Toplam Hurda</p>
-                                    <p className="mt-2 text-2xl font-black tabular-nums text-slate-900">{reportSummary.scrap.toLocaleString('tr-TR')}</p>
-                                    <p className="mt-1 text-[11px] font-semibold text-rose-600">Üretime oranı %{reportSummary.errorRate.toFixed(2).replace('.', ',')}</p>
-                                </div>
-                                <div className="rounded-xl bg-rose-50 p-2.5 text-rose-600"><AlertTriangle className="h-5 w-5" /></div>
-                            </div>
-                        </CardContent>
-                    </Card>
-                    <Card className="border-sky-100 bg-white shadow-sm">
-                        <CardContent className="p-5">
-                            <div className="flex items-start justify-between gap-3">
-                                <div>
-                                    <p className="text-xs font-semibold text-slate-500">Rapor Kapsamı</p>
-                                    <p className="mt-2 text-2xl font-black tabular-nums text-slate-900">{displayData.length.toLocaleString('tr-TR')}</p>
-                                    <p className="mt-1 text-[11px] font-medium text-slate-500">tarih / vardiya satırı</p>
-                                </div>
-                                <div className="rounded-xl bg-sky-50 p-2.5 text-sky-600"><Activity className="h-5 w-5" /></div>
-                            </div>
-                        </CardContent>
-                    </Card>
-                </div>
-            )}
+            {wasReportGenerated && machineSummary.length > 0 && <Card className="overflow-hidden">
+                <CardHeader className="py-3"><CardTitle className="text-base">Makine Üretim Adetleri</CardTitle></CardHeader>
+                <CardContent className="p-0"><div className="overflow-x-auto">
+                    <table className="w-full text-sm"><thead className="bg-slate-900 text-white"><tr><th className="px-3 py-2 text-center">Makine</th>{["Üretim", "OK", "Hurda", "Hata %"].map(label => <th key={label} className="px-3 py-2 text-center">{label}</th>)}</tr></thead>
+                        <tbody>{departmentSummary.map(group => <React.Fragment key={group.name}>
+                            <tr className="bg-slate-50"><th colSpan={5} className="px-3 py-2 text-left text-sm">{group.name}</th></tr>
+                            {machineSummary.filter(machine => machine.department === group.name).map(machine => <tr key={machine.name} className="border-b hover:bg-indigo-50/50">
+                                <td className="px-3 py-1.5 font-medium">{machine.name}</td>
+                                {[machine.production, machine.ok, machine.scrap].map((value, index) => <td key={index} className="px-3 py-1.5 text-right tabular-nums">{value.toLocaleString("tr-TR")}</td>)}
+                                <td className="px-3 py-1.5 text-right tabular-nums">{productionPercent(machine.errorRate)}</td>
+                            </tr>)}
+                            <tr className="border-b-2 bg-indigo-50 font-bold"><td className="px-3 py-2">{group.name} Toplamı</td>{[group.production, group.ok, group.scrap].map((value, index) => <td key={index} className="px-3 py-2 text-right tabular-nums">{value.toLocaleString("tr-TR")}</td>)}<td className="px-3 py-2 text-right">{productionPercent(group.errorRate)}</td></tr>
+                        </React.Fragment>)}</tbody>
+                    </table>
+                </div></CardContent>
+            </Card>}
 
             <div className="grid gap-4 xl:grid-cols-2">
             {wasReportGenerated && displayData.length > 0 && (
                 <Card className="min-w-0 overflow-hidden border-slate-200 shadow-sm">
                             <CardHeader className="border-b bg-white px-5 py-4">
                                 <CardTitle className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                                    <PieChartIcon className="h-4 w-4 text-indigo-600" /> Kalite Dağılımı
+                                    <PieChartIcon className="h-4 w-4 text-indigo-600" /> Makine Kalite Dağılımı
                                 </CardTitle>
                             </CardHeader>
-                            <CardContent className="p-5">
+                            <CardContent className="p-4">
+                                <Select value={reportSummary.name} onValueChange={setQualityMachine}><SelectTrigger className="mb-3"><SelectValue /></SelectTrigger><SelectContent>{machineSummary.map(machine => <SelectItem key={machine.name} value={machine.name}>{machine.name}</SelectItem>)}</SelectContent></Select>
                                 {qualityMix.length > 0 ? (
                                     <div className="mx-auto grid max-w-2xl items-center gap-4 sm:grid-cols-[minmax(240px,1fr)_minmax(200px,0.7fr)]">
                                         <div className="relative h-[230px]">
@@ -1066,7 +1007,7 @@ export default function UretimAdetleriPage() {
             )}
 
             {wasReportGenerated && departmentChart.length > 0 && <Card className="overflow-hidden">
-                <CardHeader className="py-3"><CardTitle className="text-sm">Bölüm İşlem Toplamları</CardTitle></CardHeader>
+                <CardHeader className="py-3"><CardTitle className="text-sm">Makine Üretim Adetleri</CardTitle></CardHeader>
                 <CardContent className="pb-3">
                     <div className="max-h-80 overflow-y-auto"><div style={{ height: Math.max(160, departmentChart.length * 34) }}>
                         <ResponsiveContainer width="100%" height="100%">
@@ -1075,12 +1016,12 @@ export default function UretimAdetleriPage() {
                                 <XAxis type="number" tickFormatter={value => Number(value).toLocaleString("tr-TR")} tick={{ fontSize: 11 }} />
                                 <YAxis type="category" dataKey="name" width={150} tick={{ fontSize: 11 }} />
                                 <Tooltip formatter={(value: number) => value.toLocaleString("tr-TR")} />
-                                <Bar dataKey="OK" stackId="quality" fill="#10b981" maxBarSize={18} />
-                                <Bar dataKey="Hurda" stackId="quality" fill="#f43f5e" maxBarSize={18} radius={[0, 3, 3, 0]} />
+                                <Bar dataKey="Üretim" fill="#10b981" maxBarSize={18} />
+                                <Bar dataKey="Hurda" fill="#f43f5e" maxBarSize={18} radius={[0, 3, 3, 0]} />
                             </BarChart>
                         </ResponsiveContainer>
                     </div>
-                    </div><div className="flex justify-end gap-4 text-xs"><span className="text-emerald-700">● OK</span><span className="text-rose-700">● Hurda</span></div>
+                    </div><div className="flex justify-end gap-4 text-xs"><span className="text-emerald-700">● Üretim</span><span className="text-rose-700">● Hurda</span></div>
                 </CardContent>
             </Card>}
 
@@ -1120,13 +1061,13 @@ export default function UretimAdetleriPage() {
                             <div className="flex flex-wrap items-center gap-2 border-b p-2">
                                 <Button size="sm" aria-pressed={resultView === "summary"} variant={resultView === "summary" ? "default" : "outline"} onClick={() => setResultView("summary")}>Tarih / Vardiya</Button>
                                 <Button size="sm" aria-pressed={resultView === "entries"} variant={resultView === "entries" ? "default" : "outline"} onClick={() => setResultView("entries")}>Tüm Girişler · {productionEntries.length}</Button>
-                                <Button size="sm" variant="outline" onClick={() => setCompact(value => !value)}>{compact ? "Rahat görünüm" : "Sık görünüm"}</Button>
                                 {resultView === "summary" && <label className="ml-auto flex items-center gap-2 text-xs"><Checkbox checked={hideEmptyMachines} onCheckedChange={value => setHideEmptyMachines(!!value)} />Boş makineleri gizle</label>}
                             </div>
-                            {resultView === "entries" && <ProductionEntryList rows={rawRows} compact={compact} />}
+                            {resultView === "entries" && <ProductionEntryList rows={rawRows} />}
                             <div className={cn(resultView === "entries" && "hidden")}>
                             <div className="relative max-h-[70vh] overflow-auto bg-white">
-                            <table className={cn("w-max min-w-0 border-separate border-spacing-0 text-xs [&_th]:max-w-[240px] [&_td]:whitespace-nowrap", compact ? "[&_td]:py-1.5 [&_th]:py-2 [&_td]:px-2 [&_th]:px-2" : "[&_td]:py-3")}>
+                            <table style={{ width: baseCols.reduce((sum, col) => sum + (col.id === "tarih" ? 100 : 76), 0) + machineGroups.reduce((sum, group) => sum + group.cols.length * 82, 0) }} className="table-fixed border-separate border-spacing-0 text-xs [&_th]:text-center [&_th]:text-sm [&_th]:normal-case [&_th]:tracking-normal [&_td]:whitespace-nowrap [&_td]:py-1.5 [&_th]:py-2 [&_td]:px-2 [&_th]:px-2">
+                                <colgroup>{baseCols.map(col => <col key={col.id} style={{ width: col.id === "tarih" ? 100 : 76 }} />)}{machineGroups.flatMap(group => group.cols.map(col => <col key={col.id} style={{ width: 82 }} />))}</colgroup>
                                 <thead className="sticky top-0 z-40 shadow-[0_2px_8px_rgba(15,23,42,0.08)]">
                                     {/* Layer 1: Machine / Group Spanning Headers */}
                                     <tr className="bg-slate-900 text-[10px] font-bold uppercase tracking-wider text-white">
@@ -1143,7 +1084,7 @@ export default function UretimAdetleriPage() {
                                                 key={g.machineName} 
                                                 colSpan={g.cols.length} 
                                                 className={cn(
-                                                    "whitespace-nowrap border-r border-slate-700 px-4 py-2.5 text-center",
+                                                    "break-words whitespace-normal border-r border-slate-700 px-2 py-2 text-center",
                                                     gIdx % 2 === 0 ? "bg-slate-900" : "bg-slate-800"
                                                 )}
                                             >
@@ -1155,7 +1096,7 @@ export default function UretimAdetleriPage() {
                                     <tr className="bg-white text-[10px] font-bold text-slate-700">
                                         {baseCols.map((col, idx) => {
                                             // Calculate proper left offset for sticky columns
-                                            const leftOffset = idx === 0 ? 0 : 112;
+                                            const leftOffset = idx === 0 ? 0 : 100;
                                             const isFilterable = col.id === 'tarih' || col.id === 'vardiya';
                                             const filterSet = col.id === 'tarih' ? tarihFilter : vardiyaFilter;
                                             const hasActiveFilter = filterSet.size > 0;
@@ -1167,9 +1108,9 @@ export default function UretimAdetleriPage() {
                                                         "bg-slate-50",
                                                         idx === baseCols.length - 1 ? "border-r-2 border-slate-300" : "border-r border-slate-200"
                                                     )}
-                                                    style={{ left: `${leftOffset}px`, minWidth: col.id === 'tarih' ? '112px' : '96px' }}
+                                                    style={{ left: `${leftOffset}px`, width: col.id === 'tarih' ? '100px' : '76px', minWidth: col.id === 'tarih' ? '100px' : '76px' }}
                                                 >
-                                                    <div className="flex items-center gap-1.5">
+                                                    <div className="flex items-center justify-center gap-1">
                                                         <span 
                                                             className="cursor-pointer hover:text-indigo-600 transition-colors"
                                                             onClick={() => handleSort(col.id)}
@@ -1241,7 +1182,7 @@ export default function UretimAdetleriPage() {
                                                 <th 
                                                     key={col.id} 
                                                     className={cn(
-                                                        "min-w-[86px] cursor-pointer select-none whitespace-nowrap border-b px-3 py-3 text-center transition-colors hover:brightness-95",
+                                                        "w-[82px] min-w-[82px] cursor-pointer select-none whitespace-nowrap border-b px-2 py-2 text-center transition-colors hover:brightness-95",
                                                         theme.header,
                                                         colIdx === g.cols.length - 1 && gIdx < machineGroups.length - 1 
                                                             ? "border-r-2 border-slate-300" 
@@ -1267,7 +1208,7 @@ export default function UretimAdetleriPage() {
                                     {reportTotals && (
                                         <tr className="bg-slate-100 font-bold text-slate-800">
                                             {baseCols.map((col, idx) => {
-                                                const leftOffset = idx === 0 ? 0 : 112;
+                                                const leftOffset = idx === 0 ? 0 : 100;
                                                 return (
                                                     <td 
                                                         key={`total-${col.id}`} 
@@ -1275,7 +1216,7 @@ export default function UretimAdetleriPage() {
                                                             "sticky z-20 border-b border-slate-200 bg-slate-100 px-3 py-3 text-left font-extrabold",
                                                             idx === baseCols.length - 1 ? "border-r-2 border-r-slate-300" : "border-r border-r-slate-200"
                                                         )}
-                                                        style={{ left: `${leftOffset}px`, minWidth: col.id === 'tarih' ? '112px' : '96px' }}
+                                                        style={{ left: `${leftOffset}px`, width: col.id === 'tarih' ? '100px' : '76px', minWidth: col.id === 'tarih' ? '100px' : '76px' }}
                                                     >
                                                         {idx === 0 ? (
                                                             <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-900">
@@ -1312,7 +1253,7 @@ export default function UretimAdetleriPage() {
                                     {displayData.map((row, idx) => (
                                         <tr key={idx} className="group transition-colors hover:bg-indigo-50/40">
                                             {baseCols.map((col, colIdx) => {
-                                                const leftOffset = colIdx === 0 ? 0 : 112;
+                                                const leftOffset = colIdx === 0 ? 0 : 100;
                                                 return (
                                                     <td 
                                                         key={`${col.id}-${idx}`} 
@@ -1321,7 +1262,7 @@ export default function UretimAdetleriPage() {
                                                             idx % 2 === 0 ? "bg-white" : "bg-slate-50",
                                                             colIdx === baseCols.length - 1 ? "border-r-2 border-slate-200" : "border-r border-slate-100"
                                                         )}
-                                                        style={{ left: `${leftOffset}px`, minWidth: col.id === 'tarih' ? '112px' : '96px' }}
+                                                        style={{ left: `${leftOffset}px`, width: col.id === 'tarih' ? '100px' : '76px', minWidth: col.id === 'tarih' ? '100px' : '76px' }}
                                                     >
                                                         {col.id === 'vardiya' ? (
                                                             <Badge variant="outline" className="border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600">

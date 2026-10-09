@@ -9,7 +9,7 @@ const helper = new Module(filename, module);
 helper._compile(ts.transpileModule(fs.readFileSync(filename, "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText, filename);
-const { productionPercent, productionScopeEntries, productionActiveMachines } = helper.exports;
+const { productionPercent, productionScopeEntries, productionActiveMachines, productionMachineSummary, productionDepartmentSummary } = helper.exports;
 
 test("yüzdeler sıfır dahil iki ondalık basamakla gösterilir", () => {
   assert.equal(productionPercent(0), "0,00%");
@@ -29,6 +29,26 @@ test("boş makine gizleme üretim sıfırken yalnız hurda bulunan makineyi koru
   const machines = [{ name: "Pres" }, { name: "Optik" }, { name: "Boş" }];
   const rows = [{ Pres__Uretim: 500, Optik__Hurda: 2 }];
   assert.deepEqual(productionActiveMachines(machines, rows).map(machine => machine.name), ["Pres", "Optik"]);
+});
+
+test("makineler ayrı toplanır, bölüm oranı toplam hurda üzerinden hesaplanır", () => {
+  const machines = [{ name: "Pres 1", department: "Pres" }, { name: "Pres 2", department: "Pres" }, { name: "Optik 1", department: "Optik" }];
+  const rows = [{ "Pres 1__Uretim": 100, "Pres 1__Hurda": 10, "Pres 1__OK": 90, "Pres 2__Uretim": 900, "Pres 2__OK": 900, "Optik 1__Uretim": 800, "Optik 1__OK": 800 }];
+  const summary = productionMachineSummary(machines, rows);
+  assert.deepEqual(summary.map(machine => machine.production), [100, 900, 800]);
+  const departments = productionDepartmentSummary(summary);
+  assert.equal(departments.find(group => group.name === "Pres").production, 1000);
+  assert.equal(departments.find(group => group.name === "Pres").errorRate, 1);
+  assert.equal(departments.find(group => group.name === "Optik").production, 800);
+});
+
+test("tek görünüm ve makine özeti vardır, birleşik işlem kartları kaldırılmıştır", () => {
+  const source = fs.readFileSync(path.resolve(__dirname, "../src/app/(dashboard)/uretim-adetleri/page.tsx"), "utf8");
+  assert.doesNotMatch(source, /Rahat görünüm|Sık görünüm|setCompact|Üretim İşlem Toplamı/);
+  assert.match(source, /productionMachineSummary\(reportMachines, displayData\)/);
+  assert.match(source, /group.name\} Toplamı/);
+  assert.match(source, /table-fixed/);
+  assert.match(source, /\[&_th\]:text-center/);
 });
 
 test("rapor iş emrinde tarih sınırı kullanmaz ve ortak liste yerine sorgu sonucunu saklar", () => {
