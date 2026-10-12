@@ -21,6 +21,7 @@ import { storage } from '@/lib/firebase/config';
 import { appendGkkReportPhotos, type GkkReportPhoto } from '@/lib/gkk-report-photos';
 import { compressQCUploadImage } from '@/lib/quality-control-image-upload';
 import { GKK_REPORT_LOGO, prepareGkkReportLogo } from '@/lib/gkk-report-logo';
+import { prepareGkkReportDrawing } from '@/lib/gkk-report-drawing';
 
 interface MeasurementRow {
   id: string;
@@ -334,6 +335,7 @@ export const GkkReportFormDialog = ({
 
     try {
       await prepareGkkReportLogo(reportElement);
+      const drawing = await prepareGkkReportDrawing(reportElement);
       const pdf = new jsPDF("p", "pt", "a4");
       const pageWidth = pdf.internal.pageSize.getWidth();
       const pageHeight = pdf.internal.pageSize.getHeight();
@@ -355,6 +357,11 @@ export const GkkReportFormDialog = ({
       const offsetY = (pageHeight - imgHeight) / 2;
 
       pdf.addImage(imgData, "JPEG", offsetX, offsetY, imgWidth, imgHeight, undefined, "FAST");
+      if (drawing) {
+        pdf.addImage(drawing.canvas, "PNG",
+          offsetX + drawing.x * imgWidth, offsetY + drawing.y * imgHeight,
+          drawing.width * imgWidth, drawing.height * imgHeight, undefined, "FAST");
+      }
       if (photos.length && item) await appendGkkReportPhotos(pdf, photos, item.product || '', item.rawMaterialLot || '', item.id);
       pdf.save(`GKK_Raporu_${item?.rawMaterialLot || "Urun"}.pdf`);
       toast({ title: "Başarılı", description: photos.length ? "Rapor ve ikinci sayfadaki görseller indirildi." : "PDF rapor tek sayfa olarak indirildi." });
@@ -600,7 +607,7 @@ export const GkkReportFormDialog = ({
             {/* Ürün Teknik Resmi / Sketch */}
             {sketch && (
               <div style={{ display: "flex", justifyContent: "center", alignItems: "center", border: "1px solid #000000", borderTop: "none", padding: "8px", backgroundColor: "#ffffff", marginBottom: "15px" }}>
-                <img src={sketch} alt="Sketch" style={{ maxHeight: "140px", maxWidth: "90%", objectFit: "contain" }} />
+                <img data-gkk-report-drawing src={sketch} alt="Sketch" loading="eager" style={{ maxHeight: "140px", maxWidth: "90%", objectFit: "contain" }} />
               </div>
             )}
 
