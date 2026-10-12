@@ -21,7 +21,7 @@ import { storage } from '@/lib/firebase/config';
 import { appendGkkReportPhotos, type GkkReportPhoto } from '@/lib/gkk-report-photos';
 import { compressQCUploadImage } from '@/lib/quality-control-image-upload';
 import { GKK_REPORT_LOGO, prepareGkkReportLogo } from '@/lib/gkk-report-logo';
-import { prepareGkkReportDrawing } from '@/lib/gkk-report-drawing';
+import { fitGkkReportWidth, prepareGkkReportDrawing } from '@/lib/gkk-report-drawing';
 
 interface MeasurementRow {
   id: string;
@@ -333,12 +333,14 @@ export const GkkReportFormDialog = ({
     const reportElement = document.getElementById("gkk-pdf-print-area-takip");
     if (!reportElement) return;
 
+    let restoreReportWidth = () => {};
     try {
       await prepareGkkReportLogo(reportElement);
-      const drawing = await prepareGkkReportDrawing(reportElement);
       const pdf = new jsPDF("p", "pt", "a4");
       const pageWidth = pdf.internal.pageSize.getWidth();
       const pageHeight = pdf.internal.pageSize.getHeight();
+      restoreReportWidth = await fitGkkReportWidth(reportElement, pageWidth, pageHeight);
+      const drawing = await prepareGkkReportDrawing(reportElement);
       const canvas = await html2canvas(reportElement, {
         scale: 2,
         useCORS: true,
@@ -367,6 +369,8 @@ export const GkkReportFormDialog = ({
       toast({ title: "Başarılı", description: photos.length ? "Rapor ve ikinci sayfadaki görseller indirildi." : "PDF rapor tek sayfa olarak indirildi." });
     } catch (err: any) {
       toast({ title: "Hata", description: "PDF oluşturulamadı: " + err.message, variant: "destructive" });
+    } finally {
+      restoreReportWidth();
     }
   };
 

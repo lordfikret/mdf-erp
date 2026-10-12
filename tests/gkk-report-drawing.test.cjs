@@ -9,7 +9,21 @@ const helper = new Module(filename, module);
 helper._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText, filename);
-const { prepareGkkReportDrawing } = helper.exports;
+const { prepareGkkReportDrawing, fitGkkReportWidth } = helper.exports;
+
+test('uzun rapor sütunları yatay genişler, tek sayfaya sığar ve çıktı sonrası genişlik geri alınır', async () => {
+  const report = { style: { width: '595px' }, querySelector: () => null,
+    getBoundingClientRect() { return { width: parseInt(this.style.width), height: 1050 }; } };
+  const restore = await fitGkkReportWidth(report, 595, 842);
+  assert.equal(report.style.width, '742px');
+  const box = report.getBoundingClientRect();
+  assert.ok(box.height * 595 / box.width <= 842);
+  restore();
+  assert.equal(report.style.width, '595px');
+  report.getBoundingClientRect = () => ({ width: 595, height: 842 });
+  await fitGkkReportWidth(report, 595, 842);
+  assert.equal(report.style.width, '595px');
+});
 
 test('teknik resim yerleşimi korunarak doğal çözünürlükte hazırlanır', async () => {
   const originalDocument = global.document;

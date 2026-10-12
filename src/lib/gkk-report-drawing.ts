@@ -1,3 +1,24 @@
+/** Reflow columns horizontally before one-page fitting, rather than narrowing the whole report. */
+export async function fitGkkReportWidth(report: HTMLElement, pageWidth: number, pageHeight: number) {
+  const originalWidth = report.style.width;
+  const restore = () => { report.style.width = originalWidth; };
+  try {
+    const drawing = report.querySelector<HTMLImageElement>('[data-gkk-report-drawing]');
+    if (drawing) await drawing.decode();
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const box = report.getBoundingClientRect();
+      if (!box.width || !box.height) throw new Error('Rapor boyutları hesaplanamadı.');
+      const requiredWidth = Math.ceil(box.height * pageWidth / pageHeight);
+      if (requiredWidth <= box.width) break;
+      report.style.width = requiredWidth + 'px';
+    }
+    return restore;
+  } catch (error) {
+    restore();
+    throw error;
+  }
+}
+
 /** Technical drawings bypass the report's JPEG compression; other images do not. */
 export async function prepareGkkReportDrawing(report: HTMLElement) {
   const image = report.querySelector<HTMLImageElement>('[data-gkk-report-drawing]');
