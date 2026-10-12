@@ -2,6 +2,7 @@
 "use client";
 
 import * as React from "react";
+import { normalizeQCDecimalText } from "@/lib/quality-control";
 import { DateRange } from "react-day-picker";
 import { useStore, type GkkItem } from "@/lib/store";
 import { Button } from "@/components/ui/button";
@@ -99,7 +100,7 @@ const GkkDialog = ({
         setSupplier(item.supplier || "");
         setProduct(item.product || "");
         setProductType(item.productType || "");
-        setQuantityKg(item.quantityKg ? String(item.quantityKg).replace('.', ',') : "");
+        setQuantityKg(item.quantityKg ? normalizeQCDecimalText(item.quantityKg) : "");
         setQuantityUnits(item.quantityUnits ? String(item.quantityUnits) : "");
         setPackagingCount(item.packagingCount || "");
         setInvoiceNumber(item.invoiceNumber || "");
@@ -233,7 +234,7 @@ const GkkDialog = ({
                 </div>
                 <div className="space-y-2">
                     <Label>Miktar (kg)</Label>
-                    <Input type="text" value={quantityKg} onChange={e => setQuantityKg(e.target.value)} placeholder="Opsiyonel" />
+                    <Input type="text" value={quantityKg} onChange={e => setQuantityKg(normalizeQCDecimalText(e.target.value))} placeholder="Opsiyonel" />
                 </div>
                 <div className="space-y-2">
                     <Label>Miktar (Adet)</Label>
@@ -297,7 +298,7 @@ const GkkDialog = ({
 
 const LabelToPrint = ({ item, width, height, labelIndex, totalLabels, showDescription, descriptionOverride }: { item: GkkItem, width: number, height: number, labelIndex: number, totalLabels: number, showDescription: boolean, descriptionOverride: string }) => {
     const formatMiktar = () => {
-        const kg = item.quantityKg ? `${item.quantityKg.toLocaleString('tr-TR')} kg` : '';
+        const kg = item.quantityKg ? `${String(item.quantityKg)} kg` : '';
         const adet = item.quantityUnits ? `${item.quantityUnits.toLocaleString('tr-TR')} adet` : '';
         if (kg && adet) return `${kg} / ${adet}`;
         return kg || adet || 'Belirtilmemiş';

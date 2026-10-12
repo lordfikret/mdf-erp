@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { normalizeQCDecimalText } from "@/lib/quality-control";
+import { normalizeGkkCriteria } from "@/lib/gkk-decimals";
 import { useStore, type GkkProduct, type GkkItem } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -54,7 +56,7 @@ const ProductTemplateDialog = ({
 
   React.useEffect(() => {
     if (isOpen && product) {
-      setCriteriaList(product.template?.criteriaList || defaultCriteria);
+      setCriteriaList(normalizeGkkCriteria<DynamicCriteria>(product.template?.criteriaList || defaultCriteria));
       setDocNo(product.template?.docNo || "FR-GKK-FF-02");
       setRelDate(product.template?.relDate || "04.03.2025");
       setRevNo(product.template?.revNo || "00");
@@ -75,7 +77,7 @@ const ProductTemplateDialog = ({
   const handleCriteriaChange = (index: number, field: keyof DynamicCriteria, value: any) => {
     setCriteriaList(prev => prev.map((c, i) => {
       if (i === index) {
-        return { ...c, [field]: value };
+        return { ...c, [field]: field === "min" || field === "max" ? normalizeQCDecimalText(value) : value };
       }
       return c;
     }));
@@ -84,7 +86,7 @@ const ProductTemplateDialog = ({
   const handleSave = async () => {
     if (!product) return;
     try {
-      const cleanCriteria = criteriaList.filter(c => c.name.trim() !== "");
+      const cleanCriteria = normalizeGkkCriteria(criteriaList.filter(c => c.name.trim() !== ""));
       await updateGkkProduct(product.id, {
         code: product.code,
         name: product.name,

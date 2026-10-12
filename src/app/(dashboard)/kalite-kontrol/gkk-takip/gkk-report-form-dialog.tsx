@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { normalizeQCDecimalText } from "@/lib/quality-control";
+import { normalizeGkkCriteria, normalizeGkkMeasurements } from "@/lib/gkk-decimals";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -101,7 +103,7 @@ export const GkkReportFormDialog = ({
 
       // Load criteria structure from GkkProduct template, otherwise use defaults
       const matchedProduct = gkkProducts.find(p => p.name === item.product);
-      const activeCriteria = matchedProduct?.template?.criteriaList || defaultCriteria;
+      const activeCriteria = normalizeGkkCriteria(matchedProduct?.template?.criteriaList || defaultCriteria);
       setCriteriaList(activeCriteria);
 
       // Load document metadata from saved report or product template
@@ -141,7 +143,7 @@ export const GkkReportFormDialog = ({
       setRedDegerlendirme(savedReport.redDegerlendirme || "");
 
       if (savedReport.measurements && savedReport.measurements.length > 0) {
-        setMeasurements(savedReport.measurements);
+        setMeasurements(normalizeGkkMeasurements(savedReport.measurements, activeCriteria));
       } else {
         const initialRows = Array.from({ length: 5 }).map((_, i) => {
           const row: MeasurementRow = {
@@ -248,8 +250,10 @@ export const GkkReportFormDialog = ({
   };
 
   const handleValueChange = (id: string, field: string, value: string) => {
+    const criterion = criteriaList.find(criterion => criterion.name === field);
+    const normalized = field !== "notlar" && criterion && criterion.type !== "boolean" ? normalizeQCDecimalText(value) : value;
     setMeasurements((prev) =>
-      prev.map((m) => (m.id === id ? { ...m, [field]: value } : m))
+      prev.map((m) => (m.id === id ? { ...m, [field]: normalized } : m))
     );
   };
 
@@ -291,8 +295,8 @@ export const GkkReportFormDialog = ({
         kontrolEden,
         onaylayan,
         kontrolTarihi,
-        measurements,
-        criteriaList,
+        measurements: normalizeGkkMeasurements(measurements, criteriaList),
+        criteriaList: normalizeGkkCriteria(criteriaList),
         docNo,
         relDate,
         revNo,
