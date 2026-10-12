@@ -505,6 +505,7 @@ export type Task = {
   createdAt: string; // ISO string
   completedAt?: string; // ISO string
   comments: TaskComment[];
+  attachments?: { id: string; name: string; url: string; storagePath: string; size: number; uploadedAt: string; uploadedBy: string }[];
 };
 
 export type GeneratedLot = {

@@ -2,6 +2,8 @@
 "use client";
 
 import * as React from "react";
+import { filterTaskUsers } from "@/lib/task-editor";
+import { TaskAttachments } from "@/components/task-attachments";
 import { useStore, type Task, type User } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import {
@@ -172,7 +174,7 @@ const TaskColumn = ({ id, title, tasks, onCardClick }: { id: ColumnId, title: st
 
 
 export default function TasksPage() {
-  const { tasks, fetchTasks, fetchUsers, addTask, updateTaskStatus, deleteTask, addComment, dataLoaded, users, currentUser, hasPermission } = useStore();
+  const { tasks, fetchTasks, fetchUsers, addTask, updateTask, updateTaskStatus, deleteTask, addComment, dataLoaded, users, currentUser, hasPermission } = useStore();
   const { toast } = useToast();
 
   React.useEffect(() => {
@@ -182,6 +184,7 @@ export default function TasksPage() {
 
   const [isNewTaskDialogOpen, setNewTaskDialogOpen] = React.useState(false);
   const [isTaskDetailOpen, setTaskDetailOpen] = React.useState(false);
+  const [editingTask, setEditingTask] = React.useState<Task | null>(null);
   const [selectedTask, setSelectedTask] = React.useState<Task | null>(null);
   const [showArchived, setShowArchived] = React.useState(false);
   const [searchTerm, setSearchTerm] = React.useState("");
@@ -443,16 +446,13 @@ export default function TasksPage() {
       
       <NewTaskDialog
         isOpen={isNewTaskDialogOpen}
-        setOpen={setNewTaskDialogOpen}
+        task={editingTask}
+        setOpen={open => { setNewTaskDialogOpen(open); if (!open) setEditingTask(null); }}
         onSave={async (data) => {
-            try {
-              await addTask(data);
-              toast({ title: "Görev Oluşturuldu", description: "Yeni görev başarıyla eklendi." });
-              setNewTaskDialogOpen(false);
-            } catch (error) {
-              console.error("Görev oluşturulamadı:", error);
-              toast({ title: "Oluşturma başarısız", description: "Yeni görev kaydedilemedi.", variant: "destructive" });
-            }
+            if (editingTask) await updateTask(editingTask.id, data);
+            else await addTask(data);
+            toast({ title: editingTask ? "Görev güncellendi" : "Görev oluşturuldu" });
+            setNewTaskDialogOpen(false); setEditingTask(null);
         }}
         users={users}
         currentUser={currentUser!}
@@ -467,6 +467,7 @@ export default function TasksPage() {
         currentUser={currentUser!}
         onDelete={handleDeleteClick}
         canDelete={canManageTasks}
+        onEdit={task => { setTaskDetailOpen(false); setEditingTask(task); setNewTaskDialogOpen(true); }}
       />
 
       <AlertDialog open={isDeleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
@@ -491,13 +492,14 @@ export default function TasksPage() {
 type NewTaskDialogProps = {
     isOpen: boolean;
     setOpen: (isOpen: boolean) => void;
-    onSave: (data: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeNames' | 'assigneeAvatars'| 'comments' | 'completedAt'>) => void;
+    task?: Task | null;
+    onSave: (data: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeNames' | 'assigneeAvatars'| 'comments' | 'completedAt'>) => Promise<void>;
     users: User[];
     currentUser: User;
     canAssignToAnyone: boolean;
 };
 
-function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignToAnyone }: NewTaskDialogProps) {
+function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canAssignToAnyone }: NewTaskDialogProps) {
     const [title, setTitle] = React.useState("");
     const [description, setDescription] = React.useState("");
     const [status, setStatus] = React.useState<Task['status']>('To-do');
@@ -506,33 +508,35 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
     const [assigneeIds, setAssigneeIds] = React.useState<string[]>([]);
     const [openCombobox, setOpenCombobox] = React.useState(false);
 
+    const [userSearch, setUserSearch] = React.useState("");
+    const [saving, setSaving] = React.useState(false);
+    const saveLock = React.useRef(false);
+    const { toast } = useToast();
     React.useEffect(() => {
-        if (!isOpen) {
-            setTitle("");
-            setDescription("");
-            setStatus('To-do');
-            setPriority('Orta');
-            setDueDate(undefined);
-            setAssigneeIds([]);
+        if (isOpen) {
+            setTitle(task?.title || ""); setDescription(task?.description || "");
+            setStatus(task?.status || "To-do"); setPriority(task?.priority || "Orta");
+            setDueDate(task?.dueDate ? new Date(task.dueDate) : undefined);
+            setAssigneeIds(task?.assigneeIds || []); setUserSearch(""); setOpenCombobox(false);
         }
-    }, [isOpen]);
+    }, [isOpen, task?.id]);
 
-    const handleSubmit = () => {
-        onSave({
-            title,
-            description,
-            status,
-            priority,
-            dueDate: dueDate?.toISOString(),
-            assigneeIds,
-        });
+    const handleSubmit = async () => {
+        if (saveLock.current || !title.trim()) return;
+        saveLock.current = true; setSaving(true);
+        try {
+            await onSave({ title: title.trim(), description, status, priority, ...(dueDate ? { dueDate: dueDate.toISOString() } : {}), assigneeIds });
+        } catch (error) {
+            toast({ title: "Görev kaydedilemedi", description: error instanceof Error ? error.message : "Tekrar deneyin.", variant: "destructive" });
+        } finally { saveLock.current = false; setSaving(false); }
     };
-    
+
     const assignableUsers = React.useMemo(() => {
         const list = canAssignToAnyone ? users : [currentUser];
         return [...list].sort((a, b) => a.name.localeCompare(b.name, 'tr'));
     }, [canAssignToAnyone, users, currentUser]);
 
+    const filteredUsers = filterTaskUsers(assignableUsers, userSearch);
     const selectedUsers = users.filter(user => assigneeIds.includes(user.id));
     
     const toggleUserSelection = (userId: string) => {
@@ -544,10 +548,10 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
     };
 
     return (
-        <Dialog open={isOpen} onOpenChange={setOpen}>
-            <DialogContent className="sm:max-w-xl">
+        <Dialog open={isOpen} onOpenChange={open => { if (!saving) setOpen(open); }}>
+            <DialogContent className="sm:max-w-xl max-h-[90dvh] overflow-y-auto">
                 <DialogHeader>
-                    <DialogTitle>Yeni Görev Oluştur</DialogTitle>
+                    <DialogTitle>{task ? "Görevi Düzenle" : "Yeni Görev Oluştur"}</DialogTitle>
                     <DialogDescription>Görev detaylarını girin ve bir veya daha fazla kullanıcıya atayın.</DialogDescription>
                 </DialogHeader>
                 <div className="grid gap-4 py-4">
@@ -598,33 +602,20 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
                                 </Button>
                               </PopoverTrigger>
                               <PopoverContent className="w-[300px] p-0" align="start">
-                                <Command>
-                                  <CommandInput placeholder="Kullanıcı ara..." />
+                                <Command shouldFilter={false}>
+                                  <CommandInput placeholder="Kullanıcı ara..." value={userSearch} onValueChange={setUserSearch} />
                                   <CommandList>
                                     <CommandEmpty>Kullanıcı bulunamadı.</CommandEmpty>
                                     <CommandGroup>
-                                      {assignableUsers.map((user) => {
+                                      {filteredUsers.map((user) => {
                                         const isSelected = assigneeIds.includes(user.id);
                                         return (
-                                          <div
-                                            key={user.id}
-                                            className="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none hover:bg-accent"
-                                            role="button"
-                                            onClick={() => {
-                                                toggleUserSelection(user.id);
-                                            }}
-                                            onKeyDown={(e) => {
-                                                if (e.key === 'Enter') {
-                                                    toggleUserSelection(user.id);
-                                                }
-                                            }}
-                                            tabIndex={0}
-                                          >
+                                          <CommandItem key={user.id} value={user.id} onSelect={() => toggleUserSelection(user.id)}>
                                             <div className={cn( "mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary", isSelected ? "bg-primary text-primary-foreground" : "opacity-50 [&_svg]:invisible" )}>
                                               <Check className={cn("h-4 w-4")} />
                                             </div>
                                             <span>{user.name}</span>
-                                          </div>
+                                          </CommandItem>
                                         );
                                       })}
                                     </CommandGroup>
@@ -685,8 +676,8 @@ function NewTaskDialog({ isOpen, setOpen, onSave, users, currentUser, canAssignT
                     </div>
                 </div>
                 <DialogFooter>
-                     <Button variant="outline" onClick={() => setOpen(false)}>İptal</Button>
-                     <Button onClick={handleSubmit} disabled={!title.trim()}>Görevi Oluştur</Button>
+                     <Button variant="outline" disabled={saving} onClick={() => setOpen(false)}>İptal</Button>
+                     <Button onClick={() => void handleSubmit()} disabled={saving || !title.trim()}>{saving ? "Kaydediliyor…" : task ? "Değişiklikleri Kaydet" : "Görevi Oluştur"}</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -701,9 +692,10 @@ type TaskDetailDialogProps = {
     onAddComment: (taskId: string, commentText: string) => Promise<void>;
     onDelete: (task: Task) => void;
     canDelete: boolean;
+    onEdit: (task: Task) => void;
 };
 
-function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddComment, onDelete, canDelete }: TaskDetailDialogProps) {
+function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddComment, onDelete, canDelete, onEdit }: TaskDetailDialogProps) {
     const [newComment, setNewComment] = React.useState("");
     const [isCommenting, setIsCommenting] = React.useState(false);
     const { toast } = useToast();
@@ -738,7 +730,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
 
     return (
         <Dialog open={isOpen} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-2xl">
+            <DialogContent className="max-w-2xl max-h-[90dvh] overflow-y-auto">
                 <DialogHeader>
                     <div className="flex items-center gap-3 mb-2">
                         <Badge variant={task.status === 'Done' ? 'default' : 'secondary'} className={cn(task.status === 'In Progress' && "bg-amber-100 text-amber-700")}>
@@ -767,6 +759,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                         <p className="text-sm p-3 bg-muted/50 rounded-md whitespace-pre-wrap mt-2">{task.description || 'Açıklama girilmemiş.'}</p>
                     </div>
 
+                    <TaskAttachments task={task} />
                     <div>
                         <Label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Atananlar</Label>
                         <div className="flex flex-wrap gap-2 mt-2">
@@ -825,6 +818,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                     </div> : <p className="text-xs text-muted-foreground">Yorum eklemek için görev yönetme yetkisi gerekir.</p>}
                 </div>
                 <DialogFooter>
+                    {canDelete && <Button variant="outline" size="sm" onClick={() => onEdit(task)}>Görevi Düzenle</Button>}
                     {canDelete && <Button variant="destructive" size="sm" onClick={() => onDelete(task)}><Trash2 className="mr-2 h-4 w-4" /> Görevi Sil</Button>}
                     <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>Kapat</Button>
                 </DialogFooter>
