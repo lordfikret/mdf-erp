@@ -102,9 +102,13 @@ export const localDateValue = (date = new Date()) => {
 export const isMasterParameter = (parameter: Pick<QCParameter, 'isMaster' | 'equipment' | 'tolerance'>) => parameter.isMaster === true
   || /mastar/i.test(`${parameter.equipment || ''} ${parameter.tolerance || ''}`);
 
+/** Decimal separator only; descriptions, names and other free text stay unchanged. */
+export const normalizeQCDecimalText = (value: string | number | null | undefined) =>
+  String(value ?? '').replace(/(\d),(?=\d|$)/g, '$1.');
+
 export const normalizeTemplate = <T extends QCTemplate>(template: T): T => ({
   ...template,
-  parameters: (template.parameters || []).map(parameter => ({ ...parameter, isMaster: isMasterParameter(parameter) })),
+  parameters: (template.parameters || []).map(parameter => ({ ...parameter, tolerance: normalizeQCDecimalText(parameter.tolerance), isMaster: isMasterParameter(parameter) })),
 });
 
 export const compareQCTemplates = (first: QCTemplate, second: QCTemplate) => (first.groupOrder ?? 9999) - (second.groupOrder ?? 9999) || (first.sortOrder ?? 9999) - (second.sortOrder ?? 9999)
@@ -136,7 +140,7 @@ export const shiftHours = (template: Pick<QCTemplate, 'controlHours' | 'controlH
 };
 
 export const normalizeMeasurementValue = (value: string | number | null | undefined) => {
-  const normalized = String(value ?? '').trim().replace('.', ',').toUpperCase();
+  const normalized = String(value ?? '').trim().replace(/,/g, '.').toUpperCase();
   return normalized === 'REJ' ? 'RED' : normalized;
 };
 
@@ -199,6 +203,12 @@ export const normalizeQCRecord = (record: QCRecord): QCRecord => ({
   measurements: Object.fromEntries(Object.entries(record.measurements || {}).map(([hour, values]) => [hour,
     Object.fromEntries(Object.entries(values || {}).map(([id, value]) => [id, { ...value, min: normalizeMeasurementValue(value?.min), max: normalizeMeasurementValue(value?.max) }])),
   ])),
+  ...(record.autoFilled ? { autoFilled: Object.fromEntries(Object.entries(record.autoFilled).map(([hour, values]) => [hour,
+    Object.fromEntries(Object.entries(values || {}).map(([id, item]) => [id, {
+      previous: { ...item.previous, min: normalizeMeasurementValue(item.previous?.min), max: normalizeMeasurementValue(item.previous?.max) },
+      generated: { ...item.generated, min: normalizeMeasurementValue(item.generated?.min), max: normalizeMeasurementValue(item.generated?.max) },
+    }])),
+  ])) } : {}),
 });
 
 export function shiftQCDate(value: string, days: number) {

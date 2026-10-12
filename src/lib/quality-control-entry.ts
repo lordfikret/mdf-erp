@@ -6,8 +6,7 @@ const toleranceDecimalPlaces = (tolerance: string) => {
 };
 
 const formatGeneratedValue = (value: number, decimalPlaces: number) => value
-  .toFixed(decimalPlaces)
-  .replace('.', ',');
+  .toFixed(decimalPlaces);
 
 // Generates a randomized, tolerance-safe band around the middle of a finite range.
 // Both values deliberately stay away from the tolerance limits.

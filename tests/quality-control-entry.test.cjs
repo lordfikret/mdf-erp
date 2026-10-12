@@ -29,6 +29,35 @@ const { undoQCAutofill } = loadHelper('quality-control-autosave');
 const { qcProductionContext } = loadHelper('quality-control');
 const { normalizeQCRecord, qcRecordsForProductionDate, qcRecordId, normalizeMeasurementValue, isValueWithinTolerance: within } = loadHelper('quality-control');
 
+test('ölçüm ve toleranslar noktayla gösterilir; eski kayıt ve geri alma geçmişi de uyumludur', () => {
+  const { normalizeTemplate, normalizeQCDecimalText, templateForRecord } = loadHelper('quality-control');
+  assert.equal(normalizeMeasurementValue(' 12,89 '), '12.89');
+  assert.equal(normalizeMeasurementValue('12.89'), '12.89');
+  assert.equal(normalizeMeasurementValue('12,'), '12.');
+  assert.equal(normalizeMeasurementValue('-0,050'), '-0.050');
+  assert.equal(normalizeQCDecimalText('12,80 - 13,20'), '12.80 - 13.20');
+  assert.equal(normalizeQCDecimalText('12,89 ± 0,10'), '12.89 ± 0.10');
+  assert.equal(within('12,89', '12.80 - 13.20'), true);
+  assert.equal(within('13.21', '12,80 - 13,20'), false);
+  const template = { id: 't', name: 'Form', parameters: [{ id: 'p', tolerance: '12,80 - 13,20', equipment: '' }] };
+  assert.equal(normalizeTemplate(template).parameters[0].tolerance, '12.80 - 13.20');
+  assert.equal(template.parameters[0].tolerance, '12,80 - 13,20');
+  const old = {
+    date: '2026-10-12', shift: 'Vardiya 1', templateId: 't', templateSnapshot: template,
+    measurements: { '09:30': { p: { min: '12,89', max: '13,00', inspector: 'Personel' } } },
+    autoFilled: { '09:30': { p: { previous: { min: '12,90', max: '' }, generated: { min: '12,89', max: '13,00', inspector: 'Personel' } } } },
+    paramNotes: { p: 'Not, açıklama' },
+  };
+  const record = normalizeQCRecord(old);
+  assert.equal(record.measurements['09:30'].p.min, '12.89');
+  assert.equal(record.measurements['09:30'].p.inspector, 'Personel');
+  assert.equal(record.paramNotes.p, 'Not, açıklama');
+  assert.equal(templateForRecord(record).parameters[0].tolerance, '12.80 - 13.20');
+  const undone = undoQCAutofill(record.measurements, '09:30', record.autoFilled['09:30']);
+  assert.equal(undone.measurements['09:30'].p.min, '12.90');
+  assert.deepEqual(normalizeQCRecord(record), record);
+});
+
 test('legacy third shift moves back one day while new production dates never shift twice', () => {
   const records = [
     { id: 'first', date: '2026-10-09', shift: 'Vardiya 1' },
@@ -155,7 +184,7 @@ test('uygun mevcut sayısal ölçüm yeni bir değerle yenilenir', () => {
 });
 
 test('tek değerli tolerans aynı kesin değeri verir', () => {
-  assert.deepEqual(automaticMeasurementFromTolerance('5,25 - 5,25'), { min: '5,25', max: '5,25' });
+  assert.deepEqual(automaticMeasurementFromTolerance('5,25 - 5,25'), { min: '5.25', max: '5.25' });
 });
 
 test('otomatik doldurma mevcut kontrol noktası personel bilgisini kaybetmez', () => {
