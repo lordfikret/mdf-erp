@@ -9,7 +9,34 @@ const helper = new Module(filename, module);
 helper._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText, filename);
-const { filterTaskUsers } = helper.exports;
+const { filterTaskUsers, saveTaskGroup, applyTaskGroup } = helper.exports;
+
+test('gruplar kayıt, üye düzenleme ve tekrar atamada mükerrer kişi oluşturmaz', () => {
+  const initial = saveTaskGroup([], ' Kalite Kontrol ', ['a', 'b', 'a'], 'g1');
+  assert.deepEqual(initial, [{ id: 'g1', name: 'Kalite Kontrol', memberIds: ['a', 'b'] }]);
+  const edited = saveTaskGroup(initial, 'Kalite Kontrol', ['b', 'c'], 'g1');
+  assert.equal(edited.length, 1);
+  assert.deepEqual(initial[0].memberIds, ['a', 'b']);
+  assert.deepEqual(applyTaskGroup(['a', 'b'], edited[0].memberIds, ['a', 'b', 'c']), ['a', 'b', 'c']);
+  assert.deepEqual(applyTaskGroup([], ['b', 'silinmis'], ['b']), ['b']);
+  assert.throws(() => saveTaskGroup(initial, 'kalite kontrol', ['a'], 'g2'), /zaten var/);
+  assert.throws(() => saveTaskGroup(initial, 'Kalite', [], 'g2'), /kişi seçin/);
+});
+
+test('cmdk false disabled niteliği tıklamayı engellemez; sadece true devre dışıdır', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../src/components/ui/command.tsx'), 'utf8');
+  assert.match(source, /data-\[disabled=true\]:pointer-events-none/);
+  assert.match(source, /data-\[disabled=true\]:opacity-50/);
+  assert.doesNotMatch(source, /data-\[disabled\]:pointer-events-none|data-\[disabled\]:opacity-50/);
+});
+
+test('gruplar mevcut kullanıcı kaydında saklanır, yeni sürekli sorgu eklenmez', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../src/lib/store.tsx'), 'utf8');
+  const save = source.slice(source.indexOf('  const saveTaskAssigneeGroups ='), source.indexOf('  const addComment ='));
+  assert.match(save, /hasPermission\('manage_tasks'\)/);
+  assert.match(save, /updateItem\('users', user.id, \{ taskAssigneeGroups: groups \}\)/);
+  assert.doesNotMatch(save, /onSnapshot|getDocs|collection\(/);
+});
 
 test('kullanıcı araması Türkçe harf, boşluk, isim ve e-postayı eşleştirir', () => {
   const users = [{ id: '1', name: 'Fikret İmurge', email: 'fikret@example.com' },

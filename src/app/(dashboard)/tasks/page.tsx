@@ -2,7 +2,7 @@
 "use client";
 
 import * as React from "react";
-import { filterTaskUsers } from "@/lib/task-editor";
+import { filterTaskUsers, saveTaskGroup, applyTaskGroup } from "@/lib/task-editor";
 import { TaskAttachments } from "@/components/task-attachments";
 import { useStore, type Task, type User } from "@/lib/store";
 import { Button } from "@/components/ui/button";
@@ -508,6 +508,12 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
     const [assigneeIds, setAssigneeIds] = React.useState<string[]>([]);
     const [openCombobox, setOpenCombobox] = React.useState(false);
 
+    const { saveTaskAssigneeGroups } = useStore();
+    const [groupName, setGroupName] = React.useState("");
+    const [editingGroupId, setEditingGroupId] = React.useState<string | null>(null);
+    const [groupSaving, setGroupSaving] = React.useState(false);
+    const groupLock = React.useRef(false);
+    const groups = currentUser?.taskAssigneeGroups || [];
     const [userSearch, setUserSearch] = React.useState("");
     const [saving, setSaving] = React.useState(false);
     const saveLock = React.useRef(false);
@@ -517,7 +523,7 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
             setTitle(task?.title || ""); setDescription(task?.description || "");
             setStatus(task?.status || "To-do"); setPriority(task?.priority || "Orta");
             setDueDate(task?.dueDate ? new Date(task.dueDate) : undefined);
-            setAssigneeIds(task?.assigneeIds || []); setUserSearch(""); setOpenCombobox(false);
+            setAssigneeIds(task?.assigneeIds || []); setUserSearch(""); setOpenCombobox(false); setGroupName(""); setEditingGroupId(null);
         }
     }, [isOpen, task?.id]);
 
@@ -539,6 +545,19 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
     const filteredUsers = filterTaskUsers(assignableUsers, userSearch);
     const selectedUsers = users.filter(user => assigneeIds.includes(user.id));
     
+    const persistGroup = async (removeId?: string) => {
+        if (groupLock.current || !canAssignToAnyone) return;
+        groupLock.current = true; setGroupSaving(true);
+        try {
+            const next = removeId ? groups.filter(group => group.id !== removeId) : saveTaskGroup(groups, groupName, assigneeIds.filter(id => assignableUsers.some(user => user.id === id)), editingGroupId || crypto.randomUUID());
+            await saveTaskAssigneeGroups(next);
+            setGroupName(""); setEditingGroupId(null);
+            toast({ title: removeId ? "Grup kaldırıldı" : "Grup kaydedildi" });
+        } catch (error) {
+            toast({ title: "Grup kaydedilemedi", description: error instanceof Error ? error.message : "Tekrar deneyin.", variant: "destructive" });
+        } finally { groupLock.current = false; setGroupSaving(false); }
+    };
+
     const toggleUserSelection = (userId: string) => {
         setAssigneeIds(prev =>
             prev.includes(userId)
@@ -548,7 +567,7 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
     };
 
     return (
-        <Dialog open={isOpen} onOpenChange={open => { if (!saving) setOpen(open); }}>
+        <Dialog open={isOpen} onOpenChange={open => { if (!saving && !groupSaving) setOpen(open); }}>
             <DialogContent className="sm:max-w-xl max-h-[90dvh] overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle>{task ? "Görevi Düzenle" : "Yeni Görev Oluştur"}</DialogTitle>
@@ -601,7 +620,7 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                                   </div>
                                 </Button>
                               </PopoverTrigger>
-                              <PopoverContent className="w-[300px] p-0" align="start">
+                              <PopoverContent className="w-[300px] max-w-[calc(100vw-2rem)] p-0" align="start">
                                 <Command shouldFilter={false}>
                                   <CommandInput placeholder="Kullanıcı ara..." value={userSearch} onValueChange={setUserSearch} />
                                   <CommandList>
@@ -610,7 +629,7 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                                       {filteredUsers.map((user) => {
                                         const isSelected = assigneeIds.includes(user.id);
                                         return (
-                                          <CommandItem key={user.id} value={user.id} onSelect={() => toggleUserSelection(user.id)}>
+                                          <CommandItem key={user.id} value={user.id} onSelect={() => toggleUserSelection(user.id)} className="cursor-pointer min-h-10" disabled={saving || groupSaving}>
                                             <div className={cn( "mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary", isSelected ? "bg-primary text-primary-foreground" : "opacity-50 [&_svg]:invisible" )}>
                                               <Check className={cn("h-4 w-4")} />
                                             </div>
@@ -645,6 +664,19 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                             </Popover>
                         </div>
                     </div>
+                    {canAssignToAnyone && <section className="space-y-3 rounded-lg border bg-muted/20 p-3">
+                        <div className="flex items-center justify-between gap-2"><Label>Atama Gruplarım</Label><Button variant="ghost" size="sm" disabled={saving || groupSaving} onClick={() => { setAssigneeIds([]); setEditingGroupId(null); setGroupName(""); }}>Seçimi Temizle</Button></div>
+                        <div className="flex flex-wrap gap-2">{groups.map(group => <div key={group.id} className="flex items-center rounded-md border bg-background">
+                            <Button size="sm" variant="ghost" disabled={saving || groupSaving} onClick={() => setAssigneeIds(previous => applyTaskGroup(previous, group.memberIds, assignableUsers.map(user => user.id)))}>{group.name} · {group.memberIds.filter(id => assignableUsers.some(user => user.id === id)).length}</Button>
+                            <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={group.name + " grubunu düzenle"} disabled={saving || groupSaving} onClick={() => { setGroupName(group.name); setEditingGroupId(group.id); setAssigneeIds(group.memberIds.filter(id => assignableUsers.some(user => user.id === id))); }}><Settings className="h-3.5 w-3.5" /></Button>
+                            <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive" aria-label={group.name + " grubunu sil"} disabled={saving || groupSaving} onClick={() => void persistGroup(group.id)}><X className="h-3.5 w-3.5" /></Button>
+                        </div>)}</div>
+                        <div className="flex flex-col gap-2 sm:flex-row">
+                            <Input aria-label="Atama grubu adı" placeholder="Grup adı · Örn. Kalite Kontrol" maxLength={60} value={groupName} disabled={saving || groupSaving} onChange={event => setGroupName(event.target.value)} />
+                            <Button variant="outline" disabled={saving || groupSaving || !groupName.trim() || !assigneeIds.length} onClick={() => void persistGroup()}>{groupSaving ? "Kaydediliyor…" : editingGroupId ? "Grubu Güncelle" : "Grup Kaydet"}</Button>
+                            {editingGroupId && <Button variant="ghost" disabled={groupSaving} onClick={() => { setEditingGroupId(null); setGroupName(""); }}>Vazgeç</Button>}
+                        </div>
+                    </section>}
                      <div className="grid grid-cols-2 gap-4">
                          <div className="space-y-2">
                             <Label htmlFor="status">Durum</Label>
@@ -676,8 +708,8 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                     </div>
                 </div>
                 <DialogFooter>
-                     <Button variant="outline" disabled={saving} onClick={() => setOpen(false)}>İptal</Button>
-                     <Button onClick={() => void handleSubmit()} disabled={saving || !title.trim()}>{saving ? "Kaydediliyor…" : task ? "Değişiklikleri Kaydet" : "Görevi Oluştur"}</Button>
+                     <Button variant="outline" disabled={saving || groupSaving} onClick={() => setOpen(false)}>İptal</Button>
+                     <Button onClick={() => void handleSubmit()} disabled={saving || groupSaving || !title.trim()}>{saving ? "Kaydediliyor…" : task ? "Değişiklikleri Kaydet" : "Görevi Oluştur"}</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

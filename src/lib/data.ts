@@ -16,6 +16,7 @@ export type User = {
   role: string; // Role ID
   lastLogin: string;
   assignedMachines: string[];
+  taskAssigneeGroups?: { id: string; name: string; memberIds: string[] }[];
   lastReadAnnouncementsTimestamp?: string;
   reportConfigs?: {
     [reportId: string]: {
