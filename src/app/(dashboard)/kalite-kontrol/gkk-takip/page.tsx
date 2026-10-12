@@ -2,6 +2,7 @@
 "use client";
 
 import * as React from "react";
+import { GkkSampleLabel } from "@/components/gkk-sample-label";
 import { normalizeQCDecimalText } from "@/lib/quality-control";
 import { DateRange } from "react-day-picker";
 import { useStore, type GkkItem } from "@/lib/store";
@@ -359,13 +360,19 @@ const PrintPreviewDialog = ({
     const [height, setHeight] = React.useState(70);
     const [showDescription, setShowDescription] = React.useState(true);
     const [descriptionOverride, setDescriptionOverride] = React.useState("");
+    const [includeSample, setIncludeSample] = React.useState(false);
+    const [sampleQuantity, setSampleQuantity] = React.useState("");
+    const [sampleDate, setSampleDate] = React.useState(() => format(new Date(), 'yyyy-MM-dd'));
     
     React.useEffect(() => {
         if (item) {
             setDescriptionOverride(item.description || "");
             setShowDescription(!!item.description);
+            setIncludeSample(false);
+            setSampleQuantity("");
+            setSampleDate(format(new Date(), 'yyyy-MM-dd'));
         }
-    }, [item]);
+    }, [item, isOpen]);
     
     if (!item) return null;
 
@@ -385,7 +392,8 @@ const PrintPreviewDialog = ({
                     <style>
                         @page { size: ${width}mm ${height}mm; margin: 0; }
                         body { margin: 0; font-family: sans-serif; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-                        .print-area > div { page-break-after: always; display: flex !important; justify-content: center; align-items: center; width: ${width}mm; height: ${height}mm; }
+                        .print-area > div { page-break-after: always; break-inside: avoid; width: ${width}mm; height: ${height}mm; }
+                        .print-area > div:last-child { page-break-after: auto; }
                         ${Array.from(document.styleSheets).map(s => { try { return Array.from(s.cssRules).map(r => r.cssText).join('') } catch { return '' }}).join('\n')}
                     </style>
                 </head>
@@ -403,11 +411,11 @@ const PrintPreviewDialog = ({
 
     return (
         <Dialog open={isOpen} onOpenChange={setOpen}>
-            <DialogContent className="max-w-4xl">
+            <DialogContent className="max-w-4xl max-h-[90dvh] overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle>Etiket Önizleme ve Yazdırma</DialogTitle>
                     <DialogDescription>
-                        {totalLabels} adet etiket yazdırılacak. Her etiket ayrı bir sayfada basılacaktır.
+                        {totalLabels} malzeme etiketi{includeSample ? ' + 1 numune etiketi' : ''} yazdırılacak. Her etiket ayrı bir sayfada basılacaktır.
                     </DialogDescription>
                 </DialogHeader>
                 <div className="flex flex-wrap gap-2" role="group" aria-label="Etiket boyutu hızlı seçimi">
@@ -454,7 +462,17 @@ const PrintPreviewDialog = ({
                         )}
                     </div>
                 </div>
-                <ScrollArea className="h-[60vh] border rounded-md p-4 bg-muted">
+                <div className="space-y-3 rounded-lg border p-3">
+                    <label className="flex items-center gap-2 font-medium">
+                        <input type="checkbox" checked={includeSample} onChange={event => setIncludeSample(event.target.checked)} className="h-4 w-4" />
+                        Numune Etiketi Yazdır
+                    </label>
+                    {includeSample && <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="space-y-1"><Label htmlFor="sample-quantity">Numune Adedi (isteğe bağlı)</Label><Input id="sample-quantity" inputMode="numeric" value={sampleQuantity} onChange={event => setSampleQuantity(event.target.value.replace(/[^0-9]/g, ''))} /></div>
+                        <div className="space-y-1"><Label htmlFor="sample-date">Numune Tarihi</Label><Input id="sample-date" type="date" value={sampleDate} onChange={event => setSampleDate(event.target.value)} /></div>
+                    </div>}
+                </div>
+                <ScrollArea className="h-[45vh] border rounded-md p-4 bg-muted">
                     <div id="print-area" className="flex flex-col gap-4 items-center">
                         {Array.from({ length: totalLabels }).map((_, index) => (
                             <LabelToPrint 
@@ -468,6 +486,7 @@ const PrintPreviewDialog = ({
                                 descriptionOverride={descriptionOverride}
                             />
                         ))}
+                        {includeSample && <GkkSampleLabel item={item} width={width} height={height} quantity={sampleQuantity} date={sampleDate} />}
                     </div>
                 </ScrollArea>
                 <DialogFooter>

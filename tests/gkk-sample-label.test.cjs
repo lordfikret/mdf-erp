@@ -1,0 +1,37 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const Module = require('node:module');
+const test = require('node:test');
+const ts = require('typescript');
+const React = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
+const filename = path.resolve(__dirname, '../src/components/gkk-sample-label.tsx');
+const helper = new Module(filename, module);
+helper.filename = filename; helper.paths = module.paths;
+helper._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.React },
+}).outputText, filename);
+
+test('numune etiketi sandık palet eki olmadan sade lot ve numune adedi kullanır', () => {
+  for (const [width, height] of [[70,100],[100,70]]) {
+    const html = renderToStaticMarkup(React.createElement(helper.exports.GkkSampleLabel, {
+      item: { product: 'Cup', supplier: 'Firma', rawMaterialLot: '260010138', invoiceNumber: 'F-1', quantityUnits: 5000 },
+      width, height, quantity: '5', date: '2026-10-13',
+    }));
+    assert.match(html, /GKK NUMUNE ETİKETİ/);
+    assert.match(html, /260010138/);
+    assert.match(html, /13.10.2026/);
+    assert.match(html, /Numune Adedi/);
+    assert.doesNotMatch(html, /260010138-|Sandık|Palet|5000/);
+    assert.match(html, new RegExp('width:' + width + 'mm'));
+  }
+});
+
+test('numune etiketi isteğe bağlı son sayfadır ve boş son sayfa eklenmez', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/kalite-kontrol/gkk-takip/page.tsx'), 'utf8');
+  assert.match(source, /\[includeSample, setIncludeSample\] = React.useState\(false\)/);
+  assert.match(source, /includeSample && <GkkSampleLabel/);
+  assert.ok(source.indexOf('includeSample && <GkkSampleLabel') > source.indexOf('key={index}', source.indexOf('id="print-area"')));
+  assert.match(source, /last-child \{ page-break-after: auto; \}/);
+});
