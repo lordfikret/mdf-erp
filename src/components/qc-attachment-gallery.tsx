@@ -4,11 +4,8 @@ import { Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import type { QCAttachment } from '@/lib/quality-control';
-import type { QCImageShareContext } from '@/lib/quality-control-share';
-import { QCImageShare } from '@/components/qc-image-share';
 
-export function QCAttachmentGallery({ attachments, notes, editable, onNoteChange, onRemove, shareContext }: {
-  shareContext?: QCImageShareContext;
+export function QCAttachmentGallery({ attachments, notes, editable, onNoteChange, onRemove }: {
   attachments: QCAttachment[];
   notes: Record<string, string>;
   editable: boolean;
@@ -25,7 +22,6 @@ export function QCAttachmentGallery({ attachments, notes, editable, onNoteChange
         </div>
         <label className="block text-sm font-medium" htmlFor={`qc-photo-note-${attachment.id}`}>Görsel açıklaması</label>
         <Textarea id={`qc-photo-note-${attachment.id}`} rows={3} maxLength={150} className="min-h-20 resize-y text-base" placeholder="Görsele ilişkin açıklama yazın" value={notes[attachment.id] || ''} disabled={!editable} onChange={event => onNoteChange(attachment.id, event.target.value)} />
-        {shareContext && <QCImageShare attachment={attachment} note={notes[attachment.id] || ''} context={shareContext} />}
       </div>
     </div>
   )}</div>;

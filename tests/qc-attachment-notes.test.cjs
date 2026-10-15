@@ -11,7 +11,6 @@ function load(relative) {
   const compiled = new Module(filename, module); compiled.paths = module.paths;
   const original = compiled.require.bind(compiled);
   compiled.require = id => id === '@/components/ui/button' ? { Button: props => React.createElement('button', props) }
-    : id === '@/components/qc-image-share' ? { QCImageShare: () => null }
     : id === '@/components/ui/textarea' ? { Textarea: props => React.createElement('textarea', props) }
     : id === './quality-control' ? load('lib/quality-control.ts') : original(id);
   compiled._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText, filename);
