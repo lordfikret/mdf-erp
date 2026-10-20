@@ -839,9 +839,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (currentUser.role === 'Admin') {
         return true;
     }
-    // This capability cannot be granted to non-admin roles or personal overrides.
-    if (permission === 'use_qc_autofill') return false;
-
     // 1. Check for personal user custom permissions override first
     if (currentUser.customPermissions && currentUser.customPermissions[permission] !== undefined) {
         return currentUser.customPermissions[permission] === true;

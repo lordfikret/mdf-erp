@@ -125,7 +125,7 @@ export default function PermissionsPage() {
   const canManageRoles = hasPermission('manage_roles');
   const canEditRole = (roleId: string) => canManageRoles && canManageLowerRole(currentUser, roleId, roles);
   const canEditTarget = (user: User) => canManageLowerRole(currentUser, user.role, roles);
-  const canGrantPermission = (permission: Permission) => currentUser?.role === 'Admin' || hasPermission(permission);
+  const canGrantPermission = (permission: Permission) => currentUser?.role === 'Admin' || (permission !== 'use_qc_autofill' && hasPermission(permission));
 
   // Custom Permissions Dialog State
   const [isCustomPermissionsDialogOpen, setCustomPermissionsDialogOpen] = React.useState(false);
@@ -726,9 +726,9 @@ export default function PermissionsPage() {
                                     }}
                                   >
                                     <Checkbox
-                                      checked={permission.id === 'use_qc_autofill' ? role.id === 'Admin' : modifiedPermissions[role.id]?.[permission.id] || false}
+                                      checked={permission.id === 'use_qc_autofill' && role.id === 'Admin' ? true : modifiedPermissions[role.id]?.[permission.id] || false}
                                       onCheckedChange={(checked) => handlePermissionChange(role.id, permission.id, !!checked)}
-                                      disabled={!canEditRole(role.id) || !canGrantPermission(permission.id) || role.id === 'Admin' || permission.id === 'use_qc_autofill'}
+                                      disabled={!canEditRole(role.id) || !canGrantPermission(permission.id) || role.id === 'Admin'}
                                       className="h-3.5 w-3.5"
                                     />
                                   </td>
@@ -778,7 +778,6 @@ export default function PermissionsPage() {
                       <h4 className="font-bold text-sm text-primary border-b pb-1">{group.label}</h4>
                       <div className="grid gap-2">
                         {group.permissions.filter(permission => permission.id !== 'use_qc_autofill' || isAdmin).map(permission => {
-                          if (permission.id === 'use_qc_autofill') return <div key={permission.id} className="flex items-center justify-between py-1 border-b border-dashed border-muted"><span className="text-sm font-medium">{permission.label}</span><span className="text-xs text-muted-foreground">Sadece Admin</span></div>;
                           const customValue = tempCustomPermissions[permission.id];
                           const uiValue = customValue === undefined ? 'inherit' : (customValue ? 'allow' : 'deny');
                           return (

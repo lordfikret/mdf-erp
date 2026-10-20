@@ -40,6 +40,13 @@ test('kendinde olmayan izin verilemez, mevcut izinler korunabilir ve geri alına
   assert.doesNotThrow(() => assertPermissionDelegation({ manage_roles: true }, { manage_roles: false }, () => false));
 });
 
+test('otomatik doldurma verilen alt yönetici yetkiyi başkasına devredemez veya kaldıramaz', () => {
+  assert.throws(() => assertPermissionDelegation({}, { use_qc_autofill: true }, () => true), /yalnızca Admin/);
+  assert.throws(() => assertPermissionDelegation({ use_qc_autofill: true }, { use_qc_autofill: false }, () => true), /yalnızca Admin/);
+  assert.throws(() => assertPermissionDelegation({ use_qc_autofill: true }, {}, () => true), /yalnızca Admin/);
+  assert.doesNotThrow(() => assertPermissionDelegation({ use_qc_autofill: true }, { use_qc_autofill: true, view_dashboard: true }, () => true));
+});
+
 test('rol kaydı sadece değişen kutuları yazar, varsayılan/eski izinler korunur', () => {
   const original = { view_quality_control: true };
   const initial = { view_quality_control: true, view_gkk_tracking: true };
