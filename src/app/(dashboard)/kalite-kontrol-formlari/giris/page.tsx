@@ -54,7 +54,7 @@ export default function QualityControlDataEntry() {
   const hours = React.useMemo(() => shiftHours(active, shift), [active, shift]);
   const stats = React.useMemo(() => active ? recordStats(active, hours, measurements) : null, [active, hours, measurements]);
   const canEnter = hasPermission('add_qc_record');
-  const canAutofill = canEnter && hasPermission('use_qc_autofill');
+  const canAutofill = canEnter && currentUser?.role === 'Admin' && hasPermission('use_qc_autofill');
   const editable = canEnter && ready && !loading;
   const userName = currentUser?.name || currentUser?.email || '';
 

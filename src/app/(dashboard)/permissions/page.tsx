@@ -676,7 +676,7 @@ export default function PermissionsPage() {
                                 {group.label}
                               </td>
                             </tr>
-                            {group.permissions.map(permission => (
+                            {group.permissions.filter(permission => permission.id !== 'use_qc_autofill' || isAdmin).map(permission => (
                               <tr 
                                 key={`${groupKey}-${permission.id}`} 
                                 className={cn(
@@ -712,9 +712,9 @@ export default function PermissionsPage() {
                                     }}
                                   >
                                     <Checkbox
-                                      checked={modifiedPermissions[role.id]?.[permission.id] || false}
+                                      checked={permission.id === 'use_qc_autofill' ? role.id === 'Admin' : modifiedPermissions[role.id]?.[permission.id] || false}
                                       onCheckedChange={(checked) => handlePermissionChange(role.id, permission.id, !!checked)}
-                                      disabled={!canManageRoles || role.id === 'Admin'}
+                                      disabled={!canManageRoles || role.id === 'Admin' || permission.id === 'use_qc_autofill'}
                                       className="h-3.5 w-3.5"
                                     />
                                   </td>
@@ -763,7 +763,8 @@ export default function PermissionsPage() {
                     <div key={groupKey} className="space-y-2">
                       <h4 className="font-bold text-sm text-primary border-b pb-1">{group.label}</h4>
                       <div className="grid gap-2">
-                        {group.permissions.map(permission => {
+                        {group.permissions.filter(permission => permission.id !== 'use_qc_autofill' || isAdmin).map(permission => {
+                          if (permission.id === 'use_qc_autofill') return <div key={permission.id} className="flex items-center justify-between py-1 border-b border-dashed border-muted"><span className="text-sm font-medium">{permission.label}</span><span className="text-xs text-muted-foreground">Sadece Admin</span></div>;
                           const customValue = tempCustomPermissions[permission.id];
                           const uiValue = customValue === undefined ? 'inherit' : (customValue ? 'allow' : 'deny');
                           return (
