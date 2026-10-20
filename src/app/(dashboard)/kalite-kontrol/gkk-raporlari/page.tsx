@@ -88,8 +88,6 @@ const ProductTemplateDialog = ({
     try {
       const cleanCriteria = normalizeGkkCriteria(criteriaList.filter(c => c.name.trim() !== ""));
       await updateGkkProduct(product.id, {
-        code: product.code,
-        name: product.name,
         template: {
           criteriaList: cleanCriteria,
           docNo,
@@ -289,7 +287,7 @@ const ProductTemplateDialog = ({
 
 // 2. GKK RAPORLARI ANA SAYFASI
 export default function GkkRaporlariPage() {
-  const { gkkProducts, fetchGkkProducts, dataLoaded } = useStore();
+  const { gkkProducts, fetchGkkProducts, dataLoaded, hasPermission } = useStore();
   const [selectedProduct, setSelectedProduct] = React.useState<GkkProduct | null>(null);
   const [isTemplateDialogOpen, setTemplateDialogOpen] = React.useState(false);
 
@@ -346,7 +344,7 @@ export default function GkkRaporlariPage() {
                       )}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Button size="sm" onClick={() => handleOpenTemplate(product)} className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs h-7">
+                      <Button disabled={!hasPermission("manage_gkk_report_templates")} size="sm" onClick={() => handleOpenTemplate(product)} className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs h-7">
                         <Edit className="h-3 w-3 mr-1" /> Şablonu Düzenle
                       </Button>
                     </TableCell>

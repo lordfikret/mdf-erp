@@ -186,7 +186,10 @@ export default function SahitNumunePage() {
   const [workOrderFilter, setWorkOrderFilter] = React.useState("");
 
 
-  const canManage = hasPermission('manage_shipments'); // Reusing permission
+  const canCreate = hasPermission('create_reference_sample');
+  const canEdit = hasPermission('edit_reference_sample');
+  const canDelete = hasPermission('delete_reference_sample');
+  const canManage = canEdit || canDelete;
 
   React.useEffect(() => {
     fetchReferenceSamples();
@@ -339,7 +342,7 @@ export default function SahitNumunePage() {
                 <Button onClick={handleExport} variant="outline" disabled={filteredItems.length === 0}>
                     <Download className="mr-2 h-4 w-4" /> Excel'e Aktar
                 </Button>
-                 {canManage && (
+                 {canCreate && (
                   <Button onClick={() => handleOpenDialog()}>
                     <PlusCircle className="mr-2 h-4 w-4" /> Yeni Numune Kaydı
                   </Button>
@@ -389,10 +392,10 @@ export default function SahitNumunePage() {
                         </Button>
                         {canManage && (
                             <>
-                            <Button variant="outline" size="sm" className="mr-2" onClick={() => handleOpenDialog(item)}>
+                            <Button disabled={!canEdit} variant="outline" size="sm" className="mr-2" onClick={() => handleOpenDialog(item)}>
                                 <Edit className="h-4 w-4 mr-1"/> Düzenle
                             </Button>
-                            <Button variant="destructive" size="sm" onClick={() => handleDeleteClick(item.id)}>
+                            <Button disabled={!canDelete} variant="destructive" size="sm" onClick={() => handleDeleteClick(item.id)}>
                                 <Trash2 className="h-4 w-4 mr-1"/> Sil
                             </Button>
                             </>

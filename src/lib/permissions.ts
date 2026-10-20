@@ -61,6 +61,18 @@ export type Permission =
   // Quality Control
   | 'view_quality_control'
   | 'manage_gkk_definitions' // New permission to manage suppliers, products, types
+  | 'view_quality_data'
+  | 'view_gkk_tracking'
+  | 'create_gkk_item'
+  | 'edit_gkk_item'
+  | 'delete_gkk_item'
+  | 'edit_gkk_reports'
+  | 'view_gkk_reports'
+  | 'manage_gkk_report_templates'
+  | 'view_reference_samples'
+  | 'create_reference_sample'
+  | 'edit_reference_sample'
+  | 'delete_reference_sample'
   | 'manage_qc_storage'
   | 'create_qc_storage_forms'
   | 'qc_close_form'
@@ -207,7 +219,24 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'view_quarantine', label: 'Karantina Sayfasını Görüntüle'},
             { id: 'manage_quarantine', label: 'Karantinayı Yönet (Ekle/Çıkış Talebi)'},
             { id: 'approve_quarantine_release', label: 'Karantina Çıkışını Onayla (Üretim Direktörü)'},
-            { id: 'manage_gkk_definitions', label: 'GKK Tanımlamalarını Yönet' },
+        ]
+    },
+    incomingQuality: {
+        label: "Kalite Kontrol (GKK ve Şahit Numune)",
+        permissions: [
+            { id: 'view_quality_data', label: 'Kalite Verileri Sayfasını Görüntüle' },
+            { id: 'view_gkk_tracking', label: 'GKK Takip Sayfasını Görüntüle ve Etiket Yazdır' },
+            { id: 'create_gkk_item', label: 'GKK Kaydı Oluştur' },
+            { id: 'edit_gkk_item', label: 'GKK Kaydını Düzenle' },
+            { id: 'delete_gkk_item', label: 'GKK Kaydını Sil' },
+            { id: 'edit_gkk_reports', label: 'GKK Kontrol Raporunu Doldur / Düzenle' },
+            { id: 'view_gkk_reports', label: 'GKK Rapor Şablonlarını Görüntüle' },
+            { id: 'manage_gkk_report_templates', label: 'GKK Rapor Şablonlarını Düzenle' },
+            { id: 'view_reference_samples', label: 'Şahit Numune Sayfasını Görüntüle ve Etiket Yazdır' },
+            { id: 'create_reference_sample', label: 'Şahit Numune Oluştur' },
+            { id: 'edit_reference_sample', label: 'Şahit Numuneyi Düzenle' },
+            { id: 'delete_reference_sample', label: 'Şahit Numuneyi Sil' },
+            { id: 'manage_gkk_definitions', label: 'GKK Tanımlamalarını Görüntüle / Yönet' },
         ]
     },
     qcForms: {

@@ -2,6 +2,7 @@
 "use client";
 
 import * as React from 'react';
+import { incomingQualityLegacy, normalizeIncomingQualityPermissions } from './incoming-quality-permissions';
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
@@ -424,7 +425,7 @@ type StoreActions = {
   updateGkkSupplier: (id: string, data: Omit<GkkSupplier, 'id'>) => Promise<void>;
   deleteGkkSupplier: (id: string) => Promise<void>;
   addGkkProduct: (data: Omit<GkkProduct, 'id'>) => Promise<void>;
-  updateGkkProduct: (id: string, data: Omit<GkkProduct, 'id'>) => Promise<void>;
+  updateGkkProduct: (id: string, data: Partial<Omit<GkkProduct, 'id'>>) => Promise<void>;
   deleteGkkProduct: (id: string) => Promise<void>;
   addGkkType: (data: Omit<GkkType, 'id'>) => Promise<void>;
   updateGkkType: (id: string, data: Omit<GkkType, 'id'>) => Promise<void>;
@@ -855,6 +856,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return false;
     }
 
+    if (permission in incomingQualityLegacy) return normalizeIncomingQualityPermissions({ ...(userRole.permissions || {}), ...(currentUser.customPermissions || {}) })[permission] === true;
     return (userRole.permissions || {})[permission] === true;
   }, [state.currentUser, state.roles]);
 
@@ -4467,6 +4469,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [hasPermission]);
 
   const getNextGkkLotSequence = React.useCallback(async (productName: string, year: string): Promise<number> => {
+    if (!hasPermission('create_gkk_item')) throw new Error('GKK kaydı oluşturma yetkiniz yok.');
     const q = query(collection(db, 'gkkItems'), where('product', '==', productName));
     const snapshot = await getDocs(q);
     const itemsThisYear = snapshot.docs.map(doc => doc.data() as GkkItem).filter(item => item.rawMaterialLot && item.rawMaterialLot.startsWith(year.substring(2)));
@@ -4476,21 +4479,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return !isNaN(seq) && seq > maxSeq ? seq : maxSeq;
     }, 0);
     return latestSequence + 1;
-  }, []);
+  }, [hasPermission]);
 
   const addGkkItem = React.useCallback(async (data: Omit<GkkItem, 'id' | 'createdAt' | 'createdBy'>) => {
     const currentUser = state.currentUser;
-    if (!currentUser) return;
+    if (!currentUser || !hasPermission('create_gkk_item')) throw new Error('GKK kaydı oluşturma yetkiniz yok.');
     await addItem<GkkItem>('gkkItems', { ...data, createdAt: new Date().toISOString(), createdBy: currentUser.name });
-  }, [state.currentUser]);
+  }, [state.currentUser, hasPermission]);
   
    const updateGkkItem = React.useCallback(async (id: string, data: Partial<Omit<GkkItem, 'id' | 'createdAt' | 'createdBy'>>) => {
-    if (!hasPermission('manage_gkk_definitions')) return;
+    if ('report' in data && !hasPermission('edit_gkk_reports')) throw new Error('GKK raporu düzenleme yetkiniz yok.');
+    if (Object.keys(data).some(key => key !== 'report') && !hasPermission('edit_gkk_item')) throw new Error('GKK kaydı düzenleme yetkiniz yok.');
     await updateItem('gkkItems', id, data);
   }, [hasPermission]);
 
   const deleteGkkItem = React.useCallback(async (id: string) => {
-    if (!hasPermission('manage_gkk_definitions')) return;
+    if (!hasPermission('delete_gkk_item')) throw new Error('GKK kaydı silme yetkiniz yok.');
     await deleteItem('gkkItems', id);
   }, [hasPermission]);
 
@@ -4514,8 +4518,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     await addItem('gkkProducts', data);
   }, [hasPermission]);
 
-  const updateGkkProduct = React.useCallback(async (id: string, data: Omit<GkkProduct, 'id'>) => {
-    if (!hasPermission('manage_gkk_definitions')) return;
+  const updateGkkProduct = React.useCallback(async (id: string, data: Partial<Omit<GkkProduct, 'id'>>) => {
+    if ('template' in data && !hasPermission('manage_gkk_report_templates')) throw new Error('GKK şablon düzenleme yetkiniz yok.');
+    if (Object.keys(data).some(key => key !== 'template') && !hasPermission('manage_gkk_definitions')) throw new Error('GKK ürün düzenleme yetkiniz yok.');
     await updateItem('gkkProducts', id, data);
   }, [hasPermission]);
 
@@ -4541,17 +4546,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const addReferenceSample = React.useCallback(async (data: Omit<ReferenceSample, 'id' | 'createdAt' | 'createdBy' | 'date'>) => {
     const currentUser = state.currentUser;
-    if (!currentUser || !hasPermission('manage_shipments')) return;
+    if (!currentUser || !hasPermission('create_reference_sample')) throw new Error('Şahit numune oluşturma yetkiniz yok.');
     await addItem<ReferenceSample>('referenceSamples', { ...data, date: new Date().toISOString(), createdAt: new Date().toISOString(), createdBy: currentUser.name });
   }, [state.currentUser, hasPermission]);
   
   const updateReferenceSample = React.useCallback(async (id: string, data: Partial<Omit<ReferenceSample, 'id' | 'createdAt' | 'createdBy'>>) => {
-      if (!hasPermission('manage_shipments')) return;
+      if (!hasPermission('edit_reference_sample')) throw new Error('Şahit numune düzenleme yetkiniz yok.');
       await updateItem('referenceSamples', id, data);
   }, [hasPermission]);
 
   const deleteReferenceSample = React.useCallback(async (id: string) => {
-    if (!hasPermission('manage_shipments')) return;
+    if (!hasPermission('delete_reference_sample')) throw new Error('Şahit numune silme yetkiniz yok.');
     await deleteItem('referenceSamples', id);
   }, [hasPermission]);
 

@@ -529,7 +529,11 @@ export default function GkkTakipPage() {
     to: new Date(),
   });
 
-  const canManage = hasPermission('manage_gkk_definitions');
+  const canCreate = hasPermission('create_gkk_item');
+  const canEdit = hasPermission('edit_gkk_item');
+  const canDelete = hasPermission('delete_gkk_item');
+  const canReport = hasPermission('edit_gkk_reports');
+  const canManage = hasPermission('view_gkk_tracking');
 
   React.useEffect(() => {
     fetchGkkItems();
@@ -631,7 +635,7 @@ export default function GkkTakipPage() {
                 Gelen ürünlerin kalite kontrol kayıtları.
               </CardDescription>
             </div>
-             {canManage && (
+             {canCreate && (
               <Button onClick={() => handleOpenDialog()}>
                 <PlusCircle className="mr-2 h-4 w-4" /> GKK Oluştur
               </Button>
@@ -749,16 +753,16 @@ export default function GkkTakipPage() {
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                             <DropdownMenuLabel>İşlemler</DropdownMenuLabel>
-                            <DropdownMenuItem onSelect={() => handleOpenDialog(item)}>
+                            <DropdownMenuItem disabled={!canEdit} onSelect={() => handleOpenDialog(item)}>
                                 <Edit className="h-4 w-4 mr-2"/> Düzenle
                             </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => handleOpenReportDialog(item)}>
+                            <DropdownMenuItem disabled={!canReport} onSelect={() => handleOpenReportDialog(item)}>
                                 <FileSpreadsheet className="h-4 w-4 mr-2"/> Rapor Düzenle
                             </DropdownMenuItem>
                             <DropdownMenuItem onSelect={() => handleOpenPrintDialog(item)}>
                                 <Printer className="h-4 w-4 mr-2"/> Etiket Yazdır
                             </DropdownMenuItem>
-                            <DropdownMenuItem className="text-destructive focus:text-destructive-foreground" onSelect={() => handleDeleteClick(item.id)}>
+                            <DropdownMenuItem disabled={!canDelete} className="text-destructive focus:text-destructive-foreground" onSelect={() => handleDeleteClick(item.id)}>
                                 <Trash2 className="h-4 w-4 mr-2"/> Sil
                             </DropdownMenuItem>
                         </DropdownMenuContent>

@@ -178,13 +178,13 @@ const mainFactoryLinks: NavLink[] = [
     name: "Kalite Kontrol",
     href: "/kalite-kontrol/kalite-verileri",
     icon: ClipboardCheck,
-    permission: 'view_quality_control',
+    permission: 'view_quality_data',
      subItems: [
-        { name: "Kalite Verileri", href: "/kalite-kontrol/kalite-verileri", icon: Dot},
-        { name: "GKK Takip", href: "/kalite-kontrol/gkk-takip", icon: Dot},
-        { name: "GKK Raporları", href: "/kalite-kontrol/gkk-raporlari", icon: FileSpreadsheet},
-        { name: "Şahit Numune", href: "/kalite-kontrol/sahit-numune", icon: TestTube},
-        { name: "GKK Tanımlamaları", href: "/kalite-kontrol/gkk-tanimlamalari", icon: ListPlus },
+        { name: "Kalite Verileri", href: "/kalite-kontrol/kalite-verileri", icon: Dot, permission: 'view_quality_data' },
+        { name: "GKK Takip", href: "/kalite-kontrol/gkk-takip", icon: Dot, permission: 'view_gkk_tracking' },
+        { name: "GKK Raporları", href: "/kalite-kontrol/gkk-raporlari", icon: FileSpreadsheet, permission: 'view_gkk_reports' },
+        { name: "Şahit Numune", href: "/kalite-kontrol/sahit-numune", icon: TestTube, permission: 'view_reference_samples' },
+        { name: "GKK Tanımlamaları", href: "/kalite-kontrol/gkk-tanimlamalari", icon: ListPlus, permission: 'manage_gkk_definitions' },
     ]
   },
   {
@@ -307,7 +307,7 @@ const NavContent = ({ links }: { links: NavLink[] }) => {
     return (
         <>
             {links.map((link) => {
-                const canViewLink = link.name === 'Kalite Kontrol Formları'
+                const canViewLink = (link.name === 'Kalite Kontrol Formları' || link.name === 'Kalite Kontrol')
                     ? !!link.subItems?.some(item => !item.permission || hasPermission(item.permission))
                     : link.permission === 'view_general_shipments'
                     ? hasPermission('view_general_shipments') || hasPermission('manage_shipments')
