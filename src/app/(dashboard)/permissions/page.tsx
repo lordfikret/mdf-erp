@@ -2,6 +2,7 @@
 "use client"
 
 import * as React from "react"
+import { canManageLowerRole, mergeRolePermissionEdits } from '@/lib/role-hierarchy';
 import { normalizeIncomingQualityPermissions } from '@/lib/incoming-quality-permissions';
 import { useStore, type User, type Role } from "@/lib/store"
 import { Button } from "@/components/ui/button"
@@ -122,6 +123,9 @@ export default function PermissionsPage() {
   const canDeleteUser = hasPermission('delete_user');
   const canAssignMachines = hasPermission('assign_machine_auth');
   const canManageRoles = hasPermission('manage_roles');
+  const canEditRole = (roleId: string) => canManageRoles && canManageLowerRole(currentUser, roleId, roles);
+  const canEditTarget = (user: User) => canManageLowerRole(currentUser, user.role, roles);
+  const canGrantPermission = (permission: Permission) => currentUser?.role === 'Admin' || hasPermission(permission);
 
   // Custom Permissions Dialog State
   const [isCustomPermissionsDialogOpen, setCustomPermissionsDialogOpen] = React.useState(false);
@@ -198,6 +202,7 @@ export default function PermissionsPage() {
   }, [roles, isSaving, hasChanges]);
 
   const handlePermissionChange = (roleId: string, permissionId: Permission, checked: boolean) => {
+    if (!canEditRole(roleId) || !canGrantPermission(permissionId)) return;
     setModifiedPermissions(prev => ({
       ...prev,
       [roleId]: {
@@ -217,7 +222,7 @@ export default function PermissionsPage() {
         // their order are saved together in one Firestore batch.
         permissions: role.id === 'Admin'
           ? role.permissions
-          : (modifiedPermissions[role.id] || {}),
+          : canEditRole(role.id) ? mergeRolePermissionEdits(role.permissions || {}, initialPermissions[role.id] || {}, modifiedPermissions[role.id] || {}) : role.permissions,
       }));
       await updateRoleOrder(rolesToSave);
 
@@ -246,6 +251,7 @@ export default function PermissionsPage() {
   };
 
   const handleMoveRole = (index: number, direction: 'up' | 'down') => {
+    if (currentUser?.role !== 'Admin') return;
     const newList = [...orderedRoles];
     const newIndex = direction === 'up' ? index - 1 : index + 1;
     if (newIndex < 0 || newIndex >= newList.length) return;
@@ -255,12 +261,14 @@ export default function PermissionsPage() {
   };
 
    const handleOpenCustomPermissionsDialog = (user: User) => {
+     if (!canManageRoles || !canEditTarget(user)) return;
      setSelectedUserForCustomPerms(user);
      setTempCustomPermissions(user.customPermissions || {});
      setCustomPermissionsDialogOpen(true);
    };
 
    const handleCustomPermissionChange = (permId: Permission, value: 'inherit' | 'allow' | 'deny') => {
+     if (!canGrantPermission(permId)) return;
      setTempCustomPermissions(prev => {
        const updated = { ...prev };
        if (value === 'inherit') {
@@ -274,6 +282,7 @@ export default function PermissionsPage() {
 
    const handleSaveCustomPermissions = async () => {
      if (!selectedUserForCustomPerms || !selectedUserForCustomPerms.id) return;
+     try {
      await updateUserCustomPermissions(selectedUserForCustomPerms.id, tempCustomPermissions);
      setCustomPermissionsDialogOpen(false);
      setSelectedUserForCustomPerms(null);
@@ -281,9 +290,11 @@ export default function PermissionsPage() {
          title: "Başarılı",
          description: "Kullanıcıya özel yetki istisnaları kaydedildi.",
      });
+     } catch (error) { toast({ title: "Yetki kaydedilemedi", description: error instanceof Error ? error.message : "Tekrar deneyin.", variant: "destructive" }); }
    };
 
   const handleOpenAuthDialog = (user: User) => {
+    if (!canAssignMachines || !canEditTarget(user)) return;
     setSelectedUserForAuth(user);
     setTempAssignedMachines(user.assignedMachines || []);
     setAuthDialogOpen(true);
@@ -302,6 +313,7 @@ export default function PermissionsPage() {
 
   const handleSaveMachineAuth = async () => {
     if (!selectedUserForAuth || !selectedUserForAuth.id) return;
+    try {
     await updateUserMachineAuth(selectedUserForAuth.id, tempAssignedMachines);
     setAuthDialogOpen(false);
     setSelectedUserForAuth(null);
@@ -310,6 +322,7 @@ export default function PermissionsPage() {
         title: "Başarılı",
         description: "Kullanıcı yetkileri güncellendi.",
     });
+    } catch (error) { toast({ title: "Makine yetkisi kaydedilemedi", description: error instanceof Error ? error.message : "Tekrar deneyin.", variant: "destructive" }); }
   }
 
   const handleAddNewUser = async () => {
@@ -551,7 +564,7 @@ export default function PermissionsPage() {
                               </TableCell>
                               <TableCell>{user.lastLogin}</TableCell>
                                 <TableCell className="text-right">
-                                {(currentUser.id !== user.id || currentUser.role === 'Admin') && (
+                                {(currentUser.id !== user.id || currentUser.role === 'Admin') && canEditTarget(user) && (
                                     <DropdownMenu modal={false}>
                                     <DropdownMenuTrigger asChild>
                                         <Button variant="ghost" size="icon">
@@ -641,7 +654,7 @@ export default function PermissionsPage() {
                                   )}
                                   <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200 leading-tight truncate max-w-[70px]">{role.id}</span>
                                 </div>
-                                {canManageRoles && (
+                                {canEditRole(role.id) && (
                                   <div className="flex items-center gap-0.5 opacity-40 hover:opacity-100 transition-opacity">
                                     <input 
                                       type="color" 
@@ -654,8 +667,8 @@ export default function PermissionsPage() {
                                       className="w-3 h-3 border-0 rounded cursor-pointer p-0 bg-transparent shrink-0"
                                       title="Renk"
                                     />
-                                    <Button variant="ghost" size="icon" className="h-4 w-4 p-0" onClick={() => handleMoveRole(index, 'up')} disabled={index === 0}><ArrowUp className="h-2.5 w-2.5"/></Button>
-                                    <Button variant="ghost" size="icon" className="h-4 w-4 p-0" onClick={() => handleMoveRole(index, 'down')} disabled={index === orderedRoles.length - 1}><ArrowDown className="h-2.5 w-2.5"/></Button>
+                                    <Button variant="ghost" size="icon" className="h-4 w-4 p-0" onClick={() => handleMoveRole(index, 'up')} disabled={!isAdmin || index === 0}><ArrowUp className="h-2.5 w-2.5"/></Button>
+                                    <Button variant="ghost" size="icon" className="h-4 w-4 p-0" onClick={() => handleMoveRole(index, 'down')} disabled={!isAdmin || index === orderedRoles.length - 1}><ArrowDown className="h-2.5 w-2.5"/></Button>
                                     {!['Admin', 'Operatör', 'Yönetici', 'CEO', 'ÜRETİM DİREKTÖRÜ'].includes(role.id) && (
                                       <Button variant="ghost" size="icon" className="h-4 w-4 p-0 text-muted-foreground hover:text-destructive" onClick={() => handleDeleteRoleClick(role)}><Trash2 className="h-2.5 w-2.5" /></Button>
                                     )}
@@ -715,7 +728,7 @@ export default function PermissionsPage() {
                                     <Checkbox
                                       checked={permission.id === 'use_qc_autofill' ? role.id === 'Admin' : modifiedPermissions[role.id]?.[permission.id] || false}
                                       onCheckedChange={(checked) => handlePermissionChange(role.id, permission.id, !!checked)}
-                                      disabled={!canManageRoles || role.id === 'Admin' || permission.id === 'use_qc_autofill'}
+                                      disabled={!canEditRole(role.id) || !canGrantPermission(permission.id) || role.id === 'Admin' || permission.id === 'use_qc_autofill'}
                                       className="h-3.5 w-3.5"
                                     />
                                   </td>
@@ -771,7 +784,7 @@ export default function PermissionsPage() {
                           return (
                             <div key={permission.id} className="flex items-center justify-between py-1 border-b border-dashed border-muted">
                               <span className="text-sm font-medium">{permission.label}</span>
-                              <Select value={uiValue} onValueChange={(val) => handleCustomPermissionChange(permission.id, val as any)}>
+                              <Select disabled={!canGrantPermission(permission.id)} value={uiValue} onValueChange={(val) => handleCustomPermissionChange(permission.id, val as any)}>
                                 <SelectTrigger className="w-[180px] h-8 text-xs">
                                   <SelectValue />
                                 </SelectTrigger>
@@ -931,7 +944,7 @@ export default function PermissionsPage() {
                   <SelectValue placeholder="Rol Seçin" />
                 </SelectTrigger>
                 <SelectContent>
-                  {roles.map(r => <SelectItem key={r.id} value={r.id}>{r.id}</SelectItem>)}
+                  {roles.filter(r => canManageLowerRole(currentUser, r.id, roles)).map(r => <SelectItem key={r.id} value={r.id}>{r.id}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
@@ -955,12 +968,12 @@ export default function PermissionsPage() {
               </div>
               <div className="grid grid-cols-4 items-center gap-4">
                 <Label htmlFor="edit-role" className="text-right">Rol</Label>
-                <Select value={editedRole} onValueChange={setEditedRole} disabled={editingUser?.id === currentUser.id}>
+                <Select value={editedRole} onValueChange={setEditedRole} disabled={editingUser?.id === currentUser.id || !canManageRoles}>
                   <SelectTrigger className="col-span-3">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {roles.map(r => <SelectItem key={r.id} value={r.id} disabled={editingUser?.role === 'Admin' && r.id !== 'Admin'}>{r.id}</SelectItem>)}
+                    {roles.map(r => <SelectItem key={r.id} value={r.id} disabled={!canManageLowerRole(currentUser, r.id, roles) || (editingUser?.role === 'Admin' && r.id !== 'Admin')}>{r.id}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>

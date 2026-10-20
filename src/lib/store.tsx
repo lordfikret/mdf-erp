@@ -2,6 +2,7 @@
 "use client";
 
 import * as React from 'react';
+import { assertLowerRole, canManageLowerRole, assertPermissionDelegation, permissionMapsEqual } from './role-hierarchy';
 import { incomingQualityLegacy, normalizeIncomingQualityPermissions } from './incoming-quality-permissions';
 import {
   onAuthStateChanged,
@@ -2784,7 +2785,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const addUser = React.useCallback(async (data: Omit<User, 'id' | 'avatar' | 'fallback' | 'lastLogin' | 'assignedMachines' | 'reportConfigs'> & { password_DO_NOT_USE_IN_REAL_APP: string}) => {
     if (!hasPermission('add_user')) return { success: false, error: "Yetkiniz yok." };
     const { email, password_DO_NOT_USE_IN_REAL_APP, name, role, loginId } = data;
+    if (!canManageLowerRole(state.currentUser, role, state.roles)) return { success: false, error: "Yalnızca alt rollere kullanıcı ekleyebilirsiniz." };
     try {
+        if (state.currentUser?.role !== 'Admin') assertPermissionDelegation({}, normalizeIncomingQualityPermissions(state.roles.find(item => item.id === role)?.permissions || {}), hasPermission);
         const emailTrimmed = email.trim();
         const userCredential = await createUserWithEmailAndPassword(auth, emailTrimmed, password_DO_NOT_USE_IN_REAL_APP);
         const newUserProfileData: Omit<User, 'id'> = {
@@ -2811,16 +2814,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
         return { success: false, error: message };
     }
-  }, [hasPermission]);
+  }, [hasPermission, state.currentUser, state.roles]);
   
   const updateUser = React.useCallback(async (uid: string, updatedData: Partial<Pick<User, 'name' | 'role' | 'avatar' | 'loginId'>>) => {
     if (!hasPermission('edit_user')) return;
 
     const userToUpdate = state.users.find(u => u.id === uid);
+    if (!userToUpdate) throw new Error("Kullanıcı bulunamadı.");
+    if (state.currentUser?.role !== 'Admin') {
+      if (uid !== state.currentUser?.id) assertLowerRole(state.currentUser, userToUpdate.role, state.roles);
+      if (updatedData.role && updatedData.role !== userToUpdate.role) {
+        if (uid === state.currentUser?.id) throw new Error('Kendi rolünüzü değiştiremezsiniz.');
+        assertLowerRole(state.currentUser, updatedData.role, state.roles);
+        const before = normalizeIncomingQualityPermissions({ ...(state.roles.find(item => item.id === userToUpdate.role)?.permissions || {}), ...(userToUpdate.customPermissions || {}) });
+        const after = normalizeIncomingQualityPermissions({ ...(state.roles.find(item => item.id === updatedData.role)?.permissions || {}), ...(userToUpdate.customPermissions || {}) });
+        assertPermissionDelegation(before, after, hasPermission);
+      }
+    }
     if (updatedData.role && userToUpdate && updatedData.role !== userToUpdate.role && !hasPermission('manage_roles')) {
         throw new Error("Kullanıcının rolünü değiştirmek için rol yönetme yetkisi gerekir.");
     }
-    if (userToUpdate && userToUpdate.role === 'Admin' && updatedData.role !== 'Admin') {
+    if (updatedData.role && userToUpdate.role === 'Admin' && updatedData.role !== 'Admin') {
         console.error("SECURITY: Attempted to change the role of an Admin user, which is not allowed.");
         return;
     }
@@ -2837,7 +2851,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if(state.currentUser?.id === uid) {
       setState(prev => ({ ...prev, currentUser: { ...prev.currentUser!, ...updates } as User }));
     }
-  }, [hasPermission, state.users, state.currentUser]);
+  }, [hasPermission, state.users, state.currentUser, state.roles]);
   
   const updateUserReportConfig = React.useCallback(async (config: User['reportConfigs']) => {
     const currentUser = state.currentUser;
@@ -2849,6 +2863,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const deleteUser = React.useCallback(async (uid: string) => {
     if (!hasPermission('delete_user')) return { success: false, error: "Yetkiniz yok." };
+    if (uid === state.currentUser?.id || !canManageLowerRole(state.currentUser, state.users.find(item => item.id === uid)?.role, state.roles)) return { success: false, error: "Yalnızca alt rollerdeki kullanıcıları silebilirsiniz." };
     try {
       await deleteItem('users', uid);
       return { success: true };
@@ -2856,7 +2871,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       console.error("Error deleting user profile:", error);
       return { success: false, error: "Kullanıcı silinirken bir hata oluştu." };
     }
-  }, [hasPermission]);
+  }, [hasPermission, state.currentUser, state.users, state.roles]);
   
   const updatePassword = React.useCallback(async (newPassword: string) => {
     const user = auth.currentUser;
@@ -2877,46 +2892,76 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const updateUserMachineAuth = React.useCallback(async (userId: string, assignedMachines: string[]) => {
-      if (!hasPermission('assign_machine_auth')) return;
+      if (!hasPermission('assign_machine_auth')) throw new Error('Makine yetkisi verme izniniz yok.');
+      assertLowerRole(state.currentUser, state.users.find(item => item.id === userId)?.role, state.roles);
       await updateItem('users', userId, { assignedMachines });
-  }, [hasPermission]);
+  }, [hasPermission, state.currentUser, state.users, state.roles]);
 
   const updateUserCustomPermissions = React.useCallback(async (userId: string, customPermissions: Partial<Record<Permission, boolean>>) => {
-      if (!hasPermission('manage_roles')) return; // or manage_users/edit_user
+      if (!hasPermission('manage_roles')) throw new Error('Yetki yönetme izniniz yok.');
+      const target = state.users.find(item => item.id === userId);
+      assertLowerRole(state.currentUser, target?.role, state.roles);
+      if (state.currentUser?.role !== 'Admin') {
+        const rolePermissions = state.roles.find(item => item.id === target?.role)?.permissions || {};
+        assertPermissionDelegation(normalizeIncomingQualityPermissions({ ...rolePermissions, ...(target?.customPermissions || {}) }),
+          normalizeIncomingQualityPermissions({ ...rolePermissions, ...customPermissions }), hasPermission);
+      }
       await updateItem('users', userId, { customPermissions });
       setState(prev => ({
           ...prev,
           users: prev.users.map(u => u.id === userId ? { ...u, customPermissions } : u),
           currentUser: prev.currentUser?.id === userId ? { ...prev.currentUser, customPermissions } : prev.currentUser
       }));
-  }, [hasPermission]);
+  }, [hasPermission, state.currentUser, state.users, state.roles]);
   
   const addRole = React.useCallback(async (roleName: string) => {
       if (!hasPermission('manage_roles')) return { success: false, error: "Yetkiniz yok." };
       if (state.roles.some(r => r.id.toLowerCase() === roleName.toLowerCase())) {
           return { success: false, error: "Bu rol zaten mevcut." };
       }
-      const highestSortOrder = Math.max(...state.roles.map(r => r.sortOrder), 0);
+      const highestSortOrder = Math.max(...state.roles.map(r => Number(r.sortOrder)).filter(Number.isFinite), 0);
+      if (!canManageLowerRole(state.currentUser, roleName, [...state.roles, { id: roleName, sortOrder: highestSortOrder + 1, permissions: {} }])) return { success: false, error: "Rol sıralamanız belirlenemedi." };
       await setDoc(doc(db, 'roles', roleName), { permissions: {}, sortOrder: highestSortOrder + 1 });
       return { success: true };
-  }, [hasPermission, state.roles]);
+  }, [hasPermission, state.roles, state.currentUser]);
   
   const deleteRole = React.useCallback(async (roleId: string) => {
       if (!hasPermission('manage_roles')) return { success: false, error: "Yetkiniz yok." };
+      if (roleId === 'Admin' || !canManageLowerRole(state.currentUser, roleId, state.roles)) return { success: false, error: "Yalnızca alt rolleri silebilirsiniz." };
       if (state.users.some(u => u.role === roleId)) {
           return { success: false, error: "Bu role atanmış kullanıcılar varken rol silinemez." };
       }
       await deleteItem('roles', roleId);
       return { success: true };
-  }, [hasPermission, state.users]);
+  }, [hasPermission, state.users, state.roles, state.currentUser]);
 
   const updateRolePermissions = React.useCallback(async (roleId: string, permissions: Role['permissions']) => {
-    if (!hasPermission('manage_roles') || roleId === 'Admin') return;
+    if (!hasPermission('manage_roles') || roleId === 'Admin') throw new Error('Bu rolün yetkilerini değiştiremezsiniz.');
+    assertLowerRole(state.currentUser, roleId, state.roles);
+    if (state.currentUser?.role !== 'Admin') assertPermissionDelegation(normalizeIncomingQualityPermissions(state.roles.find(item => item.id === roleId)?.permissions || {}), normalizeIncomingQualityPermissions(permissions), hasPermission);
     await updateItem('roles', roleId, { permissions });
-  }, [hasPermission]);
+  }, [hasPermission, state.currentUser, state.roles]);
 
   const updateRoleOrder = React.useCallback(async (roles: Role[]) => {
-    if (!hasPermission('manage_roles')) return;
+    if (!hasPermission('manage_roles')) throw new Error('Rol yönetme izniniz yok.');
+    if (roles.length !== state.roles.length || new Set(roles.map(role => role.id)).size !== roles.length || roles.some(role => !state.roles.some(item => item.id === role.id))) throw new Error('Rol listesi değişti; sayfayı yenileyin.');
+    if (state.currentUser?.role !== 'Admin') {
+      const expected = [...state.roles].sort((a,b) => Number(a.sortOrder) - Number(b.sortOrder) || a.id.localeCompare(b.id));
+      if (roles.some((role, index) => role.id !== expected[index].id)) throw new Error('Rol sıralamasını yalnızca Admin değiştirebilir.');
+      const batch = writeBatch(db);
+      const changed = roles.filter(role => !permissionMapsEqual(state.roles.find(item => item.id === role.id)!.permissions || {}, role.permissions || {}));
+      for (const role of changed) {
+        assertLowerRole(state.currentUser, role.id, state.roles);
+        assertPermissionDelegation(normalizeIncomingQualityPermissions(state.roles.find(item => item.id === role.id)!.permissions || {}), normalizeIncomingQualityPermissions(role.permissions || {}), hasPermission);
+        batch.update(doc(db, 'roles', role.id), { permissions: role.permissions || {} });
+      }
+      if (changed.length) await batch.commit();
+      setState(previous => ({ ...previous, roles: previous.roles.map(role => {
+        const updated = changed.find(item => item.id === role.id);
+        return updated ? { ...role, permissions: updated.permissions } : role;
+      }) }));
+      return;
+    }
     const batch = writeBatch(db);
     const updatedRoles = roles.map((role, index) => {
       const roleRef = doc(db, 'roles', role.id);
@@ -2931,13 +2976,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     await batch.commit();
     // Immediately update local state so the new order persists without waiting for onSnapshot
     setState(prev => ({ ...prev, roles: updatedRoles }));
-  }, [hasPermission]);
+  }, [hasPermission, state.currentUser, state.roles]);
 
   const updateRoleColor = React.useCallback(async (roleId: string, color: string) => {
-    if (!hasPermission('manage_roles')) return;
+    if (!hasPermission('manage_roles')) throw new Error('Rol yönetme izniniz yok.');
+    assertLowerRole(state.currentUser, roleId, state.roles);
     const roleRef = doc(db, 'roles', roleId);
     await updateDoc(roleRef, { color });
-  }, [hasPermission]);
+  }, [hasPermission, state.currentUser, state.roles]);
   
   const addCategory = React.useCallback(async (data: Omit<Category, 'id'>) => {
     if (!hasPermission('manage_categories')) return;

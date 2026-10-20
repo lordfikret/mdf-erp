@@ -15,7 +15,7 @@ test('otomatik doldurma Admin dışındaki rol ve kişisel yetki istisnalarında
 test('yetki matrisi ve kişisel istisna ekranı Admin olmayanlardan otomatik doldurma yetkisini gizler', () => {
   const source = read('app/(dashboard)/permissions/page.tsx');
   assert.equal((source.match(/filter\(permission => permission.id !== 'use_qc_autofill' \|\| isAdmin\)/g) || []).length, 2);
-  assert.match(source, /disabled=\{!canManageRoles \|\| role.id === 'Admin' \|\| permission.id === 'use_qc_autofill'\}/);
+  assert.match(source, /disabled=\{!canEditRole\(role.id\) \|\| !canGrantPermission\(permission.id\) \|\| role.id === 'Admin' \|\| permission.id === 'use_qc_autofill'\}/);
   assert.match(source, /Sadece Admin/);
   const entry = read('app/(dashboard)/kalite-kontrol-formlari/giris/page.tsx');
   assert.match(entry, /canAutofill = canEnter && currentUser\?\.role === 'Admin'/);
