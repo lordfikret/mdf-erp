@@ -3,6 +3,8 @@
 
 import * as React from "react";
 import { GkkSampleLabel } from "@/components/gkk-sample-label";
+import { GkkMobileRecord } from "@/components/gkk-mobile-record";
+import { useMobile } from "@/hooks/use-mobile";
 import { normalizeQCDecimalText } from "@/lib/quality-control";
 import { DateRange } from "react-day-picker";
 import { useStore, type GkkItem } from "@/lib/store";
@@ -59,7 +61,6 @@ import { cn } from "@/lib/utils";
 import { Textarea } from "@/components/ui/textarea";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { GkkReportFormDialog } from "./gkk-report-form-dialog";
 import { FileSpreadsheet } from "lucide-react";
@@ -173,15 +174,15 @@ const GkkDialog = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={setOpen}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className="max-h-[94dvh] w-[calc(100%-1rem)] overflow-y-auto rounded-xl p-3 sm:max-w-2xl sm:p-6" onOpenAutoFocus={event => event.preventDefault()}>
         <DialogHeader>
           <DialogTitle>{isEditing ? "GKK Kaydını Düzenle" : "Yeni GKK Kaydı Oluştur"}</DialogTitle>
           <DialogDescription>
             Girdi kalite kontrolü için bilgileri girin.
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="max-h-[70vh] pr-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 py-4">
+        <div className="min-w-0">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 py-2 sm:gap-4 sm:py-4">
                 <div className="space-y-2">
                     <Label>Sevk Tarihi</Label>
                     <Popover>
@@ -253,9 +254,9 @@ const GkkDialog = ({
                     <Label>Hammadde Lot Numarası</Label>
                     <Input value={rawMaterialLot} onChange={e => setRawMaterialLot(e.target.value)} />
                 </div>
-                <div className="space-y-2 col-span-1 md:col-span-2">
+                <div className="space-y-2 col-span-1 sm:col-span-2">
                     <Label>Onay Durumu</Label>
-                    <div className="flex gap-2">
+                    <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-3">
                         <Button 
                             type="button" 
                             variant={status === 'Onaylandı' ? 'default' : 'outline'} 
@@ -282,13 +283,13 @@ const GkkDialog = ({
                         </Button>
                     </div>
                 </div>
-                <div className="space-y-2 col-span-1 md:col-span-2 lg:col-span-3">
+                <div className="space-y-2 col-span-1 sm:col-span-2 lg:col-span-3">
                     <Label>Açıklamalar</Label>
                     <Textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="GKK test sonuçları veya ek notlar..."/>
                 </div>
             </div>
-        </ScrollArea>
-        <DialogFooter>
+        </div>
+        <DialogFooter className="sticky -bottom-3 gap-2 border-t bg-background py-3 sm:static sm:gap-0 sm:border-0 sm:py-0">
           <Button variant="outline" onClick={() => setOpen(false)}>İptal</Button>
           <Button onClick={handleSubmit}>{isEditing ? 'Kaydet' : 'Oluştur'}</Button>
         </DialogFooter>
@@ -411,7 +412,7 @@ const PrintPreviewDialog = ({
 
     return (
         <Dialog open={isOpen} onOpenChange={setOpen}>
-            <DialogContent className="max-w-4xl max-h-[90dvh] overflow-y-auto">
+            <DialogContent className="w-[calc(100%-1rem)] max-w-4xl max-h-[94dvh] overflow-y-auto rounded-xl p-3 sm:p-6" onOpenAutoFocus={event => event.preventDefault()}>
                 <DialogHeader>
                     <DialogTitle>Etiket Önizleme ve Yazdırma</DialogTitle>
                     <DialogDescription>
@@ -432,7 +433,7 @@ const PrintPreviewDialog = ({
                         </Button>
                     ))}
                 </div>
-                <div className="grid grid-cols-4 gap-4 items-end">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
                      <div className="space-y-2">
                         <Label htmlFor="width">Genişlik (mm)</Label>
                         <Input id="width" type="number" value={width} onChange={(e) => setWidth(Number(e.target.value))} />
@@ -472,8 +473,8 @@ const PrintPreviewDialog = ({
                         <div className="space-y-1"><Label htmlFor="sample-date">Numune Tarihi</Label><Input id="sample-date" type="date" value={sampleDate} onChange={event => setSampleDate(event.target.value)} /></div>
                     </div>}
                 </div>
-                <ScrollArea className="h-[45vh] border rounded-md p-4 bg-muted">
-                    <div id="print-area" className="flex flex-col gap-4 items-center">
+                <div role="region" aria-label="Etiket önizlemesi" tabIndex={0} className="max-h-[45dvh] min-w-0 overflow-auto overscroll-x-contain border rounded-md p-2 sm:p-4 bg-muted">
+                    <div id="print-area" className="flex min-w-max flex-col gap-4 items-center">
                         {Array.from({ length: totalLabels }).map((_, index) => (
                             <LabelToPrint 
                                 key={index} 
@@ -488,7 +489,7 @@ const PrintPreviewDialog = ({
                         ))}
                         {includeSample && <GkkSampleLabel item={item} width={width} height={height} quantity={sampleQuantity} date={sampleDate} />}
                     </div>
-                </ScrollArea>
+                </div>
                 <DialogFooter>
                     <Button variant="outline" onClick={() => setOpen(false)}>Kapat</Button>
                     <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" /> Yazdır</Button>
@@ -514,6 +515,7 @@ export default function GkkTakipPage() {
   } = useStore();
   const { toast } = useToast();
   const [isDialogOpen, setDialogOpen] = React.useState(false);
+  const isMobile = useMobile();
   const [editingItem, setEditingItem] = React.useState<GkkItem | null>(null);
   const [isAlertOpen, setAlertOpen] = React.useState(false);
   const [itemToDelete, setItemToDelete] = React.useState<string | null>(null);
@@ -616,6 +618,21 @@ export default function GkkTakipPage() {
     return items;
   }, [gkkItems, date, searchTerm]);
 
+  const renderItemActions = (item: GkkItem) => canManage ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0" aria-label={`${item.rawMaterialLot} kayıt işlemleri`}><MoreHorizontal className="h-4 w-4" /></Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuLabel>İşlemler</DropdownMenuLabel>
+        <DropdownMenuItem className="min-h-11" disabled={!canEdit} onSelect={() => handleOpenDialog(item)}><Edit className="mr-2 h-4 w-4" />Düzenle</DropdownMenuItem>
+        <DropdownMenuItem className="min-h-11" disabled={!canReport} onSelect={() => handleOpenReportDialog(item)}><FileSpreadsheet className="mr-2 h-4 w-4" />Rapor Düzenle</DropdownMenuItem>
+        <DropdownMenuItem className="min-h-11" onSelect={() => handleOpenPrintDialog(item)}><Printer className="mr-2 h-4 w-4" />Etiket Yazdır</DropdownMenuItem>
+        <DropdownMenuItem disabled={!canDelete} className="min-h-11 text-destructive focus:text-destructive-foreground" onSelect={() => handleDeleteClick(item.id)}><Trash2 className="mr-2 h-4 w-4" />Sil</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : null;
+
   if (!dataLoaded.gkkItems || !dataLoaded.gkkSuppliers || !dataLoaded.gkkProducts || !dataLoaded.gkkTypes) {
     return (
       <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
@@ -626,29 +643,30 @@ export default function GkkTakipPage() {
 
   return (
     <>
-      <Card>
-        <CardHeader>
-          <div className="flex justify-between items-center">
-            <div>
-              <CardTitle>Girdi Kalite Kontrol Takip</CardTitle>
+      <Card className="min-w-0">
+        <CardHeader className="p-3 sm:p-6">
+          <div className="flex flex-wrap justify-between items-center gap-3">
+            <div className="min-w-0">
+              <CardTitle className="text-lg sm:text-2xl">Girdi Kalite Kontrol Takip</CardTitle>
               <CardDescription>
                 Gelen ürünlerin kalite kontrol kayıtları.
               </CardDescription>
             </div>
              {canCreate && (
-              <Button onClick={() => handleOpenDialog()}>
+              <Button className="h-11 w-full sm:w-auto" onClick={() => handleOpenDialog()}>
                 <PlusCircle className="mr-2 h-4 w-4" /> GKK Oluştur
               </Button>
             )}
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="min-w-0 p-3 pt-0 sm:p-6 sm:pt-0">
           {/* Filtre Barı */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
             <div className="flex flex-1 flex-col md:flex-row gap-4 items-stretch md:items-center">
-              <div className="relative max-w-sm flex-1">
+              <div className="relative w-full md:max-w-sm flex-1">
                 <Input
                   placeholder="Ürün, Lot veya Firma Ara..."
+                  aria-label="GKK kayıtlarında ara"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className="w-full"
@@ -661,7 +679,7 @@ export default function GkkTakipPage() {
                       id="date"
                       variant={"outline"}
                       className={cn(
-                        "w-[260px] justify-start text-left font-normal",
+                        "h-11 min-w-0 flex-1 justify-start px-2 text-left text-xs font-normal sm:flex-none sm:w-[260px] sm:px-4 sm:text-sm",
                         !date && "text-muted-foreground"
                       )}
                     >
@@ -687,7 +705,7 @@ export default function GkkTakipPage() {
                       defaultMonth={date?.from}
                       selected={date}
                       onSelect={setDate}
-                      numberOfMonths={2}
+                      numberOfMonths={isMobile ? 1 : 2}
                       locale={tr}
                     />
                   </PopoverContent>
@@ -708,6 +726,11 @@ export default function GkkTakipPage() {
             </div>
           </div>
 
+          <div className="space-y-3 md:hidden" aria-label="GKK kayıtları mobil görünüm">
+            {filteredGkkItems.map(item => <GkkMobileRecord key={item.id} item={item} actions={renderItemActions(item)} />)}
+            {!filteredGkkItems.length && <p className="py-8 text-center text-sm text-muted-foreground">Henüz GKK kaydı bulunmuyor.</p>}
+          </div>
+          <div className="hidden md:block">
           <Table>
             <TableHeader>
               <TableRow>
@@ -747,26 +770,7 @@ export default function GkkTakipPage() {
                   <TableCell>{item.createdBy}</TableCell>
                    {canManage && (
                     <TableCell className="text-right">
-                       <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                            <DropdownMenuLabel>İşlemler</DropdownMenuLabel>
-                            <DropdownMenuItem disabled={!canEdit} onSelect={() => handleOpenDialog(item)}>
-                                <Edit className="h-4 w-4 mr-2"/> Düzenle
-                            </DropdownMenuItem>
-                            <DropdownMenuItem disabled={!canReport} onSelect={() => handleOpenReportDialog(item)}>
-                                <FileSpreadsheet className="h-4 w-4 mr-2"/> Rapor Düzenle
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => handleOpenPrintDialog(item)}>
-                                <Printer className="h-4 w-4 mr-2"/> Etiket Yazdır
-                            </DropdownMenuItem>
-                            <DropdownMenuItem disabled={!canDelete} className="text-destructive focus:text-destructive-foreground" onSelect={() => handleDeleteClick(item.id)}>
-                                <Trash2 className="h-4 w-4 mr-2"/> Sil
-                            </DropdownMenuItem>
-                        </DropdownMenuContent>
-                       </DropdownMenu>
+                       {renderItemActions(item)}
                     </TableCell>
                    )}
                 </TableRow>
@@ -778,6 +782,7 @@ export default function GkkTakipPage() {
               )}
             </TableBody>
           </Table>
+          </div>
         </CardContent>
       </Card>
       <GkkDialog
