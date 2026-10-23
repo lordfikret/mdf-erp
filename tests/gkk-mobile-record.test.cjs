@@ -51,3 +51,32 @@ test('mobil ve masaüstü aynı filtreli kayıtları ve yetkili işlemleri kulla
   assert.match(page, /disabled=\{!canDelete\}/);
   assert.match(page, /numberOfMonths=\{isMobile \? 1 : 2\}/);
 });
+
+test('mobil raporda numune seçilir, limitler ve hatalı ölçüm görünür', () => {
+  const { GkkMobileMeasurements } = load('components/gkk-mobile-measurements');
+  const html = renderToStaticMarkup(React.createElement(GkkMobileMeasurements, {
+    criteria: [{ name: 'Boy', min: '19.00', max: '19.30', unit: 'mm', type: 'numeric' }, { name: 'Mastar', type: 'boolean' }],
+    samples: [{ id: 'a', numuneNo: 1, Boy: '20.00', Mastar: 'RET', notlar: 'Tekrar kontrol' }, { id: 'b', numuneNo: 2, Boy: '19.10' }],
+    onChange: () => {}, onRemove: () => {}, isInvalid: value => value === '20.00' ? 'out-of-tolerance' : 'normal',
+  }));
+  assert.match(html, /aria-label="Numune seçimi"/);
+  assert.match(html, /aria-pressed="true"[^>]*>Numune 1/);
+  assert.match(html, /aria-pressed="false"[^>]*>Numune 2/);
+  assert.match(html, /19.00 – 19.30/);
+  assert.match(html, /aria-invalid="true"/);
+  assert.match(html, /value="20.00"/);
+  assert.match(html, /value="Tekrar kontrol"/);
+  assert.match(html, /inputMode="decimal"/);
+  assert.match(html, /aria-pressed="true"[^>]*>RET/);
+  assert.doesNotMatch(html, /value="19.10"|<table/);
+});
+
+test('yeni rapor kriterlerinin adları güncel, eski kararlar ve PDF korunur', () => {
+  const page = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/kalite-kontrol/gkk-takip/gkk-report-form-dialog.tsx'), 'utf8');
+  assert.match(page, /name: "Malzeme Deformasyon Durumu", status: legacyDeformasyon \? "RET" : "OK"/);
+  assert.match(page, /name: "Malzeme Hasar Durumu", status: legacyHasar \? "RET" : "OK"/);
+  assert.match(page, /setChecklist\(savedReport.checklist\)/);
+  assert.match(page, /<GkkMobileMeasurements criteria=\{criteriaList\} samples=\{measurements\} onChange=\{handleValueChange\} onRemove=\{handleRemoveNumune\}/);
+  assert.match(page, /hidden min-w-0 border rounded-md overflow-x-auto mb-4 md:block/);
+  assert.match(page, /id="gkk-pdf-print-area-takip"/);
+});

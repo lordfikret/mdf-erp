@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { GkkMobileMeasurements } from "@/components/gkk-mobile-measurements";
 import { normalizeQCDecimalText } from "@/lib/quality-control";
 import { normalizeGkkCriteria, normalizeGkkMeasurements } from "@/lib/gkk-decimals";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
@@ -131,8 +132,8 @@ export const GkkReportFormDialog = ({
           { id: "1", name: "Ambalajlama Yeterli mi?", status: legacyAmbalaj ? "OK" : "RET" },
           { id: "2", name: "K.K. Raporu veya Sertifikası Var mı?", status: legacySertifika ? "OK" : "RET" },
           { id: "3", name: "Tanımlama Etiketleri Yeterli mi?", status: legacyEtiket ? "OK" : "RET" },
-          { id: "4", name: "Malzemelerde Deformasyon Var mı?", status: legacyDeformasyon ? "RET" : "OK" },
-          { id: "5", name: "Hasarlı Malzeme Var mı?", status: legacyHasar ? "RET" : "OK" },
+          { id: "4", name: "Malzeme Deformasyon Durumu", status: legacyDeformasyon ? "RET" : "OK" },
+          { id: "5", name: "Malzeme Hasar Durumu", status: legacyHasar ? "RET" : "OK" },
         ]);
       }
 
@@ -376,9 +377,9 @@ export const GkkReportFormDialog = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={open => { if (!photoUploadLock.current) setOpen(open); }}>
-      <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="w-[calc(100%-1rem)] max-w-5xl max-h-[94dvh] overflow-y-auto rounded-xl p-3 sm:p-6 [&>div]:min-w-0 max-md:[&_input]:h-11 max-md:[&_input]:text-base max-md:[&_textarea]:text-base" onOpenAutoFocus={event => event.preventDefault()}>
         <DialogHeader>
-          <DialogTitle>Giriş Kalite Raporu Düzenleme: {item?.product}</DialogTitle>
+          <DialogTitle className="pr-5 text-base sm:text-lg">Giriş Kalite Raporu Düzenleme: {item?.product}</DialogTitle>
           <DialogDescription>
             {item?.product} ({item?.rawMaterialLot}) malzemesinin ölçüm sonuçlarını girin. Kriter listesi GKK Raporları sayfasında tanımladığınız şablona göre otomatik gelmektedir.
           </DialogDescription>
@@ -386,7 +387,7 @@ export const GkkReportFormDialog = ({
 
         {/* 1. ÜST RAPOR BİLGİLERİ (İki Satır Halinde) */}
         <div className="space-y-3 mb-4">
-          <div className="grid grid-cols-1 md:grid-cols-6 gap-3 text-xs">
+          <div className="grid grid-cols-2 md:grid-cols-6 gap-3 text-xs">
             <div className="md:col-span-1">
               <Label>Kontrol Eden Adı</Label>
               <Input value={kontrolEden} onChange={(e) => setKontrolEden(e.target.value)} className="h-8 mt-1 text-xs" />
@@ -444,9 +445,9 @@ export const GkkReportFormDialog = ({
 
         {/* 2. GİRİŞ SEVK / AMBALAJ KRİTERLERİ (DİNAMİK LİSTE) */}
         <div className="mb-4 p-3 bg-indigo-50/50 border border-indigo-100 rounded-md text-xs space-y-3">
-          <div className="flex justify-between items-center border-b pb-1">
+          <div className="flex flex-wrap justify-between items-center gap-2 border-b pb-1">
             <span className="font-bold text-indigo-900">Sevk ve Ambalaj Giriş Kontrol Kriterleri</span>
-            <Button type="button" variant="ghost" size="sm" onClick={handleAddChecklistItem} className="h-6 text-[10px] text-indigo-700 hover:text-indigo-850 hover:bg-indigo-100/50">
+            <Button type="button" variant="ghost" size="sm" onClick={handleAddChecklistItem} className="h-11 text-xs text-indigo-700 hover:text-indigo-850 hover:bg-indigo-100/50 sm:h-6 sm:text-[10px]">
               <Plus className="h-3 w-3 mr-1" /> Kriter Ekle
             </Button>
           </div>
@@ -456,16 +457,16 @@ export const GkkReportFormDialog = ({
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
               {checklist.map((c) => (
                 <div key={c.id} className="flex items-center justify-between p-2 bg-white rounded border border-indigo-100/80">
-                  <span className="font-semibold text-slate-700 truncate pr-2" title={c.name}>{c.name}</span>
+                  <span className="min-w-0 break-words font-semibold text-slate-700 pr-2" title={c.name}>{c.name}</span>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <Select value={c.status} onValueChange={(v: "OK" | "RET") => handleChecklistStatusChange(c.id, v)}>
-                      <SelectTrigger className="h-7 text-[10px] w-20 bg-white"><SelectValue /></SelectTrigger>
+                      <SelectTrigger className="h-11 text-xs w-20 bg-white sm:h-7 sm:text-[10px]"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="OK">√ OK</SelectItem>
                         <SelectItem value="RET">X RET</SelectItem>
                       </SelectContent>
                     </Select>
-                    <Button type="button" variant="ghost" size="icon" onClick={() => handleRemoveChecklistItem(c.id)} className="h-7 w-7 text-rose-500 hover:bg-rose-50">
+                    <Button type="button" variant="ghost" size="icon" aria-label={`${c.name} kriterini kaldır`} onClick={() => handleRemoveChecklistItem(c.id)} className="h-11 w-9 text-rose-500 hover:bg-rose-50 sm:h-7 sm:w-7">
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                   </div>
@@ -489,7 +490,8 @@ export const GkkReportFormDialog = ({
         )}
 
         {/* Tablo Girişi */}
-        <div className="border rounded-md overflow-x-auto mb-4">
+        <GkkMobileMeasurements criteria={criteriaList} samples={measurements} onChange={handleValueChange} onRemove={handleRemoveNumune} isInvalid={checkTolerance} />
+        <div className="hidden min-w-0 border rounded-md overflow-x-auto mb-4 md:block">
           <Table>
             <TableHeader className="bg-slate-50 text-[10px]">
               <TableRow>
@@ -565,7 +567,7 @@ export const GkkReportFormDialog = ({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">{photos.map(photo => <div key={photo.id} className="space-y-2 rounded-lg border p-2"><img src={photo.url} alt={photo.note || photo.name} className="h-32 w-full object-contain" /><Label htmlFor={`gkk-photo-note-${photo.id}`}>Görsel açıklaması</Label><Textarea id={`gkk-photo-note-${photo.id}`} rows={3} className="min-h-20 resize-y text-base" placeholder="Görsele ilişkin açıklama yazın" maxLength={150} value={photo.note || ''} onChange={event => setPhotos(previous => previous.map(item => item.id === photo.id ? { ...item, note: event.target.value } : item))} /><Button variant="outline" size="sm" disabled={uploadingPhotos} onClick={() => setPhotos(previous => previous.filter(item => item.id !== photo.id))}><Trash2 className="mr-1 h-3 w-3" />Kaldır</Button></div>)}</div>
         </section>
 
-        <div className="flex justify-between items-center mb-6">
+        <div className="grid grid-cols-1 gap-2 mb-6 sm:flex sm:justify-between sm:items-center [&>button]:min-h-11">
           <Button variant="outline" size="sm" onClick={handleAddNumune} disabled={criteriaList.length === 0} className="text-indigo-600 border-indigo-200 hover:bg-indigo-50">
             <Plus className="h-4 w-4 mr-1" /> Numune Satırı Ekle
           </Button>
@@ -868,7 +870,7 @@ export const GkkReportFormDialog = ({
           </div>
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="sticky -bottom-3 gap-2 border-t bg-background py-3 sm:static sm:gap-0 sm:border-0 sm:py-0 [&>button]:min-h-11">
           <Button variant="outline" disabled={uploadingPhotos} onClick={() => setOpen(false)}>Vazgeç</Button>
           <Button onClick={handleSave} disabled={uploadingPhotos} className="bg-indigo-600 hover:bg-indigo-700 text-white">Raporu Kaydet</Button>
         </DialogFooter>
