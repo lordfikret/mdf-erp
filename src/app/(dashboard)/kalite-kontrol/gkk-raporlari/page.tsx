@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Plus, Trash2, Edit } from "lucide-react";
+import { Loader2, Plus, Trash2, Edit, ArrowUp, ArrowDown } from "lucide-react";
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -72,6 +72,16 @@ const ProductTemplateDialog = ({
 
   const handleRemoveCriteria = (index: number) => {
     setCriteriaList(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const handleMoveCriteria = (index: number, direction: -1 | 1) => {
+    setCriteriaList(prev => {
+      const target = index + direction;
+      if (index < 0 || index >= prev.length || target < 0 || target >= prev.length) return prev;
+      const reordered = [...prev];
+      [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
+      return reordered;
+    });
   };
 
   const handleCriteriaChange = (index: number, field: keyof DynamicCriteria, value: any) => {
@@ -213,6 +223,11 @@ const ProductTemplateDialog = ({
           <div className="grid grid-cols-1 gap-2 max-h-96 overflow-y-auto border p-2 rounded">
             {criteriaList.map((c, idx) => (
               <div key={idx} className="flex gap-2 items-center bg-slate-50 p-2 rounded border text-xs justify-between">
+                <div className="flex shrink-0 items-center gap-0.5">
+                  <span className="w-5 text-center tabular-nums text-muted-foreground">{idx + 1}</span>
+                  <Button type="button" size="icon" variant="ghost" disabled={idx === 0} aria-label={`${c.name || 'Parametre'} yukarı taşı`} title="Yukarı taşı" onClick={() => handleMoveCriteria(idx, -1)} className="h-8 w-8"><ArrowUp className="h-4 w-4" /></Button>
+                  <Button type="button" size="icon" variant="ghost" disabled={idx === criteriaList.length - 1} aria-label={`${c.name || 'Parametre'} aşağı taşı`} title="Aşağı taşı" onClick={() => handleMoveCriteria(idx, 1)} className="h-8 w-8"><ArrowDown className="h-4 w-4" /></Button>
+                </div>
                 <Input 
                   placeholder="Ölçü Adı (örn: Boy)" 
                   value={c.name} 
