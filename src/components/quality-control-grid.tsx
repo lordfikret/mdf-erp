@@ -63,13 +63,13 @@ export function QualityControlGrid({ template, hours, measurements, inspectors, 
       <table className="w-full table-fixed border-separate border-spacing-0 text-sm">
         <caption className="sr-only">{template.name} — satırlarda kontrol noktaları, sütunlarda saatlere göre minimum ve maksimum ölçümler</caption>
         <colgroup>
-          <col className="w-[170px] sm:w-[240px]" />
-          {hours.map(hour => <col key={hour} className="w-[152px] sm:w-[170px]" />)}
-          <col className="w-12" />
+          <col className="w-[124px] sm:w-[240px]" />
+          {hours.map(hour => <col key={hour} className="w-[140px] sm:w-[170px]" />)}
+          <col className="w-10 sm:w-12" />
         </colgroup>
         <thead className="sticky top-0 z-20">
           <tr>
-            <th scope="col" className="sticky left-0 z-30 border-b border-r bg-muted px-2 py-2 text-left font-semibold">Kontrol Noktası<div className="mt-1 text-xs font-normal text-muted-foreground">Tolerans / Makine · Hat</div></th>
+            <th scope="col" className="sticky left-0 z-30 border-b border-r bg-muted px-1.5 py-1.5 text-left text-xs font-semibold sm:px-2 sm:py-2 sm:text-sm">Kontrol Noktası<div className="mt-1 text-[10px] font-normal text-muted-foreground sm:text-xs">Tolerans / Makine · Hat / Cihaz</div></th>
             {hours.map(hour => {
               return <th key={hour} ref={element => { hourRefs.current[hour] = element; }} scope="col" className={cn("border-b border-r bg-muted px-1 py-1 font-normal", activeHour === hour && "bg-blue-100 dark:bg-blue-950")}>
                 <div className="flex items-center justify-center gap-1">
@@ -94,10 +94,11 @@ export function QualityControlGrid({ template, hours, measurements, inspectors, 
               return value && (value.min || value.max) ? value.inspector : undefined;
             }).filter(Boolean))].join(" / ");
             return <tr key={parameter.id} className={stripe}>
-              <th scope="row" title={[parameter.name, parameter.tolerance, context, parameter.equipment].filter(Boolean).join(" · ")} className={cn("sticky left-0 z-10 border-b border-r px-2 py-1.5 text-left font-normal", stripe)}>
-                <div className="flex items-start gap-1.5"><span className="pt-0.5 text-xs tabular-nums text-muted-foreground">{row + 1}</span><span className="break-words text-sm font-semibold leading-5 sm:text-base">{parameter.name}</span></div>
+              <th scope="row" title={[parameter.name, parameter.tolerance, context, parameter.equipment].filter(Boolean).join(" · ")} className={cn("sticky left-0 z-10 border-b border-r px-1.5 py-1 text-left font-normal sm:px-2 sm:py-1.5", stripe)}>
+                <div className="flex items-start gap-1 sm:gap-1.5"><span className="pt-0.5 text-[10px] tabular-nums text-muted-foreground sm:text-xs">{row + 1}</span><span className="break-words text-xs font-semibold leading-4 sm:text-base sm:leading-5">{parameter.name}</span></div>
                 <div className="mt-1 break-words font-mono text-xs leading-4 text-primary">{parameter.tolerance || "—"}</div>
                 {context && <div className="mt-1 break-words text-xs leading-4 text-muted-foreground">{context}</div>}
+                {(master || parameter.equipment?.trim()) && <div className="mt-0.5 break-words text-[10px] leading-3 text-muted-foreground sm:text-xs sm:leading-4">Cihaz: {master ? 'Mastar' : parameter.equipment}</div>}
                 {pointInspectors && <div aria-label={`${parameter.name} kontrol eden`} className="mt-1 break-words text-xs font-medium leading-4 text-emerald-700 dark:text-emerald-400">{pointInspectors}</div>}
               </th>
               {hours.map((hour, column) => {

@@ -132,11 +132,33 @@ test('inspector names appear on the specific measured point and stay absent on e
   assert.doesNotMatch(html, /Boş Nokta/);
 });
 
-test('entry mode uses large grouped buttons with an explicit selected state', () => {
+test('entry mode uses half-height grouped buttons with an explicit selected state', () => {
   const html = renderToStaticMarkup(React.createElement(QCTemplateTree, { templates: [base.template], selectedId: 'test', onSelect: noop, buttonMode: true }));
   assert.match(html, /aria-pressed="true"/);
-  assert.match(html, /min-h-14/);
-  assert.match(html, /sm:text-lg/);
+  assert.match(html, /min-h-7/);
+  assert.match(html, /text-sm/);
+  assert.doesNotMatch(html, /min-h-14|sm:text-lg/);
   assert.match(html, /bg-primary text-primary-foreground/);
   assert.doesNotMatch(html, /lucide-file-text|<details/);
+});
+
+test('equipment is visible inside each point, with a gauge fallback for master checks', () => {
+  const html = render({ template: { ...base.template, parameters: [
+    { ...base.template.parameters[0], equipment: 'Dijital Kumpas' },
+    base.template.parameters[1],
+  ] } });
+  assert.match(html, /Cihaz: Dijital Kumpas<\/div>/);
+  assert.match(html, /Cihaz: Mastar<\/div>/);
+  const plain = render();
+  assert.doesNotMatch(plain, /Cihaz: <\/div>/);
+});
+
+test('mobile columns are narrower while desktop widths and readable input text remain unchanged', () => {
+  const html = render();
+  assert.match(html, /w-\[124px\] sm:w-\[240px\]/);
+  assert.match(html, /w-\[140px\] sm:w-\[170px\]/);
+  for (const input of html.match(/<input[^>]*>/g) || []) {
+    assert.match(input, /text-base/);
+    assert.match(input, /inputMode="decimal"/);
+  }
 });
