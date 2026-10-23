@@ -8,8 +8,8 @@ export function QCTemplateTree({ templates, selectedId, onSelect, disabled, acti
   const groups = groupQCTemplates(templates);
   return <div className="grid grid-cols-2 items-start gap-3 2xl:grid-cols-3">
     {groups.map((group, index) => <section key={group.name} aria-label={group.name} className="min-w-0 rounded-xl border bg-background">
-      <div className="flex flex-wrap items-center justify-between gap-1 rounded-t-xl border-b bg-muted/50 p-3">
-        <h2 className={cn("flex min-w-0 items-center gap-2 font-semibold", buttonMode ? "text-lg" : "text-base")}><FolderOpen className="h-4 w-4 shrink-0 text-primary" /><span className="break-words">{group.name}</span><span className="text-xs font-normal text-muted-foreground">({group.templates.length})</span></h2>
+      <div className={cn("flex flex-wrap items-center justify-between gap-1 rounded-t-xl border-b bg-muted/50", buttonMode ? "px-2 py-1" : "p-3")}>
+        <h2 className={cn("flex min-w-0 items-center font-semibold", buttonMode ? "gap-1 text-xs leading-4" : "gap-2 text-base")}><FolderOpen className={cn("shrink-0 text-primary", buttonMode ? "h-3 w-3" : "h-4 w-4")} /><span className="break-words">{group.name}</span><span className={cn("font-normal text-muted-foreground", buttonMode ? "text-[10px]" : "text-xs")}>({group.templates.length})</span></h2>
         {groupActions && <div className="flex gap-1">{groupActions(group.name, index, groups.length)}</div>}
       </div>
       <div className="grid gap-2 p-2 lg:grid-cols-2">{group.templates.map(template => <div key={template.id} className={cn('min-w-0 rounded-lg', !buttonMode && 'border', !buttonMode && selectedId === template.id && 'border-primary bg-primary/5')}>

@@ -142,6 +142,17 @@ test('entry mode uses half-height grouped buttons with an explicit selected stat
   assert.doesNotMatch(html, /lucide-file-text|<details/);
 });
 
+test('entry group headings are compact without changing template editor headings or entry buttons', () => {
+  const props = { templates: [base.template], onSelect: noop };
+  const entry = renderToStaticMarkup(React.createElement(QCTemplateTree, { ...props, buttonMode: true }));
+  const editor = renderToStaticMarkup(React.createElement(QCTemplateTree, props));
+  assert.match(entry, /<h2 class="[^"]*text-xs leading-4/);
+  assert.match(entry, /bg-muted\/50 px-2 py-1/);
+  assert.match(entry, /min-h-7/);
+  assert.match(editor, /<h2 class="[^"]*text-base/);
+  assert.match(editor, /bg-muted\/50 p-3/);
+});
+
 test('equipment is visible inside each point, with a gauge fallback for master checks', () => {
   const html = render({ template: { ...base.template, parameters: [
     { ...base.template.parameters[0], equipment: 'Dijital Kumpas' },
