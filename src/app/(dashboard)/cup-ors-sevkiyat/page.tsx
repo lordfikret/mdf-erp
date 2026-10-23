@@ -876,10 +876,11 @@ export default function SevkiyatPage() {
 
         // 3. Apply KK Follow-up OR standard filters
         if (showKkFollowUp) {
-            // Sadece KK Şartlı Bekleyenler ve KK Şartlı Kabul Edilenler
+            // KK şartlı kabul bekleyenleri ve olumlu/olumsuz karar verilenleri göster.
             shipments = shipments.filter(s => 
                 s.status === 'Şartlı Kabul Bekliyor (KK)' || 
-                s.isKkConditionalApproved === true
+                s.isKkConditionalApproved === true ||
+                s.isKkConditionalApproved === false
             );
         } else {
             // Normal filtreler
