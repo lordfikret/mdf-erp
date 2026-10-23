@@ -140,6 +140,19 @@ const mainFactoryLinks: NavLink[] = [
     ]
   },
   {
+    name: "Kalite Kontrol",
+    href: "/kalite-kontrol/kalite-verileri",
+    icon: ClipboardCheck,
+    permission: 'view_quality_data',
+     subItems: [
+        { name: "Kalite Verileri", href: "/kalite-kontrol/kalite-verileri", icon: Dot, permission: 'view_quality_data' },
+        { name: "GKK Takip", href: "/kalite-kontrol/gkk-takip", icon: Dot, permission: 'view_gkk_tracking' },
+        { name: "GKK Raporları", href: "/kalite-kontrol/gkk-raporlari", icon: FileSpreadsheet, permission: 'view_gkk_reports' },
+        { name: "Şahit Numune", href: "/kalite-kontrol/sahit-numune", icon: TestTube, permission: 'view_reference_samples' },
+        { name: "GKK Tanımlamaları", href: "/kalite-kontrol/gkk-tanimlamalari", icon: ListPlus, permission: 'manage_gkk_definitions' },
+    ]
+  },
+  {
     name: "Kalıp/Zımba Takip",
     href: "/kalip-zimba-takip",
     icon: CheckSquare,
@@ -173,19 +186,6 @@ const mainFactoryLinks: NavLink[] = [
     href: "/shipments",
     icon: Package,
     permission: 'view_general_shipments',
-  },
-  {
-    name: "Kalite Kontrol",
-    href: "/kalite-kontrol/kalite-verileri",
-    icon: ClipboardCheck,
-    permission: 'view_quality_data',
-     subItems: [
-        { name: "Kalite Verileri", href: "/kalite-kontrol/kalite-verileri", icon: Dot, permission: 'view_quality_data' },
-        { name: "GKK Takip", href: "/kalite-kontrol/gkk-takip", icon: Dot, permission: 'view_gkk_tracking' },
-        { name: "GKK Raporları", href: "/kalite-kontrol/gkk-raporlari", icon: FileSpreadsheet, permission: 'view_gkk_reports' },
-        { name: "Şahit Numune", href: "/kalite-kontrol/sahit-numune", icon: TestTube, permission: 'view_reference_samples' },
-        { name: "GKK Tanımlamaları", href: "/kalite-kontrol/gkk-tanimlamalari", icon: ListPlus, permission: 'manage_gkk_definitions' },
-    ]
   },
   {
     name: "Otomasyon Arıza Yönetim",
