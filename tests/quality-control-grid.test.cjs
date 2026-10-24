@@ -115,6 +115,10 @@ test('autofill is hidden without permission and offers undo when generated value
   const html = render({ canAutofill: true, autoFilledHours: ['09:30'] });
   assert.match(html, /09:30 · Otomatik değerleri geri al/);
   assert.match(html, /11:30 · Değerleri otomatik doldur/);
+  assert.match(html, /lucide-minus/);
+  assert.match(html, /h-6 w-6/);
+  assert.match(html, /text-black/);
+  assert.doesNotMatch(html, /lucide-sparkles/);
 });
 
 test('form selector renders product branches with wrapped buttons, not horizontal tabs', () => {

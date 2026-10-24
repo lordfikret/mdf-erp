@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { MessageSquare, Sparkles } from "lucide-react";
+import { MessageSquare, Minus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -74,7 +74,7 @@ export function QualityControlGrid({ template, hours, measurements, inspectors, 
               return <th key={hour} ref={element => { hourRefs.current[hour] = element; }} scope="col" className={cn("border-b border-r bg-muted px-1 py-1 font-normal", activeHour === hour && "bg-blue-100 dark:bg-blue-950")}>
                 <div className="flex items-center justify-center gap-1">
                   <button type="button" onClick={() => onHourChange(hour)} className="min-h-9 px-1 font-mono text-sm font-bold" aria-pressed={hour === activeHour} aria-label={`${hour} sütununa git`}>{hour}</button>
-                  {canAutofill && <Button type="button" size="icon" variant={autoFilledHours.includes(hour) ? "secondary" : "ghost"} disabled={disabled} aria-pressed={autoFilledHours.includes(hour)} aria-label={`${hour} · ${autoFilledHours.includes(hour) ? "Otomatik değerleri geri al" : "Değerleri otomatik doldur"}`} title={autoFilledHours.includes(hour) ? "Otomatik değerleri geri al; elle değiştirilenler korunur" : "Değerleri otomatik doldur"} className="h-9 w-9 shrink-0 text-blue-700 dark:text-blue-400" onClick={() => onAutofillMeasurements(hour)}><Sparkles className="h-4 w-4" /></Button>}
+                  {canAutofill && <Button type="button" size="icon" variant="ghost" disabled={disabled} aria-pressed={autoFilledHours.includes(hour)} aria-label={`${hour} · ${autoFilledHours.includes(hour) ? "Otomatik değerleri geri al" : "Değerleri otomatik doldur"}`} title={autoFilledHours.includes(hour) ? "Otomatik değerleri geri al; elle değiştirilenler korunur" : "Değerleri otomatik doldur"} className="h-6 w-6 shrink-0 bg-transparent p-0 text-black shadow-none hover:bg-muted/40 hover:text-black dark:text-slate-300 dark:hover:text-white" onClick={() => onAutofillMeasurements(hour)}><Minus className="h-3 w-3" /></Button>}
                 </div>
                 <div className="mt-1 grid grid-cols-2 text-xs text-muted-foreground"><span>Min</span><span>Maks</span></div>
               </th>;
