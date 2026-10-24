@@ -487,7 +487,7 @@ const PrintPreviewDialog = ({
                                 descriptionOverride={descriptionOverride}
                             />
                         ))}
-                        {includeSample && <GkkSampleLabel item={item} width={width} height={height} quantity={sampleQuantity} date={sampleDate} />}
+                        {includeSample && <GkkSampleLabel item={item} width={width} height={height} quantity={sampleQuantity} date={sampleDate} description={showDescription ? descriptionOverride : ''} />}
                     </div>
                 </div>
                 <DialogFooter>

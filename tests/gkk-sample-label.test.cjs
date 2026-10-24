@@ -16,14 +16,15 @@ helper._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
 test('numune etiketi sandık palet eki olmadan sade lot ve numune adedi kullanır', () => {
   for (const [width, height] of [[70,100],[100,70]]) {
     const html = renderToStaticMarkup(React.createElement(helper.exports.GkkSampleLabel, {
-      item: { product: 'Cup', supplier: 'Firma', rawMaterialLot: '260010138', invoiceNumber: 'F-1', quantityUnits: 5000 },
-      width, height, quantity: '5', date: '2026-10-13',
+      item: { product: 'Cup', supplier: 'Firma', rawMaterialLot: '260010138', invoiceNumber: 'F-1', quantityUnits: 5000, quantityKg: 25, shipmentDate: '2026-10-10T12:00:00Z', acceptanceDate: '2026-10-11T12:00:00Z', status: 'Şartlı Kabul' },
+      width, height, quantity: '5', date: '2026-10-13', description: 'Kontrol için ayrıldı.',
     }));
     assert.match(html, /GKK NUMUNE ETİKETİ/);
     assert.match(html, /260010138/);
     assert.match(html, /13.10.2026/);
     assert.match(html, /Numune Adedi/);
-    assert.doesNotMatch(html, /260010138-|Sandık|Palet|5000/);
+    assert.doesNotMatch(html, /260010138-|Sandık|Palet/);
+    for (const field of ['Sevk Tarihi', 'Kontrol Tarihi', 'Gelen Miktar', 'Onay Durumu', 'Şartlı Kabul', '5.000 adet', '25 kg', 'Kontrol için ayrıldı.']) assert.ok(html.includes(field), field);
     assert.match(html, new RegExp('width:' + width + 'mm'));
   }
 });
