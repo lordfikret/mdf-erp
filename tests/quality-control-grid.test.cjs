@@ -27,6 +27,7 @@ function loadSource(relative) {
 
 const { QualityControlGrid } = loadSource('components/quality-control-grid');
 const { QCTemplateTree } = loadSource('components/qc-template-tree');
+const { fittedFontSize } = loadSource('components/fit-single-line-text');
 const { QCMeasurementInspector, QCPointInspectors } = loadSource('components/qc-measurement-inspector');
 const noop = () => {};
 const base = {
@@ -183,6 +184,19 @@ test('entry group headings are compact without changing template editor headings
   assert.match(entry, /min-h-7/);
   assert.match(editor, /<h2 class="[^"]*text-base/);
   assert.match(editor, /bg-muted\/50 p-3/);
+});
+
+test('entry labels stay on one line and adapt font size instead of wrapping or ellipsis', () => {
+  const template = { ...base.template, name: 'Çok Uzun Makine ve Kontrol Formu Adı', productGroup: 'Uzun Ürün Grubu Başlığı' };
+  const html = renderToStaticMarkup(React.createElement(QCTemplateTree, { templates: [template], onSelect: noop, buttonMode: true }));
+  assert.match(html, /whitespace-nowrap/);
+  assert.doesNotMatch(html, /break-words|truncate|text-ellipsis/);
+  assert.match(html, /Çok Uzun Makine ve Kontrol Formu Adı/);
+  assert.equal(fittedFontSize(300, 100, 14), 14);
+  assert.ok(fittedFontSize(100, 200, 14) < 7);
+  assert.ok(fittedFontSize(200, 200, 14) > fittedFontSize(100, 200, 14));
+  assert.equal(fittedFontSize(0, 200, 14), 14);
+  assert.equal(fittedFontSize(100, 0, 14), 14);
 });
 
 test('equipment is visible inside each point, with a gauge fallback for master checks', () => {
