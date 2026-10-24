@@ -115,10 +115,38 @@ test('autofill is hidden without permission and offers undo when generated value
   const html = render({ canAutofill: true, autoFilledHours: ['09:30'] });
   assert.match(html, /09:30 · Otomatik değerleri geri al/);
   assert.match(html, /11:30 · Değerleri otomatik doldur/);
-  assert.match(html, /lucide-minus/);
-  assert.match(html, /h-6 w-6/);
-  assert.match(html, /text-black/);
-  assert.doesNotMatch(html, /lucide-sparkles/);
+  assert.match(html, /seçili saate çift dokun/);
+  assert.match(html, /touch-manipulation/);
+  assert.doesNotMatch(html, /lucide-sparkles|lucide-minus/);
+});
+
+test('hour selection followed by two taps fills once; repeated double taps undo through the same callback', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../src/components/quality-control-grid.tsx'), 'utf8');
+  const ast = ts.createSourceFile('grid.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let expression;
+  const walk = node => { if (ts.isVariableDeclaration(node) && node.name.getText(ast) === 'handleHourClick') expression = node.initializer.getText(ast); ts.forEachChild(node, walk); };
+  walk(ast);
+  assert.ok(expression);
+  const js = ts.transpileModule('const click = ' + expression + '; return click;', { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
+  const taps = { current: null }; const calls = []; const selections = [];
+  const click = (activeHour, canAutofill = true, disabled = false) => Function('activeHour', 'canAutofill', 'disabled', 'lastHourTap', 'onHourChange', 'onAutofillMeasurements', js)(activeHour, canAutofill, disabled, taps, hour => selections.push(hour), hour => calls.push(hour));
+  click('09:30')('11:30', { timeStamp: 0 });
+  assert.equal(calls.length, 0);
+  assert.equal(taps.current, null);
+  const selected = click('11:30');
+  selected('11:30', { timeStamp: 100 });
+  assert.equal(calls.length, 0);
+  selected('11:30', { timeStamp: 250 });
+  assert.deepEqual(calls, ['11:30']);
+  selected('11:30', { timeStamp: 400 }); selected('11:30', { timeStamp: 550 });
+  assert.deepEqual(calls, ['11:30', '11:30']);
+  selected('11:30', { timeStamp: 1000 }); selected('11:30', { timeStamp: 1500 });
+  assert.equal(calls.length, 2, 'slow taps only select');
+  for (const restricted of [click('11:30', false), click('11:30', true, true)]) {
+    restricted('11:30', { timeStamp: 1600 }); restricted('11:30', { timeStamp: 1700 });
+    assert.equal(calls.length, 2);
+  }
+  assert.equal(selections[0], '11:30');
 });
 
 test('form selector renders product branches with wrapped buttons, not horizontal tabs', () => {
