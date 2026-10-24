@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { GkkMobileMeasurements } from "@/components/gkk-mobile-measurements";
+import { useReportAutosave } from "@/hooks/use-report-autosave";
 import { normalizeQCDecimalText } from "@/lib/quality-control";
 import { normalizeGkkCriteria, normalizeGkkMeasurements } from "@/lib/gkk-decimals";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
@@ -49,6 +50,10 @@ export const GkkReportFormDialog = ({
 }) => {
   const { updateGkkItem, gkkProducts, currentUser } = useStore();
   const { toast } = useToast();
+  const initializedItem = React.useRef<string | null>(null);
+  const [loadedItemId, setLoadedItemId] = React.useState<string | null>(null);
+  const [closing, setClosing] = React.useState(false);
+  const closeLock = React.useRef(false);
 
   const [kontrolEden, setKontrolEden] = React.useState("");
   const [onaylayan, setOnaylayan] = React.useState("");
@@ -95,7 +100,11 @@ export const GkkReportFormDialog = ({
   ];
 
   React.useEffect(() => {
+    if (!isOpen) { initializedItem.current = null; setLoadedItemId(null); return; }
     if (isOpen && item) {
+      // Store updates from autosave must not replace the open form's newer edits.
+      if (initializedItem.current === item.id) return;
+      initializedItem.current = item.id;
       const savedReport = item.report || {};
       setPhotos(savedReport.photos || []);
       setKontrolEden(savedReport.kontrolEden || currentUser?.name || "");
@@ -160,6 +169,7 @@ export const GkkReportFormDialog = ({
         });
         setMeasurements(initialRows);
       }
+      setLoadedItemId(item.id);
     }
   }, [isOpen, item, gkkProducts, currentUser]);
 
@@ -289,11 +299,7 @@ export const GkkReportFormDialog = ({
     finally { photoUploadLock.current = false; setUploadingPhotos(false); }
   };
 
-  const handleSave = async () => {
-    if (photoUploadLock.current) return;
-    if (!item) return;
-    try {
-      const reportPayload = {
+  const reportPayload = React.useMemo(() => ({
         kontrolEden,
         onaylayan,
         kontrolTarihi,
@@ -316,18 +322,30 @@ export const GkkReportFormDialog = ({
         redDegerlendirme,
         karar,
         photos
-      };
+      }), [kontrolEden, onaylayan, kontrolTarihi, measurements, criteriaList, docNo, relDate, revNo, revDate, drawingNo, sketch, checklist, kontrolEdenGorev, onaylayanGorev, redDegerlendirme, karar, photos]);
 
-      await updateGkkItem(item.id, {
-        report: reportPayload
-      });
+  const autosave = useReportAutosave({
+    sessionKey: isOpen && item ? item.id : null,
+    ready: !!item && loadedItemId === item.id,
+    paused: uploadingPhotos,
+    value: reportPayload,
+    persist: async (id, report) => { await updateGkkItem(id, { report }); },
+  });
 
-      toast({ title: "Başarılı", description: "Kalite raporu kaydedildi." });
-      onSaveSuccess();
-      setOpen(false);
-    } catch (e: any) {
-      toast({ title: "Hata", description: "Rapor kaydedilemedi: " + e.message, variant: "destructive" });
+  const handleClose = async () => {
+    if (closeLock.current) return;
+    if (photoUploadLock.current) {
+      toast({ title: 'Görseller yükleniyor', description: 'Yükleme tamamlanınca otomatik kaydedilecek.' });
+      return;
     }
+    closeLock.current = true; setClosing(true);
+    try {
+      await autosave.flush();
+      setOpen(false);
+      if (autosave.savedAt) onSaveSuccess();
+    } catch {
+      toast({ title: 'Rapor kaydedilemedi', description: 'Değişiklikler açık formda korunuyor. Bağlantıyı kontrol edip Tekrar Dene’ye basın.', variant: 'destructive' });
+    } finally { closeLock.current = false; setClosing(false); }
   };
 
   const handleDownloadPDF = async () => {
@@ -376,13 +394,17 @@ export const GkkReportFormDialog = ({
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={open => { if (!photoUploadLock.current) setOpen(open); }}>
+    <Dialog open={isOpen} onOpenChange={open => { if (open) setOpen(true); else void handleClose(); }}>
       <DialogContent className="w-[calc(100%-1rem)] max-w-5xl max-h-[94dvh] overflow-y-auto rounded-xl p-3 sm:p-6 [&>div]:min-w-0 max-md:[&_input]:h-11 max-md:[&_input]:text-base max-md:[&_textarea]:text-base" onOpenAutoFocus={event => event.preventDefault()}>
         <DialogHeader>
           <DialogTitle className="pr-5 text-base sm:text-lg">Giriş Kalite Raporu Düzenleme: {item?.product}</DialogTitle>
           <DialogDescription>
             {item?.product} ({item?.rawMaterialLot}) malzemesinin ölçüm sonuçlarını girin. Kriter listesi GKK Raporları sayfasında tanımladığınız şablona göre otomatik gelmektedir.
           </DialogDescription>
+          <div role="status" aria-live="polite" className="text-left text-xs text-muted-foreground">
+            {uploadingPhotos ? 'Görseller yükleniyor…' : autosave.error ? 'Kaydedilemedi' : autosave.saving || autosave.dirty ? 'Kaydediliyor…' : autosave.savedAt ? 'Kaydedildi' : 'Değişiklikler otomatik kaydedilir'}
+          </div>
+          {autosave.error && <div role="alert" className="text-left text-sm text-destructive">{autosave.error}<Button type="button" variant="outline" size="sm" disabled={uploadingPhotos || autosave.saving} className="ml-2" onClick={() => { void autosave.flush().catch(() => {}); }}>Tekrar Dene</Button></div>}
         </DialogHeader>
 
         {/* 1. ÜST RAPOR BİLGİLERİ (İki Satır Halinde) */}
@@ -871,8 +893,7 @@ export const GkkReportFormDialog = ({
         </div>
 
         <DialogFooter className="sticky -bottom-3 gap-2 border-t bg-background py-3 sm:static sm:gap-0 sm:border-0 sm:py-0 [&>button]:min-h-11">
-          <Button variant="outline" disabled={uploadingPhotos} onClick={() => setOpen(false)}>Vazgeç</Button>
-          <Button onClick={handleSave} disabled={uploadingPhotos} className="bg-indigo-600 hover:bg-indigo-700 text-white">Raporu Kaydet</Button>
+          <Button type="button" variant="outline" disabled={uploadingPhotos || closing} onClick={() => { void handleClose(); }}>{closing ? 'Kaydediliyor…' : 'Kapat'}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
