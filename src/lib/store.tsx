@@ -4166,9 +4166,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const duplicateSnapshot = await getDocs(query(
         collection(db, 'quarantineItems'),
         where('quarantineCode', '==', requestedCode),
-        limit(2)
+        // At most two matches belong to this item: the item and its code reservation.
+        // Read one more so those cannot hide a genuine conflicting item.
+        limit(3)
       ));
-      if (duplicateSnapshot.docs.some(existing => existing.id !== itemId)) {
+      if (duplicateSnapshot.docs.some(existing => {
+        if (existing.id === itemId) return false;
+        const data = existing.data();
+        return !(data.recordType === 'quarantineCodeReservation' && data.itemId === itemId);
+      })) {
         throw new Error(`${requestedCode} karantina kodu başka bir kayıtta kullanılıyor.`);
       }
     }
