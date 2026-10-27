@@ -97,6 +97,7 @@ const actionLabels: Record<QuarantineHistoryAction, string> = {
   release_approved: "Çıkış onaylandı",
   release_rejected: "Çıkış reddedildi",
   released: "Karantinadan çıkarıldı",
+  deleted: "Ürün kaydı silindi",
 }
 
 const actionStyles: Record<QuarantineHistoryAction, string> = {
@@ -106,6 +107,7 @@ const actionStyles: Record<QuarantineHistoryAction, string> = {
   release_approved: "bg-emerald-50 text-emerald-700 border-emerald-200",
   release_rejected: "bg-red-50 text-red-700 border-red-200",
   released: "bg-violet-50 text-violet-700 border-violet-200",
+  deleted: "bg-red-50 text-red-700 border-red-200",
 }
 
 const statusBadge = (item: QuarantineItem) => {
@@ -285,7 +287,7 @@ export default function KarantinaPage() {
   const isAdmin = currentUser?.role === 'Admin'
   const isProductionDirector = currentUser?.role?.toLocaleLowerCase("tr-TR").includes("üretim direktör")
   const canApprove = hasPermission("approve_quarantine_release") || !!isProductionDirector
-  const activeItems = React.useMemo(() => quarantineItems.filter(item => item.status === "active").sort((a, b) => b.entryDate.localeCompare(a.entryDate)), [quarantineItems])
+  const activeItems = React.useMemo(() => quarantineItems.filter(item => item.status === "active" && !item.deletedAt).sort((a, b) => b.entryDate.localeCompare(a.entryDate)), [quarantineItems])
   const pendingItems = React.useMemo(() => activeItems.filter(item => item.releaseRequest?.status === "pending"), [activeItems])
   const releasedItems = React.useMemo(() => quarantineItems.filter(item => item.status === "released"), [quarantineItems])
   const totalQuantity = React.useMemo(() => activeItems.reduce((sum, item) => sum + item.approxQuantity, 0), [activeItems])
@@ -369,6 +371,20 @@ function EmptyRow({ colSpan, text }: { colSpan: number; text: string }) {
 }
 
 function ItemActions({ item, canManage, canApprove, onEdit, onRequest, onReview, onComplete, onPrint }: { item: QuarantineItem; canManage: boolean; canApprove: boolean; onEdit: () => void; onRequest: () => void; onReview: () => void; onComplete: () => void; onPrint: (kind: "label" | "decision" | "release") => void }) {
+  const { currentUser, deleteQuarantineItem } = useStore()
+  const { toast } = useToast()
+  const [deleteOpen, setDeleteOpen] = React.useState(false)
+  const [deleting, setDeleting] = React.useState(false)
   const releaseLocked = item.releaseRequest?.status === "pending" || item.releaseRequest?.status === "approved"
-  return <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">İşlemler</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-64"><DropdownMenuLabel>Karantina İşlemleri</DropdownMenuLabel>{canManage && !releaseLocked && <DropdownMenuItem onSelect={onRequest}><FileCheck2 className="mr-2 h-4 w-4" />Çıkış Talebi Oluştur</DropdownMenuItem>}{canApprove && item.releaseRequest?.status === "pending" && <DropdownMenuItem onSelect={onReview}><ClipboardCheck className="mr-2 h-4 w-4" />Direktör Kararı Ver</DropdownMenuItem>}{canManage && item.releaseRequest?.status === "approved" && <DropdownMenuItem onSelect={onComplete} className="text-emerald-700"><CheckCircle2 className="mr-2 h-4 w-4" />Onaylı Çıkışı Tamamla</DropdownMenuItem>}{canManage && !releaseLocked && <DropdownMenuItem onSelect={onEdit}><Pencil className="mr-2 h-4 w-4" />Kaydı Düzenle</DropdownMenuItem>}<DropdownMenuSeparator /><DropdownMenuItem onSelect={() => onPrint("label")}><Printer className="mr-2 h-4 w-4" />Karantina Etiketi</DropdownMenuItem><DropdownMenuItem onSelect={() => onPrint("decision")}><FileText className="mr-2 h-4 w-4" />Ürün Karar Formu</DropdownMenuItem><DropdownMenuItem onSelect={() => onPrint("release")}><FileCheck2 className="mr-2 h-4 w-4" />Ürün Çıkış Formu</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
+  return <>
+    <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">İşlemler</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-64"><DropdownMenuLabel>Karantina İşlemleri</DropdownMenuLabel>
+      {canManage && !releaseLocked && <DropdownMenuItem onSelect={onRequest}><FileCheck2 className="mr-2 h-4 w-4" />Çıkış Talebi Oluştur</DropdownMenuItem>}
+      {canApprove && item.releaseRequest?.status === "pending" && <DropdownMenuItem onSelect={onReview}><ClipboardCheck className="mr-2 h-4 w-4" />Direktör Kararı Ver</DropdownMenuItem>}
+      {canManage && item.releaseRequest?.status === "approved" && <DropdownMenuItem onSelect={onComplete} className="text-emerald-700"><CheckCircle2 className="mr-2 h-4 w-4" />Onaylı Çıkışı Tamamla</DropdownMenuItem>}
+      {canManage && !releaseLocked && <DropdownMenuItem onSelect={onEdit}><Pencil className="mr-2 h-4 w-4" />Kaydı Düzenle</DropdownMenuItem>}
+      {currentUser?.role === 'Admin' && !releaseLocked && <DropdownMenuItem className="text-destructive" onSelect={() => setDeleteOpen(true)}><Trash2 className="mr-2 h-4 w-4" />Ürünü Sil</DropdownMenuItem>}
+      <DropdownMenuSeparator /><DropdownMenuItem onSelect={() => onPrint("label")}><Printer className="mr-2 h-4 w-4" />Karantina Etiketi</DropdownMenuItem><DropdownMenuItem onSelect={() => onPrint("decision")}><FileText className="mr-2 h-4 w-4" />Ürün Karar Formu</DropdownMenuItem><DropdownMenuItem onSelect={() => onPrint("release")}><FileCheck2 className="mr-2 h-4 w-4" />Ürün Çıkış Formu</DropdownMenuItem>
+    </DropdownMenuContent></DropdownMenu>
+    <AlertDialog open={deleteOpen} onOpenChange={open => { if (!deleting) setDeleteOpen(open) }}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Aktif ürün kaydı silinsin mi?</AlertDialogTitle><AlertDialogDescription>{item.quarantineCode} · {item.productType} · Lot {item.lotNumber}. Ürün aktif karantina listesinden kaldırılır. İşlem geçmişi ve karantina kodu korunur. Bu işlem fiziksel ürün çıkışı veya direktör onayı yerine geçmez.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={deleting}>Vazgeç</AlertDialogCancel><AlertDialogAction disabled={deleting} onClick={async event => { event.preventDefault(); if (deleting) return; setDeleting(true); try { await deleteQuarantineItem(item.id); setDeleteOpen(false); toast({ title: 'Ürün aktif listeden silindi', description: 'İşlem geçmişi korunmuştur.' }) } catch (error) { toast({ title: 'Ürün silinemedi', description: errorMessage(error), variant: 'destructive' }) } finally { setDeleting(false) } }}>{deleting ? 'Siliniyor…' : 'Ürünü Sil'}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
+  </>
 }

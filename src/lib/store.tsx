@@ -2,7 +2,7 @@
 "use client";
 
 import * as React from 'react';
-import { changeQuarantineHistory, type QuarantineHistoryChange } from './quarantine-history';
+import { changeQuarantineHistory, quarantineHistory, type QuarantineHistoryChange } from './quarantine-history';
 import { assertLowerRole, canManageLowerRole, assertPermissionDelegation, permissionMapsEqual } from './role-hierarchy';
 import { incomingQualityLegacy, normalizeIncomingQualityPermissions } from './incoming-quality-permissions';
 import {
@@ -4186,6 +4186,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!itemSnapshot.exists()) throw new Error('Karantina kaydı bulunamadı.');
       const item = itemSnapshot.data() as QuarantineItem;
       const codeChanged = !!requestedCode && requestedCode !== item.quarantineCode;
+      if (item.deletedAt) throw new Error('Silinmiş karantina kaydı düzenlenemez.');
       const reservationRef = codeChanged
         ? doc(db, 'quarantineItems', `_code_${encodeURIComponent(requestedCode)}`)
         : null;
@@ -4249,6 +4250,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const itemSnapshot = await transaction.get(itemRef);
       if (!itemSnapshot.exists()) throw new Error('Karantina kaydı bulunamadı.');
       const item = itemSnapshot.data() as QuarantineItem;
+      if (item.deletedAt) throw new Error('Silinmiş karantina kaydı için çıkış talebi oluşturulamaz.');
       if (item.status !== 'active') throw new Error('Bu ürün daha önce karantinadan çıkarılmış.');
       if (request.quantity > item.approxQuantity) throw new Error('Çıkış miktarı karantinadaki miktardan büyük olamaz.');
       if (item.releaseRequest?.status === 'pending') throw new Error('Bu ürün için zaten bekleyen bir çıkış talebi var.');
@@ -4402,9 +4404,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [state.currentUser, hasPermission]);
 
   const deleteQuarantineItem = React.useCallback(async (itemId: string) => {
-      if (!hasPermission('manage_quarantine')) return;
-      await deleteItem('quarantineItems', itemId);
-  }, [hasPermission]);
+    const actor = state.currentUser;
+    if (!actor || actor.role !== 'Admin') throw new Error('Karantina ürününü yalnızca Admin silebilir.');
+    await runTransaction(db, async transaction => {
+      const itemRef = doc(db, 'quarantineItems', itemId);
+      const snapshot = await transaction.get(itemRef);
+      if (!snapshot.exists()) throw new Error('Karantina kaydı bulunamadı.');
+      const item = { ...snapshot.data(), id: itemId } as QuarantineItem;
+      if (item.deletedAt) return;
+      if (item.status !== 'active') throw new Error('Yalnızca aktif karantina ürünü silinebilir.');
+      if (item.releaseRequest?.status === 'pending' || item.releaseRequest?.status === 'approved') throw new Error('Bekleyen veya onaylanmış çıkış talebi olan ürün silinemez.');
+      const now = new Date().toISOString();
+      transaction.update(itemRef, {
+        deletedAt: now, deletedBy: actor.name, deletedById: actor.id,
+        history: [...quarantineHistory(item), { id: createQuarantineHistoryId(), action: 'deleted', timestamp: now, userId: actor.id, userName: actor.name, note: 'Ürün Admin tarafından aktif karantina listesinden silindi. Geçmişi ve kodu korunmuştur.', quantity: item.approxQuantity }],
+      });
+    });
+  }, [state.currentUser]);
 
   const addChemicalLog = React.useCallback(async (data: Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>) => {
     const currentUser = state.currentUser;

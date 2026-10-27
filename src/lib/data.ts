@@ -415,6 +415,7 @@ export type QuarantineHistoryAction =
   | 'release_requested'
   | 'release_approved'
   | 'release_rejected'
+  | 'deleted'
   | 'released';
 
 export type QuarantineHistoryEntry = {
@@ -475,6 +476,9 @@ export type QuarantineItem = {
     releaseReason?: string;
     releaseRequest?: QuarantineReleaseRequest | null;
     history?: QuarantineHistoryEntry[];
+    deletedAt?: string;
+    deletedBy?: string;
+    deletedById?: string;
 };
 
 export type ChemicalLog = {
