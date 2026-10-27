@@ -425,6 +425,11 @@ export type QuarantineHistoryEntry = {
     userName: string;
     note?: string;
     quantity?: number;
+    deletedAt?: string | null;
+    deletedBy?: string | null;
+    editedAt?: string;
+    editedBy?: string;
+    revisions?: { action: 'edit' | 'delete' | 'restore'; timestamp: string; userId: string; userName: string; note: string; quantity: number | null }[];
 };
 
 export type QuarantineReleaseRequest = {

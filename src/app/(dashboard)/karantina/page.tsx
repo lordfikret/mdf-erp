@@ -21,10 +21,13 @@ import {
   Pencil,
   Printer,
   ShieldCheck,
+  Trash2,
+  Undo2,
 } from "lucide-react"
 
 import { useStore, type QuarantineItem } from "@/lib/store"
 import type { QuarantineHistoryAction, QuarantineHistoryEntry } from "@/lib/data"
+import { quarantineHistory, type QuarantineHistoryChange } from "@/lib/quarantine-history"
 import { useToast } from "@/hooks/use-toast"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -253,12 +256,23 @@ function DocumentDialog({ item, kind, open, onOpenChange }: { item: QuarantineIt
   </div>}<div className="overflow-auto rounded-xl border bg-slate-100 p-4"><div id={id} className="mx-auto w-fit bg-white shadow-sm">{kind === "label" ? <LabelDocument item={item} /> : kind === "decision" ? <DecisionDocument item={item} values={values} /> : <ReleaseDocument item={item} values={values} />}</div></div><DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button><Button onClick={() => printElement(id, title)}><Printer className="mr-2 h-4 w-4" />Yazdır</Button></DialogFooter></DialogContent></Dialog>
 }
 
+function HistoryEditor({ entry, onClose, onSave, saving }: { entry: ActivityRow | null; onClose: () => void; onSave: (change: QuarantineHistoryChange) => Promise<boolean>; saving: boolean }) {
+  const [note, setNote] = React.useState('')
+  const [quantity, setQuantity] = React.useState('')
+  React.useEffect(() => { setNote(entry?.note || ''); setQuantity(entry?.quantity == null ? '' : String(entry.quantity)) }, [entry])
+  return <Dialog open={!!entry} onOpenChange={open => { if (!open && !saving) onClose() }}><DialogContent className="max-h-[90dvh] overflow-auto sm:max-w-lg"><DialogHeader><DialogTitle>İşlem Geçmişini Düzenle</DialogTitle><DialogDescription>{entry?.quarantineCode} · {entry && actionLabels[entry.action]}. Bu değişiklik yalnızca geçmiş satırını günceller; stok miktarı ve çıkış onayı değişmez.</DialogDescription></DialogHeader><Field label="Miktar (adet)"><Input inputMode="numeric" type="number" min="0" step="1" value={quantity} disabled={saving} onChange={event => setQuantity(event.target.value)} /></Field><Field label="Açıklama"><Textarea value={note} disabled={saving} onChange={event => setNote(event.target.value)} /></Field><DialogFooter className="gap-2"><Button variant="outline" disabled={saving} onClick={onClose}>İptal</Button><Button disabled={saving} onClick={async () => { if (await onSave({ action: 'edit', note, quantity: quantity.trim() ? Number(quantity) : null })) onClose() }}>{saving ? 'Kaydediliyor…' : 'Kaydet'}</Button></DialogFooter></DialogContent></Dialog>
+}
+
 export default function KarantinaPage() {
-  const { quarantineItems, fetchQuarantineItems, addQuarantineItem, updateQuarantineItem, requestQuarantineRelease, reviewQuarantineRelease, completeQuarantineRelease, hasPermission, currentUser, dataLoaded } = useStore()
+  const { quarantineItems, fetchQuarantineItems, addQuarantineItem, updateQuarantineItem, manageQuarantineHistory, requestQuarantineRelease, reviewQuarantineRelease, completeQuarantineRelease, hasPermission, currentUser, dataLoaded } = useStore()
   const { toast } = useToast()
   const [tab, setTab] = React.useState("active")
   const [editorOpen, setEditorOpen] = React.useState(false)
   const [editingItem, setEditingItem] = React.useState<QuarantineItem | null>(null)
+  const [editingHistory, setEditingHistory] = React.useState<ActivityRow | null>(null)
+  const [deletingHistory, setDeletingHistory] = React.useState<ActivityRow | null>(null)
+  const [historyBusy, setHistoryBusy] = React.useState(false)
+  const [showDeletedHistory, setShowDeletedHistory] = React.useState(false)
   const [requestItem, setRequestItem] = React.useState<QuarantineItem | null>(null)
   const [reviewItem, setReviewItem] = React.useState<QuarantineItem | null>(null)
   const [completeItem, setCompleteItem] = React.useState<QuarantineItem | null>(null)
@@ -268,6 +282,7 @@ export default function KarantinaPage() {
   React.useEffect(() => { fetchQuarantineItems() }, [fetchQuarantineItems])
 
   const canManage = hasPermission("manage_quarantine")
+  const isAdmin = currentUser?.role === 'Admin'
   const isProductionDirector = currentUser?.role?.toLocaleLowerCase("tr-TR").includes("üretim direktör")
   const canApprove = hasPermission("approve_quarantine_release") || !!isProductionDirector
   const activeItems = React.useMemo(() => quarantineItems.filter(item => item.status === "active").sort((a, b) => b.entryDate.localeCompare(a.entryDate)), [quarantineItems])
@@ -277,14 +292,19 @@ export default function KarantinaPage() {
   const activities = React.useMemo<ActivityRow[]>(() => {
     const map = new Map<string, ActivityRow>()
     quarantineItems.forEach(item => {
-      const entries = item.history?.length ? item.history : [
-        { id: `${item.id}-entry`, action: "entry" as const, timestamp: item.entryDate, userName: item.enteredBy, note: item.reason, quantity: item.approxQuantity },
-        ...(item.status === "released" && item.releaseDate ? [{ id: `${item.id}-release`, action: "released" as const, timestamp: item.releaseDate, userName: item.releasedBy || "—", note: item.releaseReason, quantity: item.approxQuantity }] : []),
-      ]
-      entries.forEach(entry => map.set(entry.id, { ...entry, itemId: item.id, quarantineCode: item.quarantineCode, productType: item.productType, lotNumber: item.lotNumber }))
+      const entries = quarantineHistory(item)
+      entries.filter(entry => !entry.deletedAt || (isAdmin && showDeletedHistory)).forEach(entry => map.set(`${item.id}:${entry.id}`, { ...entry, itemId: item.id, quarantineCode: item.quarantineCode, productType: item.productType, lotNumber: item.lotNumber }))
     })
     return [...map.values()].sort((a, b) => b.timestamp.localeCompare(a.timestamp))
-  }, [quarantineItems])
+  }, [quarantineItems, isAdmin, showDeletedHistory])
+
+  const changeActivity = async (entry: ActivityRow, change: QuarantineHistoryChange) => {
+    if (!isAdmin || historyBusy) return false
+    setHistoryBusy(true)
+    try { await manageQuarantineHistory(entry.itemId, entry.id, change); toast({ title: change.action === 'edit' ? 'Geçmiş kaydı güncellendi' : change.action === 'delete' ? 'Geçmiş kaydı silindi' : 'Geçmiş kaydı geri alındı' }); return true }
+    catch (error) { toast({ title: 'İşlem tamamlanamadı', description: errorMessage(error), variant: 'destructive' }); return false }
+    finally { setHistoryBusy(false) }
+  }
 
   const showDocument = (item: QuarantineItem, kind: "label" | "decision" | "release") => { setDocumentItem(item); setDocumentKind(kind) }
   const saveItem = async (itemId: string | null, values: ItemFormData) => {
@@ -319,10 +339,19 @@ export default function KarantinaPage() {
 
       <TabsContent value="approvals"><Card><CardHeader className="border-b bg-muted/20"><CardTitle className="text-lg">Üretim Direktörü Onayı Bekleyen Çıkışlar</CardTitle></CardHeader><CardContent className="grid gap-4 p-4 lg:grid-cols-2">{pendingItems.length === 0 ? <div className="col-span-full flex min-h-52 flex-col items-center justify-center text-center text-muted-foreground"><CheckCircle2 className="mb-3 h-10 w-10 text-emerald-500" /><p className="font-medium text-foreground">Bekleyen çıkış talebi yok</p><p className="text-sm">Yeni talepler burada incelenmek üzere listelenir.</p></div> : pendingItems.map(item => <div key={item.id} className="rounded-xl border bg-card p-5 shadow-sm"><div className="flex items-start justify-between gap-3"><div><div className="font-mono text-sm font-semibold text-primary">{item.quarantineCode}</div><h3 className="mt-1 text-lg font-semibold">{item.productType} / {item.caliber}</h3><p className="text-sm text-muted-foreground">Lot {item.lotNumber}</p></div><Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100">Onay bekliyor</Badge></div><div className="mt-4 grid grid-cols-2 gap-3 rounded-lg bg-muted/40 p-3 text-sm"><div><span className="text-muted-foreground">Talep miktarı</span><div className="font-semibold">{item.releaseRequest?.quantity.toLocaleString("tr-TR")} adet</div></div><div><span className="text-muted-foreground">Talep eden</span><div className="font-semibold">{item.releaseRequest?.requestedByName}</div></div></div><div className="mt-4"><div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Çıkış sebebi</div><p className="mt-1 text-sm">{item.releaseRequest?.reason}</p></div><div className="mt-3"><div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Kalite kontrol açıklaması</div><p className="mt-1 line-clamp-4 whitespace-pre-wrap text-sm">{item.releaseRequest?.qualityControlExplanation}</p></div><div className="mt-5 flex justify-end">{canApprove ? <Button onClick={() => setReviewItem(item)}><ClipboardCheck className="mr-2 h-4 w-4" />Talebi İncele</Button> : <p className="text-xs text-muted-foreground">Karar vermek için üretim direktörü yetkisi gerekir.</p>}</div></div>)}</CardContent></Card></TabsContent>
 
-      <TabsContent value="history"><Card className="overflow-hidden"><CardHeader className="border-b bg-muted/20"><CardTitle className="text-lg">Ürün Ekleme, Onay ve Çıkış Geçmişi</CardTitle></CardHeader><CardContent className="p-0"><div className="overflow-x-auto"><Table><TableHeader><TableRow className="bg-muted/40 hover:bg-muted/40"><TableHead>Tarih</TableHead><TableHead>İşlem</TableHead><TableHead>Kayıt / Ürün</TableHead><TableHead>Miktar</TableHead><TableHead>İşlemi Yapan</TableHead><TableHead>Açıklama</TableHead></TableRow></TableHeader><TableBody>{activities.length === 0 ? <EmptyRow colSpan={6} text="Henüz işlem geçmişi bulunmuyor." /> : activities.map(activity => <TableRow key={activity.id}><TableCell className="whitespace-nowrap text-sm">{dateTime(activity.timestamp)}</TableCell><TableCell><Badge variant="outline" className={actionStyles[activity.action]}>{actionLabels[activity.action]}</Badge></TableCell><TableCell><div className="font-mono text-sm font-semibold">{activity.quarantineCode}</div><div className="text-xs text-muted-foreground">{activity.productType} · Lot {activity.lotNumber}</div></TableCell><TableCell className="tabular-nums">{activity.quantity ? `${activity.quantity.toLocaleString("tr-TR")} adet` : "—"}</TableCell><TableCell>{activity.userName}</TableCell><TableCell className="max-w-[360px] whitespace-pre-wrap text-sm">{activity.note || "—"}</TableCell></TableRow>)}</TableBody></Table></div></CardContent></Card></TabsContent>
+      <TabsContent value="history"><Card className="overflow-hidden">
+        <CardHeader className="border-b bg-muted/20"><CardTitle className="text-lg">Ürün Ekleme, Onay ve Çıkış Geçmişi</CardTitle>{isAdmin && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showDeletedHistory} onChange={event => setShowDeletedHistory(event.target.checked)} />Silinen kayıtları göster</label>}</CardHeader>
+        <CardContent className="p-0"><div className="overflow-x-auto"><Table><TableHeader><TableRow className="bg-muted/40 hover:bg-muted/40"><TableHead>Tarih</TableHead><TableHead>İşlem</TableHead><TableHead>Kayıt / Ürün</TableHead><TableHead>Miktar</TableHead><TableHead>İşlemi Yapan</TableHead><TableHead>Açıklama</TableHead>{isAdmin && <TableHead className="text-right">İşlemler</TableHead>}</TableRow></TableHeader>
+        <TableBody>{activities.length === 0 ? <EmptyRow colSpan={isAdmin ? 7 : 6} text="Henüz işlem geçmişi bulunmuyor." /> : activities.map(activity => <TableRow key={`${activity.itemId}:${activity.id}`} className={activity.deletedAt ? 'bg-muted/40' : undefined}>
+          <TableCell className="whitespace-nowrap text-sm">{dateTime(activity.timestamp)}</TableCell><TableCell><Badge variant="outline" className={actionStyles[activity.action]}>{actionLabels[activity.action]}</Badge>{activity.deletedAt && <div className="mt-1 text-xs text-destructive">Silindi · {activity.deletedBy}</div>}</TableCell><TableCell><div className="font-mono text-sm font-semibold">{activity.quarantineCode}</div><div className="text-xs text-muted-foreground">{activity.productType} · Lot {activity.lotNumber}</div></TableCell><TableCell className="tabular-nums">{activity.quantity != null ? `${activity.quantity.toLocaleString("tr-TR")} adet` : '—'}</TableCell><TableCell>{activity.userName}</TableCell><TableCell className="max-w-[360px] whitespace-pre-wrap text-sm">{activity.note || '—'}{activity.editedAt && <div className="mt-1 text-xs text-muted-foreground">Düzenleyen: {activity.editedBy} · {dateTime(activity.editedAt)}</div>}</TableCell>
+          {isAdmin && <TableCell><div className="flex justify-end gap-1">{activity.deletedAt ? <Button variant="outline" size="sm" disabled={historyBusy} onClick={() => { void changeActivity(activity, { action: 'restore' }) }}><Undo2 className="mr-1 h-4 w-4" />Geri Al</Button> : <><Button variant="ghost" size="icon" disabled={historyBusy} aria-label={`${activity.quarantineCode} geçmiş kaydını düzenle`} onClick={() => setEditingHistory(activity)}><Pencil className="h-4 w-4" /></Button><Button variant="ghost" size="icon" disabled={historyBusy} className="text-destructive" aria-label={`${activity.quarantineCode} geçmiş kaydını sil`} onClick={() => setDeletingHistory(activity)}><Trash2 className="h-4 w-4" /></Button></>}</div></TableCell>}
+        </TableRow>)}</TableBody></Table></div></CardContent>
+      </Card></TabsContent>
     </Tabs>
 
     <ItemDialog open={editorOpen} onOpenChange={setEditorOpen} item={editingItem} defaultPerson={currentUser?.name || ""} onSave={saveItem} />
+    {isAdmin && <HistoryEditor entry={editingHistory} saving={historyBusy} onClose={() => setEditingHistory(null)} onSave={change => editingHistory ? changeActivity(editingHistory, change) : Promise.resolve(false)} />}
+    <AlertDialog open={isAdmin && !!deletingHistory} onOpenChange={open => { if (!open && !historyBusy) setDeletingHistory(null) }}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Geçmiş kaydı silinsin mi?</AlertDialogTitle><AlertDialogDescription>Yalnızca bu işlem geçmişi satırı listeden kaldırılır. Ürün ve stok bilgileri değişmez. Silinen kayıtları göster seçeneğinden geri alabilirsiniz.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={historyBusy}>Vazgeç</AlertDialogCancel><AlertDialogAction disabled={historyBusy} onClick={async event => { event.preventDefault(); if (deletingHistory && await changeActivity(deletingHistory, { action: 'delete' })) setDeletingHistory(null) }}>{historyBusy ? 'Siliniyor…' : 'Sil'}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     <ReleaseRequestDialog item={requestItem} open={!!requestItem} onOpenChange={open => !open && setRequestItem(null)} onSubmit={async values => { if (!requestItem) return; try { await requestQuarantineRelease(requestItem.id, values); toast({ title: "Çıkış talebi gönderildi", description: "Ürün, üretim direktörü onay verene kadar karantinada kalır." }); setRequestItem(null); setTab("approvals") } catch (error) { toast({ title: "Talep oluşturulamadı", description: errorMessage(error), variant: "destructive" }); throw error } }} />
     <ReviewDialog item={reviewItem} open={!!reviewItem} onOpenChange={open => !open && setReviewItem(null)} onReview={async (decision, note) => { if (!reviewItem) return; try { await reviewQuarantineRelease(reviewItem.id, decision, note); toast({ title: decision === "approved" ? "Çıkış onaylandı" : "Çıkış talebi reddedildi", description: decision === "approved" ? "Yetkili personel artık ürün çıkışını tamamlayabilir." : "Ürün aktif karantinada kalmaya devam ediyor." }); setReviewItem(null); setTab("active") } catch (error) { toast({ title: "Karar kaydedilemedi", description: errorMessage(error), variant: "destructive" }); throw error } }} />
     <AlertDialog open={!!completeItem} onOpenChange={open => !open && setCompleteItem(null)}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Onaylı çıkış tamamlansın mı?</AlertDialogTitle><AlertDialogDescription>{completeItem?.releaseRequest?.quantity.toLocaleString("tr-TR")} adet ürün karantinadan çıkarılacak. Bu işlem miktarı stoktan düşürür ve hareket geçmişine kaydeder.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Vazgeç</AlertDialogCancel><AlertDialogAction onClick={async event => { event.preventDefault(); if (!completeItem) return; try { await completeQuarantineRelease(completeItem.id); toast({ title: "Karantina çıkışı tamamlandı", description: "Onaylı miktar karantinadan çıkarıldı." }); setCompleteItem(null) } catch (error) { toast({ title: "Çıkış tamamlanamadı", description: errorMessage(error), variant: "destructive" }) } }}>Çıkışı Tamamla</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
