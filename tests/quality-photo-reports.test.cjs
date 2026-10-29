@@ -116,6 +116,12 @@ test('ekleyen kişi görselin kendi kaydından alınır; eksikse başka kişinin
   assert.equal(qcPhotoUploader({ attachment: { ...attachment('a'), uploadedBy: undefined } }), 'Belirtilmemiş');
 });
 
+test('ekran galerisi geniş ekranda beş sütun, telefon ve tablette uyarlanabilir düzen kullanır', () => {
+  const page = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/kalite-kontrol-formlari/raporlar/page.tsx'), 'utf8');
+  assert.match(page, /grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5/);
+  assert.match(QC_PHOTO_REPORT_CSS, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+});
+
 test('PDF doğrudan oluşturulur, gruplar korunur, her görsel ve ekleyen kişi kaydedilir', async () => {
   const records = Array.from({ length: 5 }, (_, i) => record(`r${i}`, 'a'));
   records.push(record('second', 'b'));

@@ -102,7 +102,7 @@ export default function QualityPhotoReportsPage() {
       {!photoCount && <Card><CardContent className="p-8 text-center text-muted-foreground">Seçilen tarih aralığında kontrol görseli bulunamadı.</CardContent></Card>}
       {groups.map(group => <section key={group.name} aria-label={group.name} className="min-w-0 overflow-hidden rounded-xl border bg-card">
         <h2 className="border-b bg-muted/50 px-4 py-3 text-lg font-bold">{group.name}</h2>
-        <div className="space-y-5 p-3 sm:p-4">{group.templates.map(template => <section key={template.id} aria-label={template.name} className="space-y-3"><h3 className="border-l-4 border-primary pl-3 text-base font-semibold">{template.name}</h3><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{template.photos.map(photo => <PhotoCard key={photo.key} photo={photo} />)}</div></section>)}</div>
+        <div className="space-y-5 p-3 sm:p-4">{group.templates.map(template => <section key={template.id} aria-label={template.name} className="space-y-3"><h3 className="border-l-4 border-primary pl-3 text-base font-semibold">{template.name}</h3><div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">{template.photos.map(photo => <PhotoCard key={photo.key} photo={photo} />)}</div></section>)}</div>
       </section>)}
     </>}
   </div>
