@@ -7,6 +7,8 @@ import { ArrowDown, ArrowUp, Check, Factory, FileDown, FileSpreadsheet, Loader2,
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { FillingLineExcelImport } from "@/components/filling-line-excel-import";
 import { fillingImportFingerprint, importDate, type FillingImportRow } from "@/lib/filling-line-import";
+import { buildFillingProductionMetrics } from "@/lib/filling-line-production";
+import { parseFillingLineNumber } from "@/lib/filling-line";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,7 +44,7 @@ const errorMessage = (error: unknown) => error instanceof Error ? error.message 
 const numberFormat = new Intl.NumberFormat("tr-TR");
 
 const parseNumericValue = (value: string) => {
-  const parsed = Number(String(value || "").replace(/\s/g, "").replace(/\./g, "").replace(",", "."));
+  const parsed = parseFillingLineNumber(value);
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
@@ -64,26 +66,7 @@ const normalizeConfiguration = (configuration: FillingLineConfiguration): Fillin
 });
 const productionTimestamp = (date: string) => { const [year, month, day] = date.split("-"); return `${day}.${month}.${year} ${new Date().toLocaleTimeString("tr-TR", { hour12: false })}`; };
 const productionQueryTimestamp = (date: string) => { const now = new Date(); const [year, month, day] = date.split("-").map(Number); return new Date(year, month - 1, day, now.getHours(), now.getMinutes(), now.getSeconds()).toISOString(); };
-
-const buildProductionMetrics = (machine: Machine, fields: FillingLineField[], values: Record<string, string>, shift: string) => {
-  const production = fillingLineValuesTotal(fields, values, "production");
-  const scrap = fillingLineValuesTotal(fields, values, "scrap");
-  const secondQuality = fillingLineValuesTotal(fields, values, "secondQuality");
-  let productionAssigned = false;
-  let scrapAssigned = false;
-  let secondQualityAssigned = false;
-  return Object.fromEntries((machine.metricDefinitions || []).map(metric => {
-    const metricName = normalizedName(metric.name);
-    const matchingField = fields.find(field => normalizedName(field.label) === metricName || normalizedName(field.key) === metricName);
-    if (matchingField && values[matchingField.key]?.trim()) return [metric.name, metric.type === "number" ? parseNumericValue(values[matchingField.key]) : values[matchingField.key]];
-    if ((metric.role === "primary" || metric.role === "secondary" || metric.role === "Toplam") && !productionAssigned) { productionAssigned = true; return [metric.name, production]; }
-    if (metric.role === "scrap" && !scrapAssigned) { scrapAssigned = true; return [metric.name, scrap]; }
-    if (metric.role === "secondary_scrap" && !secondQualityAssigned) { secondQualityAssigned = true; return [metric.name, secondQuality]; }
-    if (metric.type === "text" && (metricName === "vardiya" || metricName === "shift")) return [metric.name, shift];
-    return [metric.name, metric.type === "number" ? 0 : "-"];
-  }));
-};
-
+const buildProductionMetrics = buildFillingProductionMetrics;
 const escapeHtml = (value: unknown) => String(value ?? "").replace(/[&<>'"]/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" })[character] || character);
 
 export default function FillingLineDataPage() {
@@ -113,6 +96,7 @@ export default function FillingLineDataPage() {
   const [savingId, setSavingId] = React.useState<string | null>(null);
   const [queryError, setQueryError] = React.useState("");
   const saveLock = React.useRef(false);
+  const pendingSubmission = React.useRef<{ fingerprint: string; id: string } | null>(null);
 
   const canView = hasPermission("view_filling_line_records");
   const canManage = hasPermission("manage_filling_line_records");
@@ -211,7 +195,7 @@ export default function FillingLineDataPage() {
   const productionPayload = (machineName: string, values: Record<string, string>, date: string, shift: string, productionEntryId: string) => {
     const machine = machines.find(item => item.name === machineName);
     if (!machine) throw new Error("Kayıt için geçerli bir makine seçin.");
-    return { machine: machine.name, metrics: buildProductionMetrics(machine, fields, values, shift), workOrderId: selectedWorkOrderId, entryDateString: productionTimestamp(date), entryQueryTimestamp: productionQueryTimestamp(date), submissionId: productionEntryId };
+    return { machine: machine.name, metrics: buildProductionMetrics(machine, fields, values, shift), metricDefinitionsSnapshot: machine.metricDefinitions, fillingLineTotals: { production: fillingLineValuesTotal(fields, values, 'production'), scrap: fillingLineValuesTotal(fields, values, 'scrap'), bQuality: fillingLineValuesTotal(fields, values, 'secondQuality') }, workOrderId: selectedWorkOrderId, entryDateString: productionTimestamp(date), entryQueryTimestamp: productionQueryTimestamp(date), submissionId: productionEntryId };
   };
 
   const createRecord = async () => {
@@ -221,36 +205,39 @@ export default function FillingLineDataPage() {
     if (!importDate(entryDate) || !entryShift.trim()) return toast({ title: "Tarih ve vardiya seçin", variant: "destructive" });
     if (!validateValues(draftValues)) return;
     saveLock.current = true; setSavingId("new");
-    const recordRef = doc(collection(db, "fillingLineRecords")); const productionEntryId = `filling-line-${recordRef.id}`;
+    const fingerprint = JSON.stringify([selectedWorkOrderId, processType, draftMachineName, entryDate, entryShift, draftValues]);
+    if (pendingSubmission.current?.fingerprint !== fingerprint) pendingSubmission.current = { fingerprint, id: doc(collection(db, "fillingLineRecords")).id };
+    const recordRef = doc(db, "fillingLineRecords", pendingSubmission.current.id); const productionEntryId = `filling-line-${recordRef.id}`;
     try {
-      await addProductionEntry(productionPayload(draftMachineName, draftValues, entryDate, entryShift, productionEntryId));
       const now = new Date().toISOString();
-      await setDoc(recordRef, { processType, date: entryDate, shift: entryShift.trim(), workOrderId: selectedWorkOrder.id, workOrderNumber: selectedWorkOrder.id_custom, machineName: draftMachineName, values: draftValues, productionEntryId, syncStatus: "synced", syncError: "", createdAt: now, createdBy: currentUser?.email || "", createdByName: currentUser?.name || "", updatedAt: now, updatedBy: currentUser?.email || "", updatedByName: currentUser?.name || "" });
+      await addProductionEntry({ ...productionPayload(draftMachineName, draftValues, entryDate, entryShift, productionEntryId), fillingLineRecord: { id: recordRef.id, data: { processType, date: entryDate, shift: entryShift.trim(), workOrderId: selectedWorkOrder.id, workOrderNumber: selectedWorkOrder.id_custom, machineName: draftMachineName, values: draftValues, productionEntryId, syncStatus: "synced", syncError: "", createdAt: now, createdBy: currentUser?.email || "", createdByName: currentUser?.name || "", updatedAt: now, updatedBy: currentUser?.email || "", updatedByName: currentUser?.name || "" } } });
       setDraftValues(Object.fromEntries(fields.filter(field => !field.computed).map(field => [field.key, ""])));
+      pendingSubmission.current = null;
       toast({ title: "Satır kaydedildi", description: `${baseConfig.shortLabel} verisi Üretim Girişi ile birlikte kaydedildi.` });
-    } catch (error) { try { await deleteProductionEntry(productionEntryId); } catch { /* rollback best effort */ } toast({ title: "Kayıt eklenemedi", description: errorMessage(error), variant: "destructive" }); }
+    } catch (error) { toast({ title: "Kayıt eklenemedi", description: errorMessage(error), variant: "destructive" }); }
     finally { saveLock.current = false; setSavingId(null); }
   };
 
   const updateRowValue = (record: FillingLineRecord, key: string, value: string) => setEditedRows(previous => ({ ...previous, [record.id]: { ...(previous[record.id] || record.values), [key]: value } }));
   const saveRow = async (record: FillingLineRecord) => {
-    const values = editedRows[record.id] || record.values; if (!canManage || savingId || !validateValues(values)) return;
-    setSavingId(record.id); const productionEntryId = record.productionEntryId || `filling-line-${record.id}`;
+    const values = editedRows[record.id] || record.values; if (!canManage || saveLock.current || !validateValues(values)) return;
+    saveLock.current = true; setSavingId(record.id); const productionEntryId = record.productionEntryId || `filling-line-${record.id}`;
     try {
       const machineName = record.machineName || configuration.productionMachineName || record.values?.machine || "";
       const payload = productionPayload(machineName, values, record.date, record.shift, productionEntryId);
-      if (record.productionEntryId) await updateProductionEntry(productionEntryId, { metrics: payload.metrics, timestamp: payload.entryDateString, queryTimestamp: payload.entryQueryTimestamp }); else await addProductionEntry(payload);
-      await updateDoc(doc(db, "fillingLineRecords", record.id), { values, productionEntryId, syncStatus: "synced", syncError: "", updatedAt: new Date().toISOString(), updatedBy: currentUser?.email || "", updatedByName: currentUser?.name || "" });
+      const fillingLineRecord = { id: record.id, data: { values, productionEntryId, syncStatus: "synced", syncError: "", updatedAt: new Date().toISOString(), updatedBy: currentUser?.email || "", updatedByName: currentUser?.name || "" } };
+      if (record.productionEntryId) await updateProductionEntry(productionEntryId, { metrics: payload.metrics, fillingLineTotals: payload.fillingLineTotals, metricDefinitionsSnapshot: payload.metricDefinitionsSnapshot }, fillingLineRecord);
+      else await addProductionEntry({ ...payload, fillingLineRecord: { id: record.id, data: { ...record, ...fillingLineRecord.data } } });
       setEditedRows(previous => { const next = { ...previous }; delete next[record.id]; return next; }); toast({ title: "Satır güncellendi", description: "Bağlı Üretim Girişi kaydı da güncellendi." });
     } catch (error) { await updateDoc(doc(db, "fillingLineRecords", record.id), { syncStatus: "failed", syncError: errorMessage(error) }).catch(() => undefined); toast({ title: "Senkronizasyon tamamlanamadı", description: errorMessage(error), variant: "destructive" }); }
-    finally { setSavingId(null); }
+    finally { saveLock.current = false; setSavingId(null); }
   };
   const removeRow = async (record: FillingLineRecord) => {
-    if (!canDelete || savingId || !window.confirm(`${record.workOrderNumber} iş emrine ait bu satır ve bağlı Üretim Girişi kaydı silinsin mi?`)) return;
-    setSavingId(record.id);
-    try { if (record.productionEntryId) await deleteProductionEntry(record.productionEntryId); await deleteDoc(doc(db, "fillingLineRecords", record.id)); toast({ title: "Satır silindi", description: "Bağlı Üretim Girişi kaydı da kaldırıldı." }); }
+    if (!canDelete || saveLock.current || !window.confirm(`${record.workOrderNumber} iş emrine ait bu satır ve bağlı Üretim Girişi kaydı silinsin mi?`)) return;
+    saveLock.current = true; setSavingId(record.id);
+    try { if (record.productionEntryId) await deleteProductionEntry(record.productionEntryId); else await deleteDoc(doc(db, "fillingLineRecords", record.id)); toast({ title: "Satır silindi", description: "Bağlı Üretim Girişi kaydı da kaldırıldı." }); }
     catch (error) { toast({ title: "Satır silinemedi", description: errorMessage(error), variant: "destructive" }); }
-    finally { setSavingId(null); }
+    finally { saveLock.current = false; setSavingId(null); }
   };
 
   const importRows = async (rows: FillingImportRow[], onProgress: (rowNumber: number, error?: string) => void) => {
@@ -265,11 +252,13 @@ export default function FillingLineDataPage() {
           const recordId = `excel-${Array.from(new Uint8Array(digest)).map(byte => byte.toString(16).padStart(2, "0")).join("")}`;
           const recordRef = doc(db, "fillingLineRecords", recordId);
           const existing = await getDoc(recordRef);
-          if (existing.exists() && existing.data().syncStatus === "synced") { onProgress(row.rowNumber); continue; }
+          if (existing.exists() && existing.data().syncStatus === "synced") {
+            const production = await getDoc(doc(db, "productionEntries", existing.data().productionEntryId || `filling-line-${recordId}`));
+            if (production.exists()) { onProgress(row.rowNumber); continue; }
+          }
           const productionEntryId = `filling-line-${recordId}`;
-          await addProductionEntry(productionPayload(row.machineName, row.values, row.date, row.shift, productionEntryId));
           const now = new Date().toISOString();
-          await setDoc(recordRef, { processType, date: row.date, shift: row.shift, workOrderId: selectedWorkOrder.id, workOrderNumber: selectedWorkOrder.id_custom, machineName: row.machineName, values: row.values, productionEntryId, syncStatus: "synced", syncError: "", createdAt: existing.data()?.createdAt || now, createdBy: currentUser?.email || "", createdByName: currentUser?.name || "", updatedAt: now, updatedBy: currentUser?.email || "", updatedByName: currentUser?.name || "" });
+          await addProductionEntry({ ...productionPayload(row.machineName, row.values, row.date, row.shift, productionEntryId), fillingLineRecord: { id: recordId, data: { processType, date: row.date, shift: row.shift, workOrderId: selectedWorkOrder.id, workOrderNumber: selectedWorkOrder.id_custom, machineName: row.machineName, values: row.values, productionEntryId, syncStatus: "synced", syncError: "", createdAt: existing.data()?.createdAt || now, createdBy: currentUser?.email || "", createdByName: currentUser?.name || "", updatedAt: now, updatedBy: currentUser?.email || "", updatedByName: currentUser?.name || "" } } });
           onProgress(row.rowNumber);
         } catch (error) { onProgress(row.rowNumber, errorMessage(error)); }
       }
@@ -452,8 +441,9 @@ function ColumnSettingsDialog({ open, onOpenChange, configuration, configuration
         <Field label="Açıklama"><Input value={description} onChange={event => setDescription(event.target.value)} placeholder="Bu bölümde tutulacak verilerin kısa açıklaması" /></Field>
         <div className="space-y-2">
           <div className="text-sm font-semibold">Tablo Sütunları</div>
-          {fields.map((field, index) => <div key={field.key} className="grid items-end gap-2 rounded-lg border p-2 md:grid-cols-[1.6fr_120px_150px_90px_auto]">
+          {fields.map((field, index) => <div key={field.key} className="grid items-end gap-2 rounded-lg border p-2 md:grid-cols-[1.2fr_1.2fr_100px_130px_90px_auto]">
             <Field label="Sütun Adı"><Input value={field.label} onChange={event => updateField(index, { label: event.target.value })} /></Field>
+            <Field label="Makine Metriği"><Input disabled={field.computed} value={field.metricName || ''} placeholder="Otomatik eşleştirme" onChange={event => updateField(index, { metricName: event.target.value })} /></Field>
             <Field label="Veri Tipi"><Select value={field.type || "text"} disabled={field.computed} onValueChange={value => updateField(index, { type: value as "text" | "number" })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="text">Metin</SelectItem><SelectItem value="number">Sayı</SelectItem></SelectContent></Select></Field>
             <Field label="Toplam Grubu"><Select value={field.group || "none"} disabled={field.computed} onValueChange={value => updateField(index, { group: value === "none" ? undefined : value as FillingLineField["group"] })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">Toplama</SelectItem><SelectItem value="production">Üretim</SelectItem><SelectItem value="scrap">Hurda</SelectItem><SelectItem value="secondQuality">B Kalite</SelectItem></SelectContent></Select></Field>
             <label className="flex h-10 items-center gap-2 rounded-md border px-2 text-xs"><Switch checked={!!field.required} disabled={field.computed} onCheckedChange={checked => updateField(index, { required: checked })} />Zorunlu</label>

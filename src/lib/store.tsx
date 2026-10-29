@@ -82,7 +82,8 @@ import { tr } from 'date-fns/locale';
 import _ from 'lodash';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
-import { calculateProductionEntryTotals, calculateWorkOrderProductionTotals } from '@/lib/production-calculations';
+import { applyProductionDelta, calculateProductionEntryTotals, calculateWorkOrderProductionTotals } from '@/lib/production-calculations';
+type FillingLineWrite = { id: string; data: Record<string, unknown> };
 import { planPalletBoxesChange, type PalletBoxesInput } from '@/lib/shipment-pallet-boxes';
 import { changeTaskChecklist, type TaskChecklistChange } from '@/lib/task-checklist';
 
@@ -317,8 +318,8 @@ type StoreActions = {
   updateWorkOrder: (orderId: string, updates: Partial<WorkOrder>) => Promise<void>;
   updateWorkOrderStatus: (orderId: string, status: WorkOrder['status'], closeNotes?: string) => Promise<void>;
   deleteWorkOrder: (orderId: string) => Promise<{ success: boolean; error?: string }>;
-  addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'> & { entryDateString?: string; entryQueryTimestamp?: string; submissionId?: string }) => Promise<void>;
-  updateProductionEntry: (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => Promise<void>;
+  addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'> & { entryDateString?: string; entryQueryTimestamp?: string; submissionId?: string; fillingLineRecord?: FillingLineWrite }) => Promise<void>;
+  updateProductionEntry: (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>, fillingLineRecord?: FillingLineWrite) => Promise<void>;
   deleteProductionEntry: (entryId: string) => Promise<void>;
   addMachine: (newMachineData: Omit<Machine, 'id' | 'status'>) => Promise<void>;
   updateMachine: (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => Promise<void>;
@@ -2217,7 +2218,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             return;
         }
 
-        const currentOrder = workOrderDoc.data() as WorkOrder;
+        const currentOrder = { ...workOrderDoc.data(), id: orderId } as WorkOrder;
         const workOrderKeys = Array.from(new Set([
             orderId,
             currentOrder.id_custom,
@@ -2262,7 +2263,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             estimatedRemainingTime,
         };
 
-        await updateDoc(workOrderDocRef, removeUndefinedFields(updates));
+        const applied = await runTransaction(db, async transaction => {
+            const latest = await transaction.get(workOrderDocRef);
+            if (!latest.exists() || (latest.data().productionRevision || 0) !== ((currentOrder as WorkOrder & { productionRevision?: number }).productionRevision || 0)) return false;
+            transaction.update(workOrderDocRef, removeUndefinedFields(updates));
+            return true;
+        });
+        if (!applied) return; // A concurrent writer recalculates its newer revision.
         
         setState(prev => ({
             ...prev,
@@ -2393,10 +2400,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
   }, [hasPermission]);
   
-  const addProductionEntry = React.useCallback(async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'> & { entryDateString?: string; entryQueryTimestamp?: string; submissionId?: string }) => {
-    if (!hasPermission('enter_direct_production') && !hasPermission('manage_filling_line_records')) return;
+  const addProductionEntry = React.useCallback(async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'> & { entryDateString?: string; entryQueryTimestamp?: string; submissionId?: string; fillingLineRecord?: FillingLineWrite }) => {
+    if (!hasPermission('enter_direct_production') && !hasPermission('manage_filling_line_records')) throw new Error('Üretim girişi yetkiniz yok.');
     const { machines, departments, hats, currentUser } = state;
-    if (!currentUser || !data.workOrderId) return;
+    if (!currentUser || !data.workOrderId) throw new Error('Kullanıcı ve iş emri gereklidir.');
+    if (data.fillingLineRecord && (!hasPermission('manage_filling_line_records') || data.submissionId !== `filling-line-${data.fillingLineRecord.id}`)) throw new Error('Geçersiz dolum kaydı bağlantısı.');
     
     const workOrderRef = doc(db, 'workOrders', data.workOrderId);
     const machine = machines.find(m => m.name === data.machine);
@@ -2437,13 +2445,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         throw new Error("Geçersiz giriş tarihi.");
     }
 
+    const newEntryRef = data.submissionId
+        ? doc(db, 'productionEntries', data.submissionId)
+        : doc(collection(db, 'productionEntries'));
     try {
         await runTransaction(db, async (transaction) => {
-            const newEntryRef = data.submissionId
-                ? doc(db, 'productionEntries', data.submissionId)
-                : doc(collection(db, 'productionEntries'));
             const existingEntryDoc = data.submissionId ? await transaction.get(newEntryRef) : null;
+            const fillingRef = data.fillingLineRecord ? doc(db, 'fillingLineRecords', data.fillingLineRecord.id) : null;
+            const fillingDoc = fillingRef ? await transaction.get(fillingRef) : null;
             if (existingEntryDoc?.exists()) {
+                if (fillingRef && !fillingDoc?.exists()) throw new Error('Üretim kaydı mevcut, dolum bağlantısı eksik. Kaydı kontrol edin.');
                 return;
             }
 
@@ -2453,6 +2464,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }
             
             const currentWorkOrder = workOrderDoc.data() as WorkOrder;
+            const inventoryKalibre = data.metrics['Kalibre'];
+            const inventoryPaketTipi = data.metrics['Paket Tipi'];
+            const inventoryId = machine.name.includes('Paketleme') && inventoryKalibre && inventoryPaketTipi
+                ? `${inventoryKalibre}_${inventoryPaketTipi === 'Separatör' ? 'Separatör' : 'Bulk'}` : null;
+            const inventorySnapshot = inventoryId ? await transaction.get(doc(db, 'capsuleInventory', inventoryId)) : null;
             
             const newEntryData: Omit<ProductionEntry, 'id'> = {
                 machine: data.machine,
@@ -2464,48 +2480,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 department: department.name,
                 hat: hat.name,
                 category: hat.category,
+                metricDefinitionsSnapshot: machine.metricDefinitions,
+                ...(data.fillingLineTotals ? { fillingLineTotals: data.fillingLineTotals } : {}),
+                ...(data.fillingLineRecord ? { fillingLineRecordId: data.fillingLineRecord.id } : {}),
             };
             
             transaction.set(newEntryRef, newEntryData);
+            if (fillingRef && data.fillingLineRecord) transaction.set(fillingRef, removeUndefinedFields(data.fillingLineRecord.data));
+            transaction.update(workOrderRef, { productionRevision: increment(1) });
             
-            const entryTotals = calculateProductionEntryTotals(machine, { metrics: data.metrics });
+            const entryTotals = calculateProductionEntryTotals(machine, newEntryData);
             const totalProductionFromEntry = entryTotals.production;
 
-            const entryDate = parseTurkishDate(newEntryData.timestamp) || new Date();
-            const orderStartDate = currentWorkOrder.uretimBaslamaTarihi ? parseTurkishDate(currentWorkOrder.uretimBaslamaTarihi) : null;
-            const isEntryOnOrAfterStart = !orderStartDate || entryDate >= orderStartDate;
-
-            if (isEntryOnOrAfterStart) {
-                const workOrderUpdates: Partial<WorkOrder> = {
-                    producedByDepartment: { ...currentWorkOrder.producedByDepartment },
-                    scrapByDepartment: { ...currentWorkOrder.scrapByDepartment },
-                    salvagedByDepartment: { ...currentWorkOrder.salvagedByDepartment },
-                    tertiarySalvagedByDepartment: { ...currentWorkOrder.tertiarySalvagedByDepartment },
-                    produced: currentWorkOrder.produced || 0,
-                    scrap: currentWorkOrder.scrap || 0,
-                };
-
-                workOrderUpdates.producedByDepartment![department.name] = (workOrderUpdates.producedByDepartment![department.name] || 0) + totalProductionFromEntry;
-                workOrderUpdates.produced! += totalProductionFromEntry;
-                
-                const totalScrapFromEntry = entryTotals.scrap;
-                if (totalScrapFromEntry > 0) {
-                    workOrderUpdates.scrapByDepartment![department.name] = (workOrderUpdates.scrapByDepartment![department.name] || 0) + totalScrapFromEntry;
-                    workOrderUpdates.scrap! += totalScrapFromEntry;
-                }
-
-                const totalSalvageFromEntry = entryTotals.salvaged;
-                if (totalSalvageFromEntry > 0) {
-                    workOrderUpdates.salvagedByDepartment![department.name] = (workOrderUpdates.salvagedByDepartment![department.name] || 0) + totalSalvageFromEntry;
-                }
-
-                const totalTertiarySalvageFromEntry = entryTotals.tertiarySalvaged;
-                if (totalTertiarySalvageFromEntry > 0) {
-                    workOrderUpdates.tertiarySalvagedByDepartment![department.name] = (workOrderUpdates.tertiarySalvagedByDepartment![department.name] || 0) + totalTertiarySalvageFromEntry;
-                }
-
-                transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
-            }
+            transaction.update(workOrderRef, applyProductionDelta(currentWorkOrder, department.name, entryTotals, 1));
 
             // AUTOMATIC CAPSULE INVENTORY UPDATE
             if (machine.name.includes('Paketleme')) {
@@ -2519,7 +2506,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     const inventoryId = `${kalibre}_${typeKey}`;
                     const inventoryRef = doc(db, 'capsuleInventory', inventoryId);
                     
-                    const inventoryDoc = await transaction.get(inventoryRef);
+                    const inventoryDoc = inventorySnapshot!;
                     if (inventoryDoc.exists()) {
                         transaction.update(inventoryRef, {
                             quantity: increment(adet),
@@ -2551,7 +2538,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         });
         
         await _recalculateAndSaveWorkOrder(data.workOrderId, machines, departments, state.malfunctions, state.downtimes);
-        await fetchRecentProductionEntries();
+        await fetchRecentProductionEntries().catch(error => console.error('Kayıt kaydedildi; liste yenilenemedi.', error));
     } catch (e) {
         console.error("Transaction failed during add production entry: ", e);
         await fetchWorkOrders();
@@ -2559,12 +2546,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, [state, hasPermission, fetchWorkOrders, fetchRecentProductionEntries, _recalculateAndSaveWorkOrder]);
 
-  const updateProductionEntry = React.useCallback(async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>) => {
+  const updateProductionEntry = React.useCallback(async (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>, fillingLineRecord?: FillingLineWrite) => {
     if (!hasPermission('manage_production_entries') && !hasPermission('manage_filling_line_records')) throw new Error("Üretim girişlerini düzenleme yetkiniz yok.");
     const entryDoc = await getDoc(doc(db, 'productionEntries', entryId));
-    if (!entryDoc.exists()) return;
+    if (!entryDoc.exists()) throw new Error('Bağlı üretim kaydı bulunamadı; güncelleme yapılmadı.');
 
     const currentEntry = { id: entryDoc.id, ...entryDoc.data() } as ProductionEntry;
+    const linkedId = currentEntry.fillingLineRecordId || (entryId.startsWith('filling-line-') ? entryId.slice('filling-line-'.length) : undefined);
+    if (linkedId && !fillingLineRecord) throw new Error('Bu kayıt Dolum Hattı Verileri sayfasından düzenlenmelidir.');
+    if (fillingLineRecord && (!hasPermission('manage_filling_line_records') || fillingLineRecord.id !== linkedId)) throw new Error('Dolum bağlantısı geçersiz.');
+    const machine = state.machines.find(machine => machine.name === (updatedData.machine || currentEntry.machine));
+    const definitions = fillingLineRecord ? machine?.metricDefinitions || [] : currentEntry.metricDefinitionsSnapshot || machine?.metricDefinitions || [];
+    const metrics = updatedData.metrics || currentEntry.metrics;
+    for (const definition of definitions) {
+      const value = metrics[definition.name];
+      if (definition.required && (value === undefined || String(value).trim() === '')) throw new Error(`Zorunlu alan boş: ${definition.name}`);
+      if (definition.type === 'number' && value !== undefined && String(value).trim() !== '' && (!Number.isFinite(Number(value)) || Number(value) < 0 || !Number.isInteger(Number(value)))) throw new Error(`Geçersiz adet: ${definition.name}`);
+    }
     const timestamp = updatedData.timestamp || currentEntry.timestamp;
     const parsedTimestamp = timestamp ? parseTurkishDate(timestamp) : null;
     const synchronizedData = {
@@ -2572,7 +2570,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       ...(parsedTimestamp ? { queryTimestamp: parsedTimestamp.toISOString() } : {}),
     };
 
-    await updateItem('productionEntries', entryId, synchronizedData);
+    await runTransaction(db, async transaction => {
+      const target = doc(db, 'productionEntries', entryId);
+      const latest = await transaction.get(target);
+      if (!latest.exists() || JSON.stringify(latest.data()) !== JSON.stringify(entryDoc.data())) throw new Error('Kayıt başka bir işlemde değiştirildi. Yenileyip tekrar deneyin.');
+      const orderIds = [...new Set([currentEntry.workOrderId, updatedData.workOrderId].filter(Boolean))] as string[];
+      const orderRefs = orderIds.map(id => doc(db, 'workOrders', id));
+      const orders = await Promise.all(orderRefs.map(ref => transaction.get(ref)));
+      if (orders.some(order => !order.exists())) throw new Error('İş emri bulunamadı.');
+      const nextEntry = { ...currentEntry, ...synchronizedData };
+      const oldMachine = state.machines.find(machine => machine.name === currentEntry.machine);
+      const oldTotals = calculateProductionEntryTotals(oldMachine, currentEntry);
+      const newTotals = calculateProductionEntryTotals(machine, nextEntry);
+      transaction.update(target, removeUndefinedFields(synchronizedData));
+      if (fillingLineRecord) transaction.update(doc(db, 'fillingLineRecords', fillingLineRecord.id), removeUndefinedFields(fillingLineRecord.data));
+      orderRefs.forEach((ref, index) => {
+        let order = orders[index].data() as WorkOrder;
+        if (orderIds[index] === currentEntry.workOrderId) order = { ...order, ...applyProductionDelta(order, currentEntry.department, oldTotals, -1) };
+        if (orderIds[index] === nextEntry.workOrderId) order = { ...order, ...applyProductionDelta(order, nextEntry.department, newTotals, 1) };
+        const { produced, scrap, producedByDepartment, scrapByDepartment, salvagedByDepartment, tertiarySalvagedByDepartment } = order;
+        transaction.update(ref, removeUndefinedFields({ produced, scrap, producedByDepartment, scrapByDepartment, salvagedByDepartment, tertiarySalvagedByDepartment, productionRevision: increment(1) }));
+      });
+    });
 
     const workOrderId = updatedData.workOrderId || currentEntry.workOrderId;
     if (workOrderId) {
@@ -2584,19 +2603,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         state.downtimes,
       );
     }
-    await fetchRecentProductionEntries();
+    if (currentEntry.workOrderId && currentEntry.workOrderId !== workOrderId) await _recalculateAndSaveWorkOrder(currentEntry.workOrderId, state.machines, state.departments, state.malfunctions, state.downtimes);
+    await fetchRecentProductionEntries().catch(error => console.error('Kayıt güncellendi; liste yenilenemedi.', error));
   }, [state, hasPermission, fetchRecentProductionEntries, _recalculateAndSaveWorkOrder]);
 
   const deleteProductionEntry = React.useCallback(async (entryId: string) => {
-      if (!hasPermission('manage_production_entries') && !hasPermission('manage_filling_line_records')) throw new Error("Üretim girişlerini silme yetkiniz yok.");
+      const fillingOnlyDelete = !hasPermission('manage_production_entries') && !hasPermission('manage_filling_line_records');
+      if (fillingOnlyDelete && (!entryId.startsWith('filling-line-') || !hasPermission('delete_filling_line_records'))) throw new Error("Üretim girişlerini silme yetkiniz yok.");
 
       const entryToDeleteDoc = await getDoc(doc(db, 'productionEntries', entryId));
       if (!entryToDeleteDoc.exists()) return;
       const entryToDelete = entryToDeleteDoc.data() as ProductionEntry;
+      const linkedId = entryToDelete.fillingLineRecordId || (entryId.startsWith('filling-line-') ? entryId.slice('filling-line-'.length) : undefined);
+      const fillingRef = linkedId ? doc(db, 'fillingLineRecords', linkedId) : null;
       const workOrderId = entryToDelete.workOrderId;
       
       if (!workOrderId) {
-          await deleteItem('productionEntries', entryId);
+          const batch = writeBatch(db);
+          batch.delete(doc(db, 'productionEntries', entryId));
+          if (fillingRef) batch.delete(fillingRef);
+          await batch.commit();
           await fetchRecentProductionEntries();
           return;
       }
@@ -2604,12 +2630,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const workOrderRef = doc(db, 'workOrders', workOrderId);
       const { machines, departments } = state;
       const machine = machines.find(m => m.name === entryToDelete.machine);
-      if(!machine) return;
-      const department = departments.find(d => d.name === machine.department);
-      if(!department) return;
+      if(!machine) throw new Error('Makine bilgileri yüklenemedi. Yenileyip tekrar deneyin.');
+      const department = departments.find(d => d.name === machine.department) || { name: entryToDelete.department };
 
       try {
           await runTransaction(db, async (transaction) => {
+                const latestEntry = await transaction.get(doc(db, 'productionEntries', entryId));
+                if (!latestEntry.exists()) return;
+                if (JSON.stringify(latestEntry.data()) !== JSON.stringify(entryToDeleteDoc.data())) throw new Error('Kayıt değişti. Yenileyip tekrar deneyin.');
                 const workOrderDoc = await transaction.get(workOrderRef);
                 if (!workOrderDoc.exists()) {
                     throw new Error("Work Order does not exist!");
@@ -2617,46 +2645,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 const currentWorkOrder = workOrderDoc.data() as WorkOrder;
 
                 transaction.delete(doc(db, 'productionEntries', entryId));
+                if (fillingRef) transaction.delete(fillingRef);
+                transaction.update(workOrderRef, { productionRevision: increment(1) });
                 
                 const entryTotals = calculateProductionEntryTotals(machine, entryToDelete);
                 const totalProductionFromEntry = entryTotals.production;
 
-                const entryDate = parseTurkishDate(entryToDelete.timestamp) || (entryToDelete.queryTimestamp ? new Date(entryToDelete.queryTimestamp) : new Date());
-                const orderStartDate = currentWorkOrder.uretimBaslamaTarihi ? parseTurkishDate(currentWorkOrder.uretimBaslamaTarihi) : null;
-                const wasCounted = !orderStartDate || entryDate >= orderStartDate;
-
-                if (wasCounted) {
-                    const workOrderUpdates: Partial<WorkOrder> = {
-                        producedByDepartment: { ...currentWorkOrder.producedByDepartment },
-                        scrapByDepartment: { ...currentWorkOrder.scrapByDepartment },
-                        salvagedByDepartment: { ...currentWorkOrder.salvagedByDepartment },
-                        tertiarySalvagedByDepartment: { ...currentWorkOrder.tertiarySalvagedByDepartment },
-                        produced: currentWorkOrder.produced || 0,
-                        scrap: currentWorkOrder.scrap || 0,
-                    };
-                    if (totalProductionFromEntry > 0) {
-                        workOrderUpdates.producedByDepartment![department.name] = (workOrderUpdates.producedByDepartment![department.name] || 0) - totalProductionFromEntry;
-                        workOrderUpdates.produced! -= totalProductionFromEntry;
-                    }
-        
-                    const totalScrapFromEntry = entryTotals.scrap;
-                    if (totalScrapFromEntry > 0) {
-                        workOrderUpdates.scrapByDepartment![department.name] = (workOrderUpdates.scrapByDepartment![department.name] || 0) - totalScrapFromEntry;
-                        workOrderUpdates.scrap! -= totalScrapFromEntry;
-                    }
-        
-                    const totalSalvageFromEntry = entryTotals.salvaged;
-                    if (totalSalvageFromEntry > 0) {
-                        workOrderUpdates.salvagedByDepartment![department.name] = (workOrderUpdates.salvagedByDepartment![department.name] || 0) - totalSalvageFromEntry;
-                    }
-        
-                    const totalTertiarySalvageFromEntry = entryTotals.tertiarySalvaged;
-                    if (totalTertiarySalvageFromEntry > 0) {
-                        workOrderUpdates.tertiarySalvagedByDepartment![department.name] = (workOrderUpdates.tertiarySalvagedByDepartment![department.name] || 0) - totalTertiarySalvageFromEntry;
-                    }
-                    
-                    transaction.update(workOrderRef, removeUndefinedFields(workOrderUpdates));
-                }
+                transaction.update(workOrderRef, applyProductionDelta(currentWorkOrder, entryToDelete.department || department.name, entryTotals, -1));
 
                 // REVERSE CAPSULE INVENTORY UPDATE
                 if (machine.name.includes('Paketleme')) {
@@ -2691,10 +2686,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 }
           });
           await _recalculateAndSaveWorkOrder(workOrderId, machines, departments, state.malfunctions, state.downtimes);
-          await fetchRecentProductionEntries();
+          await fetchRecentProductionEntries().catch(error => console.error('Kayıt silindi; liste yenilenemedi.', error));
       } catch (e) {
           console.error("Transaction failed during delete entry: ", e);
-          await fetchWorkOrders();
+          await fetchWorkOrders().catch(() => undefined);
+          throw e;
       }
   }, [state, hasPermission, fetchWorkOrders, fetchRecentProductionEntries, _recalculateAndSaveWorkOrder]);
 
@@ -2705,16 +2701,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const allProductionEntries = await getItems<ProductionEntry>('productionEntries');
     const allMachines = await getItems<Machine>('machines');
 
-    const batch = writeBatch(db);
-
     for (const order of allWorkOrders) {
         const newTotals = calculateWorkOrderProductionTotals(order, allProductionEntries, allMachines);
         
         const orderRef = doc(db, "workOrders", order.id);
-        batch.update(orderRef, newTotals);
+        await runTransaction(db, async transaction => {
+            const latest = await transaction.get(orderRef);
+            if (!latest.exists()) return;
+            if ((latest.data().productionRevision || 0) !== ((order as WorkOrder & { productionRevision?: number }).productionRevision || 0)) throw new Error('Üretim kayıtları hesaplama sırasında değişti. Yeniden hesaplamayı tekrar başlatın.');
+            transaction.update(orderRef, newTotals);
+        });
     }
     
-    await batch.commit();
     await fetchWorkOrders(); // Refetch all to update the UI
     await fetchRecentProductionEntries({});
   }, [hasPermission, fetchWorkOrders, fetchRecentProductionEntries]);

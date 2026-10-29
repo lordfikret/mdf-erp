@@ -165,7 +165,7 @@ const MetricDefinitionsEditor = ({ definitions, setDefinitions }: { definitions:
             </div>
             <Button type="button" variant="outline" size="sm" onClick={handleAddDefinition}>Metrik Ekle</Button>
              <p className="text-xs text-muted-foreground">
-                Makineye özel veri giriş alanlarını tanımlayın. `Birincil Üretim` ve `İkincil Üretim` rolleri üretim adedini, `Hurda` rolü ise fireleri temsil eder. Birim Çarpanı, girilen sayıyı bu değerle çarparak kaydeder.
+                Üretim toplamında Toplam alanı varsa o, yoksa Birincil Üretim alanları kullanılır. İkincil Üretim ayrıca gösterilir; üretime tekrar eklenmez. Paketlemede B Kalite, hurdadan ayrı değerlendirilir. Birim Çarpanı, doğrudan üretim girişindeki sayıyı bu değerle çarparak kaydeder; dolum tablosunda gerçek adet girilir.
              </p>
         </div>
     );

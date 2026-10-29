@@ -186,6 +186,9 @@ export type ProductionEntry = {
     hat: string;
     category: string;
     workOrderId?: string;
+    metricDefinitionsSnapshot?: MetricDefinition[];
+    fillingLineRecordId?: string;
+    fillingLineTotals?: { production: number; scrap: number; bQuality: number };
 };
 
 export type Announcement = {

@@ -9,6 +9,7 @@ export type FillingLineField = {
   required?: boolean;
   group?: 'scrap' | 'secondQuality' | 'production';
   computed?: boolean;
+  metricName?: string;
 };
 
 export type FillingLineRecord = {
@@ -237,8 +238,14 @@ export const emptyFillingLineValues = (processType: FillingLineProcess) => Objec
     .map(field => [field.key, '']),
 );
 
+export const parseFillingLineNumber = (value: string | undefined) => {
+  const compact = String(value || '').replace(/\s/g, '');
+  const normalized = /^[+-]?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(compact) ? compact.replace(/\./g, '') : compact;
+  return Number(normalized.replace(',', '.'));
+};
+
 const numericValue = (value: string | undefined) => {
-  const number = Number(String(value || '').replace(/\s/g, '').replace(',', '.'));
+  const number = parseFillingLineNumber(value);
   return Number.isFinite(number) ? number : 0;
 };
 

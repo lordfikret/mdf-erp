@@ -78,6 +78,8 @@ type DetailedReportRow = {
   workOrderMarkalama?: string;
   metrics: Record<string, string | number>;
   netProduction: number;
+  secondaryProduction: number;
+  bQuality: number;
   efficiency: number; // percentage
 };
 
@@ -154,7 +156,7 @@ function PrintableTable({ columns, data, columnVisibility, machinesByName }: Pri
                                         .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
                                     cellContent = salvagedValue || 0;
                                 } else {
-                                const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency', 'workOrderCustomId'];
+                                const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'secondaryProduction', 'bQuality', 'efficiency', 'workOrderCustomId'];
                                 if (baseFields.includes(column.id)) {
                                     cellContent = (row as any)[column.id];
                                 } else {
@@ -248,14 +250,12 @@ const PrintDialog = ({
 
 export default function DetailedReportsPage() {
   const { 
-    productionEntries, 
     machines, 
     workOrders, 
     departments, 
     hats, 
     categories,
-    fetchAndSetProductionEntries,
-    isFetchingProductionEntries,
+    fetchAndSetProductionEntries: fetchProductionReport,
     deleteProductionEntry,
     updateProductionEntry,
     hasPermission,
@@ -267,6 +267,21 @@ export default function DetailedReportsPage() {
     dataLoaded
   } = useStore();
   const { toast } = useToast();
+  const [productionEntries, setReportEntries] = React.useState<ProductionEntry[]>([]);
+  const [isFetchingProductionEntries, setReportLoading] = React.useState(false);
+  const reportRequest = React.useRef(0);
+  const fetchAndSetProductionEntries = React.useCallback(async (filters: Parameters<typeof fetchProductionReport>[0]) => {
+    const request = ++reportRequest.current;
+    setReportLoading(true);
+    try {
+      const entries = await fetchProductionReport(filters);
+      if (request === reportRequest.current) {
+        setReportEntries(entries || []);
+        if (!entries) toast({ title: 'Rapor yüklenemedi', variant: 'destructive' });
+      }
+      return entries;
+    } finally { if (request === reportRequest.current) setReportLoading(false); }
+  }, [fetchProductionReport, toast]);
   const machinesByName = React.useMemo(() => new Map(machines.map(m => [m.name, m])), [machines]);
   
   const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
@@ -507,12 +522,12 @@ export default function DetailedReportsPage() {
       const machine = machinesByName.get(entry.machine);
       const workOrder = entry.workOrderId ? workOrderMap.get(entry.workOrderId) : undefined;
 
-      if (!machine || !machine.metricDefinitions || machine.metricDefinitions.length === 0) {
+      if (!machine?.metricDefinitions?.length && !entry.metricDefinitionsSnapshot?.length && !entry.fillingLineTotals) {
         return {
           id: entry.id, machine: entry.machine, department: entry.department, operator: entry.operator,
           timestamp: entry.timestamp, workOrderId: entry.workOrderId, workOrderCustomId: workOrder?.id_custom,
           workOrderMarkalama: workOrder?.markalama,
-          metrics: entry.metrics, netProduction: 0, efficiency: 0,
+          metrics: entry.metrics, netProduction: 0, secondaryProduction: 0, bQuality: 0, efficiency: 0,
         };
       }
       
@@ -528,7 +543,7 @@ export default function DetailedReportsPage() {
         id: entry.id, machine: entry.machine, department: entry.department, operator: entry.operator,
         timestamp: entry.timestamp, workOrderId: entry.workOrderId, workOrderCustomId: workOrder?.id_custom,
         workOrderMarkalama: workOrder?.markalama,
-        metrics: entry.metrics, netProduction: netProduction, efficiency: efficiency,
+        metrics: entry.metrics, netProduction: netProduction, secondaryProduction: entryTotals.secondaryProduction, bQuality: entryTotals.bQuality, efficiency: efficiency,
       };
     });
     
@@ -537,6 +552,7 @@ export default function DetailedReportsPage() {
     productionEntries.forEach(entry => {
         const machine = machinesByName.get(entry.machine);
         machine?.metricDefinitions?.forEach(def => metricKeys.add(def.name));
+        Object.keys(entry.metrics).forEach(key => metricKeys.add(key));
     });
 
     return {
@@ -626,7 +642,7 @@ export default function DetailedReportsPage() {
         let valA: any;
         let valB: any;
 
-        const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency', 'workOrderCustomId'];
+        const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'secondaryProduction', 'bQuality', 'efficiency', 'workOrderCustomId'];
         if (baseFields.includes(sortConfig.id)) {
             valA = (a as any)[sortConfig.id];
             valB = (b as any)[sortConfig.id];
@@ -706,6 +722,8 @@ export default function DetailedReportsPage() {
 
     const calculatedColumns = [
       { id: 'netProduction', header: 'Brüt Üretim' },
+      { id: 'secondaryProduction', header: 'İkincil Üretim' },
+      { id: 'bQuality', header: 'B Kalite' },
       { id: 'kurtarilan', header: 'Kurtarılan' },
       { id: 'efficiency', header: 'Verimlilik (%)' },
     ];
@@ -778,6 +796,8 @@ export default function DetailedReportsPage() {
                 'Markalama': row.workOrderMarkalama || '—',
                 ...row.metrics,
                 'Brüt Üretim': row.netProduction,
+                'İkincil Üretim': row.secondaryProduction,
+                'B Kalite': row.bQuality,
                 'Verimlilik (%)': row.efficiency.toFixed(1),
             };
             return flattenedRow;
@@ -1146,7 +1166,7 @@ export default function DetailedReportsPage() {
                                           .reduce((sum, def) => sum + (Number(row.metrics[def.name]) || 0), 0);
                                       cellContent = salvagedValue || 0;
                                   } else {
-                                    const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'efficiency', 'workOrderCustomId'];
+                                    const baseFields = ['id', 'machine', 'department', 'operator', 'timestamp', 'netProduction', 'secondaryProduction', 'bQuality', 'efficiency', 'workOrderCustomId'];
                                     if (baseFields.includes(column.id)) {
                                         cellContent = (row as any)[column.id];
                                     } else {

@@ -26,7 +26,11 @@ export function productionReportColumns(machines: Machine[]) {
     { id: "vardiya", label: "Vardiya", type: "column" as const },
   ];
   machines.forEach(machine => {
-    [["Uretim", "Üretim"], ["OK", "OK Ürün"], ["Hurda", "Hurda"], ["HataOrani", "Hata Oranı (%)"]].forEach(([metric, label]) => {
+    const metrics = [["Uretim", "Üretim"], ["OK", "OK Ürün"], ["Hurda", "Hurda"]];
+    if (/paketleme/i.test(`${machine.name} ${machine.department}`)) metrics.push(['BKalite', 'B Kalite']);
+    else if (machine.metricDefinitions?.some(definition => definition.role === 'secondary')) metrics.push(['IkincilUretim', 'İkincil Üretim']);
+    metrics.push(["HataOrani", "Hata Oranı (%)"]);
+    metrics.forEach(([metric, label]) => {
       columns.push({ id: `${machine.name}__${metric}`, label: `${machine.name} - ${label}`, type: "column" });
     });
   });
@@ -35,7 +39,7 @@ export function productionReportColumns(machines: Machine[]) {
 
 export function productionActiveMachines(machines: Machine[], rows: Record<string, any>[]) {
   return machines.filter(machine => rows.some(row =>
-    ["Uretim", "Hurda", "OK"].some(metric => Number(row[`${machine.name}__${metric}`] || 0) !== 0)
+    ["Uretim", "Hurda", "OK", "BKalite", "IkincilUretim"].some(metric => Number(row[`${machine.name}__${metric}`] || 0) !== 0)
   ));
 }
 
@@ -44,16 +48,18 @@ export function productionMachineSummary(machines: Machine[], rows: Record<strin
     const sum = (metric: string) => rows.reduce((total, row) => total + Number(row[`${machine.name}__${metric}`] || 0), 0);
     const production = sum("Uretim");
     const scrap = sum("Hurda");
-    return { name: machine.name, department: machine.department, production, scrap, ok: sum("OK"), errorRate: production ? scrap / production * 100 : 0 };
-  }).filter(machine => machine.production || machine.scrap || machine.ok);
+    return { name: machine.name, department: machine.department, production, scrap, bQuality: sum('BKalite'), secondaryProduction: sum('IkincilUretim'), ok: sum("OK"), errorRate: production ? scrap / production * 100 : 0 };
+  }).filter(machine => machine.production || machine.scrap || machine.ok || machine.bQuality || machine.secondaryProduction);
 }
 
 export function productionDepartmentSummary(machines: ReturnType<typeof productionMachineSummary>) {
-  const groups = new Map<string, { name: string; production: number; scrap: number; ok: number; errorRate: number }>();
+  const groups = new Map<string, { name: string; production: number; scrap: number; bQuality: number; secondaryProduction: number; ok: number; errorRate: number }>();
   machines.forEach(machine => {
-    const group = groups.get(machine.department) || { name: machine.department, production: 0, scrap: 0, ok: 0, errorRate: 0 };
+    const group = groups.get(machine.department) || { name: machine.department, production: 0, scrap: 0, bQuality: 0, secondaryProduction: 0, ok: 0, errorRate: 0 };
     group.production += machine.production;
     group.scrap += machine.scrap;
+    group.bQuality += machine.bQuality;
+    group.secondaryProduction += machine.secondaryProduction;
     group.ok += machine.ok;
     group.errorRate = group.production ? group.scrap / group.production * 100 : 0;
     groups.set(machine.department, group);

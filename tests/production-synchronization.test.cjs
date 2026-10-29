@@ -1,0 +1,183 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const Module = require('node:module');
+const ts = require('typescript');
+const test = require('node:test');
+const cache = new Map();
+function load(name) {
+  if (cache.has(name)) return cache.get(name);
+  const file = path.resolve(__dirname, '../src/lib', name + '.ts');
+  const compiled = new Module(file, module); compiled.paths = module.paths;
+  compiled.require = request => request.startsWith('./') ? load(request.slice(2)) : require(request);
+  compiled._compile(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, file);
+  cache.set(name, compiled.exports); return compiled.exports;
+}
+const { buildFillingProductionMetrics: mapMetrics } = load('filling-line-production');
+const calculations = load('production-calculations');
+const metric = (name, role) => ({ name, role, type: 'number' });
+const machine = defs => ({ id: 'm', name: 'Paketleme 1', department: 'Paketleme', metricDefinitions: defs });
+const fields = [{ key: 'production', label: 'Üretim Adedi', type: 'number', group: 'production' }, { key: 'defect', label: 'Çatlak', type: 'number', group: 'scrap' }, { key: 'second', label: 'Çizik', type: 'number', group: 'secondQuality' }];
+const values = { production: '1.000', defect: '5', second: '10' };
+
+test('metrik sırası ikincil alanı üretimle doldurmaz; Toplam her zaman üretim toplamıdır', () => {
+  const defs = [metric('Optik Seçim', 'secondary'), metric('Üretim Adedi', 'primary'), metric('Toplam', 'Toplam'), metric('Hurda', 'scrap'), metric('B Kalite', 'secondary')];
+  for (const definitions of [defs, [...defs].reverse()]) {
+    const result = mapMetrics(machine(definitions), fields, values, 'X');
+    assert.equal(result.Toplam, 1000); assert.equal(result['Optik Seçim'], 0);
+    assert.equal(result['B Kalite'], 10); assert.equal(result.Hurda, 5);
+    assert.equal(calculations.calculateProductionEntryTotals(machine(definitions), { metrics: result }).production, 1000);
+  }
+});
+test('birebir eşleşen üretim veya hurda başka bir metriğe tekrar eklenmez', () => {
+  const result = mapMetrics(machine([metric('Üretim Adedi', 'primary'), metric('Başka Üretim', 'primary'), metric('Çatlak', 'scrap'), metric('Başka Hurda', 'scrap'), metric('B Kalite', 'secondary')]), fields, values, 'X');
+  assert.equal(result['Başka Üretim'], 0); assert.equal(result['Başka Hurda'], 0);
+});
+test('belirsiz veya geçersiz adet sessizce ilk metriğe atanmaz', () => {
+  assert.throws(() => mapMetrics(machine([metric('A', 'primary'), metric('B', 'primary')]), fields, values, 'X'), /eşleştirin/);
+  assert.throws(() => mapMetrics(machine([]), fields, { ...values, production: '-3' }, 'X'), /Geçersiz/);
+  assert.throws(() => mapMetrics(machine([]), fields, { ...values, production: 'abc' }, 'X'), /Geçersiz/);
+});
+test('özel sütun adı makine metriğine açıkça bağlanabilir; çift bağlama engellenir', () => {
+  const m = machine([metric('Üretim', 'primary'), metric('Hurda', 'scrap'), metric('B Kalite', 'secondary')]);
+  const configured = fields.map(field => field.key === 'production' ? { ...field, label: 'Yeni İsim', metricName: 'Üretim' } : field);
+  assert.equal(mapMetrics(m, configured, values, 'X').Üretim, 1000);
+  assert.throws(() => mapMetrics(m, [...configured, { key: 'duplicate', label: 'Diğer', metricName: 'Üretim' }], values, 'X'), /birden fazla/);
+});
+test('paketleme B Kalite hurda değildir; optik ikincil adet birincil üretimi çoğaltmaz', () => {
+  const packaging = machine([metric('Üretim', 'primary'), metric('2. Kalite', 'secondary_scrap'), metric('Hurda', 'scrap')]);
+  assert.deepEqual(calculations.calculateProductionEntryTotals(packaging, { metrics: { Üretim: 1000, '2. Kalite': 10, Hurda: 5 } }), { production: 1000, scrap: 5, salvaged: 0, tertiarySalvaged: 0, secondaryProduction: 0, bQuality: 10 });
+  const optical = { ...machine([metric('Üretim', 'primary'), metric('İkinci', 'secondary')]), name: 'Optik 1', department: 'Optik' };
+  const result = calculations.calculateProductionEntryTotals(optical, { metrics: { Üretim: 1000, İkinci: 200 } });
+  assert.equal(result.production, 1000); assert.equal(result.secondaryProduction, 200); assert.equal(result.bQuality, 0);
+});
+test('yeni metrik tanımları geçmiş adetleri değiştirmez; dolum B Kalite hurdaya karışmaz', () => {
+  const old = [metric('Eski Üretim', 'primary'), metric('İkinci Seçim Hurda', 'secondary_scrap')];
+  const entry = { metrics: { 'Eski Üretim': 1000, 'İkinci Seçim Hurda': 10 }, metricDefinitionsSnapshot: old, fillingLineTotals: { production: 1000, scrap: 5, bQuality: 10 } };
+  const totals = calculations.calculateProductionEntryTotals(machine([metric('Yeni Ad', 'info')]), entry);
+  assert.equal(totals.production, 1000); assert.equal(totals.scrap, 5); assert.equal(totals.bQuality, 10);
+});
+test('iş emri kimlikleri ve eski numaralar birlikte sayılır, aynı kayıt iki kez sayılmaz', () => {
+  const m = machine([metric('Üretim', 'primary')]);
+  const entries = [{ id: 'a', machine: m.name, department: 'Tarihi Bölüm', workOrderId: 'doc1', metrics: { Üretim: 10 } }, { id: 'b', machine: m.name, department: 'Tarihi Bölüm', workOrderId: '260150', metrics: { Üretim: 20 } }, { id: 'c', machine: m.name, metrics: { Üretim: 500 } }];
+  const totals = calculations.calculateWorkOrderProductionTotals({ id: 'doc1', id_custom: '260150' }, [...entries, entries[0]], [m]);
+  assert.equal(totals.produced, 30); assert.equal(totals.producedByDepartment['Tarihi Bölüm'], 30);
+});
+
+const source = fs.readFileSync(path.resolve(__dirname, '../src/lib/store.tsx'), 'utf8');
+const ast = ts.createSourceFile('store.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+function callback(name, deps) {
+  let expression;
+  const visit = node => { if (ts.isVariableDeclaration(node) && node.name.getText(ast) === name) expression = node.initializer.getText(ast); ts.forEachChild(node, visit); }; visit(ast);
+  assert.ok(expression, name);
+  const code = ts.transpileModule('return ' + expression + ';', { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  return Function(...Object.keys(deps), code)(...Object.values(deps));
+}
+function storeFixture({ failFilling = false, permission = () => true } = {}) {
+  const m = machine([metric('Üretim', 'primary'), metric('Hurda', 'scrap')]);
+  const records = new Map([['workOrders/w', { id_custom: '260150', produced: 0, scrap: 0 }]]);
+  let readsAfterWrites = 0;
+  const snapshot = key => ({ id: key.split('/').at(-1), exists: () => records.has(key), data: () => records.get(key) });
+  const deps = {
+    React: { useCallback: fn => fn }, db: {}, state: { machines: [m], departments: [{ name: 'Paketleme', hat: 'Hat' }], hats: [{ name: 'Hat', category: 'Fişek' }], currentUser: { name: 'Personel' }, malfunctions: [], downtimes: [] },
+    hasPermission: permission, doc: (_, collection, id) => `${collection}/${id}`, collection: (_, name) => name,
+    getDoc: async key => snapshot(key), increment: amount => ({ increment: amount }),
+    parseTurkishDate: () => new Date('2026-10-29T10:00:00Z'), removeUndefinedFields: value => JSON.parse(JSON.stringify(value)),
+    _recalculateAndSaveWorkOrder: async () => {}, fetchRecentProductionEntries: async () => {}, fetchWorkOrders: async () => {},
+    ...calculations,
+    runTransaction: async (_, fn) => {
+      const writes = [];
+      await fn({
+        get: async key => { if (writes.length) { readsAfterWrites++; throw new Error('Read after write'); } return snapshot(key); },
+        set: (key, value) => { if (failFilling && key.startsWith('fillingLineRecords/')) throw new Error('Filling write denied'); writes.push(['set', key, value]); },
+        update: (key, value) => { if (failFilling && key.startsWith('fillingLineRecords/')) throw new Error('Filling write denied'); writes.push(['update', key, value]); },
+        delete: key => writes.push(['delete', key]),
+      });
+      for (const [op, key, value] of writes) {
+        if (op === 'delete') { records.delete(key); continue; }
+        const updated = op === 'set' ? { ...value } : { ...records.get(key), ...value };
+        for (const [field, item] of Object.entries(value)) if (item && typeof item === 'object' && 'increment' in item) updated[field] = (records.get(key)?.[field] || 0) + item.increment;
+        records.set(key, updated);
+      }
+    },
+  };
+  return { deps, records, readsAfterWrites: () => readsAfterWrites };
+}
+const payload = () => ({ machine: 'Paketleme 1', workOrderId: 'w', metrics: { Üretim: 1000, Hurda: 5 }, entryDateString: '29.10.2026 12:00:00', entryQueryTimestamp: '2026-10-29T10:00:00Z', submissionId: 'filling-line-r', fillingLineRecord: { id: 'r', data: { values: { production: '1000' }, syncStatus: 'synced' } } });
+test('üretim ve dolum tek transaction ile kaydedilir; tekrar istek adetleri çoğaltmaz', async () => {
+  const fixture = storeFixture(); const add = callback('addProductionEntry', fixture.deps);
+  await add(payload()); await add(payload());
+  assert.ok(fixture.records.has('productionEntries/filling-line-r')); assert.ok(fixture.records.has('fillingLineRecords/r'));
+  assert.equal(fixture.records.get('workOrders/w').produced, 1000);
+  assert.equal(fixture.records.get('productionEntries/filling-line-r').fillingLineRecordId, 'r');
+  assert.equal(fixture.readsAfterWrites(), 0);
+});
+test('dolum yazımı başarısız olursa üretim ve iş emri de değişmez', async () => {
+  const fixture = storeFixture({ failFilling: true });
+  await assert.rejects(callback('addProductionEntry', fixture.deps)(payload()), /denied/);
+  assert.equal(fixture.records.size, 1); assert.equal(fixture.records.get('workOrders/w').produced, 0);
+});
+test('kapsül paketleme stok okuması transaction yazılarından önce yapılır', async () => {
+  const fixture = storeFixture();
+  const data = payload(); data.metrics.Kalibre = '9mm'; data.metrics['Paket Tipi'] = 'Bulk';
+  await callback('addProductionEntry', fixture.deps)(data);
+  assert.equal(fixture.readsAfterWrites(), 0);
+  assert.equal(fixture.records.get('capsuleInventory/9mm_Bulk').quantity, 1000);
+});
+test('bağlı kayıt tek ekrandan ayrıştırılarak düzenlenemez; eşli güncelleme zamanı korur', async () => {
+  const fixture = storeFixture(); await callback('addProductionEntry', fixture.deps)(payload());
+  const update = callback('updateProductionEntry', fixture.deps);
+  await assert.rejects(update('filling-line-r', { metrics: { Üretim: 900, Hurda: 5 } }), /Dolum Hattı/);
+  await update('filling-line-r', { metrics: { Üretim: 900, Hurda: 5 } }, { id: 'r', data: { values: { production: '900' } } });
+  assert.equal(fixture.records.get('productionEntries/filling-line-r').metrics.Üretim, 900);
+  assert.equal(fixture.records.get('fillingLineRecords/r').values.production, '900');
+  assert.equal(fixture.records.get('productionEntries/filling-line-r').timestamp, '29.10.2026 12:00:00');
+});
+test('silme dolum ve üretimi birlikte kaldırır, tekrar silme toplamı azaltmaz', async () => {
+  const fixture = storeFixture(); await callback('addProductionEntry', fixture.deps)(payload());
+  const remove = callback('deleteProductionEntry', fixture.deps);
+  await remove('filling-line-r'); await remove('filling-line-r');
+  assert.equal(fixture.records.has('productionEntries/filling-line-r'), false); assert.equal(fixture.records.has('fillingLineRecords/r'), false);
+  assert.equal(fixture.records.get('workOrders/w').produced, 0);
+});
+test('yalnız dolum silme yetkisi normal üretim kayıtlarını silemez', async () => {
+  const fixture = storeFixture({ permission: key => key === 'delete_filling_line_records' });
+  await assert.rejects(callback('deleteProductionEntry', fixture.deps)('normal-entry'), /yetkiniz/);
+});
+test('iş emri yeniden hesaplanırken Firestore kimliği hesaba katılır', async () => {
+  const fixture = storeFixture();
+  fixture.records.set('productionEntries/a', { machine: 'Paketleme 1', department: 'Paketleme', workOrderId: 'w', metrics: { Üretim: 1000, Hurda: 5 } });
+  Object.assign(fixture.deps, { query: () => 'query', where: () => 'filter', getDocs: async () => ({ docs: [{ id: 'a', data: () => fixture.records.get('productionEntries/a') }] }), calculateDepartmentCapacities: () => ({}), calculateEstimatedRemainingTime: () => ({}), setState: () => {} });
+  await callback('_recalculateAndSaveWorkOrder', fixture.deps)('w', fixture.deps.state.machines, [], [], []);
+  assert.equal(fixture.records.get('workOrders/w').produced, 1000);
+});
+test('eşzamanlı giriş sırasında eski yeniden-hesaplama yeni toplamları ezmez', async () => {
+  const fixture = storeFixture();
+  Object.assign(fixture.deps, { query: () => 'query', where: () => 'filter', getDocs: async () => { fixture.records.set('workOrders/w', { id_custom: '260150', produced: 1234, productionRevision: 1 }); return { docs: [] }; }, calculateDepartmentCapacities: () => ({}), calculateEstimatedRemainingTime: () => ({}), setState: () => {} });
+  await callback('_recalculateAndSaveWorkOrder', fixture.deps)('w', [], [], [], []);
+  assert.equal(fixture.records.get('workOrders/w').produced, 1234);
+});
+test('adetlerin binlik ayracı her dolum toplamında aynı okunur', () => {
+  const { parseFillingLineNumber, fillingLineValuesTotal } = load('filling-line');
+  assert.equal(parseFillingLineNumber('1.000'), 1000);
+  assert.equal(parseFillingLineNumber('1.000.000'), 1000000);
+  assert.equal(parseFillingLineNumber('1000.0'), 1000);
+  assert.equal(fillingLineValuesTotal(fields, values, 'production'), 1000);
+});
+test('paketlenen A kalite adedinden hurda ikinci kez düşülmez', () => {
+  const m = machine([metric('Üretim', 'primary'), metric('Hurda', 'scrap')]);
+  assert.equal(calculations.calculateGoodProduction(m, { metrics: { Üretim: 1000, Hurda: 5 } }), 1000);
+  assert.equal(calculations.calculateGoodProduction({ ...m, name: 'Pres', department: 'Pres' }, { metrics: { Üretim: 1000, Hurda: 5 } }), 995);
+});
+test('eski dolum paketleme kaydındaki ikinci seçim alanı B kalite olarak hesaplanır', () => {
+  const m = machine([metric('Üretim', 'primary'), metric('İkinci Seçim Hurda', 'secondary_scrap'), metric('Hurda', 'scrap')]);
+  const result = calculations.calculateProductionEntryTotals(m, { id: 'filling-line-legacy', metrics: { Üretim: 1000, 'İkinci Seçim Hurda': 20, Hurda: 5 } });
+  assert.equal(result.bQuality, 20); assert.equal(result.scrap, 5);
+});
+test('rapor verileri ortak son-kayıt listesine bağlı değildir; yeniden hesaplama kimliği ve revision koruması vardır', () => {
+  const report = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/detailed-reports/page.tsx'), 'utf8');
+  assert.match(report, /const \[productionEntries, setReportEntries\]/);
+  assert.match(report, /request === reportRequest.current/);
+  assert.match(source, /currentOrder = \{ \.\.\.workOrderDoc.data\(\), id: orderId \}/);
+  assert.match(source, /latest.data\(\).productionRevision/);
+});

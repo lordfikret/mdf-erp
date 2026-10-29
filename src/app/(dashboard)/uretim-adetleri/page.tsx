@@ -57,7 +57,7 @@ import { cn, parseTurkishDate } from "@/lib/utils"
 import _ from "lodash"
 import * as XLSX from "xlsx"
 import { renderToStaticMarkup } from "react-dom/server"
-import { calculateProductionEntryTotals } from "@/lib/production-calculations"
+import { calculateGoodProduction, calculateProductionEntryTotals } from "@/lib/production-calculations"
 import {
   Bar, BarChart, CartesianGrid, XAxis, YAxis,
   Cell,
@@ -393,8 +393,10 @@ export default function UretimAdetleriPage() {
 
                 row[`${m.name}__Uretim`] = uretim;
                 row[`${m.name}__Hurda`] = hurda;
+                row[`${m.name}__BKalite`] = _.sumBy(entryTotals, totals => totals.bQuality);
+                row[`${m.name}__IkincilUretim`] = _.sumBy(entryTotals, totals => totals.secondaryProduction);
                 const kurtarilan = _.sumBy(entryTotals, totals => totals.salvaged + totals.tertiarySalvaged);
-                row[`${m.name}__OK`] = Math.max(0, uretim - hurda + kurtarilan);
+                row[`${m.name}__OK`] = _.sumBy(machineEntries, entry => calculateGoodProduction(m, entry));
                 row[`${m.name}__HataOrani`] = uretim > 0 ? (hurda / uretim) * 100 : 0;
             });
 
@@ -423,19 +425,20 @@ export default function UretimAdetleriPage() {
 
     const machineSummary = React.useMemo(() => productionMachineSummary(reportMachines, displayData), [reportMachines, displayData]);
     const departmentSummary = React.useMemo(() => productionDepartmentSummary(machineSummary), [machineSummary]);
-    const reportSummary = machineSummary.find(machine => machine.name === qualityMachine) || machineSummary[0] || { name: "", production: 0, scrap: 0, ok: 0 };
+    const reportSummary = machineSummary.find(machine => machine.name === qualityMachine) || machineSummary[0] || { name: "", production: 0, scrap: 0, bQuality: 0, ok: 0 };
     const qualityMix = React.useMemo(() => [
         { name: 'OK Ürün', value: reportSummary.ok, color: '#10b981' },
         { name: 'Hurda', value: reportSummary.scrap, color: '#ef4444' },
+        { name: 'B Kalite', value: reportSummary.bQuality, color: '#f59e0b' },
     ].filter(item => item.value > 0), [reportSummary]);
 
-    const qualityTotal = reportSummary.ok + reportSummary.scrap;
+    const qualityTotal = reportSummary.ok + reportSummary.scrap + reportSummary.bQuality;
     const qualityOkRate = qualityTotal > 0 ? (reportSummary.ok / qualityTotal) * 100 : 0;
     // Prepare table grouping & columns structure
     const departmentChart = machineSummary.map(machine => ({ name: machine.name, Üretim: machine.production, Hurda: machine.scrap }));
     const rawRows = React.useMemo(() => sortProductionEntryRows(productionEntries.map(entry => {
         const machine = machines.find(item => item.name === entry.machine);
-        const totals = machine ? calculateProductionEntryTotals(machine, entry) : null;
+        const totals = calculateProductionEntryTotals(machine, entry);
         const errorRate = totals ? (totals.production > 0 ? totals.scrap / totals.production * 100 : 0) : null;
         return {
             id: entry.id, _timestamp: parseTurkishDate(entry.timestamp)?.getTime() || 0, _errorRate: errorRate,
@@ -443,7 +446,8 @@ export default function UretimAdetleriPage() {
             "İş Emri": workOrders.find(order => order.id === entry.workOrderId)?.id_custom || entry.workOrderId || "—",
             Bölüm: entry.department, Makine: entry.machine, Operatör: entry.operator,
             Üretim: totals?.production ?? "—", Hurda: totals?.scrap ?? "—",
-            OK: totals ? Math.max(0, totals.production - totals.scrap + totals.salvaged + totals.tertiarySalvaged) : "—",
+            "B Kalite": totals.bQuality, "İkincil Üretim": totals.secondaryProduction,
+            OK: calculateGoodProduction(machine, entry),
             "Hata %": errorRate !== null ? productionPercent(errorRate) : "—",
         };
     }), sortColumn, sortDirection), [productionEntries, machines, workOrders, sortColumn, sortDirection]);
@@ -575,15 +579,15 @@ export default function UretimAdetleriPage() {
             {wasReportGenerated && machineSummary.length > 0 && <Card className="overflow-hidden">
                 <CardHeader className="py-3"><CardTitle className="text-base">Makine Üretim Adetleri</CardTitle></CardHeader>
                 <CardContent className="p-0"><div className="overflow-x-auto">
-                    <table className="w-full text-sm"><thead className="bg-slate-900 text-white"><tr><th className="px-3 py-2 text-center">Makine</th>{["Üretim", "OK", "Hurda", "Hata %"].map(label => <th key={label} className="px-3 py-2 text-center">{label}</th>)}</tr></thead>
+                    <table className="w-full text-sm"><thead className="bg-slate-900 text-white"><tr><th className="px-3 py-2 text-center">Makine</th>{["Üretim", "OK", "Hurda", "B Kalite", "İkincil Üretim", "Hata %"].map(label => <th key={label} className="px-3 py-2 text-center">{label}</th>)}</tr></thead>
                         <tbody>{departmentSummary.map(group => <React.Fragment key={group.name}>
-                            <tr className="bg-slate-50"><th colSpan={5} className="px-3 py-2 text-left text-sm">{group.name}</th></tr>
+                            <tr className="bg-slate-50"><th colSpan={7} className="px-3 py-2 text-left text-sm">{group.name}</th></tr>
                             {machineSummary.filter(machine => machine.department === group.name).map(machine => <tr key={machine.name} className="border-b hover:bg-indigo-50/50">
                                 <td className="px-3 py-1.5 font-medium">{machine.name}</td>
-                                {[machine.production, machine.ok, machine.scrap].map((value, index) => <td key={index} className="px-3 py-1.5 text-right tabular-nums">{value.toLocaleString("tr-TR")}</td>)}
+                                {[machine.production, machine.ok, machine.scrap, machine.bQuality, machine.secondaryProduction].map((value, index) => <td key={index} className="px-3 py-1.5 text-right tabular-nums">{value.toLocaleString("tr-TR")}</td>)}
                                 <td className="px-3 py-1.5 text-right tabular-nums">{productionPercent(machine.errorRate)}</td>
                             </tr>)}
-                            <tr className="border-b-2 bg-indigo-50 font-bold"><td className="px-3 py-2">{group.name} Toplamı</td>{[group.production, group.ok, group.scrap].map((value, index) => <td key={index} className="px-3 py-2 text-right tabular-nums">{value.toLocaleString("tr-TR")}</td>)}<td className="px-3 py-2 text-right">{productionPercent(group.errorRate)}</td></tr>
+                            <tr className="border-b-2 bg-indigo-50 font-bold"><td className="px-3 py-2">{group.name} Toplamı</td>{[group.production, group.ok, group.scrap, group.bQuality, group.secondaryProduction].map((value, index) => <td key={index} className="px-3 py-2 text-right tabular-nums">{value.toLocaleString("tr-TR")}</td>)}<td className="px-3 py-2 text-right">{productionPercent(group.errorRate)}</td></tr>
                         </React.Fragment>)}</tbody>
                     </table>
                 </div></CardContent>
