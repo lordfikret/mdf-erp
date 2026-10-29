@@ -104,7 +104,7 @@ test('client translates network and permission errors to actionable Turkish mess
   } finally { global.fetch = original; }
 });
 
-test('altıdan fazla GKK görseli tek ek sayfada kalır ve tuval dışına taşmaz', async () => {
+test('GKK görselleri altışarlı ek sayfalara bölünür ve tuval dışına taşmaz', async () => {
   const originals = { document: global.document, Image: global.Image, fetch: global.fetch, create: URL.createObjectURL, revoke: URL.revokeObjectURL };
   const boxes = []; let images = 0; let pages = 0;
   global.document = { createElement: () => ({ getContext: () => ({ fillRect() {}, fillText() {}, measureText: text => ({ width: text.length * 9 }), strokeRect: (...box) => boxes.push(box), drawImage() { images++; } }), toDataURL: () => 'data:image/jpeg;base64,AA==' }) };
@@ -112,12 +112,12 @@ test('altıdan fazla GKK görseli tek ek sayfada kalır ve tuval dışına taşm
   global.fetch = async () => new Response(new Uint8Array([1]), { headers: { 'Content-Type': 'image/jpeg' } });
   URL.createObjectURL = () => 'blob:test'; URL.revokeObjectURL = () => {};
   try {
-    for (const count of [1, 6, 7, 12, 24]) {
+    for (const count of [0, 1, 6, 7, 12, 13, 24]) {
       boxes.length = 0; images = 0; pages = 0;
       const photos = Array.from({ length: count }, () => photo);
       await appendGkkReportPhotos({ addPage() { pages++; }, addImage() {}, internal: { pageSize: { getWidth: () => 595, getHeight: () => 842 } } }, photos, 'Ürün', 'LOT', 'item');
       assert.equal(images, count);
-      assert.equal(pages, 1);
+      assert.equal(pages, Math.ceil(count / 6));
       for (const [x, y, width, height] of boxes) { assert.ok(x >= 0 && y >= 0); assert.ok(x + width <= 1190.01); assert.ok(y + height <= 1684.01); }
     }
     const entry = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/kalite-kontrol/gkk-takip/gkk-report-form-dialog.tsx'), 'utf8');

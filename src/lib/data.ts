@@ -479,6 +479,19 @@ export type QuarantineItem = {
     deletedAt?: string;
     deletedBy?: string;
     deletedById?: string;
+    attachments?: QuarantineAttachment[];
+};
+
+export type QuarantineAttachment = {
+    id: string;
+    name: string;
+    url: string;
+    storagePath: string;
+    contentType: 'application/pdf' | 'image/jpeg' | 'image/png' | 'image/webp';
+    size: number;
+    uploadedAt: string;
+    uploadedBy: string;
+    uploadedById: string;
 };
 
 export type ChemicalLog = {

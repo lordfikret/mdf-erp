@@ -3,6 +3,8 @@
 
 import * as React from 'react';
 import { changeQuarantineHistory, quarantineHistory, type QuarantineHistoryChange } from './quarantine-history';
+import { quarantineAttachmentsEditable, validateQuarantineAttachment } from './quarantine-attachments';
+import type { QuarantineAttachment } from './data';
 import { assertLowerRole, canManageLowerRole, assertPermissionDelegation, permissionMapsEqual } from './role-hierarchy';
 import { incomingQualityLegacy, normalizeIncomingQualityPermissions } from './incoming-quality-permissions';
 import {
@@ -400,6 +402,7 @@ type StoreActions = {
   completeQuarantineRelease: (itemId: string) => Promise<void>;
   deleteQuarantineItem: (itemId: string) => Promise<void>;
   manageQuarantineHistory: (itemId: string, entryId: string, change: QuarantineHistoryChange) => Promise<void>;
+  addQuarantineAttachment: (itemId: string, attachment: QuarantineAttachment) => Promise<void>;
   addChemicalLog: (newItemData: Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>) => Promise<void>;
   updateChemicalLog: (logId: string, updates: Partial<Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>>) => Promise<void>;
   deleteChemicalLog: (logId: string) => Promise<void>;
@@ -4223,6 +4226,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
   }, [state.currentUser, hasPermission]);
 
+  const addQuarantineAttachment = React.useCallback(async (itemId: string, attachment: QuarantineAttachment) => {
+    const actor = state.currentUser;
+    if (!actor || !hasPermission('manage_quarantine')) throw new Error('Karantina dosyası yükleme yetkiniz bulunmuyor.');
+    validateQuarantineAttachment(itemId, attachment, storage.app.options.storageBucket || '');
+    await runTransaction(db, async transaction => {
+      const itemRef = doc(db, 'quarantineItems', itemId);
+      const snapshot = await transaction.get(itemRef);
+      if (!snapshot.exists()) throw new Error('Karantina kaydı bulunamadı.');
+      const item = snapshot.data() as QuarantineItem;
+      if (!quarantineAttachmentsEditable(item)) throw new Error('Silinen, tamamlanan veya çıkış onayına gönderilen ürünün ekleri değiştirilemez.');
+      if (item.attachments?.some(file => file.id === attachment.id)) return;
+      const now = new Date().toISOString();
+      const saved: QuarantineAttachment = { id: attachment.id, name: attachment.name.trim().slice(0, 200), url: attachment.url, storagePath: attachment.storagePath, contentType: attachment.contentType, size: attachment.size, uploadedAt: now, uploadedBy: actor.name, uploadedById: actor.id };
+      transaction.update(itemRef, {
+        attachments: arrayUnion(saved),
+        history: [...quarantineHistory({ ...item, id: itemId }), { id: createQuarantineHistoryId(), action: 'update', timestamp: now, userId: actor.id, userName: actor.name, note: `Rapor / görsel eklendi: ${saved.name}` }],
+      });
+    });
+  }, [state.currentUser, hasPermission]);
+
   const manageQuarantineHistory = React.useCallback(async (itemId: string, entryId: string, change: QuarantineHistoryChange) => {
     const actor = state.currentUser;
     if (!actor || actor.role !== 'Admin') throw new Error('İşlem geçmişini yalnızca Admin düzenleyebilir veya silebilir.');
@@ -4841,6 +4864,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     completeQuarantineRelease,
     deleteQuarantineItem,
     manageQuarantineHistory,
+    addQuarantineAttachment,
     addChemicalLog,
     updateChemicalLog,
     deleteChemicalLog,
@@ -4883,7 +4907,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fetchCapsuleInventoryLogs,
     updateCapsuleInventory,
     withdrawFromCapsuleInventory,
-  }), [state, login, loginWithId, logout, hasPermission, fetchMachines, fetchMachineLayouts, fetchFloorElements, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchAndSetMalfunctions, fetchAndSetDowntimes, fetchAndSetShipments, fetchAndSetCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, updateMachineLayout, addFloorElement, updateFloorElement, deleteFloorElement, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, updateRoleOrder, updateRoleColor, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, initializeShipmentPalletPlan, addShipmentLot, updateShipmentLot, deleteShipmentLot, addShipmentPallet, deleteShipmentPallet, updateShipmentPallet, updateShipmentPalletStatus, revertShipmentPalletStatus, allocateShipmentBoxes, removeShipmentBoxes, addCupShipment, reviewCupShipment, ensureCupShipmentQr, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, deleteMoldLog, addCupLog, updateCupLog, deleteCupLog, addOrsLog, updateOrsLog, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, requestQuarantineRelease, reviewQuarantineRelease, completeQuarantineRelease, deleteQuarantineItem, manageQuarantineHistory, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, updateTask, saveTaskAssigneeGroups, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, addGkkItem, updateGkkItem, deleteGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType, getNextGkkLotSequence, fetchReferenceSamples, addReferenceSample, updateReferenceSample, deleteReferenceSample, fetchCapsuleInventory, fetchCapsuleInventoryLogs, updateCapsuleInventory, withdrawFromCapsuleInventory]);
+  }), [state, login, loginWithId, logout, hasPermission, fetchMachines, fetchMachineLayouts, fetchFloorElements, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchAndSetMalfunctions, fetchAndSetDowntimes, fetchAndSetShipments, fetchAndSetCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, updateMachineLayout, addFloorElement, updateFloorElement, deleteFloorElement, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, updateRoleOrder, updateRoleColor, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, initializeShipmentPalletPlan, addShipmentLot, updateShipmentLot, deleteShipmentLot, addShipmentPallet, deleteShipmentPallet, updateShipmentPallet, updateShipmentPalletStatus, revertShipmentPalletStatus, allocateShipmentBoxes, removeShipmentBoxes, addCupShipment, reviewCupShipment, ensureCupShipmentQr, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, deleteMoldLog, addCupLog, updateCupLog, deleteCupLog, addOrsLog, updateOrsLog, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, requestQuarantineRelease, reviewQuarantineRelease, completeQuarantineRelease, deleteQuarantineItem, manageQuarantineHistory, addQuarantineAttachment, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, updateTask, saveTaskAssigneeGroups, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, addGkkItem, updateGkkItem, deleteGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType, getNextGkkLotSequence, fetchReferenceSamples, addReferenceSample, updateReferenceSample, deleteReferenceSample, fetchCapsuleInventory, fetchCapsuleInventoryLogs, updateCapsuleInventory, withdrawFromCapsuleInventory]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }

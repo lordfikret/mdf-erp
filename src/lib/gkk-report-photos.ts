@@ -1,5 +1,5 @@
 import type jsPDF from 'jspdf';
-import { readQCReportImage, qcPhotoGrid } from './quality-control-report-images';
+import { readQCReportImage } from './quality-control-report-images';
 import { auth } from './firebase/config';
 
 export type GkkReportPhoto = { id: string; name: string; url: string; storagePath: string; note?: string };
@@ -23,20 +23,22 @@ export async function loadGkkReportPhoto(itemId: string, photo: GkkReportPhoto) 
   return readQCReportImage(response);
 }
 
-/** Keep the first page untouched and fit all photos on one A4 appendix. */
+/** Keep the first page untouched; each appendix holds up to six photos. */
 export async function appendGkkReportPhotos(pdf: jsPDF, photos: GkkReportPhoto[], product: string, lot: string, itemId: string) {
   if (!photos.length) return;
-  const layout = photos.length <= 6 ? { columns: 2, cellWidth: 530, cellHeight: 475, gap: 20 } : qcPhotoGrid(photos.length, 1080, 1465, 20);
-  const captionFont = Math.min(19, layout.cellWidth / 20, layout.cellHeight / 16);
-  const captionHeight = photos.length <= 6 ? 100 : captionFont * 3.7 + 15;
+  const layout = { columns: 2, cellWidth: 530, cellHeight: 475, gap: 20 };
+  const captionFont = 19;
+  const captionHeight = 100;
   const imageHeight = Math.max(1, layout.cellHeight - captionHeight);
+  for (let offset = 0; offset < photos.length; offset += 6) {
+  const pagePhotos = photos.slice(offset, offset + 6);
   const canvas = document.createElement('canvas'); canvas.width = 1190; canvas.height = 1684;
   const context = canvas.getContext('2d'); if (!context) throw new Error('Görsel sayfası oluşturulamadı.');
   context.fillStyle = 'white'; context.fillRect(0, 0, canvas.width, canvas.height);
   context.fillStyle = '#172033'; context.font = 'bold 30px Arial'; context.fillText('ÜRÜN / UYGUNSUZLUK GÖRSELLERİ', 55, 65);
   context.font = '22px Arial'; context.fillText(`${product} · GKK Lot: ${lot}`, 55, 103);
-  for (let index = 0; index < photos.length; index++) {
-    const photo = photos[index]; const blob = await loadGkkReportPhoto(itemId, photo);
+  for (let index = 0; index < pagePhotos.length; index++) {
+    const photo = pagePhotos[index]; const blob = await loadGkkReportPhoto(itemId, photo);
     const source = URL.createObjectURL(blob);
     try {
       const image = new Image();
@@ -48,7 +50,7 @@ export async function appendGkkReportPhotos(pdf: jsPDF, photos: GkkReportPhoto[]
       context.drawImage(image, x + (layout.cellWidth - width) / 2, y + 12 + (imageHeight - height) / 2, width, height);
       context.fillStyle = '#172033'; context.font = `${captionFont}px Arial`;
       const textY = y + imageHeight + 12 + captionFont * 1.3;
-      const characters = Array.from(`${index + 1}. ${photo.note || photo.name}`); let line = '', lineIndex = 0;
+      const characters = Array.from(`${offset + index + 1}. ${photo.note || photo.name}`); let line = '', lineIndex = 0;
       for (const character of characters) {
         if (character === '\n' || (context.measureText(line + character).width > layout.cellWidth - 40 && line)) {
           if (lineIndex === 2) { context.fillText(line + '…', x + 12, textY + 2 * captionFont * 1.2); line = ''; break; }
@@ -59,4 +61,6 @@ export async function appendGkkReportPhotos(pdf: jsPDF, photos: GkkReportPhoto[]
     } finally { URL.revokeObjectURL(source); }
   }
   pdf.addPage(); pdf.addImage(canvas.toDataURL('image/jpeg', 0.9), 'JPEG', 0, 0, pdf.internal.pageSize.getWidth(), pdf.internal.pageSize.getHeight(), undefined, 'FAST');
+  canvas.width = 0; canvas.height = 0;
+  }
 }

@@ -583,7 +583,7 @@ export const GkkReportFormDialog = ({
         <section className="space-y-3 rounded-xl border p-4">
           <Label className="text-base font-semibold">Ürün / Uygunsuzluk Görselleri</Label>
           <Input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={uploadingPhotos} onChange={event => { void uploadPhotos(event.target.files); event.target.value = ''; }} />
-          <p className="text-xs text-muted-foreground">Görsel başına 10 MB · Raporda ikinci sayfada gösterilir.</p>
+          <p className="text-xs text-muted-foreground">Görsel başına 10 MB · Görseller rapora 6'şarlı sayfalar halinde eklenir.</p>
           {uploadingPhotos && <p className="text-sm">Görseller yükleniyor…</p>}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">{photos.map(photo => <div key={photo.id} className="space-y-2 rounded-lg border p-2"><img src={photo.url} alt={photo.note || photo.name} className="h-32 w-full object-contain" /><Label htmlFor={`gkk-photo-note-${photo.id}`}>Görsel açıklaması</Label><Textarea id={`gkk-photo-note-${photo.id}`} rows={3} className="min-h-20 resize-y text-base" placeholder="Görsele ilişkin açıklama yazın" maxLength={150} value={photo.note || ''} onChange={event => setPhotos(previous => previous.map(item => item.id === photo.id ? { ...item, note: event.target.value } : item))} /><Button variant="outline" size="sm" disabled={uploadingPhotos} onClick={() => setPhotos(previous => previous.filter(item => item.id !== photo.id))}><Trash2 className="mr-1 h-3 w-3" />Kaldır</Button></div>)}</div>
         </section>
