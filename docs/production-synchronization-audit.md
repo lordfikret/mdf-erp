@@ -22,7 +22,7 @@ Paketleme makinelerinin etkin tanımlarında B Kalite bulunur; eksikse eklenir. 
 
 - Dolumdan gelen bağlı bir kaydın adetleri Dolum Hattı Verileri ekranından düzenlenir; üretim ekranından bağımsız değişiklik engellenir. Üretim ekranından silme bağlı dolum satırını da siler.
 - İş emri toplamı, o iş emrine bağlanan tüm tarihlerin kayıtlarını içerir. Farklı operasyonların üretim toplamı nihai paketli ürün adedi anlamına gelmez.
-- Mevcut canlı belgelerde eksik eş, yanlış miktar, personel hatası veya gerçek mükerrer kayıt taraması yapılmadı. Canlı belge silinmedi, taşınmadı veya topluca yeniden yazılmadı. Özellikle eski eksik dolum bağlantıları ayrıca salt okunur kayıt karşılaştırması gerektirir.
+- İlk inceleme kod ve yerel testlerle sınırlıydı. Daha sonra 260201 iş emrinin 26–29 Ekim tarihli 8 paketleme satırı canlı veriden karşılaştırıldı ve kullanıcı onayıyla aşağıdaki sınırlı düzeltme yapıldı. Diğer eski kayıtlar için toplu bir mutabakat yapılmadı.
 - Firestore güvenlik kuralları değiştirilmedi. Tarayıcı/gerçek hesap üzerinden uçtan uca işlem yapılmadı; yerel kaynak, taklit transaction testleri ve TypeScript doğrulaması kullanıldı.
 - Kapsül paketleme düzenlemesinde stok miktar farkı artık üretim ve iş emriyle aynı transaction içinde uygulanır. Geçmişte oluşmuş olabilecek stok farkları kendiliğinden düzeltilmez; canlı stok mutabakatı ayrıca gerekir.
 - Deploy yapılmadı. Git uzak deposu tanımlı olmadığından değişiklikler yalnız yerel commit ile kaydedilebilir.
@@ -44,3 +44,13 @@ Rapor hem tarih aralığındaki dolum satırlarını hem doğrudan üretim kayı
 İş emrinde paketlemenin net adedinden hurda tekrar düşülmez. İş emri silme kontrolü belge kimliği, eski iş emri numarası ve dolum bağlantılarını kapsar; kontrol sırasında yeni üretim varsa revizyon kontrolü silmeyi durdurur. Aynı üretim kayıt kimliği farklı miktarla tekrar kullanılamaz. Güvenli tamsayı sınırını aşan miktarlar reddedilir. Sadece miktar düzenlenirken queryTimestamp yeniden oluşturulmaz.
 
 Son doğrulama: 267 otomatik test, TypeScript ve localhost HTTP kontrolü geçti. Gerçek hesapla tarayıcıdan canlı üretim ekleme/silme testi yapılmadı. Firestore kuralları ve ilgisiz GKK değişikliği korunmuştur.
+
+## Onaylı 8 kayıt düzeltmesi
+
+`packaging-260201-20261029` işlemi öncesinde 8 dolum, 8 bağlı üretim, makine/metrik tanımları, tablo yapılandırması, iş emri ve iş emrinin 14 üretim belgesi yerel yedeğe alındı. Yedek Git'e eklenmedi. `before.json` SHA-256: `99e1d00ed915f8eb5203e0325824b5ca7f9c38b33f65480922396baacf99aa0f`.
+
+Yazma öncesi tüm ilgili belgeler yedekle karşılaştırıldı. Tek transaction ile yalnız 8 bağlı üretim kaydının metrikleri, 8 dolum kaydının senkronizasyon bilgisi, ilgili makinenin tanımları ve iş emri toplamları güncellendi. Kaynak dolum değerleri, üretim tarih/saatleri ve kayıt yapan kişi korunmuştur. Tablo yapılandırması, diğer üretim belgeleri ve güvenlik kuralları değiştirilmemiştir.
+
+Düzeltilen 8 kaydın toplamları: paketlenen 75.000, B Kalite 1.068, hurda 2.031. Üretim tarafında önceden hurda 2.233 ve B Kalite 0 hesaplanıyordu. İş emrinin tamamında üretim 125.000 olarak korunmuş, hurda 2.771'den 2.569'a gelmiştir. Diğer 6 üretim kaydına dokunulmamıştır. Son okumada hem bağlı belgeler hem haftalık rapor hesabı için uyuşmazlık sayısı 0'dır.
+
+Giriş kodu eş anlamlı metrikleri bağlar; eksik makine alanları yetkili tablo yapılandırma kaydıyla atomik tamamlanır. B Kalite ayrıntısı ve toplamı iki kez sayılmaz; farklı toplam veya yanlış metrik rolü kaydı durdurur. Mevcut adlar, sıralama ve çarpanlar korunur. 274 test ve TypeScript kontrolü geçti. Yeni giriş koruması yerel koddadır; canlı siteye aktarılması için ayrıca deploy onayı gereklidir.

@@ -86,6 +86,7 @@ function storeFixture({ failFilling = false, permission = () => true } = {}) {
     _recalculateAndSaveWorkOrder: async () => {}, fetchRecentProductionEntries: async () => {}, fetchWorkOrders: async () => {},
     ...calculations,
     ...load('production-inventory'),
+    ...load('filling-line-metric-binding'),
     runTransaction: async (_, fn) => {
       const writes = [];
       await fn({

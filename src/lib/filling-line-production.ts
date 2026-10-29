@@ -2,11 +2,17 @@ import type { Machine, MetricDefinition } from './data';
 import type { FillingLineField } from './filling-line';
 import { fillingLineValuesTotal, parseFillingLineNumber } from './filling-line';
 import { isBQualityMetric } from './machine-metric-contract';
+import { fillingMetricMatches, normalizePackagingQualityMetrics } from './filling-line-metric-binding';
 
 const normalized = (value: string) => value.toLocaleLowerCase('tr-TR').replace(/[^a-z0-9çğıöşü]/g, '');
 export function isFillingMetricCompatible(field: FillingLineField, metric: MetricDefinition) {
   if (field.computed) return metric.type === 'number' && (field.key === 'secondQualityTotal' ? isBQualityMetric(metric.name) : metric.role === 'scrap' && !isBQualityMetric(metric.name));
-  return field.type === 'number' ? metric.type === 'number' : metric.type !== 'number';
+  if (field.type !== 'number') return metric.type !== 'number';
+  if (metric.type !== 'number') return false;
+  if (field.group === 'production') return ['primary', 'Toplam'].includes(metric.role);
+  if (field.group === 'scrap') return ['scrap', 'secondary_scrap'].includes(metric.role) && !isBQualityMetric(metric.name);
+  if (field.group === 'secondQuality') return ['secondary', 'secondary_scrap'].includes(metric.role);
+  return true;
 }
 const numeric = (value: string) => {
   const result = parseFillingLineNumber(value);
@@ -30,9 +36,10 @@ export function buildFillingProductionMetrics(machine: Machine, fields: FillingL
       ? normalized(field.metricName) === normalized(metric.name)
       : field.computed
         ? field.key === 'secondQualityTotal' && isBQualityMetric(metric.name)
-        : [field.label, field.key].some(name => normalized(name) === normalized(metric.name)));
+        : fillingMetricMatches(field, metric));
     if (matches.length > 1) throw new Error(`${machine.name}: ${metric.name} metriğine birden fazla sütun bağlı.`);
     const field = matches[0];
+    if (field && !isFillingMetricCompatible(field, metric)) throw new Error(`${machine.name}: ${field.label} ile ${metric.name} veri tipi veya toplam grubu uyumsuz.`);
     if (field?.computed) {
       metrics[metric.name] = fillingLineValuesTotal(fields, values, field.key === 'scrapTotal' ? 'scrap' : 'secondQuality');
       matched.add(metric.name);
@@ -61,5 +68,5 @@ export function buildFillingProductionMetrics(machine: Machine, fields: FillingL
   // Legacy packaging machines used secondary_scrap for B quality. Preserve that mapping,
   // while keeping its quantity separate from actual scrap in the canonical totals.
   assign('secondQuality', bMetrics.length ? bMetrics : definitions.filter(metric => metric.role === 'secondary_scrap'));
-  return metrics;
+  return normalizePackagingQualityMetrics(machine, metrics);
 }

@@ -2,6 +2,7 @@
 
 "use client"
 import { isPackagingMachine, metricDisplayName } from "@/lib/machine-metric-contract";
+import { normalizePackagingQualityMetrics } from "@/lib/filling-line-metric-binding";
 
 import * as React from "react"
 import Link from "next/link"
@@ -500,6 +501,12 @@ export default function UretimGirisiPage() {
             return;
         }
 
+        try {
+            if (selectedMachineObject) Object.assign(metrics, normalizePackagingQualityMetrics(selectedMachineObject, metrics));
+        } catch (error) {
+            toast({ title: 'B Kalite toplamını kontrol edin', description: error instanceof Error ? error.message : 'B Kalite toplamı uyumsuz.', variant: 'destructive' });
+            return;
+        }
         let timestampForSave = entryDateString;
         let queryTimestampForSave: string | undefined;
 

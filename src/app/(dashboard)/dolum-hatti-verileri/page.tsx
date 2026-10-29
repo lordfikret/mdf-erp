@@ -2,12 +2,13 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { collection, deleteDoc, doc, getDoc, onSnapshot, query, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDoc, onSnapshot, query, setDoc, updateDoc, where, runTransaction } from "firebase/firestore";
 import { ArrowDown, ArrowUp, Check, Factory, FileDown, FileSpreadsheet, Loader2, Plus, Printer, RefreshCw, Save, Settings2, Trash2, Upload } from "lucide-react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { FillingLineExcelImport } from "@/components/filling-line-excel-import";
 import { fillingImportFingerprint, importDate, type FillingImportRow } from "@/lib/filling-line-import";
 import { buildFillingProductionMetrics, isFillingMetricCompatible } from "@/lib/filling-line-production";
+import { completeFillingMachineMetrics } from "@/lib/filling-line-metric-binding";
 import { parseFillingLineNumber } from "@/lib/filling-line";
 import { isPackagingMachine, metricDisplayName, metricIdentity } from "@/lib/machine-metric-contract";
 
@@ -356,7 +357,7 @@ function EditableCell({ field, allFields, processType, values, disabled, onChang
 
 function ColumnSettingsDialog({ open, onOpenChange, configuration, configurations, departments, currentUserEmail, onSaved }: { open: boolean; onOpenChange: (open: boolean) => void; configuration: FillingLineConfiguration; configurations: FillingLineConfiguration[]; departments: string[]; currentUserEmail: string; onSaved: (configuration: FillingLineConfiguration) => void }) {
   const { toast } = useToast();
-  const { machines } = useStore();
+  const { machines, hasPermission } = useStore();
   const [fields, setFields] = React.useState<FillingLineField[]>(configuration.fields);
   const [lineName, setLineName] = React.useState(configuration.line);
   const [processName, setProcessName] = React.useState(configuration.processName);
@@ -413,12 +414,23 @@ function ColumnSettingsDialog({ open, onOpenChange, configuration, configuration
         updatedAt: now,
         updatedBy: currentUserEmail,
       };
-      const batch = writeBatch(db);
-      if (!isNew && lineName.trim() !== configuration.line) {
-        configurations.filter(item => item.line === configuration.line).forEach(item => batch.set(doc(db, "fillingLineConfigurations", item.processType), { ...item, line: lineName.trim(), updatedAt: now, updatedBy: currentUserEmail }, { merge: true }));
-      }
-      batch.set(doc(db, "fillingLineConfigurations", editingProcessId), next, { merge: true });
-      await batch.commit();
+      await runTransaction(db, async transaction => {
+        const machineRefs = linkedMachines.map(machine => doc(db, 'machines', machine.id));
+        const snapshots = await Promise.all(machineRefs.map(ref => transaction.get(ref)));
+        const changes = snapshots.map((snapshot, index) => {
+          if (!snapshot.exists() || snapshot.data().department !== departmentName) throw new Error('Bağlı makine değişti. Yenileyip tekrar deneyin.');
+          const machine = { ...snapshot.data(), id: linkedMachines[index].id } as Machine;
+          const completed = completeFillingMachineMetrics(machine, next.fields);
+          const changed = JSON.stringify(machine.metricDefinitions) !== JSON.stringify(completed.metricDefinitions);
+          if (changed && !hasPermission('edit_machine')) throw new Error('Eksik metrikler var. Makine düzenleme yetkisi olan bir kullanıcı tablo yapılandırmasını kaydetmelidir.');
+          return changed ? completed.metricDefinitions : null;
+        });
+        if (!isNew && lineName.trim() !== configuration.line) {
+          configurations.filter(item => item.line === configuration.line).forEach(item => transaction.set(doc(db, 'fillingLineConfigurations', item.processType), { ...item, line: lineName.trim(), updatedAt: now, updatedBy: currentUserEmail }, { merge: true }));
+        }
+        transaction.set(doc(db, 'fillingLineConfigurations', editingProcessId), next, { merge: true });
+        changes.forEach((definitions, index) => { if (definitions) transaction.update(machineRefs[index], { metricDefinitions: definitions }); });
+      });
       onSaved(next);
       onOpenChange(false);
       toast({ title: isNew ? "Yeni hat/bölüm eklendi" : "Tablo yapılandırması kaydedildi" });

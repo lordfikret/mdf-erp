@@ -85,6 +85,7 @@ import { FirestorePermissionError } from '@/firebase/errors';
 import { applyProductionDelta, calculateProductionEntryTotals, calculateWorkOrderProductionTotals } from '@/lib/production-calculations';
 import { ensureMachineMetricContract } from '@/lib/machine-metric-contract';
 import { productionInventoryDeltas } from '@/lib/production-inventory';
+import { normalizePackagingQualityMetrics } from '@/lib/filling-line-metric-binding';
 type FillingLineWrite = { id: string; data: Record<string, unknown> };
 import { planPalletBoxesChange, type PalletBoxesInput } from '@/lib/shipment-pallet-boxes';
 import { changeTaskChecklist, type TaskChecklistChange } from '@/lib/task-checklist';
@@ -2416,11 +2417,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!hasPermission('enter_direct_production') && !hasPermission('manage_filling_line_records')) throw new Error('Üretim girişi yetkiniz yok.');
     const { machines, departments, hats, currentUser } = state;
     if (!currentUser || !data.workOrderId) throw new Error('Kullanıcı ve iş emri gereklidir.');
+    const workOrderId = data.workOrderId;
     if (data.fillingLineRecord && (!hasPermission('manage_filling_line_records') || data.submissionId !== `filling-line-${data.fillingLineRecord.id}`)) throw new Error('Geçersiz dolum kaydı bağlantısı.');
     
     const workOrderRef = doc(db, 'workOrders', data.workOrderId);
     const machine = machines.find(m => m.name === data.machine);
     if (!machine) throw new Error("Machine not found!");
+    data = { ...data, metrics: normalizePackagingQualityMetrics(machine, data.metrics) };
     const department = departments.find(d => d.name === machine.department);
     if (!department) throw new Error("Department not found!");
     const hat = hats.find(h => h.name === department.hat);
@@ -2552,7 +2555,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }
         });
         
-        await _recalculateAndSaveWorkOrder(data.workOrderId, machines, departments, state.malfunctions, state.downtimes);
+        await _recalculateAndSaveWorkOrder(workOrderId, machines, departments, state.malfunctions, state.downtimes);
         await fetchRecentProductionEntries().catch(error => console.error('Kayıt kaydedildi; liste yenilenemedi.', error));
     } catch (e) {
         console.error("Transaction failed during add production entry: ", e);
@@ -2572,7 +2575,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (fillingLineRecord && (!hasPermission('manage_filling_line_records') || fillingLineRecord.id !== linkedId)) throw new Error('Dolum bağlantısı geçersiz.');
     const machine = state.machines.find(machine => machine.name === (updatedData.machine || currentEntry.machine));
     const definitions = fillingLineRecord ? machine?.metricDefinitions || [] : currentEntry.metricDefinitionsSnapshot || machine?.metricDefinitions || [];
-    const metrics = updatedData.metrics || currentEntry.metrics;
+    const metrics = machine ? normalizePackagingQualityMetrics(machine, updatedData.metrics || currentEntry.metrics) : updatedData.metrics || currentEntry.metrics;
     for (const definition of definitions) {
       const value = metrics[definition.name];
       if (definition.required && (value === undefined || String(value).trim() === '')) throw new Error(`Zorunlu alan boş: ${definition.name}`);
@@ -2583,6 +2586,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (updatedData.timestamp !== undefined && !parsedTimestamp) throw new Error('Geçersiz giriş tarihi.');
     const synchronizedData = {
       ...updatedData,
+      ...(updatedData.metrics ? { metrics } : {}),
       ...(updatedData.timestamp !== undefined && parsedTimestamp ? { queryTimestamp: parsedTimestamp.toISOString() } : {}),
     };
 
