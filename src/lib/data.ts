@@ -519,6 +519,16 @@ export type TaskComment = {
   timestamp: string; // ISO string
 };
 
+export type TaskChecklistItem = {
+  id: string;
+  text: string;
+  completed: boolean;
+  createdAt: string;
+  createdBy: string;
+  completedAt?: string | null;
+  completedBy?: string | null;
+};
+
 export type Task = {
   id: string;
   title: string;
@@ -534,6 +544,7 @@ export type Task = {
   createdAt: string; // ISO string
   completedAt?: string; // ISO string
   comments: TaskComment[];
+  checklist?: TaskChecklistItem[];
   attachments?: { id: string; name: string; url: string; storagePath: string; size: number; uploadedAt: string; uploadedBy: string }[];
 };
 

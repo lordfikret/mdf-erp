@@ -4,14 +4,12 @@
 import * as React from "react";
 import { filterTaskUsers, saveTaskGroup, applyTaskGroup } from "@/lib/task-editor";
 import { TaskAttachments } from "@/components/task-attachments";
+import { TaskChecklist } from "@/components/task-checklist";
+import { TaskStatusSelect } from "@/components/task-status-select";
+import { taskChecklistProgress } from "@/lib/task-checklist";
+import { taskDayKey, taskIsOverdue, taskMatchesSearch, TASK_STATUS_LABELS } from "@/lib/task-presentation";
 import { useStore, type Task, type User } from "@/lib/store";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { 
   PlusCircle, 
   Loader2, 
@@ -21,7 +19,6 @@ import {
   Clock, 
   Calendar as CalendarIcon, 
   CheckCircle2, 
-  ChevronDown, 
   List, 
   Kanban, 
   Calendar as LucideCalendar,
@@ -54,7 +51,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { format, formatDistanceToNow } from "date-fns";
 import { tr } from 'date-fns/locale';
 import { cn } from "@/lib/utils";
-import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
+import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, useDroppable, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Badge } from "@/components/ui/badge";
@@ -83,94 +80,29 @@ import Link from "next/link";
 type ColumnId = 'Yapılacak' | 'Devam Ediyor' | 'İncelemede' | 'Tamamlandı';
 
 const TaskCard = ({ task, onCardClick }: { task: Task, onCardClick: () => void }) => {
-  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: task.id, data: { status: task.status } });
-  
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-  };
-
-  const priorityConfig = {
-    'Yüksek': { label: 'Yüksek', class: 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-300' },
-    'Orta': { label: 'Orta', class: 'bg-orange-50 dark:bg-orange-900/20 text-orange-600 dark:text-orange-300' },
-    'Düşük': { label: 'Düşük', class: 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-300' },
-  };
-
-  const config = priorityConfig[task.priority];
-
-  return (
-    <div ref={setNodeRef} style={style} {...attributes} className="group relative">
-      <Card 
-        className={cn(
-            "bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm hover:shadow-md transition-all cursor-pointer",
-            task.status === 'In Progress' && "ring-1 ring-primary/20"
-        )} 
-        onClick={onCardClick}
-      >
-        <div className="flex justify-between items-start mb-2">
-            <span className={cn("px-2 py-1 rounded text-xs font-semibold", config.class)}>{config.label}</span>
-            <Button variant="ghost" size="icon" className="opacity-0 group-hover:opacity-100 h-6 w-6 cursor-grab" {...listeners}>
-                <GripVertical className="h-4 w-4" />
-            </Button>
-        </div>
-        <h3 className={cn(
-            "text-slate-800 dark:text-slate-100 font-semibold text-sm mb-3 leading-snug",
-            task.status === 'Done' && "line-through text-slate-400"
-        )}>
-            {task.title}
-        </h3>
-        
-        {task.status === 'In Progress' && (
-            <div className="w-full bg-slate-100 dark:bg-slate-700 rounded-full h-1.5 mb-3">
-                <div className="bg-primary h-1.5 rounded-full" style={{ width: '65%' }}></div>
-            </div>
-        )}
-
-        <div className="flex items-center justify-between mt-auto">
-            <div className="flex items-center gap-1.5 text-slate-400 dark:text-slate-500 text-xs font-medium">
-                <Clock className="h-4 w-4" />
-                <span>{task.dueDate ? format(new Date(task.dueDate), 'd MMM', { locale: tr }) : 'Tarih yok'}</span>
-            </div>
-            <div className="flex -space-x-2">
-                {task.assigneeAvatars && task.assigneeAvatars.slice(0, 3).map((avatar, index) => (
-                    <Avatar key={index} className="h-6 w-6 border-2 border-background shadow-sm">
-                        <AvatarImage src={avatar} />
-                        <AvatarFallback className="text-[10px]">{task.assigneeNames[index]?.[0]}</AvatarFallback>
-                    </Avatar>
-                ))}
-                {task.assigneeAvatars && task.assigneeAvatars.length > 3 && (
-                    <div className="flex items-center justify-center rounded-full size-6 border-2 border-white dark:border-slate-800 bg-slate-100 dark:bg-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-300">
-                        +{task.assigneeAvatars.length - 3}
-                    </div>
-                )}
-            </div>
-        </div>
-      </Card>
-    </div>
-  )
-}
+  const { hasPermission } = useStore();
+  const canManage = hasPermission('manage_tasks');
+  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: task.id, disabled: !canManage, data: { status: task.status } });
+  const progress = taskChecklistProgress(task);
+  const overdue = taskIsOverdue(task);
+  return <article ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={cn("group min-w-0 rounded-xl border bg-card p-3 shadow-sm transition-shadow hover:shadow-md", overdue && "border-red-200 dark:border-red-900")}>
+    <div className="mb-2 flex items-center justify-between gap-2"><span className={cn("rounded-md px-2 py-1 text-[11px] font-semibold", task.priority === 'Yüksek' ? 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300' : task.priority === 'Orta' ? 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300')}>{task.priority} öncelik</span>{canManage && <button type="button" {...attributes} {...listeners} className="touch-none rounded p-1.5 text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary cursor-grab" aria-label={task.title + ' görevini taşı'} onClick={event => event.stopPropagation()}><GripVertical className="h-4 w-4" /></button>}</div>
+    <button type="button" onClick={onCardClick} className="w-full rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><h3 className={cn("break-words text-sm font-semibold leading-6", task.status === 'Done' && "text-muted-foreground line-through")}>{task.title}</h3>{task.description && <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">{task.description}</p>}</button>
+    {!!progress.total && <div className="mt-3 space-y-1.5"><div className="flex justify-between text-xs text-muted-foreground"><span>Yapılacaklar</span><span>{progress.completed}/{progress.total}</span></div><div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-emerald-500" style={{ width: progress.percent + '%' }} /></div></div>}
+    <div className="my-3 flex flex-wrap items-center justify-between gap-2"><span className={cn("flex items-center gap-1 text-xs", overdue ? "font-semibold text-red-600" : "text-muted-foreground")}><Clock className="h-3.5 w-3.5" />{task.dueDate && taskDayKey(task.dueDate) ? format(new Date(taskDayKey(task.dueDate) + 'T12:00:00'), 'd MMM', { locale: tr }) : 'Tarihsiz'}{overdue && ' · Gecikti'}</span><div className="flex items-center gap-2 text-xs text-muted-foreground">{!!task.comments?.length && <span title="Yorum">{task.comments.length} yorum</span>}{!!task.attachments?.length && <span>{task.attachments.length} görsel</span>}</div></div>
+    {!!task.assigneeNames?.length && <div className="mb-3 flex items-center gap-2"><div className="flex -space-x-2">{task.assigneeNames.slice(0,3).map((name,index) => <Avatar key={index} className="h-6 w-6 border-2 border-background"><AvatarImage src={task.assigneeAvatars?.[index]} /><AvatarFallback className="text-[9px]">{name?.slice(0,1)}</AvatarFallback></Avatar>)}</div><span className="min-w-0 truncate text-[11px] text-muted-foreground">{task.assigneeNames.join(', ')}</span></div>}
+    <TaskStatusSelect task={task} />
+  </article>;
+};
 
 const TaskColumn = ({ id, title, tasks, onCardClick }: { id: ColumnId, title: string, tasks: Task[], onCardClick: (task: Task) => void }) => {
-  const { setNodeRef } = useSortable({ id });
-
-  return (
-    <div ref={setNodeRef} className="flex flex-col w-80 shrink-0">
-      <div className="flex items-center justify-between mb-4 px-1">
-          <div className="flex items-center gap-2">
-              <span className="text-slate-700 dark:text-slate-200 font-bold text-sm uppercase tracking-wide">{title}</span>
-              <span className="flex items-center justify-center bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold rounded-full h-5 px-2">
-                  {tasks.length}
-              </span>
-          </div>
-      </div>
-      <SortableContext items={tasks.map(t => t.id)} strategy={verticalListSortingStrategy}>
-        <div className="flex-1 flex flex-col gap-3 overflow-y-auto pr-2 min-h-[200px]">
-          {tasks.map(task => <TaskCard key={task.id} task={task} onCardClick={() => onCardClick(task)} />)}
-        </div>
-      </SortableContext>
-    </div>
-  );
-}
+  const { setNodeRef, isOver } = useDroppable({ id });
+  const colors: Record<ColumnId,string> = { 'Yapılacak': 'bg-slate-400', 'Devam Ediyor': 'bg-blue-500', 'İncelemede': 'bg-amber-500', 'Tamamlandı': 'bg-emerald-500' };
+  return <section ref={setNodeRef} className={cn("min-w-0 rounded-2xl border bg-muted/35 p-3 transition-colors", isOver && "border-primary bg-primary/5")} aria-label={title}>
+    <header className="mb-3 flex items-center justify-between gap-2 px-1 py-1"><h2 className="flex items-center gap-2 text-sm font-semibold"><span className={cn('h-2 w-2 rounded-full',colors[id])} />{title}</h2><span className="rounded-md border bg-background px-2 py-0.5 text-xs font-semibold tabular-nums">{tasks.length}</span></header>
+    <SortableContext items={tasks.map(task => task.id)} strategy={verticalListSortingStrategy}><div className="min-h-32 space-y-3">{tasks.map(task => <TaskCard key={task.id} task={task} onCardClick={() => onCardClick(task)} />)}{!tasks.length && <div className="rounded-xl border border-dashed p-6 text-center text-xs text-muted-foreground">Bu aşamada görev yok.</div>}</div></SortableContext>
+  </section>;
+};
 
 
 export default function TasksPage() {
@@ -190,6 +122,9 @@ export default function TasksPage() {
   const [searchTerm, setSearchTerm] = React.useState("");
   const [priorityFilter, setPriorityFilter] = React.useState<Task['priority'] | "Tümü">("Tümü");
   const [sortBy, setSortBy] = React.useState<"createdAt" | "dueDate" | "priority">("createdAt");
+  const [view, setView] = React.useState<'board' | 'list'>('board');
+  const [focus, setFocus] = React.useState<'all' | 'today' | 'overdue'>('all');
+  const deepLinkHandled = React.useRef(false);
   
   const [isDeleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
   const [taskToDelete, setTaskToDelete] = React.useState<Task | null>(null);
@@ -199,13 +134,14 @@ export default function TasksPage() {
   React.useEffect(() => {
     if (!selectedTask) return;
     const latestTask = tasks.find(task => task.id === selectedTask.id);
+    if (!latestTask) { setSelectedTask(null); setTaskDetailOpen(false); return; }
     if (latestTask && latestTask !== selectedTask) {
       setSelectedTask(latestTask);
     }
   }, [tasks, selectedTask]);
 
   const sensors = useSensors(
-    useSensor(PointerSensor),
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     })
@@ -281,13 +217,13 @@ export default function TasksPage() {
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
     const filtered = tasks.filter(task => {
-        const matchesSearch = searchTerm.trim() === "" || 
-            task.title.toLowerCase().includes(searchTerm.toLowerCase()) || 
-            (task.description && task.description.toLowerCase().includes(searchTerm.toLowerCase()));
+        const matchesSearch = taskMatchesSearch(task, searchTerm);
 
         const matchesPriority = priorityFilter === "Tümü" || task.priority === priorityFilter;
 
         if (!matchesSearch || !matchesPriority) return false;
+        if (focus === 'today' && (!task.dueDate || taskDayKey(task.dueDate) !== taskDayKey())) return false;
+        if (focus === 'overdue' && !taskIsOverdue(task)) return false;
 
         if (task.status === 'Done' && !showArchived) {
             return task.completedAt && new Date(task.completedAt) > thirtyDaysAgo;
@@ -304,7 +240,16 @@ export default function TasksPage() {
       if (sortBy === "priority") return priorityOrder[a.priority] - priorityOrder[b.priority];
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
-  }, [tasks, showArchived, searchTerm, priorityFilter, sortBy]);
+  }, [tasks, showArchived, searchTerm, priorityFilter, sortBy, focus]);
+
+  React.useEffect(() => {
+    if (!dataLoaded.tasks || !dataLoaded.users || deepLinkHandled.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const target = tasks.find(task => task.id === params.get('task'));
+    deepLinkHandled.current = true;
+    if (canManageTasks && (params.get('new') === '1' || (target && params.get('edit') === '1'))) { setEditingTask(target || null); setNewTaskDialogOpen(true); }
+    else if (target) { setSelectedTask(target); setTaskDetailOpen(true); }
+  }, [tasks, dataLoaded.tasks, dataLoaded.users, canManageTasks]);
 
 
   const columns: Record<ColumnId, Task[]> = {
@@ -323,126 +268,20 @@ export default function TasksPage() {
   }
 
   return (
-    <div className="flex flex-col min-h-screen bg-[#f6f7f8] dark:bg-[#101922] -m-8">
-      {/* Header */}
-      <header className="flex flex-col md:flex-row items-start md:items-center justify-between border-b border-slate-200 dark:border-slate-700 px-6 py-3 bg-white dark:bg-[#1A2633] gap-4">
-        <div className="flex items-center gap-4 w-full md:w-auto">
-            <div className="flex items-center gap-3">
-                <div className="size-8 rounded-lg bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center text-primary">
-                    <CheckCircle2 className="h-5 w-5" />
-                </div>
-                <h2 className="text-slate-900 dark:text-white text-lg font-bold leading-tight">Görevlerim</h2>
-            </div>
-        </div>
-        <div className="flex items-center gap-4 w-full md:w-auto md:justify-end">
-            <div className="hidden md:flex w-full md:w-64 relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                    <Search className="h-4 w-4" />
-                </div>
-                <Input 
-                    className="w-full pl-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-800 border-none text-sm" 
-                    placeholder="Görevlerde ara..." 
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                />
-            </div>
-            <div className="flex items-center gap-2 shrink-0 ml-auto md:ml-0">
-                <Button variant="outline" size="icon" className="relative" asChild>
-                  <Link href="/tasks/calendar" aria-label="Görev takvimini aç"><LucideCalendar className="h-5 w-5" /></Link>
-                </Button>
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button variant="outline" size="icon" aria-label="Görev görünümü ayarları"><Settings className="h-5 w-5" /></Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-56 p-3" align="end">
-                    <p className="text-sm font-semibold">Pano ayarları</p>
-                    <p className="mt-1 text-xs text-muted-foreground">Arama, filtre ve sıralama tercihlerinizi buradan temizleyin.</p>
-                    <Button variant="outline" size="sm" className="mt-3 w-full" onClick={() => { setSearchTerm(""); setPriorityFilter("Tümü"); setSortBy("createdAt"); setShowArchived(false); }}>
-                      Filtreleri sıfırla
-                    </Button>
-                  </PopoverContent>
-                </Popover>
-            </div>
-        </div>
-      </header>
-
-      {/* View Switcher & Filters */}
-      <div className="flex flex-col border-b border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1A2633]">
-          <div className="flex flex-col sm:flex-row items-center justify-between px-6 pt-2 pb-0">
-              <nav className="flex gap-6 w-full sm:w-auto border-b border-transparent">
-                  <Link href="/tasks" className="flex items-center gap-2 pb-3 border-b-2 border-transparent hover:text-slate-900 dark:hover:text-white text-slate-500 font-medium text-sm transition-colors">
-                      <List className="h-4 w-4" /> Liste
-                  </Link>
-                  <Link href="/tasks" className="flex items-center gap-2 pb-3 border-b-2 border-primary text-primary font-bold text-sm transition-colors">
-                      <Kanban className="h-4 w-4" /> Pano
-                  </Link>
-                  <Link href="/tasks/calendar" className="flex items-center gap-2 pb-3 border-b-2 border-transparent hover:text-slate-900 dark:hover:text-white text-slate-500 font-medium text-sm transition-colors">
-                      <LucideCalendar className="h-4 w-4" /> Takvim
-                  </Link>
-              </nav>
-          </div>
-          <div className="flex items-center justify-between p-3 px-6 bg-slate-50 dark:bg-slate-800/50">
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button variant="outline" size="sm" className="h-8 bg-white dark:bg-slate-700 border-slate-200 dark:border-slate-600">
-                        <PlusCircle className="h-4 w-4 mr-1.5" /> Filtrele{priorityFilter !== "Tümü" ? `: ${priorityFilter}` : ""}
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-56 p-2" align="start">
-                      <p className="px-2 py-1 text-xs font-semibold text-muted-foreground">Öncelik</p>
-                      {(["Tümü", "Yüksek", "Orta", "Düşük"] as const).map(priority => (
-                        <Button key={priority} variant={priorityFilter === priority ? "secondary" : "ghost"} className="w-full justify-start" onClick={() => setPriorityFilter(priority)}>
-                          {priority === "Tümü" ? "Tüm öncelikler" : priority}
-                        </Button>
-                      ))}
-                      <div className="my-1 border-t" />
-                      <Button variant="ghost" className="w-full justify-start" onClick={() => setShowArchived(value => !value)}>
-                        {showArchived ? "Son tamamlananları göster" : "Eski tamamlananları göster"}
-                      </Button>
-                    </PopoverContent>
-                  </Popover>
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button variant="outline" size="sm" className="h-8 bg-white dark:bg-slate-700 border-slate-200 dark:border-slate-600"><GripVertical className="h-4 w-4 mr-1.5" /> Sırala</Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-56 p-2" align="start">
-                      {([
-                        ["createdAt", "En yeni görevler"],
-                        ["dueDate", "Son teslim tarihine göre"],
-                        ["priority", "Önceliğe göre"],
-                      ] as const).map(([value, label]) => (
-                        <Button key={value} variant={sortBy === value ? "secondary" : "ghost"} className="w-full justify-start" onClick={() => setSortBy(value)}>{label}</Button>
-                      ))}
-                    </PopoverContent>
-                  </Popover>
-                  <div className="h-4 w-px bg-slate-300 dark:bg-slate-600 mx-1"></div>
-                  <div className="flex items-center -space-x-2">
-                      {users.slice(0, 3).map((user, i) => (
-                          <Avatar key={i} className="h-7 w-7 border-2 border-white dark:border-slate-800">
-                              <AvatarImage src={user.avatar} />
-                              <AvatarFallback>{user.name[0]}</AvatarFallback>
-                          </Avatar>
-                      ))}
-                      {users.length > 3 && <div className="flex items-center justify-center rounded-full size-7 border-2 border-white dark:border-slate-800 bg-slate-100 dark:bg-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-300">+{users.length - 3}</div>}
-                  </div>
-              </div>
-              <Button onClick={() => setNewTaskDialogOpen(true)} disabled={!canManageTasks} className="h-9 px-4 rounded-lg bg-primary hover:bg-blue-600 text-white text-sm font-bold shadow-sm transition-colors">
-                  <PlusCircle className="h-5 w-5 mr-2" /> Yeni Görev
-              </Button>
-          </div>
+    <div className="min-w-0 space-y-4 pb-8">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><h1 className="flex items-center gap-2 text-2xl font-bold"><CheckCircle2 className="h-6 w-6 text-primary" />Görevlerim</h1><div className="flex gap-2"><Button asChild variant="outline"><Link href="/tasks/calendar"><LucideCalendar className="mr-2 h-4 w-4" />Takvimim</Link></Button>{canManageTasks && <Button onClick={() => { setEditingTask(null); setNewTaskDialogOpen(true); }}><PlusCircle className="mr-2 h-4 w-4" />Yeni Görev</Button>}</div></header>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[
+        ['Açık Görev', tasks.filter(task => task.status !== 'Done').length, 'text-blue-600'],
+        ['Bugün', tasks.filter(task => task.dueDate && taskDayKey(task.dueDate) === taskDayKey() && task.status !== 'Done').length, 'text-amber-600'],
+        ['Geciken', tasks.filter(task => taskIsOverdue(task)).length, 'text-red-600'],
+        ['Tamamlanan', tasks.filter(task => task.status === 'Done').length, 'text-emerald-600'],
+      ].map(([label,value,color]) => <div key={label} className="rounded-xl border bg-card p-4"><div className="text-xs font-medium text-muted-foreground">{label}</div><div className={cn('mt-1 text-2xl font-bold tabular-nums',color)}>{value}</div></div>)}</div>
+      <div className="space-y-3 rounded-xl border bg-card p-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center"><div className="relative min-w-0 flex-1"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><Input className="pl-9" aria-label="Görevlerde ara" placeholder="Görev, kişi veya yapılacak madde ara…" value={searchTerm} onChange={event => setSearchTerm(event.target.value)} /></div><div className="flex rounded-lg bg-muted p-1"><Button size="sm" variant={view === 'board' ? 'default' : 'ghost'} aria-pressed={view === 'board'} onClick={() => setView('board')}><Kanban className="mr-2 h-4 w-4" />Pano</Button><Button size="sm" variant={view === 'list' ? 'default' : 'ghost'} aria-pressed={view === 'list'} onClick={() => setView('list')}><List className="mr-2 h-4 w-4" />Liste</Button></div></div>
+        <div className="flex flex-wrap items-center gap-2">{([['all','Tüm Görevler'],['today','Bugün'],['overdue','Gecikenler']] as const).map(([value,label]) => <Button key={value} size="sm" variant={focus === value ? 'secondary' : 'ghost'} aria-pressed={focus === value} onClick={() => setFocus(value)}>{label}</Button>)}<Select value={priorityFilter} onValueChange={value => setPriorityFilter(value as typeof priorityFilter)}><SelectTrigger className="h-9 w-40" aria-label="Öncelik filtresi"><SelectValue /></SelectTrigger><SelectContent>{(['Tümü','Yüksek','Orta','Düşük'] as const).map(value => <SelectItem key={value} value={value}>{value === 'Tümü' ? 'Tüm öncelikler' : value}</SelectItem>)}</SelectContent></Select><Select value={sortBy} onValueChange={value => setSortBy(value as typeof sortBy)}><SelectTrigger className="h-9 w-48" aria-label="Görev sıralaması"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="createdAt">En yeni görevler</SelectItem><SelectItem value="dueDate">Son teslim tarihi</SelectItem><SelectItem value="priority">Öncelik</SelectItem></SelectContent></Select><label className="flex cursor-pointer items-center gap-2 px-2 text-xs text-muted-foreground"><input type="checkbox" checked={showArchived} onChange={event => setShowArchived(event.target.checked)} />Eski tamamlananlar</label><span className="ml-auto text-xs text-muted-foreground">{filteredTasks.length} görev</span></div>
       </div>
-
-      {/* Kanban Board Area */}
-      <div className="flex-1 overflow-x-auto overflow-y-hidden bg-background-light dark:bg-background-dark p-6 kanban-container">
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-          <div className="flex h-full gap-6 min-w-max pb-2">
-              {Object.entries(columns).map(([id, tasks]) => (
-                  <TaskColumn key={id} id={id as ColumnId} title={id} tasks={tasks} onCardClick={handleCardClick} />
-              ))}
-          </div>
-        </DndContext>
-      </div>
+      {view === 'board' ? <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}><div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-4">{Object.entries(columns).map(([id,tasks]) => <TaskColumn key={id} id={id as ColumnId} title={id} tasks={tasks} onCardClick={handleCardClick} />)}</div></DndContext>
+      : <div className="overflow-hidden rounded-xl border bg-card">{filteredTasks.map(task => { const progress = taskChecklistProgress(task); return <div key={task.id} className="flex flex-col gap-3 border-b p-4 last:border-0 sm:flex-row sm:items-center"><button className="min-w-0 flex-1 text-left" onClick={() => handleCardClick(task)}><span className="block break-words text-sm font-semibold">{task.title}</span><span className="mt-1 block text-xs text-muted-foreground">{task.assigneeNames?.join(', ') || 'Atama yok'}{progress.total ? ' · Yapılacaklar ' + progress.completed + '/' + progress.total : ''}</span></button><span className={cn('text-xs',taskIsOverdue(task) ? 'font-semibold text-red-600' : 'text-muted-foreground')}>{task.dueDate && taskDayKey(task.dueDate) ? format(new Date(taskDayKey(task.dueDate) + 'T12:00:00'),'dd.MM.yyyy') : 'Tarihsiz'}</span><Badge variant="outline">{task.priority}</Badge><div className="min-w-36"><TaskStatusSelect task={task} />{!canManageTasks && <span className="text-xs">{TASK_STATUS_LABELS[task.status]}</span>}</div></div>; })}{!filteredTasks.length && <p className="p-8 text-center text-sm text-muted-foreground">Filtrelere uygun görev bulunamadı.</p>}</div>}
       
       <NewTaskDialog
         isOpen={isNewTaskDialogOpen}
@@ -774,11 +613,11 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                     </div>
                     <DialogTitle className="text-2xl font-bold">{task.title}</DialogTitle>
                 </DialogHeader>
-                <div className="py-4 space-y-6 max-h-[60vh] overflow-y-auto pr-2">
+                <div className="space-y-5 py-2">
                     <div className="grid grid-cols-2 gap-4">
                         <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-lg border">
                             <p className="text-xs text-slate-500 mb-1">Son Tarih</p>
-                            <p className="font-semibold">{task.dueDate ? format(new Date(task.dueDate), 'd MMMM yyyy', { locale: tr }) : 'Belirtilmemiş'}</p>
+                            <p className="font-semibold">{task.dueDate && taskDayKey(task.dueDate) ? format(new Date(taskDayKey(task.dueDate) + 'T12:00:00'), 'd MMMM yyyy', { locale: tr }) : 'Belirtilmemiş'}</p>
                         </div>
                         <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-lg border">
                             <p className="text-xs text-slate-500 mb-1">Öncelik</p>
@@ -792,6 +631,8 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                     </div>
 
                     <TaskAttachments task={task} />
+                    <TaskChecklist key={task.id} task={task} />
+                    <TaskStatusSelect task={task} />
                     <div>
                         <Label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Atananlar</Label>
                         <div className="flex flex-wrap gap-2 mt-2">
