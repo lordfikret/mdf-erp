@@ -13,6 +13,7 @@ import {
   LockKeyhole,
   PackageMinus,
   PackagePlus,
+  Pencil,
   ScanLine,
   ShieldCheck,
   TestTube2,
@@ -21,6 +22,7 @@ import {
 } from 'lucide-react';
 
 import { PalletVisual } from '@/components/shipment-planning/pallet-visual';
+import { PalletBoxesDialog } from '@/components/shipment-planning/pallet-boxes-dialog';
 import { CountInput, parseCountInput } from '@/components/shipment-planning/count-input';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -64,6 +66,8 @@ export default function ShipmentPalletQrPage() {
   const [removeCount, setRemoveCount] = React.useState('1');
   const [notes, setNotes] = React.useState('');
   const [qualityNotes, setQualityNotes] = React.useState('');
+  const [addBoxesOpen, setAddBoxesOpen] = React.useState(false);
+  const [editContentsLotId, setEditContentsLotId] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState<'add' | 'remove' | 'settings' | 'workflow' | null>(null);
 
   React.useEffect(() => {
@@ -138,6 +142,8 @@ export default function ShipmentPalletQrPage() {
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-3 px-1 pb-8 sm:space-y-5 sm:px-0">
+      <PalletBoxesDialog shipment={shipment} pallet={pallet} open={addBoxesOpen} onOpenChange={setAddBoxesOpen} />
+      <PalletBoxesDialog shipment={shipment} pallet={pallet} editLotId={editContentsLotId || undefined} open={!!editContentsLotId} onOpenChange={open => !open && setEditContentsLotId(null)} />
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-primary"><ScanLine className="h-4 w-4" />Palet QR İşlemleri</div>
@@ -173,6 +179,7 @@ export default function ShipmentPalletQrPage() {
                 <div key={item.lotId} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-xl border bg-muted/20 p-3">
                   <div className="min-w-0"><div className="truncate font-mono text-sm font-bold">{item.lotNumber}</div><div className="truncate text-xs text-muted-foreground">{item.productName}</div></div>
                   <div className="text-right"><div className="text-sm font-bold">{item.boxCount} koli</div><div className="text-xs text-muted-foreground">{item.quantity.toLocaleString('tr-TR')} adet</div><div className="text-xs font-semibold text-violet-700">{(shipment.lots?.find(lot => lot.id === item.lotId)?.witnessSampleCount || 0).toLocaleString('tr-TR')} şahit</div></div>
+                  {canManage && <Button variant="outline" size="sm" className="col-span-2 h-10" disabled={submitting !== null} onClick={() => setEditContentsLotId(item.lotId)}><Pencil className="mr-2 h-4 w-4" />Lot / Koli Düzenle</Button>}
                 </div>
               )) : <div className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">Bu palete henüz koli yerleştirilmedi.</div>}
             </CardContent>
@@ -199,6 +206,7 @@ export default function ShipmentPalletQrPage() {
           <Card className={cn(!canManage && 'opacity-70')}>
             <CardHeader className="p-3 pb-2 sm:p-4 sm:pb-2"><CardTitle className="flex items-center gap-2 text-base"><PackagePlus className="h-4 w-4" />Koli Ekle</CardTitle></CardHeader>
             <CardContent className="space-y-3 p-3 pt-0 sm:p-4 sm:pt-0">
+              <Button className="h-12 w-full" disabled={!canManage || submitting !== null} onClick={() => setAddBoxesOpen(true)}><PackagePlus className="mr-2 h-4 w-4" />Doğrudan Ürün Ekle</Button>
               <Field label="Lot"><Select disabled={!canManage} value={lotId} onValueChange={setLotId}><SelectTrigger><SelectValue placeholder="Lot seçin" /></SelectTrigger><SelectContent>{(shipment.lots || []).map(lot => <SelectItem key={lot.id} value={lot.id} disabled={getLotRemainingQuantity(shipment, lot) <= 0}>{lot.lotNumber} · kalan {getLotRemainingQuantity(shipment, lot).toLocaleString('tr-TR')}</SelectItem>)}</SelectContent></Select></Field>
               <div className="grid grid-cols-2 gap-3"><Field label="Koli sayısı"><CountInput disabled={!canManage} value={boxCount} onValueChange={setBoxCount} placeholder="Örn. 10" /></Field><Field label="1 kolideki adet"><CountInput disabled={!canManage} value={quantityPerBox} onValueChange={setQuantityPerBox} placeholder="500 / 1.000" /></Field></div>
               <div className="grid grid-cols-2 gap-2"><Button type="button" size="sm" disabled={!canManage} variant={perBox === 500 ? 'default' : 'outline'} onClick={() => setQuantityPerBox('500')}>500 adet</Button><Button type="button" size="sm" disabled={!canManage} variant={perBox === 1000 ? 'default' : 'outline'} onClick={() => setQuantityPerBox('1000')}>1.000 adet</Button></div>

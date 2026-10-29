@@ -83,6 +83,7 @@ import _ from 'lodash';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { calculateProductionEntryTotals, calculateWorkOrderProductionTotals } from '@/lib/production-calculations';
+import { planPalletBoxesChange, type PalletBoxesInput } from '@/lib/shipment-pallet-boxes';
 
 const createCupShipmentQrToken = () => Array.from(
   crypto.getRandomValues(new Uint8Array(8)),
@@ -364,6 +365,7 @@ type StoreActions = {
   updateShipmentPalletStatus: (shipmentId: string, palletId: string, status: ShipmentPalletStatus, notes?: string) => Promise<void>;
   revertShipmentPalletStatus: (shipmentId: string, palletId: string, reason: string) => Promise<void>;
   allocateShipmentBoxes: (shipmentId: string, palletId: string, lotId: string, boxCount: number, quantityPerBox: number) => Promise<void>;
+  saveShipmentPalletBoxes: (shipmentId: string, palletId: string, input: PalletBoxesInput) => Promise<void>;
   removeShipmentBoxes: (shipmentId: string, palletId: string, lotId: string, boxCount: number) => Promise<void>;
   addCupShipment: (newShipmentData: Partial<Omit<CupShipment, 'id' | 'operatorName' | 'operatorEmail' | 'submissionTimestamp'>>) => Promise<void>;
   addAutomationFault: (newFaultData: Omit<AutomationFault, 'id' | 'faultId' | 'createdAt'>) => Promise<void>;
@@ -3564,8 +3566,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const allocateShipmentBoxes = React.useCallback(async (shipmentId: string, palletId: string, lotId: string, boxCount: number, quantityPerBox: number) => {
     const currentUser = state.currentUser;
     if (!currentUser || !hasShipmentPermission('edit_shipments')) throw new Error('Koli dağıtma yetkiniz bulunmuyor.');
-    const normalizedBoxCount = Math.floor(boxCount);
-    const normalizedQuantityPerBox = Math.floor(quantityPerBox);
+    if (![boxCount, quantityPerBox, boxCount * quantityPerBox].every(value => Number.isSafeInteger(value) && value > 0)) throw new Error('Koli sayısı ve koli başı adet pozitif tam sayı olmalıdır.');
+    const normalizedBoxCount = boxCount;
+    const normalizedQuantityPerBox = quantityPerBox;
     if (normalizedBoxCount <= 0 || normalizedQuantityPerBox <= 0) throw new Error('Koli sayısı ve koli başı adet sıfırdan büyük olmalıdır.');
     await runTransaction(db, async transaction => {
       const shipmentRef = doc(db, 'shipments', shipmentId);
@@ -3592,6 +3595,34 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       };
       transaction.update(shipmentRef, {
         pallets: pallets.map(item => item.id === palletId ? resetShipmentPalletWorkflow({ ...item, allocations: [...item.allocations, allocation] }) : item),
+        status: 'Hazırlanıyor',
+        activityHistory: appendShipmentActivity(shipment.activityHistory, activity),
+      });
+    });
+  }, [state.currentUser, hasShipmentPermission]);
+
+  const saveShipmentPalletBoxes = React.useCallback(async (shipmentId: string, palletId: string, input: PalletBoxesInput) => {
+    const currentUser = state.currentUser;
+    if (!currentUser || !hasShipmentPermission('edit_shipments')) throw new Error('Palet içeriğini düzenleme yetkiniz bulunmuyor.');
+    const newLotId = createShipmentEntityId('LOT');
+    await runTransaction(db, async transaction => {
+      const shipmentRef = doc(db, 'shipments', shipmentId);
+      const snapshot = await transaction.get(shipmentRef);
+      if (!snapshot.exists()) throw new Error('Sevkiyat kaydı bulunamadı.');
+      const shipment = snapshot.data() as Shipment;
+      const now = new Date().toISOString();
+      const change = planPalletBoxesChange(shipment, palletId, input, { newLotId, now, userName: currentUser.name });
+      if (!change) return;
+      const { old, allocation } = change;
+      const activity: ShipmentActivity = {
+        id: createShipmentEntityId('SHA'), action: old ? 'boxes_updated' : 'boxes_added', timestamp: now, userName: currentUser.name,
+        detail: old
+          ? `${change.pallet.name}: ${old.lotNumber} / ${old.boxCount} koli / ${old.totalQuantity} adet → ${allocation.lotNumber} / ${allocation.boxCount} koli / ${allocation.totalQuantity} adet. Palet onayları sıfırlandı.`
+          : `${change.pallet.name} üzerine ${allocation.lotNumber} lotundan ${allocation.boxCount} koli / ${allocation.totalQuantity} adet doğrudan eklendi.`,
+      };
+      transaction.update(shipmentRef, {
+        lots: change.lots,
+        pallets: (shipment.pallets || []).map(item => item.id === palletId ? resetShipmentPalletWorkflow(change.pallet) : item),
         status: 'Hazırlanıyor',
         activityHistory: appendShipmentActivity(shipment.activityHistory, activity),
       });
@@ -4848,6 +4879,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateShipmentPalletStatus,
     revertShipmentPalletStatus,
     allocateShipmentBoxes,
+    saveShipmentPalletBoxes,
     removeShipmentBoxes,
     addCupShipment,
     addAutomationFault,
@@ -4930,7 +4962,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fetchCapsuleInventoryLogs,
     updateCapsuleInventory,
     withdrawFromCapsuleInventory,
-  }), [state, login, loginWithId, logout, hasPermission, fetchMachines, fetchMachineLayouts, fetchFloorElements, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchAndSetMalfunctions, fetchAndSetDowntimes, fetchAndSetShipments, fetchAndSetCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, updateMachineLayout, addFloorElement, updateFloorElement, deleteFloorElement, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, updateRoleOrder, updateRoleColor, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, initializeShipmentPalletPlan, addShipmentLot, updateShipmentLot, deleteShipmentLot, addShipmentPallet, deleteShipmentPallet, updateShipmentPallet, updateShipmentPalletStatus, revertShipmentPalletStatus, allocateShipmentBoxes, removeShipmentBoxes, addCupShipment, reviewCupShipment, ensureCupShipmentQr, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, deleteMoldLog, addCupLog, updateCupLog, deleteCupLog, addOrsLog, updateOrsLog, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, requestQuarantineRelease, reviewQuarantineRelease, completeQuarantineRelease, deleteQuarantineItem, manageQuarantineHistory, addQuarantineAttachment, removeQuarantineAttachment, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, updateTask, saveTaskAssigneeGroups, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, addGkkItem, updateGkkItem, deleteGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType, getNextGkkLotSequence, fetchReferenceSamples, addReferenceSample, updateReferenceSample, deleteReferenceSample, fetchCapsuleInventory, fetchCapsuleInventoryLogs, updateCapsuleInventory, withdrawFromCapsuleInventory]);
+  }), [state, login, loginWithId, logout, hasPermission, fetchMachines, fetchMachineLayouts, fetchFloorElements, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchAndSetMalfunctions, fetchAndSetDowntimes, fetchAndSetShipments, fetchAndSetCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, updateMachineLayout, addFloorElement, updateFloorElement, deleteFloorElement, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, updateRoleOrder, updateRoleColor, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, initializeShipmentPalletPlan, addShipmentLot, updateShipmentLot, deleteShipmentLot, addShipmentPallet, deleteShipmentPallet, updateShipmentPallet, updateShipmentPalletStatus, revertShipmentPalletStatus, allocateShipmentBoxes, saveShipmentPalletBoxes, removeShipmentBoxes, addCupShipment, reviewCupShipment, ensureCupShipmentQr, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, deleteMoldLog, addCupLog, updateCupLog, deleteCupLog, addOrsLog, updateOrsLog, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, requestQuarantineRelease, reviewQuarantineRelease, completeQuarantineRelease, deleteQuarantineItem, manageQuarantineHistory, addQuarantineAttachment, removeQuarantineAttachment, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, updateTask, saveTaskAssigneeGroups, addComment, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, addGkkItem, updateGkkItem, deleteGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType, getNextGkkLotSequence, fetchReferenceSamples, addReferenceSample, updateReferenceSample, deleteReferenceSample, fetchCapsuleInventory, fetchCapsuleInventoryLogs, updateCapsuleInventory, withdrawFromCapsuleInventory]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
