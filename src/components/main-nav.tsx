@@ -135,6 +135,7 @@ const mainFactoryLinks: NavLink[] = [
     subItems: [
         { name: "Kalite Veri Girişi", href: "/kalite-kontrol-formlari/giris", icon: Dot, permission: 'add_qc_record' },
         { name: "Kalite Form Kayıtları", href: "/kalite-kontrol-formlari/kayitlar", icon: Dot, permission: 'view_qc_records' },
+        { name: "Kalite Raporları", href: "/kalite-kontrol-formlari/raporlar", icon: Dot, permission: 'view_qc_reports' },
         { name: "İstatistikler", href: "/kalite-kontrol-formlari/istatistikler", icon: Dot, permission: 'view_qc_statistics' },
         { name: "Şablon Tanımlama", href: "/kalite-kontrol-formlari/tanimlama", icon: Dot, permission: 'qc_define_template' },
     ]

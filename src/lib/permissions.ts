@@ -83,6 +83,7 @@ export type Permission =
   // Dynamic Quality Control Records
   | 'view_qc_records'
   | 'view_qc_statistics'
+  | 'view_qc_reports'
   | 'add_qc_record'
   | 'delete_qc_record'
   | 'use_qc_autofill'
@@ -257,6 +258,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         permissions: [
             { id: 'view_qc_records', label: 'Kalite Kontrol Verileri Sayfasını Görüntüle' },
             { id: 'view_qc_statistics', label: 'Kalite Kontrol İstatistiklerini Görüntüle' },
+            { id: 'view_qc_reports', label: 'Kalite Raporlarını Görüntüle ve Yazdır' },
             { id: 'add_qc_record', label: 'Yeni Ölçüm Verisi Girişi Yap' },
             { id: 'use_qc_autofill', label: 'Ölçüm Değerlerini Otomatik Doldur' },
             { id: 'delete_qc_record', label: 'Ölçüm Kayıtlarını Sil' },
