@@ -281,6 +281,7 @@ export const fillingLineValuesTotal = (
 export const isPackagingProcess = (processType: FillingLineProcess) => processType === 'packaging' || processType === 'packaging556';
 
 const mandatoryPackagingFields: FillingLineField[] = [
+  { key: 'secondQualityTotal', label: 'B Kalite Toplam', type: 'number', width: 125, computed: true },
   { key: 'coreScrap', label: 'Çekirdek Hurda', type: 'number', width: 120, group: 'scrap' },
   { key: 'stainedProduct', label: 'Lekeli Ürün', type: 'number', width: 105, group: 'secondQuality' },
   { key: 'witnessSampleQuantity', label: 'Şahit Numune', type: 'number', width: 115 },

@@ -7,8 +7,9 @@ import { ArrowDown, ArrowUp, Check, Factory, FileDown, FileSpreadsheet, Loader2,
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { FillingLineExcelImport } from "@/components/filling-line-excel-import";
 import { fillingImportFingerprint, importDate, type FillingImportRow } from "@/lib/filling-line-import";
-import { buildFillingProductionMetrics } from "@/lib/filling-line-production";
+import { buildFillingProductionMetrics, isFillingMetricCompatible } from "@/lib/filling-line-production";
 import { parseFillingLineNumber } from "@/lib/filling-line";
+import { isPackagingMachine, metricDisplayName, metricIdentity } from "@/lib/machine-metric-contract";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -355,6 +356,7 @@ function EditableCell({ field, allFields, processType, values, disabled, onChang
 
 function ColumnSettingsDialog({ open, onOpenChange, configuration, configurations, departments, currentUserEmail, onSaved }: { open: boolean; onOpenChange: (open: boolean) => void; configuration: FillingLineConfiguration; configurations: FillingLineConfiguration[]; departments: string[]; currentUserEmail: string; onSaved: (configuration: FillingLineConfiguration) => void }) {
   const { toast } = useToast();
+  const { machines } = useStore();
   const [fields, setFields] = React.useState<FillingLineField[]>(configuration.fields);
   const [lineName, setLineName] = React.useState(configuration.line);
   const [processName, setProcessName] = React.useState(configuration.processName);
@@ -363,6 +365,8 @@ function ColumnSettingsDialog({ open, onOpenChange, configuration, configuration
   const [editingProcessId, setEditingProcessId] = React.useState(configuration.processType);
   const [isNew, setIsNew] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
+  const linkedMachines = React.useMemo(() => machines.filter(machine => machine.department === departmentName), [machines, departmentName]);
+  const metricOptions = React.useMemo(() => [...new Map(linkedMachines.flatMap(machine => machine.metricDefinitions.map(definition => [definition.name, { ...definition, label: metricDisplayName(definition, isPackagingMachine(machine)) }] as const))).values()], [linkedMachines]);
 
   const loadConfiguration = React.useCallback((source: FillingLineConfiguration) => {
     setFields(source.fields.map(field => ({ ...field })));
@@ -393,6 +397,7 @@ function ColumnSettingsDialog({ open, onOpenChange, configuration, configuration
     if (!lineName.trim() || !processName.trim()) return toast({ title: "Hat ve bölüm adı zorunludur", variant: "destructive" });
     if (!departmentName) return toast({ title: "ERP bölümü seçin", variant: "destructive" });
     if (fields.some(field => !field.label.trim())) return toast({ title: "Boş sütun adı var", variant: "destructive" });
+    if (fields.some(field => field.metricName && !metricOptions.some(metric => metricIdentity(metric.name) === metricIdentity(field.metricName!) && isFillingMetricCompatible(field, metric)))) return toast({ title: 'Makine metriği uyumsuz', description: 'Seçili ERP bölümünden uygun veri tipindeki metriği seçin.', variant: 'destructive' });
     setSaving(true);
     try {
       const now = new Date().toISOString();
@@ -443,7 +448,7 @@ function ColumnSettingsDialog({ open, onOpenChange, configuration, configuration
           <div className="text-sm font-semibold">Tablo Sütunları</div>
           {fields.map((field, index) => <div key={field.key} className="grid items-end gap-2 rounded-lg border p-2 md:grid-cols-[1.2fr_1.2fr_100px_130px_90px_auto]">
             <Field label="Sütun Adı"><Input value={field.label} onChange={event => updateField(index, { label: event.target.value })} /></Field>
-            <Field label="Makine Metriği"><Input disabled={field.computed} value={field.metricName || ''} placeholder="Otomatik eşleştirme" onChange={event => updateField(index, { metricName: event.target.value })} /></Field>
+            <Field label="Makine Metriği"><Select value={field.metricName || '__auto__'} onValueChange={value => updateField(index, { metricName: value === '__auto__' ? '' : value })}><SelectTrigger><SelectValue placeholder="Otomatik" /></SelectTrigger><SelectContent><SelectItem value="__auto__">{field.key === 'secondQualityTotal' ? 'B Kalite · otomatik' : 'Otomatik eşleştirme'}</SelectItem>{metricOptions.filter(metric => isFillingMetricCompatible(field, metric)).map(metric => <SelectItem key={metric.name} value={metric.name}>{metric.label}{(metric.unitMultiplier || 1) > 1 ? ` · ×${metric.unitMultiplier}` : ''}</SelectItem>)}{field.metricName && !metricOptions.some(metric => metric.name === field.metricName) && <SelectItem value={field.metricName}>{field.metricName} · bulunamadı</SelectItem>}</SelectContent></Select></Field>
             <Field label="Veri Tipi"><Select value={field.type || "text"} disabled={field.computed} onValueChange={value => updateField(index, { type: value as "text" | "number" })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="text">Metin</SelectItem><SelectItem value="number">Sayı</SelectItem></SelectContent></Select></Field>
             <Field label="Toplam Grubu"><Select value={field.group || "none"} disabled={field.computed} onValueChange={value => updateField(index, { group: value === "none" ? undefined : value as FillingLineField["group"] })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">Toplama</SelectItem><SelectItem value="production">Üretim</SelectItem><SelectItem value="scrap">Hurda</SelectItem><SelectItem value="secondQuality">B Kalite</SelectItem></SelectContent></Select></Field>
             <label className="flex h-10 items-center gap-2 rounded-md border px-2 text-xs"><Switch checked={!!field.required} disabled={field.computed} onCheckedChange={checked => updateField(index, { required: checked })} />Zorunlu</label>

@@ -33,7 +33,7 @@ export function calculateProductionEntryTotals(
   const totalMetric = machine.metricDefinitions.find(def => def.role === 'Toplam');
   const productionDefinitions = totalMetric
     ? [totalMetric]
-    : machine.metricDefinitions.filter(def => def.role === 'primary');
+    : machine.metricDefinitions.filter(def => def.role === 'primary' && !bDefinitions.includes(def));
 
   const sumDefinitions = (roles: string[]) => machine.metricDefinitions
     .filter(def => roles.includes(def.role))

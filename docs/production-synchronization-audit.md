@@ -1,5 +1,11 @@
 # Üretim kayıtları senkronizasyon incelemesi — 29.10.2026
 
+## Birim çarpanı açıklaması / metrik uyumu
+
+Doğrudan Üretim Girişi ekranındaki çarpan bilinçli bir birim dönüşümüdür; kaldırılmadı. Örneğin çarpan 1000 ise `1` (JavaScript sayısı olarak `1.000` da 1) girildiğinde 1000 adet saklanır. Dolum tablosunda gerçek adet girilir; `1.000` binlik gösterimdir ve 1000 adet saklanır, tekrar 1000 ile çarpılmaz. Önceki "1 veya 1000" bulgusu dolum tablosunun kendi grup hesapları arasındaki farklılıkla ilgilidir; doğrudan girişin bilinçli çarpan davranışı bir hata değildir. Çarpan 500 olan makineyle de eşdeğer miktarlar test edilir.
+
+Paketleme makinelerinin etkin tanımlarında B Kalite bulunur; eksikse eklenir. Yeni makine, kopyalama ve düzenleme kaydında bu koşul korunur. Eski `2. Kalite` anahtarları ve çarpanları geçmiş kayıtları bozmamak için yeniden adlandırılmaz; B Kalite olarak gösterilir/eşleştirilir. Mevcut makinelerde okuma sırasında veritabanına otomatik yazım yapılmaz; kalıcı tanım makine kaydedildiğinde güncellenir. Tablo yapılandırması metrik seçeneklerini bağlı ERP bölümündeki makinelerden alır. B Kalite toplamı hesaplanan bir sütundur ve makineye tek kez aktarılır.
+
 ## Kodda doğrulanan nedenler ve düzeltmeler
 
 - İş emri yeniden hesaplanırken Firestore belge kimliği hesaba aktarılmıyordu. Belge kimliği, iş emri numarası ve eski numara alanı birlikte değerlendirilir; aynı belge iki kez toplanmaz.

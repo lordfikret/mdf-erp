@@ -47,6 +47,7 @@ import { useToast } from "@/hooks/use-toast"
 import { Textarea } from "@/components/ui/textarea"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Checkbox } from "@/components/ui/checkbox"
+import { isBQualityMetric } from "@/lib/machine-metric-contract"
 
 
 const MetricDefinitionsEditor = ({ definitions, setDefinitions }: { definitions: MetricDefinition[], setDefinitions: React.Dispatch<React.SetStateAction<MetricDefinition[]>> }) => {
@@ -99,6 +100,7 @@ const MetricDefinitionsEditor = ({ definitions, setDefinitions }: { definitions:
                                    placeholder="Metrik Adı (örn: Üretilen Adet)"
                                    className="flex-grow"
                                 />
+                                {isBQualityMetric(def.name) && def.name !== 'B Kalite' && <Badge variant="secondary">B Kalite</Badge>}
                                 <Select value={def.type} onValueChange={(v) => handleDefinitionChange(index, 'type', v as MetricDefinition['type'])}>
                                     <SelectTrigger className="w-[120px]">
                                         <SelectValue />

@@ -1,8 +1,13 @@
-import type { Machine } from './data';
+import type { Machine, MetricDefinition } from './data';
 import type { FillingLineField } from './filling-line';
 import { fillingLineValuesTotal, parseFillingLineNumber } from './filling-line';
+import { isBQualityMetric } from './machine-metric-contract';
 
 const normalized = (value: string) => value.toLocaleLowerCase('tr-TR').replace(/[^a-z0-9çğıöşü]/g, '');
+export function isFillingMetricCompatible(field: FillingLineField, metric: MetricDefinition) {
+  if (field.computed) return metric.type === 'number' && (field.key === 'secondQualityTotal' ? isBQualityMetric(metric.name) : metric.role === 'scrap' && !isBQualityMetric(metric.name));
+  return field.type === 'number' ? metric.type === 'number' : metric.type !== 'number';
+}
 const numeric = (value: string) => {
   const result = parseFillingLineNumber(value);
   if (!Number.isFinite(result) || result < 0 || !Number.isInteger(result)) throw new Error(`Geçersiz adet: ${value}`);
@@ -13,16 +18,25 @@ const numeric = (value: string) => {
 export function buildFillingProductionMetrics(machine: Machine, fields: FillingLineField[], values: Record<string, string>, shift: string) {
   fields.filter(field => field.type === 'number' && !field.computed && values[field.key]?.trim()).forEach(field => numeric(values[field.key]));
   const definitions = machine.metricDefinitions || [];
-  for (const field of fields.filter(field => !field.computed && field.metricName?.trim())) {
-    if (!definitions.some(metric => normalized(metric.name) === normalized(field.metricName!))) throw new Error(`${machine.name}: ${field.metricName} metriği bulunamadı.`);
+  for (const field of fields.filter(field => field.metricName?.trim())) {
+    const metric = definitions.find(metric => normalized(metric.name) === normalized(field.metricName!));
+    if (!metric) throw new Error(`${machine.name}: ${field.metricName} metriği bulunamadı.`);
+    if (!isFillingMetricCompatible(field, metric)) throw new Error(`${machine.name}: ${field.label} ile ${metric.name} veri tipi veya toplam grubu uyumsuz.`);
   }
   const metrics: Record<string, string | number> = {};
   const matched = new Set<string>();
   for (const metric of definitions) {
-    const matches = fields.filter(field => !field.computed && (field.metricName?.trim() ? normalized(field.metricName) === normalized(metric.name) : [field.label, field.key].some(name => normalized(name) === normalized(metric.name))));
+    const matches = fields.filter(field => field.metricName?.trim()
+      ? normalized(field.metricName) === normalized(metric.name)
+      : field.computed
+        ? field.key === 'secondQualityTotal' && isBQualityMetric(metric.name)
+        : [field.label, field.key].some(name => normalized(name) === normalized(metric.name)));
     if (matches.length > 1) throw new Error(`${machine.name}: ${metric.name} metriğine birden fazla sütun bağlı.`);
     const field = matches[0];
-    if (field && values[field.key]?.trim()) {
+    if (field?.computed) {
+      metrics[metric.name] = fillingLineValuesTotal(fields, values, field.key === 'scrapTotal' ? 'scrap' : 'secondQuality');
+      matched.add(metric.name);
+    } else if (field && values[field.key]?.trim()) {
       metrics[metric.name] = metric.type === 'number' ? numeric(values[field.key]) : values[field.key];
       matched.add(metric.name);
     } else {
@@ -42,7 +56,7 @@ export function buildFillingProductionMetrics(machine: Machine, fields: FillingL
   const aggregate = definitions.find(metric => metric.role === 'Toplam');
   if (aggregate) metrics[aggregate.name] = fillingLineValuesTotal(fields, values, 'production');
   else assign('production', definitions.filter(metric => metric.role === 'primary'));
-  const bMetrics = definitions.filter(metric => /bkalite|2kalite|ikincikalite/.test(normalized(metric.name)));
+  const bMetrics = definitions.filter(metric => isBQualityMetric(metric.name));
   assign('scrap', definitions.filter(metric => metric.role === 'scrap' && !bMetrics.includes(metric)));
   // Legacy packaging machines used secondary_scrap for B quality. Preserve that mapping,
   // while keeping its quantity separate from actual scrap in the canonical totals.

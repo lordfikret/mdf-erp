@@ -1,6 +1,7 @@
 
 
 "use client"
+import { isPackagingMachine, metricDisplayName } from "@/lib/machine-metric-contract";
 
 import * as React from "react"
 import Link from "next/link"
@@ -920,7 +921,7 @@ export default function UretimGirisiPage() {
                         selectedMachineObject.metricDefinitions.map(metric => (
                             <div key={metric.name} className="space-y-2">
                                 <Label htmlFor={`metric-${metric.name}`}>
-                                  {metric.name}
+                                  {metricDisplayName(metric, isPackagingMachine(selectedMachineObject))}
                                   {metric.required && <span className="text-red-500 ml-1">*</span>}
                                 </Label>
                                 <MetricInput
@@ -1075,7 +1076,7 @@ export default function UretimGirisiPage() {
                     {selectedEntry && machines.find(m => m.name === selectedEntry.machine)?.metricDefinitions.map(metric => (
                         <div key={metric.name} className="grid grid-cols-4 items-start gap-4">
                             <Label htmlFor={`edit-metric-${metric.name}`} className="text-right pt-2">
-                                {metric.name}
+                                {metricDisplayName(metric, isPackagingMachine({ name: selectedEntry.machine, department: selectedEntry.department }))}
                             </Label>
                             <div className="col-span-3">
                             <MetricInput 

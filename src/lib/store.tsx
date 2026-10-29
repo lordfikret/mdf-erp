@@ -83,6 +83,7 @@ import _ from 'lodash';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { applyProductionDelta, calculateProductionEntryTotals, calculateWorkOrderProductionTotals } from '@/lib/production-calculations';
+import { ensureMachineMetricContract } from '@/lib/machine-metric-contract';
 type FillingLineWrite = { id: string; data: Record<string, unknown> };
 import { planPalletBoxesChange, type PalletBoxesInput } from '@/lib/shipment-pallet-boxes';
 import { changeTaskChecklist, type TaskChecklistChange } from '@/lib/task-checklist';
@@ -886,7 +887,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const q = query(collection(db, 'machines'));
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
-        const loadedMachines = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Machine));
+        const loadedMachines = snapshot.docs.map(doc => ensureMachineMetricContract({ id: doc.id, ...doc.data() } as Machine));
         setState(prev => {
             if (_.isEqual(prev.machines, loadedMachines)) {
                 if (prev.dataLoaded.machines) return prev;
@@ -2723,7 +2724,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const newMachineData = {
         name: data.name,
         department: data.department,
-        metricDefinitions: data.metricDefinitions,
+        metricDefinitions: ensureMachineMetricContract(data).metricDefinitions,
         hourlyCapacity: data.hourlyCapacity,
         imageUrl: data.imageUrl,
         status: 'Aktif' as const,
@@ -2734,8 +2735,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const updateMachine = React.useCallback(async (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => {
     if (!hasPermission('edit_machine')) return;
-    await updateItem('machines', machineId, updates);
-  }, [hasPermission]);
+    const machine = state.machines.find(machine => machine.id === machineId);
+    if (!machine) throw new Error('Makine bilgisi yüklenmedi. Yenileyip tekrar deneyin.');
+    const merged = ensureMachineMetricContract({ ...machine, ...updates });
+    await updateItem('machines', machineId, { ...updates, metricDefinitions: merged.metricDefinitions });
+  }, [hasPermission, state.machines]);
 
   const updateMachineOrder = React.useCallback(async (machines: Machine[]) => {
     if (!hasPermission('manage_categories')) return;
@@ -2771,7 +2775,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const newMachineData: Omit<Machine, 'id'> = {
           name: newMachineName,
           department: originalMachine.department,
-          metricDefinitions: originalMachine.metricDefinitions || [],
+          metricDefinitions: ensureMachineMetricContract({ ...originalMachine, name: newMachineName }).metricDefinitions || [],
           hourlyCapacity: originalMachine.hourlyCapacity,
           imageUrl: originalMachine.imageUrl,
           status: 'Aktif',

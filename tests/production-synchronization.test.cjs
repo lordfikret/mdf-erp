@@ -42,7 +42,7 @@ test('özel sütun adı makine metriğine açıkça bağlanabilir; çift bağlam
   const m = machine([metric('Üretim', 'primary'), metric('Hurda', 'scrap'), metric('B Kalite', 'secondary')]);
   const configured = fields.map(field => field.key === 'production' ? { ...field, label: 'Yeni İsim', metricName: 'Üretim' } : field);
   assert.equal(mapMetrics(m, configured, values, 'X').Üretim, 1000);
-  assert.throws(() => mapMetrics(m, [...configured, { key: 'duplicate', label: 'Diğer', metricName: 'Üretim' }], values, 'X'), /birden fazla/);
+  assert.throws(() => mapMetrics(m, [...configured, { key: 'duplicate', label: 'Diğer', type: 'number', metricName: 'Üretim' }], values, 'X'), /birden fazla/);
 });
 test('paketleme B Kalite hurda değildir; optik ikincil adet birincil üretimi çoğaltmaz', () => {
   const packaging = machine([metric('Üretim', 'primary'), metric('2. Kalite', 'secondary_scrap'), metric('Hurda', 'scrap')]);
