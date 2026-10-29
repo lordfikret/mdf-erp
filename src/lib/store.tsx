@@ -84,6 +84,7 @@ import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { applyProductionDelta, calculateProductionEntryTotals, calculateWorkOrderProductionTotals } from '@/lib/production-calculations';
 import { ensureMachineMetricContract } from '@/lib/machine-metric-contract';
+import { productionInventoryDeltas } from '@/lib/production-inventory';
 type FillingLineWrite = { id: string; data: Record<string, unknown> };
 import { planPalletBoxesChange, type PalletBoxesInput } from '@/lib/shipment-pallet-boxes';
 import { changeTaskChecklist, type TaskChecklistChange } from '@/lib/task-checklist';
@@ -2387,17 +2388,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const deleteWorkOrder = React.useCallback(async (orderId: string): Promise<{ success: boolean; error?: string }> => {
       if (!hasPermission('manage_work_orders')) return { success: false, error: "Yetkiniz yok." };
-      const q = query(collection(db, 'productionEntries'), where('workOrderId', '==', orderId), limit(1));
-      const snapshot = await getDocs(q);
-      if (!snapshot.empty) {
-          return { success: false, error: "Bu iş emrine ait üretim verileri bulunduğu için silinemaz." };
-      }
-
       try {
-          await deleteItem('workOrders', orderId);
+          const orderRef = doc(db, 'workOrders', orderId);
+          const order = await getDoc(orderRef);
+          if (!order.exists()) return { success: false, error: 'İş emri bulunamadı.' };
+          const keys = [...new Set([orderId, order.data().id_custom].filter(Boolean))] as string[];
+          const checks = keys.flatMap(key => [
+              query(collection(db, 'productionEntries'), where('workOrderId', '==', key), limit(1)),
+              query(collection(db, 'productionEntries'), where('workOrderCustomId', '==', key), limit(1)),
+              query(collection(db, 'fillingLineRecords'), where('workOrderId', '==', key), limit(1)),
+          ]);
+          const results = await Promise.all(checks.map(check => getDocs(check)));
+          if (results.some(result => !result.empty)) return { success: false, error: 'Bu iş emrine ait üretim veya dolum verileri bulunduğu için silinemez.' };
+          await runTransaction(db, async transaction => {
+              const latest = await transaction.get(orderRef);
+              if (!latest.exists() || (latest.data().productionRevision || 0) !== (order.data().productionRevision || 0)) throw new Error('İş emri kontrol sırasında değişti. Yenileyip tekrar deneyin.');
+              transaction.delete(orderRef);
+          });
+          setState(previous => ({ ...previous, workOrders: previous.workOrders.filter(order => order.id !== orderId) }));
           return { success: true };
       } catch (error: any) {
-          return { success: false, error: "İş emri silinirken bir hata oluştu." };
+          return { success: false, error: error instanceof Error ? error.message : 'İş emri silinirken bir hata oluştu.' };
       }
   }, [hasPermission]);
   
@@ -2426,7 +2437,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (definition.type !== 'number' || isEmpty) continue;
 
         const numericValue = typeof rawValue === 'number' ? rawValue : Number(rawValue);
-        if (!Number.isFinite(numericValue) || !Number.isInteger(numericValue)) {
+        if (!Number.isSafeInteger(numericValue)) {
             throw new Error(`Geçersiz sayısal değer: ${definition.name}`);
         }
         if (quantityRoles.has(definition.role) && numericValue < 0) {
@@ -2455,6 +2466,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             const fillingRef = data.fillingLineRecord ? doc(db, 'fillingLineRecords', data.fillingLineRecord.id) : null;
             const fillingDoc = fillingRef ? await transaction.get(fillingRef) : null;
             if (existingEntryDoc?.exists()) {
+                const existing = existingEntryDoc.data();
+                const metricSignature = (metrics: Record<string, string | number>) => JSON.stringify(Object.entries(metrics).sort(([left], [right]) => left.localeCompare(right)));
+                if (existing.machine !== data.machine || existing.workOrderId !== data.workOrderId || metricSignature(existing.metrics || {}) !== metricSignature(data.metrics)) throw new Error('Bu kayıt kimliği farklı üretim verileriyle kullanılmış. Yenileyip tekrar deneyin.');
                 if (fillingRef && !fillingDoc?.exists()) throw new Error('Üretim kaydı mevcut, dolum bağlantısı eksik. Kaydı kontrol edin.');
                 return;
             }
@@ -2562,13 +2576,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     for (const definition of definitions) {
       const value = metrics[definition.name];
       if (definition.required && (value === undefined || String(value).trim() === '')) throw new Error(`Zorunlu alan boş: ${definition.name}`);
-      if (definition.type === 'number' && value !== undefined && String(value).trim() !== '' && (!Number.isFinite(Number(value)) || Number(value) < 0 || !Number.isInteger(Number(value)))) throw new Error(`Geçersiz adet: ${definition.name}`);
+      if (definition.type === 'number' && value !== undefined && String(value).trim() !== '' && (!Number.isSafeInteger(Number(value)) || Number(value) < 0)) throw new Error(`Geçersiz adet: ${definition.name}`);
     }
     const timestamp = updatedData.timestamp || currentEntry.timestamp;
     const parsedTimestamp = timestamp ? parseTurkishDate(timestamp) : null;
+    if (updatedData.timestamp !== undefined && !parsedTimestamp) throw new Error('Geçersiz giriş tarihi.');
     const synchronizedData = {
       ...updatedData,
-      ...(parsedTimestamp ? { queryTimestamp: parsedTimestamp.toISOString() } : {}),
+      ...(updatedData.timestamp !== undefined && parsedTimestamp ? { queryTimestamp: parsedTimestamp.toISOString() } : {}),
     };
 
     await runTransaction(db, async transaction => {
@@ -2583,6 +2598,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const oldMachine = state.machines.find(machine => machine.name === currentEntry.machine);
       const oldTotals = calculateProductionEntryTotals(oldMachine, currentEntry);
       const newTotals = calculateProductionEntryTotals(machine, nextEntry);
+      const stockChanges = productionInventoryDeltas(currentEntry, nextEntry, oldMachine, machine);
+      const stockRefs = stockChanges.map(change => doc(db, 'capsuleInventory', change.inventoryId));
+      const stocks = await Promise.all(stockRefs.map(ref => transaction.get(ref)));
       transaction.update(target, removeUndefinedFields(synchronizedData));
       if (fillingLineRecord) transaction.update(doc(db, 'fillingLineRecords', fillingLineRecord.id), removeUndefinedFields(fillingLineRecord.data));
       orderRefs.forEach((ref, index) => {
@@ -2591,6 +2609,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (orderIds[index] === nextEntry.workOrderId) order = { ...order, ...applyProductionDelta(order, nextEntry.department, newTotals, 1) };
         const { produced, scrap, producedByDepartment, scrapByDepartment, salvagedByDepartment, tertiarySalvagedByDepartment } = order;
         transaction.update(ref, removeUndefinedFields({ produced, scrap, producedByDepartment, scrapByDepartment, salvagedByDepartment, tertiarySalvagedByDepartment, productionRevision: increment(1) }));
+      });
+      stockChanges.forEach((change, index) => {
+        if (stocks[index].exists()) transaction.update(stockRefs[index], { quantity: increment(change.quantity), lastUpdated: new Date().toISOString() });
+        else transaction.set(stockRefs[index], { product: change.product, type: change.type, quantity: change.quantity, lastUpdated: new Date().toISOString() });
+        transaction.set(doc(collection(db, 'capsuleInventoryLogs')), { inventoryId: change.inventoryId, product: change.product, type: change.type, change: change.quantity, reason: 'Manuel Düzeltme', description: `Üretim kaydı düzenlendi: ${entryId}`, operator: state.currentUser?.name || 'Sistem', timestamp: new Date().toISOString(), lotNumber: String(nextEntry.metrics['Kapsül Lot'] || nextEntry.metrics['Lot No'] || '') });
       });
     });
 

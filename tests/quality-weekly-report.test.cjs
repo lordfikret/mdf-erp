@@ -86,12 +86,14 @@ test('menü, yetki yönetimi ve doğrudan URL aynı ayrı izni kullanır', () =>
   assert.ok(permissionGroups.incomingQuality.permissions.some(permission => permission.id === 'view_quality_weekly_report'));
   assert.match(source, /name: "Kalite Haftalık Rapor", href: "\/kalite-kontrol\/haftalik-rapor".*permission: 'view_quality_weekly_report'/);
 });
-test('rapor tarih aralığı sorgular; canlı dinleyici, üretim aynası ve sınırsız geçmiş okuması yoktur', () => {
+test('rapor tarih aralığı sorgular; kaynaklar birlikte hazırlanır, sınırsız geçmiş okuması yoktur', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/kalite-kontrol/haftalik-rapor/page.tsx'), 'utf8');
   assert.match(source, /where\('date', '>=', start\)/);
   assert.match(source, /where\('date', '<=', end\)/);
   assert.match(source, /limit\(WEEKLY_REPORT_LIMIT \+ 1\)/);
   assert.match(source, /snapshot.size > WEEKLY_REPORT_LIMIT/);
   assert.match(source, /request !== generation.current/);
-  assert.doesNotMatch(source, /onSnapshot|productionEntries|fetchMachines|fetchWorkOrders/);
+  assert.match(source, /preparePackagingReport\(selectedSource, records, entries, machines\)/);
+  assert.match(source, /packagingQueryBounds\(start, end\)/);
+  assert.doesNotMatch(source, /\bonSnapshot\b|\bfetchWorkOrders\b/);
 });

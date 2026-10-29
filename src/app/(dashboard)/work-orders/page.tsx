@@ -1,6 +1,7 @@
 
 
 "use client"
+import { workOrderDepartmentNet } from '@/lib/production-calculations';
 
 import * as React from "react"
 import { useStore, type WorkOrder, type Machine, type Department, type Hat, type Malfunction, type Downtime } from "@/lib/store"
@@ -207,10 +208,7 @@ const PrintableWorkOrder = ({ order, departments, machines }: { order: WorkOrder
     const lastMachineScrap = lastDept ? (order.scrapByDepartment?.[lastDept.name] || 0) : 0;
     const lastMachineSalvaged = lastDept ? (order.salvagedByDepartment?.[lastDept.name] || 0) : 0;
     const lastMachineTertiarySalvaged = lastDept ? (order.tertiarySalvagedByDepartment?.[lastDept.name] || 0) : 0;
-    const isLastDeptOptical = lastDept?.name.toLowerCase().includes('optik');
-    const lastMachineNetProduction = isLastDeptOptical 
-        ? lastMachineGrossProduction - (lastMachineScrap - lastMachineSalvaged - lastMachineTertiarySalvaged) 
-        : lastMachineGrossProduction - lastMachineScrap;
+    const lastMachineNetProduction = workOrderDepartmentNet(lastDept?.name || '', lastMachineGrossProduction, lastMachineScrap, lastMachineSalvaged, lastMachineTertiarySalvaged);
 
     const totalGrossScrap = Object.values(order.scrapByDepartment || {}).reduce((sum, current) => sum + current, 0);
     const totalSalvaged = Object.values(order.salvagedByDepartment || {}).reduce((sum, current) => sum + current, 0);
@@ -798,8 +796,7 @@ export default function WorkOrdersPage() {
                     const lastMachineScrap = lastDept ? (order.scrapByDepartment?.[lastDept.name] || 0) : 0;
                     const lastMachineSalvaged = lastDept ? (order.salvagedByDepartment?.[lastDept.name] || 0) : 0;
                     const lastMachineTertiarySalvaged = lastDept ? (order.tertiarySalvagedByDepartment?.[lastDept.name] || 0) : 0;
-                    const isLastDeptOptical = lastDept?.name.toLowerCase().includes('optik');
-                    const lastMachineNetProduction = lastDept ? (isLastDeptOptical ? lastMachineGrossProduction - (lastMachineScrap - lastMachineSalvaged - lastMachineTertiarySalvaged) : lastMachineGrossProduction - lastMachineScrap) : 0;
+                    const lastMachineNetProduction = workOrderDepartmentNet(lastDept?.name || '', lastMachineGrossProduction, lastMachineScrap, lastMachineSalvaged, lastMachineTertiarySalvaged);
 
                     const totalGrossScrap = Object.values(order.scrapByDepartment || {}).reduce((sum, current) => sum + current, 0);
                     const totalSalvaged = Object.values(order.salvagedByDepartment || {}).reduce((sum, current) => sum + current, 0);
@@ -987,9 +984,7 @@ export default function WorkOrdersPage() {
                                                         timePressurePercentage = 0; // Completed
                                                     }
 
-                                                    const netProductionDisplay = isOptical
-                                                        ? deptProduced - (deptScrap - deptSalvaged - deptTertiarySalvaged)
-                                                        : deptProduced - deptScrap;
+                                                    const netProductionDisplay = workOrderDepartmentNet(dept.name, deptProduced, deptScrap, deptSalvaged, deptTertiarySalvaged);
 
 
                                                     return (

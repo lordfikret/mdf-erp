@@ -10,7 +10,7 @@ export function isFillingMetricCompatible(field: FillingLineField, metric: Metri
 }
 const numeric = (value: string) => {
   const result = parseFillingLineNumber(value);
-  if (!Number.isFinite(result) || result < 0 || !Number.isInteger(result)) throw new Error(`Geçersiz adet: ${value}`);
+  if (!Number.isSafeInteger(result) || result < 0) throw new Error(`Geçersiz adet: ${value}`);
   return result;
 };
 

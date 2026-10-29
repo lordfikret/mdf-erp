@@ -21,11 +21,10 @@ export function validateWeeklyDates(start: string, end: string) {
   if (start > end) throw new Error('Başlangıç tarihi bitiş tarihinden sonra olamaz.');
   if ((Date.parse(end) - Date.parse(start)) / 86400000 > 365) throw new Error('Tek raporda en fazla bir yıllık tarih aralığı seçin.');
 }
-export function buildQualityWeeklyReport(records: FillingLineRecord[], configuredFields: FillingLineField[], start: string, end: string) {
+export function buildQualityWeeklyReport(records: FillingLineRecord[], configuredFields: FillingLineField[], start: string, end: string, options: { processType: string; useDefaultFields?: boolean } = { processType: 'packaging' }) {
   validateWeeklyDates(start, end);
-  // Only the 9mm packaging source is used. The mirrored production entry is never summed again.
-  const selected = [...new Map(records.filter(record => record.processType === 'packaging' && record.date >= start && record.date <= end).map(record => [record.id, record])).values()];
-  const fieldsByKey = new Map(defaultFillingLineConfiguration('packaging').fields.map(field => [field.key, field]));
+  const selected = [...new Map(records.filter(record => record.processType === options.processType && record.date >= start && record.date <= end).map(record => [record.id, record])).values()];
+  const fieldsByKey = new Map((options.useDefaultFields === false ? [] : defaultFillingLineConfiguration(options.processType).fields).map(field => [field.key, field]));
   configuredFields.forEach(field => fieldsByKey.set(field.key, field));
   const fields = [...fieldsByKey.values()];
   const known = new Set(fields.map(field => field.key));
@@ -40,6 +39,17 @@ export function buildQualityWeeklyReport(records: FillingLineRecord[], configure
     }
   }
   const summary = packagingReportSummary(fields, selected);
+  const mergeDetails = (details: typeof summary.scrapDetails) => {
+    const groups = new Map<string, typeof details[number]>();
+    for (const detail of details) {
+      const key = detail.label.trim().toLocaleLowerCase('tr-TR').replace(/\s+/g, ' ');
+      const previous = groups.get(key);
+      groups.set(key, previous ? { ...previous, quantity: previous.quantity + detail.quantity, rate: previous.rate + detail.rate } : detail);
+    }
+    return [...groups.values()];
+  };
+  summary.scrapDetails = mergeDetails(summary.scrapDetails);
+  summary.secondQualityDetails = mergeDetails(summary.secondQualityDetails);
   const daily = [];
   const byDate = new Map<string, FillingLineRecord[]>();
   selected.forEach(record => byDate.set(record.date, [...(byDate.get(record.date) || []), record]));

@@ -77,7 +77,7 @@ function storeFixture({ failFilling = false, permission = () => true } = {}) {
   const m = machine([metric('Üretim', 'primary'), metric('Hurda', 'scrap')]);
   const records = new Map([['workOrders/w', { id_custom: '260150', produced: 0, scrap: 0 }]]);
   let readsAfterWrites = 0;
-  const snapshot = key => ({ id: key.split('/').at(-1), exists: () => records.has(key), data: () => records.get(key) });
+  const snapshot = key => { const captured = structuredClone(records.get(key)); return { id: key.split('/').at(-1), exists: () => captured !== undefined, data: () => captured }; };
   const deps = {
     React: { useCallback: fn => fn }, db: {}, state: { machines: [m], departments: [{ name: 'Paketleme', hat: 'Hat' }], hats: [{ name: 'Hat', category: 'Fişek' }], currentUser: { name: 'Personel' }, malfunctions: [], downtimes: [] },
     hasPermission: permission, doc: (_, collection, id) => `${collection}/${id}`, collection: (_, name) => name,
@@ -85,6 +85,7 @@ function storeFixture({ failFilling = false, permission = () => true } = {}) {
     parseTurkishDate: () => new Date('2026-10-29T10:00:00Z'), removeUndefinedFields: value => JSON.parse(JSON.stringify(value)),
     _recalculateAndSaveWorkOrder: async () => {}, fetchRecentProductionEntries: async () => {}, fetchWorkOrders: async () => {},
     ...calculations,
+    ...load('production-inventory'),
     runTransaction: async (_, fn) => {
       const writes = [];
       await fn({
@@ -143,6 +144,41 @@ test('silme dolum ve üretimi birlikte kaldırır, tekrar silme toplamı azaltma
 test('yalnız dolum silme yetkisi normal üretim kayıtlarını silemez', async () => {
   const fixture = storeFixture({ permission: key => key === 'delete_filling_line_records' });
   await assert.rejects(callback('deleteProductionEntry', fixture.deps)('normal-entry'), /yetkiniz/);
+});
+test('aynı kimlikle farklı adet gönderilirse başarılıymış gibi kabul edilmez', async () => {
+  const fixture = storeFixture(); const add = callback('addProductionEntry', fixture.deps);
+  await add(payload());
+  await assert.rejects(add({ ...payload(), metrics: { Üretim: 2000, Hurda: 5 } }), /farklı üretim/);
+  assert.equal(fixture.records.get('workOrders/w').produced, 1000);
+});
+test('güvenli tamsayı sınırını aşan üretim kaydedilmez', async () => {
+  const fixture = storeFixture();
+  await assert.rejects(callback('addProductionEntry', fixture.deps)({ ...payload(), metrics: { Üretim: Number.MAX_SAFE_INTEGER + 1, Hurda: 5 } }), /Geçersiz/);
+  assert.equal(fixture.records.size, 1);
+});
+test('kapsül paketleme düzeltmesi stok farkını aynı transaction içinde uygular', async () => {
+  const fixture = storeFixture(); const data = payload(); data.metrics.Kalibre = 'SP'; data.metrics['Paket Tipi'] = 'Bulk';
+  await callback('addProductionEntry', fixture.deps)(data);
+  assert.equal(fixture.records.get('capsuleInventory/SP_Bulk').quantity, 1000);
+  await callback('updateProductionEntry', fixture.deps)('filling-line-r', { metrics: { ...data.metrics, Üretim: 900 } }, { id: 'r', data: { values: { production: '900' } } });
+  assert.equal(fixture.records.get('capsuleInventory/SP_Bulk').quantity, 900);
+  assert.equal(fixture.records.get('workOrders/w').produced, 900);
+  assert.equal(fixture.readsAfterWrites(), 0);
+});
+test('eski iş emri numarasıyla bağlı üretim varken iş emri silinmez', async () => {
+  const fixture = storeFixture(); let queries = 0;
+  Object.assign(fixture.deps, { query: (...parts) => parts, where: (...parts) => parts, limit: () => 'limit', getDocs: async () => ({ empty: ++queries !== 2 }), setState: () => {} });
+  const result = await callback('deleteWorkOrder', fixture.deps)('w');
+  assert.equal(result.success, false);
+  assert.match(result.error, /verileri/);
+  assert.ok(fixture.records.has('workOrders/w'));
+});
+test('iş emri silme kontrolü sırasında yeni giriş yapılırsa silme durdurulur', async () => {
+  const fixture = storeFixture();
+  Object.assign(fixture.deps, { query: (...parts) => parts, where: (...parts) => parts, limit: () => 'limit', getDocs: async () => { fixture.records.set('workOrders/w', { ...fixture.records.get('workOrders/w'), productionRevision: 1 }); return { empty: true }; }, setState: () => {} });
+  const result = await callback('deleteWorkOrder', fixture.deps)('w');
+  assert.equal(result.success, false); assert.match(result.error, /değişti/);
+  assert.ok(fixture.records.has('workOrders/w'));
 });
 test('iş emri yeniden hesaplanırken Firestore kimliği hesaba katılır', async () => {
   const fixture = storeFixture();

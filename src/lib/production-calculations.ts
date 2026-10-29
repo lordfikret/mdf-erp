@@ -111,3 +111,8 @@ export function calculateGoodProduction(machine: Machine | undefined, entry: Par
   if (/paketleme/i.test(`${machine?.name || entry.machine} ${entry.department || machine?.department}`)) return totals.production;
   return Math.max(0, totals.production - totals.scrap + totals.salvaged + totals.tertiarySalvaged);
 }
+
+export function workOrderDepartmentNet(department: string, production: number, scrap: number, salvaged = 0, tertiarySalvaged = 0) {
+  if (/paketleme/i.test(department)) return production;
+  return Math.max(0, production - scrap + (/optik/i.test(department) ? salvaged + tertiarySalvaged : 0));
+}

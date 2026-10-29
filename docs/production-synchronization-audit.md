@@ -24,7 +24,7 @@ Paketleme makinelerinin etkin tanımlarında B Kalite bulunur; eksikse eklenir. 
 - İş emri toplamı, o iş emrine bağlanan tüm tarihlerin kayıtlarını içerir. Farklı operasyonların üretim toplamı nihai paketli ürün adedi anlamına gelmez.
 - Mevcut canlı belgelerde eksik eş, yanlış miktar, personel hatası veya gerçek mükerrer kayıt taraması yapılmadı. Canlı belge silinmedi, taşınmadı veya topluca yeniden yazılmadı. Özellikle eski eksik dolum bağlantıları ayrıca salt okunur kayıt karşılaştırması gerektirir.
 - Firestore güvenlik kuralları değiştirilmedi. Tarayıcı/gerçek hesap üzerinden uçtan uca işlem yapılmadı; yerel kaynak, taklit transaction testleri ve TypeScript doğrulaması kullanıldı.
-- Kapsül stoklarının düzenleme sırasında miktar farkı ile güncellenmesi bu incelemede değiştirilmedi; stok mutabakatı ayrıca incelenmelidir.
+- Kapsül paketleme düzenlemesinde stok miktar farkı artık üretim ve iş emriyle aynı transaction içinde uygulanır. Geçmişte oluşmuş olabilecek stok farkları kendiliğinden düzeltilmez; canlı stok mutabakatı ayrıca gerekir.
 - Deploy yapılmadı. Git uzak deposu tanımlı olmadığından değişiklikler yalnız yerel commit ile kaydedilebilir.
 
 ## Doğrulama
@@ -34,3 +34,13 @@ Paketleme makinelerinin etkin tanımlarında B Kalite bulunur; eksikse eklenir. 
 `node --test tests/*.test.cjs`
 
 Yeni regresyonlar: metrik sırası, açık bağlantı, belirsizlik, binlik ayraç, B Kalite/hurda ayrımı, ikincil üretim, tanım görüntüsü, iş emri kimliği/tekilleştirme, eşli kaydetme/başarısızlık, idempotence, stok okuma sırası, eşli düzenleme/silme, yetki sınırı ve eşzamanlı yeniden hesaplama.
+
+## Paketleme kapsamı ve ek kayıt kontrolleri
+
+Haftalık raporda 9mm varsayılan kalır. 5.56 ve özel dolum yapılandırmaları ile bölüm/makine tanımlarındaki diğer paketlemeler (kapsül dahil) seçim listesinde keşfedilir. Mevcut isim anahtarları veya canlı belgeler topluca değiştirilmez. Sonradan eklenen paketlemeler tanımları yüklerken listeye alınır.
+
+Rapor hem tarih aralığındaki dolum satırlarını hem doğrudan üretim kayıtlarını okur. Eşi bulunan dolum/üretim belgeleri bir kez sayılır; hata ayrıntısı dolum satırından alınır. Eşsiz doğrudan üretimin miktarları saklanan metrik tanımlarıyla hesaplanır; birim çarpanı tekrar uygulanmaz. Bağlı kayıtlarda miktar uyuşmazlığı veya aralıkta bulunamayan eş varsa uyarı gösterilir. Birden fazla dolum satırı aynı üretime bağlanmışsa rapor hata verir. Kapsamlar önbellekte ayrıdır. Tarih sınırları KKTC yaz/kış saatine göre kurulur. Sorgular aralıkla sınırlıdır; her kaynakta 5000 kayıt sınırı aşılırsa kısmi rapor gösterilmez.
+
+İş emrinde paketlemenin net adedinden hurda tekrar düşülmez. İş emri silme kontrolü belge kimliği, eski iş emri numarası ve dolum bağlantılarını kapsar; kontrol sırasında yeni üretim varsa revizyon kontrolü silmeyi durdurur. Aynı üretim kayıt kimliği farklı miktarla tekrar kullanılamaz. Güvenli tamsayı sınırını aşan miktarlar reddedilir. Sadece miktar düzenlenirken queryTimestamp yeniden oluşturulmaz.
+
+Son doğrulama: 267 otomatik test, TypeScript ve localhost HTTP kontrolü geçti. Gerçek hesapla tarayıcıdan canlı üretim ekleme/silme testi yapılmadı. Firestore kuralları ve ilgisiz GKK değişikliği korunmuştur.
