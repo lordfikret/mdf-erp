@@ -1,5 +1,6 @@
 import type { QCRecord } from '@/lib/quality-control';
 import { qcPhotoGrid } from '@/lib/quality-control-report-images';
+import { QCAttachmentTimestamp } from '@/components/qc-attachment-timestamp';
 
 export function QCRecordPhotos({ record }: { record: QCRecord }) {
   const photos = record.attachments || [];
@@ -11,7 +12,7 @@ export function QCRecordPhotos({ record }: { record: QCRecord }) {
     <div className="qc-record-photo-grid grid grid-cols-1 gap-4 sm:grid-cols-2">
       {photos.map(photo => <figure key={photo.id} className="rounded-lg border p-3">
         <a className="qc-record-photo-frame block h-60" href={photo.url} target="_blank" rel="noreferrer"><img src={photo.url} alt={photo.name} className="h-full w-full object-contain" /></a>
-        <figcaption className="mt-2 break-words text-xs"><div>{record.attachmentNotes?.[photo.id] || photo.name}</div><div className="mt-1 text-muted-foreground">Ekleyen: {photo.uploadedBy || 'Belirtilmemiş'}</div></figcaption>
+        <figcaption className="mt-2 break-words text-xs"><div>{record.attachmentNotes?.[photo.id] || photo.name}</div><div className="mt-1 text-muted-foreground">Ekleyen: {photo.uploadedBy || 'Belirtilmemiş'}</div><QCAttachmentTimestamp uploadedAt={photo.uploadedAt} /></figcaption>
       </figure>)}
     </div>
   </section>;

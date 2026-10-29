@@ -284,7 +284,6 @@ export const GkkReportFormDialog = ({
   const uploadPhotos = async (files: FileList | null) => {
     if (!files || !item || photoUploadLock.current) return;
     const selectedFiles = Array.from(files);
-    if (photos.length + selectedFiles.length > 6) { toast({ title: 'En fazla 6 görsel ekleyebilirsiniz.', variant: 'destructive' }); return; }
     if (selectedFiles.some(file => !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024)) { toast({ title: 'JPG, PNG veya WEBP görselleri seçin. Görsel başına sınır 10 MB.', variant: 'destructive' }); return; }
     photoUploadLock.current = true; setUploadingPhotos(true);
     try {
@@ -584,7 +583,7 @@ export const GkkReportFormDialog = ({
         <section className="space-y-3 rounded-xl border p-4">
           <Label className="text-base font-semibold">Ürün / Uygunsuzluk Görselleri</Label>
           <Input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={uploadingPhotos} onChange={event => { void uploadPhotos(event.target.files); event.target.value = ''; }} />
-          <p className="text-xs text-muted-foreground">En fazla 6 görsel · Görsel başına 10 MB · Raporda ikinci sayfada gösterilir.</p>
+          <p className="text-xs text-muted-foreground">Görsel başına 10 MB · Raporda ikinci sayfada gösterilir.</p>
           {uploadingPhotos && <p className="text-sm">Görseller yükleniyor…</p>}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">{photos.map(photo => <div key={photo.id} className="space-y-2 rounded-lg border p-2"><img src={photo.url} alt={photo.note || photo.name} className="h-32 w-full object-contain" /><Label htmlFor={`gkk-photo-note-${photo.id}`}>Görsel açıklaması</Label><Textarea id={`gkk-photo-note-${photo.id}`} rows={3} className="min-h-20 resize-y text-base" placeholder="Görsele ilişkin açıklama yazın" maxLength={150} value={photo.note || ''} onChange={event => setPhotos(previous => previous.map(item => item.id === photo.id ? { ...item, note: event.target.value } : item))} /><Button variant="outline" size="sm" disabled={uploadingPhotos} onClick={() => setPhotos(previous => previous.filter(item => item.id !== photo.id))}><Trash2 className="mr-1 h-3 w-3" />Kaldır</Button></div>)}</div>
         </section>

@@ -12,7 +12,9 @@ function load(relative) {
   const original = compiled.require.bind(compiled);
   compiled.require = id => id === '@/components/ui/button' ? { Button: props => React.createElement('button', props) }
     : id === '@/components/ui/textarea' ? { Textarea: props => React.createElement('textarea', props) }
-    : id === './quality-control' ? load('lib/quality-control.ts') : original(id);
+    : id === './quality-control' || id === '@/lib/quality-control' ? load('lib/quality-control.ts')
+    : id === '@/components/qc-attachment-timestamp' ? load('components/qc-attachment-timestamp.tsx')
+    : id === '@/lib/quality-control-report-images' ? load('lib/quality-control-report-images.ts') : original(id);
   compiled._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText, filename);
   return compiled.exports;
 }
@@ -21,6 +23,20 @@ const { expandQCChanges } = load('lib/quality-control-autosave.ts');
 const { qcBackupSnapshot } = load('lib/quality-control-backup.ts');
 const attachment = { id: 'photo', name: 'original.jpg', url: 'https://example.com/photo', storagePath: 'quality-control/record/photo', uploadedAt: '', uploadedBy: '' };
 const noop = () => {};
+test('giriş ve form kayıtlarında görselin eklenme tarihi KKTC saatine göre gösterilir', () => {
+  const { QCRecordPhotos } = load('components/qc-record-photos.tsx');
+  const photo = { ...attachment, uploadedAt: '2026-10-29T18:16:00Z', uploadedBy: 'Kalite Personeli' };
+  const entry = renderToStaticMarkup(React.createElement(QCAttachmentGallery, { attachments: [photo], notes: {}, editable: false, onNoteChange: noop, onRemove: noop }));
+  const record = renderToStaticMarkup(React.createElement(QCRecordPhotos, { record: { attachments: [photo] } }));
+  for (const html of [entry, record]) {
+    assert.match(html, /29.10.2026/);
+    assert.match(html, /20:16/);
+    assert.match(html, /dateTime="2026-10-29T18:16:00.000Z"/);
+    assert.match(html, /KKTC saati/);
+  }
+  const { QCAttachmentTimestamp } = load('components/qc-attachment-timestamp.tsx');
+  for (const uploadedAt of ['', undefined, 'invalid']) assert.match(renderToStaticMarkup(React.createElement(QCAttachmentTimestamp, { uploadedAt })), /Belirtilmemiş/);
+});
 test('each photo has a labelled multiline caption without overwriting the original filename', () => {
   const html = renderToStaticMarkup(React.createElement(QCAttachmentGallery, { attachments: [attachment], notes: { photo: 'Kovan yüzeyinde çizik' }, editable: true, onNoteChange: noop, onRemove: noop }));
   assert.match(html, /<textarea/); assert.match(html, /maxLength="150"/i);
