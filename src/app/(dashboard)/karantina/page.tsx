@@ -29,6 +29,7 @@ import { useStore, type QuarantineItem } from "@/lib/store"
 import type { QuarantineHistoryAction, QuarantineHistoryEntry } from "@/lib/data"
 import { quarantineHistory, type QuarantineHistoryChange } from "@/lib/quarantine-history"
 import { QuarantineAttachments } from "@/components/quarantine-attachments"
+import { QuarantineInventoryReport } from "@/components/quarantine-inventory-report"
 import { fitQuarantineLabel, quarantineLabelPageStyle } from "@/lib/quarantine-label"
 import { useToast } from "@/hooks/use-toast"
 import { Badge } from "@/components/ui/badge"
@@ -286,6 +287,7 @@ export default function KarantinaPage() {
   const [completeItem, setCompleteItem] = React.useState<QuarantineItem | null>(null)
   const [documentItem, setDocumentItem] = React.useState<QuarantineItem | null>(null)
   const [documentKind, setDocumentKind] = React.useState<"label" | "decision" | "release">("label")
+  const [inventoryReportDate, setInventoryReportDate] = React.useState<string | null>(null)
 
   React.useEffect(() => { fetchQuarantineItems() }, [fetchQuarantineItems])
 
@@ -337,7 +339,7 @@ export default function KarantinaPage() {
   if (!dataLoaded.quarantineItems) return <div className="flex min-h-[55vh] items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
 
   return <div className="min-w-0 space-y-6">
-    <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"><div><h1 className="text-3xl font-bold tracking-tight">Karantina Yönetimi</h1><p className="mt-1 text-muted-foreground">Ürün kabulü, kalite değerlendirmesi, direktör onayı ve kontrollü çıkış işlemleri.</p></div>{canManage && <Button size="lg" onClick={() => { setEditingItem(null); setEditorOpen(true) }}><PackagePlus className="mr-2 h-5 w-5" />Karantinaya Ürün Ekle</Button>}</div>
+    <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"><div><h1 className="text-3xl font-bold tracking-tight">Karantina Yönetimi</h1><p className="mt-1 text-muted-foreground">Ürün kabulü, kalite değerlendirmesi, direktör onayı ve kontrollü çıkış işlemleri.</p></div><div className="flex flex-wrap gap-2"><Button size="lg" variant="outline" onClick={() => setInventoryReportDate(new Date().toISOString())}><Printer className="mr-2 h-5 w-5" />Karantina Listesi Yazdır</Button>{canManage && <Button size="lg" onClick={() => { setEditingItem(null); setEditorOpen(true) }}><PackagePlus className="mr-2 h-5 w-5" />Karantinaya Ürün Ekle</Button>}</div></div>
 
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><StatCard icon={<Box />} label="Aktif ürün" value={activeItems.length.toLocaleString("tr-TR")} color="blue" /><StatCard icon={<PackageCheck />} label="Karantinadaki miktar" value={`${totalQuantity.toLocaleString("tr-TR")} adet`} color="violet" /><StatCard icon={<Clock3 />} label="Onay bekleyen" value={pendingItems.length.toLocaleString("tr-TR")} color="amber" /><StatCard icon={<History />} label="Tamamlanan çıkış" value={releasedItems.length.toLocaleString("tr-TR")} color="emerald" /></div>
 
@@ -357,6 +359,7 @@ export default function KarantinaPage() {
       </Card></TabsContent>
     </Tabs>
 
+    <Dialog open={!!inventoryReportDate} onOpenChange={open => { if (!open) setInventoryReportDate(null) }}><DialogContent className="flex max-h-[94dvh] max-w-[96vw] flex-col" aria-describedby={undefined}><DialogHeader><DialogTitle>Karantina Listesi · A4 Yatay</DialogTitle></DialogHeader><div className="min-h-0 flex-1 overflow-auto rounded-md border bg-muted p-3"><div id="quarantine-inventory-report" className="mx-auto w-fit bg-white p-4">{inventoryReportDate && <QuarantineInventoryReport items={activeItems} generatedAt={inventoryReportDate} />}</div></div><DialogFooter><Button variant="outline" onClick={() => setInventoryReportDate(null)}>Kapat</Button><Button onClick={() => printElement('quarantine-inventory-report', 'Karantina Alanı Ürün Listesi')}><Printer className="mr-2 h-4 w-4" />Yazdır</Button></DialogFooter></DialogContent></Dialog>
     <ItemDialog open={editorOpen} onOpenChange={setEditorOpen} item={editingItem} defaultPerson={currentUser?.name || ""} onSave={saveItem} />
     {isAdmin && <HistoryEditor entry={editingHistory} saving={historyBusy} onClose={() => setEditingHistory(null)} onSave={change => editingHistory ? changeActivity(editingHistory, change) : Promise.resolve(false)} />}
     <AlertDialog open={isAdmin && !!deletingHistory} onOpenChange={open => { if (!open && !historyBusy) setDeletingHistory(null) }}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Geçmiş kaydı silinsin mi?</AlertDialogTitle><AlertDialogDescription>Yalnızca bu işlem geçmişi satırı listeden kaldırılır. Ürün ve stok bilgileri değişmez. Silinen kayıtları göster seçeneğinden geri alabilirsiniz.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={historyBusy}>Vazgeç</AlertDialogCancel><AlertDialogAction disabled={historyBusy} onClick={async event => { event.preventDefault(); if (deletingHistory && await changeActivity(deletingHistory, { action: 'delete' })) setDeletingHistory(null) }}>{historyBusy ? 'Siliniyor…' : 'Sil'}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
