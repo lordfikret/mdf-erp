@@ -9,4 +9,11 @@ export function taskDayKey(value: Date | string = new Date()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Famagusta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date)
 }
 export const taskIsOverdue = (task: Task, today = taskDayKey()) => task.status !== 'Done' && !!task.dueDate && !!taskDayKey(task.dueDate) && taskDayKey(task.dueDate) < today
+export function taskRowTone(task: Task) {
+  if (task.status === 'Done') return 'border-l-emerald-500 bg-emerald-50/80 dark:bg-emerald-950/30'
+  if (taskIsOverdue(task)) return 'border-l-red-500 bg-red-50/80 dark:bg-red-950/30'
+  if (task.status === 'In Review') return 'border-l-amber-500 bg-amber-50/80 dark:bg-amber-950/30'
+  if (task.status === 'In Progress') return 'border-l-blue-500 bg-blue-50/80 dark:bg-blue-950/30'
+  return 'border-l-slate-400 bg-slate-50/80 dark:bg-slate-900/40'
+}
 export const taskMatchesSearch = (task: Task, query: string) => `${task.title} ${task.description || ''} ${(task.assigneeNames || []).join(' ')} ${(task.checklist || []).map(item => item.text).join(' ')}`.toLocaleLowerCase('tr-TR').includes(query.trim().toLocaleLowerCase('tr-TR'))

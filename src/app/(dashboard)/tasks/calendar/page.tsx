@@ -165,8 +165,8 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
 
     return (
         <Dialog open={isOpen} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-2xl max-h-[90dvh] overflow-y-auto">
-                <DialogHeader>
+            <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto" aria-describedby={undefined}>
+                <DialogHeader className="pr-6 text-left">
                     <div className="flex items-center gap-3 mb-2">
                         <Badge variant={task.status === 'Done' ? 'default' : 'secondary'} className={cn(task.status === 'In Progress' && "bg-amber-100 text-amber-700")}>
                             {statusMap[task.status]}
@@ -175,7 +175,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                             <Clock className="h-3 w-3" /> Oluşturan: {task.creatorName}
                         </span>
                     </div>
-                    <DialogTitle className="text-2xl font-bold">{task.title}</DialogTitle>
+                    <DialogTitle className="break-words text-xl font-bold">{task.title}</DialogTitle>
                 </DialogHeader>
                 <div className="space-y-5 py-2">
                     <div className="grid grid-cols-2 gap-4">
@@ -257,7 +257,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                         </div>
                     </div> : <p className="text-xs text-muted-foreground">Yorum eklemek için görev yönetme yetkisi gerekir.</p>}
                 </div>
-                <DialogFooter>
+                <DialogFooter className="flex-wrap gap-2">
                     {canDelete && <Button variant="outline" size="sm" asChild><Link href={'/tasks?task=' + encodeURIComponent(task.id) + '&edit=1'}>Görevi Düzenle</Link></Button>}
                     {canDelete && <Button variant="destructive" size="sm" onClick={() => onDelete(task)}><Trash2 className="mr-2 h-4 w-4" /> Görevi Sil</Button>}
                     <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>Kapat</Button>

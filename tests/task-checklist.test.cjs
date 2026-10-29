@@ -9,7 +9,7 @@ function load(name) {
   compiled._compile(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, file); return compiled.exports;
 }
 const { changeTaskChecklist, taskChecklistProgress } = load('task-checklist');
-const { taskDayKey, taskIsOverdue, taskMatchesSearch } = load('task-presentation');
+const { taskDayKey, taskIsOverdue, taskMatchesSearch, taskRowTone } = load('task-presentation');
 const manager = { id: 'manager', name: 'Yönetici', canManage: true };
 const assignee = { id: 'person', name: 'Personel', canManage: false };
 const now = '2026-10-29T12:00:00Z';
@@ -84,6 +84,36 @@ test('takvim ve geciken hesapları KKTC saatini kullanır; tamamlananlar gecikmi
   assert.equal(taskIsOverdue({ ...fixture(), dueDate: '2026-10-28' }, '2026-10-29'), true);
   assert.equal(taskIsOverdue({ ...fixture(), status: 'Done', dueDate: '2026-10-28' }, '2026-10-29'), false);
   assert.equal(taskMatchesSearch(fixture(), 'Ahmet'), true); assert.equal(taskMatchesSearch(fixture(), 'RAPORU'), true);
+});
+
+test('tamamlanan satır yeşil, geciken kırmızı, incelemede sarı ve devam eden mavi olur', () => {
+  const task = fixture();
+  assert.match(taskRowTone({ ...task, status: 'Done', dueDate: '2000-01-01' }), /bg-emerald-50/);
+  assert.match(taskRowTone({ ...task, dueDate: '2000-01-01' }), /bg-red-50/);
+  assert.match(taskRowTone({ ...task, status: 'In Review' }), /bg-amber-50/);
+  assert.match(taskRowTone(task), /bg-blue-50/);
+  assert.match(taskRowTone({ ...task, status: 'To-do' }), /bg-slate-50/);
+});
+
+test('liste satırı tıklayınca genişler ve işaretlenebilir listeyi açar; pano kartı kompakt kalır', () => {
+  const row = fs.readFileSync(path.resolve(__dirname, '../src/components/task-list-row.tsx'), 'utf8');
+  const board = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/tasks/page.tsx'), 'utf8');
+  assert.match(row, /aria-expanded=\{expanded\}/);
+  assert.match(row, /setExpanded\(value => !value\)/);
+  assert.match(row, /expanded && <div/);
+  assert.match(row, /<TaskChecklist key=\{task.id\} task=\{task\}/);
+  assert.match(row, /taskRowTone\(task\)/);
+  assert.match(board, /<TaskListRow key=\{task.id\}/);
+  const card = board.slice(board.indexOf('const TaskCard ='), board.indexOf('const TaskColumn ='));
+  const closedCard = card.slice(0, card.indexOf('{expanded && <div'));
+  assert.doesNotMatch(closedCard, /task.description|<TaskChecklist|onClick=\{onCardClick\}/);
+  assert.match(card, /min-h-\[104px\]/);
+  assert.match(card, /aria-expanded=\{expanded\}/);
+  assert.match(card, /setExpanded\(value => !value\)/);
+  assert.match(card, /expanded && <div/);
+  assert.match(card, /<TaskChecklist key=\{task.id\} task=\{task\}/);
+  assert.match(card, /task.description/);
+  assert.doesNotMatch(board, /<SheetContent/);
 });
 
 test('pano ve takvim ortak listeyi gösterir; sahte yüzde yoktur ve günün tüm görevleri açılabilir', () => {

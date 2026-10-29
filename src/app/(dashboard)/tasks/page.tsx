@@ -6,12 +6,14 @@ import { filterTaskUsers, saveTaskGroup, applyTaskGroup } from "@/lib/task-edito
 import { TaskAttachments } from "@/components/task-attachments";
 import { TaskChecklist } from "@/components/task-checklist";
 import { TaskStatusSelect } from "@/components/task-status-select";
+import { TaskListRow } from "@/components/task-list-row";
 import { taskChecklistProgress } from "@/lib/task-checklist";
 import { taskDayKey, taskIsOverdue, taskMatchesSearch, TASK_STATUS_LABELS } from "@/lib/task-presentation";
 import { useStore, type Task, type User } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { 
   PlusCircle, 
+  ChevronDown,
   Loader2, 
   GripVertical, 
   Trash2, 
@@ -82,16 +84,20 @@ type ColumnId = 'Yapılacak' | 'Devam Ediyor' | 'İncelemede' | 'Tamamlandı';
 const TaskCard = ({ task, onCardClick }: { task: Task, onCardClick: () => void }) => {
   const { hasPermission } = useStore();
   const canManage = hasPermission('manage_tasks');
+  const [expanded, setExpanded] = React.useState(false);
+  const panelId = React.useId();
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: task.id, disabled: !canManage, data: { status: task.status } });
   const progress = taskChecklistProgress(task);
   const overdue = taskIsOverdue(task);
-  return <article ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={cn("group min-w-0 rounded-xl border bg-card p-3 shadow-sm transition-shadow hover:shadow-md", overdue && "border-red-200 dark:border-red-900")}>
-    <div className="mb-2 flex items-center justify-between gap-2"><span className={cn("rounded-md px-2 py-1 text-[11px] font-semibold", task.priority === 'Yüksek' ? 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300' : task.priority === 'Orta' ? 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300')}>{task.priority} öncelik</span>{canManage && <button type="button" {...attributes} {...listeners} className="touch-none rounded p-1.5 text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary cursor-grab" aria-label={task.title + ' görevini taşı'} onClick={event => event.stopPropagation()}><GripVertical className="h-4 w-4" /></button>}</div>
-    <button type="button" onClick={onCardClick} className="w-full rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><h3 className={cn("break-words text-sm font-semibold leading-6", task.status === 'Done' && "text-muted-foreground line-through")}>{task.title}</h3>{task.description && <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">{task.description}</p>}</button>
-    {!!progress.total && <div className="mt-3 space-y-1.5"><div className="flex justify-between text-xs text-muted-foreground"><span>Yapılacaklar</span><span>{progress.completed}/{progress.total}</span></div><div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-emerald-500" style={{ width: progress.percent + '%' }} /></div></div>}
-    <div className="my-3 flex flex-wrap items-center justify-between gap-2"><span className={cn("flex items-center gap-1 text-xs", overdue ? "font-semibold text-red-600" : "text-muted-foreground")}><Clock className="h-3.5 w-3.5" />{task.dueDate && taskDayKey(task.dueDate) ? format(new Date(taskDayKey(task.dueDate) + 'T12:00:00'), 'd MMM', { locale: tr }) : 'Tarihsiz'}{overdue && ' · Gecikti'}</span><div className="flex items-center gap-2 text-xs text-muted-foreground">{!!task.comments?.length && <span title="Yorum">{task.comments.length} yorum</span>}{!!task.attachments?.length && <span>{task.attachments.length} görsel</span>}</div></div>
-    {!!task.assigneeNames?.length && <div className="mb-3 flex items-center gap-2"><div className="flex -space-x-2">{task.assigneeNames.slice(0,3).map((name,index) => <Avatar key={index} className="h-6 w-6 border-2 border-background"><AvatarImage src={task.assigneeAvatars?.[index]} /><AvatarFallback className="text-[9px]">{name?.slice(0,1)}</AvatarFallback></Avatar>)}</div><span className="min-w-0 truncate text-[11px] text-muted-foreground">{task.assigneeNames.join(', ')}</span></div>}
-    <TaskStatusSelect task={task} />
+  return <article ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={cn("group min-h-[104px] min-w-0 rounded-xl border bg-card p-3 shadow-sm transition-shadow hover:shadow-md", task.status === 'Done' ? 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-900 dark:bg-emerald-950/30' : overdue && "border-red-200 dark:border-red-900")}>
+    <div className="flex items-start gap-2"><button type="button" onClick={() => setExpanded(value => !value)} aria-expanded={expanded} aria-controls={panelId} className="flex min-w-0 flex-1 items-start gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><h3 className={cn("min-w-0 flex-1 break-words text-sm font-semibold leading-6", !expanded && 'line-clamp-2', task.status === 'Done' && "text-emerald-800 dark:text-emerald-300")}>{task.title}</h3><ChevronDown className={cn('mt-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-180')} /></button>{canManage && <button type="button" {...attributes} {...listeners} className="touch-none rounded p-1 text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary cursor-grab" aria-label={task.title + ' görevini taşı'} onClick={event => event.stopPropagation()}><GripVertical className="h-3.5 w-3.5" /></button>}</div>
+    <button type="button" onClick={() => setExpanded(value => !value)} aria-expanded={expanded} aria-controls={panelId} className="mt-3 flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-t pt-2 text-left text-xs" aria-label={task.title + (expanded ? ' ayrıntılarını daralt' : ' ayrıntılarını genişlet')}><span className={cn('font-medium',task.priority === 'Yüksek' ? 'text-red-600' : task.priority === 'Orta' ? 'text-amber-600' : 'text-muted-foreground')}>{task.priority}</span><span className={cn(overdue ? 'font-semibold text-red-600' : 'text-muted-foreground')}>{task.dueDate && taskDayKey(task.dueDate) ? format(new Date(taskDayKey(task.dueDate) + 'T12:00:00'), 'd MMM', { locale: tr }) : 'Tarihsiz'}{overdue && ' · Gecikti'}</span>{!!progress.total && <span className="ml-auto font-semibold text-muted-foreground">{progress.completed}/{progress.total} madde</span>}</button>
+    {expanded && <div id={panelId} className="mt-3 space-y-3 border-t pt-3 animate-in fade-in slide-in-from-top-1 duration-200">
+      <div className="space-y-1"><h4 className="text-xs font-semibold text-muted-foreground">Açıklama</h4><p className="whitespace-pre-wrap break-words text-sm leading-6">{task.description || 'Açıklama girilmemiş.'}</p></div>
+      <TaskChecklist key={task.id} task={task} />
+      <TaskStatusSelect task={task} />
+      <Button variant="outline" size="sm" className="w-full" onClick={onCardClick}>Tüm Görev Bilgileri</Button>
+    </div>}
   </article>;
 };
 
@@ -281,7 +287,7 @@ export default function TasksPage() {
         <div className="flex flex-wrap items-center gap-2">{([['all','Tüm Görevler'],['today','Bugün'],['overdue','Gecikenler']] as const).map(([value,label]) => <Button key={value} size="sm" variant={focus === value ? 'secondary' : 'ghost'} aria-pressed={focus === value} onClick={() => setFocus(value)}>{label}</Button>)}<Select value={priorityFilter} onValueChange={value => setPriorityFilter(value as typeof priorityFilter)}><SelectTrigger className="h-9 w-40" aria-label="Öncelik filtresi"><SelectValue /></SelectTrigger><SelectContent>{(['Tümü','Yüksek','Orta','Düşük'] as const).map(value => <SelectItem key={value} value={value}>{value === 'Tümü' ? 'Tüm öncelikler' : value}</SelectItem>)}</SelectContent></Select><Select value={sortBy} onValueChange={value => setSortBy(value as typeof sortBy)}><SelectTrigger className="h-9 w-48" aria-label="Görev sıralaması"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="createdAt">En yeni görevler</SelectItem><SelectItem value="dueDate">Son teslim tarihi</SelectItem><SelectItem value="priority">Öncelik</SelectItem></SelectContent></Select><label className="flex cursor-pointer items-center gap-2 px-2 text-xs text-muted-foreground"><input type="checkbox" checked={showArchived} onChange={event => setShowArchived(event.target.checked)} />Eski tamamlananlar</label><span className="ml-auto text-xs text-muted-foreground">{filteredTasks.length} görev</span></div>
       </div>
       {view === 'board' ? <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}><div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-4">{Object.entries(columns).map(([id,tasks]) => <TaskColumn key={id} id={id as ColumnId} title={id} tasks={tasks} onCardClick={handleCardClick} />)}</div></DndContext>
-      : <div className="overflow-hidden rounded-xl border bg-card">{filteredTasks.map(task => { const progress = taskChecklistProgress(task); return <div key={task.id} className="flex flex-col gap-3 border-b p-4 last:border-0 sm:flex-row sm:items-center"><button className="min-w-0 flex-1 text-left" onClick={() => handleCardClick(task)}><span className="block break-words text-sm font-semibold">{task.title}</span><span className="mt-1 block text-xs text-muted-foreground">{task.assigneeNames?.join(', ') || 'Atama yok'}{progress.total ? ' · Yapılacaklar ' + progress.completed + '/' + progress.total : ''}</span></button><span className={cn('text-xs',taskIsOverdue(task) ? 'font-semibold text-red-600' : 'text-muted-foreground')}>{task.dueDate && taskDayKey(task.dueDate) ? format(new Date(taskDayKey(task.dueDate) + 'T12:00:00'),'dd.MM.yyyy') : 'Tarihsiz'}</span><Badge variant="outline">{task.priority}</Badge><div className="min-w-36"><TaskStatusSelect task={task} />{!canManageTasks && <span className="text-xs">{TASK_STATUS_LABELS[task.status]}</span>}</div></div>; })}{!filteredTasks.length && <p className="p-8 text-center text-sm text-muted-foreground">Filtrelere uygun görev bulunamadı.</p>}</div>}
+      : <div className="space-y-2" aria-label="Görev listesi">{filteredTasks.map(task => <TaskListRow key={task.id} task={task} onOpenDetails={() => handleCardClick(task)} />)}{!filteredTasks.length && <p className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">Filtrelere uygun görev bulunamadı.</p>}</div>}
       
       <NewTaskDialog
         isOpen={isNewTaskDialogOpen}
@@ -601,8 +607,8 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
 
     return (
         <Dialog open={isOpen} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-2xl max-h-[90dvh] overflow-y-auto">
-                <DialogHeader>
+            <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto" aria-describedby={undefined}>
+                <DialogHeader className="pr-6 text-left">
                     <div className="flex items-center gap-3 mb-2">
                         <Badge variant={task.status === 'Done' ? 'default' : 'secondary'} className={cn(task.status === 'In Progress' && "bg-amber-100 text-amber-700")}>
                             {statusMap[task.status]}
@@ -611,7 +617,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                             <Clock className="h-3 w-3" /> Oluşturan: {task.creatorName}
                         </span>
                     </div>
-                    <DialogTitle className="text-2xl font-bold">{task.title}</DialogTitle>
+                    <DialogTitle className="break-words text-xl font-bold">{task.title}</DialogTitle>
                 </DialogHeader>
                 <div className="space-y-5 py-2">
                     <div className="grid grid-cols-2 gap-4">
@@ -630,9 +636,9 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                         <p className="text-sm p-3 bg-muted/50 rounded-md whitespace-pre-wrap mt-2">{task.description || 'Açıklama girilmemiş.'}</p>
                     </div>
 
-                    <TaskAttachments task={task} />
                     <TaskChecklist key={task.id} task={task} />
                     <TaskStatusSelect task={task} />
+                    <TaskAttachments task={task} />
                     <div>
                         <Label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Atananlar</Label>
                         <div className="flex flex-wrap gap-2 mt-2">
@@ -690,7 +696,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                         </div>
                     </div> : <p className="text-xs text-muted-foreground">Yorum eklemek için görev yönetme yetkisi gerekir.</p>}
                 </div>
-                <DialogFooter>
+                <DialogFooter className="flex-wrap gap-2">
                     {canDelete && <Button variant="outline" size="sm" onClick={() => onEdit(task)}>Görevi Düzenle</Button>}
                     {canDelete && <Button variant="destructive" size="sm" onClick={() => onDelete(task)}><Trash2 className="mr-2 h-4 w-4" /> Görevi Sil</Button>}
                     <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>Kapat</Button>
