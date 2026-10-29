@@ -8,6 +8,7 @@ import { taskChecklistProgress } from '@/lib/task-checklist'
 import { taskDayKey, taskIsOverdue, taskRowTone, TASK_STATUS_LABELS } from '@/lib/task-presentation'
 import { TaskChecklist } from '@/components/task-checklist'
 import { TaskStatusSelect } from '@/components/task-status-select'
+import { TaskPeopleMeta } from '@/components/task-people-meta'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
@@ -23,7 +24,7 @@ export function TaskListRow({ task, onOpenDetails }: { task: Task; onOpenDetails
     <div className="flex items-center gap-2 px-2 py-1.5 sm:px-3">
       <button type="button" aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded(value => !value)} className="flex min-w-0 flex-1 items-center gap-2 rounded py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
         <ChevronRight className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-90')} />
-        <span className="min-w-0 flex-1"><span className={cn('block truncate text-sm font-semibold', task.status === 'Done' && 'text-emerald-800 dark:text-emerald-300')}>{task.title}</span><span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{task.assigneeNames?.join(', ') || 'Atama yok'}{progress.total ? ` · ${progress.completed}/${progress.total} madde` : ''}<span className="sm:hidden"> · {date}</span></span></span>
+        <span className="min-w-0 flex-1"><span className={cn('block truncate text-sm font-semibold', task.status === 'Done' && 'text-emerald-800 dark:text-emerald-300')}>{task.title}</span><span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground"><TaskPeopleMeta task={task} />{progress.total > 0 && <span>{progress.completed}/{progress.total} madde</span>}<span className="sm:hidden">{date}</span></span></span>
         <span className="hidden shrink-0 text-right sm:block"><span className={cn('block text-xs', taskIsOverdue(task) ? 'font-semibold text-red-700 dark:text-red-300' : 'text-muted-foreground')}>{date}{taskIsOverdue(task) && ' · Gecikti'}</span><span className="text-[10px] text-muted-foreground">{task.priority} öncelik</span></span>
         <span className="hidden w-28 shrink-0 text-right text-[11px] font-medium lg:block">{TASK_STATUS_LABELS[task.status]}</span>
       </button>
