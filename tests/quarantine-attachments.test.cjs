@@ -51,9 +51,74 @@ test('ekler kayıt menüsünden ve çıkış onay ekranından açılır, sebep m
   assert.match(page, /70×100 mm/);
   assert.match(page, /Sayfaya Sığdır/);
   const component = fs.readFileSync(path.resolve(__dirname, '../src/components/quarantine-attachments.tsx'), 'utf8');
-  assert.match(component, /expanded &&/);
+  assert.doesNotMatch(component, /expanded &&|Dosyaları Göster|setExpanded/);
   assert.match(component, /compressQCUploadImage/);
   assert.match(component, /type="file" multiple/);
+});
+
+test('dosya silme yetki ve onay kontrolü yapar, yalnız seçilen eki kaldırır ve geçmişi korur', async () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../src/lib/store.tsx'), 'utf8');
+  const ast = ts.createSourceFile('store.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let expression;
+  const walk = node => { if (ts.isVariableDeclaration(node) && node.name.getText(ast) === 'removeQuarantineAttachment') expression = node.initializer.getText(ast); ts.forEachChild(node, walk); };
+  walk(ast);
+  const js = ts.transpileModule('const remove = ' + expression + '; return remove;', { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  let allowed = false; let item = { status: 'active', attachments: [attachment, { ...attachment, id: 'other' }] }; const writes = [];
+  const deps = { React: { useCallback: fn => fn }, state: { currentUser: { id: 'u', name: 'Kalite' } }, hasPermission: () => allowed, quarantineAttachmentsEditable, quarantineHistory: () => [{ id: 'entry', action: 'entry' }], db: {}, doc: (_, collection, id) => id, runTransaction: async (_, callback) => callback({ get: async () => ({ exists: () => true, data: () => item }), update: (_, value) => writes.push(value) }), createQuarantineHistoryId: () => 'history' };
+  const remove = Function(...Object.keys(deps), js)(...Object.values(deps));
+  await assert.rejects(remove('item1', 'file1'), /yetkiniz/);
+  allowed = true;
+  for (const status of ['pending', 'approved']) {
+    item.releaseRequest = { status };
+    await assert.rejects(remove('item1', 'file1'), /ekleri değiştirilemez/);
+  }
+  assert.equal(writes.length, 0);
+  delete item.releaseRequest;
+  await remove('item1', 'file1');
+  assert.ok(writes[0].attachments[0].deletedAt);
+  assert.equal(writes[0].attachments[0].deletedBy, 'Kalite');
+  assert.equal(writes[0].attachments[0].url, attachment.url, 'dosya geri alınabilir kalır');
+  assert.equal(writes[0].attachments[1].deletedAt, undefined);
+  assert.equal(writes[0].history[0].id, 'entry');
+  assert.match(writes[0].history[1].note, /eklerden kaldırıldı/);
+  assert.deepEqual(Object.keys(writes[0]).sort(), ['attachments', 'history']);
+  item = { ...item, attachments: writes[0].attachments };
+  await remove('item1', 'file1');
+  assert.equal(writes.length, 1);
+});
+
+test('dosyalar butona basmadan görünür; silme yalnızca düzenleme yetkisiyle sunulur', () => {
+  const React = require('react');
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const filename = path.resolve(__dirname, '../src/components/quarantine-attachments.tsx');
+  const compiled = new Module(filename, module); compiled.paths = module.paths;
+  const original = compiled.require.bind(compiled);
+  let allowed = true;
+  let record = { id: 'item1', status: 'active', attachments: [attachment, { ...attachment, id: 'image', name: 'photo.jpg', contentType: 'image/jpeg' }, { ...attachment, id: 'deleted', name: 'removed.pdf', deletedAt: 'now' }] };
+  const div = ({ children }) => React.createElement('div', null, children);
+  compiled.require = id => {
+    if (id === '@/lib/store') return { useStore: () => ({ quarantineItems: [record], hasPermission: () => allowed, currentUser: { id: 'u', name: 'Kalite' } }) };
+    if (id === '@/lib/quarantine-attachments') return { quarantineAttachmentsEditable, validateQuarantineFile };
+    if (id === '@/lib/firebase/config') return { storage: {} };
+    if (id === 'firebase/storage') return {};
+    if (id === '@/lib/quality-control-image-upload') return {};
+    if (id === '@/components/qc-attachment-timestamp') return { QCAttachmentTimestamp: () => null };
+    if (id === '@/components/ui/input') return { Input: props => React.createElement('input', props) };
+    if (id === '@/components/ui/button') return { Button: ({ variant, size, ...props }) => React.createElement('button', props) };
+    if (id === '@/components/ui/alert-dialog') return { AlertDialog: ({ open, children }) => open ? div({ children }) : null, AlertDialogAction: div, AlertDialogCancel: div, AlertDialogContent: div, AlertDialogDescription: div, AlertDialogFooter: div, AlertDialogHeader: div, AlertDialogTitle: div };
+    return original(id);
+  };
+  compiled._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText, filename);
+  const render = () => renderToStaticMarkup(React.createElement(compiled.exports.QuarantineAttachments, { item: record, editable: true }));
+  const html = render();
+  assert.match(html, /report.pdf/);
+  assert.match(html, /photo.jpg/);
+  assert.match(html, /<img/);
+  assert.match(html, /dosyasını sil/);
+  assert.doesNotMatch(html, /Dosyaları Göster|removed.pdf/);
+  allowed = false; assert.doesNotMatch(render(), /dosyasını sil|type="file"/);
+  allowed = true; record = { ...record, releaseRequest: { status: 'approved' } };
+  assert.doesNotMatch(render(), /dosyasını sil|type="file"/);
 });
 
 test('karantina ekleri yetki ve işlem kontrolüyle atomik kaydedilir', async () => {

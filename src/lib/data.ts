@@ -492,6 +492,9 @@ export type QuarantineAttachment = {
     uploadedAt: string;
     uploadedBy: string;
     uploadedById: string;
+    deletedAt?: string;
+    deletedBy?: string;
+    deletedById?: string;
 };
 
 export type ChemicalLog = {
