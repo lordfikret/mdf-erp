@@ -26,6 +26,7 @@ import {
   FlaskConical,
   Dot,
   ClipboardCheck,
+  BarChart3,
   Wand2,
   Mail,
   Zap,
@@ -147,6 +148,7 @@ const mainFactoryLinks: NavLink[] = [
     permission: 'view_quality_data',
      subItems: [
         { name: "Kalite Verileri", href: "/kalite-kontrol/kalite-verileri", icon: Dot, permission: 'view_quality_data' },
+        { name: "Kalite Haftalık Rapor", href: "/kalite-kontrol/haftalik-rapor", icon: BarChart3, permission: 'view_quality_weekly_report' },
         { name: "GKK Takip", href: "/kalite-kontrol/gkk-takip", icon: Dot, permission: 'view_gkk_tracking' },
         { name: "GKK Raporları", href: "/kalite-kontrol/gkk-raporlari", icon: FileSpreadsheet, permission: 'view_gkk_reports' },
         { name: "Şahit Numune", href: "/kalite-kontrol/sahit-numune", icon: TestTube, permission: 'view_reference_samples' },

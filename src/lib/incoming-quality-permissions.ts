@@ -27,6 +27,7 @@ export function normalizeIncomingQualityPermissions(permissions: Partial<Record<
 
 export const incomingQualityRoutes: Record<string, Permission> = {
   '/kalite-kontrol/kalite-verileri': 'view_quality_data',
+  '/kalite-kontrol/haftalik-rapor': 'view_quality_weekly_report',
   '/kalite-kontrol/gkk-takip': 'view_gkk_tracking',
   '/kalite-kontrol/gkk-raporlari': 'view_gkk_reports',
   '/kalite-kontrol/sahit-numune': 'view_reference_samples',

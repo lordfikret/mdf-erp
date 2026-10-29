@@ -13,6 +13,7 @@ export default function KaliteKontrolLayout({
   const permission = incomingQualityRoutes[pathname];
   if (!currentUser) return <div role="status">Yükleniyor…</div>;
   if (!permission || !hasPermission(permission)) return <div className="p-8 text-center">Bu sayfayı görüntülemek için yetkiniz bulunmuyor.</div>;
+  if (pathname === '/kalite-kontrol/haftalik-rapor') return <div className="min-w-0">{children}</div>;
   return (
     <div className="flex flex-col gap-8">
         <div>

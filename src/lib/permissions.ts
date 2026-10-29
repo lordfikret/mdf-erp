@@ -62,6 +62,7 @@ export type Permission =
   | 'view_quality_control'
   | 'manage_gkk_definitions' // New permission to manage suppliers, products, types
   | 'view_quality_data'
+  | 'view_quality_weekly_report'
   | 'view_gkk_tracking'
   | 'create_gkk_item'
   | 'edit_gkk_item'
@@ -226,6 +227,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         label: "Kalite Kontrol (GKK ve Şahit Numune)",
         permissions: [
             { id: 'view_quality_data', label: 'Kalite Verileri Sayfasını Görüntüle' },
+            { id: 'view_quality_weekly_report', label: 'Kalite Haftalık Raporu Görüntüle ve Yazdır' },
             { id: 'view_gkk_tracking', label: 'GKK Takip Sayfasını Görüntüle ve Etiket Yazdır' },
             { id: 'create_gkk_item', label: 'GKK Kaydı Oluştur' },
             { id: 'edit_gkk_item', label: 'GKK Kaydını Düzenle' },
