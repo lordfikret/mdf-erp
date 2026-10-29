@@ -10,7 +10,7 @@ const file = path.resolve(__dirname, '../src/components/quarantine-inventory-rep
 const compiled = new Module(file, module);
 compiled.paths = module.paths;
 compiled._compile(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2022 } }).outputText, file);
-const { QuarantineInventoryReport, QUARANTINE_INVENTORY_CSS } = compiled.exports;
+const { QuarantineInventoryReport, QUARANTINE_INVENTORY_CSS, fitQuarantineInventory } = compiled.exports;
 const item = { id: '1', status: 'active', entryDate: '2026-10-28T22:30:00Z', quarantineCode: 'QA-1', workOrderNumber: '260150', caliber: '9mm', productType: 'Fişek', marking: 'MEDEF', grain: '124', approxQuantity: 12000, weightKg: 45.5, reason: 'Kovan yüzeyinde çizik' };
 const render = items => renderToStaticMarkup(React.createElement(QuarantineInventoryReport, { items, generatedAt: '2026-10-29T08:00:00Z' }));
 
@@ -44,4 +44,24 @@ test('A4 yatay, tekrarlayan başlıklar ve bölünmeyen satırlar kullanılır',
   const page = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/karantina/page.tsx'), 'utf8');
   assert.match(page, /Karantina Listesi Yazdır/);
   assert.match(page, /QuarantineInventoryReport items=\{activeItems\}/);
+});
+
+test('giriş sayfasındaki logo ve kalın ortalanmış başlık raporda yer alır', () => {
+  assert.match(render([item]), /src="\/MEDEF_LOGO.png"/);
+  assert.match(QUARANTINE_INVENTORY_CSS, /font-weight:800/);
+  assert.match(QUARANTINE_INVENTORY_CSS, /grid-template-columns:35mm 1fr 35mm/);
+});
+
+test('tek sayfa modu tüm içeriği orantılı küçültür, küçük raporu büyütmez', () => {
+  const content = { scrollWidth: 1000, scrollHeight: 2000, style: { transform: 'old' } };
+  const frame = { clientWidth: 1000, clientHeight: 700, querySelector: () => content };
+  fitQuarantineInventory(frame);
+  assert.equal(content.style.transform, 'scale(0.35)');
+  content.scrollHeight = 500;
+  fitQuarantineInventory(frame);
+  assert.equal(content.style.transform, 'scale(1)');
+  fitQuarantineInventory(null);
+  const html = renderToStaticMarkup(React.createElement(QuarantineInventoryReport, { items: [item], generatedAt: item.entryDate, singlePage: true }));
+  assert.match(html, /class="q-inventory-single-page"/);
+  assert.match(QUARANTINE_INVENTORY_CSS, /height:189mm/);
 });

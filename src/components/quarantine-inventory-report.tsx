@@ -5,7 +5,11 @@ export const QUARANTINE_INVENTORY_CSS = `
 @page { size: A4 landscape; margin: 10mm; }
 .q-inventory { box-sizing:border-box; width:277mm; color:#111; background:white; font:10pt Arial,sans-serif; }
 .q-inventory * { box-sizing:border-box; }
-.q-inventory h1 { margin:0 0 4mm; text-align:center; font-size:16pt; letter-spacing:.3px; }
+.q-inventory .q-inventory-header { display:grid; grid-template-columns:35mm 1fr 35mm; align-items:center; gap:3mm; margin-bottom:4mm; }
+.q-inventory .q-inventory-logo { width:35mm; height:17mm; object-fit:contain; }
+.q-inventory h1 { margin:0; text-align:center; font-size:16pt; font-weight:800; letter-spacing:.3px; }
+.q-inventory-single-page { position:relative; width:277mm; height:189mm; break-inside:avoid; page-break-inside:avoid; }
+.q-inventory-single-page > .q-inventory { position:absolute; top:0; left:0; width:277mm; transform-origin:top left; }
 .q-inventory .q-inventory-meta { display:flex; justify-content:space-between; gap:4mm; margin-bottom:3mm; font-size:9pt; }
 .q-inventory table { width:100%; table-layout:fixed; border-collapse:collapse; }
 .q-inventory th,.q-inventory td { border:1px solid #333; padding:2.5mm 1.5mm; vertical-align:middle; overflow-wrap:anywhere; white-space:pre-wrap; }
@@ -40,7 +44,27 @@ function reportDate(value: string, withTime = false) {
 
 const number = (value: number) => (Number.isFinite(value) ? value : 0).toLocaleString('tr-TR', { maximumFractionDigits: 3 })
 
-export function QuarantineInventoryReport({ items, generatedAt }: { items: QuarantineItem[]; generatedAt: string }) {
+// Self-contained so the print window can apply the same fit after fonts and images load.
+export function fitQuarantineInventory(frame: HTMLElement | null) {
+  const content = frame?.querySelector<HTMLElement>('.q-inventory')
+  if (!frame || !content) return
+  content.style.transform = ''
+  const scale = Math.min(1, frame.clientWidth / Math.max(content.scrollWidth, 1), frame.clientHeight / Math.max(content.scrollHeight, 1))
+  content.style.transform = `scale(${scale})`
+}
+
+export function QuarantineInventoryReport({ items, generatedAt, singlePage = false }: { items: QuarantineItem[]; generatedAt: string; singlePage?: boolean }) {
+  const frame = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    if (!singlePage) return
+    const fit = () => fitQuarantineInventory(frame.current)
+    fit()
+    void document.fonts?.ready.then(fit)
+    const observer = new ResizeObserver(fit)
+    const content = frame.current?.querySelector('.q-inventory')
+    if (content) observer.observe(content)
+    return () => observer.disconnect()
+  }, [singlePage, items, generatedAt])
   const active = items.filter(item => item.status === 'active' && !item.deletedAt)
     .sort((a, b) => a.entryDate.localeCompare(b.entryDate) || a.quarantineCode.localeCompare(b.quarantineCode, 'tr'))
   const totalQuantity = active.reduce((sum, item) => sum + (Number.isFinite(item.approxQuantity) ? item.approxQuantity : 0), 0)
@@ -48,8 +72,9 @@ export function QuarantineInventoryReport({ items, generatedAt }: { items: Quara
 
   return <>
     <style dangerouslySetInnerHTML={{ __html: QUARANTINE_INVENTORY_CSS }} />
+    <div ref={frame} className={singlePage ? 'q-inventory-single-page' : undefined}>
     <section className="q-inventory" aria-label="Karantina alanı ürün listesi">
-      <h1>KARANTİNA ALANI ÜRÜN LİSTESİ</h1>
+      <header className="q-inventory-header"><img className="q-inventory-logo" src="/MEDEF_LOGO.png" alt="Medefence Logo" /><h1>KARANTİNA ALANI ÜRÜN LİSTESİ</h1><span /></header>
       <div className="q-inventory-meta"><span>Karantinadaki ürün: {active.length}</span><span>Rapor tarihi: {reportDate(generatedAt, true)}</span></div>
       <table>
         <colgroup>{columns.map(([label, width]) => <col key={label} style={{ width: `${width}%` }} />)}</colgroup>
@@ -64,5 +89,6 @@ export function QuarantineInventoryReport({ items, generatedAt }: { items: Quara
       </table>
       <div className="q-inventory-totals">Toplam: {number(totalQuantity)} adet · {number(totalWeight)} kg</div>
     </section>
+    </div>
   </>
 }

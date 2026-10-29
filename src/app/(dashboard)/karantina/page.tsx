@@ -29,7 +29,7 @@ import { useStore, type QuarantineItem } from "@/lib/store"
 import type { QuarantineHistoryAction, QuarantineHistoryEntry } from "@/lib/data"
 import { quarantineHistory, type QuarantineHistoryChange } from "@/lib/quarantine-history"
 import { QuarantineAttachments } from "@/components/quarantine-attachments"
-import { QuarantineInventoryReport } from "@/components/quarantine-inventory-report"
+import { QuarantineInventoryReport, fitQuarantineInventory } from "@/components/quarantine-inventory-report"
 import { fitQuarantineLabel, quarantineLabelPageStyle } from "@/lib/quarantine-label"
 import { useToast } from "@/hooks/use-toast"
 import { Badge } from "@/components/ui/badge"
@@ -172,7 +172,7 @@ function printElement(elementId: string, title: string, labelSize?: { width: num
   const popup = window.open("", "_blank", "width=1000,height=800")
   if (!content || !popup) return
   const pageStyle = labelSize ? quarantineLabelPageStyle(labelSize.width, labelSize.height) : ''
-  popup.document.write(`<!doctype html><html><head><title>${title}</title><style>body{margin:0;background:#fff}${pageStyle}</style></head><body>${content.innerHTML}<script>window.onload=()=>{document.fonts.ready.then(()=>{(${fitQuarantineLabel.toString()})(document.querySelector('.q-label'));window.onafterprint=()=>window.close();window.print()})}<\/script></body></html>`)
+  popup.document.write(`<!doctype html><html><head><title>${title}</title><style>body{margin:0;background:#fff}${pageStyle}</style></head><body>${content.innerHTML}<script>window.onload=async()=>{await document.fonts.ready;await Promise.all(Array.from(document.images).map(image=>image.decode().catch(()=>{})));(${fitQuarantineLabel.toString()})(document.querySelector('.q-label'));(${fitQuarantineInventory.toString()})(document.querySelector('.q-inventory-single-page'));window.onafterprint=()=>window.close();window.print()}<\/script></body></html>`)
   popup.document.close()
 }
 
@@ -288,6 +288,7 @@ export default function KarantinaPage() {
   const [documentItem, setDocumentItem] = React.useState<QuarantineItem | null>(null)
   const [documentKind, setDocumentKind] = React.useState<"label" | "decision" | "release">("label")
   const [inventoryReportDate, setInventoryReportDate] = React.useState<string | null>(null)
+  const [inventorySinglePage, setInventorySinglePage] = React.useState(false)
 
   React.useEffect(() => { fetchQuarantineItems() }, [fetchQuarantineItems])
 
@@ -359,7 +360,7 @@ export default function KarantinaPage() {
       </Card></TabsContent>
     </Tabs>
 
-    <Dialog open={!!inventoryReportDate} onOpenChange={open => { if (!open) setInventoryReportDate(null) }}><DialogContent className="flex max-h-[94dvh] max-w-[96vw] flex-col" aria-describedby={undefined}><DialogHeader><DialogTitle>Karantina Listesi · A4 Yatay</DialogTitle></DialogHeader><div className="min-h-0 flex-1 overflow-auto rounded-md border bg-muted p-3"><div id="quarantine-inventory-report" className="mx-auto w-fit bg-white p-4">{inventoryReportDate && <QuarantineInventoryReport items={activeItems} generatedAt={inventoryReportDate} />}</div></div><DialogFooter><Button variant="outline" onClick={() => setInventoryReportDate(null)}>Kapat</Button><Button onClick={() => printElement('quarantine-inventory-report', 'Karantina Alanı Ürün Listesi')}><Printer className="mr-2 h-4 w-4" />Yazdır</Button></DialogFooter></DialogContent></Dialog>
+    <Dialog open={!!inventoryReportDate} onOpenChange={open => { if (!open) setInventoryReportDate(null) }}><DialogContent className="flex max-h-[94dvh] max-w-[96vw] flex-col" aria-describedby={undefined}><DialogHeader><DialogTitle>Karantina Listesi · A4 Yatay</DialogTitle></DialogHeader><div className="min-h-0 flex-1 overflow-auto rounded-md border bg-muted p-3"><div id="quarantine-inventory-report" className="mx-auto w-fit bg-white p-4">{inventoryReportDate && <QuarantineInventoryReport items={activeItems} generatedAt={inventoryReportDate} singlePage={inventorySinglePage} />}</div></div><DialogFooter className="flex-wrap gap-2"><Button variant="outline" onClick={() => setInventoryReportDate(null)}>Kapat</Button><Button variant={inventorySinglePage ? 'default' : 'outline'} aria-pressed={inventorySinglePage} onClick={() => setInventorySinglePage(value => !value)}>{inventorySinglePage ? 'Normal Boyuta Dön' : 'Tek Sayfaya Sığdır'}</Button><Button onClick={() => printElement('quarantine-inventory-report', 'Karantina Alanı Ürün Listesi')}><Printer className="mr-2 h-4 w-4" />Yazdır</Button></DialogFooter></DialogContent></Dialog>
     <ItemDialog open={editorOpen} onOpenChange={setEditorOpen} item={editingItem} defaultPerson={currentUser?.name || ""} onSave={saveItem} />
     {isAdmin && <HistoryEditor entry={editingHistory} saving={historyBusy} onClose={() => setEditingHistory(null)} onSave={change => editingHistory ? changeActivity(editingHistory, change) : Promise.resolve(false)} />}
     <AlertDialog open={isAdmin && !!deletingHistory} onOpenChange={open => { if (!open && !historyBusy) setDeletingHistory(null) }}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Geçmiş kaydı silinsin mi?</AlertDialogTitle><AlertDialogDescription>Yalnızca bu işlem geçmişi satırı listeden kaldırılır. Ürün ve stok bilgileri değişmez. Silinen kayıtları göster seçeneğinden geri alabilirsiniz.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={historyBusy}>Vazgeç</AlertDialogCancel><AlertDialogAction disabled={historyBusy} onClick={async event => { event.preventDefault(); if (deletingHistory && await changeActivity(deletingHistory, { action: 'delete' })) setDeletingHistory(null) }}>{historyBusy ? 'Siliniyor…' : 'Sil'}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
