@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { QCAttachmentTimestamp } from '@/components/qc-attachment-timestamp'
 import { formatQCDate } from '@/lib/quality-control'
-import { qcPhotoReportSheets, type QCPhotoReportGroup } from '@/lib/quality-photo-reports'
+import { qcPhotoReportSheets, qcPhotoUploader, type QCPhotoReportGroup } from '@/lib/quality-photo-reports'
 
 export const QC_PHOTO_REPORT_CSS = `
 @page{size:A4 landscape;margin:8mm}
@@ -26,7 +26,7 @@ export function QCPhotoReportDocument({ groups, start, end }: { groups: QCPhotoR
   const pages = qcPhotoReportSheets(groups)
   return <>{pages.map((page, index) => <section className="qc-photo-sheet" key={`${page.groupName}-${page.templateName}-${index}`}>
     <header className="qc-photo-heading"><img src="/MEDEF_LOGO.png" alt="Medefence Logo" /><div><h1>Kalite Raporları</h1><p>{page.groupName} · {page.templateName}</p></div><span>{formatQCDate(start)} - {formatQCDate(end)}</span></header>
-    <div className="qc-photo-grid">{page.photos.map(photo => <figure key={photo.key}><div className="qc-photo-frame"><img src={photo.attachment.url} alt={photo.note || 'Kontrol görseli'} /></div><figcaption><QCAttachmentTimestamp uploadedAt={photo.attachment.uploadedAt} /><div>{photo.note || 'Açıklama eklenmemiş.'}</div></figcaption></figure>)}</div>
+    <div className="qc-photo-grid">{page.photos.map(photo => <figure key={photo.key}><div className="qc-photo-frame"><img src={photo.attachment.url} alt={photo.note || 'Kontrol görseli'} /></div><figcaption><QCAttachmentTimestamp uploadedAt={photo.attachment.uploadedAt} /><div>Ekleyen: {qcPhotoUploader(photo)}</div><div>{photo.note || 'Açıklama eklenmemiş.'}</div></figcaption></figure>)}</div>
     <footer className="qc-photo-page-number">{index + 1} / {pages.length}</footer>
   </section>)}</>
 }

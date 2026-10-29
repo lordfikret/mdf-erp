@@ -14,14 +14,15 @@ function load(relative) {
   const original = compiled.require.bind(compiled);
   compiled.require = id => {
     if (id === './quality-control' || id === '@/lib/quality-control') return load('lib/quality-control.ts');
-    if (id === '@/lib/quality-photo-reports') return load('lib/quality-photo-reports.ts');
+    if (id === '@/lib/quality-photo-reports' || id === './quality-photo-reports') return load('lib/quality-photo-reports.ts');
     if (id === '@/components/qc-attachment-timestamp') return load('components/qc-attachment-timestamp.tsx');
     return original(id);
   };
   compiled._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText, filename);
   loaded.set(filename, compiled.exports); return compiled.exports;
 }
-const { buildQCPhotoReport, validateQCPhotoReportDates, qcPhotoReportSheets } = load('lib/quality-photo-reports.ts');
+const { buildQCPhotoReport, validateQCPhotoReportDates, qcPhotoReportSheets, qcPhotoUploader } = load('lib/quality-photo-reports.ts');
+const { createQCPhotoReportPdf } = load('lib/quality-photo-report-pdf.ts');
 const { QCPhotoReportDocument, QC_PHOTO_REPORT_CSS, QC_PHOTO_REPORT_PRINT_SCRIPT } = load('components/qc-photo-report.tsx');
 const template = (id, group, order = 0, sortOrder = 0) => ({ id, name: `Form ${id}`, productGroup: group, groupOrder: order, sortOrder, process: '', parameters: [], controlHours: [] });
 const attachment = (id, uploadedAt = '2026-10-29T11:22:00Z') => ({ id, name: 'foto.jpg', url: `https://example.com/${id}.jpg`, uploadedAt, uploadedBy: 'Personel', storagePath: id });
@@ -80,7 +81,8 @@ test('basılı rapor form ve grup karıştırmadan her sayfaya en fazla dört g�
   assert.equal(sheets[3].groupName, '5.56 mm');
   const html = renderToStaticMarkup(React.createElement(QCPhotoReportDocument, { groups, start: '2026-10-29', end: '2026-10-29' }));
   assert.equal((html.match(/<figure/g) || []).length, 10);
-  assert.doesNotMatch(html, /Personel|Kontrol Noktası|Tolerans|Min|Maks/);
+  assert.match(html, /Ekleyen: <!-- -->Personel|Ekleyen: Personel/);
+  assert.doesNotMatch(html, /Kontrol Noktası|Tolerans|Min|Maks/);
   assert.match(QC_PHOTO_REPORT_CSS, /size:A4 landscape/);
   assert.match(QC_PHOTO_REPORT_PRINT_SCRIPT, /Görsel yüklenemedi/);
 });
@@ -99,11 +101,46 @@ test('menü ve yetki yönetiminde ayrı rapor yetkisi vardır; sınırlı, istek
   const permissions = fs.readFileSync(path.resolve(__dirname, '../src/lib/permissions.ts'), 'utf8');
   assert.match(nav, /name: "Kalite Raporları".*permission: 'view_qc_reports'/);
   assert.match(permissions, /id: 'view_qc_reports'/);
-  assert.match(page, /if \(!canView \|\| lock.current\) return/);
+  assert.match(page, /if \(!canView \|\| lock.current \|\| pdfController.current\) return/);
   assert.match(page, /limit\(QC_PHOTO_REPORT_RECORD_LIMIT \+ 1\)/);
   assert.match(page, /snapshot.size >|recordSnapshot.size >/);
   assert.match(page, /loading="lazy"/);
   assert.match(page, /QC_PHOTO_REPORT_CACHE_MS/);
   assert.doesNotMatch(page, /onSnapshot|useEffect\(\(\) => \{.*load\(/);
   assert.match(page, /token !== sequence.current/);
+});
+
+test('ekleyen kişi görselin kendi kaydından alınır; eksikse başka kişinin adı atanmaz', () => {
+  assert.equal(qcPhotoUploader({ attachment: attachment('a') }), 'Personel');
+  assert.equal(qcPhotoUploader({ attachment: { ...attachment('a'), uploadedBy: '' } }), 'Belirtilmemiş');
+  assert.equal(qcPhotoUploader({ attachment: { ...attachment('a'), uploadedBy: undefined } }), 'Belirtilmemiş');
+});
+
+test('PDF doğrudan oluşturulur, gruplar korunur, her görsel ve ekleyen kişi kaydedilir', async () => {
+  const records = Array.from({ length: 5 }, (_, i) => record(`r${i}`, 'a'));
+  records.push(record('second', 'b'));
+  const groups = buildQCPhotoReport(records, [template('a', '9 mm'), template('b', '5.56 mm', 1)], '2026-10-29', '2026-10-29');
+  const fontBase64 = fs.readFileSync(path.resolve(__dirname, '../public/fonts/NotoSans-Regular.ttf')).toString('base64');
+  const image = { data: 'data:image/png;base64,' + fs.readFileSync(path.resolve(__dirname, '../public/MEDEF_LOGO.png')).toString('base64'), format: 'PNG', width: 600, height: 200 };
+  const progress = [];
+  const { pdf, warnings } = await createQCPhotoReportPdf(groups, '2026-10-29', '2026-10-29', { fontBase64, logo: image, loadPhoto: async () => image, onProgress: (done, total) => progress.push([done, total]) });
+  assert.equal(pdf.getNumberOfPages(), 3);
+  assert.equal(warnings.length, 0);
+  assert.equal(pdf.internal.pageSize.getWidth(), 297.0000833333333);
+  assert.deepEqual(progress.at(-1), [6, 6]);
+  assert.ok(pdf.output('arraybuffer').byteLength > 1000);
+});
+
+test('indirilemeyen görsel PDF’de eksikliği işaretler, iptal edilen rapor üretilmez', async () => {
+  const groups = buildQCPhotoReport([record('a', 'a')], [template('a', '9 mm')], '2026-10-29', '2026-10-29');
+  const fontBase64 = fs.readFileSync(path.resolve(__dirname, '../public/fonts/NotoSans-Regular.ttf')).toString('base64');
+  const { pdf, warnings } = await createQCPhotoReportPdf(groups, '2026-10-29', '2026-10-29', { fontBase64, loadPhoto: async () => { throw new Error('network'); } });
+  assert.equal(pdf.getNumberOfPages(), 1);
+  assert.equal(warnings.length, 1);
+  const controller = new AbortController(); controller.abort();
+  await assert.rejects(createQCPhotoReportPdf(groups, '2026-10-29', '2026-10-29', { fontBase64, signal: controller.signal, loadPhoto: async () => { throw new Error('should not load'); } }), /iptal/);
+  const page = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/kalite-kontrol-formlari/raporlar/page.tsx'), 'utf8');
+  assert.match(page, /PDF İndir/);
+  assert.match(page, /import\('@\/lib\/quality-photo-report-download'\)/);
+  assert.match(page, /Ekleyen: \{qcPhotoUploader\(photo\)\}/);
 });

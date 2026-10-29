@@ -1,9 +1,15 @@
-import { groupQCTemplates, normalizeQCRecord, shiftQCDate, type QCAttachment, type QCRecord, type QCTemplate } from './quality-control'
+import { groupQCTemplates, normalizeQCRecord, shiftQCDate, QC_TIME_ZONE, type QCAttachment, type QCRecord, type QCTemplate } from './quality-control'
 
 export const QC_PHOTO_REPORT_RECORD_LIMIT = 500
 export const QC_PHOTO_REPORT_CACHE_MS = 5 * 60 * 1000
 export type QCReportPhoto = { key: string; recordId: string; attachment: QCAttachment; note: string; controlDate: string }
 export type QCPhotoReportGroup = { name: string; templates: Array<{ id: string; name: string; photos: QCReportPhoto[] }> }
+
+export const qcPhotoUploader = (photo: QCReportPhoto) => photo.attachment.uploadedBy?.trim() || 'Belirtilmemiş'
+export function qcPhotoUploadedAt(photo: QCReportPhoto) {
+  const date = new Date(photo.attachment.uploadedAt || '')
+  return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat('tr-TR', { timeZone: QC_TIME_ZONE, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date) : 'Belirtilmemiş'
+}
 
 export function validateQCPhotoReportDates(start: string, end: string) {
   for (const value of [start, end]) {
